@@ -1572,4 +1572,166 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Equal(1, read.Value!.Counts.Unmeasured);
         Assert.Contains("form-unfinished", read.Value.Limitations);
     }
+
+    [Fact]
+    public void CollidingNfcAndNfdFormsWithOneUnfinishedVariantDoNotEmitFormUnfinishedWhenMeasured()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
+        var nfc = "\u0B95\u0BCA".Normalize(System.Text.NormalizationForm.FormC);
+        var nfd = "\u0B95\u0BCA".Normalize(System.Text.NormalizationForm.FormD);
+        Assert.NotEqual(nfc, nfd);
+        var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
+            null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);
+        var sig = Sig(1);
+        var baseRows = new[]
+        {
+            ProposalCompareExports.SyntheticWord(nfc, parsed: true, work: 100, signature: sig),
+            ProposalCompareExports.SyntheticWord(nfd, parsed: false, work: 100, stopped: true, signature: sig),
+        };
+        var afterRows = new[]
+        {
+            ProposalCompareExports.SyntheticWord(nfc, parsed: false, work: 100, signature: sig),
+            ProposalCompareExports.SyntheticWord(nfd, parsed: false, work: 100, stopped: true, signature: sig),
+        };
+        var proposalId = CanonicalId.Mint("proposal/").Value;
+        var proposalJson = ProposalCompareExports.OtherProposalJson(proposalId);
+        var planned = new[]
+        {
+            new ReviewPlannedCase("case-nfc", "wk-nfc", nfc, "ta", null, [], []),
+            new ReviewPlannedCase("case-nfd", "wk-nfd", nfd, "ta", null, [], []),
+        };
+        const string jobId = "job/nfc-nfd-collision";
+
+        var setup = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var projectKey = ProjectWorkspaceKey.Compute(locator);
+            ProposalCompareExports.SaveProposal(database, proposalId, proposalJson);
+            ProposalCompareExports.RecordCurrentBaseline(database, locator);
+            var stored = new BaselineRepository(database).GetCurrent(projectKey)!.Token;
+            var baselineJson = System.Text.Json.JsonSerializer.Serialize(stored, MotifJson.CreateOptions());
+            var assessments = new AssessmentRepository(database);
+            var scope = ScopeCodec.Write(new StoredScope.Trial("all", [nfc, nfd], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+            assessments.Record(ProposalCompareExports.NewTestAssessment("nfc-b", null, baselineJson, scope,
+                Selection.Create("all", [nfc, nfd]), invocation, baseRows));
+            assessments.Record(ProposalCompareExports.NewTestAssessment("nfc-a", "nfc-b", baselineJson, scope,
+                Selection.Create("all", [nfc, nfd]), invocation with { InvocationId = "inv/a" }, afterRows,
+                proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
+            var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
+                new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
+                new Dictionary<string, byte[]>()) { Baseline = stored });
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            {
+                BaselineAssessmentIds = ["nfc-b"],
+                ReviewCounterSemantics = 1,
+                ReviewBaselines = [new ReviewBaselinePartition("ta", [], ["nfc-b"])],
+            };
+            var resultJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                assessmentIds = new[] { "nfc-a" },
+                reviewCounterSemantics = 1,
+                reviewAfter = new[] { new ReviewAfterPartition("ta", [], ["nfc-a"]) },
+            }, MotifJson.CreateOptions());
+            new JobRepository(database).Create(jobId, projectKey, "trial",
+                System.Text.Json.JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            using (var conn = database.OpenConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;";
+                cmd.Parameters.AddWithValue("$p", proposalId);
+                cmd.Parameters.AddWithValue("$r", resultJson);
+                cmd.Parameters.AddWithValue("$j", jobId);
+                cmd.ExecuteNonQuery();
+            }
+            var beforeObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, baseRows[i].Word, baseRows[i].Outcome, baseRows[i].Morphology)).ToArray();
+            var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterRows[i].Word, afterRows[i].Outcome, afterRows[i].Morphology)).ToArray();
+            _ = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId),
+                new TrialReviewLedger(jobId, reference, beforeObs, afterObs, [])).GetAwaiter().GetResult();
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(setup.Succeeded, setup.Refusal?.Message);
+
+        var read = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, JobId: jobId));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(1, read.Value!.Counts.Measured);
+        Assert.Equal(1, read.Value.Counts.Lost);
+        Assert.Equal(0, read.Value.Counts.Unmeasured);
+        Assert.DoesNotContain("form-unfinished", read.Value.Limitations);
+    }
+
+    [Fact]
+    public void PureInventoryRejectedSkippedWordsAreMeasuredWithoutFormUnfinished()
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var parserSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("fake-pangloss"u8));
+        var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
+            null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);
+        AssessedWord Rejected(string word) => new(word, "skipped", [])
+        {
+            Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 1, Capped: false, TimedOut: false,
+                InvalidShape: true, [], []) { SchemaVersion = ParseMorphEvidence.SchemaVersion },
+            ParserWork = 10,
+        };
+        var baseRows = new[] { Rejected("bad-char") };
+        var afterRows = new[] { Rejected("bad-char") };
+        var proposalId = CanonicalId.Mint("proposal/").Value;
+        var proposalJson = ProposalCompareExports.OtherProposalJson(proposalId);
+        var planned = new[] { new ReviewPlannedCase("case-0", "wk-0", "bad-char", "ta", null, [], []) };
+        const string jobId = "job/inventory-rejected";
+
+        var setup = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var projectKey = ProjectWorkspaceKey.Compute(locator);
+            ProposalCompareExports.SaveProposal(database, proposalId, proposalJson);
+            ProposalCompareExports.RecordCurrentBaseline(database, locator);
+            var stored = new BaselineRepository(database).GetCurrent(projectKey)!.Token;
+            var baselineJson = System.Text.Json.JsonSerializer.Serialize(stored, MotifJson.CreateOptions());
+            var assessments = new AssessmentRepository(database);
+            var scope = ScopeCodec.Write(new StoredScope.Trial("all", ["bad-char"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+            assessments.Record(ProposalCompareExports.NewTestAssessment("inv-b", null, baselineJson, scope,
+                Selection.Create("all", ["bad-char"]), invocation, baseRows));
+            assessments.Record(ProposalCompareExports.NewTestAssessment("inv-a", "inv-b", baselineJson, scope,
+                Selection.Create("all", ["bad-char"]), invocation with { InvocationId = "inv/a" }, afterRows,
+                proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
+            var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(
+                new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned) { ParserDigest = parserSha },
+                new Dictionary<string, byte[]>()) { Baseline = stored });
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            {
+                BaselineAssessmentIds = ["inv-b"],
+                ReviewCounterSemantics = 1,
+                ReviewBaselines = [new ReviewBaselinePartition("ta", [], ["inv-b"])],
+            };
+            var resultJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                assessmentIds = new[] { "inv-a" },
+                reviewCounterSemantics = 1,
+                reviewAfter = new[] { new ReviewAfterPartition("ta", [], ["inv-a"]) },
+            }, MotifJson.CreateOptions());
+            new JobRepository(database).Create(jobId, projectKey, "trial",
+                System.Text.Json.JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            using (var conn = database.OpenConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;";
+                cmd.Parameters.AddWithValue("$p", proposalId);
+                cmd.Parameters.AddWithValue("$r", resultJson);
+                cmd.Parameters.AddWithValue("$j", jobId);
+                cmd.ExecuteNonQuery();
+            }
+            var beforeObs = new[] { new TrialReviewObservation("case-0", "bad-char", "skipped", baseRows[0].Morphology) };
+            var afterObs = new[] { new TrialReviewObservation("case-0", "bad-char", "skipped", afterRows[0].Morphology) };
+            _ = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId),
+                new TrialReviewLedger(jobId, reference, beforeObs, afterObs, [])).GetAwaiter().GetResult();
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(setup.Succeeded, setup.Refusal?.Message);
+
+        var read = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, JobId: jobId));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(0, read.Value!.Counts.Unmeasured);
+        Assert.DoesNotContain("form-unfinished", read.Value.Limitations);
+    }
 }
