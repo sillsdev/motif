@@ -707,6 +707,67 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         }
     }
 
+    [Fact]
+    public void ReadLowercaseMappingsDropsInheritedPairWhenOriginalIsExcluded()
+    {
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var baseline = new BaselineToken("project", "sha256:" + new string('b', 64), "v1", "2026-01-01T00:00:00Z",
+            "sha256:" + new string('b', 64));
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var sig = new ReadingSignature([new ReadingMorpheme(
+            ReadingSignatureFixture.StemEntryId, ReadingSignatureFixture.Id(4), [], ReadingSenseStatus.Resolved,
+            ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
+        var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
+            null, "sha256:words", null, "sha256:rows", null, "sha256:stderr", 500, 5000, 1);
+
+        var baseWords = new[] { "SME", "sme", "BAD", "bad", "KEEP", "keep" }
+            .Concat(Enumerable.Range(0, 40).Select(i => $"drop{i:D3}"))
+            .ToArray();
+        var baseRows = baseWords.Select(w => ProposalCompareExports.SyntheticWord(w, parsed: true, work: 50,
+            signature: sig, lowercaseOf: w == "sme" ? "SME" : w == "keep" ? "KEEP" : null)).ToArray();
+
+        // RestrictToSelection keeps "sme", "bad" (LowercaseOf="BAD"), "KEEP", "keep"; omits "SME", "BAD".
+        var restrictedSelection = new[] { "sme", "bad", "KEEP", "keep" };
+        var restrictedRows = new[]
+        {
+            ProposalCompareExports.SyntheticWord("sme", parsed: true, work: 50, signature: sig, lowercaseOf: "SME"),
+            ProposalCompareExports.SyntheticWord("bad", parsed: false, work: 50, signature: sig, lowercaseOf: "BAD"),
+            ProposalCompareExports.SyntheticWord("KEEP", parsed: true, work: 50, signature: sig),
+            ProposalCompareExports.SyntheticWord("keep", parsed: true, work: 50, signature: sig, lowercaseOf: "KEEP"),
+        };
+
+        // RemovedWords drops "SME", "BAD" while keeping "sme", "bad" (LowercaseOf="BAD"), "KEEP", "keep".
+        var removedSelection = baseWords.Where(w => w is not ("SME" or "BAD")).ToArray();
+        var removedRows = baseRows.Where(w => w.Word is not ("SME" or "BAD"))
+            .Select(w => w.Word == "bad"
+                ? ProposalCompareExports.SyntheticWord("bad", parsed: false, work: 50, signature: sig, lowercaseOf: "BAD")
+                : w)
+            .ToArray();
+
+        var repo = new AssessmentRepository(_database);
+        repo.Record(ProposalCompareExports.NewTestAssessment("lc-orig-base", null, baselineJson,
+            ScopeCodec.Write(new StoredScope.Trial("all", baseWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
+            Selection.Create("all", baseWords), invocation, baseRows));
+        repo.Record(ProposalCompareExports.NewTestAssessment("lc-orig-restricted", "lc-orig-base", baselineJson,
+            ScopeCodec.Write(new StoredScope.Trial("r", restrictedSelection, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
+            Selection.Create("r", restrictedSelection), invocation with { InvocationId = "inv/r" }, restrictedRows,
+            proposalId: _proposal, intentDigest: "sha256:intent"));
+        repo.Record(ProposalCompareExports.NewTestAssessment("lc-orig-removed", "lc-orig-base", baselineJson,
+            ScopeCodec.Write(new StoredScope.Trial("m", removedSelection, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
+            Selection.Create("m", removedSelection), invocation with { InvocationId = "inv/m" }, removedRows,
+            proposalId: _proposal, intentDigest: "sha256:intent"));
+
+        var restrictedMap = repo.ReadLowercaseMappingsByPartition([(null, ["lc-orig-restricted"])]);
+        Assert.False(restrictedMap.ContainsKey((null, "SME")));
+        Assert.False(restrictedMap.ContainsKey((null, "BAD")));
+        Assert.Equal(["keep"], restrictedMap[(null, "KEEP")]);
+
+        var removedMap = repo.ReadLowercaseMappingsByPartition([(null, ["lc-orig-removed"])]);
+        Assert.False(removedMap.ContainsKey((null, "SME")));
+        Assert.False(removedMap.ContainsKey((null, "BAD")));
+        Assert.Equal(["keep"], removedMap[(null, "KEEP")]);
+    }
+
     private sealed class ManualWatchLane : ITimingLane
     {
         private Func<bool>? _tick;

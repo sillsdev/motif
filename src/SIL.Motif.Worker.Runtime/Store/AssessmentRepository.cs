@@ -2537,23 +2537,28 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 foreach (var hop in chain)
                 {
                     var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
+                    HashSet<string>? kept = null;
+                    HashSet<string>? removedSet = null;
                     if (manifest is { RestrictToSelection: true })
                     {
-                        var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
+                        kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
                         if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
                         if (manifest.RemovedWords is { Count: > 0 } removedInSelection) kept.ExceptWith(removedInSelection);
-                        foreach (var w in pairs.Keys.Where(k => !kept.Contains(k)).ToArray())
+                        foreach (var kv in pairs.Where(kv => !kept.Contains(kv.Key) || !kept.Contains(kv.Value)).ToArray())
                         {
-                            pairs.Remove(w);
-                            removed.Add(w);
+                            pairs.Remove(kv.Key);
+                            removed.Add(kv.Key);
                         }
                     }
                     else if (manifest?.RemovedWords is { Count: > 0 } removedWords)
-                        foreach (var w in removedWords)
+                    {
+                        removedSet = removedWords.ToHashSet(StringComparer.Ordinal);
+                        foreach (var kv in pairs.Where(kv => removedSet.Contains(kv.Key) || removedSet.Contains(kv.Value)).ToArray())
                         {
-                            pairs.Remove(w);
-                            removed.Add(w);
+                            pairs.Remove(kv.Key);
+                            removed.Add(kv.Key);
                         }
+                    }
                     using var command = connection.CreateCommand();
                     command.Transaction = transaction;
                     command.CommandText = "SELECT Word, LowercaseOf FROM AssessedWords WHERE AssessmentId = $id;";
@@ -2568,8 +2573,17 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         }
                         else
                         {
-                            pairs[lower] = reader.GetString(1);
-                            removed.Remove(lower);
+                            var orig = reader.GetString(1);
+                            if ((kept is not null && (!kept.Contains(lower) || !kept.Contains(orig))) ||
+                                (removedSet is not null && (removedSet.Contains(lower) || removedSet.Contains(orig))))
+                            {
+                                pairs.Remove(lower);
+                            }
+                            else
+                            {
+                                pairs[lower] = orig;
+                                removed.Remove(lower);
+                            }
                         }
                     }
                 }
