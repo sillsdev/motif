@@ -82,6 +82,19 @@ public static class MemoryBudget
     private static readonly TestHook<Action<string>> WarnHook = new();
     private static int _observing;
 
+    private static long _hostAvailableMemoryBytes;
+
+    /// <summary>Memory available to this process before <see cref="Start"/> applies <c>GCHeapHardLimit</c>, so child-process limits see host/cgroup RAM rather than Motif's own GC cap.</summary>
+    internal static long? HostAvailableMemoryBytes =>
+        Volatile.Read(ref _hostAvailableMemoryBytes) is > 0 and var bytes ? bytes : null;
+
+    private static void CaptureHostAvailableMemory()
+    {
+        if (Volatile.Read(ref _hostAvailableMemoryBytes) > 0) return;
+        var available = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        if (available > 0) Interlocked.CompareExchange(ref _hostAvailableMemoryBytes, available, 0);
+    }
+
     /// <summary>One command, tool call or job, with the out-of-memory failure last thrown inside it.</summary>
     private sealed class Flow(string command)
     {
@@ -103,6 +116,7 @@ public static class MemoryBudget
             return exception.Message;
         }
         _ledger = new MemoryBudgetLedger(setting ?? MemoryBudgetLedger.DefaultBudgetBytes);
+        CaptureHostAvailableMemory();
         Apply(_ledger.LimitBytes);
         // Said only when an operator asked for a budget, so the default never adds a notice to every command.
         if (setting is not null)
@@ -249,7 +263,8 @@ public static class MemoryBudget
     }
 
     /// <summary>Room a project's first open may use beyond the budget before its cost is known.</summary>
-    private static long AllowanceForFirstOpen() => Math.Max(0, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 2);
+    private static long AllowanceForFirstOpen() =>
+        Math.Max(0, (HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes) / 2);
 
     /// <summary>Lowers the limit to the budget; if that fails it stays pending and is reported.</summary>
     private static void Lower(long target)
@@ -269,6 +284,7 @@ public static class MemoryBudget
 
     private static bool ApplyToRuntime(long bytes)
     {
+        CaptureHostAvailableMemory();
         AppContext.SetData("GCHeapHardLimit", (ulong)bytes);
         try { GC.RefreshMemoryLimit(); return true; }
         catch (InvalidOperationException exception) { _applyFailure = exception.Message; return false; }

@@ -184,14 +184,14 @@ internal static class SparseReportHydrator
 
     internal static EvidenceBatch LoadEvidenceForWords(
         MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
-        DeltaHeader header, IReadOnlySet<string> words)
+        DeltaHeader header, IReadOnlySet<string> words, PartitionBindings? preloadedPartitions = null)
     {
         var before = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
         var after = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
         if (words.Count == 0)
             return new(before, after, false, false, false, false);
 
-        var partitions = LoadPartitions(connection, transaction, header);
+        var partitions = preloadedPartitions ?? LoadPartitions(connection, transaction, header);
         var repo = new AssessmentRepository(database);
         var beforeAvailable = partitions.Before.Count > 0 && TrialReviewEvidence.LoadPartitionWords(repo, partitions.Before, _ => words, before, ignoreMissing: true);
         var beforeHasUnpartitioned = partitions.Before.Any(p => p.WritingSystemId is null);
@@ -495,5 +495,155 @@ internal static class SparseReportHydrator
                     new ReadArguments(ProposalId: inputs.ProposalId))]));
         }
         return (total, rows);
+    }
+
+    internal static (long TotalInSection, long TotalMatching, IReadOnlyList<ReviewWordRow> PageRows, bool HasMore) BuildParserWorkPage(
+        MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
+        DeltaHeader header, FrozenReviewInputs inputs, ReviewPageRequest request, int startIndex, int limit)
+    {
+        var requests = inputs.Cases.ToLookup(item => (item.WritingSystemId, item.Word));
+        var totalInSection = header.Summary.Summary.SectionCounts.FirstOrDefault(s => s.Section == "parser-work")?.Total
+            ?? requests.Count;
+
+        if (request.Flag is not null || request.Filter == "incomplete")
+            return (totalInSection, 0, [], false);
+
+        var partitions = LoadPartitions(connection, transaction, header);
+        var repo = new AssessmentRepository(database);
+        var beforeWork = partitions.Before.Count > 0 ? repo.ReadWordWorkByPartition(partitions.Before) : [];
+        var afterWork = partitions.After.Count > 0 ? repo.ReadWordWorkByPartition(partitions.After) : [];
+        var beforeUnpart = partitions.Before.Any(p => p.WritingSystemId is null);
+        var afterUnpart = partitions.After.Any(p => p.WritingSystemId is null);
+
+        var incompleteCaseKeys = new HashSet<string>(StringComparer.Ordinal);
+        using (var incompleteCmd = connection.CreateCommand())
+        {
+            incompleteCmd.Transaction = transaction;
+            incompleteCmd.CommandText =
+                "SELECT CaseKey FROM ReviewReportCases WHERE ReportId=$report AND " +
+                "(json_extract(FactsJson,'$.before.completion')!='complete' OR json_extract(FactsJson,'$.after.completion')!='complete');";
+            incompleteCmd.Parameters.AddWithValue("$report", request.ReportId.Value);
+            using var reader = incompleteCmd.ExecuteReader();
+            while (reader.Read()) incompleteCaseKeys.Add(reader.GetString(0));
+        }
+
+        static bool TryWork(Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)> map,
+            bool unpart, string? ws, string word, out (bool IsIncomplete, long? ParserWork) work) =>
+            map.TryGetValue((ws, word), out work) || (unpart && ws is not null && map.TryGetValue((null, word), out work));
+
+        static int OutcomeRank(string outcome) => outcome switch
+        {
+            "work-increase" => 0,
+            "work-decrease" => 1,
+            "work-unavailable" => 2,
+            "work-unchanged" => 3,
+            _ => 4,
+        };
+
+        static double SortPercent(string outcome, double? percent) =>
+            percent is not { } p ? double.NegativeInfinity
+            : outcome == "work-decrease" ? p : -p;
+
+        var summaryWork = header.Summary.Summary.ParserWork;
+        var scopeReasons = summaryWork.ReasonCodes
+            .Where(r => r is not ("incomplete-or-missing-work" or "zero-baseline-work" or "work-overflow" or "baseline-extra-cases-excluded"))
+            .ToArray();
+        var setFilter = ParseSetSelector(request.Set);
+        var outcomeFilter = request.Outcome is null ? null
+            : request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.Ordinal);
+
+        var entries = new List<(ReviewPlannedCase Canonical, string Outcome, double? Percent, string[] Reasons, int GroupIndex)>(requests.Count);
+        var groupIndex = 0;
+        foreach (var group in requests)
+        {
+            var currentIndex = groupIndex++;
+            var canonical = group.OrderBy(item => item.CaseKey, StringComparer.Ordinal).First();
+            if (setFilter is not null && !group.Any(c => c.Memberships.Any(m => setFilter.Contains(m.SetId))))
+                continue;
+
+            var hasBefore = TryWork(beforeWork, beforeUnpart, canonical.WritingSystemId, canonical.Word, out var bw);
+            var hasAfter = TryWork(afterWork, afterUnpart, canonical.WritingSystemId, canonical.Word, out var aw);
+            var groupIncomplete = group.Any(c => incompleteCaseKeys.Contains(c.CaseKey));
+
+            double? percent = null;
+            List<string>? reasons = scopeReasons.Length > 0 ? [.. scopeReasons] : null;
+            if (!hasBefore || !hasAfter || bw.IsIncomplete || aw.IsIncomplete || groupIncomplete ||
+                bw.ParserWork is null or < 0 || aw.ParserWork is null or < 0)
+            {
+                (reasons ??= []).Add("incomplete-or-missing-work");
+            }
+            else if (bw.ParserWork.Value == 0)
+            {
+                (reasons ??= []).Add("zero-baseline-work");
+            }
+            else if (reasons is null)
+            {
+                percent = ReviewWorkComparison.PercentChange(bw.ParserWork.Value, aw.ParserWork.Value);
+                if (percent is null) (reasons ??= []).Add("work-overflow");
+            }
+
+            var outcome = percent switch
+            {
+                > 0 => "work-increase",
+                < 0 => "work-decrease",
+                0 => "work-unchanged",
+                _ => "work-unavailable",
+            };
+            var changed = percent is not null and not 0;
+            if (outcomeFilter is not null && !outcomeFilter.Contains(outcome)) continue;
+            if (request.Filter is "changed" or "review" && !changed) continue;
+            if (request.Filter == "unchanged" && changed) continue;
+
+            entries.Add((canonical, outcome, percent,
+                reasons is null ? [] : reasons.Distinct(StringComparer.Ordinal).ToArray(),
+                currentIndex));
+        }
+
+        entries.Sort(static (a, b) =>
+        {
+            var cmp = OutcomeRank(a.Outcome).CompareTo(OutcomeRank(b.Outcome));
+            if (cmp != 0) return cmp;
+            cmp = SortPercent(a.Outcome, a.Percent).CompareTo(SortPercent(b.Outcome, b.Percent));
+            return cmp != 0 ? cmp : a.GroupIndex.CompareTo(b.GroupIndex);
+        });
+
+        var totalMatching = entries.Count;
+        if (startIndex >= totalMatching || limit <= 0)
+            return (totalInSection, totalMatching, [], false);
+
+        var sliceCount = Math.Min(limit, totalMatching - startIndex);
+        var slice = entries.GetRange(startIndex, sliceCount);
+        var words = new HashSet<string>(slice.Select(e => e.Canonical.Word), StringComparer.Ordinal);
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header, words, partitions);
+
+        static WordSide Side(TrialReviewObservation? observation) => new(
+            observation?.Completion ?? Completion.NotMeasured,
+            observation?.StopReasons ?? [],
+            observation?.Morphology?.Analyses.Count,
+            null, null, null, null, null, null, null, null);
+
+        var rows = new List<ReviewWordRow>(slice.Count);
+        foreach (var entry in slice)
+        {
+            var item = entry.Canonical;
+            evidence.TryGetBefore(item.WritingSystemId, item.Word, out var bWord);
+            evidence.TryGetAfter(item.WritingSystemId, item.Word, out var aWord);
+            var bObs = ToObservation(item.CaseKey, bWord);
+            var aObs = ToObservation(item.CaseKey, aWord);
+            var matching = requests[(item.WritingSystemId, item.Word)];
+            var memberships = matching.SelectMany(candidate => candidate.Memberships).ToArray();
+            var comparison = entry.Reasons.Length == 0
+                ? new WorkChange(entry.Percent, 1, summaryWork.ScopeDigest, WorkComparison.Comparable, [])
+                : new WorkChange(null, 1, summaryWork.ScopeDigest, WorkComparison.NotComparable, entry.Reasons);
+            rows.Add(new ReviewWordRow(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId,
+                Side(bObs), Side(aObs), [], [],
+                memberships.Select(member => member.SetId).Distinct(StringComparer.Ordinal).ToArray(),
+                memberships.Length, matching.Sum(candidate => candidate.Assertions.Count),
+                comparison, Attribution.NotAttributed,
+                [new ReadTarget(TargetKind.Tool, "Word detail", null, "motif_proposal_trial",
+                    new ReadArguments(ProposalId: inputs.ProposalId, Report: request.ReportId.Value))]));
+        }
+        return (totalInSection, totalMatching, rows, startIndex + rows.Count < totalMatching);
     }
 }

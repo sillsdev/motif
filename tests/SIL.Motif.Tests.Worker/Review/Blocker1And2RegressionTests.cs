@@ -596,6 +596,86 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         Assert.Contains(manifest!.Summary.Limitations, l => l.Code == ReviewReportRetention.OverBudgetCode);
     }
 
+    [Fact]
+    public void WorkDeltaEntryPreservesAttemptsChangesClearsAndLegacyEntriesAcrossCompaction()
+    {
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var baseline = new BaselineToken("project", "sha256:" + new string('b', 64), "v1", "2026-01-01T00:00:00Z",
+            "sha256:" + new string('b', 64));
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var sig = new ReadingSignature([new ReadingMorpheme(
+            ReadingSignatureFixture.StemEntryId, ReadingSignatureFixture.Id(4), [], ReadingSenseStatus.Resolved,
+            ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
+        var invocation = new BatchInvocationEvidence("inv/att", null, "sha256:src", parserSha,
+            null, "sha256:words", null, "sha256:rows", null, "sha256:stderr", 500, 5000, 1);
+        var words = new[] { "bump", "attemptsOnly", "clear", "fill", "legacy" };
+        AssessedWord Make(string w, long work, int? attempts)
+        {
+            var row = ProposalCompareExports.SyntheticWord(w, parsed: true, work: work, signature: sig);
+            return row with { Attempts = attempts, Morphology = row.Morphology! with { Attempts = attempts } };
+        }
+        var baseRows = new[]
+        {
+            Make("bump", 100, 10),
+            Make("attemptsOnly", 100, 5),
+            Make("clear", 100, 7),
+            Make("fill", 100, null),
+            Make("legacy", 100, 3),
+        };
+        var hopRows = new[]
+        {
+            Make("bump", 105, 12),
+            Make("attemptsOnly", 100, 9),
+            Make("clear", 101, null),
+            Make("fill", 102, 4),
+            Make("legacy", 100, 3),
+        };
+        var scope = ScopeCodec.Write(new StoredScope.Trial("all", words, [AssessmentKind.Coverage],
+            TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var repo = new AssessmentRepository(_database);
+        repo.Record(ProposalCompareExports.NewTestAssessment("att-base", null, baselineJson, scope,
+            Selection.Create("all", words), invocation, baseRows));
+        repo.Record(ProposalCompareExports.NewTestAssessment("att-t1", "att-base", baselineJson, scope,
+            Selection.Create("all", words), invocation with { InvocationId = "inv/att1" }, hopRows,
+            proposalId: _proposal, intentDigest: "sha256:intent"));
+
+        Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = 'att-t1';"));
+        var restored = repo.Get("att-t1").Words!.ToDictionary(w => w.Word, StringComparer.Ordinal);
+        Assert.Equal((105L, (int?)12, (int?)12), (restored["bump"].ParserWork, restored["bump"].Attempts, restored["bump"].Morphology!.Attempts));
+        Assert.Equal((100L, (int?)9, (int?)9), (restored["attemptsOnly"].ParserWork, restored["attemptsOnly"].Attempts, restored["attemptsOnly"].Morphology!.Attempts));
+        Assert.Equal((101L, (int?)null, (int?)null), (restored["clear"].ParserWork, restored["clear"].Attempts, restored["clear"].Morphology!.Attempts));
+        Assert.Equal((102L, (int?)4, (int?)4), (restored["fill"].ParserWork, restored["fill"].Attempts, restored["fill"].Morphology!.Attempts));
+        Assert.Equal((100L, (int?)3, (int?)3), (restored["legacy"].ParserWork, restored["legacy"].Attempts, restored["legacy"].Morphology!.Attempts));
+
+        // Simulate a legacy WorkDeltaEntry payload lacking Attempts / AttemptsChanged.
+        var legacyPayload = StoredPayload.CompressBytes(Encoding.UTF8.GetBytes("""{"WorkUpdates":[{"Word":"legacy","ParserWork":222}]}"""));
+        var legacyHash = SHA256.HashData(legacyPayload);
+        repo.Record(ProposalCompareExports.NewTestAssessment("att-legacy", "att-base", baselineJson, scope,
+            Selection.Create("all", words), invocation with { InvocationId = "inv/att-legacy" }, baseRows,
+            proposalId: _proposal, intentDigest: "sha256:intent"));
+        Execute("INSERT OR IGNORE INTO AssessmentWordPayloads (Hash, Payload) VALUES ($h, $p);", ("$h", legacyHash), ("$p", legacyPayload));
+        Execute("UPDATE Assessments SET WorkDeltaPayload = $h WHERE AssessmentId = 'att-legacy';", ("$h", legacyHash));
+        var legacyWord = repo.ReadWords("att-legacy", new HashSet<string>(["legacy"], StringComparer.Ordinal)).Single();
+        Assert.Equal((222L, (int?)3, (int?)3), (legacyWord.ParserWork, legacyWord.Attempts, legacyWord.Morphology!.Attempts));
+
+        // Verify compaction preserves all Attempts values identically.
+        var prev = "att-t1";
+        for (var i = 2; i <= AssessmentRepository.MaxDeltaDepth + 1; i++)
+        {
+            var id = $"att-t{i}";
+            repo.Record(ProposalCompareExports.NewTestAssessment(id, prev, baselineJson, scope,
+                Selection.Create("all", words), invocation with { InvocationId = $"inv/att{i}" }, hopRows,
+                proposalId: _proposal, intentDigest: "sha256:intent"));
+            prev = id;
+        }
+        repo.PromoteToCurrent(prev);
+        Assert.Null(repo.GetHeader(prev)!.BaseAssessmentId);
+        var compacted = repo.Get(prev).Words!.ToDictionary(w => w.Word, StringComparer.Ordinal);
+        Assert.Equal((105L, (int?)12, (int?)12), (compacted["bump"].ParserWork, compacted["bump"].Attempts, compacted["bump"].Morphology!.Attempts));
+        Assert.Equal((101L, (int?)null, (int?)null), (compacted["clear"].ParserWork, compacted["clear"].Attempts, compacted["clear"].Morphology!.Attempts));
+        Assert.Equal((102L, (int?)4, (int?)4), (compacted["fill"].ParserWork, compacted["fill"].Attempts, compacted["fill"].Morphology!.Attempts));
+    }
+
     private static object CreateSample(Type type)
     {
         if (type == typeof(BaselineToken)) return new BaselineToken("project", "sha256:" + new string('a', 64), "v1",

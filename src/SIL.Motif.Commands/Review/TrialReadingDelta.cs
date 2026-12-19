@@ -449,6 +449,8 @@ public static class TrialReadingDelta
 
         var inputs = new List<ReadingDeltaInput>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
+        var unfinishedForms = new HashSet<string>(StringComparer.Ordinal);
+        var identityUnavailableForms = new HashSet<string>(StringComparer.Ordinal);
         var limitations = new SortedSet<string>(StringComparer.Ordinal);
 
         foreach (var (wsKey, formsSet) in targetsByWs.OrderBy(p => p.Key, StringComparer.Ordinal))
@@ -478,7 +480,7 @@ public static class TrialReadingDelta
                 if (!bDispatched || !TrialReviewEvidence.IsWordComplete(bWord) || !aDispatched || !TrialReviewEvidence.IsWordComplete(aWord))
                 {
                     unmeasured.Add(normalized);
-                    limitations.Add("form-unfinished");
+                    unfinishedForms.Add(normalized);
                     continue;
                 }
 
@@ -486,7 +488,7 @@ public static class TrialReadingDelta
                     !TrialReviewEvidence.TryReadLexiconReadings(aWord?.Morphology, out var currentReadings))
                 {
                     unmeasured.Add(normalized);
-                    limitations.Add("reading-identity-unavailable");
+                    identityUnavailableForms.Add(normalized);
                     continue;
                 }
 
@@ -506,6 +508,8 @@ public static class TrialReadingDelta
 
         var measuredWords = inputs.Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
         unmeasured.ExceptWith(measuredWords);
+        if (unfinishedForms.Overlaps(unmeasured)) limitations.Add("form-unfinished");
+        if (identityUnavailableForms.Overlaps(unmeasured)) limitations.Add("reading-identity-unavailable");
 
         // Only declared gold sets are approved words; every other measured word stays under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();

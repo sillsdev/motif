@@ -312,7 +312,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                     {
                         if (!sectionOrdinals.TryGetValue(item.Section, out var ordinal) || !ReviewReportPages.IsSectionRow(item.Section, item.Row))
                             throw new InvalidDataException("A section row does not match its captured section.");
-                        if (publication.IsDeltaIndexed && item.Section == "parser-work" && item.Outcome == "work-unchanged")
+                        if (publication.IsDeltaIndexed && item.Section == "parser-work")
                             continue;
                         var (hash, digest) = WriteRowPayload(item.Row);
                         var json = JsonSerializer.Serialize(new { kind = "section-row", caseKey = (item.Row as WordRow)?.CaseKey,
@@ -328,7 +328,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         sectionOrdinals[item.Section] = checked(ordinal + 1);
                     }
             }
-            if (available && publication.AvailableSections.Contains("parser-work"))
+            if (available && !publication.IsDeltaIndexed && publication.AvailableSections.Contains("parser-work"))
             {
                 var key = ReviewReportPages.SectionKey("parser-work");
                 Execute(connection, transaction, "UPDATE ReviewReportEvents SET Ordinal=-Ordinal-2 WHERE ReportId=$id AND CaseKey=$case AND Ordinal>=0;",
@@ -390,7 +390,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         || item.Limitations.Count > 0
         || (explicitCaseKeys is not null && explicitCaseKeys.Contains(item.CaseKey));
 
-    private static bool ShouldPersistReadingEvents(ReviewCaseDelta item) =>
+    internal static bool ShouldPersistReadingEvents(ReviewCaseDelta item) =>
         item.Changed != false
         || item.ReadingLosses.Count > 0
         || item.Flags.Count > 0
