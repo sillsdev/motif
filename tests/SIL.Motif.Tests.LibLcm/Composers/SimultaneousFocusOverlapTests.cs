@@ -202,4 +202,61 @@ public sealed class SimultaneousFocusOverlapTests(PristineProjectFixture pristin
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => rule.Disabled = true);
         Assert.False(SimultaneousFocusOverlap.FocusMaySelfOverlap(cache, rule));
     }
+
+    [Fact]
+    public void ScreenRefusesOnlyLengthChangingOrBoundaryCreatingOverlappingSimultaneousRules()
+    {
+        using var cache = pristine.NewScratch();
+        var aOps = AuthorPhonemeComposer.Build(cache, new("a", ["a"]));
+        SoundSystemComposerTests.Execute(cache, aOps);
+        var a = CreatedId(aOps, PhPhonemeSetPhonemesOperationKinds.Create);
+        var bOps = AuthorPhonemeComposer.Build(cache, new("b", ["b"]));
+        SoundSystemComposerTests.Execute(cache, bOps);
+        var b = CreatedId(bOps, PhPhonemeSetPhonemesOperationKinds.Create);
+
+        var sameLength = new AuthorPhonologicalRuleIntent("same-len", PhonologicalRuleDirection.Simultaneous,
+            [new(Phoneme: a), new(Phoneme: a)], [new(Phoneme: b), new(Phoneme: b)], [], []);
+        var shorter = sameLength with { Name = "shorter", Output = [new(Phoneme: b)] };
+        var longer = sameLength with { Name = "longer", Output = [new(Phoneme: b), new(Phoneme: b), new(Phoneme: b)] };
+        var deletion = sameLength with { Name = "deletion", Output = [] };
+
+        Assert.True(SimultaneousFocusOverlap.FocusMaySelfOverlap(cache, sameLength));
+        Assert.False(SimultaneousFocusOverlap.ScreenRefuses(cache, sameLength));
+        Assert.Null(SimultaneousFocusOverlap.WarningFor(cache, sameLength));
+        Assert.True(SimultaneousFocusOverlap.ScreenRefuses(cache, shorter));
+        Assert.NotNull(SimultaneousFocusOverlap.WarningFor(cache, shorter));
+        Assert.True(SimultaneousFocusOverlap.ScreenRefuses(cache, longer));
+        Assert.True(SimultaneousFocusOverlap.ScreenRefuses(cache, deletion));
+
+        // Direct IPhRegularRule: same-length admitted, boundary-creating refused, boundary-in-focus admitted.
+        var ruleOps = AuthorPhonologicalRuleComposer.Build(cache, sameLength);
+        SoundSystemComposerTests.Execute(cache, ruleOps);
+        var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS));
+        Assert.False(SimultaneousFocusOverlap.ScreenRefuses(cache, rule));
+
+        var phonemeSet = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0];
+        OwnedBoundaryMarkerFixture.EnsureReservedMarkers(cache, phonemeSet);
+        var wordBdry = phonemeSet.BoundaryMarkersOC.First(p => p.Guid == LangProjectTags.kguidPhRuleWordBdry);
+        var phonemeB = cache.ServiceLocator.GetInstance<IPhPhonemeRepository>().GetObject(b.ToGuid());
+        var bdryCtx = cache.ServiceLocator.GetInstance<IPhSimpleContextBdryFactory>().Create();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var rhs = rule.RightHandSidesOS[0];
+            rhs.StrucChangeOS.RemoveAt(1);
+            rhs.StrucChangeOS.Add(bdryCtx);
+            bdryCtx.FeatureStructureRA = wordBdry;
+        });
+        Assert.True(SimultaneousFocusOverlap.ScreenRefuses(cache, rule));
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var lhsBdry = cache.ServiceLocator.GetInstance<IPhSimpleContextBdryFactory>().Create();
+            rule.StrucDescOS.Add(lhsBdry);
+            lhsBdry.FeatureStructureRA = wordBdry;
+            var rhsSeg = cache.ServiceLocator.GetInstance<IPhSimpleContextSegFactory>().Create();
+            rule.RightHandSidesOS[0].StrucChangeOS.Add(rhsSeg);
+            rhsSeg.FeatureStructureRA = phonemeB;
+        });
+        Assert.False(SimultaneousFocusOverlap.ScreenRefuses(cache, rule));
+    }
 }

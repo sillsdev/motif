@@ -204,6 +204,10 @@ public static class MotifDataPaths
     public static string AffectedScreenScratch(string workerRoot) =>
         Path.Combine(workerRoot, "scratch", "affected-screen");
 
+    /// <summary>The affected-screen cascade layer cache folder inside <paramref name="workerRoot"/>.</summary>
+    public static string AffectedScreenCache(string workerRoot) =>
+        Path.Combine(workerRoot, "scratch", "affected-screen-cache");
+
     /// <summary>The durable Trial evidence sidecar folder for <paramref name="storePath"/>.</summary>
     public static string TrialExports(string storePath) => storePath + TrialExportsSuffix;
 

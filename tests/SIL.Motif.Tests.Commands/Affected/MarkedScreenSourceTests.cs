@@ -392,12 +392,28 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void TheScratchRootDefaultsUnderTheWorkerRoot()
+    public void TheScratchRootAndCacheDirDefaultUnderTheWorkerRootAndPassCacheDirToInvoker()
     {
         using (MotifSettings.Push((MotifSettings.WorkerRoot, "/w/root")))
         {
             Assert.Equal(Path.GetFullPath(Path.Combine("/w/root", "scratch", "affected-screen")), MarkedScreenSource.DefaultScratchRoot());
+            Assert.Equal(Path.GetFullPath(Path.Combine("/w/root", "scratch", "affected-screen-cache")), MarkedScreenSource.DefaultCacheDir());
         }
+
+        var marks = Marks(out var name);
+        var cacheDirs = new List<string?>();
+        var invoker = new Canned((_, screen) =>
+        {
+            cacheDirs.Add(screen.CacheDir);
+            return ([], Summary(name));
+        });
+        using var temp = TestTempDirectory.Create("motif-screen-cache-dir-");
+        var scratchRoot = temp.Combine("scratch");
+        var grammar = temp.Combine("grammar.fwdata");
+        File.WriteAllBytes(grammar, []);
+        new MarkedScreenSource(invoker, scratchRoot: scratchRoot).Screen(new MarkedScreenInput(grammar, grammar, marks, ["maybe"], null), _ => { }, default);
+        Assert.Equal(2, cacheDirs.Count);
+        Assert.All(cacheDirs, dir => Assert.Equal(temp.Combine("scratch-cache"), dir));
     }
 
     [Fact]

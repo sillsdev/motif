@@ -687,7 +687,7 @@ internal static class TestHygiene
         "src/|!src/SIL.Motif.Host/MotifDataPaths.cs|!src/SIL.Motif.Host/Platform/InstallLayout.cs";
 
     private static readonly Regex DataPathLiteral = new(
-        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|after-grammars|affected-screen|pangloss-invocations|pending-release|missing-projects|entry-owners|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""");
+        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|after-grammars|affected-screen|affected-screen-cache|pangloss-invocations|pending-release|missing-projects|entry-owners|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""");
 
     private static readonly Regex IdentityImport = new(
         @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?|f?stat(?:at)?(?:64)?)""");

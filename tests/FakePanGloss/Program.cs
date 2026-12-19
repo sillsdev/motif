@@ -78,7 +78,7 @@ internal static class Program
             [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
                 new("--work-columns", false), new("--analyses", true)], RunBatch),
         new("screen", ["grammar", "wordforms.tsv"],
-            [new("--out", true), new("--summary-out", true), new("--query", true)], RunScreen),
+            [new("--out", true), new("--summary-out", true), new("--query", true), new("--deadline-ms", true), new("--cache-dir", true)], RunScreen),
         new("facts", ["snapshot.json"],
             [new("--out", true), new("--context", true), new("--light", false), new("--json", false)], RunFacts),
         new("import", ["project.fwdata"], [new("--out", true)], RunImport),
@@ -304,7 +304,7 @@ internal static class Program
         {
             if (args[i] == "--out" && i + 1 < args.Length) rowsPath = args[++i];
             else if (args[i] == "--summary-out" && i + 1 < args.Length) summaryPath = args[++i];
-            else if (args[i] == "--query" && i + 1 < args.Length) i++;
+            else if (args[i] is "--query" or "--deadline-ms" or "--cache-dir" && i + 1 < args.Length) i++;
         }
         var directory = Path.GetDirectoryName(Path.GetFullPath(args[1]));
         RecordArgv(directory, args);

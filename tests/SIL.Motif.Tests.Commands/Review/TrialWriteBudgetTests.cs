@@ -26,6 +26,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -39,7 +40,8 @@ namespace SIL.Motif.Tests.Commands.Review;
 
 public sealed class TrialWriteBudgetTests : IDisposable
 {
-    private const long WriteBudgetBytes = 10L * 1024 * 1024;
+    private const long TenThousandWriteBudgetBytes = 1L * 1024 * 1024;
+    private const long HundredThousandWriteBudgetBytes = 10L * 1024 * 1024;
     private static readonly ReadingSignature SampleSignature = new([new ReadingMorpheme(
         ReadingSignatureFixture.StemEntryId, ReadingSignatureFixture.Id(4), [], ReadingSenseStatus.Resolved,
         ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
@@ -60,10 +62,20 @@ public sealed class TrialWriteBudgetTests : IDisposable
     }
 
     [Fact]
-    public async Task HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity()
+    public Task TenThousandWordTrialWritesUnderOneMegabyteWithFullReaderAndCompactionParity() =>
+        RunTrialWriteBudgetAsync(10_000, "10k", TenThousandWriteBudgetBytes);
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public Task HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity() =>
+        RunTrialWriteBudgetAsync(100_000, "100k", HundredThousandWriteBudgetBytes);
+
+    private async Task RunTrialWriteBudgetAsync(int wordCount, string label, long writeBudgetBytes)
     {
-        const int wordCount = 100_000;
-        const string jobId = "job/budget-100k";
+        var deltaSlice = wordCount / 200;
+        var jobId = $"job/budget-{label}";
+        var baseAssessmentId = $"b-{label}";
+        var afterAssessmentId = $"after-{label}";
         var projectPath = CreateSyntheticProject();
         var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
         var baselineDigest = "sha256:" + new string('a', 64);
@@ -73,16 +85,16 @@ public sealed class TrialWriteBudgetTests : IDisposable
         var scope = ScopeCodec.Write(new StoredScope.Trial(
             "all", words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
         var selection = Selection.Create("all", words);
-        var invocation = new BatchInvocationEvidence("inv/100k", "source.fwdata", "sha256:source", parserSha,
+        var invocation = new BatchInvocationEvidence($"inv/{label}", "source.fwdata", "sha256:source", parserSha,
             "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
 
         var baseWords = words.Select((w, i) => ProposalCompareExports.SyntheticWord(w, parsed: i % 2 == 0, work: 100 + (i % 7), signature: SampleSignature)).ToArray();
         var afterWords = baseWords.Select((bw, i) =>
         {
-            // 1,500 changed/work-updated words (1.5% delta): 500 lost, 500 gained, 500 work-changed, 1 stopped.
-            if (i < 500) return ProposalCompareExports.SyntheticWord(bw.Word, parsed: false, work: 250, stopped: i == 0, signature: SampleSignature);
-            if (i < 1000) return ProposalCompareExports.SyntheticWord(bw.Word, parsed: true, work: 250, signature: SampleSignature);
-            if (i < 1500) return bw with { ParserWork = 250, ElapsedMs = 15 };
+            // 1.5% changed/work-updated words (3 * deltaSlice): lost, gained, work-changed, and 1 stopped.
+            if (i < deltaSlice) return ProposalCompareExports.SyntheticWord(bw.Word, parsed: false, work: 250, stopped: i == 0, signature: SampleSignature);
+            if (i < deltaSlice * 2) return ProposalCompareExports.SyntheticWord(bw.Word, parsed: true, work: 250, signature: SampleSignature);
+            if (i < deltaSlice * 3) return bw with { ParserWork = 250, ElapsedMs = 15 };
             return bw with { ElapsedMs = 12 };
         }).ToArray();
 
@@ -100,7 +112,6 @@ public sealed class TrialWriteBudgetTests : IDisposable
 
         string proposalId = CanonicalId.Mint("proposal/").Value;
         string proposalJson = ProposalCompareExports.OtherProposalJson(proposalId);
-        var caseKeys = planned.Select(p => p.CaseKey).ToArray();
         ReviewReportId? reportId = null;
 
         long beforeTotalBytes = 0;
@@ -118,7 +129,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
             baselineJson = JsonSerializer.Serialize(storedBaseline, MotifJson.CreateOptions());
 
             var assessments = new AssessmentRepository(database);
-            assessments.Record(ProposalCompareExports.NewTestAssessment("b-100k", null, baselineJson, scope, selection, invocation, baseWords));
+            assessments.Record(ProposalCompareExports.NewTestAssessment(baseAssessmentId, null, baselineJson, scope, selection, invocation, baseWords));
             beforeTotalBytes = MeasureDbAndAllSidecars(database);
 
             var inputs = new FrozenReviewInputs(projectKey, proposalId, "scope", "manifest", null, [], [], planned)
@@ -130,21 +141,21 @@ public sealed class TrialWriteBudgetTests : IDisposable
                 Baseline = baseline,
             });
 
-            assessments.Record(ProposalCompareExports.NewTestAssessment("after-100k", "b-100k", baselineJson, scope, selection,
-                invocation with { InvocationId = "inv/100k-after" }, afterWords,
+            assessments.Record(ProposalCompareExports.NewTestAssessment(afterAssessmentId, baseAssessmentId, baselineJson, scope, selection,
+                invocation with { InvocationId = $"inv/{label}-after" }, afterWords,
                 proposalId: CanonicalId.Parse(proposalId), intentDigest: IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson))));
 
             var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
             {
-                BaselineAssessmentIds = ["b-100k"],
+                BaselineAssessmentIds = [baseAssessmentId],
                 ReviewCounterSemantics = 1,
-                ReviewBaselines = [new ReviewBaselinePartition("en", [], ["b-100k"])],
+                ReviewBaselines = [new ReviewBaselinePartition("en", [], [baseAssessmentId])],
             };
             var resultJson = JsonSerializer.Serialize(new
             {
-                assessmentIds = new[] { "after-100k" },
+                assessmentIds = new[] { afterAssessmentId },
                 reviewCounterSemantics = 1,
-                reviewAfter = new[] { new ReviewAfterPartition("en", [], ["after-100k"]) },
+                reviewAfter = new[] { new ReviewAfterPartition("en", [], [afterAssessmentId]) },
             }, MotifJson.CreateOptions());
             new JobRepository(database).Create(jobId, projectKey, "trial",
                 JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
@@ -198,12 +209,12 @@ public sealed class TrialWriteBudgetTests : IDisposable
 
         var totalTrialBytes = dbDeltaBytes + sidecarDeltaBytes;
         _output.WriteLine(
-            $"100k Trial (1.5% delta): DB+WAL growth={dbDeltaBytes:N0} B, ReviewInputs={sidecarDeltaBytes:N0} B, " +
+            $"{label} Trial (1.5% delta): DB+WAL growth={dbDeltaBytes:N0} B, ReviewInputs={sidecarDeltaBytes:N0} B, " +
             $"Total={totalTrialBytes:N0} B ({totalTrialBytes / (1024.0 * 1024.0):F2} MB)");
-        Assert.True(totalTrialBytes < WriteBudgetBytes,
-            $"100k-word Trial wrote {totalTrialBytes:N0} bytes (>= {WriteBudgetBytes:N0} budget).");
+        Assert.True(totalTrialBytes < writeBudgetBytes,
+            $"{label}-word Trial wrote {totalTrialBytes:N0} bytes (>= {writeBudgetBytes:N0} budget).");
 
-        // Verify streaming witness rows (100k) vs stopped-only export skipping witnesses.
+        // Verify streaming witness rows vs stopped-only export skipping witnesses.
         var outAllPath = Path.Combine(_root, "out-rows.jsonl");
         var rowsOutcome = TrialReportRowsExport.Write(
             projectPath, new ReviewReadRequest("", proposalId, ReportId: reportId?.Value),
@@ -220,16 +231,17 @@ public sealed class TrialWriteBudgetTests : IDisposable
         Assert.Equal(0, stoppedOutcome.Value!.WitnessRows);
         Assert.Equal(1, stoppedOutcome.Value.StoppedRows);
 
-        // Verify query readings --in trial:<id> reads only delta rows, preserving 99,999 Measured denominator.
+        // Verify query readings --in trial:<id> reads only delta rows, preserving (wordCount - 1) Measured denominator.
         using (var reads = RepositoryReadCounters.BeginScope())
         {
             var deltaOutcome = TrialReadingDelta.Read(new ReadTrialDeltaRequest(projectPath, JobId: jobId));
             Assert.True(deltaOutcome.Succeeded, deltaOutcome.Refusal?.Message);
-            Assert.Equal(249, deltaOutcome.Value!.Counts.Lost);
-            Assert.Equal(250, deltaOutcome.Value.Counts.Gained);
-            Assert.Equal(99_999, deltaOutcome.Value.Counts.Measured);
+            Assert.Equal((deltaSlice / 2) - 1, deltaOutcome.Value!.Counts.Lost);
+            Assert.Equal(deltaSlice / 2, deltaOutcome.Value.Counts.Gained);
+            Assert.Equal(wordCount - 1, deltaOutcome.Value.Counts.Measured);
             var deserialized = reads.Snapshot().RecordsDeserialized;
-            Assert.True(deserialized <= 3_500, $"Expected delta-only read, deserialized {deserialized}.");
+            var maxDeserialized = Math.Max(400, deltaSlice * 7);
+            Assert.True(deserialized <= maxDeserialized, $"Expected delta-only read, deserialized {deserialized}.");
         }
 
         // Verify consecutive Trial promotion compaction (depth 8), ancestor pruning, and GDR reads.

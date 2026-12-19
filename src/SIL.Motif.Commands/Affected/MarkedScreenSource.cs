@@ -13,7 +13,8 @@ namespace SIL.Motif.Commands.Affected;
 /// The marked screen backend: one <c>pangloss screen --query</c> run on the Baseline and one on the after-grammar, each answering the
 /// Proposal's queries for every word, merged by word. A word is in the set unless both runs answer no.
 /// </summary>
-internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null, bool? keepScratch = null) : IMarkedScreenSource, IDisposable
+internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null,
+    bool? keepScratch = null, string? cacheDir = null) : IMarkedScreenSource, IDisposable
 {
     /// <summary>The pinned parser's screen, or a backend that says the parser is missing.</summary>
     public static IMarkedScreenSource Default() => PanGlossExecutable.TryLocate() is { } path
@@ -40,6 +41,21 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     internal static string DefaultScratchRoot()
     {
         return MotifDataPaths.AffectedScreenScratch(MachineScope.FullPath(MotifDataPaths.ResolveWorkerRoot()));
+    }
+
+    /// <summary>Where PanGloss caches compiled cascade layers across runs: <c>scratch/affected-screen-cache</c> under the worker root.</summary>
+    internal static string DefaultCacheDir()
+    {
+        return MotifDataPaths.AffectedScreenCache(MachineScope.FullPath(MotifDataPaths.ResolveWorkerRoot()));
+    }
+
+    private string? ResolveCacheDir()
+    {
+        if (cacheDir is not null) return string.IsNullOrWhiteSpace(cacheDir) ? null : cacheDir;
+        if (scratchRoot is null) return DefaultCacheDir();
+        var full = MachineScope.FullPath(scratchRoot);
+        var parent = Path.GetDirectoryName(full);
+        return parent is null ? MotifDataPaths.AffectedScreenCache(full) : Path.Combine(parent, Path.GetFileName(full) + "-cache");
     }
 
     private string MakeScratch()
@@ -128,7 +144,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         {
             // PanGloss stops itself a grace before the kill and reports its rows.
             var request = new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath,
-                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap))
+                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap), ResolveCacheDir())
             { KeptScratch = keep ? scratch : null };
             outcome = invoker.RunAsync(request, "affected-" + side, linked.Token, cap).GetAwaiter().GetResult();
         }

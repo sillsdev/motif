@@ -276,7 +276,7 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AnEditOfAPartOfSpeechAnAnalysisUsesFallsBackToTheWholeCorpusAsRequiredPos()
+    public void AnEditOfAPartOfSpeechAnAnalysisUsesMarksTheCategory()
     {
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
@@ -296,16 +296,20 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
 
         var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/moveToOwner", pristine.Seed.PartOfSpeechId,
             after: new { fromOwner = Id(listId), fromIsList = true, toOwner = Id(otherId), toIsList = false })], before, after);
-        var set = SetOf(marks, new Parse("anything", [], []), new Parse("other", [], []));
+        var set = SetOf(marks,
+            new Parse("in-category", [pristine.Seed.PartOfSpeechId], [pristine.Seed.PartOfSpeechId]),
+            new Parse("other", [Guid.NewGuid()], [Guid.NewGuid()]));
 
-        Assert.Equal(OperationDisposition.Unmarkable, Assert.Single(marks.Operations).Disposition);
-        Assert.Equal("unmarkable:required-pos", set.WholeCorpusReason);
-        Assert.Equal(["anything", "other"], Forms(set));
-        Assert.All(set.Rows, row => Assert.Equal("unmarkable:required-pos", row.Fallback));
+        var op = Assert.Single(marks.Operations);
+        Assert.Equal(OperationDisposition.Marked, op.Disposition);
+        Assert.Null(set.WholeCorpusReason);
+        Assert.Equal(["in-category"], Forms(set));
+        Assert.Contains(op.Query!.Before, item => item == new MarkedObject("category", pristine.Seed.PartOfSpeechId.ToString("D"), false));
+        Assert.Contains(op.Query!.After, item => item == new MarkedObject("category", pristine.Seed.PartOfSpeechId.ToString("D"), false));
     }
 
     [Fact]
-    public void AnAffixTemplateCreatedUnderAPartOfSpeechFallsBackToTheWholeCorpusAsRequiredPos()
+    public void AnAffixTemplateCreatedUnderAPartOfSpeechMarksTheTemplate()
     {
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
@@ -318,14 +322,20 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         });
 
         var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/createAffixTemplates", pristine.Seed.PartOfSpeechId, templateId)], before, after);
-        var set = SetOf(marks, new Parse("bare-stem", [], []));
+        var set = SetOf(marks,
+            new Parse("bare-stem", [], [templateId]),
+            new Parse("bystander", [Guid.NewGuid()], [Guid.NewGuid()]));
 
-        Assert.Equal("unmarkable:required-pos", set.WholeCorpusReason);
+        var op = Assert.Single(marks.Operations);
+        Assert.Equal(OperationDisposition.Marked, op.Disposition);
+        Assert.Null(set.WholeCorpusReason);
         Assert.Equal(["bare-stem"], Forms(set));
+        Assert.Contains(op.Query!.Before, item => item == new MarkedObject("template", templateId.ToString("D"), true));
+        Assert.Contains(op.Query!.After, item => item == new MarkedObject("template", templateId.ToString("D"), true));
     }
 
     [Fact]
-    public void AnAffixTemplateMovedToAnotherPartOfSpeechFallsBackToTheWholeCorpusAsRequiredPos()
+    public void AnAffixTemplateMovedToAnotherPartOfSpeechMarksTheTemplate()
     {
         using var before = pristine.NewScratch();
         using var after = pristine.NewScratch();
@@ -341,13 +351,23 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         Edit(before, () => Build(before, false));
         Edit(after, () => Build(after, true));
 
-        var marks = AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/moveToOwner", templateId, after: new { owner = Id(otherId) })], before, after);
+        var marks = AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/moveToOwner", templateId,
+            after: new { fromOwner = Id(pristine.Seed.PartOfSpeechId), toOwner = Id(otherId) })], before, after);
+        var set = SetOf(marks,
+            new Parse("bare-stem", [templateId], []),
+            new Parse("new-stem", [], [templateId]),
+            new Parse("bystander", [Guid.NewGuid()], [Guid.NewGuid()]));
 
-        Assert.Equal("unmarkable:required-pos", SetOf(marks, new Parse("bare-stem", [], [])).WholeCorpusReason);
+        var op = Assert.Single(marks.Operations);
+        Assert.Equal(OperationDisposition.Marked, op.Disposition);
+        Assert.Null(set.WholeCorpusReason);
+        Assert.Equal(["bare-stem", "new-stem"], Forms(set));
+        Assert.Equal([new MarkedObject("template", templateId.ToString("D"), true)], op.Query!.Before);
+        Assert.Equal([new MarkedObject("template", templateId.ToString("D"), true)], op.Query!.After);
     }
 
     [Fact]
-    public void AnEditOfAnAffixTemplateInTheSamePartOfSpeechFallsBackAsRequiredPos()
+    public void AnEditOfAnAffixTemplateInTheSamePartOfSpeechMarksTheTemplate()
     {
         using var cache = pristine.NewScratch();
         var templateId = Guid.NewGuid();
@@ -359,7 +379,14 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         });
 
         var marks = AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/setFinal", templateId, after: new { value = true })], cache, cache);
+        var set = SetOf(marks,
+            new Parse("bare-stem", [templateId], [templateId]),
+            new Parse("bystander", [Guid.NewGuid()], [Guid.NewGuid()]));
 
-        Assert.Equal("required-pos", Assert.Single(marks.Operations).WholeCorpusKind);
+        var op = Assert.Single(marks.Operations);
+        Assert.Equal(OperationDisposition.Marked, op.Disposition);
+        Assert.Null(op.WholeCorpusKind);
+        Assert.Null(set.WholeCorpusReason);
+        Assert.Equal(["bare-stem"], Forms(set));
     }
 }

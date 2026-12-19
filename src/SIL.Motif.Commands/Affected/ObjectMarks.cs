@@ -259,18 +259,18 @@ internal static class ObjectMarks
         }
     }
 
-    /// <summary>The reason prefix an operation carries when a required part of speech cannot be bounded by any mark.</summary>
-    internal const string RequiredPos = "required-pos";
-
-    // No mark names a part of speech or an active template's, so a used part of speech falls back.
+    // PanGloss resolves category marks to the POS subtree, analyses, templates, phon subrules and affix allomorphs.
     private static void PartOfSpeech(IPartOfSpeech pos, Collector found)
     {
-        bool Read(IPartOfSpeech node) => node.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any() ||
+        bool Read(IPartOfSpeech node) =>
+            node.ReferringObjects.OfType<IMoMorphSynAnalysis>().Any() ||
+            node.ReferringObjects.OfType<IPhSegRuleRHS>().Any() ||
+            node.ReferringObjects.OfType<IMoAffixAllomorph>().Any() ||
             node.AffixTemplatesOS.Any(IsActiveTemplate) ||
             node.SubPossibilitiesOS.OfType<IPartOfSpeech>().Any(Read);
         if (Read(pos))
-            found.Unmarkable.Add(RequiredPos + ": a part of speech an analysis or an affix template requires has no mark the screen follows");
-        else found.Inert.Add("a part of speech no grammatical info or active affix template uses is read by no parse");
+            found.Add(MarkKind.Category, pos.Guid);
+        else found.Inert.Add("a part of speech no grammatical info, affix allomorph, phonological rule or active affix template uses is read by no parse");
     }
 
     // A stem name is read by the stem allomorphs that carry it and the derivational affixes that require it.
@@ -334,15 +334,20 @@ internal static class ObjectMarks
             found.Inert.Add("an affix slot with no affix or no active template is read by no parse");
             return;
         }
-        foreach (var affix in slot.ReferringObjects.OfType<IMoInflAffMsa>()) Msa(affix, found);
-        foreach (var template in activeTemplates) Template(template, found, shallow);
+        if (HasAnyMsa(slot))
+            // PanGloss omits slots whose MSAs all fail to build rules, so allow absent.
+            found.Add(MarkKind.Slot, slot.Guid, mayBeAbsent: true);
+        else
+            // PanGloss omits ILexEntryInflType-only slots without an MSA; mark active templates.
+            foreach (var template in activeTemplates) Template(template, found, shallow);
     }
 
     private static void Template(IMoInflAffixTemplate template, Collector found, bool shallow)
     {
         if (shallow) return;
         if (IsActiveTemplate(template))
-            found.Unmarkable.Add(RequiredPos + ": an affix template's required part of speech has no mark the screen follows");
+            // PanGloss omits templates whose slots all lack compiled rules, so allow absent.
+            found.Add(MarkKind.Template, template.Guid, mayBeAbsent: true);
         else
             found.Inert.Add("a disabled or empty affix template is read by no parse");
     }

@@ -9,8 +9,7 @@ namespace SIL.Motif.Runner.Composers;
 
 /// <summary>
 /// Checks whether a <c>simultaneous</c> regular rewrite rule has a multi-token focus whose sites can share a
-/// segment, matching PanGloss's <c>focus_may_self_overlap</c> check for
-/// <c>construct.overlapping-simultaneous-multi-token-focus</c>, pinned by <c>SimultaneousFocusOverlapTests</c>.
+/// segment and trigger <c>construct.overlapping-simultaneous-multi-token-focus</c>, pinned by <c>SimultaneousFocusOverlapTests</c>.
 /// </summary>
 public static class SimultaneousFocusOverlap
 {
@@ -22,12 +21,12 @@ public static class SimultaneousFocusOverlap
     private sealed record BoundaryNode : FocusNode;
     private sealed record UnknownNode : FocusNode;
 
-    /// <summary>Returns the compose warning message for <paramref name="intent"/>, or null when it does not overlap.</summary>
+    /// <summary>Returns the compose warning message for <paramref name="intent"/>, or null when the screen admits it.</summary>
     public static string? WarningFor(LcmCache cache, AuthorPhonologicalRuleIntent intent)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
-        return FocusMaySelfOverlap(cache, intent)
+        return ScreenRefuses(cache, intent)
             ? ComposeWarningMessage(intent.Name, intent.Input.Count, intent)
             : null;
     }
@@ -57,10 +56,73 @@ public static class SimultaneousFocusOverlap
             change.Direction ?? current.Direction,
             change.Input ?? current.Input,
             [], [], [], RightHandSides: outcomes);
-        return FocusMaySelfOverlap(cache, resulting, excludeRuleGuid: regular.Guid)
+        return ScreenRefuses(cache, resulting, excludeRuleGuid: regular.Guid)
             ? ComposeWarningMessage(resulting.Name, resulting.Input.Count, resulting)
             : null;
     }
+
+    /// <summary>Returns whether <paramref name="intent"/> triggers <c>construct.overlapping-simultaneous-multi-token-focus</c>, pinned by <c>SimultaneousFocusOverlapTests</c>.</summary>
+    public static bool ScreenRefuses(LcmCache cache, AuthorPhonologicalRuleIntent intent, Guid? excludeRuleGuid = null)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(intent);
+        return FocusMaySelfOverlap(cache, intent, excludeRuleGuid) && !IsSameLengthSimultaneousShape(cache, intent);
+    }
+
+    /// <summary>Returns whether <paramref name="rule"/> triggers <c>construct.overlapping-simultaneous-multi-token-focus</c>, pinned by <c>SimultaneousFocusOverlapTests</c>.</summary>
+    public static bool ScreenRefuses(LcmCache cache, IPhRegularRule rule)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(rule);
+        return FocusMaySelfOverlap(cache, rule) && !IsSameLengthSimultaneousShape(rule);
+    }
+
+    private static bool IsSameLengthSimultaneousShape(LcmCache cache, AuthorPhonologicalRuleIntent intent)
+    {
+        if (intent.Direction != PhonologicalRuleDirection.Simultaneous ||
+            intent.Input.Count < 2 ||
+            intent.Outcomes.Count == 0)
+            return false;
+        var repository = cache.ServiceLocator.ObjectRepository;
+        if (!intent.Input.All(item => IsSimpleIntentItem(repository, item))) return false;
+        return intent.Outcomes.All(outcome =>
+            outcome.Output.Count == intent.Input.Count &&
+            outcome.Output.All(item => IsSimpleIntentItem(repository, item)));
+    }
+
+    private static bool IsSimpleIntentItem(ICmObjectRepository repository, PhonologicalRuleItem item)
+    {
+        if (item.Change is { Count: > 0 }) return true;
+        if (item.Phoneme is { } phonemeId &&
+            repository.TryGetObject(LexicalFormAuthoring.Normalize(phonemeId).ToGuid(), out var foundPhoneme) &&
+            foundPhoneme is IPhPhoneme)
+            return true;
+        if (item.NaturalClass is { } classId &&
+            repository.TryGetObject(LexicalFormAuthoring.Normalize(classId).ToGuid(), out var foundClass) &&
+            foundClass is IPhNaturalClass)
+            return true;
+        return false;
+    }
+
+    private static bool IsSameLengthSimultaneousShape(IPhRegularRule rule)
+    {
+        if (rule.Disabled || rule.Direction != 2 || rule.StrucDescOS.Count < 2 || rule.RightHandSidesOS.Count == 0)
+            return false;
+        if (!rule.StrucDescOS.All(IsSimpleContext)) return false;
+        foreach (var rhs in rule.RightHandSidesOS)
+            if (rhs.StrucChangeOS.Count != rule.StrucDescOS.Count || !rhs.StrucChangeOS.All(IsSimpleContext))
+                return false;
+        return rule.StrucDescOS.Any(context => context is IPhSimpleContextBdry) ||
+            !rule.RightHandSidesOS.Any(rhs => rhs.StrucChangeOS.Any(context => context is IPhSimpleContextBdry));
+    }
+
+    private static bool IsSimpleContext(IPhPhonContext context) => context switch
+    {
+        IPhSimpleContextSeg { FeatureStructureRA: not null } => true,
+        IPhSimpleContextNC { FeatureStructureRA: not null } => true,
+        IPhSimpleContextBdry { FeatureStructureRA: not null } => true,
+        _ => false,
+    };
 
     /// <summary>Returns whether <paramref name="intent"/> has a <c>simultaneous</c> multi-token focus whose sites may overlap.</summary>
     public static bool FocusMaySelfOverlap(LcmCache cache, AuthorPhonologicalRuleIntent intent, Guid? excludeRuleGuid = null)
@@ -90,7 +152,8 @@ public static class SimultaneousFocusOverlap
         var anchoredNote = intent is not null && HasBoundaryOrContext(intent)
             ? " Because this rule is conditioned by a context or boundary, switching direction to 'left-to-right' (or 'right-to-left') often gives the same result."
             : " If simultaneous self-overlap is not needed, switching direction to 'left-to-right' (or 'right-to-left') avoids the refusal.";
-        return $"Rule '{label}' uses direction 'simultaneous' with a {focusLength}-token focus whose sites may overlap. " +
+        return $"Rule '{label}' uses direction 'simultaneous' with a {focusLength}-token focus whose sites may overlap " +
+            "and whose output changes length or introduces a boundary on an all-segment focus. " +
             "FieldWorks and HermitCrab support it, so keep 'simultaneous' if overlapping self-feeding on the unchanged string is intended; " +
             "however, PanGloss's Affected Set screen cannot compile it (construct.overlapping-simultaneous-multi-token-focus), so Trials will fall back to whole-corpus parsing." +
             anchoredNote;

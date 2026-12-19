@@ -576,8 +576,10 @@ public abstract record PanGlossRequest
     /// the caller says. Without queries it is the plain screen: one yes, no or undecided row per word, where a no is sound.
     /// <paramref name="DeadlineMs"/>, when set, is PanGloss's own wall-clock budget for the build and the run (<c>--deadline-ms</c>): at it
     /// the screen stops cleanly, keeps the rows it has and says so in the summary's <c>stopReason</c> and <c>wordforms.done</c>.
+    /// <paramref name="CacheDir"/>, when non-empty, enables PanGloss's bounded disk cache for compiled cascade layers (<c>--cache-dir</c>).
     /// </summary>
-    public sealed record Screen(string GrammarPath, string WordsPath, string? QueriesPath, string RowsPath, string SummaryPath, long? DeadlineMs = null) : PanGlossRequest
+    public sealed record Screen(string GrammarPath, string WordsPath, string? QueriesPath, string RowsPath, string SummaryPath,
+        long? DeadlineMs = null, string? CacheDir = null) : PanGlossRequest
     {
         public override string Subcommand => "screen";
 
@@ -614,6 +616,11 @@ public abstract record PanGlossRequest
             {
                 startInfo.ArgumentList.Add("--deadline-ms");
                 startInfo.ArgumentList.Add(deadline.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+            if (!string.IsNullOrWhiteSpace(CacheDir))
+            {
+                startInfo.ArgumentList.Add("--cache-dir");
+                startInfo.ArgumentList.Add(CacheDir);
             }
         }
 
