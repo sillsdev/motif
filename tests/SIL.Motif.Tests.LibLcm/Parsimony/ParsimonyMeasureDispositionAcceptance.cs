@@ -82,6 +82,14 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.Equal("active", Assert.Single(report.DispositionProjection!.Findings,
             item => item.Finding.FindingId == finding.FindingId).State);
         var storePath = Path.ChangeExtension(projectPath, ".motif.db");
+        using (var checkpointConnection = new Microsoft.Data.Sqlite.SqliteConnection(
+            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = storePath, Pooling = false }.ToString()))
+        {
+            checkpointConnection.Open();
+            using var checkpoint = checkpointConnection.CreateCommand();
+            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            checkpoint.ExecuteNonQuery();
+        }
         var initialStore = await File.ReadAllBytesAsync(storePath);
         try
         {
@@ -106,6 +114,12 @@ internal static class ParsimonyMeasureDispositionAcceptance
         finally
         {
             await File.WriteAllBytesAsync(projectPath, initialProject);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+            {
+                var sidecar = storePath + suffix;
+                if (File.Exists(sidecar)) File.Delete(sidecar);
+            }
+            await File.WriteAllBytesAsync(storePath, initialStore);
         }
     }
 
@@ -173,20 +187,11 @@ internal static class ParsimonyMeasureDispositionAcceptance
             judgments = JudgmentLineageResolver.Resolve(snapshot);
         }
 
-        var verifyRunnerAfterApply = route.Disposition == "keep";
-        var refreshedReport = verifyRunnerAfterApply
-            ? await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner)
-            : report;
-        var refreshedFinding = verifyRunnerAfterApply
-            ? Assert.Single(refreshedReport.Findings, item => item.MeasureId == measureId &&
-                item.FindingId == finding.FindingId)
-            : finding;
+        var refreshedReport = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner);
+        var refreshedFinding = Assert.Single(refreshedReport.Findings, item => item.MeasureId == measureId &&
+            item.FindingId == finding.FindingId);
         Assert.Equal(StripDigest(finding.EvidenceDigest), StripDigest(refreshedFinding.EvidenceDigest));
-        var projected = verifyRunnerAfterApply
-            ? refreshedReport.DispositionProjection!
-            : ParsimonyDispositionQuery.Project(report.Inputs.BundleId, report.ReportId,
-                report.Inputs.BaselineToken.BundleDigest, [finding], judgments);
-        var refreshedRow = Assert.Single(projected.Findings,
+        var refreshedRow = Assert.Single(refreshedReport.DispositionProjection!.Findings,
             item => item.Finding.FindingId == finding.FindingId);
         Assert.Equal(route.Disposition == "ask" ? "active" : "suppressed", refreshedRow.State);
 
@@ -201,8 +206,6 @@ internal static class ParsimonyMeasureDispositionAcceptance
             Assert.Equal(route.Reason, row.Reason);
             Assert.Equal(1, resurfaced.ResurfacedCount);
         }
-
-        await Task.CompletedTask;
     }
 
     internal static async Task<ParsimonyReportResponse> RefreshReportAsync(string projectPath, string workerRoot,

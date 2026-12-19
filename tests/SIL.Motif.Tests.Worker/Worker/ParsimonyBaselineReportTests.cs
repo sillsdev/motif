@@ -45,11 +45,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         public sealed record CachedBundle(
             ParsimonyBundleRecord Record,
             string FactsPath,
-            string EvidencePath,
-            BaselineToken Token);
+            string EvidencePath);
 
         public async Task<(string BundleId, ParsimonyBundleRecord Bundle)> CopyAsync(
-            string key, string targetRoot, string workerName, BaselineToken token,
+            string key, string targetRoot, string workerName,
             Func<Task<(string BundleId, ParsimonyBundleRecord Bundle)>> build)
         {
             CachedBundle cached;
@@ -59,13 +58,14 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
                 if (!_bundles.TryGetValue(key, out cached!))
                 {
                     var (_, built) = await build();
-                    var dir = Path.Combine(_root, key);
+                    var folder = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..16];
+                    var dir = Path.Combine(_root, folder);
                     Directory.CreateDirectory(dir);
                     var facts = Path.Combine(dir, "grammar-facts.sqlite");
                     var evidence = Path.Combine(dir, "evidence.sqlite");
                     File.Copy(built.GrammarFactsPath, facts, overwrite: true);
                     File.Copy(built.EvidencePath, evidence, overwrite: true);
-                    cached = new CachedBundle(built, facts, evidence, token);
+                    cached = new CachedBundle(built, facts, evidence);
                     _bundles[key] = cached;
                 }
             }
@@ -4532,7 +4532,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
     private async Task<(string BundleId, ParsimonyBundleRecord Bundle)> CopyProjectApprovedBundleAsync(string workerName)
     {
         await PublishBaselineAsync(_pristine);
-        return await _bundleTemplates.CopyAsync("project-approved", _root, workerName, _token, () =>
+        return await _bundleTemplates.CopyAsync("project-approved", _root, workerName, () =>
             BuildScopedMeasureBundleAsync("P-allo-alternation-family",
                 new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null), workerName));
     }
@@ -4541,9 +4541,9 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         ParsimonyScopeBinding binding, string workerName)
     {
         var key = binding.Kind == ParsimonyEvidenceScopeKind.ProjectApproved
-            ? "project-approved"
-            : $"default-selection:{binding.Selection?.SelectionSha256 ?? "none"}";
-        return _bundleTemplates.CopyAsync(key, _root, workerName, _token, () =>
+            ? $"project-approved|{measureId}"
+            : $"default-selection|{measureId}|{binding.Selection?.SelectionSha256 ?? "none"}";
+        return _bundleTemplates.CopyAsync(key, _root, workerName, () =>
             BuildScopedMeasureBundleAsync(measureId, binding, workerName));
     }
 

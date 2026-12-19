@@ -35,6 +35,7 @@ public sealed class RealParserFeatureRuleTests(PristineProjectFixture pristine, 
         {
             var row = rows[i];
             Assert.False(row.Capped || row.TimedOut || row.InvalidShape, words[i]);
+            Assert.Empty(row.Unavailable);
             map[words[i]] = row;
         }
         return map;

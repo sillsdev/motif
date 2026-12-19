@@ -144,17 +144,25 @@ public sealed class McpRoundTripTests(
 
         public void Dispose()
         {
+            var errors = new List<Exception>();
+            void Cleanup(Action action)
+            {
+                try { action(); }
+                catch (Exception exception) { errors.Add(exception); }
+            }
+
             foreach (var server in _sharedServers.Values)
-                server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                Cleanup(() => server.DisposeAsync().AsTask().GetAwaiter().GetResult());
             if (_readOnlyBaselineSession is not null)
-                _readOnlyBaselineSession.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                Cleanup(() => _readOnlyBaselineSession.DisposeAsync().AsTask().GetAwaiter().GetResult());
             if (_readOnlyNoBaselineSession is not null)
-                _readOnlyNoBaselineSession.DisposeAsync().AsTask().GetAwaiter().GetResult();
-            _readOnlyBaselineProject?.Dispose();
-            _readOnlyNoBaselineProject?.Dispose();
-            _sessionGate.Dispose();
-            _template.Dispose();
-            _pristine.Dispose();
+                Cleanup(() => _readOnlyNoBaselineSession.DisposeAsync().AsTask().GetAwaiter().GetResult());
+            Cleanup(() => _readOnlyBaselineProject?.Dispose());
+            Cleanup(() => _readOnlyNoBaselineProject?.Dispose());
+            Cleanup(_sessionGate.Dispose);
+            Cleanup(_template.Dispose);
+            Cleanup(_pristine.Dispose);
+            if (errors.Count > 0) throw new AggregateException(errors);
         }
     }
 
