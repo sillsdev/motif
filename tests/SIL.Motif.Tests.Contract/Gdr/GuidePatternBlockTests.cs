@@ -91,4 +91,37 @@ public sealed class GuidePatternBlockTests
         Assert.Null(GuidePatternBlock.TryParseForm([new GuidePatternLine("(none) x", [], "(none) x")], out _));
         Assert.Null(GuidePatternBlock.TryParseForm([new GuidePatternLine("x", [a], ""), new GuidePatternLine("y", [b], "")], out _));
     }
+
+    [Fact]
+    public void AnApprovedBlockWritesVersionThreeAndReadsBackAndOlderVersionsRefuseTheLine()
+    {
+        var approval = new GuidePatternApproval("cli:person", new DateTimeOffset(2026, 12, 11, 8, 0, 0, TimeSpan.Zero));
+        var reaffirmation = new GuidePatternReaffirmation("cli:person", new DateTimeOffset(2026, 12, 10, 8, 0, 0, TimeSpan.Zero), "still holds");
+        var block = new GuidePatternBlock("a", GuidePatternBlock.AgentClass, new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero), null, null, null,
+            "c1:0123456789abcdef", "c1:fedcba9876543210", ["en"], Reaffirmations: [reaffirmation], Approval: approval);
+        var lines = block.Lines(_ => "x");
+        Assert.Contains("version: 3", lines);
+        var back = GuidePatternBlock.TryParse([.. lines.Select(line => new GuidePatternLine(line, [], line))], out var problem);
+        Assert.Null(problem);
+        Assert.Equal(block, back);
+        var asVersionTwo = lines.Select(line => line == "version: 3" ? "version: 2" : line).ToList();
+        Assert.Null(GuidePatternBlock.TryParse([.. asVersionTwo.Select(line => new GuidePatternLine(line, [], line))], out var wrongVersion));
+        Assert.Contains("version 3", wrongVersion, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReaffirmedBlockWritesVersionTwoAndReadsBackAndVersionOneRefusesTheLine()
+    {
+        var reaffirmation = new GuidePatternReaffirmation("cli:person", new DateTimeOffset(2026, 12, 10, 8, 0, 0, TimeSpan.Zero), "still holds, see GDR-2");
+        var block = new GuidePatternBlock("a", GuidePatternBlock.AgentClass, new DateTimeOffset(2026, 12, 9, 8, 0, 0, TimeSpan.Zero), null, null, null,
+            "c1:0123456789abcdef", "c1:fedcba9876543210", ["en"], Reaffirmations: [reaffirmation]);
+        var lines = block.Lines(_ => "x");
+        Assert.Contains("version: 2", lines);
+        var back = GuidePatternBlock.TryParse([.. lines.Select(line => new GuidePatternLine(line, [], line))], out var problem);
+        Assert.Null(problem);
+        Assert.Equal(block, back);
+        var asVersionOne = lines.Select(line => line == "version: 2" ? "version: 1" : line).ToList();
+        Assert.Null(GuidePatternBlock.TryParse([.. asVersionOne.Select(line => new GuidePatternLine(line, [], line))], out var wrongVersion));
+        Assert.Contains("version 2", wrongVersion, StringComparison.Ordinal);
+    }
 }

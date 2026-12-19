@@ -25,16 +25,131 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>What the split SourceApprovalTests classes share; it holds no test.</summary>
-public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : IDisposable
+public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, SourceApprovalTestBase.WorldTemplate template) : IDisposable
 {
     protected readonly ConcurrentBag<TestTempDirectory> _folders = [];
+
+    /// <summary>Pre-built default World snapshots (with and without analyses) restored per test to avoid rebuilding LcmCache and SourceAdd Apply.</summary>
+    public sealed class WorldTemplate(PristineProjectFixture pristine) : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-source-approval-template-");
+        private World? _withAnalysesMeta;
+        private string? _withAnalysesSnapshot;
+        private string? _withAnalysesWork;
+        private World? _withoutAnalysesMeta;
+        private string? _withoutAnalysesSnapshot;
+        private string? _withoutAnalysesWork;
+
+        internal World Restore(bool analyses)
+        {
+            ref var meta = ref (analyses ? ref _withAnalysesMeta : ref _withoutAnalysesMeta);
+            ref var snapshot = ref (analyses ? ref _withAnalysesSnapshot : ref _withoutAnalysesSnapshot);
+            ref var work = ref (analyses ? ref _withAnalysesWork : ref _withoutAnalysesWork);
+            if (snapshot is null)
+            {
+                var kind = analyses ? "with-analyses" : "without-analyses";
+                work = Path.Combine(_root, kind + "-work");
+                snapshot = Path.Combine(_root, kind + "-snapshot");
+                meta = BuildInto(work, analyses);
+                CheckpointSqlite(meta.Path);
+                CopyDirectory(work, snapshot);
+            }
+            else
+            {
+                if (Directory.Exists(work!)) Directory.Delete(work!, true);
+                CopyDirectory(snapshot, work!);
+            }
+            // Keep WEB mapped in the active UserDataHome across private-profile tests.
+            var key = SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(new SIL.Motif.Contract.Projects.ProjectLocator(
+                meta!.Path, Path.GetFileNameWithoutExtension(meta.Path)));
+            ScriptureLocalStore.ForInstallation().SetSourcePath(key, "WEB", meta.Folder);
+            return meta;
+        }
+
+        private World BuildInto(string dir, bool analyses)
+        {
+            Directory.CreateDirectory(dir);
+            CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
+            using (var cache = pristine.NewScratch())
+            {
+                var ws = cache.DefaultVernWs;
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    IWfiAnalysis Analysis(string text, bool withBundle)
+                    {
+                        var wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(text, ws));
+                        if (text == "lamp") lampWordform = CanonicalId.FromGuid(wordform.Guid);
+                        if (!analyses && text == "lamp") return null!;
+                        var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                        wordform.AnalysesOC.Add(analysis);
+                        if (withBundle)
+                        {
+                            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                            analysis.MorphBundlesOS.Add(bundle);
+                            bundle.MorphRA = entry.LexemeFormOA;
+                            bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                        }
+                        return analysis;
+                    }
+                    var a = Analysis("lamp", true);
+                    if (a is not null) lampA = CanonicalId.FromGuid(a.Guid);
+                    var lamp = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances().First(w => w.Guid == lampWordform.ToGuid());
+                    if (analyses)
+                    {
+                        var b = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                        lamp.AnalysesOC.Add(b);
+                        lampB = CanonicalId.FromGuid(b.Guid);
+                    }
+                    keeps = CanonicalId.FromGuid(Analysis("keeps", false).Guid);
+                });
+                SeededGdrs.Seed(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, dir);
+            }
+            var path = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
+            Capture(path);
+            var folder = Path.Combine(dir, "paratext");
+            WriteParatextFiles(folder, null);
+            var added = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Test", "English", "MAT", Folder: folder), TestActors.Person);
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+            Applied(path);
+            return new(path, folder, lampA, lampB, keeps, lampWordform, new Dictionary<string, CanonicalId>(StringComparer.Ordinal));
+        }
+
+        private static void CheckpointSqlite(string projectPath)
+        {
+            using var database = ProjectMotifDatabase.Open(projectPath);
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            command.ExecuteNonQuery();
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            foreach (var dir in Directory.EnumerateDirectories(source))
+                CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
+        }
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
 
     public void Dispose()
     {
         foreach (var folder in _folders) folder.Dispose();
     }
 
-    protected sealed record World(string Path, string Folder, CanonicalId LampA, CanonicalId LampB, CanonicalId Keeps, CanonicalId LampWordform,
+    /// <summary>A disposable project copy seeded with one Paratext Source and its wordforms.</summary>
+    public sealed record World(string Path, string Folder, CanonicalId LampA, CanonicalId LampB, CanonicalId Keeps, CanonicalId LampWordform,
         IReadOnlyDictionary<string, CanonicalId> Extras);
 
     protected static string Repeated(string word, int chapters, int verses, int words)
@@ -51,6 +166,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
     // form is the word that has analyses A and B; each of extras gets a wordform with one analysis.
     protected World World_(bool analyses = true, string? usfm = null, string form = "lamp", string[]? extras = null)
     {
+        if (usfm is null && form == "lamp" && extras is null)
+            return template.Restore(analyses);
+
         CanonicalId lampA = default, lampB = default, keeps = default, lampWordform = default;
         var extra = new Dictionary<string, CanonicalId>(StringComparer.Ordinal);
         using (var cache = pristine.NewScratch())
@@ -104,6 +222,13 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
         var owned = TestTempDirectory.Create("source-approval-");
         _folders.Add(owned);
         var folder = owned.FullName;
+        WriteParatextFiles(folder, text);
+        return folder;
+    }
+
+    private static void WriteParatextFiles(string folder, string? text)
+    {
+        Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "Settings.xml"), """
             <ScriptureText>
               <StyleSheet>usfm.sty</StyleSheet>
@@ -127,7 +252,6 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine) : 
                 usfm.Append($"\\v {verse} The lamp MAT {chapter} keeps watch over verse {verse}.\n");
         }
         File.WriteAllText(Path.Combine(folder, "41MAT.SFM"), text ?? usfm.ToString(), new UTF8Encoding(false));
-        return folder;
     }
 
     // The reading of analysis A: the seed's first entry, which World_ builds A from.

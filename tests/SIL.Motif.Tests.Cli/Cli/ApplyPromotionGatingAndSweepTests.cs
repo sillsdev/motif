@@ -76,23 +76,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal(new[] { candidateId }, remaining.Select(record => record.AssessmentId));
     }
 
+    // Full 16-case gate matrix runs on SQLite in AutonomousApplyGateMatrixTests.
     [Theory]
     [InlineData("missing-report")]
-    [InlineData("undeclared-scope")]
-    [InlineData("omitted-required")]
-    [InlineData("changed-policy")]
-    [InlineData("changed-gold-list")]
-    [InlineData("legacy")]
     [InlineData("loss")]
-    [InlineData("partial-expected")]
-    [InlineData("unmeasured")]
-    [InlineData("old-revision")]
-    [InlineData("old-baseline")]
     [InlineData("failed-latest")]
-    [InlineData("cancelled-latest")]
-    [InlineData("parser-changed")]
-    [InlineData("parser-missing")]
-    [InlineData("pending-latest")]
     public void AutonomousApplyRequiresTheGateTrialsCurrentGreenGate(string scenario)
     {
         WriteGateConfiguration();

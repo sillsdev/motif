@@ -22,7 +22,9 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
@@ -30,8 +32,67 @@ using Xunit.Abstractions;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine, ITestOutputHelper output)
+public sealed class PendingChangesWorkflowTests(
+    PristineProjectFixture pristine,
+    PendingChangesWorkflowTests.PendingTemplateFixture template,
+    ITestOutputHelper output) : IClassFixture<PendingChangesWorkflowTests.PendingTemplateFixture>
 {
+    /// <summary>Pre-built project with one wordform and a captured Baseline, restored per test that calls PendingChanges.Put.</summary>
+    public sealed class PendingTemplateFixture(PristineProjectFixture pristine) : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-pending-template-");
+        private string? _workDir;
+        private string? _snapshotDir;
+        private Guid _wordformId;
+
+        internal (string Path, Guid WordformId) Restore()
+        {
+            if (_snapshotDir is null)
+            {
+                _workDir = Path.Combine(_root, "work");
+                _snapshotDir = Path.Combine(_root, "snapshot");
+                Directory.CreateDirectory(_workDir);
+                using (var scratch = pristine.NewScratch())
+                {
+                    NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
+                        _wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                            .Create(TsStringUtils.MakeString("template-word", scratch.DefaultVernWs)).Guid);
+                    new FwDataProjectLoader().SavePrivate(scratch);
+                    PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(scratch.ProjectId.Path)!, _workDir);
+                }
+                var path = Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata");
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), NewManagedRoot(path)).Succeeded);
+                using (var database = ProjectMotifDatabase.Open(path))
+                using (var connection = database.OpenConnection())
+                using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    command.ExecuteNonQuery();
+                }
+                CopyDirectory(_workDir, _snapshotDir);
+                return (path, _wordformId);
+            }
+            if (Directory.Exists(_workDir!)) Directory.Delete(_workDir!, true);
+            CopyDirectory(_snapshotDir, _workDir!);
+            return (Path.Combine(_workDir!, NewLangProjFixture.ProjectName + ".fwdata"), _wordformId);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            foreach (var dir in Directory.EnumerateDirectories(source))
+                CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
+        }
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
     [Fact]
     public async Task ApplyingAnalysisOpinionChangesSummarizesDisapprovedAndUnknownInFieldWorksTerms()
     {
@@ -410,20 +471,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void ApplyAllPendingWhileTheProjectIsHeldIsBusyAndReopensTheChanges()
     {
-        string path;
-        Guid wordformId = Guid.Empty;
-        using (var scratch = pristine.NewScratch())
-        {
-            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("held-apply", scratch.DefaultVernWs)).Guid);
-            new FwDataProjectLoader().Save(scratch);
-            path = scratch.ProjectId.Path;
-        }
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "held-apply");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
 
         CommandOutcome<ApplyPendingResult> outcome;
         using (new FileStream(path + ".lock", FileMode.Create, FileAccess.ReadWrite, FileShare.None))
@@ -482,20 +533,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void ApplyWhenOpeningTheProjectFindsItHeldIsBusyAndReopensTheChanges()
     {
-        string path;
-        Guid wordformId = Guid.Empty;
-        using (var scratch = pristine.NewScratch())
-        {
-            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("held-open", scratch.DefaultVernWs)).Guid);
-            new FwDataProjectLoader().Save(scratch);
-            path = scratch.ProjectId.Path;
-        }
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "held-open");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
 
         CommandOutcome<ApplyPendingResult> outcome;
         using (TestPoints.HoldProjectFileFor.Set(path))
@@ -514,20 +555,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void ApplyWhileAnotherProcessHasTheProjectFileOpenIsBusyAndReopensTheChanges()
     {
-        string path;
-        Guid wordformId = Guid.Empty;
-        using (var scratch = pristine.NewScratch())
-        {
-            NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-                wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString("open-file", scratch.DefaultVernWs)).Guid);
-            new FwDataProjectLoader().Save(scratch);
-            path = scratch.ProjectId.Path;
-        }
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "open-file");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
 
         CommandOutcome<ApplyPendingResult> outcome;
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -544,12 +575,11 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void ApplyNeverReportsNothingPendingWhileThePendingDraftHoldsAnOperation()
     {
-        string path;
-        using (var scratch = pristine.NewScratch())
-            path = scratch.ProjectId.Path;
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        SeedSqliteBaseline(path);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, PendingChanges.DraftName,
             "a label"), TestActors.Person).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion,
@@ -566,10 +596,9 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public void ApplyingWhenNoChangesArePendingReturnsTheNoWorkOutcome()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        var root = NewManagedRoot(path);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
+        SeedSqliteBaseline(path);
 
         var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person));
 
@@ -583,17 +612,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasureRefusesAStaleRevisionBeforeQueueingATrial()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("stale-measure", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "stale-measure");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         using var cancellation = new CancellationTokenSource();
 
         var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
@@ -608,17 +630,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasureWithNoIdentitiesQueuesTheCurrentDraftWithoutOpeningTheProject()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("identity-measure", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "identity-measure");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         CommandOutcome<MeasurePendingResult> outcome;
         using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
@@ -665,12 +680,11 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasuringANamedDraftQueuesTheSameTrialAsTrialWithItsId()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        scratch.Dispose();
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        SeedSqliteBaseline(path);
         var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "review/lens", "Lens"), TestActors.Person);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "review/lens",
             CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
@@ -690,17 +704,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasureAgainstAnEarlierAssessmentQueuesATrialWithThatAssessmentsLimits()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("limits-measure", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        PutChange(path, LoadPending(path).Revision, wordformId, "limits-measure");
+        PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         var earlierLimit = TimeSpan.FromSeconds(5);
         var earlierSteps = new ParserWorkLimit(2_000_000);
         using (var database = ProjectMotifDatabase.Open(path))
@@ -739,11 +746,11 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task MeasureWithNoPendingDraftIsARefusalWithoutEnqueueingATrial()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        SeedSqliteBaseline(path);
 
         var outcome = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null, []),
             new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
@@ -755,17 +762,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task ATimedOutDryRunIsCancelledBeforeItsDraftIsReopened()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("timed-out-dry-run", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "timed-out-dry-run");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
 
         var applying = Task.Run(() => PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
             pending.DraftId!, pending.Revision, TestActors.Person), dryRunTimeout: TimeSpan.FromMilliseconds(1),
@@ -786,18 +786,11 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task CancellingAMeasurementCancelsTheTrialJob()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("cancelled-trial", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runnerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var runner = new StartSignalNoRunnerLauncher(IsolatedRunner.Options(root), runnerStarted);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "cancelled-trial");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         using var cancellation = new CancellationTokenSource();
         var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
             pending.Revision, ["cancelled-trial"]), new Progress<MeasureProgress>(), cancellation.Token,
@@ -822,8 +815,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task AnUnboundedWaitKeepsPollingUntilTheCallerCancels()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var queuedId = JobProgress.QueueJob(path);
         using var cancellation = new CancellationTokenSource();
         var secondPoll = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -848,8 +841,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task AJobThatFinishesAsTheWaitIsCancelledReturnsItsTerminalResult()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var jobId = QueueJobThatFinishesOnFirstPoll(path, out var finishOnFirstPoll);
         using var cancellation = new CancellationTokenSource();
         var progress = new ActionProgress<JobStatusResponse>(_ =>
@@ -867,8 +860,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task AJobThatFinishesAsTheWaitTimesOutReturnsItsTerminalResult()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var jobId = QueueJobThatFinishesOnFirstPoll(path, out var finishOnFirstPoll);
         var progress = new ActionProgress<JobStatusResponse>(_ => finishOnFirstPoll());
 
@@ -882,8 +875,8 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task ATimeoutThatOnlyRequestsCancellationOfARunningJobSaysSo()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
+        using var fixture = new SqliteProjectFixture();
+        var path = fixture.Project;
         var queuedId = JobProgress.QueueJob(path);
         using (var database = ProjectMotifDatabase.Open(path))
             new JobRepository(database).Transition(queuedId, JobStatus.Running);
@@ -899,17 +892,10 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
     [Fact]
     public async Task CancellingDuringTheDryRunWaitCancelsTheJobAndLeavesTheDraftOpen()
     {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("cancelled-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().Save(scratch);
+        var (path, wordformId) = template.Restore();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, "cancelled-word");
+        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
         using var cancellation = new CancellationTokenSource();
         var applying = Task.Run(() => PendingChangesWorkflow.Apply(new ApplyPendingRequest(path,
             pending.DraftId!, pending.Revision, TestActors.Person), cancellation.Token, runnerLauncher: runner));
@@ -985,6 +971,12 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         return root;
     }
 
+    private static void SeedSqliteBaseline(string path)
+    {
+        using var database = ProjectMotifDatabase.Open(path);
+        ProposalCompareExports.RecordCurrentBaseline(database, database.Project);
+    }
+
     private static PendingChangesSnapshot LoadPending(string path) => PendingChanges.Load(
         new PendingChangesRequest(path, ProductVersion)).Value!;
 
@@ -1001,10 +993,16 @@ public sealed class PendingChangesWorkflowTests(PristineProjectFixture pristine,
         }
     }
 
-    private static PendingChangesSnapshot PutChange(string path, string revision, Guid wordformId, string word) =>
-        PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion, revision,
+    private const string TemplateWord = "template-word";
+
+    private static PendingChangesSnapshot PutChange(string path, string revision, Guid wordformId, string word)
+    {
+        var put = PendingChanges.Put(new PutPendingChangeRequest(path, ProductVersion, revision,
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person).Value!;
+                CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person);
+        Assert.True(put.Succeeded, put.Refusal?.Code + ": " + put.Refusal?.Message);
+        return put.Value!;
+    }
 
     private static long CountReceipts(SIL.Motif.Host.Store.MotifDatabase database, string proposalId)
     {
