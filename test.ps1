@@ -427,7 +427,6 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'PanGloss interface regression'; Title = 'PanGloss interface regression'; Script = 'Test-PanGlossInterfaces.Tests.ps1'; Configured = $true }
         @{ Name = 'PanGloss download retry regression'; Title = 'PanGloss download retry regression'; Script = 'PanGlossDownload.Tests.ps1' }
         @{ Name = 'tunnel staging regression'; Title = 'tunnel staging regression'; Script = 'Test-StageTunnelClient.Tests.ps1' }
-        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true; AfterPrepare = $true }
         @{ Name = 'publication policy regression'; Title = 'publication policy regression'; Script = 'MotifReleasePublication.Tests.ps1' }
         @{ Name = 'help golden regression'; Title = 'help golden gate regression'; Script = 'MotifHelpGolden.Tests.ps1' }
         @{ Name = 'build incremental manifest regression'; Title = 'seed no-op check wiring regression'; Script = 'BuildIncrementalManifest.Tests.ps1' }
@@ -658,39 +657,42 @@ if ($changedClasses) {
     }
 }
 $preparePortable = $artifactRequirements.PortableWorkerPackage
-# Under unfiltered -All, only the CLI shard running PortableWorkerPackageTests needs the package.
+# With weights, only the CLI shard running PortableWorkerPackageTests prepares it.
 if ($preparePortable -and $All -and -not $Filter -and -not $Quarantined -and -not $changedClasses) {
     $cliRuns = @($testRuns | Where-Object { $_.Project -eq 'SIL.Motif.Tests.Cli' -and $_.Shard })
-    if ($cliRuns.Count -gt 0) {
-        $cliSample = $cliRuns[0]
-        $shardCount = [int] ($cliSample.Shard.Split('/')[1])
-        $listOutput = & dotnet test $cliSample.Assembly --configuration $Configuration --nologo --no-build --list-tests 2>&1
-        if ($LASTEXITCODE -eq 0) {
-            $headerIndex = -1
-            for ($lineIndex = 0; $lineIndex -lt $listOutput.Count; $lineIndex++) {
-                if ("$($listOutput[$lineIndex])" -match '^\s*The following Tests are available:') { $headerIndex = $lineIndex; break }
-            }
-            if ($headerIndex -ge 0) {
-                $classNames = @(for ($lineIndex = $headerIndex + 1; $lineIndex -lt $listOutput.Count; $lineIndex++) {
-                    if ("$($listOutput[$lineIndex])" -match '^\s{4}([^\s(]+)\.[^.(\s]+') { $Matches[1] }
-                })
-                $weights = @{}
-                if ($shardWeights -and (Test-Path -LiteralPath $shardWeights)) {
-                    foreach ($property in (Get-Content -LiteralPath $shardWeights -Raw | ConvertFrom-Json).PSObject.Properties) {
-                        $weights[$property.Name] = [double] $property.Value
-                    }
+    $weightsPath = if (-not [string]::IsNullOrWhiteSpace($env:MOTIF_TEST_SHARD_WEIGHTS)) { $env:MOTIF_TEST_SHARD_WEIGHTS } else { $shardWeights }
+    if ($cliRuns.Count -gt 0 -and $weightsPath -and (Test-Path -LiteralPath $weightsPath -PathType Leaf)) {
+        $weights = @{}
+        foreach ($property in (Get-Content -LiteralPath $weightsPath -Raw | ConvertFrom-Json).PSObject.Properties) {
+            $weights[$property.Name] = [double] $property.Value
+        }
+        if ($weights.Count -gt 0) {
+            $cliSample = $cliRuns[0]
+            $shardCount = [int] ($cliSample.Shard.Split('/')[1])
+            $listArguments = @('test', $cliSample.Assembly, '--configuration', $Configuration, '--nologo', '--no-build', '--list-tests')
+            if ($runFilter) { $listArguments += @('--filter', $runFilter) }
+            $listOutput = & dotnet @listArguments 2>&1
+            if ($LASTEXITCODE -eq 0) {
+                $headerIndex = -1
+                for ($lineIndex = 0; $lineIndex -lt $listOutput.Count; $lineIndex++) {
+                    if ("$($listOutput[$lineIndex])" -match '^\s*The following Tests are available:') { $headerIndex = $lineIndex; break }
                 }
-                $targetClass = 'SIL.Motif.Tests.Integration.PortableWorkerPackageTests'
-                $portableShard = Get-MotifClassShard -ClassNames $classNames -TargetClass $targetClass `
-                    -ShardCount $shardCount -Weights $weights
-                if ($portableShard -ge 0) {
-                    foreach ($cliRun in $cliRuns) {
-                        $cliShardIndex = [int] ($cliRun.Shard.Split('/')[0])
-                        $cliRun.NeedsPortable = ($cliShardIndex -eq $portableShard)
+                if ($headerIndex -ge 0) {
+                    $classNames = @(for ($lineIndex = $headerIndex + 1; $lineIndex -lt $listOutput.Count; $lineIndex++) {
+                        if ("$($listOutput[$lineIndex])" -match '^\s{4}([^\s(]+)\.[^.(\s]+') { $Matches[1] }
+                    })
+                    $targetClass = 'SIL.Motif.Tests.Integration.PortableWorkerPackageTests'
+                    $portableShard = Get-MotifClassShard -ClassNames $classNames -TargetClass $targetClass `
+                        -ShardCount $shardCount -Weights $weights
+                    if ($portableShard -ge 0) {
+                        foreach ($cliRun in $cliRuns) {
+                            $cliShardIndex = [int] ($cliRun.Shard.Split('/')[0])
+                            $cliRun.NeedsPortable = ($cliShardIndex -eq $portableShard)
+                        }
+                        $preparePortable = @($testRuns | Where-Object NeedsPortable).Count -gt 0
+                        Write-Host ("PortableWorkerPackageTests is assigned to SIL.Motif.Tests.Cli shard {0}/{1}; " -f $portableShard, $shardCount) -NoNewline
+                        Write-Host $(if ($preparePortable) { 'preparing portable Worker package.' } else { 'skipping portable Worker package prep on this runner.' })
                     }
-                    $preparePortable = @($testRuns | Where-Object NeedsPortable).Count -gt 0
-                    Write-Host ("PortableWorkerPackageTests is assigned to SIL.Motif.Tests.Cli shard {0}/{1}; " -f $portableShard, $shardCount) -NoNewline
-                    Write-Host $(if ($preparePortable) { 'preparing portable Worker package.' } else { 'skipping portable Worker package prep on this runner.' })
                 }
             }
         }
@@ -713,6 +715,12 @@ if ($preparePortable) {
         -RedirectStandardInput $portableInput -RedirectStandardOutput (Join-Path $resultsRoot 'portable-package.log') `
         -RedirectStandardError (Join-Path $resultsRoot 'portable-package.stderr.log')
     [void] $portablePrepare.Handle
+}
+# Run the preparation-host regression on whichever shard actually prepares the package.
+if (-not $Project -and -not $changedClasses -and $portablePrepare) {
+    $regressions = @($regressions) + @(
+        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true; AfterPrepare = $true }
+    )
 }
 Write-PhaseDuration 'test artifact preparation'
 
