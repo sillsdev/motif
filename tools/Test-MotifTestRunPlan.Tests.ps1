@@ -33,4 +33,22 @@ Assert-Requirements @('SIL.Motif.Tests.Cli') 'FullyQualifiedName~HelpCatalogTest
 Assert-Requirements @('SIL.Motif.Tests.Cli') 'Name~PortablePackage' $true -All
 Assert-Requirements @('SIL.Motif.Tests.Cli') 'Name~PortablePackage' $false
 
+# Get-MotifClassShard matches ShardedTestFramework.Assign: heaviest first, ordinal tie-break, lightest shard.
+$weights = @{ 'Z' = 10; 'A' = 10; 'M' = 5; 'b' = 1 }
+$classes = @('b', 'Z', 'A', 'M', 'Unknown', 'Z')
+# Heaviest-first with ordinal ties: A(0), Z(1), M(0), Unknown(1), b(1).
+$expectedShards = @{ 'A' = 0; 'Z' = 1; 'M' = 0; 'Unknown' = 1; 'b' = 1 }
+foreach ($entry in $expectedShards.GetEnumerator()) {
+    $actual = Get-MotifClassShard -ClassNames $classes -TargetClass $entry.Key -ShardCount 2 -Weights $weights
+    if ($actual -ne $entry.Value) {
+        throw "Get-MotifClassShard('$($entry.Key)') returned $actual, expected $($entry.Value)."
+    }
+}
+if ((Get-MotifClassShard -ClassNames $classes -TargetClass 'Missing' -ShardCount 2 -Weights $weights) -ne -1) {
+    throw 'Get-MotifClassShard did not return -1 for a missing class.'
+}
+if ((Get-MotifClassShard -ClassNames $classes -TargetClass 'A' -ShardCount 1 -Weights $weights) -ne 0) {
+    throw 'Get-MotifClassShard did not return 0 for a single shard.'
+}
+
 Write-Host 'Test artifact selection checks passed.' -ForegroundColor Green

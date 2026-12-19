@@ -523,8 +523,8 @@ $testRuns = @(foreach ($testProject in $startOrder) {
     elseif (-not $All -and -not $idleClass) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
     # With one project selected, shards past the process cap would only run as a short second wave.
     if ($Coverage -and -not $BuildMap) { $runShards = 1 }
-    # A CI deal caps at four so every runner derives the same labels.
-    if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $(if ($PlanShards -gt 0 -or $RunShard) { 4 } else { $projectConcurrency })) }
+    # A CI deal caps at six (TEST_SHARDS_MAX) so every runner derives the same labels.
+    if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $(if ($PlanShards -gt 0 -or $RunShard) { 6 } else { $projectConcurrency })) }
     for ($index = 0; $index -lt $runShards; $index++) {
         $label = if ($runShards -eq 1) { $testProject.Name } else { "$($testProject.Name).shard$index" }
         [pscustomobject]@{
@@ -658,6 +658,44 @@ if ($changedClasses) {
     }
 }
 $preparePortable = $artifactRequirements.PortableWorkerPackage
+# Under unfiltered -All, only the CLI shard running PortableWorkerPackageTests needs the package.
+if ($preparePortable -and $All -and -not $Filter -and -not $Quarantined -and -not $changedClasses) {
+    $cliRuns = @($testRuns | Where-Object { $_.Project -eq 'SIL.Motif.Tests.Cli' -and $_.Shard })
+    if ($cliRuns.Count -gt 0) {
+        $cliSample = $cliRuns[0]
+        $shardCount = [int] ($cliSample.Shard.Split('/')[1])
+        $listOutput = & dotnet test $cliSample.Assembly --configuration $Configuration --nologo --no-build --list-tests 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            $headerIndex = -1
+            for ($lineIndex = 0; $lineIndex -lt $listOutput.Count; $lineIndex++) {
+                if ("$($listOutput[$lineIndex])" -match '^\s*The following Tests are available:') { $headerIndex = $lineIndex; break }
+            }
+            if ($headerIndex -ge 0) {
+                $classNames = @(for ($lineIndex = $headerIndex + 1; $lineIndex -lt $listOutput.Count; $lineIndex++) {
+                    if ("$($listOutput[$lineIndex])" -match '^\s{4}([^\s(]+)\.[^.(\s]+') { $Matches[1] }
+                })
+                $weights = @{}
+                if ($shardWeights -and (Test-Path -LiteralPath $shardWeights)) {
+                    foreach ($property in (Get-Content -LiteralPath $shardWeights -Raw | ConvertFrom-Json).PSObject.Properties) {
+                        $weights[$property.Name] = [double] $property.Value
+                    }
+                }
+                $targetClass = 'SIL.Motif.Tests.Integration.PortableWorkerPackageTests'
+                $portableShard = Get-MotifClassShard -ClassNames $classNames -TargetClass $targetClass `
+                    -ShardCount $shardCount -Weights $weights
+                if ($portableShard -ge 0) {
+                    foreach ($cliRun in $cliRuns) {
+                        $cliShardIndex = [int] ($cliRun.Shard.Split('/')[0])
+                        $cliRun.NeedsPortable = ($cliShardIndex -eq $portableShard)
+                    }
+                    $preparePortable = @($testRuns | Where-Object NeedsPortable).Count -gt 0
+                    Write-Host ("PortableWorkerPackageTests is assigned to SIL.Motif.Tests.Cli shard {0}/{1}; " -f $portableShard, $shardCount) -NoNewline
+                    Write-Host $(if ($preparePortable) { 'preparing portable Worker package.' } else { 'skipping portable Worker package prep on this runner.' })
+                }
+            }
+        }
+    }
+}
 $prepareTestArtifacts = Join-Path $repoRoot 'tools/Prepare-TestArtifacts.ps1'
 if ($preparePortable) {
     if (-not (Test-Path -LiteralPath $prepareTestArtifacts -PathType Leaf)) {
