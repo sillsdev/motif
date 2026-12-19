@@ -131,4 +131,53 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
 
         Assert.Equal([(passed, "GDR-8", (string?)"Analysis")], links);
     }
+
+    [Fact]
+    public void DeltaAssessmentChainResolvesInheritedChangedAndRemovedWords()
+    {
+        var morphemeA = Guid.NewGuid();
+        var morphemeB = Guid.NewGuid();
+        Assessment("base", "2026-11-01T00:00:00Z");
+        Word("base", "palit", "analysed", [morphemeA]);
+        Word("base", "isda", "analysed", [morphemeB]);
+        Word("base", "removed", "analysed", [morphemeA]);
+
+        using (var connection = _database.OpenConnection())
+        {
+            byte[] workDeltaBytes;
+            using (var stream = new MemoryStream())
+            {
+                using (var brotli = new System.IO.Compression.BrotliStream(stream, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+                    System.Text.Json.JsonSerializer.Serialize(brotli, new { RemovedWords = new[] { "removed" } });
+                workDeltaBytes = stream.ToArray();
+            }
+            var hash = System.Security.Cryptography.SHA256.HashData(workDeltaBytes);
+            using var payloadCmd = connection.CreateCommand();
+            payloadCmd.CommandText = "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($h, $p);";
+            payloadCmd.Parameters.AddWithValue("$h", hash);
+            payloadCmd.Parameters.AddWithValue("$p", workDeltaBytes);
+            payloadCmd.ExecuteNonQuery();
+
+            using var assessCmd = connection.CreateCommand();
+            assessCmd.CommandText = """
+                INSERT INTO Assessments (AssessmentId, SelectionName, SelectionWordsJson, SelectionSha256, GrammarSourceSha256,
+                    SavedUtc, Assessor, Kind, ScopeJson, ScopeDigest, TokeniserName, TokeniserVersion, BaselineToken, SubjectKind,
+                    BaseAssessmentId, WorkDeltaPayload)
+                VALUES ('delta', 'sel', '[]', 'sha', 'g', '2026-11-02T00:00:00Z', 'test', 'Coverage', '{}', 'd', 't', '1', 'b', 'words',
+                    'base', $wd);
+                """;
+            assessCmd.Parameters.AddWithValue("$wd", hash);
+            assessCmd.ExecuteNonQuery();
+        }
+        Word("delta", "palit", "no-analysis");
+
+        var found = new GdrExampleEvidenceRepository(_database).Read(["palit", "isda", "removed"]);
+
+        Assert.False(found["palit"].Parsed);
+        Assert.Equal("delta", found["palit"].AssessmentId);
+        Assert.True(found["isda"].Parsed);
+        Assert.Equal("delta", found["isda"].AssessmentId);
+        Assert.Equal([morphemeB], found["isda"].Analyses.Single());
+        Assert.Equal("base", found["removed"].AssessmentId);
+    }
 }

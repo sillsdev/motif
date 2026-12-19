@@ -31,6 +31,15 @@ internal sealed class StoredPayload
         Hash = SHA256.HashData(bytes);
     }
 
+    private StoredPayload(byte[] hash, bool _)
+    {
+        Bytes = [];
+        Hash = hash;
+    }
+
+    /// <summary>Wraps an existing 32-byte payload hash for compaction without re-inserting or decompressing bytes.</summary>
+    public static StoredPayload FromExistingHash(byte[] hash) => new(hash, true);
+
     public byte[] Bytes { get; }
 
     public byte[] Hash { get; }

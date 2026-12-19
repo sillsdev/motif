@@ -154,6 +154,9 @@ internal sealed class RetentionPlan : IDisposable
     private static readonly string[] HashColumns =
         ["MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "AnalysisComparisonJson", "MissedApprovedJson"];
 
+    private static readonly string[] AssessmentHashColumns =
+        ["SelectionWordsPayload", "ScopePayload", "WorkDeltaPayload"];
+
     /// <summary>
     /// An estimate of the store bytes the removed Assessments hold: the lengths of their rows, their words' rows and
     /// the payloads only those words name. Pages shared by b-tree layout are not counted, so a real prune can differ.
@@ -168,8 +171,9 @@ internal sealed class RetentionPlan : IDisposable
                      "PhonologyAssessmentRows", "PhonologyAssessmentBindings" })
             total += RowBytes(table, $"AssessmentId IN {gone}");
         total += RowBytes("ParsedAnalyses", $"AssessedWordId IN ({words})");
-        string Hashes(string condition) => string.Join(" UNION ", HashColumns.Select(column =>
-            $"SELECT {column} FROM main.AssessedWords WHERE {column} IS NOT NULL AND {condition}"));
+        string Hashes(string condition) => string.Join(" UNION ",
+            HashColumns.Select(column => $"SELECT {column} FROM main.AssessedWords WHERE {column} IS NOT NULL AND {condition}")
+                .Concat(AssessmentHashColumns.Select(column => $"SELECT {column} FROM main.Assessments WHERE {column} IS NOT NULL AND {condition}")));
         total += RowBytes("AssessmentWordPayloads",
             $"Hash IN ({Hashes($"AssessmentId IN {gone}")}) AND Hash NOT IN ({Hashes($"AssessmentId NOT IN {gone}")})");
         return total;

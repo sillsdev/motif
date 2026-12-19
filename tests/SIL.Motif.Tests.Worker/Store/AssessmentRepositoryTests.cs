@@ -2,6 +2,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsimony;
@@ -48,7 +49,10 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal("blob", reader.GetString(0));
         Assert.Equal("blob", reader.GetString(1));
         var restored = Assert.Single(repository.Get("compressed").Words!);
-        Assert.Equal(JsonSerializer.Serialize(word.Morphology), JsonSerializer.Serialize(restored.Morphology));
+        Assert.Equal(
+            JsonSerializer.Serialize(word.Morphology! with { ElapsedMs = 0, Index = 0 }),
+            JsonSerializer.Serialize(restored.Morphology));
+        Assert.True(restored.Morphology!.ElapsedMs >= 0);
         Assert.Equal(JsonSerializer.Serialize(word.Correctness), JsonSerializer.Serialize(restored.Correctness));
     }
 
@@ -1229,6 +1233,227 @@ public sealed class AssessmentRepositoryTests : IDisposable
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         return (string)command.ExecuteScalar()!;
+    }
+
+    [Fact]
+    public void DeltaOverlayDeduplicatesPayloadsAndRoundTripsAcrossAllReadPaths()
+    {
+        var repo = (AssessmentRepository)NewRepository("delta-overlay.fwdata", out var database);
+        using var owned = database;
+        var baseWords = Enumerable.Range(0, 30).Select(i =>
+        {
+            var word = $"w{i:D2}";
+            var fixture = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(word, i % 2 == 0);
+            return new AssessedWord(word, fixture.Outcome,
+                [new ParsedAnalysis("cat-" + i, ["11111111-1111-1111-1111-111111111111"], 0, "sha256:" + i)],
+                ElapsedMs: 10 + i, RawSignature: "sig-" + i)
+            {
+                Morphology = fixture.Morphology! with { Index = i, ElapsedMs = 10 + i },
+                Correctness = fixture.Correctness,
+                ProjectStanding = "approved",
+                OccurrenceCount = i + 1,
+                ReadingGrades = ["grade-" + i],
+                ParserWork = 100 + i,
+            };
+        }).ToArray();
+
+        var scopeJson = ScopeCodec.Write(new StoredScope.Trial(
+            "all", baseWords.Select(w => w.Word).ToArray(), [AssessmentKind.Coverage, AssessmentKind.Correctness],
+            TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var baseSelection = Selection.Create("sel", baseWords.Select(w => w.Word).ToArray());
+        repo.Record(NewAssessment("base-0", null, null, "Correctness", baseWords) with
+        {
+            ScopeJson = scopeJson,
+            Subject = new AssessmentSubject.Words(baseSelection, "whitespace", "1"),
+        });
+
+        var payloadsAfterBase = long.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;"),
+            System.Globalization.CultureInfo.InvariantCulture);
+
+        // Delta: drop w29, keep w00..w24, mutate w25..w28, add w30.
+        var deltaList = new List<AssessedWord>();
+        for (var i = 0; i < 25; i++)
+        {
+            var bw = baseWords[i];
+            deltaList.Add(bw with
+            {
+                ElapsedMs = 999,
+                Morphology = bw.Morphology! with { ElapsedMs = 999, Index = i + 100 },
+            });
+        }
+        for (var i = 25; i < 27; i++)
+        {
+            deltaList.Add(baseWords[i] with { ParserWork = 500 + i, ElapsedMs = 888 });
+        }
+        for (var i = 27; i < 29; i++)
+        {
+            var bw = baseWords[i];
+            deltaList.Add(bw with
+            {
+                Outcome = "no-analysis",
+                Analyses = [],
+                Morphology = bw.Morphology! with { Analyses = [], ElapsedMs = 55 },
+                ParserWork = 777,
+            });
+        }
+        var addedWord = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("w30", true);
+        deltaList.Add(addedWord with { ElapsedMs = 12, ParserWork = 42 });
+
+        var deltaSelection = Selection.Create("sel", deltaList.Select(w => w.Word).ToArray());
+        var deltaScopeJson = ScopeCodec.Write(new StoredScope.Trial(
+            "all", deltaSelection.Words, [AssessmentKind.Coverage, AssessmentKind.Correctness],
+            TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        repo.Record(NewAssessment("delta-1", null, null, "Correctness", deltaList) with
+        {
+            BaseAssessmentId = "base-0",
+            ScopeJson = deltaScopeJson,
+            Subject = new AssessmentSubject.Words(deltaSelection, "whitespace", "1"),
+        });
+
+        Assert.Equal("3", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = 'delta-1';"));
+        var storedScopeCol = Scalar(database, "SELECT COALESCE(ScopeJson, '') FROM Assessments WHERE AssessmentId = 'delta-1';");
+        Assert.Empty(JsonNode.Parse(storedScopeCol)!["words"]!.AsArray());
+
+        var loaded = repo.Get("delta-1");
+        Assert.Equal("base-0", loaded.BaseAssessmentId);
+        Assert.Equal(deltaScopeJson, loaded.ScopeJson);
+        Assert.Equal(deltaList.Count, loaded.Words!.Count);
+        Assert.Equal(deltaList.Select(w => w.Word), loaded.Words.Select(w => w.Word));
+        Assert.Equal(525L, loaded.Words[25].ParserWork);
+        Assert.Equal(526L, loaded.Words[26].ParserWork);
+        Assert.Equal("no-analysis", loaded.Words[27].Outcome);
+        Assert.Empty(loaded.Words[27].Analyses);
+        Assert.Equal("w30", loaded.Words[^1].Word);
+
+        var reuse = repo.ReadWordReuseFacts("delta-1", new HashSet<string>(["w00", "w25", "w29", "w30"], StringComparer.Ordinal))!;
+        Assert.Equal(deltaList.Count, reuse.Count);
+        Assert.False(reuse.AnyIncomplete);
+        Assert.Equal(deltaList.Select(w => w.Word).Order(StringComparer.Ordinal).ToArray(), reuse.Words.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(["w00", "w25", "w30"], reuse.CompleteWords!.Order(StringComparer.Ordinal).ToArray());
+
+        var beforeView = repo.GetForTrialBefore("delta-1");
+        Assert.Equal(deltaList.Count, beforeView.Words!.Count);
+        Assert.Equal(525L, beforeView.Words[25].ParserWork);
+        Assert.Equal("no-analysis", beforeView.Words[27].Outcome);
+
+        var subset = repo.ReadBaselineAssessmentWords("Correctness", "{\"baseline\":true}", ["delta-1"], ["w26", "w02", "w29"]);
+        var subsetWords = Assert.Single(subset).Words!;
+        Assert.Equal(["w02", "w26"], subsetWords.Select(w => w.Word).ToArray());
+        Assert.Equal(526L, subsetWords[1].ParserWork);
+        Assert.True(payloadsAfterBase > 0);
+    }
+
+    [Fact]
+    public void TenConsecutiveApplyPromotionsCompactAtDepthEightAndPruneAncestors()
+    {
+        var repo = (AssessmentRepository)NewRepository("depth-8-compaction.fwdata", out var database);
+        using var owned = database;
+        var proposalId = CanonicalId.Mint("proposal/");
+        SeedProposal(database, proposalId.Value);
+
+        var words = Enumerable.Range(0, 20).Select(i =>
+        {
+            var word = $"w{i:D2}";
+            var fixture = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(word, i % 2 == 0);
+            return fixture with { ElapsedMs = 10, ParserWork = 100 };
+        }).ToArray();
+        var selection = Selection.Create("sel", words.Select(w => w.Word).ToArray());
+
+        repo.Record(NewAssessment("b0", null, null, "Coverage", words) with
+        {
+            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
+        });
+        repo.PromoteToCurrent("b0");
+
+        var currentBase = "b0";
+        var ids = new List<string> { "b0" };
+        for (var step = 1; step <= 10; step++)
+        {
+            var id = $"a{step}";
+            var changedIndex = (step - 1) % words.Length;
+            words[changedIndex] = words[changedIndex] with
+            {
+                ParserWork = 100 + step,
+                Outcome = step % 2 == 0 ? "analysed" : "no-analysis",
+                Analyses = step % 2 == 0 ? [new ParsedAnalysis("c", ["11111111-1111-1111-1111-111111111111"], 0, $"d{step}")] : [],
+                Morphology = words[changedIndex].Morphology! with { ElapsedMs = 10 + step, Index = step },
+            };
+            repo.Record(NewAssessment(id, proposalId, $"intent-{step}", "Coverage", [.. words],
+                savedUtc: $"2026-01-{step:D2}T00:00:00Z") with
+            {
+                BaseAssessmentId = currentBase,
+                Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
+            });
+
+            var payloadsBeforePromote = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;");
+            repo.PromoteToCurrent(id);
+            var payloadsAfterPromote = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;");
+            Assert.Equal(payloadsBeforePromote, payloadsAfterPromote);
+
+            if (step < AssessmentRepository.MaxDeltaDepth || step > AssessmentRepository.MaxDeltaDepth)
+            {
+                Assert.Equal(currentBase, repo.GetHeader(id)!.BaseAssessmentId);
+            }
+            else
+            {
+                Assert.Null(repo.GetHeader(id)!.BaseAssessmentId);
+                Assert.Equal("20", Scalar(database, $"SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = '{id}';"));
+                repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
+                Assert.Throws<KeyNotFoundException>(() => repo.Get("a1"));
+                Assert.Throws<KeyNotFoundException>(() => repo.Get("a7"));
+            }
+
+            if (step < AssessmentRepository.MaxDeltaDepth)
+            {
+                // Ancestors are protected by BaseAssessmentId lineage while delta hops reference them.
+                repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
+                Assert.NotNull(repo.GetHeader("b0"));
+                if (step >= 2) Assert.NotNull(repo.GetHeader("a1"));
+            }
+
+            ids.Add(id);
+            currentBase = id;
+        }
+
+        var tip = repo.Get("a10");
+        Assert.Equal(20, tip.Words!.Count);
+        for (var i = 0; i < words.Length; i++)
+        {
+            Assert.Equal(words[i].Word, tip.Words[i].Word);
+            Assert.Equal(words[i].Outcome, tip.Words[i].Outcome);
+            Assert.Equal(words[i].ParserWork, tip.Words[i].ParserWork);
+        }
+    }
+
+    [Fact]
+    public void PromoteToCurrentCompactsEarlyWhenDeltaExceedsTwentyFivePercentOfBase()
+    {
+        var repo = (AssessmentRepository)NewRepository("ratio-compaction.fwdata", out var database);
+        using var owned = database;
+        var baseWords = Enumerable.Range(0, 20).Select(i =>
+            SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"w{i:D2}", true) with { ElapsedMs = 5 }).ToArray();
+        var selection = Selection.Create("sel", baseWords.Select(w => w.Word).ToArray());
+
+        repo.Record(NewAssessment("base-ratio", null, null, "Coverage", baseWords) with
+        {
+            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
+        });
+
+        var changedWords = baseWords.Select((w, i) => i < 6 ? w with { Outcome = "no-analysis" } : w).ToArray();
+        repo.Record(NewAssessment("delta-ratio", null, null, "Coverage", changedWords) with
+        {
+            BaseAssessmentId = "base-ratio",
+            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
+        });
+        Assert.Equal("6", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = 'delta-ratio';"));
+
+        repo.PromoteToCurrent("delta-ratio");
+
+        Assert.Null(repo.GetHeader("delta-ratio")!.BaseAssessmentId);
+        Assert.Equal("20", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = 'delta-ratio';"));
+        var restored = repo.Get("delta-ratio").Words!;
+        Assert.Equal(20, restored.Count);
+        Assert.Equal(6, restored.Count(w => w.Outcome == "no-analysis"));
     }
 
     private IAssessmentRepository NewRepository(string fileName, out MotifDatabase database)

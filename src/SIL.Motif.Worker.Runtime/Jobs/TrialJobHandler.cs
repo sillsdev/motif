@@ -654,20 +654,27 @@ internal sealed class TrialJobHandler
                 var updateAfterMorphology = export is not null && export.FrozeAfterReadings;
                 foreach (var group in groups)
                 {
-                    var part = !updateAfterMorphology ? group.Records : group.Records.Select(record =>
+                    var baseHeaders = BaselineHeadersForPartition(input, group.Partition);
+                    var part = group.Records.Select(record =>
                     {
-                        var material = record.RequireWordMaterial();
-                        return record with
+                        var updated = record;
+                        if (updateAfterMorphology)
                         {
-                            Material = material with
+                            var material = updated.RequireWordMaterial();
+                            updated = updated with
                             {
-                                Rows = material.Rows.Select(word => word with
+                                Material = material with
                                 {
-                                    Morphology = export!.Morphology(false, group.Partition.WritingSystemId, word.Word)
-                                        ?? word.Morphology,
-                                }).ToArray(),
-                            },
-                        };
+                                    Rows = material.Rows.Select(word => word with
+                                    {
+                                        Morphology = export!.Morphology(false, group.Partition.WritingSystemId, word.Word)
+                                            ?? word.Morphology,
+                                    }).ToArray(),
+                                },
+                            };
+                        }
+                        var matchingBases = baseHeaders.Where(h => string.Equals(h.Kind, updated.Kind, StringComparison.Ordinal)).ToArray();
+                        return matchingBases.Length == 1 ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId } : updated;
                     }).ToArray();
                     records.AddRange(part);
                     reviewAfter.Add(new(group.Partition.WritingSystemId, group.Partition.CaseKeys,
@@ -963,6 +970,27 @@ internal sealed class TrialJobHandler
                 new AssessmentSubject.Words(selection, "none", "1"), rows));
         }
         return records;
+    }
+
+    private IReadOnlyList<AssessmentRecord> BaselineHeadersForPartition(TrialJobInput input, CandidatePartition partition)
+    {
+        if (_assessments is not AssessmentRepository repo) return [];
+        IReadOnlyList<string>? ids = null;
+        if (input.ReviewBaselines is { Count: > 0 } baselines)
+        {
+            var match = baselines.FirstOrDefault(b => string.Equals(b.WritingSystemId, partition.WritingSystemId, StringComparison.Ordinal));
+            if (match is not null) ids = match.AssessmentIds;
+            else if (partition.WritingSystemId is null && baselines.Count == 1) ids = baselines[0].AssessmentIds;
+        }
+        ids ??= input.BaselineAssessmentIds;
+        if (ids is null || ids.Count == 0) return [];
+        var headers = new List<AssessmentRecord>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (repo.GetHeader(id) is { Subject: AssessmentSubject.Words } header)
+                headers.Add(header);
+        }
+        return headers;
     }
 
     private AssessmentRecord[] LoadDistinctWordSetRecords(IReadOnlyList<string> assessmentIds)
