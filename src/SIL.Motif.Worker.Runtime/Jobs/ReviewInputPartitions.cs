@@ -28,4 +28,11 @@ public static class ReviewInputPartitions
                 Array.AsReadOnly(group.Select(item => item.CaseKey).Order(StringComparer.Ordinal).ToArray())))
             .ToArray());
     }
+
+    internal static IReadOnlyList<string> ResolveCaseKeys(
+        FrozenReviewInputs inputs, string? writingSystemId, IReadOnlyList<string>? explicitKeys) =>
+        explicitKeys is { Count: > 0 }
+            ? explicitKeys
+            : inputs.Cases.Where(c => string.Equals(c.WritingSystemId, writingSystemId, StringComparison.Ordinal))
+                .Select(c => c.CaseKey).Order(StringComparer.Ordinal).ToArray();
 }

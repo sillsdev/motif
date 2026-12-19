@@ -386,8 +386,11 @@ public sealed class TrialReviewArgvTests
             var key = ProjectWorkspaceKey.Compute(locator);
             var inputs = new FrozenReviewInputs(key, proposal, "scope", "manifest", null,
                 declaredGate ? [new ReviewSetBinding("gold", "Gold", "regression", "members", "expectations", "source", [])] : [], [],
-                words.Select(word => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
-                    declaredGate ? [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])] : [], assertions ?? [])).ToArray())
+                words.Select((word, index) => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
+                    declaredGate ? [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])] : [], assertions ?? [])
+                {
+                    ExplicitInput = nonExplicit?.Contains(word) == true ? null : new ExplicitTrialInput(index + 1, word),
+                }).ToArray())
             {
                 GainGate = gainGate, ParsimonyBlockOn = blockOn, RecordImport = recordImport,
                 DeclaredGate = declaredGate ? new TrialGateDeclaration("policy", "scope",
@@ -429,7 +432,17 @@ public sealed class TrialReviewArgvTests
             }
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
                 resultJson, "2026-01-01T00:00:00Z", JobStatus.Failed);
-            if (publishExport) SIL.Motif.Tests.TestFixtures.TrialExportSeed.Publish(database, job, proposal, words, nonExplicit);
+            if (!publishExport)
+            {
+                var reportId = new TrialReviewPublisher(database)
+                    .PublishAsync(new ReviewPublishRequest(job))
+                    .GetAwaiter().GetResult();
+                using var conn = database.OpenConnection();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "UPDATE ReviewReports SET ProvenanceJson = NULL WHERE ReportId = $rid;";
+                cmd.Parameters.AddWithValue("$rid", reportId.Value);
+                cmd.ExecuteNonQuery();
+            }
             return CommandOutcome<string>.Success("seeded");
         });
         Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
@@ -827,16 +840,16 @@ public sealed class TrialReviewArgvTests
             var file = Path.Combine(seed.Root, "kept.jsonl");
             File.WriteAllText(file, "KEEP");
             var calls = 0;
-            TrialExportReceipt? Intercept(TrialExportReceipt page)
+            TrialWitnessPage? Intercept(TrialWitnessPage page)
             {
                 calls++;
                 return scenario switch
                 {
                     "missing-page" when calls == 2 => null,
-                    "short-page" when calls == 2 => page with { Page = page.Page! with { Words = page.Page.Words.Take(10).ToArray() } },
-                    "short-final-page" when calls == 3 => page with { Page = page.Page! with { Words = page.Page.Words.Take(49).ToArray(), NextCursor = null } },
-                    "other-export-on-page-two" when calls == 2 => page with { Sha256 = "sha256:" + new string('b', 64) },
-                    "premature-end" when calls == 1 => page with { Page = page.Page! with { NextCursor = null } },
+                    "short-page" when calls == 2 => page with { Words = page.Words.Take(10).ToArray() },
+                    "short-final-page" when calls == 3 => page with { Words = page.Words.Take(49).ToArray(), NextCursor = null },
+                    "other-export-on-page-two" when calls == 2 => page with { EvidenceDigest = "sha256:" + new string('b', 64) },
+                    "premature-end" when calls == 1 => page with { NextCursor = null },
                     _ => page,
                 };
             }

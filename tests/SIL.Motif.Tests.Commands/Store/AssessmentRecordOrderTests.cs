@@ -98,7 +98,7 @@ public sealed class AssessmentRecordOrderTests : IDisposable
             Assert.Equal(word.Word, reader.GetString(0));
             var expected = new[]
             {
-                Serial(JsonSerializer.Serialize(word.Morphology, ParseMorphEvidence.StoredJsonOptions)),
+                Serial(JsonSerializer.Serialize(word.Morphology! with { ElapsedMs = 0, Index = 0 }, ParseMorphEvidence.StoredJsonOptions)),
                 Serial(JsonSerializer.Serialize(word.Correctness, ParseMorphEvidence.JsonOptions)),
                 Serial(JsonSerializer.Serialize(word.ReadingGrades)),
             };

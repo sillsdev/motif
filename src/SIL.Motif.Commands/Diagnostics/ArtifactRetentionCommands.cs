@@ -764,8 +764,6 @@ public static class ArtifactRetentionCommands
                     if (assessmentId is null)
                         references.IncompleteReasons.Add("report-assessment-missing");
                     break;
-                case TrialExportArtifact.BindingKind:
-                    break;
                 case null:
                     if (assessmentId is null && (reportJson is not null || evidenceJson is not null))
                         references.IncompleteReasons.Add("unknown-legacy-report-citation");

@@ -42,12 +42,13 @@ internal sealed class StoredPayload
 
     public static (byte[] Hash, byte[] Payload, string Digest) CompressWithDigest(byte[] rawBytes)
     {
+        var rawDigest = Convert.ToHexStringLower(SHA256.HashData(rawBytes));
         using var buffer = new MemoryStream();
         using (var compressed = new System.IO.Compression.BrotliStream(
             buffer, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
             compressed.Write(rawBytes);
-        var hash = SHA256.HashData(rawBytes);
-        return (hash, buffer.ToArray(), Convert.ToHexStringLower(hash));
+        var payload = buffer.ToArray();
+        return (SHA256.HashData(payload), payload, rawDigest);
     }
 
     public static byte[] DecompressBytes(byte[] compressedBytes)

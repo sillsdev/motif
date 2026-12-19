@@ -301,7 +301,7 @@ public static class TrialBaselines
                 refusal ??= reuse.Refusal;
             }
             assessmentIds.AddRange(before.Value!.AssessmentIds);
-            baselines.Add(new(partition.WritingSystemId, partition.CaseKeys, before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
+            baselines.Add(new(partition.WritingSystemId, [], before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
         }
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {

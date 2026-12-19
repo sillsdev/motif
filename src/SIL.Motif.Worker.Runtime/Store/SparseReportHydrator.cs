@@ -1,11 +1,10 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
-using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
@@ -21,6 +20,12 @@ internal static class SparseReportHydrator
         string TrialJobId,
         ReviewReportProvenance? Provenance,
         ReportView Summary);
+
+    internal sealed record PartitionBindings(
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> Before,
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> After,
+        string? BeforePartialDigest = null,
+        ReviewInputReference? InputReference = null);
 
     internal static DeltaHeader ReadHeader(
         SqliteConnection connection, SqliteTransaction transaction, string reportId, string summaryJson)
@@ -50,7 +55,53 @@ internal static class SparseReportHydrator
         if (command.ExecuteScalar() is not string inputJson) return null;
         var input = TrialJobInput.Parse(inputJson);
         if (input.ReviewInputs is not { } reference) return null;
-        return ReviewInputArtifacts.Read(database, reference).Inputs;
+        try { return ReviewInputArtifacts.Read(database, reference).Inputs; }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal static PartitionBindings LoadPartitions(
+        SqliteConnection connection, SqliteTransaction transaction, DeltaHeader header)
+    {
+        string? inputJson = null;
+        string? resultJson = null;
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "SELECT p.InputJson, j.ResultJson FROM Jobs j LEFT JOIN JobPayloads p USING (JobId) WHERE j.JobId = $job;";
+            command.Parameters.AddWithValue("$job", header.TrialJobId);
+            using var reader = command.ExecuteReader();
+            if (reader.Read())
+            {
+                inputJson = reader.IsDBNull(0) ? null : reader.GetString(0);
+                resultJson = reader.IsDBNull(1) ? null : reader.GetString(1);
+            }
+        }
+
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>? before = null;
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>? after = null;
+        string? beforePartialDigest = null;
+        ReviewInputReference? inputReference = null;
+        if (inputJson is not null)
+        {
+            try
+            {
+                var input = TrialJobInput.Parse(inputJson);
+                beforePartialDigest = input.ReviewBeforePartial;
+                inputReference = input.ReviewInputs;
+                if (input.ReviewBaselines is { Count: > 0 } baselines)
+                    before = baselines.Select(b => (b.WritingSystemId, b.AssessmentIds)).ToArray();
+            }
+            catch (Exception exception) when (exception is JsonException or SIL.Motif.Contract.Parsing.ContractParseException) { }
+        }
+        if (resultJson is not null && TrialJobHandler.TryParseCompletionReview(resultJson) is { ReviewAfter: { Count: > 0 } reviewAfter })
+            after = reviewAfter.Select(a => (a.WritingSystemId, a.AssessmentIds)).ToArray();
+
+        before ??= header.Provenance?.BeforeAssessmentIds is { Count: > 0 } bIds ? [(null, bIds)] : [];
+        after ??= header.Provenance?.AfterAssessmentIds is { Count: > 0 } aIds ? [(null, aIds)] : [];
+        return new PartitionBindings(before, after, beforePartialDigest, inputReference);
     }
 
     internal static IReadOnlyList<string> FindMatchingCaseKeys(
@@ -82,13 +133,11 @@ internal static class SparseReportHydrator
         if (LoadInputs(database, connection, transaction, header.TrialJobId) is not { } inputs) return null;
         var planned = inputs.Cases.FirstOrDefault(c => string.Equals(c.CaseKey, caseKey, StringComparison.Ordinal));
         if (planned is null) return null;
-        var evidence = LoadEvidenceForWords(database, header, new HashSet<string>(StringComparer.Ordinal) { planned.Word },
-            new HashSet<string>(StringComparer.Ordinal) { planned.CaseKey });
-        evidence.Before.TryGetValue(planned.Word, out var bWord);
-        evidence.After.TryGetValue(planned.Word, out var aWord);
-        evidence.BeforeObs.TryGetValue(planned.CaseKey, out var bObs);
-        evidence.AfterObs.TryGetValue(planned.CaseKey, out var aObs);
-        return BuildWordRow(project, report, planned, bWord, aWord, bObs, aObs);
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header,
+            new HashSet<string>(StringComparer.Ordinal) { planned.Word });
+        evidence.TryGetBefore(planned.WritingSystemId, planned.Word, out var bWord);
+        evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aWord);
+        return BuildWordRow(project, report, planned, bWord, aWord);
     }
 
     internal static IReadOnlyList<ReadingRow>? TryBuildReadingRows(
@@ -98,109 +147,181 @@ internal static class SparseReportHydrator
         if (LoadInputs(database, connection, transaction, header.TrialJobId) is not { } inputs) return null;
         var planned = inputs.Cases.FirstOrDefault(c => string.Equals(c.CaseKey, caseKey, StringComparison.Ordinal));
         if (planned is null) return null;
-        var evidence = LoadEvidenceForWords(database, header, new HashSet<string>(StringComparer.Ordinal) { planned.Word },
-            new HashSet<string>(StringComparer.Ordinal) { planned.CaseKey });
-        evidence.Before.TryGetValue(planned.Word, out var bWord);
-        evidence.After.TryGetValue(planned.Word, out var aWord);
-        evidence.BeforeObs.TryGetValue(planned.CaseKey, out var bObs);
-        evidence.AfterObs.TryGetValue(planned.CaseKey, out var aObs);
-        bObs ??= ToObservation(planned.CaseKey, bWord);
-        aObs ??= ToObservation(planned.CaseKey, aWord);
-        if (bObs?.Morphology is null && aObs?.Morphology is null) return [];
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header,
+            new HashSet<string>(StringComparer.Ordinal) { planned.Word });
+        var hasBefore = evidence.TryGetBefore(planned.WritingSystemId, planned.Word, out var bWord);
+        var hasAfter = evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aWord);
+        if (sideFilter is null or Side.Before && (!evidence.BeforeAvailable || !hasBefore)) return null;
+        if (sideFilter is null or Side.After && (!evidence.AfterAvailable || !hasAfter)) return null;
+        var bObs = ToObservation(planned.CaseKey, bWord);
+        var aObs = ToObservation(planned.CaseKey, aWord);
         var rows = new List<ReadingRow>();
-        if (sideFilter is null or Side.Before)
+        if (sideFilter is null or Side.Before && bObs is not null)
             rows.AddRange(TrialReviewPublisher.Readings(planned.Assertions, bObs, Side.Before));
-        if (sideFilter is null or Side.After)
+        if (sideFilter is null or Side.After && aObs is not null)
             rows.AddRange(TrialReviewPublisher.Readings(planned.Assertions, aObs, Side.After));
         return rows;
     }
 
     internal sealed record EvidenceBatch(
-        Dictionary<string, AssessedWord> Before,
-        Dictionary<string, AssessedWord> After,
-        Dictionary<string, TrialReviewObservation> BeforeObs,
-        Dictionary<string, TrialReviewObservation> AfterObs);
+        Dictionary<(string? WritingSystemId, string Word), AssessedWord> Before,
+        Dictionary<(string? WritingSystemId, string Word), AssessedWord> After,
+        bool BeforeAvailable,
+        bool AfterAvailable,
+        bool BeforeHasUnpartitioned,
+        bool AfterHasUnpartitioned)
+    {
+        internal bool TryGetBefore(string? writingSystemId, string word, out AssessedWord? value) =>
+            Before.TryGetValue((writingSystemId, word), out value) ||
+            (BeforeHasUnpartitioned && writingSystemId is not null && Before.TryGetValue((null, word), out value));
+
+        internal bool TryGetAfter(string? writingSystemId, string word, out AssessedWord? value) =>
+            After.TryGetValue((writingSystemId, word), out value) ||
+            (AfterHasUnpartitioned && writingSystemId is not null && After.TryGetValue((null, word), out value));
+    }
 
     internal static EvidenceBatch LoadEvidenceForWords(
-        MotifDatabase database, DeltaHeader header, IReadOnlySet<string> words, IReadOnlySet<string> caseKeys)
+        MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
+        DeltaHeader header, IReadOnlySet<string> words)
     {
-        var before = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        var after = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        var beforeObs = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
-        var afterObs = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
-        if (words.Count == 0 && caseKeys.Count == 0) return new(before, after, beforeObs, afterObs);
+        var before = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
+        var after = new Dictionary<(string? WritingSystemId, string Word), AssessedWord>();
+        if (words.Count == 0)
+            return new(before, after, false, false, false, false);
 
-        if (header.Provenance is { } prov && (prov.BeforeAssessmentIds.Count > 0 || prov.AfterAssessmentIds.Count > 0))
+        var partitions = LoadPartitions(connection, transaction, header);
+        var repo = new AssessmentRepository(database);
+        var beforeAvailable = partitions.Before.Count > 0 && LoadPartitionWords(repo, partitions.Before, words, before);
+        var beforeHasUnpartitioned = partitions.Before.Any(p => p.WritingSystemId is null);
+        if (partitions.BeforePartialDigest is { } partialDigest &&
+            LoadPartialBefore(database, partialDigest, partitions.InputReference, words, before))
         {
-            var repo = new AssessmentRepository(database);
-            LoadAssessmentWords(repo, prov.BeforeAssessmentIds, words, before);
-            LoadAssessmentWords(repo, prov.AfterAssessmentIds, words, after);
+            beforeAvailable = true;
+            beforeHasUnpartitioned = true;
         }
-
-        if (before.Count == 0 && after.Count == 0 &&
-            TrialReviewEvidence.ReadJob(database, header.TrialJobId) is { } ledger)
-        {
-            foreach (var item in ledger.Before)
-                if (caseKeys.Contains(item.CaseKey)) beforeObs[item.CaseKey] = item;
-            foreach (var item in ledger.After)
-                if (caseKeys.Contains(item.CaseKey)) afterObs[item.CaseKey] = item;
-        }
-        return new(before, after, beforeObs, afterObs);
+        var afterAvailable = partitions.After.Count > 0 && LoadPartitionWords(repo, partitions.After, words, after);
+        var afterHasUnpartitioned = partitions.After.Any(p => p.WritingSystemId is null);
+        return new(before, after, beforeAvailable, afterAvailable, beforeHasUnpartitioned, afterHasUnpartitioned);
     }
 
-    private static void LoadAssessmentWords(
-        AssessmentRepository repo, IReadOnlyList<string> ids, IReadOnlySet<string> words, Dictionary<string, AssessedWord> target)
+    private static bool LoadPartialBefore(
+        MotifDatabase database,
+        string partialDigest,
+        ReviewInputReference? inputReference,
+        IReadOnlySet<string> words,
+        Dictionary<(string? WritingSystemId, string Word), AssessedWord> target)
     {
-        foreach (var id in ids)
+        IReadOnlyList<TrialReviewObservation> partial;
+        try { partial = TrialReviewEvidence.ReadBefore(database, partialDigest); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException) { return false; }
+
+        ReviewInputArtifact? artifact = null;
+        if (inputReference is { } reference)
         {
-            try
+            try { artifact = ReviewInputArtifacts.Read(database, reference); }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException) { }
+        }
+        var caseWs = artifact?.Inputs.Cases.ToDictionary(c => c.CaseKey, c => c.WritingSystemId, StringComparer.Ordinal);
+        var matched = new List<(string? Ws, AssessedWord Word)>();
+        var needsFreeze = false;
+        foreach (var obs in partial)
+        {
+            if (!words.Contains(obs.Word)) continue;
+            var assessed = obs.Morphology is null
+                ? new AssessedWord(obs.Word, obs.Outcome, [])
+                : TrialReviewEvidence.PartialWord(obs.Morphology) with { Outcome = obs.Outcome };
+            if (assessed.Morphology?.Analyses.Any(a => a.Morphs is { Count: > 0 } && a.MorphemeAcceptance is null) == true)
+                needsFreeze = true;
+            var ws = caseWs is not null && caseWs.TryGetValue(obs.CaseKey, out var foundWs) ? foundWs : null;
+            matched.Add((ws, assessed));
+        }
+        if (needsFreeze)
+        {
+            var baselineFile = artifact?.BaselineFile;
+            using var project = baselineFile is not null && File.Exists(baselineFile)
+                ? SIL.Motif.Host.Baselines.BaselineReadCache.Open(baselineFile) : null;
+            var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(project?.Cache);
+            for (var i = 0; i < matched.Count; i++)
             {
-                foreach (var w in repo.ReadWords(id, words)) target[w.Word] = w;
+                if (matched[i].Word.Morphology is { } morph && morph.Analyses.Any(a => a.MorphemeAcceptance is null))
+                {
+                    var frozen = morph with
+                    {
+                        Analyses = morph.Analyses.Select(a => a.MorphemeAcceptance is null ? reader.CaptureVerified(a) : a).ToArray(),
+                    };
+                    matched[i] = (matched[i].Ws, matched[i].Word with { Morphology = frozen });
+                }
             }
-            catch (KeyNotFoundException) { }
-            catch (AssessmentExpiredException) { }
         }
+        foreach (var (ws, word) in matched) target.TryAdd((ws, word.Word), word);
+        return true;
     }
 
-    internal static Dictionary<string, bool> LoadParsedMap(
-        MotifDatabase database, DeltaHeader header)
+    private static bool LoadPartitionWords(
+        AssessmentRepository repo,
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions,
+        IReadOnlySet<string> words,
+        Dictionary<(string? WritingSystemId, string Word), AssessedWord> target)
     {
-        if (header.Provenance?.AfterAssessmentIds is { Count: > 0 } ids &&
-            new AssessmentRepository(database).ReadWordParsedMap(ids) is { } map)
-            return map;
-        var fallback = new Dictionary<string, bool>(StringComparer.Ordinal);
-        if (TrialReviewEvidence.ReadJob(database, header.TrialJobId) is { } ledger)
+        var allLoaded = true;
+        foreach (var (ws, ids) in partitions)
         {
-            foreach (var obs in ledger.After)
-                fallback[obs.Word] = obs.Morphology is { InvalidShape: false, Refusal: null, Analyses.Count: > 0 } ||
-                    string.Equals(obs.Outcome, "analysed", StringComparison.OrdinalIgnoreCase);
+            foreach (var id in ids)
+            {
+                try
+                {
+                    foreach (var w in repo.ReadWords(id, words))
+                        target[(ws, w.Word)] = w;
+                }
+                catch (Exception exception) when (exception is KeyNotFoundException or AssessmentExpiredException or InvalidDataException)
+                {
+                    allLoaded = false;
+                }
+            }
         }
-        return fallback;
+        return allLoaded;
     }
+
+    internal static (Dictionary<(string? WritingSystemId, string Word), bool>? Map, bool HasUnpartitioned) LoadParsedMap(
+        MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction, DeltaHeader header)
+    {
+        var partitions = LoadPartitions(connection, transaction, header);
+        if (partitions.After.Count == 0) return (null, false);
+        var map = new AssessmentRepository(database).ReadWordParsedMapByPartition(partitions.After);
+        return (map, partitions.After.Any(p => p.WritingSystemId is null));
+    }
+
+    internal static bool TryLookupParsed(
+        Dictionary<(string? WritingSystemId, string Word), bool> parsedMap,
+        bool hasUnpartitioned, string? writingSystemId, string word, out bool parsed) =>
+        parsedMap.TryGetValue((writingSystemId, word), out parsed) ||
+        (hasUnpartitioned && writingSystemId is not null && parsedMap.TryGetValue((null, word), out parsed));
 
     internal static TrialReviewObservation? ToObservation(string caseKey, AssessedWord? word) =>
         word is null ? null : new TrialReviewObservation(caseKey, word.Word, word.Outcome, word.Morphology);
 
     internal static ReviewWordRow BuildWordRow(
         string project, ReviewReportId report, ReviewPlannedCase planned,
-        AssessedWord? beforeWord, AssessedWord? afterWord,
-        TrialReviewObservation? beforeObs, TrialReviewObservation? afterObs)
+        AssessedWord? beforeWord, AssessedWord? afterWord)
     {
-        beforeObs ??= ToObservation(planned.CaseKey, beforeWord);
-        afterObs ??= ToObservation(planned.CaseKey, afterWord);
+        var beforeObs = ToObservation(planned.CaseKey, beforeWord);
+        var afterObs = ToObservation(planned.CaseKey, afterWord);
         var beforeReadings = ReadingCount(beforeObs, beforeWord);
         var afterReadings = ReadingCount(afterObs, afterWord);
         var hasReadings = beforeObs?.Morphology is not null || afterObs?.Morphology is not null;
         var link = hasReadings ? new ReadTarget(TargetKind.Resource, "readings",
             $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report.Value)}/cases/{Uri.EscapeDataString(planned.CaseKey)}/readings",
             null, null) : null;
-        var beforeSide = new WordSide(Completion.Complete, [], beforeReadings, 0, 0, 0, 0, 0, 0, null, link);
-        var afterSide = new WordSide(Completion.Complete, [], afterReadings, 0, 0, 0, 0, 0, 0, null, link);
+        var beforeSide = new WordSide(SideCompletion(beforeWord), [], beforeReadings, 0, 0, 0, 0, 0, 0, null, link);
+        var afterSide = new WordSide(SideCompletion(afterWord), [], afterReadings, 0, 0, 0, 0, 0, 0, null, link);
         return new ReviewWordRow(planned.CaseKey, planned.WordKey, planned.Word, planned.WritingSystemId,
             beforeSide, afterSide, [], [], [], 0, 0,
             new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
             link is null ? [] : [link]);
     }
+
+    private static Completion SideCompletion(AssessedWord? word) =>
+        word is null ? Completion.NotMeasured : word.IsIncomplete ? Completion.Stopped : Completion.Complete;
 
     private static long? ReadingCount(TrialReviewObservation? obs, AssessedWord? word)
     {
@@ -243,24 +364,33 @@ internal static class SparseReportHydrator
     internal static bool NeedsParsedCheckForOmitted(ReviewPageRequest request) =>
         request.Filter == "review" || request.Outcome is not null;
 
-    internal static IReadOnlyList<ReviewWordRow> BuildUnchangedWorkRows(
-        MotifDatabase database, DeltaHeader header, FrozenReviewInputs inputs, HashSet<string> storedKeys)
+    internal static (int TotalUnchanged, IReadOnlyList<ReviewWordRow> PageRows) BuildUnchangedWorkPage(
+        MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
+        DeltaHeader header, FrozenReviewInputs inputs, HashSet<string> storedKeys, int startIndex, int limit)
     {
-        if (header.Provenance is not { BeforeAssessmentIds.Count: > 0, AfterAssessmentIds.Count: > 0 } prov)
-            return [];
-        var workCases = inputs.Cases.Where(c => !storedKeys.Contains(c.CaseKey)).ToList();
-        if (workCases.Count == 0) return [];
-        var words = new HashSet<string>(workCases.Select(c => c.Word), StringComparer.Ordinal);
-        var before = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        var after = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        var repo = new AssessmentRepository(database);
-        LoadAssessmentWords(repo, prov.BeforeAssessmentIds, words, before);
-        LoadAssessmentWords(repo, prov.AfterAssessmentIds, words, after);
+        if (header.Provenance is not { BeforeAssessmentIds.Count: > 0, AfterAssessmentIds.Count: > 0 })
+            return (0, []);
+
         var requests = inputs.Cases.ToLookup(item => (item.WritingSystemId, item.Word));
-        var rows = new List<ReviewWordRow>();
-        foreach (var item in workCases)
+        var canonicalUnchanged = new List<ReviewPlannedCase>();
+        foreach (var group in requests)
         {
-            if (!before.TryGetValue(item.Word, out var bw) || !after.TryGetValue(item.Word, out var aw)) continue;
+            var canonical = group.OrderBy(item => item.CaseKey, StringComparer.Ordinal).First();
+            if (!storedKeys.Contains(canonical.CaseKey))
+                canonicalUnchanged.Add(canonical);
+        }
+        var total = canonicalUnchanged.Count;
+        if (startIndex >= total || limit <= 0)
+            return (total, []);
+
+        var slice = canonicalUnchanged.Skip(startIndex).Take(limit).ToArray();
+        var words = new HashSet<string>(slice.Select(c => c.Word), StringComparer.Ordinal);
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header, words);
+        var rows = new List<ReviewWordRow>(slice.Length);
+        foreach (var item in slice)
+        {
+            if (!evidence.TryGetBefore(item.WritingSystemId, item.Word, out var bw) || bw is null ||
+                !evidence.TryGetAfter(item.WritingSystemId, item.Word, out var aw) || aw is null) continue;
             if (bw.IsIncomplete || aw.IsIncomplete || bw.ParserWork is not { } bp || aw.ParserWork is not { } ap || bp != ap)
                 continue;
             var matching = requests[(item.WritingSystemId, item.Word)];
@@ -276,6 +406,6 @@ internal static class SparseReportHydrator
                 [new ReadTarget(TargetKind.Tool, "Word detail", null, "motif_proposal_trial",
                     new ReadArguments(ProposalId: inputs.ProposalId))]));
         }
-        return rows;
+        return (total, rows);
     }
 }

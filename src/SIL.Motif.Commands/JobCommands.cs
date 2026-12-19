@@ -329,10 +329,10 @@ public static class JobCommands
                 if (input.ReviewInputs is not null)
                 {
                     TrialReviewLedger? ledger = null;
-                    try { ledger = TrialExportCapture.PublishInterruptedWithLedger(database, stopped, Side.Before, stop.Code, stop.Message); }
+                    try { ledger = TrialReviewEvidence.BuildInterruptedLedger(database, stopped, Side.Before, stop.Code); }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
-                        System.Diagnostics.Trace.TraceError("Could not publish the interrupted Trial export: {0}", exception.Message);
+                        System.Diagnostics.Trace.TraceError("Could not build the interrupted Trial review ledger: {0}", exception.Message);
                     }
                     try
                     {
@@ -1039,11 +1039,11 @@ public static class JobCommands
                 TrialReviewLedger? ledger = null;
                 try
                 {
-                    ledger = TrialExportCapture.PublishInterruptedWithLedger(database, changed, Side.After, "cancelled", "The candidate was cancelled before dispatch.");
+                    ledger = TrialReviewEvidence.BuildInterruptedLedger(database, changed, Side.After, "cancelled");
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    System.Diagnostics.Trace.TraceError("Could not publish the cancelled Trial export: {0}", exception.Message);
+                    System.Diagnostics.Trace.TraceError("Could not build the cancelled Trial review ledger: {0}", exception.Message);
                 }
                 try
                 {

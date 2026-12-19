@@ -130,7 +130,7 @@ The project target is 100 MB of used pages, excluding SQLite free pages. Trial `
 **Closed Proposals release their Trial evidence.** Prune, and each completed Trial, remove the
 Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the three with the latest
 Receipts, three matching the pre-upgrade backup count): its completed Trial Jobs and review reports,
-its removable Assessments, and unreferenced entries in the shared content-addressed `.review-inputs` catalog (plus any leftover legacy `.trial-exports`, `.review-readings`, `.review-before`, or `.review-evidence` folders from earlier versions; active Trials write none of those legacy sidecars, keeping review ledgers in memory until sparse SQLite publish). Source copies and runs the removed Jobs and Assessments named then
+its removable Assessments, unreferenced `.review-before` snapshots, and unreferenced entries in the shared content-addressed `.review-inputs` catalog (plus any leftover legacy `.trial-exports`, `.review-readings`, or `.review-evidence` folders from earlier versions; active Trials write none of those three legacy sidecars, keeping review ledgers in memory until sparse SQLite publish). Source copies and runs the removed Jobs and Assessments named then
 fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last
 three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is
 derived, so a Trial is rerun, never migrated. Prune reports `sidecarOverBudget` if remaining sidecars exceed 1 GiB instead of trading live evidence away. Prune also deletes a `<store>.schemaN.bak` once a

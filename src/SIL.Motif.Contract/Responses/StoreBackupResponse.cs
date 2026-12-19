@@ -1,7 +1,7 @@
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>One file in a Motif backup.</summary>
-/// <param name="Role">What the file is: <c>store</c>, <c>config</c>, <c>upgrade-report</c> or <c>trial-export</c>.</param>
+/// <param name="Role">What the file is: <c>store</c>, <c>config</c> or <c>upgrade-report</c>.</param>
 /// <param name="Name">The file's path inside the backup folder, with forward slashes.</param>
 /// <param name="Path">The file's full path.</param>
 /// <param name="Bytes">The file's size in bytes.</param>

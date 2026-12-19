@@ -38,7 +38,7 @@ public static class ReviewTraceArtifacts
         using var transaction = connection.BeginTransaction();
         RequireDetail(connection, transaction, trace.ProjectKey, trace.ReportId);
         ReviewReportRepository.Execute(connection, transaction,
-            "INSERT OR IGNORE INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload);",
+            "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;",
             ("$hash", hash), ("$payload", payload));
         ReviewReportRepository.Execute(connection, transaction,
             "INSERT OR REPLACE INTO ReviewReportEvents (ReportId, CaseKey, Ordinal, FactsJson, PayloadHash) VALUES ($id, $case, 0, $facts, $hash);",

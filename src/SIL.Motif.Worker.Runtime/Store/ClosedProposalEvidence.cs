@@ -1,6 +1,4 @@
 using SIL.Motif.Host;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
@@ -12,16 +10,16 @@ namespace SIL.Motif.Worker.Store;
 /// <param name="Jobs">The Trial Jobs removed.</param>
 /// <param name="Assessments">The Assessments removed.</param>
 /// <param name="RemovedInvocations">The run directories nothing else needs, for the caller to delete after commit.</param>
-/// <param name="ExportKeys">The keys of the removed Trial Jobs, which name their export and ledger files.</param>
+/// <param name="EvictedReviewReportIds">The review report ids removed.</param>
 internal sealed record ClosedEvidenceEviction(int Proposals, int Jobs, int Assessments,
-    IReadOnlyList<string> RemovedInvocations, IReadOnlySet<string> ExportKeys,
+    IReadOnlyList<string> RemovedInvocations,
     IReadOnlyList<string>? EvictedReviewReportIds = null)
 {
-    internal static ClosedEvidenceEviction None { get; } = new(0, 0, 0, [], new HashSet<string>(), []);
+    internal static ClosedEvidenceEviction None { get; } = new(0, 0, 0, [], []);
 }
 
 /// <summary>What the sidecar sweep removed and what the sidecar folders still hold.</summary>
-/// <param name="BytesRemoved">The bytes of export, ledger and input files removed.</param>
+/// <param name="BytesRemoved">The bytes of sidecar and input files removed.</param>
 /// <param name="BytesKept">The bytes the sidecar folders still hold.</param>
 internal sealed record SidecarSweep(long BytesRemoved, long BytesKept)
 {
@@ -30,18 +28,15 @@ internal sealed record SidecarSweep(long BytesRemoved, long BytesKept)
 }
 
 /// <summary>
-/// Evicts the Trial evidence of closed Proposals (ADR 0023): their Trial Jobs, review reports, export bindings,
-/// Assessments, and the export, ledger and input files beside the store. A live Proposal (proposed, deferred or a
+/// Evicts the Trial evidence of closed Proposals (ADR 0023): their Trial Jobs, review reports,
+/// Assessments, and the input files beside the store. A live Proposal (proposed, deferred or a
 /// Draft), and anything a Receipt, Report, pin or active job still needs
 /// are never touched. Evicted evidence is derived; a Trial can be rerun.
 /// </summary>
 internal static class ClosedProposalEvidence
 {
-    /// <summary>The bytes the sidecar folders (trial exports, review evidence and inputs) should hold: 1 GiB.</summary>
+    /// <summary>The bytes the sidecar folders should hold: 1 GiB.</summary>
     internal const long SidecarBudgetBytes = 1024L * 1024 * 1024;
-
-    private const string ExportBindingPrefix = "trial-export/";
-    private static readonly TimeSpan UnboundAge = TimeSpan.FromHours(1);
 
     private const string ActiveJobs = "('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host')";
 
@@ -52,9 +47,6 @@ internal static class ClosedProposalEvidence
     internal const string OwnersSql = $"""
         SELECT JobId, Status IN {ActiveJobs}, TrialProposalId FROM Jobs WHERE Kind = 'trial' OR Status IN {ActiveJobs};
         """;
-
-    /// <summary>The key a Trial Job's export and ledger files carry: the hex SHA-256 of its id.</summary>
-    internal static string KeyOf(string jobId) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(jobId)));
 
     /// <summary>The closed Proposals whose Trial evidence may go: every one that is not live, applied ones included.</summary>
     internal static IReadOnlyList<string> EvictableProposals(SqliteConnection connection, SqliteTransaction transaction)
@@ -118,7 +110,6 @@ internal static class ClosedProposalEvidence
                 }
             }
         }
-        var keys = jobIds.Select(KeyOf).ToHashSet(StringComparer.Ordinal);
         var reviewReports = new List<string>();
         using (var reports = connection.CreateCommand())
         {
@@ -129,30 +120,11 @@ internal static class ClosedProposalEvidence
             {
                 if (!proposals.Contains(reader.GetString(2)) || active.Contains(reader.GetString(1))) continue;
                 reviewReports.Add(reader.GetString(0));
-                keys.Add(KeyOf(reader.GetString(1)));
                 owners.Add(reader.GetString(2));
             }
         }
-        using (var bindings = connection.CreateCommand())
-        {
-            bindings.Transaction = transaction;
-            bindings.CommandText = """
-                SELECT ReportId, json_extract(ReportJson, '$.proposalId') FROM Reports
-                WHERE Kind = 'trial-export-binding' AND json_valid(ReportJson);
-                """;
-            using var reader = bindings.ExecuteReader();
-            while (reader.Read())
-                if (!reader.IsDBNull(1) && proposals.Contains(reader.GetString(1)) &&
-                    reader.GetString(0).StartsWith(ExportBindingPrefix, StringComparison.Ordinal) &&
-                    !active.Any(job => KeyOf(job) == reader.GetString(0)[ExportBindingPrefix.Length..]))
-                {
-                    keys.Add(reader.GetString(0)[ExportBindingPrefix.Length..]);
-                    owners.Add(reader.GetString(1));
-                }
-        }
 
-        var reportIds = keys.Select(key => ExportBindingPrefix + key).ToArray();
-        plan.RecordJobs(jobIds, reviewReports, reportIds);
+        plan.RecordJobs(jobIds, reviewReports);
         if (owners.Count == 0 && !fullPass) return ClosedEvidenceEviction.None;
 
         var sweep = fullPass ? proposals : owners;
@@ -162,14 +134,13 @@ internal static class ClosedProposalEvidence
         var after = AssessmentCounts(connection, transaction, sweep);
         var released = owners.Concat(before.Where(pair => after.GetValueOrDefault(pair.Key) < pair.Value).Select(pair => pair.Key))
             .ToHashSet(StringComparer.Ordinal);
-        return new ClosedEvidenceEviction(released.Count, jobIds.Count, assessments, invocations, keys, reviewReports);
+        return new ClosedEvidenceEviction(released.Count, jobIds.Count, assessments, invocations, reviewReports);
     }
 
-    /// <summary>Deletes the export bindings, review reports and Trial Jobs of an eviction.</summary>
+    /// <summary>Deletes the review reports and Trial Jobs of an eviction.</summary>
     internal static void DeleteJobRows(SqliteConnection connection, SqliteTransaction transaction,
-        IEnumerable<string> reportIds, IEnumerable<string> reviewReportIds, IEnumerable<string> jobIds)
+        IEnumerable<string> reviewReportIds, IEnumerable<string> jobIds)
     {
-        foreach (var report in reportIds) Execute(connection, transaction, "DELETE FROM Reports WHERE ReportId = $id;", report);
         foreach (var report in reviewReportIds)
             Execute(connection, transaction, "DELETE FROM ReviewReports WHERE ReportId = $id;", report);
         foreach (var job in jobIds)
@@ -191,33 +162,21 @@ internal static class ClosedProposalEvidence
     }
 
     /// <summary>
-    /// After the eviction committed, deletes the export files no binding names (a stored binding names its file by key),
-    /// then the ledger, input, Before, review reading and job input files no remaining Trial Job or report needs, and
-    /// reports what the folders still hold. An export written less than an hour ago and not yet bound is left, because
-    /// a publisher moves the file before it records the binding.
+    /// After the eviction committed, deletes input, Before, legacy export/reading/evidence and job input files
+    /// no remaining Trial Job or report needs, and reports what the folders still hold.
     /// </summary>
     internal static SidecarSweep SweepFiles(MotifDatabase database, CancellationToken cancellationToken = default,
         IReadOnlySet<string>? allowed = null, IReadOnlyCollection<string>? evictedReviewReportIds = null)
     {
-        long removed = 0;
-        IReadOnlyList<string> unbound;
-        using (var connection = database.OpenConnection()) unbound = UnboundExports(connection, null, database.FullPath);
-        foreach (var path in unbound.Where(path => allowed is null || allowed.Contains(path)))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            removed += Delete(path);
-        }
-
         var before = Size(database);
         try { ReviewInputArtifacts.TrySweep(database, allowed); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        IReadOnlyList<string> unretainedReadings = LegacyReviewReadings(database.FullPath);
         IReadOnlyList<string> unretainedJobInputs;
         using (var connection = database.OpenConnection())
         {
             unretainedJobInputs = JobWordLists.Unretained(connection, null, database.FullPath, DateTime.UtcNow);
         }
-        foreach (var directory in unretainedReadings.Where(path => allowed is null || allowed.Contains(path)))
+        foreach (var directory in LegacyDirectories(database.FullPath).Where(path => allowed is null || allowed.Contains(path)))
         {
             cancellationToken.ThrowIfCancellationRequested();
             DeleteDirectory(directory);
@@ -228,47 +187,21 @@ internal static class ClosedProposalEvidence
             Delete(file);
         }
         var kept = Size(database);
-        return new SidecarSweep(removed + Math.Max(0, before - kept), kept);
+        return new SidecarSweep(Math.Max(0, before - kept), kept);
     }
 
-    /// <summary>Returns leftover legacy <c>.review-readings</c> folders from older versions for cleanup.</summary>
-    internal static IReadOnlyList<string> LegacyReviewReadings(string databasePath)
+    /// <summary>Returns leftover legacy Trial sidecar folders from older versions for cleanup.</summary>
+    internal static IReadOnlyList<string> LegacyDirectories(string databasePath)
     {
-        var root = SIL.Motif.Host.MotifDataPaths.ReviewReadings(MachineScope.FullPath(databasePath));
-        try
-        {
-            return Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) == 0 ? [root] : [];
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return []; }
+        var full = MachineScope.FullPath(databasePath);
+        return new[] { MotifDataPaths.TrialExports(full), MotifDataPaths.ReviewReadings(full), MotifDataPaths.ReviewEvidence(full) }
+            .Where(IsRegularDirectory).ToArray();
     }
 
-    /// <summary>The export files no stored binding names that are old enough for a publisher to have bound them.</summary>
-    internal static IReadOnlyList<string> UnboundExports(SqliteConnection connection, SqliteTransaction? transaction,
-        string databasePath)
+    private static bool IsRegularDirectory(string path)
     {
-        var bound = new HashSet<string>(StringComparer.Ordinal);
-        using (var command = connection.CreateCommand())
-        {
-            command.Transaction = transaction;
-            command.CommandText = "SELECT ReportId FROM Reports WHERE Kind = 'trial-export-binding';";
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-                if (reader.GetString(0).StartsWith(ExportBindingPrefix, StringComparison.Ordinal))
-                    bound.Add(reader.GetString(0)[ExportBindingPrefix.Length..]);
-        }
-        var doomed = new List<string>();
-        var exports = MotifDatabase.TrialExportDirectory(MachineScope.FullPath(databasePath));
-        try
-        {
-            if (Directory.Exists(exports) && (File.GetAttributes(exports) & FileAttributes.ReparsePoint) == 0)
-                foreach (var path in Directory.EnumerateFiles(exports, "*.json"))
-                {
-                    var key = Path.GetFileName(path).Split('.')[0];
-                    if (!bound.Contains(key) && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) >= UnboundAge) doomed.Add(path);
-                }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        return doomed;
+        try { return Directory.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>The bytes the sidecar folders hold now.</summary>
@@ -276,12 +209,12 @@ internal static class ClosedProposalEvidence
     {
         var full = MachineScope.FullPath(database.FullPath);
         long total = 0;
-        foreach (var directory in new[] { MotifDatabase.TrialExportDirectory(full),
-                     SIL.Motif.Host.MotifDataPaths.ReviewEvidence(full),
-                     SIL.Motif.Host.MotifDataPaths.ReviewInputs(full),
-                     SIL.Motif.Host.MotifDataPaths.ReviewBefore(full),
-                     SIL.Motif.Host.MotifDataPaths.ReviewReadings(full),
-                     SIL.Motif.Host.MotifDataPaths.JobInputs(full) })
+        foreach (var directory in new[] { MotifDataPaths.TrialExports(full),
+                     MotifDataPaths.ReviewEvidence(full),
+                     MotifDataPaths.ReviewInputs(full),
+                     MotifDataPaths.ReviewBefore(full),
+                     MotifDataPaths.ReviewReadings(full),
+                     MotifDataPaths.JobInputs(full) })
         {
             try
             {

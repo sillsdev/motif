@@ -13,13 +13,37 @@ namespace SIL.Motif.Worker.Store;
 public sealed record ReviewReportProvenance(
     string BaselineSemantic,
     IReadOnlyDictionary<string, string>? ParserVersions,
-    IReadOnlyDictionary<string, string>? EntryMerges,
+    IReadOnlyList<EntryMergeStep>? EntryMerges,
     IReadOnlyList<string> BeforeAssessmentIds,
     IReadOnlyList<string> AfterAssessmentIds,
     int TotalSubmitted,
     int MeasuredCount,
     int ParsedBeforeCount,
-    int GoldParsedBeforeCount);
+    int GoldParsedBeforeCount)
+{
+    /// <summary>Expanded word forms submitted (including lowercase expansions when recorded).</summary>
+    public int ExpandedCount { get; init; }
+    /// <summary>Expanded forms measured completely on the after side.</summary>
+    public int FinishedCount { get; init; }
+    /// <summary>Before-side forms dispatched or reused.</summary>
+    public int BeforeDispatchedCount { get; init; }
+    /// <summary>Before-side forms measured completely.</summary>
+    public int BeforeFinishedCount { get; init; }
+    /// <summary>After-side forms dispatched.</summary>
+    public int AfterDispatchedCount { get; init; }
+    /// <summary>After-side forms measured completely.</summary>
+    public int AfterFinishedCount { get; init; }
+    /// <summary>Whether every expanded form was measured on both sides without interruption.</summary>
+    public bool ComparisonComplete { get; init; }
+    /// <summary>Frozen Proposal revision captured with the Trial.</summary>
+    public string? ProposalRevision { get; init; }
+    /// <summary>Frozen Baseline bundle digest captured with the Trial.</summary>
+    public string? BaselineBundle { get; init; }
+    /// <summary>Distinct expanded forms completely measured on both sides (for delta-fast ReadingDeltaCounts).</summary>
+    public int? MeasuredFormsCount { get; init; }
+    /// <summary>Of those, distinct expanded forms with at least one lexicon-backed Reading before the Trial.</summary>
+    public int? ParsedBeforeFormsCount { get; init; }
+}
 
 /// <summary>The frozen manifest, summary and estimated index cost for one report publication.</summary>
 public sealed record ReviewReportPublication(string ProjectKey, string ProposalId, string TrialJobId,
@@ -102,6 +126,20 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         return command.ExecuteScalar() is not null;
     }
 
+    internal (string ReportId, string ManifestDigest)? ReadLatestForTrial(string jobId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        using var command = Command(connection, transaction,
+            $"""
+            SELECT ReportId, ManifestDigest FROM ReviewReports
+            WHERE TrialJobId=$job
+            ORDER BY {JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
+            """, ("$job", jobId));
+        using var row = command.ExecuteReader();
+        return row.Read() ? (row.GetString(0), row.GetString(1)) : null;
+    }
+
     /// <summary>Stores a complete streamed index or an explicitly unavailable detail summary.</summary>
     public async Task<ReviewReportId> PublishAsync(ReviewReportPublication publication,
         IAsyncEnumerable<ReviewCaseDelta> cases, CancellationToken cancellationToken = default)
@@ -170,7 +208,8 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                 var bytes = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options);
                 var (hash, payload, digest) = StoredPayload.CompressWithDigest(bytes);
                 detailBytes = checked(detailBytes + payload.Length);
-                Execute(connection, transaction, "INSERT OR IGNORE INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload);",
+                Execute(connection, transaction,
+                    "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;",
                     ("$hash", hash), ("$payload", payload));
                 return (hash, digest);
             }
@@ -276,7 +315,8 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         if (publication.IsDeltaIndexed && item.Section == "parser-work" && item.Outcome == "work-unchanged")
                             continue;
                         var (hash, digest) = WriteRowPayload(item.Row);
-                        var json = JsonSerializer.Serialize(new { kind = "section-row", digest, item.Set, item.Outcome,
+                        var json = JsonSerializer.Serialize(new { kind = "section-row", caseKey = (item.Row as WordRow)?.CaseKey,
+                            digest, item.Set, item.Outcome,
                             Flags = item.Flags ?? [], item.Changed, item.Incomplete, item.Group,
                             Sets = item.Row is WordRow word ? word.SetIds : [],
                             WorkPercent = item.Row is WordRow workWord ? workWord.Work.PercentChange : null }, ReviewJson.Options);

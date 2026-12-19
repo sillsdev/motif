@@ -2148,6 +2148,105 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return words;
     }
 
+    internal sealed record OwnDeltaWords(
+        string? BaseAssessmentId,
+        IReadOnlyList<AssessedWord> ChangedWords,
+        IReadOnlyList<string> RemovedWords);
+
+    internal OwnDeltaWords ReadOwnDeltaWords(string assessmentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        var ownerId = ResolveWordSetOwner(connection, transaction, assessmentId);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT BaseAssessmentId,
+                   (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = Assessments.WorkDeltaPayload) AS WorkDeltaPayload,
+                   (WorkDeltaPayload IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = Assessments.WorkDeltaPayload)) AS PayloadMissing
+            FROM Assessments
+            WHERE AssessmentId = $id;
+            """;
+        command.Parameters.AddWithValue("$id", ownerId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
+        var row = new NamedColumns(reader);
+        if (row.Bool("PayloadMissing")) throw new InvalidDataException("An Assessment header payload is missing.");
+        var baseId = row.OptionalString("BaseAssessmentId");
+        var workDeltaBytes = row.IsNull("WorkDeltaPayload") ? null : (byte[])row.Value("WorkDeltaPayload");
+        reader.Close();
+        var manifest = ReadDeltaManifest(workDeltaBytes);
+        var words = ReadWordsDirect(connection, ownerId, null, transaction, requireContiguous: baseId is null)
+            .ConvertAll(item => item.Word);
+        return new OwnDeltaWords(baseId, words, manifest?.RemovedWords ?? []);
+    }
+
+    internal void VerifyChainsAvailable(IEnumerable<string> assessmentIds)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        foreach (var id in assessmentIds)
+            _ = ResolveChain(connection, transaction, id);
+    }
+
+    internal Dictionary<(string? WritingSystemId, string Original), List<string>> ReadLowercaseMappingsByPartition(
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions)
+    {
+        var result = new Dictionary<(string? WritingSystemId, string Original), List<string>>();
+        if (partitions.Count == 0) return result;
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        foreach (var (writingSystemId, assessmentIds) in partitions)
+        {
+            var removed = new HashSet<string>(StringComparer.Ordinal);
+            var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var id in assessmentIds)
+            {
+                List<AssessmentChainHop> chain;
+                try { chain = ResolveChain(connection, transaction, id); }
+                catch (Exception exception) when (exception is AssessmentExpiredException or InvalidDataException or KeyNotFoundException)
+                {
+                    continue;
+                }
+                foreach (var hop in chain)
+                {
+                    var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
+                    if (manifest?.RemovedWords is { Count: > 0 } removedWords)
+                        foreach (var w in removedWords)
+                        {
+                            pairs.Remove(w);
+                            removed.Add(w);
+                        }
+                    using var command = connection.CreateCommand();
+                    command.Transaction = transaction;
+                    command.CommandText = "SELECT Word, LowercaseOf FROM AssessedWords WHERE AssessmentId = $id;";
+                    command.Parameters.AddWithValue("$id", hop.OwnerAssessmentId);
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        var lower = reader.GetString(0);
+                        if (reader.IsDBNull(1))
+                        {
+                            pairs.Remove(lower);
+                        }
+                        else
+                        {
+                            pairs[lower] = reader.GetString(1);
+                            removed.Remove(lower);
+                        }
+                    }
+                }
+            }
+            foreach (var (lower, original) in pairs)
+            {
+                var key = (writingSystemId, original);
+                if (!result.TryGetValue(key, out var list)) result[key] = list = [];
+                if (!list.Contains(lower, StringComparer.Ordinal)) list.Add(lower);
+            }
+        }
+        return result;
+    }
+
     internal IReadOnlyList<AssessedWord> ReadWords(string assessmentId, IReadOnlySet<string>? wordForms)
     {
         using var connection = _database.OpenConnection();
@@ -2157,33 +2256,49 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
     internal Dictionary<string, bool>? ReadWordParsedMap(IReadOnlyList<string> assessmentIds)
     {
-        if (assessmentIds.Count == 0) return null;
-        var parsed = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var map = ReadWordParsedMapByPartition([(null, assessmentIds)]);
+        if (map is null) return null;
+        var flat = new Dictionary<string, bool>(map.Count, StringComparer.Ordinal);
+        foreach (var (key, value) in map) flat[key.Word] = value;
+        return flat;
+    }
+
+    internal Dictionary<(string? WritingSystemId, string Word), bool>? ReadWordParsedMapByPartition(
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions)
+    {
+        if (partitions.Count == 0 || partitions.All(p => p.AssessmentIds.Count == 0)) return null;
+        var parsed = new Dictionary<(string? WritingSystemId, string Word), bool>();
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
-        foreach (var assessmentId in assessmentIds)
+        foreach (var (writingSystemId, assessmentIds) in partitions)
         {
-            List<AssessmentChainHop> chain;
-            try { chain = ResolveChain(connection, transaction, assessmentId); }
-            catch (AssessmentExpiredException) { return null; }
-            for (var hopIndex = 0; hopIndex < chain.Count; hopIndex++)
+            foreach (var assessmentId in assessmentIds)
             {
-                var hop = chain[hopIndex];
-                var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
-                if (manifest?.RemovedWords is { Count: > 0 } removed)
-                    foreach (var word in removed) parsed.Remove(word);
+                List<AssessmentChainHop> chain;
+                try { chain = ResolveChain(connection, transaction, assessmentId); }
+                catch (Exception exception) when (exception is AssessmentExpiredException or InvalidDataException or KeyNotFoundException)
+                {
+                    return null;
+                }
+                for (var hopIndex = 0; hopIndex < chain.Count; hopIndex++)
+                {
+                    var hop = chain[hopIndex];
+                    var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
+                    if (manifest?.RemovedWords is { Count: > 0 } removed)
+                        foreach (var word in removed) parsed.Remove((writingSystemId, word));
 
-                using var command = connection.CreateCommand();
-                command.Transaction = transaction;
-                command.CommandText = """
-                    SELECT aw.Word, EXISTS (SELECT 1 FROM ParsedAnalyses pa WHERE pa.AssessedWordId = aw.AssessedWordId)
-                    FROM AssessedWords aw
-                    WHERE aw.AssessmentId = $id;
-                    """;
-                command.Parameters.AddWithValue("$id", hop.OwnerAssessmentId);
-                using var reader = command.ExecuteReader();
-                while (reader.Read())
-                    parsed[reader.GetString(0)] = reader.GetInt64(1) != 0;
+                    using var command = connection.CreateCommand();
+                    command.Transaction = transaction;
+                    command.CommandText = """
+                        SELECT aw.Word, EXISTS (SELECT 1 FROM ParsedAnalyses pa WHERE pa.AssessedWordId = aw.AssessedWordId)
+                        FROM AssessedWords aw
+                        WHERE aw.AssessmentId = $id;
+                        """;
+                    command.Parameters.AddWithValue("$id", hop.OwnerAssessmentId);
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
+                        parsed[(writingSystemId, reader.GetString(0))] = reader.GetInt64(1) != 0;
+                }
             }
         }
         return parsed;

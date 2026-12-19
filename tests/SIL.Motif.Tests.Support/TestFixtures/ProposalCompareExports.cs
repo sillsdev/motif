@@ -1,36 +1,31 @@
-using SIL.Motif.Host;
 using System.Collections.Immutable;
 using System.Text.Json;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Tests.TestFixtures;
 
-/// <summary>Builds completed Trial jobs with retained evidence exports, so comparisons run over exact, known readings.</summary>
+/// <summary>Builds completed Trial jobs with retained Assessments and ReviewReports, so comparisons run over exact, known readings.</summary>
 public static class ProposalCompareExports
 {
-    /// <summary>Reads the retained evidence export a job published, as the stored artifact holds it.</summary>
-    public static SIL.Motif.Contract.Commands.CommandOutcome<TrialExportReceipt> ReadExport(string project, string jobId) =>
-        SIL.Motif.Commands.ProjectStoreCommand.Run<TrialExportReceipt>(project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, _) =>
-        {
-            var receipt = TrialExportArtifact.Read(database, jobId, null, 0, 200);
-            return receipt is null
-                ? SIL.Motif.Contract.Commands.CommandOutcome<TrialExportReceipt>.Refused(new SIL.Motif.Contract.Commands.Refusal(
-                    "trial.export-unavailable", FailureReason.Refused, "No retained evidence export matches this Trial."))
-                : SIL.Motif.Contract.Commands.CommandOutcome<TrialExportReceipt>.Success(receipt with
-                {
-                    PerWordParserWorkLimit = new JobRepository(database).Get(jobId) is { } job
-                        ? TrialJobInput.Parse(job.InputJson).Limits?.PerWordParserWorkLimit : null,
-                });
-        });
-
     /// <summary>One expanded form's observation: the reading numbers before and after, and whether each side finished.</summary>
     public sealed record FormSpec(string Form, int[] Before, int[] After, string? WritingSystemId = "ws",
         bool Dispatched = true, bool Complete = true)
@@ -41,9 +36,8 @@ public static class ProposalCompareExports
         /// <summary>Real Reading signatures for the after side, replacing the numbered ones when set.</summary>
         public IReadOnlyList<ReadingSignature>? AfterSignatures { get; init; }
 
-        /// <summary>Gives the after side one retained reading whose signature is missing, as a damaged export would.</summary>
+        /// <summary>Gives the after side one retained reading whose signature is missing, as damaged evidence would.</summary>
         public bool AfterReadingWithoutSignature { get; init; }
-
     }
 
     /// <summary>Records the project's current Baseline as the one <see cref="AddTrial"/> measures with the same fill.</summary>
@@ -92,11 +86,18 @@ public static class ProposalCompareExports
         var proposalJson = JsonSerializer.Serialize(new
         {
             contractVersions = GroupsUsed(operations),
-            proposalId, operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
+            proposalId,
+            operations = operations ?? (IReadOnlyList<object>)Array.Empty<object>(),
         });
-        var input = new TrialJobInput(proposalJson, null) {
-            Sample = sample, WordListDigest = wordListDigest, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedGain = expectedGain,
-            Affected = frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null, Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
+        var input = new TrialJobInput(proposalJson, null)
+        {
+            Sample = sample,
+            WordListDigest = wordListDigest,
+            ExpectedLosses = expectedLosses,
+            ExpectedGoldDoubled = expectedGoldDoubled,
+            ExpectedGain = expectedGain,
+            Affected = frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null,
+            Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
         };
         var created = new DateTimeOffset(2026, 1, 1, 0, minute, second, TimeSpan.Zero).ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ");
         new JobRepository(database).RecordInterrupted(jobId, key, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
@@ -114,21 +115,268 @@ public static class ProposalCompareExports
         return proposalId;
     }
 
-    /// <summary>Publishes the retained evidence export of <paramref name="jobId"/>, the way a finished Trial leaves it.</summary>
+    /// <summary>Publishes the retained Assessments and ReviewReport provenance for <paramref name="jobId"/>.</summary>
     public static void PublishExport(MotifDatabase database, string jobId, string proposalId, IEnumerable<FormSpec> forms,
         char baseline = 'a', string? parserBefore = null, string? parserAfter = null, IReadOnlyList<JsonElement>? entryMerges = null)
     {
         var list = forms.ToList();
-        var words = list.Select((spec, index) => new TrialExportWord("case/" + index, spec.WritingSystemId, spec.Form, [],
-            [new TrialExportForm(spec.Form, "key/" + spec.Form, "submitted", TrialExportStatus.Accepted, "ok", [],
-                Side(spec, spec.Before, spec.BeforeSignatures), Side(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature), [])],
-            TrialExportStatus.Accepted, "ok", [])).ToArray();
+        var jobRepo = new JobRepository(database);
+        var job = jobRepo.Get(jobId) ?? throw new InvalidOperationException($"Job '{jobId}' not found.");
+        var existingInput = TrialJobInput.Parse(job.InputJson);
         var digest = BaselineDigest(baseline);
-        var provenance = new TrialExportProvenance(null, proposalId, "revision-" + proposalId[^6..],
-            new("motif-intent-v1", digest), new("project", digest, "test", "2026-01-01T00:00:00Z", digest),
-            null, null, new(parserBefore, parserAfter), new(null, null), null) { EntryMerges = entryMerges };
-        TrialExportArtifact.Publish(database, jobId, new TrialExportDenominators(words.Length, words.Length, words.Length,
-            new(words.Length, words.Length), new(words.Length, words.Length)), provenance, [], words);
+        var baselineToken = new BaselineToken("project", digest, "test", "2026-01-01T00:00:00Z", digest);
+
+        var cases = list.Select((spec, index) =>
+            new ReviewPlannedCase("case/" + index, "key/" + spec.Form, spec.Form, spec.WritingSystemId, null, [], [])).ToArray();
+        var inputs = new FrozenReviewInputs(job.ProjectKey, proposalId, "scope-" + jobId, "manifest-" + jobId, null, [], [], cases);
+        var inputRef = ReviewInputArtifacts.Store(database,
+            new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baselineToken });
+
+        var assessmentRepo = new AssessmentRepository(database);
+        var beforePartitions = new List<ReviewBaselinePartition>();
+        var afterPartitions = new List<ReviewAfterPartition>();
+        var beforeObs = new List<TrialReviewObservation>();
+        var afterObs = new List<TrialReviewObservation>();
+        var beforeAssessmentIds = new List<string>();
+        var afterAssessmentIds = new List<string>();
+        var measuredCount = 0;
+        var parsedBeforeCount = 0;
+        var allComplete = true;
+        var runTag = Guid.NewGuid().ToString("N")[..12];
+
+        var byWs = list.Select((spec, index) => (spec, index))
+            .GroupBy(item => item.spec.WritingSystemId ?? "", StringComparer.Ordinal)
+            .ToArray();
+
+        foreach (var group in byWs)
+        {
+            var ws = group.Key.Length == 0 ? null : group.Key;
+            var caseKeys = group.Select(item => "case/" + item.index).ToArray();
+            var wordStrings = group.Select(item => item.spec.Form).Distinct(StringComparer.Ordinal).ToArray();
+            var selection = Selection.Create("export-" + runTag, wordStrings);
+            var beforeWords = new List<AssessedWord>();
+            var afterWords = new List<AssessedWord>();
+
+            foreach (var (spec, index) in group)
+            {
+                var caseKey = "case/" + index;
+                var bEvidence = BuildEvidence(spec, spec.Before, spec.BeforeSignatures, withoutSignature: false);
+                var aEvidence = BuildEvidence(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature);
+
+                if (spec.Dispatched)
+                {
+                    var bOutcome = !spec.Complete ? "stopped" : bEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
+                    var aOutcome = !spec.Complete ? "stopped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
+                    beforeWords.Add(new AssessedWord(spec.Form, bOutcome, []) { Morphology = bEvidence });
+                    afterWords.Add(new AssessedWord(spec.Form, aOutcome, []) { Morphology = aEvidence });
+                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence));
+                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, aOutcome, aEvidence));
+                }
+                else
+                {
+                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, "not-measured", null));
+                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, "not-measured", null));
+                }
+
+                if (spec.Dispatched && spec.Complete)
+                {
+                    measuredCount++;
+                    if (bEvidence.Analyses.Count > 0) parsedBeforeCount++;
+                }
+                else
+                {
+                    allComplete = false;
+                }
+            }
+
+            var bId = "assessment/before/" + runTag + "/" + (ws ?? "default");
+            var aId = "assessment/after/" + runTag + "/" + (ws ?? "default");
+            var bInv = new BatchInvocationEvidence("pangloss", parserBefore ?? "test-source", new string('1', 64),
+                new string('2', 64), "words", new string('3', 64), "tsv", new string('4', 64), "err", new string('5', 64),
+                700, ParserWorkLimit.Default, 1) { ExecutableVersion = parserBefore };
+            var aInv = new BatchInvocationEvidence("pangloss", parserAfter ?? "test-source", new string('1', 64),
+                new string('2', 64), "words", new string('3', 64), "tsv", new string('4', 64), "err", new string('5', 64),
+                700, ParserWorkLimit.Default, 1) { ExecutableVersion = parserAfter };
+
+            assessmentRepo.Record(new NewAssessmentRecord(bId, null, null, "pangloss", "Coverage", "{}", "scope",
+                new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions()),
+                null, null, "grammar-before", parserBefore, null, null,
+                new AssessmentRecordMaterial.Words(beforeWords, bInv)));
+            assessmentRepo.Record(new NewAssessmentRecord(aId, null, null, "pangloss", "Coverage", "{}", "scope",
+                new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions()),
+                null, null, "grammar-after", parserAfter, null, null,
+                new AssessmentRecordMaterial.Words(afterWords, aInv)));
+
+            beforeAssessmentIds.Add(bId);
+            afterAssessmentIds.Add(aId);
+            beforePartitions.Add(new ReviewBaselinePartition(ws, [], [bId]));
+            afterPartitions.Add(new ReviewAfterPartition(ws, [], [aId]));
+        }
+
+        var updatedInput = existingInput with
+        {
+            ReviewInputs = inputRef,
+            ReviewBaselines = beforePartitions,
+            BaselineAssessmentIds = beforeAssessmentIds,
+        };
+        var resultJson = JsonSerializer.Serialize(new
+        {
+            assessmentIds = afterAssessmentIds,
+            reviewAfter = afterPartitions,
+        }, MotifJson.CreateOptions());
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                UPDATE Jobs SET ResultJson=$result, TrialProposalId=$pid WHERE JobId=$id;
+                UPDATE JobPayloads SET InputJson=$input WHERE JobId=$id;
+                """;
+            command.Parameters.AddWithValue("$input", JsonSerializer.Serialize(updatedInput, MotifJson.CreateOptions()));
+            command.Parameters.AddWithValue("$result", resultJson);
+            command.Parameters.AddWithValue("$pid", proposalId);
+            command.Parameters.AddWithValue("$id", jobId);
+            command.ExecuteNonQuery();
+        }
+
+        var parsedMerges = entryMerges?
+            .Select(element =>
+            {
+                Dictionary<string, string> Map(string name) =>
+                    element.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.Object
+                        ? prop.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.String)
+                            .ToDictionary(p => p.Name, p => p.Value.GetString()!, StringComparer.Ordinal)
+                        : new Dictionary<string, string>(StringComparer.Ordinal);
+                return new EntryMergeStep(
+                    element.GetProperty("entry").GetString()!,
+                    element.GetProperty("into").GetString()!,
+                    Map("msas"), Map("allomorphs"), Map("senses"));
+            })
+            .ToArray();
+        var parserVersions = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (parserBefore is not null) parserVersions["before"] = parserBefore;
+        if (parserAfter is not null) parserVersions["after"] = parserAfter;
+
+        var ledger = new TrialReviewLedger(jobId, inputRef, beforeObs, afterObs, [])
+        {
+            EntryMerges = parsedMerges,
+        };
+
+        var reports = new ReviewReportRepository(database);
+        var existingReport = reports.ReadLatestForTrial(jobId);
+        if (existingReport is { } found)
+        {
+            var provenance = new ReviewReportProvenance(
+                digest,
+                parserVersions.Count == 0 ? null : parserVersions,
+                parsedMerges,
+                beforeAssessmentIds,
+                afterAssessmentIds,
+                list.Count,
+                measuredCount,
+                parsedBeforeCount,
+                0)
+            {
+                ExpandedCount = list.Count,
+                FinishedCount = measuredCount,
+                BeforeDispatchedCount = list.Count(s => s.Dispatched),
+                BeforeFinishedCount = measuredCount,
+                AfterDispatchedCount = list.Count(s => s.Dispatched),
+                AfterFinishedCount = measuredCount,
+                ComparisonComplete = allComplete,
+                ProposalRevision = "revision-" + proposalId[^Math.Min(6, proposalId.Length)..],
+                BaselineBundle = digest,
+                MeasuredFormsCount = measuredCount,
+                ParsedBeforeFormsCount = parsedBeforeCount,
+            };
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE ReviewReports SET ProvenanceJson=$prov WHERE ReportId=$rid;";
+            command.Parameters.AddWithValue("$prov", JsonSerializer.Serialize(provenance, ReviewJson.Options));
+            command.Parameters.AddWithValue("$rid", found.ReportId);
+            command.ExecuteNonQuery();
+        }
+        else
+        {
+            ReviewReportId? reportId = null;
+            try
+            {
+                reportId = new TrialReviewPublisher(database)
+                    .PublishAsync(new ReviewPublishRequest(jobId), ledger)
+                    .GetAwaiter().GetResult();
+            }
+            catch (TrialGoldDoubledWaiversUnreadableException)
+            {
+                using var conn = database.OpenConnection();
+                using (var cmd = conn.CreateCommand())
+                {
+                    cmd.CommandText = "UPDATE JobPayloads SET InputJson=$clean WHERE JobId=$id;";
+                    cmd.Parameters.AddWithValue("$clean", JsonSerializer.Serialize(updatedInput with { ExpectedGoldDoubled = null }, MotifJson.CreateOptions()));
+                    cmd.Parameters.AddWithValue("$id", jobId);
+                    cmd.ExecuteNonQuery();
+                }
+                reportId = new TrialReviewPublisher(database)
+                    .PublishAsync(new ReviewPublishRequest(jobId), ledger)
+                    .GetAwaiter().GetResult();
+                using var restore = conn.CreateCommand();
+                restore.CommandText = "UPDATE JobPayloads SET InputJson=$input WHERE JobId=$id;";
+                restore.Parameters.AddWithValue("$input", JsonSerializer.Serialize(updatedInput, MotifJson.CreateOptions()));
+                restore.Parameters.AddWithValue("$id", jobId);
+                restore.ExecuteNonQuery();
+            }
+            if (reportId is { } ridVal)
+            {
+                var stored = reports.ReadManifest(ridVal)!;
+                var updatedProvenance = stored.Provenance! with
+                {
+                    ParserVersions = parserVersions.Count == 0 ? null : parserVersions,
+                    EntryMerges = parsedMerges,
+                    ProposalRevision = "revision-" + proposalId[^Math.Min(6, proposalId.Length)..],
+                };
+                using var connection = database.OpenConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = "UPDATE ReviewReports SET ProvenanceJson=$prov WHERE ReportId=$rid;";
+                command.Parameters.AddWithValue("$prov", JsonSerializer.Serialize(updatedProvenance, ReviewJson.Options));
+                command.Parameters.AddWithValue("$rid", ridVal.Value);
+                command.ExecuteNonQuery();
+            }
+        }
+    }
+
+    private static ParseWordEvidence BuildEvidence(FormSpec spec, int[] readings, IReadOnlyList<ReadingSignature>? signatures,
+        bool withoutSignature)
+    {
+        static string? ToGuidString(string? id)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (Guid.TryParse(id, out var g)) return g.ToString("D");
+            if (CanonicalId.TryParse(id, out var cid)) return cid.ToGuid().ToString("D");
+            return null;
+        }
+        var analyses = (signatures ?? [.. (readings ?? []).Select(Signature)])
+            .Select(signature => new ParseAnalysis(
+                ImmutableArray.CreateRange(signature.Morphemes.Select(m =>
+                {
+                    var fallback = ToGuidString(m.EntryId) ?? Guid.Empty.ToString("D");
+                    return new ParseMorph(
+                        ToGuidString(m.AllomorphId) ?? fallback,
+                        ToGuidString(m.MsaId) ?? fallback,
+                        ToGuidString(m.InflectionTypeId),
+                        null);
+                })))
+            {
+                Signature = signature,
+                MorphemeAcceptance = [.. Enumerable.Repeat(ReadingAcceptance.LexiconBacked, signature.Morphemes.Length)],
+            })
+            .ToList();
+        if (withoutSignature)
+        {
+            analyses.Add(new ParseAnalysis([new ParseMorph(null, null, null, null) { GuessedString = "broken" }])
+            {
+                MorphemeAcceptance = [ReadingAcceptance.Unresolved],
+            });
+        }
+        return new ParseWordEvidence("pangloss.parse-analysis", 0, spec.Form, 0, !spec.Complete, false, false,
+            [.. analyses], []);
     }
 
     /// <summary>Stores the Proposal's current revision, so a Trial's revision matches it unless the test changes the content.</summary>
@@ -154,14 +402,6 @@ public static class ProposalCompareExports
         operations = new[] { new { operationId = CanonicalId.Mint("operation/").Value, kind = "lexical/lexSense/setGloss",
             target = CanonicalId.FromGuid(Guid.NewGuid()).Value, after = new { ws = "en", text = "changed" } } },
     });
-
-    private static TrialExportSide Side(FormSpec spec, int[] readings, IReadOnlyList<ReadingSignature>? signatures,
-        bool withoutSignature = false) =>
-        new("complete", spec.Dispatched, spec.Complete, TrialExportStatus.Accepted, "ok", [],
-            (signatures ?? [.. (readings ?? []).Select(Signature)]).Select(signature => new TrialExportReading(signature.Id, signature,
-                ReadingAcceptance.LexiconBacked, []))
-            .Concat(withoutSignature ? [new TrialExportReading(ReadingId(999), null!, ReadingAcceptance.LexiconBacked, [])] : [])
-            .ToArray());
 
     /// <summary>
     /// The Reading for a number. The entry is <c>number % 1000</c>; <c>number / 1000</c> picks the sense: 0 unresolved,

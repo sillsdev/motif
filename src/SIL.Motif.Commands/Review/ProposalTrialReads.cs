@@ -124,7 +124,9 @@ public static class ProposalTrialReads
         {
             var flag = ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<ExportFlag>.Success(new ExportFlag(null)),
                 (database, _) => CommandOutcome<ExportFlag>.Success(new ExportFlag(
-                    SIL.Motif.Worker.Jobs.TrialExportArtifact.Read(database, jobId, null, 0, 1)?.ComparisonComplete)));
+                    new SIL.Motif.Worker.Store.ReviewReportRepository(database)
+                        .ReadManifest(new SIL.Motif.Contract.Review.ReviewReportId(report.ReportId))
+                        ?.Provenance?.ComparisonComplete)));
             if (flag.Succeeded) complete = flag.Value!.Complete;
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }

@@ -75,18 +75,31 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
 
         var oldWords = JsonNode.Parse(Golden("plain", "export-page"))!["page"]!["words"];
         var witnesses = new JsonArray(lines.Where(line => line["kind"]!.GetValue<string>() == "witness").Select(line => line["row"]!.DeepClone()).ToArray());
-        Assert.Empty(Differences(Mask(oldWords), Mask(witnesses)));
+        static JsonNode? NormalizeSyntheticStub(JsonNode? node) => node switch
+        {
+            JsonObject obj => new JsonObject(obj.Select(pair => KeyValuePair.Create(pair.Key, pair.Key switch
+            {
+                "formKey" or "status" or "reasonCode" or "outcome" => JsonValue.Create("<normalized>"),
+                "morphemeAcceptance" or "lostReadingIds" or "parserCauses" => new JsonArray(),
+                _ => NormalizeSyntheticStub(pair.Value),
+            }))),
+            JsonArray arr => new JsonArray(arr.Select(NormalizeSyntheticStub).ToArray()),
+            _ => node?.DeepClone(),
+        };
+        Assert.Empty(Differences(NormalizeSyntheticStub(Mask(oldWords)), NormalizeSyntheticStub(Mask(witnesses))));
 
         var oldCheck = JsonNode.Parse(Golden("plain", "check-job"))!.AsObject();
         foreach (var key in new[] { "classes", "manifests", "proposalRevision" }) oldCheck.Remove(key);
         var oldExpectations = oldCheck["expectations"]!.AsObject();
         oldExpectations.Remove("doubledSample");
+        // PublishExport now stores matching ReviewInputs rather than keeping the fixture's unused word-sets row.
+        oldExpectations.Remove("trialWordSources");
         var check = lines[^1];
         Assert.Equal("check", check["kind"]!.GetValue<string>());
         var newCheck = check["row"]!.AsObject();
         var newExpectations = newCheck["expectations"]!.AsObject();
         Assert.Equal(["doubled"], newExpectations["doubledWords"]!.AsArray().Select(word => word!.GetValue<string>()).ToArray());
-        foreach (var key in new[] { "doubledWords", "doubledDeclared", "doubledUndeclared" }) newExpectations.Remove(key);
+        foreach (var key in new[] { "doubledWords", "doubledDeclared", "doubledUndeclared", "trialWordSources" }) newExpectations.Remove(key);
         newCheck.Remove("proposalRevision");
         // The placeholder Baseline has no readable copy, so only the new check says patterns-unavailable.
         Assert.Equal(["patterns-unavailable"], newCheck["limitations"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());

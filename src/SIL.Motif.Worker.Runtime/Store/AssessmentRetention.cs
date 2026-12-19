@@ -68,6 +68,8 @@ internal static class AssessmentRetention
             ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;")));
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         removable.ExceptWith(ReadJsonReferences(connection, transaction,
+            "SELECT ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL;", all));
+        removable.ExceptWith(ReadJsonReferences(connection, transaction,
             "SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('trial', 'parsimony-report', 'parsimony-candidate') " +
             "AND Status IN ('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host');", all));
         var replacements = ReadPairs(connection, transaction,
@@ -297,6 +299,8 @@ internal static class AssessmentRetention
         reports.UnionWith(ReadFrozenReportAssessmentIds(connection, transaction));
         reports.UnionWith(ReadJsonReferences(connection, transaction,
             $"SELECT InputReferencesJson FROM ReviewReports WHERE InputReferencesJson != '[]' AND TrialJobId NOT IN ({supersededSql});", all));
+        reports.UnionWith(ReadJsonReferences(connection, transaction,
+            $"SELECT ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL AND TrialJobId NOT IN ({supersededSql});", all));
         var record = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sql in new[]
         {
@@ -589,8 +593,6 @@ internal static class AssessmentRetention
                     if (assessmentId is null)
                         throw new InvalidDataException(
                             $"Report '{reportId}' has no direct Assessment citation for kind '{kind}'.");
-                    break;
-                case TrialExportArtifact.BindingKind:
                     break;
                 case null:
                     if (assessmentId is null && (!reader.IsDBNull(3) || !reader.IsDBNull(4)))

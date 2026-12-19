@@ -250,13 +250,9 @@ public sealed class StorePruneCommandTests : IDisposable
             });
             new SIL.Motif.Worker.Jobs.JobRepository(database).Create("job-closed", "project", "trial", input, "2026-01-01T00:00:00Z");
             Execute(database, "UPDATE Jobs SET Status = 'completed' WHERE JobId = 'job-closed';");
-            var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-                System.Text.Encoding.UTF8.GetBytes("job-closed")));
-            Execute(database, $"INSERT INTO Reports (ReportId, ReportJson, CreatedUtc, Kind) VALUES ('trial-export/{key}', " +
-                "'{\"proposalId\":\"closed\"}', '2026-01-01T00:00:00Z', 'trial-export-binding');");
-            var directory = MotifDatabase.TrialExportDirectory(database.FullPath);
+            var directory = MotifDataPaths.TrialExports(database.FullPath);
             Directory.CreateDirectory(directory);
-            export = Path.Combine(directory, key + "." + new string('e', 64) + ".json");
+            export = Path.Combine(directory, "legacy-export.json");
             File.WriteAllText(export, "{}");
             File.SetLastWriteTimeUtc(export, DateTime.UtcNow.AddDays(-2));
             return CommandOutcome<string>.Success("seeded");

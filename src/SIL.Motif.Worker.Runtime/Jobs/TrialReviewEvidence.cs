@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Parser;
@@ -50,6 +51,8 @@ public sealed record TrialReviewLedger(string JobId, ReviewInputReference Inputs
     public SIL.Motif.Contract.Responses.GdrCheckResponse? GdrSync { get; init; }
     /// <summary>The Guide's claims in the post-Proposal scratch project, which the Trial's changed words are tested against; null when none were read.</summary>
     public IReadOnlyList<SIL.Motif.Host.Gdr.GdrClaimScope>? GdrClaimScopes { get; init; }
+    /// <summary>Recorded entry/sense merge remappings from the Trial's dry run, in step order.</summary>
+    public IReadOnlyList<EntryMergeStep>? EntryMerges { get; init; }
 }
 
 /// <summary>Persists a Trial's attributed evidence independently of its terminal status.</summary>
@@ -117,7 +120,8 @@ public static class TrialReviewEvidence
             var words = partition.AssessmentIds
                 .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
                 .SelectMany(id => repository.Get(id).Words ?? []);
-            var observed = Observe(inputs, partition.CaseKeys, words);
+            var observed = Observe(inputs,
+                ReviewInputPartitions.ResolveCaseKeys(inputs, partition.WritingSystemId, partition.CaseKeys), words);
             ledger = ledger with
             {
                 Before = ledger.Before.Count == 0
@@ -128,7 +132,7 @@ public static class TrialReviewEvidence
             };
         }
         if (artifact.BaselineFile is { } baselineFile && File.Exists(baselineFile))
-            ledger = ledger with { Before = TrialExportCapture.FreezeObservations(ledger.Before, baselineFile) };
+            ledger = ledger with { Before = FreezeObservations(ledger.Before, baselineFile) };
         if (input.ReviewBeforeStopCode is { } stop)
             ledger = Interrupt(ledger, inputs, "before", stop);
         if (!string.IsNullOrWhiteSpace(job.ResultJson) &&
@@ -143,7 +147,8 @@ public static class TrialReviewEvidence
                     var words = partition.AssessmentIds
                         .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
                         .SelectMany(id => repository.Get(id).Words ?? []);
-                    after.AddRange(Observe(inputs, partition.CaseKeys, words));
+                    after.AddRange(Observe(inputs,
+                        ReviewInputPartitions.ResolveCaseKeys(inputs, partition.WritingSystemId, partition.CaseKeys), words));
                 }
                 ledger = ledger with
                 {
@@ -177,6 +182,71 @@ public static class TrialReviewEvidence
                 observed.Add(new TrialReviewObservation(item.CaseKey, item.Word, row.Outcome, row.Morphology));
         }
         return observed;
+    }
+
+    /// <summary>Builds and enriches an interrupted Trial ledger from SQLite and retained before inputs.</summary>
+    internal static TrialReviewLedger? BuildInterruptedLedger(MotifDatabase database, JobRecord job, Side side, string code)
+    {
+        var input = TrialJobInput.Parse(job.InputJson);
+        if (input.ReviewInputs is not { } reference) return null;
+        var artifact = ReviewInputArtifacts.Read(database, reference);
+        var ledger = BuildFromStore(database, job.JobId)!;
+        if (side == Side.After && !ledger.Interruptions.Any(item => item.Side == "after" && item.Code == code))
+            ledger = Interrupt(ledger, artifact.Inputs, "after", code);
+        return FreezeLedgerReadings(ledger, artifact.Inputs, artifact.BaselineFile, null);
+    }
+
+    internal static TrialReviewLedger FreezeLedgerReadings(
+        TrialReviewLedger ledger, FrozenReviewInputs inputs, string? baselinePath, string? candidatePath) =>
+        ledger with
+        {
+            Before = FreezeObservations(ledger.Before, baselinePath),
+            After = FreezeObservations(ledger.After, candidatePath),
+        };
+
+    internal static IReadOnlyList<TrialReviewObservation> FreezeObservations(
+        IReadOnlyList<TrialReviewObservation> rows, string? path)
+    {
+        static bool NeedsCapture(ParseAnalysis analysis) =>
+            analysis.Morphs is { Count: > 0 } && analysis.Morphs.All(morph => morph is not null) &&
+            analysis.MorphemeAcceptance is null;
+
+        if (!rows.Any(r => r.Morphology?.Analyses?.Any(NeedsCapture) == true ||
+            r.ExpandedForms?.Any(e => e.Analyses?.Any(NeedsCapture) == true) == true))
+            return rows;
+        using var project = path is not null && File.Exists(path) ? SIL.Motif.Host.Baselines.BaselineReadCache.Open(path) : null;
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(project?.Cache);
+        ParseWordEvidence FreezeWord(ParseWordEvidence evidence) => evidence.Analyses.Any(NeedsCapture)
+            ? evidence with { Analyses = evidence.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray() }
+            : evidence;
+        return rows.Select(row => row with
+        {
+            Morphology = row.Morphology is null ? null : FreezeWord(row.Morphology),
+            ExpandedForms = row.ExpandedForms?.Select(FreezeWord).ToArray(),
+        }).ToArray();
+    }
+
+    internal static AssessedWord PartialWord(ParseWordEvidence row) =>
+        new(row.Word, row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
+            row.Analyses?.Count > 0 || row.Unavailable?.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
+
+    internal static IReadOnlyList<ReadingAcceptance> MorphemeAcceptance(ParseAnalysis reading) =>
+        reading.MorphemeAcceptance ?? reading.Morphs.Select(morph => morph.GuessedString is not null
+            ? ReadingAcceptance.Guessed : ReadingAcceptance.Unresolved).ToArray();
+
+    /// <summary>The Reading-level verdict: guessed if any morpheme was guessed, lexicon-backed only when all resolve.</summary>
+    internal static ReadingAcceptance Acceptance(IReadOnlyList<ReadingAcceptance> morphs) =>
+        morphs.Contains(ReadingAcceptance.Guessed) ? ReadingAcceptance.Guessed :
+        morphs.Count == 0 || morphs.Contains(ReadingAcceptance.Unresolved) ? ReadingAcceptance.Unresolved :
+        ReadingAcceptance.LexiconBacked;
+
+    internal static EntryMergeStep ToEntryMergeStep(JsonElement step)
+    {
+        Dictionary<string, string> Table(string name) => step.TryGetProperty(name, out var table) &&
+            table.ValueKind == JsonValueKind.Object
+            ? table.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString()!, StringComparer.Ordinal) : [];
+        return new EntryMergeStep(step.GetProperty("entry").GetString()!,
+            step.GetProperty("into").GetString()!, Table("msas"), Table("allomorphs"), Table("senses"));
     }
 
     /// <summary>Records an interruption without assigning it to undispatched or unattributed cases.</summary>

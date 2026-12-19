@@ -32,7 +32,7 @@ public static class TrialReportRowsExport
 
     internal static CommandOutcome<TrialReportRowsSummary> Write(string projectPath, ReviewReadRequest request, string outPath, Actor actor,
         Func<ReviewReadRequest, CommandOutcome<TrialReviewResult>, CommandOutcome<TrialReviewResult>>? interceptPage,
-        string? parserPath = null, Func<TrialExportReceipt, TrialExportReceipt?>? interceptWitnessPage = null,
+        string? parserPath = null, Func<TrialWitnessPage, TrialWitnessPage?>? interceptWitnessPage = null,
         TrialRowsSelection? selection = null, bool force = false)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -156,54 +156,64 @@ public static class TrialReportRowsExport
                     if (pageRefusal is null && selection.Rows)
                     {
                         var jobId = report.Pins.TrialJobId;
-                        int? offset = 0;
-                        var total = 0;
-                        TrialExportReceipt? pinned = null;
-                        while (offset is { } start)
+                        TrialWitnessReader? witnessReader = null;
+                        try
                         {
-                            TrialExportReceipt? receipt;
-                            try { receipt = TrialExportArtifact.Read(database, jobId, null, start, 200); }
-                            catch (Exception exception) when (exception is InvalidDataException or System.Text.Json.JsonException)
-                            {
-                                receipt = null;
-                            }
-                            catch (ReviewDetailUnavailableException exception)
-                            {
-                                var facts = new Dictionary<string, string> { ["reason"] = exception.Reason };
-                                if (exception.SummaryUri is not null) facts["summaryUri"] = exception.SummaryUri;
-                                pageRefusal = new Refusal(RefusalCodes.ReviewDetailUnavailable, FailureReason.Refused,
-                                    (exception.Explanation ?? "Report detail is no longer retained.") + " Rerun the Trial to get it back.", facts);
-                                break;
-                            }
-                            if (receipt is not null && interceptWitnessPage is not null) receipt = interceptWitnessPage(receipt);
-                            if (receipt?.Page is not { } items)
-                            {
-                                pageRefusal = IncompleteWitnesses(witnesses, receipt?.Denominators.Submitted, jobId, report.ReportId);
-                                break;
-                            }
-                            pinned ??= receipt;
-                            if (receipt.Sha256 != pinned.Sha256 || receipt.ReportId != report.ReportId || receipt.ReportDigest != report.ReportDigest ||
-                                receipt.Denominators.Submitted != pinned.Denominators.Submitted)
-                            {
-                                pageRefusal = IncompleteWitnesses(witnesses, pinned.Denominators.Submitted, jobId, report.ReportId);
-                                break;
-                            }
-                            comparisonComplete = pinned.ComparisonComplete;
-                            total = pinned.Denominators.Submitted;
-                            if (items.Words.Count != Math.Min(200, total - start))
-                            {
-                                pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
-                                break;
-                            }
-                            foreach (var word in items.Words)
-                            {
-                                Line("witness", null, word);
-                                witnesses++;
-                            }
-                            offset = items.NextCursor is null ? null : start + items.Words.Count;
+                            witnessReader = TrialWitnessReader.TryOpen(database, jobId, report.ReportId, report.ReportDigest);
                         }
-                        if (pageRefusal is null && witnesses != total)
-                            pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
+                        catch (Exception exception) when (exception is IOException or InvalidDataException or JsonException or
+                            AssessmentExpiredException or KeyNotFoundException)
+                        {
+                            witnessReader = null;
+                        }
+                        if (witnessReader is null)
+                        {
+                            pageRefusal = IncompleteWitnesses(witnesses, null, jobId, report.ReportId);
+                        }
+                        else
+                        {
+                            int? offset = 0;
+                            var total = 0;
+                            TrialWitnessPage? pinned = null;
+                            while (offset is { } start)
+                            {
+                                TrialWitnessPage? page;
+                                try { page = witnessReader.ReadPage(start, 200); }
+                                catch (Exception exception) when (exception is InvalidDataException or JsonException or
+                                    AssessmentExpiredException or KeyNotFoundException)
+                                {
+                                    page = null;
+                                }
+                                if (page is not null && interceptWitnessPage is not null) page = interceptWitnessPage(page);
+                                if (page is null)
+                                {
+                                    pageRefusal = IncompleteWitnesses(witnesses, pinned?.TotalSubmitted, jobId, report.ReportId);
+                                    break;
+                                }
+                                pinned ??= page;
+                                if (page.EvidenceDigest != pinned.EvidenceDigest || page.ReportId != report.ReportId ||
+                                    page.ReportDigest != report.ReportDigest || page.TotalSubmitted != pinned.TotalSubmitted)
+                                {
+                                    pageRefusal = IncompleteWitnesses(witnesses, pinned.TotalSubmitted, jobId, report.ReportId);
+                                    break;
+                                }
+                                comparisonComplete = pinned.ComparisonComplete;
+                                total = pinned.TotalSubmitted;
+                                if (page.Words.Count != Math.Min(200, total - start))
+                                {
+                                    pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
+                                    break;
+                                }
+                                foreach (var word in page.Words)
+                                {
+                                    Line("witness", null, word);
+                                    witnesses++;
+                                }
+                                offset = page.NextCursor is null ? null : start + page.Words.Count;
+                            }
+                            if (pageRefusal is null && witnesses != total)
+                                pageRefusal = IncompleteWitnesses(witnesses, total, jobId, report.ReportId);
+                        }
                     }
                     if (pageRefusal is null && selection.CheckRow is not null) RawLine("check", selection.CheckRow);
                     file.Flush(flushToDisk: true);
@@ -245,9 +255,9 @@ public static class TrialReportRowsExport
 
     private static Refusal IncompleteWitnesses(int written, int? total, string jobId, string reportId) =>
         new(RefusalCodes.TrialWitnessListIncomplete, FailureReason.Refused,
-            $"The retained export of Trial {jobId} cannot list every case ({written} of {total?.ToString() ?? "an unknown number"} read; " +
-            $"the export is missing, short or unreadable), so no file was written and no stub rows are ever written. " +
-            $"Rerun the Trial (report {reportId}) so its export is retained, then write the rows again with: " +
+            $"The retained evidence of Trial {jobId} cannot list every case ({written} of {total?.ToString() ?? "an unknown number"} read; " +
+            $"retained inputs or assessments are missing, short or unreadable), so no file was written and no stub rows are ever written. " +
+            $"Rerun the Trial (report {reportId}) so its evidence is retained, then write the rows again with: " +
             $"motif proposal trial --project <fwdata> <proposalId> --job {jobId} --out <file.jsonl>.");
 
     private static string Wire<T>(T value) => JsonSerializer.Serialize(value, ReviewJson.Options).Trim('"');

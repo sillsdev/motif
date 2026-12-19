@@ -20,7 +20,7 @@ public sealed record StoreSafetyBackup(string Directory, string ReceiptPath);
 /// </summary>
 /// <remarks>
 /// A backup is the store (copied with SQLite's online backup), the project's <c>.motif.toml</c>, the store's upgrade
-/// report and its Trial evidence folder when they exist, and <c>motif-backup.json</c> with each file's size and sha256.
+/// report when they exist, and <c>motif-backup.json</c> with each file's size and sha256.
 /// </remarks>
 public static class StoreBackups
 {
@@ -41,9 +41,6 @@ public static class StoreBackups
 
     /// <summary>The store's upgrade report's name inside a backup folder.</summary>
     public const string UpgradeReportName = "store.upgrade.json";
-
-    /// <summary>The prefix of a Trial evidence file's name inside a backup folder.</summary>
-    public const string TrialExportsPrefix = "trial-exports/";
 
     private const string FwDataNote =
         "The FieldWorks project file (.fwdata) is not part of this backup. Back it up with FieldWorks' own store backup.";
@@ -87,10 +84,6 @@ public static class StoreBackups
 
         CopyOwned("config", ConfigName, Path.ChangeExtension(project.FullFwDataPath, ".motif.toml"));
         CopyOwned("upgrade-report", UpgradeReportName, storePath + ".upgrade.json");
-        var trialRoot = MotifDatabase.TrialExportDirectory(storePath);
-        if (Directory.Exists(trialRoot))
-            foreach (var source in Directory.EnumerateFiles(trialRoot, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
-                CopyOwned("trial-export", TrialExportsPrefix + Path.GetRelativePath(trialRoot, source).Replace('\\', '/'), source);
 
         var receiptPath = Path.Combine(destination, ReceiptName);
         var receipt = new StoreBackupResponse(destination, receiptPath, project.FullFwDataPath,

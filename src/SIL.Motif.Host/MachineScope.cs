@@ -163,7 +163,7 @@ public static class MachineScope
         {
             LockKind.AssessmentRun or LockKind.ParseLease or LockKind.JobExecution or LockKind.ProjectStartup
                 or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing or LockKind.EntryOwner => WorkerMutexOwner.ForTransientRoot(name),
-            LockKind.ReviewInputs or LockKind.ReviewReading or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
+            LockKind.ReviewInputs or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
             LockKind.AssessmentSources => new WorkerMutexOwner(name, machineWide: true, access),
             LockKind.BaselinePublication or LockKind.WritingSystemRepository => new WorkerMutexOwner(name),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -181,8 +181,6 @@ public static class MachineScope
         LockKind.AssessmentSources => "Global\\Motif.AssessmentSources." + Sha256Upper(FoldCase(Path.GetFullPath(key))),
         LockKind.ParseLease => "Global\\Motif.ParseLease." + Sha256Lower(ParseLeasePath(key)),
         LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(FoldCase(Path.GetFullPath(key))),
-        LockKind.ReviewReading =>
-            "Global\\Motif.ReviewReading." + Sha256Lower(FoldCase(Path.GetFullPath(key)) + "\n" + detail),
         LockKind.JobExecution => "Global\\Motif.JobExecution." + Sha256Lower(FoldCase(key) + "\n" + detail),
         LockKind.TrialScratch => "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(key))[..2],
         LockKind.BaselinePublication =>
@@ -275,9 +273,6 @@ internal enum LockKind
 
     /// <summary>A Trial's review input artifacts in one store.</summary>
     ReviewInputs,
-
-    /// <summary>One review report's row artifacts while they are read or deleted; the detail is the report id.</summary>
-    ReviewReading,
 
     /// <summary>One queued job marked as executing, so a waiter can tell it from one that died; the detail is the job id.</summary>
     JobExecution,

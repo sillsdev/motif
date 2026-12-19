@@ -149,9 +149,6 @@ public sealed partial class MotifDatabase : IDisposable
         }
     }
 
-    /// <summary>Returns the store-owned directory for durable Trial evidence.</summary>
-    public static string TrialExportDirectory(string storePath) => MotifDataPaths.TrialExports(storePath);
-
     /// <summary>Opens a configured connection while this worker owns the database.</summary>
     public SqliteConnection OpenConnection() => _store.OpenConnection();
 

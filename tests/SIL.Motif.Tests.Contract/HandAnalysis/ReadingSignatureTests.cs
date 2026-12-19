@@ -53,7 +53,6 @@ public sealed class ReadingSignatureTests
     }
 
     [Theory]
-    [InlineData("trial-export.schema.json")]
     [InlineData("proposal-review-report.schema.json")]
     public void ReadingSchemaRejectsTheAllZeroCanonicalId(string name)
     {

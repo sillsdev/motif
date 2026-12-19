@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands;
 
 /// <summary>
 /// The one check every <c>--out</c> file goes through. An agent (MCP, or the CLI with <c>--autonomous</c>) may write only inside the worker
-/// root, the <c>motif-out</c> folder of the system temp folder or the project's trial-exports folder, and may replace only a file Motif wrote and that is unchanged; a person
+/// root or the <c>motif-out</c> folder of the system temp folder, and may replace only a file Motif wrote and that is unchanged; a person
 /// at the CLI may write anywhere, and no caller replaces a directory.
 /// </summary>
 public static class OutFileGuard
@@ -126,7 +126,7 @@ public static class OutFileGuard
 
     /// <summary>The refusal that stops an agent creating files under the folder <paramref name="path"/> names, or null; a person is never confined.</summary>
     /// <param name="path">The folder.</param>
-    /// <param name="project">The project whose trial-exports folder is also allowed, or null.</param>
+    /// <param name="project">Unused by confinement; kept for caller uniformity.</param>
     /// <param name="actor">The caller whose confinement rules apply.</param>
     /// <param name="motifOnly">Also refuse a folder that already holds files and none of Motif's (a store, a config or its ledger).</param>
     public static Refusal? CheckDirectory(string path, string? project, Actor actor, bool motifOnly = false)
@@ -187,12 +187,10 @@ public static class OutFileGuard
     internal static bool IsLedgerName(string name) =>
         (name.Contains(':') ? name[..name.IndexOf(':')] : name).TrimEnd('.', ' ').Equals(LedgerFile, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The folders an agent may write to: the worker root, the <c>motif-out</c> folder of the system temp folder and, when a project is named, its trial-exports folder.</summary>
+    /// <summary>The folders an agent may write to: the worker root and the <c>motif-out</c> folder of the system temp folder.</summary>
     public static IReadOnlyList<string> AllowedRoots(string? project)
     {
         var roots = new List<string> { RealPath(MachineScope.FullPath(RunnerOptions.ResolveRoot())), RealPath(Path.Combine(MachineScope.FullPath(MachineScope.TempRoot), "motif-out")) };
-        if (!string.IsNullOrWhiteSpace(project))
-            roots.Add(RealPath(MachineScope.FullPath(MotifDatabase.TrialExportDirectory(Path.ChangeExtension(MachineScope.FullPath(project), ".motif.db")))));
         return roots.Distinct(HostPaths.Comparer).ToList();
     }
 
