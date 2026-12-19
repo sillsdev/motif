@@ -311,18 +311,20 @@ public static class TrialReadingDelta
                 var own = assessments.ReadOwnDeltaWords(id, includeRestrictedRemoved);
                 if (own.BaseAssessmentId is null) allAfterHaveBase = false;
                 foreach (var w in own.ChangedWords)
-                {
                     AddTarget(ws, w.Word);
-                    if (w.LowercaseOf is { } orig) AddTarget(ws, orig);
-                }
                 foreach (var w in own.RemovedWords)
                     deferredRemoved.Add((ws, w));
             }
         }
 
-        // Defer both before- and after-side lowercase expansion until the Trial scope is known.
+        // Only expand after-side lowercase pairs up front; ReadLowercaseMappingsByPartition keeps only in-scope pairs.
         var beforeLowercase = assessments.ReadLowercaseMappingsByPartition(beforePartitions);
         var afterLowercase = assessments.ReadLowercaseMappingsByPartition(afterPartitions);
+        foreach (var ((ws, orig), lowers) in afterLowercase)
+        {
+            AddTarget(ws, orig);
+            foreach (var l in lowers) AddTarget(ws, l);
+        }
 
         var caseKeysByWsWord = new Dictionary<(string? WritingSystem, string Word), string>();
         var negativeByWsWord = new HashSet<(string? WritingSystem, string Word)>();
@@ -406,7 +408,7 @@ public static class TrialReadingDelta
             foreach (var (ws, w) in deferredRemoved)
                 AddTarget(ws, w);
 
-        // Expand before- and after-side lowercase pairs strictly one-way (orig -> lowers) when orig is in Trial scope.
+        // Expand before-side lowercase pairs strictly one-way (orig -> lowers) when orig is in Trial scope.
         var expandedBeforeLowercase = new HashSet<(string? WritingSystem, string Word)>();
         foreach (var ((ws, orig), lowers) in beforeLowercase)
         {
@@ -422,17 +424,6 @@ public static class TrialReadingDelta
                 AddTarget(ws, l);
                 expandedBeforeLowercase.Add((ws, l));
             }
-        }
-        foreach (var ((ws, orig), lowers) in afterLowercase)
-        {
-            var wsKey = ws ?? "";
-            targetsByWs.TryGetValue(wsKey, out var set);
-            var inScope = (set is not null && set.Contains(orig))
-                || caseKeysByWsWord.ContainsKey((ws, orig));
-            if (!inScope) continue;
-            AddTarget(ws, orig);
-            foreach (var l in lowers)
-                AddTarget(ws, l);
         }
 
         // When detail is evicted, load any incomplete words from Before assessments inside the Trial scope.

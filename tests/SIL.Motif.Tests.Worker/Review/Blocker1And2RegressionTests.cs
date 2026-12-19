@@ -720,24 +720,29 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
             null, "sha256:words", null, "sha256:rows", null, "sha256:stderr", 500, 5000, 1);
 
-        var baseWords = new[] { "SME", "sme", "KEEP", "keep" }
+        var baseWords = new[] { "SME", "sme", "BAD", "bad", "KEEP", "keep" }
             .Concat(Enumerable.Range(0, 40).Select(i => $"drop{i:D3}"))
             .ToArray();
         var baseRows = baseWords.Select(w => ProposalCompareExports.SyntheticWord(w, parsed: true, work: 50,
             signature: sig, lowercaseOf: w == "sme" ? "SME" : w == "keep" ? "KEEP" : null)).ToArray();
 
-        // RestrictToSelection keeps "sme", "KEEP", and "keep", omitting "SME".
-        var restrictedSelection = new[] { "sme", "KEEP", "keep" };
+        // RestrictToSelection keeps "sme", "bad" (LowercaseOf="BAD"), "KEEP", "keep"; omits "SME", "BAD".
+        var restrictedSelection = new[] { "sme", "bad", "KEEP", "keep" };
         var restrictedRows = new[]
         {
             ProposalCompareExports.SyntheticWord("sme", parsed: true, work: 50, signature: sig, lowercaseOf: "SME"),
+            ProposalCompareExports.SyntheticWord("bad", parsed: false, work: 50, signature: sig, lowercaseOf: "BAD"),
             ProposalCompareExports.SyntheticWord("KEEP", parsed: true, work: 50, signature: sig),
             ProposalCompareExports.SyntheticWord("keep", parsed: true, work: 50, signature: sig, lowercaseOf: "KEEP"),
         };
 
-        // RemovedWords removes "SME" while keeping "sme", "KEEP", and "keep".
-        var removedSelection = baseWords.Where(w => w != "SME").ToArray();
-        var removedRows = baseRows.Where(w => w.Word != "SME").ToArray();
+        // RemovedWords drops "SME", "BAD" while keeping "sme", "bad" (LowercaseOf="BAD"), "KEEP", "keep".
+        var removedSelection = baseWords.Where(w => w is not ("SME" or "BAD")).ToArray();
+        var removedRows = baseRows.Where(w => w.Word is not ("SME" or "BAD"))
+            .Select(w => w.Word == "bad"
+                ? ProposalCompareExports.SyntheticWord("bad", parsed: false, work: 50, signature: sig, lowercaseOf: "BAD")
+                : w)
+            .ToArray();
 
         var repo = new AssessmentRepository(_database);
         repo.Record(ProposalCompareExports.NewTestAssessment("lc-orig-base", null, baselineJson,
@@ -754,10 +759,12 @@ public sealed class Blocker1And2RegressionTests : IDisposable
 
         var restrictedMap = repo.ReadLowercaseMappingsByPartition([(null, ["lc-orig-restricted"])]);
         Assert.False(restrictedMap.ContainsKey((null, "SME")));
+        Assert.False(restrictedMap.ContainsKey((null, "BAD")));
         Assert.Equal(["keep"], restrictedMap[(null, "KEEP")]);
 
         var removedMap = repo.ReadLowercaseMappingsByPartition([(null, ["lc-orig-removed"])]);
         Assert.False(removedMap.ContainsKey((null, "SME")));
+        Assert.False(removedMap.ContainsKey((null, "BAD")));
         Assert.Equal(["keep"], removedMap[(null, "KEEP")]);
     }
 
