@@ -254,23 +254,23 @@ public static class StorePruneCommand
         IReadOnlyCollection<string>? protectedAssessments, bool fullPass, CancellationToken cancellationToken,
         Action<string> progress, bool explain)
     {
-        var current = EvidenceSets.ResolveCurrent(database, project, true, connection, transaction);
+        var current = EvidenceSets.ResolveCurrentIds(database, project, true, connection, transaction);
         if (!current.Succeeded)
             return new RetentionWalk(current.Refusal!, 0, [], new Dictionary<string, int>(), default!);
-        var set = current.Value!.Set;
-        var roots = set is null ? [] : new[] { set.RootAssessmentId }.OfType<string>()
-            .Concat(set.ReplacementAssessmentIds).Concat(set.MeasurementIds.Values).ToArray();
-        roots = roots.Concat(protectedAssessments ?? []).ToArray();
+        var ids = current.Value;
+        string[] roots = ids is null ? [] : [ids.RootAssessmentId, .. ids.ReplacementAssessmentIds, .. ids.MeasurementIds.Values];
+        roots = [.. roots, .. protectedAssessments ?? []];
+        var cache = new AssessmentRetention.RetentionCache(connection, transaction);
         var removed = AssessmentRetention.PlanStandalone(connection, transaction, plan, keepPerKind, roots,
-            out var removedInvocations, cancellationToken, progress);
+            out var removedInvocations, cancellationToken, progress, cache);
         removed += AssessmentRetention.PlanSupersededTrials(connection, transaction, plan, out var supersededRuns,
-            cancellationToken);
+            cancellationToken, cache);
         removedInvocations = [.. removedInvocations, .. supersededRuns];
-        var closed = ClosedProposalEvidence.PlanEviction(connection, transaction, plan, roots, fullPass);
+        var closed = ClosedProposalEvidence.PlanEviction(connection, transaction, plan, roots, fullPass, cache);
         removed += closed.Assessments;
         removedInvocations = [.. removedInvocations, .. closed.RemovedInvocations];
         plan.RecordDifferenceDrop(ProposalDifferenceRetention.ClosedWithDetail(connection, transaction));
-        var kept = explain ? AssessmentRetention.ExplainKept(connection, transaction, roots) : new Dictionary<string, int>();
+        var kept = explain ? AssessmentRetention.ExplainKept(connection, transaction, roots, cache) : new Dictionary<string, int>();
         return new RetentionWalk(null, removed, removedInvocations, kept, closed);
     }
 

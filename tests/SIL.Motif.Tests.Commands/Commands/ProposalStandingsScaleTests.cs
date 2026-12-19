@@ -52,5 +52,38 @@ public sealed class ProposalStandingsScaleTests(ITestOutputHelper output) : IDis
         return count;
     }
 
+    [Fact]
+    public void ReadSkipsDryRunAndDoesNotOpenWordContextForApprovedNoAnalysisWords()
+    {
+        var directory = Path.Combine(_root, "lean-standings");
+        Directory.CreateDirectory(directory);
+        using var fixture = new TrialsTests.ProjectFixture(directory, includeSecondWord: true);
+        fixture.SetDefaultSelection([fixture.TextId], []);
+        var baseline = new[]
+        {
+            new AssessedWord("cat", "no-analysis", []) { ProjectStanding = ProjectStanding.Approved },
+            new AssessedWord("dog", "no-analysis", []) { ProjectStanding = ProjectStanding.Approved },
+        };
+        fixture.RecordProjectAssessment("project-root", AssessmentKinds.Coverage, baseline);
+        var proposal = fixture.SaveProposal();
+        fixture.RecordAssessment(proposal, "trial-root", AssessmentKinds.Coverage, words: baseline);
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial-lean", ["trial-root"], allWords: true,
+            baselineAssessmentIds: ["project-root"]);
+        using (var connection = fixture.Database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE JobPayloads SET DryRunJson = '{not-json' WHERE JobId = 'trial-lean';";
+            command.ExecuteNonQuery();
+        }
+
+        var standings = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false);
+
+        Assert.True(standings.Succeeded, standings.Refusal?.Message);
+        var card = Assert.Single(standings.Value!.Proposals);
+        Assert.NotNull(card.Trial);
+        Assert.True(card.Trial.ApprovedKept.HasBefore);
+        Assert.Equal(2, card.Trial.ApprovedTotal.Before);
+    }
+
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 }

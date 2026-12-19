@@ -36,7 +36,7 @@ public static class EvidenceSets
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(trial);
-        var job = new SIL.Motif.Worker.Jobs.JobRepository(database).Get(trial.JobId);
+        var job = new SIL.Motif.Worker.Jobs.JobRepository(database).GetHeader(trial.JobId);
         if (job is null || job.Kind != SIL.Motif.Worker.Jobs.TrialJobHandler.TrialKind ||
             job.ProjectKey != ProjectWorkspaceKey.Compute(project))
             throw new InvalidOperationException("A Trial evidence set must belong to the requested project.");
@@ -54,20 +54,64 @@ public static class EvidenceSets
         return ForTrial(database, project, trial);
     }
 
-    /// <summary>Resolves current evidence and its supporting records for the current-evidence snapshot.</summary>
-    /// <remarks>The matching run pointers are selected here so every caller follows one currentness rule.</remarks>
-    internal static CommandOutcome<CurrentEvidenceResolution> ResolveCurrent(MotifDatabase database,
-        ProjectLocator project, bool includeDefaultSelection)
+    /// <summary>Reads only the Assessment ids of the project's current evidence set without loading word rows.</summary>
+    internal static CommandOutcome<CurrentEvidenceIds?> CurrentIds(MotifDatabase database, ProjectLocator project)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
-        return ResolveCurrent(database, project, includeDefaultSelection, connection, transaction);
+        return ResolveCurrentIds(database, project, includeDefaultSelection: true, connection, transaction);
+    }
+
+    /// <summary>Resolves only the Assessment ids of the current evidence set, never loading word payloads.</summary>
+    internal static CommandOutcome<CurrentEvidenceIds?> ResolveCurrentIds(MotifDatabase database,
+        ProjectLocator project, bool includeDefaultSelection, SqliteConnection connection, SqliteTransaction transaction)
+    {
+        var current = new BaselineRepository(database).GetCurrentEvidence(connection, transaction, ProjectWorkspaceKey.Compute(project));
+        var saved = includeDefaultSelection ? new NamedSelectionRepository(database).GetDefault(connection, transaction) : null;
+        if (current is null || saved is null)
+            return CommandOutcome<CurrentEvidenceIds?>.Success(null);
+        var resolved = CurrentEvidenceQuery.ResolveSelection(current.Summary, saved);
+        if (!resolved.Succeeded)
+            return CommandOutcome<CurrentEvidenceIds?>.Refused(resolved.Refusal!);
+        var selection = resolved.Value!;
+        var tokenJson = JsonSerializer.Serialize(current.Baseline.Token, MotifJson.CreateOptions());
+        var repository = new AssessmentRepository(database);
+        var header = repository.FindLatestBaselineAssessmentHeader(connection, transaction,
+            AssessmentKind.Coverage.ToStoredKind(), tokenJson, selection.Selection.Sha256, selection.Selection.Words);
+        if (header is null)
+            return CommandOutcome<CurrentEvidenceIds?>.Success(null);
+        var measurementIds = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (header.Invocation?.InvocationId is { } invocationId &&
+            repository.FindSameInvocationId(connection, transaction,
+                AssessmentKind.Correctness.ToStoredKind(), tokenJson, invocationId) is { } correctnessId)
+        {
+            measurementIds[AssessmentKinds.Correctness] = correctnessId;
+        }
+        var replacementHeaders = repository.ReadReplacementHeaders(connection, transaction,
+            AssessmentKind.Coverage.ToStoredKind(), tokenJson, header.AssessmentId);
+        var replacementIds = AssessmentWordOverlay.ReplacementsFor(header, replacementHeaders)
+            .Select(run => run.AssessmentId).ToArray();
+        return CommandOutcome<CurrentEvidenceIds?>.Success(
+            new CurrentEvidenceIds(header.AssessmentId, replacementIds, measurementIds));
+    }
+
+    /// <summary>Resolves current evidence and its supporting records for the current-evidence snapshot.</summary>
+    /// <remarks>The matching run pointers are selected here so every caller follows one currentness rule.</remarks>
+    internal static CommandOutcome<CurrentEvidenceResolution> ResolveCurrent(MotifDatabase database,
+        ProjectLocator project, bool includeDefaultSelection, bool forOverview = false)
+    {
+        ArgumentNullException.ThrowIfNull(database);
+        ArgumentNullException.ThrowIfNull(project);
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return ResolveCurrent(database, project, includeDefaultSelection, connection, transaction, forOverview);
     }
 
     internal static CommandOutcome<CurrentEvidenceResolution> ResolveCurrent(MotifDatabase database,
-        ProjectLocator project, bool includeDefaultSelection, SqliteConnection connection, SqliteTransaction transaction)
+        ProjectLocator project, bool includeDefaultSelection, SqliteConnection connection, SqliteTransaction transaction,
+        bool forOverview = false)
     {
         var current = new BaselineRepository(database).GetCurrentEvidence(connection, transaction, ProjectWorkspaceKey.Compute(project));
         var saved = includeDefaultSelection ? new NamedSelectionRepository(database).GetDefault(connection, transaction) : null;
@@ -83,8 +127,11 @@ public static class EvidenceSets
             selection = resolved.Value!;
             var tokenJson = JsonSerializer.Serialize(current.Baseline.Token, MotifJson.CreateOptions());
             var repository = new AssessmentRepository(database);
+            var projection = forOverview
+                ? AssessmentRepository.WordProjection.OverviewOnly
+                : AssessmentRepository.WordProjection.Full;
             assessment = repository.FindLatestBaselineAssessment(connection, transaction, AssessmentKind.Coverage.ToStoredKind(), tokenJson,
-                selection.Selection.Sha256, selection.Selection.Words);
+                selection.Selection.Sha256, selection.Selection.Words, projection);
             string? correctnessAssessmentId = null;
             if (assessment is not null)
             {
@@ -97,7 +144,7 @@ public static class EvidenceSets
                 var replacementHeaders = repository.ReadReplacementHeaders(connection, transaction,
                     AssessmentKind.Coverage.ToStoredKind(), tokenJson, assessment.AssessmentId);
                 reruns = AssessmentWordOverlay.ReplacementsFor(assessment, replacementHeaders)
-                    .Select(header => repository.Get(connection, transaction, header.AssessmentId)).ToArray();
+                    .Select(header => repository.Get(connection, transaction, header.AssessmentId, projection)).ToArray();
                 selection = selection with
                 {
                     Selection = selection.Selection with { Provenance = assessment.Selection.Provenance },
@@ -131,6 +178,12 @@ public static class EvidenceSets
         return merged;
     }
 }
+
+/// <summary>The Assessment ids of a project's current evidence set, resolved without loading word payloads.</summary>
+internal sealed record CurrentEvidenceIds(
+    string RootAssessmentId,
+    IReadOnlyList<string> ReplacementAssessmentIds,
+    IReadOnlyDictionary<string, string> MeasurementIds);
 
 /// <summary>Supporting records selected with one current evidence set.</summary>
 /// <param name="Current">The project's captured Baseline and summary, when one exists.</param>

@@ -79,11 +79,14 @@ public static class ProposalStandingsCommand
         OperationRegistryBootstrap.Initialize();
         var repository = new ProposalRepository(database);
         var shared = new SharedAssessmentReads(database);
-        var listed = repository.List(new ProposalListFilter(IncludeArchived: true)).Where(IsListed).ToArray();
+        var allProposals = repository.List(new ProposalListFilter(IncludeArchived: true));
+        var listed = allProposals.Where(IsListed).ToArray();
         // A set-aside Proposal nobody asked to see is on no card and in no overlap: skip its Trial.
         var needTrial = listed.Where(record => IsShown(record, includeSetAside, status) || !IsSetAside(record))
             .Select(record => record.ProposalId.Value).ToHashSet(StringComparer.Ordinal);
-        var latestTrials = Trials.LatestForAll(database, project, parserPath, needTrial.Contains, shared);
+        var latestTrials = Trials.LatestForAll(database, project, parserPath, needTrial.Contains, shared,
+            includeDryRun: false, preloadedProposals: allProposals);
+        shared.ClearWork();
         var candidates = new List<Candidate>();
         var unreadable = new List<UnreadableProposal>();
         foreach (var record in listed)
@@ -99,12 +102,11 @@ public static class ProposalStandingsCommand
             }
         }
         // Today's Overview reads the Baseline, so a project with no Trial must not pay for it on every open.
-        var currentEvidence = new Lazy<CommandOutcome<CurrentEvidenceSnapshot>>(() =>
-            OverviewCommand.ReadCurrentForOverview(database, project));
+        Lazy<CommandOutcome<CurrentEvidenceSnapshot>>? currentEvidence = new(() =>
+            OverviewCommand.ReadCurrentForOverview(database, project, forOverview: true));
         Func<CommandOutcome<CurrentEvidenceSnapshot>> readCurrent = () => currentEvidence.Value;
         var today = new Lazy<OverviewResponse?>(() =>
-            OverviewCommand.OverviewCurrent(database, project, readCurrent, shared.Get) is { Succeeded: true } read ? read.Value : null);
-        var beforeCorrectness = new Lazy<AssessmentRecord?>(() => TodayCorrectness(database, project));
+            OverviewCommand.OverviewCurrent(database, project, readCurrent, includeWordContext: false) is { Succeeded: true } read ? read.Value : null);
 
         var changedWords = candidates.ToDictionary(candidate => candidate.Record.ProposalId.Value,
             candidate => ChangedWordsOf(candidate), StringComparer.Ordinal);
@@ -115,6 +117,7 @@ public static class ProposalStandingsCommand
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
         var meta = BacklogCommands.ProposalMetaReader(database);
         var cards = new List<ProposalCard>();
+        var lostTargets = new List<(int Index, TrialRecord Trial)>();
         foreach (var candidate in candidates)
         {
             var group = GroupOf(candidate);
@@ -139,12 +142,13 @@ public static class ProposalStandingsCommand
                     changedWords[other.Record.ProposalId.Value].Overlaps(mine))
                 .Select(other => other.Record.ProposalId.Value).ToArray();
             var label = candidate.Record.Label ?? (candidate.IsPendingDraft ? "Your changes" : id);
+            var (summary, hasComparableAfter) = candidate.Trial is null
+                ? (null, false)
+                : Summarize(database, project, candidate, today.Value, readCurrent);
+            if (hasComparableAfter && candidate.Trial!.AssessmentIds.ContainsKey(AssessmentKinds.Correctness))
+                lostTargets.Add((cards.Count, candidate.Trial));
             cards.Add(new ProposalCard(id, label, candidate.Record.Status, group, candidate.IsPendingDraft,
-                ChangeKinds(candidate.Proposal), candidate.Standing,
-                candidate.Trial is null
-                    ? null
-                    : Summarize(database, project, candidate, today.Value, beforeCorrectness.Value, readCurrent, shared.Get),
-                alsoChangedBy)
+                ChangeKinds(candidate.Proposal), candidate.Standing, summary, alsoChangedBy)
                 {
                     IsDraft = candidate.Record.DraftName is not null,
                     HasRationale = candidate.Record.Rationale is not null,
@@ -161,6 +165,51 @@ public static class ProposalStandingsCommand
                     Labels = tagged.Labels.Count == 0 ? null : tagged.Labels,
                     Links = tagged.Links.Count == 0 ? null : tagged.Links,
                 });
+        }
+        // Release the Coverage snapshot before reading Correctness so both full-universe tables never coexist.
+        currentEvidence = null;
+        today = null;
+        if (lostTargets.Count > 0)
+        {
+            var assessments = new AssessmentRepository(database);
+            var beforeId = EvidenceSets.CurrentIds(database, project).Value?.MeasurementIds
+                .GetValueOrDefault(AssessmentKinds.Correctness);
+            AssessmentRecord? loadedBefore = null;
+            var beforeLoaded = false;
+            foreach (var (index, trial) in lostTargets)
+            {
+                if (!trial.AssessmentIds.TryGetValue(AssessmentKinds.Correctness, out var trialId)) continue;
+                AssessmentRecord trialCorrectness;
+                try
+                {
+                    trialCorrectness = assessments.GetForCorrectness(trialId);
+                    if (!beforeLoaded)
+                    {
+                        beforeLoaded = true;
+                        if (beforeId is not null)
+                        {
+                            IReadOnlySet<string>? scopeWords = lostTargets.Count == 1
+                                ? trialCorrectness.Selection.Words.ToHashSet(StringComparer.Ordinal)
+                                : null;
+                            loadedBefore = assessments.GetForCorrectness(beforeId, scopeWords);
+                        }
+                    }
+                }
+                catch (KeyNotFoundException)
+                {
+                    continue;
+                }
+                var lost = LostApproved(trial, loadedBefore, trialCorrectness);
+                cards[index] = cards[index] with
+                {
+                    Trial = cards[index].Trial! with
+                    {
+                        LostApproved = lost.Count,
+                        LostApprovedKnown = lost.Known,
+                        LostApprovedWords = lost.Words,
+                    },
+                };
+            }
         }
 
         var setAside = candidates.Count(candidate => GroupOf(candidate) == ProposalGroup.SetAside);
@@ -271,24 +320,17 @@ public static class ProposalStandingsCommand
         ChangeVocabulary.Count(proposal)
             .Select(tally => new ChangeKindCount(tally.Kind.Key, tally.Count, tally.Text)).ToArray();
 
-    private static AssessmentRecord? TodayCorrectness(MotifDatabase database, ProjectLocator project)
-    {
-        var id = EvidenceSets.Current(database, project).Value?.MeasurementIds
-            .GetValueOrDefault(AssessmentKinds.Correctness);
-        if (id is null) return null;
-        return new AssessmentRepository(database).GetSelected(id);
-    }
-
-    private static TrialSummary Summarize(MotifDatabase database, ProjectLocator project, Candidate candidate,
-        OverviewResponse? today, AssessmentRecord? beforeCorrectness,
-        Func<CommandOutcome<CurrentEvidenceSnapshot>> readCurrent, Func<string, AssessmentRecord> readShared)
+    private static (TrialSummary Summary, bool Comparable) Summarize(MotifDatabase database, ProjectLocator project,
+        Candidate candidate, OverviewResponse? today, Func<CommandOutcome<CurrentEvidenceSnapshot>> readCurrent)
     {
         var trial = candidate.Trial!;
         OverviewResponse? after = null;
         if (trial.HasComparableNumbers && !TrialSampleKind.IsWorkingSet(trial.Sample))
         {
             var set = EvidenceSets.ForTrial(database, project, trial);
-            var read = set.Succeeded ? OverviewCommand.Overview(database, project, set.Value!, readCurrent, readShared) : null;
+            var read = set.Succeeded
+                ? OverviewCommand.Overview(database, project, set.Value!, readCurrent, includeWordContext: false)
+                : null;
             after = read is { Succeeded: true } ? read.Value : null;
         }
         var comparable = after is not null;
@@ -303,13 +345,12 @@ public static class ProposalStandingsCommand
         var warnings = new Paired<int?>(warningsToday, warningsAfter, warningsToday is not null,
             warningsAfter is not null, warningsAfter is not null && PairedMoves.Count(warningsToday, warningsAfter),
             null);
-        var lost = LostApproved(database, trial, beforeCorrectness, after);
         var noLongerFits = candidate.IsPendingDraft
             ? PendingChanges.ReadForSelection(database, project).FitSummary
                 .Count(fit => fit.Status == ChangeFitStatus.NoLongerFits)
             : 0;
         var wordTimeToday = today?.Timing.TotalWordTimeMs;
-        return new TrialSummary(trial.JobId, trial.CompletedUtc, trial.Freshness, trial.WordScope,
+        return (new TrialSummary(trial.JobId, trial.CompletedUtc, trial.Freshness, trial.WordScope,
             Pair(today?.WordCoveragePercent, after?.WordCoveragePercent, today?.WordCoveragePercent is not null,
                 PairedMoves.Percent),
             Pair<int>(today?.Accuracy.ApprovedWordsKept ?? 0, after?.Accuracy.ApprovedWordsKept ?? 0, today is not null,
@@ -317,20 +358,18 @@ public static class ProposalStandingsCommand
             Pair<int>(today?.Accuracy.ApprovedWordCount ?? 0, after?.Accuracy.ApprovedWordCount ?? 0, today is not null,
                 (before, now) => PairedMoves.Count(before, now)),
             Pair(wordTimeToday, after?.Timing.TotalWordTimeMs, wordTimeToday is not null, PairedMoves.Time),
-            warnings, lost.Count, noLongerFits)
+            warnings, 0, noLongerFits)
         {
-            Work = trial.Work, LostApprovedKnown = lost.Known, LostApprovedWords = lost.Words,
-        };
+            Work = trial.Work,
+        }, comparable);
     }
 
-    private static (int Count, bool Known, IReadOnlyList<LostApprovedWord> Words) LostApproved(MotifDatabase database, TrialRecord trial, AssessmentRecord? before,
-        OverviewResponse? after)
+    private static (int Count, bool Known, IReadOnlyList<LostApprovedWord> Words) LostApproved(
+        TrialRecord trial, AssessmentRecord? before, AssessmentRecord trialCorrectness)
     {
-        if (after is null || !trial.AssessmentIds.TryGetValue(AssessmentKinds.Correctness, out var trialId)) return (0, false, []);
         try
         {
-            var comparison = ReviewNumbersCommand.Summarize(before, new AssessmentRepository(database).Get(trialId),
-                trial.Words.Count);
+            var comparison = ReviewNumbersCommand.Summarize(before, trialCorrectness, trial.Words.Count);
             return (comparison.WordsLosingApprovedAnalysis.Count,
                 comparison is { Comparability: ReviewComparability.Compared, EvidenceComplete: true },
                 [.. comparison.WordsLosingApprovedAnalysis.Take(TrialSummary.MostLostWordsNamed)

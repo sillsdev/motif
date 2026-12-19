@@ -358,6 +358,19 @@ public sealed class JobRepository
         return headers;
     }
 
+    /// <summary>Reads one job's header without loading any payload columns (input, result, progress, or Dry Run).</summary>
+    public JobHeader? GetHeader(string jobId)
+    {
+        if (string.IsNullOrWhiteSpace(jobId)) throw new ArgumentException("A job id is required.", nameof(jobId));
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT JobId, ProjectKey, Kind, Status, CreatedUtc, UpdatedUtc, DryRunPublished, " +
+            "ResultJson IS NOT NULL, DryRunPublished FROM Jobs WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadHeader(reader) : null;
+    }
+
     /// <summary>
     /// Lists every Trial job of one project, oldest first, with the two facts a Trial read selects by: the Proposal the
     /// Trial measured and its sample kind. Both are columns of the job row, so no input or Dry Run text, which for a

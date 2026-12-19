@@ -309,7 +309,8 @@ public sealed class UserDataSweep
             deferred = true;
             return 0;
         }
-        var accounting = ReadTokenAccounting([], missingProjectStores: null);
+        var candidateKeys = entries.Select(EntryKey).ToHashSet(StringComparer.Ordinal);
+        var accounting = ReadTokenAccounting([], missingProjectStores: null, candidateKeys);
         var removed = 0;
         foreach (var entry in entries)
         {
@@ -412,7 +413,8 @@ public sealed class UserDataSweep
         using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
         // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
         if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
-        var accounting = ReadTokenAccounting([], missingProjectStores: null);
+        var candidatePaths = new List<(string Path, string Key, bool IsSource)>();
+        var candidateKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in Directory.EnumerateFileSystemEntries(sources))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -434,8 +436,28 @@ public sealed class UserDataSweep
                 continue;
             }
             var key = EntryKey(path);
-            if (!accounting.Tokens.Contains(key))
+            candidateKeys.Add(key);
+            candidatePaths.Add((path, key, IsSource: true));
+        }
+        var runs = MotifDataPaths.AssessmentRuns(_root);
+        if (Directory.Exists(runs))
+        {
+            foreach (var path in Directory.EnumerateDirectories(runs))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(path);
+                if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
+                candidateKeys.Add(name);
+                candidatePaths.Add((path, name, IsSource: false));
+            }
+        }
+        var accounting = ReadTokenAccounting([], missingProjectStores: null, candidateKeys);
+        foreach (var (path, key, isSource) in candidatePaths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (isSource)
+            {
+                if (accounting.Tokens.Contains(key)) continue;
                 if (!TryReadEntryOwners(MotifDataPaths.AssessmentSourcesFolder, key, runPath: null, out var owners, out var markerFailure) ||
                     OwnerBlockReason(owners, markerFailure, accounting) is not null)
                     continue;
@@ -449,17 +471,11 @@ public sealed class UserDataSweep
                     sourcesRemoved++;
                 }
             }
-        }
-        var runs = MotifDataPaths.AssessmentRuns(_root);
-        if (Directory.Exists(runs))
-        {
-            foreach (var path in Directory.EnumerateDirectories(runs))
+            else
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var name = Path.GetFileName(path);
-                if (name.Contains(".trash-", StringComparison.Ordinal) || accounting.Tokens.Contains(name)) continue;
+                if (accounting.Tokens.Contains(key)) continue;
                 if (!File.Exists(path + ".owner") || now - Directory.GetLastWriteTimeUtc(path) < OrphanRunAge) continue;
-                if (!TryReadEntryOwners(MotifDataPaths.AssessmentRunsFolder, name, path, out var owners, out var markerFailure) ||
+                if (!TryReadEntryOwners(MotifDataPaths.AssessmentRunsFolder, key, path, out var owners, out var markerFailure) ||
                     OwnerBlockReason(owners, markerFailure, accounting) is not null)
                     continue;
                 using var runLease = AssessmentRunLock.Create(path);
@@ -473,6 +489,9 @@ public sealed class UserDataSweep
                     }
                 runsRemoved++;
             }
+        }
+        if (Directory.Exists(runs))
+        {
             // A marker whose run folder never appeared or is already gone, left by a crash.
             foreach (var sidecar in Directory.EnumerateFiles(runs).Where(IsSidecar))
             {
@@ -601,6 +620,7 @@ public sealed class UserDataSweep
                     liveStores.TryAdd(ownerPath, false);
         foreach (var store in _alsoLive)
             if (TryFullPath(store, out var full) && File.Exists(full)) liveStores.TryAdd(full, false);
+        var candidateKeys = entries.Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         var tokens = new HashSet<string>(StringComparer.Ordinal);
         var readableStores = new HashSet<string>(PathComparer);
         var unreadableStoreSet = new HashSet<string>(PathComparer);
@@ -608,7 +628,7 @@ public sealed class UserDataSweep
         foreach (var store in liveStores.Keys.ToArray())
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (ReadStore(store, (_, _, text) => AddTokens(text, tokens)))
+            if (ReadStore(store, candidateKeys, (_, _, key) => tokens.Add(key)))
             {
                 readableStores.Add(store);
                 continue;
@@ -769,13 +789,14 @@ public sealed class UserDataSweep
                 sourceLease.Dispose();
                 sourceLease = null;
             }
-            sourceAccounting = ReadTokenAccounting(liveStores.Keys, missingProjectStores);
+            sourceAccounting = ReadTokenAccounting(liveStores.Keys, missingProjectStores, candidateKeys);
             sourceRefusal = null;
         }
     }
 
-    // Everything every readable live store names, plus which stores are unreadable or missing their project folder.
-    private TokenAccounting ReadTokenAccounting(IEnumerable<string> knownStores, HashSet<string>? missingProjectStores)
+    // Matching candidate keys across readable live stores, plus unreadable or missing-folder stores.
+    private TokenAccounting ReadTokenAccounting(IEnumerable<string> knownStores, HashSet<string>? missingProjectStores,
+        HashSet<string> candidateKeys)
     {
         var currentTokens = new HashSet<string>(StringComparer.Ordinal);
         var currentStores = new HashSet<string>(knownStores, PathComparer);
@@ -839,7 +860,7 @@ public sealed class UserDataSweep
         var readable = new HashSet<string>(PathComparer);
         foreach (var store in currentStores)
         {
-            if (ReadStore(store, (_, _, text) => AddTokens(text, currentTokens))) readable.Add(store);
+            if (ReadStore(store, candidateKeys, (_, _, key) => currentTokens.Add(key))) readable.Add(store);
             else unreadable.Add(store);
         }
         return new TokenAccounting(currentTokens, readable, unreadable, missing);
@@ -1040,20 +1061,16 @@ public sealed class UserDataSweep
         var top = referenced.OrderByDescending(entry => entry.Bytes).ThenBy(entry => entry.Path, StringComparer.Ordinal)
             .Take(RetainedEntriesReported).ToList();
         var byKey = top.GroupBy(entry => entry.Key).ToDictionary(group => group.Key, group => group.First());
+        var topKeys = byKey.Keys.ToHashSet(StringComparer.Ordinal);
         var found = top.ToDictionary(entry => entry, _ => new List<string>());
         foreach (var store in stores.OrderBy(store => store, StringComparer.Ordinal))
         {
             var name = Path.GetFileName(store);
-            ReadStore(store, (table, id, text) =>
+            ReadStore(store, topKeys, (table, id, key) =>
             {
-                var tokens = new HashSet<string>(StringComparer.Ordinal);
-                AddTokens(text, tokens);
-                foreach (var token in tokens)
-                {
-                    if (!byKey.TryGetValue(token, out var entry)) continue;
-                    var label = $"{name}: {RetainerKinds[table].Kind} {id}";
-                    if (!found[entry].Contains(label)) found[entry].Add(label);
-                }
+                var entry = byKey[key];
+                var label = $"{name}: {RetainerKinds[table].Kind} {id}";
+                if (!found[entry].Contains(label)) found[entry].Add(label);
             }, withIds: true);
         }
         return top.Select(entry =>
@@ -1064,11 +1081,12 @@ public sealed class UserDataSweep
         }).ToList();
     }
 
-    // Visits each reference value with its table and record id; a held store counts uncommitted changes.
-    private bool ReadStore(string storePath, Action<string, string, string> visit, bool withIds = false)
+    // Visits each matching candidate key with its table and record id; a held store counts uncommitted changes.
+    private bool ReadStore(string storePath, HashSet<string> candidateKeys, Action<string, string, string> onMatch,
+        bool withIds = false)
     {
         if (_held is { } held && SamePath(held.Path, storePath))
-            return ReadFrom(held.Connection, held.Transaction, visit, withIds);
+            return ReadFrom(held.Connection, held.Transaction, candidateKeys, onMatch, withIds);
         try
         {
             using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
@@ -1076,7 +1094,7 @@ public sealed class UserDataSweep
                 DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 5,
             }.ToString());
             connection.Open();
-            return ReadFrom(connection, null, visit, withIds);
+            return ReadFrom(connection, null, candidateKeys, onMatch, withIds);
         }
         catch (SqliteException)
         {
@@ -1088,13 +1106,15 @@ public sealed class UserDataSweep
         TryFullPath(left, out var a) && TryFullPath(right, out var b) && PathComparer.Equals(a, b);
 
     private static bool ReadFrom(SqliteConnection connection, SqliteTransaction? transaction,
-        Action<string, string, string> visit, bool withIds)
+        HashSet<string> candidateKeys, Action<string, string, string> onMatch, bool withIds)
     {
         try
         {
             if (Pragma(connection, transaction, "application_id") != MotifSchema.ApplicationId ||
                 Pragma(connection, transaction, "user_version") > MotifSchema.CurrentSchema)
                 return false;
+            if (candidateKeys.Count == 0) return true;
+            var matcher = new CandidateTokenMatcher(candidateKeys);
             foreach (var source in ReferenceSources)
             {
                 try
@@ -1111,9 +1131,20 @@ public sealed class UserDataSweep
                         : $"SELECT {selectColumn} FROM {from} WHERE {where};";
                     using var reader = command.ExecuteReader();
                     while (reader.Read())
-                        visit(source.Table, withIds ? Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture)! : "",
-                            reader.GetValue(0) is byte[] bytes ? System.Text.Encoding.UTF8.GetString(bytes)
-                                : Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture)!);
+                    {
+                        var recordId = withIds ? Convert.ToString(reader.GetValue(1), CultureInfo.InvariantCulture)! : "";
+                        var fieldType = reader.GetFieldType(0);
+                        if (fieldType == typeof(string) || fieldType == typeof(byte[]))
+                        {
+                            using var stream = reader.GetStream(0);
+                            ScanMatchingTokens(stream, matcher, source.Table, recordId, onMatch);
+                        }
+                        else
+                        {
+                            var text = Convert.ToString(reader.GetValue(0), CultureInfo.InvariantCulture)!;
+                            ScanMatchingTokens(text.AsSpan(), matcher, source.Table, recordId, onMatch);
+                        }
+                    }
                 }
                 catch (SqliteException exception) when (exception.SqliteErrorCode == 1)
                 {
@@ -1136,8 +1167,72 @@ public sealed class UserDataSweep
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private static void AddTokens(string text, HashSet<string> tokens)
+    private sealed class CandidateTokenMatcher
     {
+        public readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Lookup;
+        public readonly int MaxLength;
+
+        public CandidateTokenMatcher(HashSet<string> candidateKeys)
+        {
+            Lookup = candidateKeys.GetAlternateLookup<ReadOnlySpan<char>>();
+            var max = 0;
+            foreach (var key in candidateKeys)
+                if (key.Length > max) max = key.Length;
+            MaxLength = max;
+        }
+    }
+
+    private static bool IsTokenByte(byte value) =>
+        (uint)(value - '0') <= 9u || (uint)(value - 'A') <= 25u || (uint)(value - 'a') <= 25u ||
+        value is (byte)'-' or (byte)'_';
+
+    private static void ScanMatchingTokens(Stream stream, CandidateTokenMatcher matcher,
+        string table, string recordId, Action<string, string, string> onMatch)
+    {
+        if (matcher.MaxLength < 8) return;
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
+        var charBuffer = System.Buffers.ArrayPool<char>.Shared.Rent(matcher.MaxLength);
+        try
+        {
+            var tokenLength = 0;
+            var tooLong = false;
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) != 0)
+            {
+                for (var index = 0; index < read; index++)
+                {
+                    var value = buffer[index];
+                    if (IsTokenByte(value))
+                    {
+                        if (!tooLong)
+                        {
+                            if (tokenLength < matcher.MaxLength) charBuffer[tokenLength++] = (char)value;
+                            else tooLong = true;
+                        }
+                        continue;
+                    }
+                    if (!tooLong && tokenLength >= 8 &&
+                        matcher.Lookup.TryGetValue(charBuffer.AsSpan(0, tokenLength), out var matched))
+                        onMatch(table, recordId, matched);
+                    tokenLength = 0;
+                    tooLong = false;
+                }
+            }
+            if (!tooLong && tokenLength >= 8 &&
+                matcher.Lookup.TryGetValue(charBuffer.AsSpan(0, tokenLength), out var finalMatched))
+                onMatch(table, recordId, finalMatched);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+            System.Buffers.ArrayPool<char>.Shared.Return(charBuffer);
+        }
+    }
+
+    private static void ScanMatchingTokens(ReadOnlySpan<char> text, CandidateTokenMatcher matcher,
+        string table, string recordId, Action<string, string, string> onMatch)
+    {
+        if (matcher.MaxLength < 8) return;
         var start = -1;
         for (var index = 0; index <= text.Length; index++)
         {
@@ -1147,7 +1242,9 @@ public sealed class UserDataSweep
                 if (start < 0) start = index;
                 continue;
             }
-            if (start >= 0 && index - start >= 8) tokens.Add(text[start..index]);
+            if (start >= 0 && index - start >= 8 && index - start <= matcher.MaxLength &&
+                matcher.Lookup.TryGetValue(text[start..index], out var matched))
+                onMatch(table, recordId, matched);
             start = -1;
         }
     }

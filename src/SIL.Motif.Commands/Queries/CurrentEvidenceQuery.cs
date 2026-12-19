@@ -140,12 +140,12 @@ public static class CurrentEvidenceQuery
 
     internal static CommandOutcome<CurrentEvidenceSnapshot> ReadCurrentEvidence(
         MotifDatabase database, ProjectLocator project, bool includeDefaultSelection = true,
-        bool includeResolvedReadings = true, bool includeWordContext = true)
+        bool includeResolvedReadings = true, bool includeWordContext = true, bool forOverview = false)
     {
         var storeCreated = ReadStoreCreatedUtc(database);
         DateTimeOffset? lastSave = File.Exists(project.FullFwDataPath)
             ? new DateTimeOffset(File.GetLastWriteTimeUtc(project.FullFwDataPath), TimeSpan.Zero) : null;
-        var resolved = EvidenceSets.ResolveCurrent(database, project, includeDefaultSelection);
+        var resolved = EvidenceSets.ResolveCurrent(database, project, includeDefaultSelection, forOverview);
         if (!resolved.Succeeded)
             return CommandOutcome<CurrentEvidenceSnapshot>.Refused(resolved.Refusal!);
         var current = resolved.Value!.Current;

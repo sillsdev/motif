@@ -1153,14 +1153,15 @@ public sealed class AssessmentRepository : IAssessmentRepository
         catch (KeyNotFoundException) { throw new AssessmentExpiredException(assessmentId); }
     }
 
-    internal AssessmentRecord Get(SqliteConnection connection, SqliteTransaction transaction, string assessmentId)
+    internal AssessmentRecord Get(SqliteConnection connection, SqliteTransaction transaction, string assessmentId,
+        WordProjection projection = WordProjection.Full)
     {
         var header = ReadHeader(connection, transaction, assessmentId) ??
             throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
         return header.Subject is AssessmentSubject.PhonologyExamples
             ? header with { Details = PhonologyAssessmentRepository.ReadDetails(connection, header.AssessmentId, transaction) }
             : header with { Details = LoadWordDetails(connection, header,
-                ReadWords(connection, assessmentId, null, transaction), transaction) };
+                ReadWords(connection, assessmentId, null, transaction, projection), transaction) };
     }
 
     public AssessmentRecord? GetHeader(string assessmentId)
@@ -1299,35 +1300,40 @@ public sealed class AssessmentRepository : IAssessmentRepository
     }
 
     internal AssessmentRecord? FindLatestBaselineAssessment(SqliteConnection connection, SqliteTransaction transaction,
-        string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords)
+        string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords,
+        WordProjection projection = WordProjection.Full)
     {
-        AssessmentRecord? header;
-        var selectionWordsJson = JsonSerializer.Serialize(selectionWords);
-        var selectionWordsHash = new StoredPayload(Compress(selectionWordsJson)).Hash;
-        using (var command = connection.CreateCommand())
-        {
-            command.Transaction = transaction;
-            command.CommandText = HeaderSelectSql + """
-                 WHERE Kind = $kind AND ProposalId IS NULL AND BaselineToken = $baseline
-                   AND SelectionSha256 = $selectionSha
-                   AND (SelectionWordsJson = $selectionWords OR SelectionWordsPayload = $selectionWordsHash)
-                   AND ReplacesAssessmentId IS NULL
-                 ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT 1;
-                """;
-            command.Parameters.AddWithValue("$kind", kind);
-            command.Parameters.AddWithValue("$baseline", baselineToken);
-            command.Parameters.AddWithValue("$selectionSha", selectionSha256);
-            command.Parameters.AddWithValue("$selectionWords", selectionWordsJson);
-            command.Parameters.AddWithValue("$selectionWordsHash", selectionWordsHash);
-            RepositoryReadCounters.QueryExecuted();
-            using var reader = command.ExecuteReader();
-            header = reader.Read() ? ReadHeader(new NamedColumns(reader)) : null;
-        }
+        var header = FindLatestBaselineAssessmentHeader(connection, transaction, kind, baselineToken,
+            selectionSha256, selectionWords);
         if (header is null) return null;
         return header with
         {
-            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction), transaction)
+            Details = LoadWordDetails(connection, header, ReadWords(connection, header.AssessmentId, null, transaction, projection), transaction)
         };
+    }
+
+    internal AssessmentRecord? FindLatestBaselineAssessmentHeader(SqliteConnection connection, SqliteTransaction transaction,
+        string kind, string baselineToken, string selectionSha256, IReadOnlyList<string> selectionWords)
+    {
+        var selectionWordsJson = JsonSerializer.Serialize(selectionWords);
+        var selectionWordsHash = new StoredPayload(Compress(selectionWordsJson)).Hash;
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = HeaderSelectSql + """
+             WHERE Kind = $kind AND ProposalId IS NULL AND BaselineToken = $baseline
+               AND SelectionSha256 = $selectionSha
+               AND (SelectionWordsJson = $selectionWords OR SelectionWordsPayload = $selectionWordsHash)
+               AND ReplacesAssessmentId IS NULL
+             ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT 1;
+            """;
+        command.Parameters.AddWithValue("$kind", kind);
+        command.Parameters.AddWithValue("$baseline", baselineToken);
+        command.Parameters.AddWithValue("$selectionSha", selectionSha256);
+        command.Parameters.AddWithValue("$selectionWords", selectionWordsJson);
+        command.Parameters.AddWithValue("$selectionWordsHash", selectionWordsHash);
+        RepositoryReadCounters.QueryExecuted();
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? ReadHeader(new NamedColumns(reader)) : null;
     }
 
     internal AssessmentRecord? FindLatestBaselineAssessment(
@@ -2168,27 +2174,38 @@ public sealed class AssessmentRepository : IAssessmentRepository
             .ToList();
     }
 
+    internal enum WordProjection
+    {
+        Full,
+        MorphologyOnly,
+        CorrectnessOnly,
+        OverviewOnly,
+    }
+
     // One streaming pass over a word/analysis join, grouped by word — no N+1 querying.
     private static List<AssessedWord> ReadWords(SqliteConnection connection, string assessmentId,
-        IReadOnlySet<string>? wordForms = null, SqliteTransaction? transaction = null, bool morphologyOnly = false)
+        IReadOnlySet<string>? wordForms = null, SqliteTransaction? transaction = null,
+        WordProjection projection = WordProjection.Full)
     {
         var chain = ResolveChain(connection, transaction, assessmentId);
         return MergeChain(
             chain, wordForms, ordered: wordForms is null,
             hop => ReadWordsDirect(connection, hop.OwnerAssessmentId, wordForms, transaction,
-                requireContiguous: ReferenceEquals(hop, chain[0]) && wordForms is null, morphologyOnly: morphologyOnly),
+                requireContiguous: ReferenceEquals(hop, chain[0]) && wordForms is null, projection: projection),
             static word => word.Word,
             static (word, work) => word with { ParserWork = work });
     }
 
     private static List<(int OrdinalIndex, AssessedWord Word)> ReadWordsDirect(
         SqliteConnection connection, string ownerAssessmentId,
-        IReadOnlySet<string>? wordForms, SqliteTransaction? transaction, bool requireContiguous, bool morphologyOnly = false)
+        IReadOnlySet<string>? wordForms, SqliteTransaction? transaction, bool requireContiguous,
+        WordProjection projection = WordProjection.Full)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = morphologyOnly
-            ? """
+        command.CommandText = projection switch
+        {
+            WordProjection.MorphologyOnly => """
               SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
                      aw.IsIncomplete, aw.Attempts, aw.ParserWork, aw.LowercaseOf,
                      (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
@@ -2197,8 +2214,35 @@ public sealed class AssessmentRepository : IAssessmentRepository
               WHERE aw.AssessmentId = $id
                 AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
               ORDER BY aw.OrdinalIndex;
-              """
-            : """
+              """,
+            WordProjection.CorrectnessOnly => """
+              SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
+                     aw.IsIncomplete, aw.Attempts, aw.ParserWork, aw.LowercaseOf,
+                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson) AS CorrectnessPayload,
+                     (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
+                     (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) AS PayloadMissing
+              FROM AssessedWords aw
+              WHERE aw.AssessmentId = $id
+                AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
+              ORDER BY aw.OrdinalIndex;
+              """,
+            WordProjection.OverviewOnly => """
+              SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
+                     aw.ProjectStanding, aw.OccurrenceCount, aw.MissedApprovedCount, aw.IsIncomplete, aw.Attempts,
+                     aw.ParserWork, aw.LowercaseOf,
+                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson) AS ReadingGradesPayload,
+                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson) AS AnalysisComparisonPayload,
+                     (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
+                     (aw.ReadingGradesJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson)) OR
+                     (aw.AnalysisComparisonJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson)) AS PayloadMissing
+              FROM AssessedWords aw
+              WHERE aw.AssessmentId = $id
+                AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
+              ORDER BY aw.OrdinalIndex;
+              """,
+            _ => """
               SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
                      pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest, aw.RawSignature,
                      (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
@@ -2219,7 +2263,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
               WHERE aw.AssessmentId = $id
                 AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
               ORDER BY aw.OrdinalIndex, pa.OrdinalIndex;
-              """;
+              """,
+        };
         command.Parameters.AddWithValue("$id", ownerAssessmentId);
         command.Parameters.AddWithValue("$forms", wordForms is null ? DBNull.Value :
             JsonSerializer.Serialize(wordForms));
@@ -2280,22 +2325,28 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 currentParserWork = row.OptionalLong("ParserWork");
                 currentLowercaseOf = row.OptionalString("LowercaseOf");
                 currentAnalyses = [];
-                if (!morphologyOnly)
+                if (projection is WordProjection.CorrectnessOnly or WordProjection.Full)
                 {
                     currentCorrectness = row.IsNull("CorrectnessPayload") ? null
                         : JsonSerializer.Deserialize<WordCorrectness>(Decompress(row, "CorrectnessPayload"), ParseMorphEvidence.JsonOptions);
+                }
+                if (projection is WordProjection.OverviewOnly or WordProjection.Full)
+                {
                     currentStanding = row.OptionalString("ProjectStanding");
                     currentOccurrenceCount = row.OptionalInt("OccurrenceCount");
                     currentReadingGrades = row.IsNull("ReadingGradesPayload") ? null : JsonSerializer.Deserialize<string[]>(Decompress(row, "ReadingGradesPayload"));
                     currentMissedApprovedCount = row.OptionalInt("MissedApprovedCount");
-                    currentMissedApproved = row.IsNull("MissedApprovedPayload") ? null
-                        : JsonSerializer.Deserialize<ParserReading[]>(Decompress(row, "MissedApprovedPayload"), ParseMorphEvidence.JsonOptions);
                     currentComparison = row.IsNull("AnalysisComparisonPayload") ? null
                         : JsonSerializer.Deserialize<WordAnalysisComparison>(Decompress(row, "AnalysisComparisonPayload"), ParseMorphEvidence.JsonOptions);
                 }
+                if (projection == WordProjection.Full)
+                {
+                    currentMissedApproved = row.IsNull("MissedApprovedPayload") ? null
+                        : JsonSerializer.Deserialize<ParserReading[]>(Decompress(row, "MissedApprovedPayload"), ParseMorphEvidence.JsonOptions);
+                }
             }
 
-            if (!morphologyOnly && !row.IsNull("IdentityDigest")) // NULL here means no analysis row; the column itself is NOT NULL.
+            if (projection == WordProjection.Full && !row.IsNull("IdentityDigest")) // NULL here means no analysis row; the column itself is NOT NULL.
             {
                 RepositoryReadCounters.RecordDeserialized();
                 currentAnalyses.Add(new ParsedAnalysis(
@@ -2779,11 +2830,27 @@ public sealed class AssessmentRepository : IAssessmentRepository
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
+        return Get(connection, transaction, assessmentId, WordProjection.MorphologyOnly);
+    }
+
+    /// <summary>Reads an Assessment with only morphology and correctness payloads for regression comparisons.</summary>
+    internal AssessmentRecord GetForCorrectness(string assessmentId, IReadOnlySet<string>? wordForms = null)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
         var header = ReadHeader(connection, transaction, assessmentId) ??
             throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
         return header.Subject is AssessmentSubject.PhonologyExamples
             ? header with { Details = PhonologyAssessmentRepository.ReadDetails(connection, header.AssessmentId, transaction) }
             : header with { Details = LoadWordDetails(connection, header,
-                ReadWords(connection, assessmentId, null, transaction, morphologyOnly: true), transaction) };
+                ReadWords(connection, assessmentId, wordForms, transaction, WordProjection.CorrectnessOnly), transaction) };
+    }
+
+    /// <summary>Reads an Assessment with only the payloads needed for Overview metrics (no parsed-analysis join).</summary>
+    internal AssessmentRecord GetForOverview(string assessmentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return Get(connection, transaction, assessmentId, WordProjection.OverviewOnly);
     }
 }

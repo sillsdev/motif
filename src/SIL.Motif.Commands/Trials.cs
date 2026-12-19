@@ -91,18 +91,20 @@ public static class Trials
     /// <param name="project">The project.</param>
     /// <param name="parserPath">The parser whose bytes decide freshness.</param>
     public static IReadOnlyDictionary<string, TrialRecord> LatestForAll(MotifDatabase database,
-        ProjectLocator project, string? parserPath = null) => LatestForAll(database, project, parserPath, null, null);
+        ProjectLocator project, string? parserPath = null) =>
+        LatestForAll(database, project, parserPath, null, null, includeDryRun: true);
 
     /// <summary>
     /// <see cref="LatestForAll(MotifDatabase, ProjectLocator, string?)"/> for the Proposals <paramref name="wanted"/> names,
     /// reading Assessments through <paramref name="shared"/> so a Baseline the caller also reads is loaded once.
     /// </summary>
     internal static IReadOnlyDictionary<string, TrialRecord> LatestForAll(MotifDatabase database,
-        ProjectLocator project, string? parserPath, Func<string, bool>? wanted, SharedAssessmentReads? shared)
+        ProjectLocator project, string? parserPath, Func<string, bool>? wanted, SharedAssessmentReads? shared,
+        bool includeDryRun = false, IReadOnlyList<ProposalRecord>? preloadedProposals = null)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
-        var context = CreateReadContext(database, project, parserPath, shared);
+        var context = CreateReadContext(database, project, parserPath, shared, preloadedProposals);
         var latest = new Dictionary<string, TrialRecord>(StringComparer.Ordinal);
         foreach (var group in IdentifyJobs(context.Jobs, proposalId: null, requireIdentity: true).GroupBy(candidate => candidate.ProposalId))
         {
@@ -111,7 +113,7 @@ public static class Trials
             // A Proposal whose own content cannot be read has no standing; the Proposals listing reports it.
             try { _ = context.CurrentIntentDigest(group.Key); }
             catch (Exception exception) when (IsUnreadableStoredProposal(exception)) { continue; }
-            if (ReadSelected(group.First(), context, includeWordResults: false) is { } read)
+            if (ReadSelected(group.First(), context, includeWordResults: false, includeDryRun) is { } read)
                 latest[read.Record.ProposalId] = read.Record;
         }
         return latest;
@@ -230,11 +232,13 @@ public static class Trials
         return newest is null ? null : ReadSelected(newest, context, includeWordResults: false);
     }
 
-    private static JobRecord? ReadFull(MotifDatabase database, string jobId) => new JobRepository(database).Get(jobId);
+    private static JobRecord? ReadFull(MotifDatabase database, string jobId, bool includeDryRun = true) =>
+        includeDryRun ? new JobRepository(database).Get(jobId) : new JobRepository(database).GetWithoutDryRun(jobId);
 
-    private static TrialRead? ReadSelected(IdentifiedTrial selected, TrialReadContext context, bool includeWordResults)
+    private static TrialRead? ReadSelected(IdentifiedTrial selected, TrialReadContext context, bool includeWordResults,
+        bool includeDryRun = true)
     {
-        var job = ReadFull(context.Database, selected.Listing.JobId);
+        var job = ReadFull(context.Database, selected.Listing.JobId, includeDryRun);
         var candidate = job is null ? null : ReadCandidate(job);
         var read = candidate is null ? null : TryBuildRecord(candidate, context, includeWordResults, selected.Listing);
         if (read is null)
@@ -244,14 +248,15 @@ public static class Trials
     }
 
     private static TrialReadContext CreateReadContext(MotifDatabase database, ProjectLocator project, string? parserPath = null,
-        SharedAssessmentReads? shared = null)
+        SharedAssessmentReads? shared = null, IReadOnlyList<ProposalRecord>? preloadedProposals = null)
     {
         OperationRegistryBootstrap.Initialize();
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
         var proposals = new ProposalRepository(database);
         return new TrialReadContext(database,
             () => new BaselineRepository(database).GetCurrentEvidence(workspaceKey), proposals,
-            new AssessmentRepository(database), OrderedListings(database, workspaceKey), parserPath, shared);
+            new AssessmentRepository(database), OrderedListings(database, workspaceKey), parserPath, shared,
+            preloadedProposals);
     }
 
     // The listing selects no payload column.
@@ -411,7 +416,7 @@ public static class Trials
         var evidenceFreshness = !completed
             ? null
             : context.Review.EvidenceFreshness(job, proposalId, newest, context.ReadIntentDigest,
-                () => current?.Baseline.Token, context.GetSharedAssessment);
+                () => current?.Baseline.Token, context.GetSharedAssessmentHeader);
         var freshness = evidenceFreshness is null ? TrialFreshness.Incomplete : ToTrialFreshness(evidenceFreshness);
         DateTimeOffset? completedUtc = JobStateMachine.IsTerminal(job.Status)
             ? DateTimeOffset.Parse(job.UpdatedUtc, System.Globalization.CultureInfo.InvariantCulture)
@@ -419,14 +424,17 @@ public static class Trials
 
         var tokenJson = JsonSerializer.Serialize(sourceBaseline, MotifJson.CreateOptions());
         var rootAssessmentId = assessmentIds.GetValueOrDefault(AssessmentKinds.Coverage);
-        var trialAssessment = rootAssessmentId is null ? null : assessments.GetSelected(rootAssessmentId);
+        var needsFull = includeWordResults || (completed && ComposesFeatureRemoval(proposal));
+        var trialAssessment = rootAssessmentId is null ? null
+            : needsFull ? assessments.GetSelected(rootAssessmentId) : assessments.GetForTrialBefore(rootAssessmentId);
         var baselineAssessment = trialAssessment is null ? null : Assess.BeforeEvidenceMerge.Merge(
-            (input.BaselineAssessmentIds ?? []).Select(context.GetBaselineAssessment)
+            (input.BaselineAssessmentIds ?? [])
+                .Select(id => needsFull ? context.GetBaselineAssessment(id) : context.GetBaselineAssessmentForWork(id))
                 .Where(record => record.Kind == AssessmentKinds.Coverage &&
                     record.Assessor == trialAssessment.Assessor && Assess.BeforeAssessmentReuse.MatchesBaseline(database, record, trialAssessment))
                 .ToArray(), trialAssessment);
         // Each word's Baseline-side work rides beside the Proposal's, only when the two Assessments are comparable.
-        var baselineWork = baselineAssessment is not null && trialAssessment is not null &&
+        var baselineWork = includeWordResults && baselineAssessment is not null && trialAssessment is not null &&
             TrialWorkComparison.AreCompatible(baselineAssessment, trialAssessment, sameBaseline: true)
             ? (baselineAssessment.Words ?? []).Where(word => word.ParserWork is not null)
                 .GroupBy(word => word.Word, StringComparer.Ordinal)
@@ -445,9 +453,7 @@ public static class Trials
             ? null
             : "trial:" + proposalId + ":" + intentDigest;
 
-        string? label;
-        try { label = context.Proposals.Get(proposal.ProposalId).Label; }
-        catch (KeyNotFoundException) { label = null; }
+        var label = context.GetLabel(proposal.ProposalId);
 
         var allWords = completion?.AllWords ?? input.AllWords;
         var wordScope = allWords ? TrialWordScope.AllWords
@@ -544,10 +550,11 @@ public static class Trials
     // Each Proposal's current content is digested at most once per read, from one listing of the Proposals.
     private sealed class TrialReadContext(MotifDatabase database, Func<CurrentBaselineEvidence?> current,
         ProposalRepository proposals, AssessmentRepository assessments, IReadOnlyList<TrialJobListing> jobs, string? parserPath,
-        SharedAssessmentReads? shared)
+        SharedAssessmentReads? shared, IReadOnlyList<ProposalRecord>? preloadedProposals)
     {
         public SharedAssessmentReads Shared { get; } = shared ?? new SharedAssessmentReads(database);
-        private Dictionary<CanonicalId, ProposalRecord>? _records;
+        private Dictionary<CanonicalId, ProposalRecord>? _records = preloadedProposals?
+            .GroupBy(record => record.ProposalId).ToDictionary(group => group.Key, group => group.First());
         private readonly Dictionary<CanonicalId, string?> _digests = [];
 
         public MotifDatabase Database { get; } = database;
@@ -567,8 +574,26 @@ public static class Trials
             catch (KeyNotFoundException) { throw new AssessmentExpiredException(assessmentId); }
         }
 
+        /// <summary>Reads a Baseline Assessment's morphology and scalar work fields once per read.</summary>
+        public AssessmentRecord GetBaselineAssessmentForWork(string assessmentId)
+        {
+            try { return Shared.GetForWork(assessmentId); }
+            catch (KeyNotFoundException) { throw new AssessmentExpiredException(assessmentId); }
+        }
+
         /// <exception cref="KeyNotFoundException">No Assessment is recorded under this id.</exception>
         public AssessmentRecord GetSharedAssessment(string assessmentId) => Shared.Get(assessmentId);
+
+        /// <exception cref="KeyNotFoundException">No Assessment is recorded under this id.</exception>
+        public AssessmentRecord GetSharedAssessmentHeader(string assessmentId) => Shared.GetHeader(assessmentId);
+
+        public string? GetLabel(CanonicalId proposalId)
+        {
+            if (_records is not null)
+                return _records.GetValueOrDefault(proposalId)?.Label;
+            try { return Proposals.Get(proposalId).Label; }
+            catch (KeyNotFoundException) { return null; }
+        }
 
         public void LoadProposals() => _records ??= Proposals.List(new ProposalListFilter(IncludeArchived: true))
             .GroupBy(record => record.ProposalId).ToDictionary(group => group.Key, group => group.First());

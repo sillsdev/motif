@@ -405,6 +405,31 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void PlanDoesNotLoadWordRowsForCurrentBaselineAssessment()
+    {
+        const int wordCount = 200;
+        var directory = Path.Combine(_root, "id-only");
+        Directory.CreateDirectory(directory);
+        var data = Path.Combine(_root, "data-id-only");
+        using var fixture = new TrialsTests.ProjectFixture(directory);
+        fixture.SetDefaultSelection([fixture.TextId], []);
+        var words = Enumerable.Range(0, wordCount).Select(i =>
+            new AssessedWord($"word-{i:000}", "analysed", [new ParsedAnalysis(null, ["m1"], 0, $"id-{i}")])).ToArray();
+        fixture.RecordProjectAssessment("coverage-current", AssessmentKinds.Coverage, words);
+        fixture.RecordProjectAssessment("coverage-old", AssessmentKinds.Coverage, words);
+        MachineDatabase.Open(data).Dispose();
+
+        using var reads = SIL.Motif.Tests.TestFixtures.ScaleCountHarness.ObserveRepositoryReads();
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(fixture.Project.FullFwDataPath), data);
+        var count = reads.Snapshot();
+
+        Assert.True(plan.Succeeded, plan.Refusal?.Message);
+        Assert.Equal(1, plan.Value!.AssessmentsRemoved);
+        Assert.True(count.RecordsDeserialized < 10,
+            $"store prune deserialized {count.RecordsDeserialized} records for a {wordCount}-word current Assessment.");
+    }
+
+    [Fact]
     public void APlanKeepsARunAndASourceAParseIsReadingAsInUse()
     {
         var (project, data) = SeedStores("inuse");

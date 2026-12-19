@@ -312,7 +312,7 @@ try
         return FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument);
     }
 
-    if ((verb == "apply" || flags.ContainsKey("apply")) &&
+    if ((verb == "apply" || (flags.ContainsKey("apply") && commandName != "store prune")) &&
         ApplyAttributionCheck.Refusal(actor, ApplyAttributionFromFlags(flags), flags.ContainsKey("force"))
             is { } attributionRefusal)
     {
