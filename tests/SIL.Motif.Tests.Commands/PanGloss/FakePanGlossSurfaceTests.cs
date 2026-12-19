@@ -163,6 +163,20 @@ public sealed class FakePanGlossSurfaceTests
     }
 
     [Fact]
+    public void ScreenRequestPassesItsCacheDirOnlyWhenSet()
+    {
+        var withCache = new ProcessStartInfo();
+        new PanGlossRequest.Screen("project.fwdata", "words.tsv", "queries.json", "rows.jsonl", "summary.json", CacheDir: "/tmp/screen-cache")
+            .AddArguments(withCache, "scratch");
+        Assert.Equal(new[] { "--summary-out", "summary.json", "--cache-dir", "/tmp/screen-cache" }, withCache.ArgumentList.TakeLast(4));
+
+        var blankCache = new ProcessStartInfo();
+        new PanGlossRequest.Screen("project.fwdata", "words.tsv", "queries.json", "rows.jsonl", "summary.json", CacheDir: "")
+            .AddArguments(blankCache, "scratch");
+        Assert.DoesNotContain("--cache-dir", blankCache.ArgumentList);
+    }
+
+    [Fact]
     public void GrammarHealthRequestWritesItsReportToStandardOutput()
     {
         var request = new PanGlossRequest.GrammarHealth("project.fwdata", "project");
@@ -212,17 +226,18 @@ public sealed class FakePanGlossSurfaceTests
             new PanGlossRequest.GenerateRequests("project.fwdata", [], "rows.jsonl"),
             new PanGlossRequest.GrammarHealth("project.fwdata", "project")
                 { SnapshotPath = "grammar.json", FactsContextJson = "{}", FactsLight = true },
+            new PanGlossRequest.Screen("project.fwdata", "words.tsv", "queries.json", "rows.jsonl", "summary.json", 90_000, "cache"),
             new PanGlossRequest.Trace("project.fwdata", "motifa")
                 { ParserWorkLimit = SIL.Motif.Contract.Assess.ParserWorkLimit.Default },
         ];
         if (!includeFacts) requests = requests.Where(request => request is not PanGlossRequest.Facts).ToArray();
         // The fake parser does not advertise generate; the real description does, with --requests and --out.
         if (!includeGenerate) requests = requests.Where(request => request is not PanGlossRequest.GenerateRequests).ToArray();
-        // Trace and screen requests are checked elsewhere; the fake parser advertises neither why-not nor screen.
+        // Trace and why-not requests are checked elsewhere; the fake parser does not advertise why-not.
         var requestTypes = typeof(PanGlossRequest).GetNestedTypes()
             .Where(type => typeof(PanGlossRequest).IsAssignableFrom(type) && type != typeof(PanGlossRequest.Trace) &&
                 type != typeof(PanGlossRequest.RejectionTrace) && type != typeof(PanGlossRequest.PhonologyExamples) &&
-                type != typeof(PanGlossRequest.WhyNot) && type != typeof(PanGlossRequest.Screen))
+                type != typeof(PanGlossRequest.WhyNot))
             .Where(type => includeFacts || type != typeof(PanGlossRequest.Facts))
             .Where(type => includeGenerate || type != typeof(PanGlossRequest.GenerateRequests))
             .OrderBy(type => type.Name);
@@ -253,7 +268,9 @@ public sealed class FakePanGlossSurfaceTests
                                 : request.Subcommand == "generate"
                                     ? name is "--requests" or "--out"
                                     : request.Subcommand == "facts"
-                                    ? name is "--out" or "--context" or "--json" or "--light"
+                                        ? name is "--out" or "--context" or "--json" or "--light"
+                                    : request.Subcommand == "screen"
+                                        ? name is "--out" or "--summary-out" or "--query" or "--deadline-ms" or "--cache-dir"
                                     : request.Subcommand == "grammar-health" && name is "--out" or "--fw-project" or "--stored-analyses" or
                                         "--snapshot-out" or "--facts-out" or "--facts-context" or "--facts-light")
                     .OrderBy(name => name, StringComparer.Ordinal),

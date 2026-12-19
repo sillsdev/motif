@@ -25,7 +25,7 @@ internal static class OverlappingSimultaneousFocusWarnings
         var warnings = new List<GrammarWarning>();
         foreach (var rule in rules)
         {
-            if (!SimultaneousFocusOverlap.FocusMaySelfOverlap(cache, rule)) continue;
+            if (!SimultaneousFocusOverlap.ScreenRefuses(cache, rule)) continue;
             warnings.Add(Warning(cache, rule));
         }
         if (warnings.Count == 0) return check;
@@ -50,7 +50,7 @@ internal static class OverlappingSimultaneousFocusWarnings
             SubjectGuid = rule.Guid.ToString("D"),
             Status = GrammarSubjectStatus.Object,
         };
-        var description = $"Phonological rule '{name}' uses 'simultaneous' direction with a {rule.StrucDescOS.Count}-token focus whose sites may overlap.";
+        var description = $"Phonological rule '{name}' uses 'simultaneous' direction with a {rule.StrucDescOS.Count}-token focus whose sites may overlap and whose output changes length or introduces a boundary on an all-segment focus.";
         var hasContext = rule.RightHandSidesOS.Any(rhs => rhs.LeftContextOA is not null || rhs.RightContextOA is not null);
         var guidance = hasContext
             ? "Keep 'simultaneous' if overlapping self-feeding on the unchanged string is intended (FieldWorks and HermitCrab support it). " +

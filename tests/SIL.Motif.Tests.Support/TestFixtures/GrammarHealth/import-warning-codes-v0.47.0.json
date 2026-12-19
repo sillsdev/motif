@@ -1,6 +1,6 @@
 {
-  "tag": "v0.45.0",
-  "source": "PanGloss tag v0.45.0, commit c3f8a2eb975f7b0b980d751715c6a1a8ed72c60e, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
+  "tag": "v0.47.0",
+  "source": "PanGloss tag v0.47.0, commit 56cb7e531ab7fdf3a0e4206e44e9be0f0ea62434, rust/crates/pg-snapshot/src/warning.rs import_warning_codes! and docs/diagnostics/",
   "codes": [
     "conversion.source-provenance-unknown",
     "conversion.unsegmentable-form",

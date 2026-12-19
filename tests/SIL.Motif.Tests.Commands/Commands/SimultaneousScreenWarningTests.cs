@@ -102,9 +102,10 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
     {
         var (path, a, b, _, _) = NewFeaturedProject();
         Assert.True(ProposalCommands.New(new(path, Version, "gem", "Geminate"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "same-len", "Same length"), TestActors.Person).Succeeded);
 
         var outcome = ProposalCommands.ComposeAuthorPhonologicalRule(
-            new(path, Version, "gem", RuleJson("geminate a", "simultaneous", [a, a], [b, b])), TestActors.Person);
+            new(path, Version, "gem", RuleJson("geminate a", "simultaneous", [a, a], [b])), TestActors.Person);
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var advisory = Assert.Single(outcome.Value!.Advisories!);
@@ -116,6 +117,12 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
 
         var rendered = ProposalCommandRenderer.Render(outcome, asJson: false).Output;
         Assert.Contains("Advisory " + ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, rendered, StringComparison.Ordinal);
+
+        // Same-length simple-node simultaneous overlapping rules are admitted in PanGloss v0.47.0 (#1489).
+        var sameLen = ProposalCommands.ComposeAuthorPhonologicalRule(
+            new(path, Version, "same-len", RuleJson("same-len geminate", "simultaneous", [a, a], [b, b])), TestActors.Person);
+        Assert.True(sameLen.Succeeded, sameLen.Refusal?.Message);
+        Assert.Null(sameLen.Value!.Advisories);
     }
 
     [Fact]
@@ -164,19 +171,19 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
             var pa = CanonicalId.Parse(a);
             var pb = CanonicalId.Parse(b);
             var ltrId = SeedRule(cache, new("ltr rule", PhonologicalRuleDirection.LeftToRightIterative,
-                [new(Phoneme: pa), new(Phoneme: pa)], [new(Phoneme: pb), new(Phoneme: pb)], [], []));
+                [new(Phoneme: pa), new(Phoneme: pa)], [new(Phoneme: pb)], [], []));
             ltrRuleId = ltrId.Value;
             var singleId = SeedRule(cache, new("single sim", PhonologicalRuleDirection.Simultaneous,
                 [new(Phoneme: pa)], [new(Phoneme: pb)], [], [],
                 Placement: new Placement(ltrId, null)));
             singleRuleId = singleId.Value;
             simRuleId = SeedRule(cache, new("sim rule", PhonologicalRuleDirection.Simultaneous,
-                [new(Phoneme: pa), new(Phoneme: pa)], [new(Phoneme: pb), new(Phoneme: pb)], [], [],
+                [new(Phoneme: pa), new(Phoneme: pa)], [new(Phoneme: pb)], [], [],
                 Placement: new Placement(singleId, null))).Value;
             loader.Save(cache);
         }
 
-        // 1. left-to-right [a, a] -> edit direction to simultaneous => warns.
+        // 1. left-to-right [a, a] -> [b] edit direction to simultaneous => warns.
         Assert.True(ProposalCommands.New(new(path, Version, "edit-dir", "Edit direction"), TestActors.Person).Succeeded);
         var toSim = ProposalCommands.ComposeIntent(new(path, Version, "edit-dir", "compose-edit-phonological-rule",
             JsonSerializer.Serialize(new { rule = ltrRuleId, direction = "simultaneous" })), TestActors.Person);
@@ -184,14 +191,14 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         var dirAdvisory = Assert.Single(toSim.Value!.Advisories!);
         Assert.Equal(ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, dirAdvisory.Code);
 
-        // 2. simultaneous [a] -> edit input to [a, a] => warns.
+        // 2. simultaneous [a] -> edit input to [a, a] (length-changing -> [b]) => warns.
         Assert.True(ProposalCommands.New(new(path, Version, "edit-input", "Edit input"), TestActors.Person).Succeeded);
         var toGem = ProposalCommands.ComposeIntent(new(path, Version, "edit-input", "compose-edit-phonological-rule",
             JsonSerializer.Serialize(new
             {
                 rule = singleRuleId,
                 input = new[] { new { phoneme = a }, new { phoneme = a } },
-                output = new[] { new { phoneme = b }, new { phoneme = b } },
+                output = new[] { new { phoneme = b } },
             })), TestActors.Person);
         Assert.True(toGem.Succeeded, toGem.Refusal?.Message);
         var inputAdvisory = Assert.Single(toGem.Value!.Advisories!);
@@ -251,7 +258,7 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
                         name = "batch geminate",
                         direction = "simultaneous",
                         input = new[] { new { phoneme = a }, new { phoneme = a } },
-                        output = new[] { new { phoneme = b }, new { phoneme = b } },
+                        output = new[] { new { phoneme = b } },
                         left = Array.Empty<object>(),
                         right = Array.Empty<object>(),
                     },
@@ -272,12 +279,13 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
     }
 
     [Theory]
-    [InlineData("simultaneous", true, false, true)]
-    [InlineData("left-to-right", true, false, false)]
-    [InlineData("simultaneous", true, true, false)]
-    [InlineData("simultaneous", false, false, false)]
+    [InlineData("simultaneous", true, false, false, true)]
+    [InlineData("simultaneous", true, true, false, false)]
+    [InlineData("left-to-right", true, false, false, false)]
+    [InlineData("simultaneous", true, false, true, false)]
+    [InlineData("simultaneous", false, false, false, false)]
     public void GrammarCheckWarnsOnlyForEnabledSimultaneousOverlappingMultiTokenRules(
-        string direction, bool overlapping, bool disabled, bool expectsWarning)
+        string direction, bool overlapping, bool sameLength, bool disabled, bool expectsWarning)
     {
         var (path, a, b, i, u) = NewFeaturedProject();
         var ruleDirection = direction == "simultaneous"
@@ -286,7 +294,9 @@ public sealed class SimultaneousScreenWarningTests(PristineProjectFixture pristi
         var input = overlapping
             ? new[] { new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(a)), new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(a)) }
             : new[] { new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(i)), new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(u)) };
-        var output = new[] { new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(b)), new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(b)) };
+        var output = sameLength
+            ? new[] { new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(b)), new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(b)) }
+            : new[] { new PhonologicalRuleItem(Phoneme: CanonicalId.Parse(b)) };
 
         var loader = new FwDataProjectLoader();
         using (var lease = ProjectApplyLease.TryAcquire(path)!)

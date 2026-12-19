@@ -413,6 +413,34 @@ public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pri
         Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
     }
 
+    [RealParserFact]
+    public void TheRealScreenWarmCacheDirReusesCompiledLayersWithIdenticalRows()
+    {
+        var (nounId, verbId, otherId, slotId, templateId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var before = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: false, moveNounUnderOther: false);
+        using var after = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: true, moveNounUnderOther: false);
+        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moInflAffixSlot/setOptional",
+            target: CanonicalId.FromGuid(slotId), after: JsonSerializer.SerializeToElement(new { value = true }))], before, after);
+        using var temp = TestTempDirectory.Create("motif-screen-warm-cache-");
+        var cacheDir = temp.Combine("cache");
+        var words = new[] { "bago", "pabago", "go", "zzz" };
+        using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+
+        var cold = new MarkedScreenSource(invoker, cacheDir: cacheDir).Screen(
+            new MarkedScreenInput(before.ProjectId.Path, after.ProjectId.Path, marks, words, null), _ => { }, default);
+        Assert.Null(cold.WholeCorpusReason);
+        Assert.Empty(cold.Fallbacks);
+        Assert.True(Directory.Exists(cacheDir));
+        Assert.NotEmpty(Directory.EnumerateFiles(cacheDir, "*", SearchOption.AllDirectories));
+
+        var warm = new MarkedScreenSource(invoker, cacheDir: cacheDir).Screen(
+            new MarkedScreenInput(before.ProjectId.Path, after.ProjectId.Path, marks, words, null), _ => { }, default);
+        Assert.Null(warm.WholeCorpusReason);
+        Assert.Empty(warm.Fallbacks);
+        Assert.Equal(cold.Words.Select(w => (w.Form, w.Verdict, w.Objects)), warm.Words.Select(w => (w.Form, w.Verdict, w.Objects)));
+    }
+
     private LcmCache SeedMarkedScreenGrammar(Guid nounId, Guid verbId, Guid otherId, Guid slotId, Guid templateId,
         bool disabled, bool optional, bool moveNounUnderOther)
     {
