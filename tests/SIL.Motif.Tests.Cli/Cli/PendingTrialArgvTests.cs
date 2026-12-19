@@ -57,8 +57,12 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var words = Path.Combine(root, "signal-words.txt");
         File.WriteAllText(words, "signal-word\n");
 
-        var result = await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
-            "--wait", "--json");
+        var result = beforeOnly
+            ? await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+                "--wait", "--json")
+            // Subprocess smoke test: verifies real CLI exit code, stdout JSON, and detached worker handling.
+            : await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+                "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
         using var json = JsonDocument.Parse(result.Output);
@@ -101,7 +105,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var words = Path.Combine(root, "probe-words.txt");
         File.WriteAllText(words, "probe-word\n");
 
-        var result = await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
             "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
@@ -144,7 +148,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var words = Path.Combine(root, "grammar-words.txt");
         File.WriteAllText(words, "grammar-word\n");
 
-        var result = await RunWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
+        var result = await RunInProcessWithParserAsync(root, parser, "trial", "--project", path, pending.Value!.DraftId!,
             "--wait", "--json");
 
         Assert.True(result.ExitCode == 2, result.Error + result.Output);
@@ -178,11 +182,11 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var oldWordsPath = Path.Combine(Path.GetDirectoryName(path)!, "old-retention-words.txt");
         File.WriteAllText(oldWordsPath, "obsolete-evidence\n");
         File.WriteAllText(wordsPath, "retention-word\n");
-        var old = await RunAsync(root, "assess", path, "--words", oldWordsPath, "--json");
+        var old = await RunInProcessWithParserAsync(root, FakeParser.ExecutablePath, "assess", path, "--words", oldWordsPath, "--json");
         Assert.True(old.ExitCode == 0, old.Error);
         var oldIds = ProjectionJson.Deserialize<AssessCommandResponse>(old.Output)!.AssessmentIds;
         Assert.NotEmpty(oldIds);
-        var reusable = await RunAsync(root, "assess", path, "--words", wordsPath, "--json");
+        var reusable = await RunInProcessWithParserAsync(root, FakeParser.ExecutablePath, "assess", path, "--words", wordsPath, "--json");
         Assert.True(reusable.ExitCode == 0, reusable.Error);
         var reusableIds = ProjectionJson.Deserialize<AssessCommandResponse>(reusable.Output)!.AssessmentIds;
         var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
@@ -217,7 +221,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
                     new AssessmentRecordMaterial.Words([new SIL.Motif.Host.Parser.AssessedWord("seeded" + i, "complete", [])]),
                     saved.AddMilliseconds(i + 1).ToString("O")));
 
-        var result = await RunAsync(root, "trial", "--project", path, pending.Value!.DraftId!,
+        var result = await RunInProcessWithParserAsync(root, FakeParser.ExecutablePath, "trial", "--project", path, pending.Value!.DraftId!,
             "--wait", "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
                 .ToString(System.Globalization.CultureInfo.InvariantCulture), "--json");
 
@@ -263,15 +267,35 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public async Task PendingTrialRequiresItsWaitFlag()
+    public void PendingTrialRequiresItsWaitFlag()
     {
-        var result = await RunAsync(null, "trial", "--pending", "--project", "missing.fwdata",
-            "--words", "word", "--json");
+        var result = CliInProcess.Run(MachineScope.UniqueScratch("motif-pending-wait-"), null, true,
+            "trial", "--pending", "--project", "missing.fwdata", "--words", "word", "--json");
 
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(FailureReason.InvalidArgument, Envelope(result.Error).Reason);
         Assert.Contains("Usage: motif trial --pending", Envelope(result.Error).Message, StringComparison.Ordinal);
         Assert.DoesNotContain("always waits", Envelope(result.Error).Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task<CliProcessResult> RunInProcessWithParserAsync(string root, string parser, params string[] arguments)
+    {
+        var options = new JobRunnerLaunchOptions(root, parser)
+        {
+            OwnerNamespace = Guid.NewGuid().ToString("N"),
+            IdleTimeout = TimeSpan.FromSeconds(1),
+        };
+        await using var launcher = new InProcessRunnerLauncher(options);
+        var start = CliProcess.CreateStartInfo(root, parser, developerCommands: true);
+        start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
+        var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in start.Environment) environment[entry.Key] = entry.Value;
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await Task.Run(() => global::SIL.Motif.Cli.Program.Run(
+            arguments, output, error, environment, (project, warn) => launcher.Start(project, warn)));
+        await launcher.WhenIdleAsync();
+        return new CliProcessResult(exitCode, output.ToString(), error.ToString());
     }
 
     private static Task<CliProcessResult> RunAsync(string? root, params string[] arguments) =>

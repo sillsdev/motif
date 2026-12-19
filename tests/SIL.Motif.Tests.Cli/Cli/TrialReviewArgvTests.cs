@@ -25,11 +25,29 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Tests.Cli;
 
-public sealed class TrialReviewArgvTests
+public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialFixture mixedStopped)
+    : IClassFixture<TrialReviewArgvTests.MixedStoppedTrialFixture>
 {
+    public sealed class MixedStoppedTrialFixture : IDisposable
+    {
+        internal readonly (string Project, string Proposal, string Job, string Root, string[] Stopped, string[] Lost) Seed;
+
+        public MixedStoppedTrialFixture()
+        {
+            Seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+            Assert.True(TrialReviewReads.ReadJob(Seed.Project, MotifProductVersion.CurrentText, Seed.Proposal, Seed.Job).Succeeded);
+        }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Seed.Root, recursive: true); } catch (IOException) { }
+        }
+    }
+
     [Fact]
     public async Task NoTrialReturnsTheTypedResultAndAnExplicitStartTarget()
     {
+        // Subprocess smoke test: verifies real exit code, JSON stdout, and developer commands env.
         var root = MachineScope.UniqueScratch("motif-cli-review-");
         Directory.CreateDirectory(root);
         try
@@ -53,7 +71,7 @@ public sealed class TrialReviewArgvTests
     }
 
     [Fact]
-    public async Task ExpectLossOnASavedTrialNeedsRefreshReport()
+    public void ExpectLossOnASavedTrialNeedsRefreshReport()
     {
         var root = MachineScope.UniqueScratch("motif-cli-review-expect-");
         Directory.CreateDirectory(root);
@@ -63,14 +81,8 @@ public sealed class TrialReviewArgvTests
             File.WriteAllText(project, "");
             var words = Path.Combine(root, "losses.txt");
             File.WriteAllText(words, "alpha\n");
-            var start = CliProcess.NewStart();
-            start.UseShellExecute = false;
-            start.RedirectStandardOutput = true;
-            start.RedirectStandardError = true;
-            foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--expect-loss", words })
-                start.ArgumentList.Add(argument);
-            start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-            var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+            var run = CliInProcess.Run(root, null, true,
+                "proposal", "trial", "--project", project, "proposal/one", "--expect-loss", words);
             Assert.NotEqual(0, run.ExitCode);
             Assert.Contains("--refresh-report", run.Output + run.Error, StringComparison.Ordinal);
         }
@@ -1959,14 +1971,31 @@ public sealed class TrialReviewArgvTests
     [InlineData("--word", "word", "--detail", "summary")]
     [InlineData("--filter", "changed", "--detail", "summary")]
     [InlineData("--word", "word", "--case", "case/one")]
-    public async Task InvalidSelectorCombinationsDoNoWork(string first, string firstValue, string second, string secondValue)
+    public void InvalidSelectorCombinationsDoNoWork(string first, string firstValue, string second, string secondValue)
     {
+        var root = MachineScope.UniqueScratch("motif-cli-review-sel-");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var run = CliInProcess.Run(root, null, true,
+                "proposal", "trial", "--project", "missing.fwdata", "proposal/one",
+                first, firstValue, second, secondValue);
+            Assert.NotEqual(0, run.ExitCode);
+            Assert.DoesNotContain("Project file not found", run.Output + run.Error, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task SubprocessInvalidSelectorCombinationExitsNonZero()
+    {
+        // Subprocess smoke test: verifies real non-zero exit code on invalid argv combinations.
         var start = CliProcess.NewStart();
         start.UseShellExecute = false;
         start.RedirectStandardOutput = true;
         start.RedirectStandardError = true;
         foreach (var argument in new[] { "proposal", "trial", "--project", "missing.fwdata", "proposal/one",
-                     first, firstValue, second, secondValue }) start.ArgumentList.Add(argument);
+                     "--job", "job/one", "--report", "report/one" }) start.ArgumentList.Add(argument);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
         var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
         Assert.NotEqual(0, run.ExitCode);
@@ -2000,11 +2029,10 @@ public sealed class TrialReviewArgvTests
     [InlineData("stopped,report")]
     public void OutSelectReportStoppedWritesReportAndAllStoppedRowsWithoutWitnessesRetirementOrLossRows(string select)
     {
-        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        var seed = mixedStopped.Seed;
+        var file = Path.Combine(seed.Root, $"report-stopped-{Guid.NewGuid():N}.jsonl");
         try
         {
-            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var file = Path.Combine(seed.Root, "report-stopped.jsonl");
             using var output = new StringWriter();
             using var error = new StringWriter();
             var exit = SIL.Motif.Cli.Program.Run(
@@ -2033,7 +2061,7 @@ public sealed class TrialReviewArgvTests
             Assert.Equal(seed.Stopped, stoppedRows.Select(line => line.GetProperty("row").GetProperty("word").GetString()));
             Assert.DoesNotContain(parsed, line => line.GetProperty("kind").GetString() is "witness" or "retirement" or "loss");
         }
-        finally { Directory.Delete(seed.Root, recursive: true); }
+        finally { if (File.Exists(file)) File.Delete(file); }
     }
 
     [Fact]
@@ -2084,11 +2112,10 @@ public sealed class TrialReviewArgvTests
     [Fact]
     public void OutSelectStoppedWritesOnlyStoppedRows()
     {
-        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        var seed = mixedStopped.Seed;
+        var file = Path.Combine(seed.Root, $"stopped-only-{Guid.NewGuid():N}.jsonl");
         try
         {
-            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var file = Path.Combine(seed.Root, "stopped-only.jsonl");
             using var output = new StringWriter();
             using var error = new StringWriter();
             var exit = SIL.Motif.Cli.Program.Run(
@@ -2109,7 +2136,7 @@ public sealed class TrialReviewArgvTests
             Assert.All(parsed, line => Assert.Equal("stopped", line.GetProperty("kind").GetString()));
             Assert.Equal(seed.Stopped, parsed.Select(line => line.GetProperty("row").GetProperty("word").GetString()));
         }
-        finally { Directory.Delete(seed.Root, recursive: true); }
+        finally { if (File.Exists(file)) File.Delete(file); }
     }
 
     [Theory]
@@ -2117,11 +2144,10 @@ public sealed class TrialReviewArgvTests
     [InlineData("report,rows,stopped", true)]
     public void OutSelectRowsAndStoppedNeverDuplicatesStoppedRows(string select, bool expectReport)
     {
-        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        var seed = mixedStopped.Seed;
+        var file = Path.Combine(seed.Root, $"dedup-{Guid.NewGuid():N}.jsonl");
         try
         {
-            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var file = Path.Combine(seed.Root, "dedup.jsonl");
             using var output = new StringWriter();
             using var error = new StringWriter();
             var exit = SIL.Motif.Cli.Program.Run(
@@ -2143,7 +2169,7 @@ public sealed class TrialReviewArgvTests
             Assert.Equal(seed.Stopped, parsed.Where(line => line.GetProperty("kind").GetString() == "stopped")
                 .Select(line => line.GetProperty("row").GetProperty("word").GetString()));
         }
-        finally { Directory.Delete(seed.Root, recursive: true); }
+        finally { if (File.Exists(file)) File.Delete(file); }
     }
 
     [Theory]
@@ -2185,11 +2211,10 @@ public sealed class TrialReviewArgvTests
     [InlineData("report,rows", 1, 30, 5, 5, 35)]
     public void ExistingOutSelectModesRemainUnchanged(string select, int reportCount, int stoppedCount, int retirementCount, int lossCount, int witnessCount)
     {
-        var seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
+        var seed = mixedStopped.Seed;
+        var file = Path.Combine(seed.Root, $"existing-{Guid.NewGuid():N}.jsonl");
         try
         {
-            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var file = Path.Combine(seed.Root, "existing.jsonl");
             using var output = new StringWriter();
             using var error = new StringWriter();
             var exit = SIL.Motif.Cli.Program.Run(
@@ -2204,6 +2229,6 @@ public sealed class TrialReviewArgvTests
             Assert.Equal(lossCount, parsed.Count(line => line.GetProperty("kind").GetString() == "loss"));
             Assert.Equal(witnessCount, parsed.Count(line => line.GetProperty("kind").GetString() == "witness"));
         }
-        finally { Directory.Delete(seed.Root, recursive: true); }
+        finally { if (File.Exists(file)) File.Delete(file); }
     }
 }

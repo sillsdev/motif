@@ -25,8 +25,82 @@ namespace SIL.Motif.Tests.Cli;
 /// shape and names the cursor, <c>--limit</c> and <c>--out</c> that read the rest.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
+public sealed class ReadOutputBudgetTests(
+    ReadOutputBudgetTests.PreparedProjectFixture prepared,
+    PristineProjectFixture pristine,
+    ITestOutputHelper output) : IDisposable, IClassFixture<ReadOutputBudgetTests.PreparedProjectFixture>
 {
+    public sealed class PreparedProjectFixture : IDisposable
+    {
+        private readonly PristineProjectFixture _pristine = new();
+        internal readonly string Root = MachineScope.UniqueScratch("motif-read-budget-shared-");
+        internal readonly string MachineRoot;
+        internal readonly string ProjectPath;
+
+        public PreparedProjectFixture()
+        {
+            Directory.CreateDirectory(Root);
+            MachineRoot = Path.Combine(Root, "machine");
+            using (var cache = _pristine.NewScratch())
+            {
+                AddEntryHygieneFindings(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                ProjectPath = cache.ProjectId.Path;
+            }
+
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(ProjectPath), MachineRoot).Succeeded);
+            Assert.Equal(0, Run("grammar", "check", "--project", ProjectPath).ExitCode);
+            Assert.Equal(0, Run("new", "--project", ProjectPath, "--draft", "d").ExitCode);
+            var intents = Path.Combine(Root, "intents.json");
+            File.WriteAllText(intents, JsonSerializer.Serialize(new
+            {
+                intents = Enumerable.Range(0, DraftOperations).Select(i => new
+                {
+                    verb = "compose-author-phoneme",
+                    intent = new { name = "phoneme " + i, representations = new[] { "p" + i } },
+                }),
+            }));
+            var composed = Run("compose-batch", "--project", ProjectPath, "--draft", "d", "--intents", intents);
+            Assert.True(composed.ExitCode == 0, composed.Output + composed.Error);
+            for (var proposal = 0; proposal < 12; proposal++) FinalizedProposal(ProjectPath, "p" + proposal);
+            for (var i = 0; i < 12; i++)
+                Assert.Equal(0, Run("request", "create", "--project", ProjectPath, "--kind", "word", "--target", "w" + i,
+                    "--label", "a request label long enough to take space " + i).ExitCode);
+        }
+
+        private void FinalizedProposal(string path, string name)
+        {
+            var created = Run("new", "--project", path, "--draft", name, "--label", "Proposal " + name + " with a label of ordinary length");
+            Assert.True(created.ExitCode == 0, created.Output + created.Error);
+            const string marker = "proposalId: ";
+            var id = created.Output[(created.Output.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..].Split('\n')[0].Trim();
+            var intents = Path.Combine(Root, name + ".json");
+            File.WriteAllText(intents, JsonSerializer.Serialize(new
+            {
+                intents = Enumerable.Range(0, 3).Select(i => new
+                {
+                    verb = "compose-author-phoneme",
+                    intent = new { name = name + " phoneme " + i, representations = new[] { name + i } },
+                }),
+            }));
+            Assert.Equal(0, Run("compose-batch", "--project", path, "--draft", name, "--intents", intents).ExitCode);
+            var rationale = Run("proposal", "rationale", id, "--project", path, "--text", "A rationale for " + name);
+            Assert.True(rationale.ExitCode == 0, rationale.Output + rationale.Error);
+            var finalized = Run("finalize", "--project", path, "--draft", name);
+            Assert.True(finalized.ExitCode == 0, finalized.Output + finalized.Error);
+        }
+
+        internal CliProcessResult Run(params string[] arguments) =>
+            CliInProcess.Run(MachineRoot, FakeParser.ExecutablePath, true, arguments);
+
+        public void Dispose()
+        {
+            try { Directory.Delete(Root, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            _pristine.Dispose();
+        }
+    }
     private const int Budget = ReadBudget.Bytes;
     private const int DuplicatePairs = 12;
     private const int StubStems = 12;
@@ -140,7 +214,8 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [Fact]
     public void EveryMeasuredReadVerbPrintsAtMostTheSharedReadBudgetAtDefaultFlagsInTextAndJson()
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var inputFile = Path.Combine(_root, "hand-analysis.json");
         File.WriteAllText(inputFile, "{\"analyses\":[]}");
         var failures = new List<string>();
@@ -153,7 +228,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
             foreach (var json in new[] { false, true })
             {
                 var mode = json ? "json" : "text";
-                var result = Run(json ? [.. arguments, "--json"] : arguments);
+                var result = prepared.Run(json ? [.. arguments, "--json"] : arguments);
                 var bytes = Encoding.UTF8.GetByteCount(result.Output) + Encoding.UTF8.GetByteCount(result.Error);
                 table.AppendLine($"{verb} [{mode}] exit={result.ExitCode} bytes={bytes}");
                 var key = verb + " [" + mode + "]";
@@ -172,9 +247,21 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     }
 
     [Fact]
+    public async Task SubprocessReadVerbFitsTheSharedReadBudget()
+    {
+        // Real subprocess smoke test confirming stdout budget & exit code match in-process behavior.
+        var result = await CliProcess.RunWithoutRunnerAsync(
+            prepared.MachineRoot, FakeParser.ExecutablePath, true,
+            "overview", "--project", prepared.ProjectPath, "--json");
+
+        Assert.True(result.ExitCode == 0, result.Error + result.Output);
+        Assert.True(Encoding.UTF8.GetByteCount(result.Output) + Encoding.UTF8.GetByteCount(result.Error) <= Budget);
+    }
+
+    [Fact]
     public void QueryEntriesWithBibliographyColumnsStaysWithinTheReadBudget()
     {
-        var project = PrepareProject(cache => BibliographySeed.Add(cache));
+        var project = PrepareMinimalProject(cache => BibliographySeed.Add(cache));
         var result = Run("query", "entries", "--project", project, "--select", "id,bibliography", "--where", "bibliography ~ \"kaikki@\"", "--json");
         Assert.Equal(0, result.ExitCode);
         Assert.True(Encoding.UTF8.GetByteCount(result.Output) <= Budget);
@@ -184,9 +271,10 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [Fact]
     public void QueryFormsPagesByCursorToEveryRowAndOutWritesThemAllBeforeAnyCut()
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var outFile = Path.Combine(_root, "forms.json");
-        var whole = JsonNode.Parse(Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--json").Output)!;
+        var whole = JsonNode.Parse(prepared.Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(outFile))!;
         var total = written["result"]!["rows"]!.AsArray().Count;
         Assert.True(total > whole["result"]!["rows"]!.AsArray().Count, "the first page must be shorter than the file");
@@ -201,23 +289,24 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         {
             var arguments = new List<string> { "query", "forms", "--project", project, "--at", "baseline", "--json" };
             if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
-            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            var page = JsonNode.Parse(prepared.Run([.. arguments]).Output)!;
             seen.AddRange(page["result"]!["rows"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()));
             cursor = page["result"]!["truncated"]?["nextCursor"]?.GetValue<string>();
         }
         while (cursor is not null);
 
         Assert.Equal(written["result"]!["rows"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()), seen);
-        Assert.Equal(7, Run("query", "forms", "--project", project, "--at", "baseline", "--limit", "7", "--json").Output
+        Assert.Equal(7, prepared.Run("query", "forms", "--project", project, "--at", "baseline", "--limit", "7", "--json").Output
             is { } exact ? JsonNode.Parse(exact)!["result"]!["rows"]!.AsArray().Count : -1);
     }
 
     [Fact]
     public void GrammarProgressPagesByCursorToEveryMeasureAndOutWritesThemAll()
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var outFile = Path.Combine(_root, "progress.json");
-        var first = JsonNode.Parse(Run("grammar", "progress", "--project", project, "--out", outFile, "--json").Output)!;
+        var first = JsonNode.Parse(prepared.Run("grammar", "progress", "--project", project, "--out", outFile, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(outFile))!;
         var total = written["measures"]!.AsArray().Count;
         Assert.Equal(total, first["measuresTotal"]!.GetValue<int>());
@@ -231,7 +320,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         {
             var arguments = new List<string> { "grammar", "progress", "--project", project, "--limit", "5", "--json" };
             if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
-            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            var page = JsonNode.Parse(prepared.Run([.. arguments]).Output)!;
             Assert.True(page["measures"]!.AsArray().Count <= 5);
             seen.AddRange(page["measures"]!.AsArray().Select(measure => measure!["id"]!.GetValue<string>()));
             cursor = page["nextCursor"]?.GetValue<string>();
@@ -239,15 +328,16 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         while (cursor is not null);
 
         Assert.Equal(written["measures"]!.AsArray().Select(measure => measure!["id"]!.GetValue<string>()), seen);
-        Assert.NotEqual(0, Run("grammar", "progress", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
+        Assert.NotEqual(0, prepared.Run("grammar", "progress", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
     }
 
     [Fact]
     public void ParsimonyMeasuresPagesByCursorThroughMeasuresThenViewsAndOutWritesThemAll()
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var outFile = Path.Combine(_root, "measures.json");
-        var first = JsonNode.Parse(Run("parsimony", "measures", "--project", project, "--out", outFile, "--json").Output)!;
+        var first = JsonNode.Parse(prepared.Run("parsimony", "measures", "--project", project, "--out", outFile, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(outFile))!;
         var measures = written["measures"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()).ToList();
         var views = written["views"]!.AsArray().Select(row => "view:" + row!["code"]!.GetValue<string>()).ToList();
@@ -263,7 +353,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         {
             var arguments = new List<string> { "parsimony", "measures", "--project", project, "--limit", "7", "--json" };
             if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
-            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            var page = JsonNode.Parse(prepared.Run([.. arguments]).Output)!;
             Assert.True(page["measures"]!.AsArray().Count + page["views"]!.AsArray().Count <= 7);
             seen.AddRange(page["measures"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()));
             seen.AddRange(page["views"]!.AsArray().Select(row => "view:" + row!["code"]!.GetValue<string>()));
@@ -272,9 +362,9 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         while (cursor is not null);
 
         Assert.Equal(measures.Concat(views), seen);
-        Assert.NotEqual(0, Run("parsimony", "measures", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
-        Assert.NotEqual(0, Run("parsimony", "measures", "--project", project, "--limit", "0", "--json").ExitCode);
-        var text = Run("parsimony", "measures", "--project", project).Output;
+        Assert.NotEqual(0, prepared.Run("parsimony", "measures", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
+        Assert.NotEqual(0, prepared.Run("parsimony", "measures", "--project", project, "--limit", "0", "--json").ExitCode);
+        var text = prepared.Run("parsimony", "measures", "--project", project).Output;
         Assert.Contains("Next: motif parsimony measures --project", text, StringComparison.Ordinal);
     }
 
@@ -309,14 +399,15 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [Fact]
     public void QueryFormsRefusesAnOutFileThatExistsUnlessForcedAndACursorItDidNotIssue()
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var outFile = Path.Combine(_root, "exists.json");
         File.WriteAllText(outFile, "kept");
-        Assert.NotEqual(0, Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--json").ExitCode);
+        Assert.NotEqual(0, prepared.Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--json").ExitCode);
         Assert.Equal("kept", File.ReadAllText(outFile));
-        Assert.Equal(0, Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--force", "--json").ExitCode);
+        Assert.Equal(0, prepared.Run("query", "forms", "--project", project, "--at", "baseline", "--out", outFile, "--force", "--json").ExitCode);
         Assert.NotEqual("kept", File.ReadAllText(outFile));
-        Assert.NotEqual(0, Run("query", "forms", "--project", project, "--at", "baseline", "--cursor", "nonsense", "--json").ExitCode);
+        Assert.NotEqual(0, prepared.Run("query", "forms", "--project", project, "--at", "baseline", "--cursor", "nonsense", "--json").ExitCode);
     }
 
     [Fact]
@@ -400,8 +491,8 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [Fact]
     public void ADefaultPageNamesTheTotalAndItsCursorAndTheCursorsReachEveryOperation()
     {
-        var project = PrepareProject();
-        var every = JsonNode.Parse(Run("show", "d", "--project", project, "--limit", "200", "--json").Output)!;
+        var project = prepared.ProjectPath;
+        var every = JsonNode.Parse(prepared.Run("show", "d", "--project", project, "--limit", "200", "--json").Output)!;
         var total = every["operationTotal"]!.GetValue<int>();
 
         var seen = 0;
@@ -410,7 +501,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         {
             var arguments = new List<string> { "show", "d", "--project", project, "--json" };
             if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
-            var page = JsonNode.Parse(Run([.. arguments]).Output)!;
+            var page = JsonNode.Parse(prepared.Run([.. arguments]).Output)!;
             Assert.Equal(total, page["operationTotal"]!.GetValue<int>());
             seen += page["operations"]!.AsArray().Count;
             cursor = page["nextCursor"]?.GetValue<string>();
@@ -418,7 +509,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         while (cursor is not null);
 
         Assert.Equal(total, seen);
-        Assert.Contains("--cursor", Run("show", "d", "--project", project).Output, StringComparison.Ordinal);
+        Assert.Contains("--cursor", prepared.Run("show", "d", "--project", project).Output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -426,16 +517,17 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [InlineData("warnings", "findings")]
     public void OutWritesTheRowsOfTheLimitedPageOrEveryRowWithNoLimitAndAnswersWithItsReceipt(string verb, string rows)
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var all = Path.Combine(_root, verb + "-all.json");
-        var whole = JsonNode.Parse(Run(verb, "--project", project, "--out", all, "--json").Output)!;
+        var whole = JsonNode.Parse(prepared.Run(verb, "--project", project, "--out", all, "--json").Output)!;
         var everything = JsonNode.Parse(File.ReadAllText(all))!;
         var total = everything[rows]!.AsArray().Count;
         Assert.True(total > 1);
         Assert.Equal(total, whole["out"]!["rows"]!.GetValue<int>());
 
         var file = Path.Combine(_root, verb + "-page.json");
-        var page = JsonNode.Parse(Run(verb, "--project", project, "--limit", "1", "--out", file, "--json").Output)!;
+        var page = JsonNode.Parse(prepared.Run(verb, "--project", project, "--limit", "1", "--out", file, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(file))!;
 
         Assert.Single(page[rows]!.AsArray());
@@ -448,11 +540,11 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
 
         var second = Path.Combine(_root, verb + "-second.json");
         var cursor = page["nextCursor"]!.GetValue<string>();
-        var next = JsonNode.Parse(Run(verb, "--project", project, "--limit", "1", "--cursor", cursor, "--out", second, "--json").Output)!;
+        var next = JsonNode.Parse(prepared.Run(verb, "--project", project, "--limit", "1", "--cursor", cursor, "--out", second, "--json").Output)!;
         Assert.Equal(next[rows]![0]!.ToJsonString(), JsonNode.Parse(File.ReadAllText(second))![rows]![0]!.ToJsonString());
         Assert.Equal(everything[rows]![1]!.ToJsonString(), next[rows]![0]!.ToJsonString());
 
-        var again = Run(verb, "--project", project, "--out", file, "--json");
+        var again = prepared.Run(verb, "--project", project, "--out", file, "--json");
         Assert.NotEqual(0, again.ExitCode);
         Assert.Contains("exists", again.Output + again.Error, StringComparison.Ordinal);
     }
@@ -460,9 +552,10 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
     [Fact]
     public void QueryFormsOutHonoursLimitAndCursorAndGrammarProgressDoesToo()
     {
-        var project = PrepareProject();
+        Directory.CreateDirectory(_root);
+        var project = prepared.ProjectPath;
         var forms = Path.Combine(_root, "forms-limit.json");
-        var page = JsonNode.Parse(Run("query", "forms", "--project", project, "--at", "baseline", "--limit", "3", "--out", forms, "--json").Output)!;
+        var page = JsonNode.Parse(prepared.Run("query", "forms", "--project", project, "--at", "baseline", "--limit", "3", "--out", forms, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(forms))!;
         Assert.Equal(3, written["result"]!["rows"]!.AsArray().Count);
         Assert.Equal(3, page["out"]!["rows"]!.GetValue<int>());
@@ -470,7 +563,7 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         Assert.True(written["result"]!["truncated"]!["total"]!.GetValue<int>() > 3);
 
         var progress = Path.Combine(_root, "progress-limit.json");
-        var first = JsonNode.Parse(Run("grammar", "progress", "--project", project, "--limit", "2", "--out", progress, "--json").Output)!;
+        var first = JsonNode.Parse(prepared.Run("grammar", "progress", "--project", project, "--limit", "2", "--out", progress, "--json").Output)!;
         var measures = JsonNode.Parse(File.ReadAllText(progress))!;
         Assert.Equal(2, measures["measures"]!.AsArray().Count);
         Assert.Equal(2, first["out"]!["rows"]!.GetValue<int>());
@@ -479,59 +572,20 @@ public sealed class ReadOutputBudgetTests(PristineProjectFixture pristine, ITest
         Assert.NotNull(measures["nextCursor"]);
     }
 
-    private string PrepareProject(Action<LcmCache>? seed = null)
+    private string PrepareMinimalProject(Action<LcmCache> seed)
     {
         Directory.CreateDirectory(_root);
         string path;
         using (var cache = pristine.NewScratch())
         {
             AddEntryHygieneFindings(cache);
-            seed?.Invoke(cache);
+            seed(cache);
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
 
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
-        Assert.Equal(0, Run("grammar", "check", "--project", path).ExitCode);
-        Assert.Equal(0, Run("new", "--project", path, "--draft", "d").ExitCode);
-        var intents = Path.Combine(_root, "intents.json");
-        File.WriteAllText(intents, JsonSerializer.Serialize(new
-        {
-            intents = Enumerable.Range(0, DraftOperations).Select(i => new
-            {
-                verb = "compose-author-phoneme",
-                intent = new { name = "phoneme " + i, representations = new[] { "p" + i } },
-            }),
-        }));
-        var composed = Run("compose-batch", "--project", path, "--draft", "d", "--intents", intents);
-        Assert.True(composed.ExitCode == 0, composed.Output + composed.Error);
-        for (var proposal = 0; proposal < 12; proposal++) FinalizedProposal(path, "p" + proposal);
-        for (var i = 0; i < 12; i++)
-            Assert.Equal(0, Run("request", "create", "--project", path, "--kind", "word", "--target", "w" + i,
-                "--label", "a request label long enough to take space " + i).ExitCode);
         return path;
-    }
-
-    private void FinalizedProposal(string path, string name)
-    {
-        var created = Run("new", "--project", path, "--draft", name, "--label", "Proposal " + name + " with a label of ordinary length");
-        Assert.True(created.ExitCode == 0, created.Output + created.Error);
-        const string marker = "proposalId: ";
-        var id = created.Output[(created.Output.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..].Split('\n')[0].Trim();
-        var intents = Path.Combine(_root, name + ".json");
-        File.WriteAllText(intents, JsonSerializer.Serialize(new
-        {
-            intents = Enumerable.Range(0, 3).Select(i => new
-            {
-                verb = "compose-author-phoneme",
-                intent = new { name = name + " phoneme " + i, representations = new[] { name + i } },
-            }),
-        }));
-        Assert.Equal(0, Run("compose-batch", "--project", path, "--draft", name, "--intents", intents).ExitCode);
-        var rationale = Run("proposal", "rationale", id, "--project", path, "--text", "A rationale for " + name);
-        Assert.True(rationale.ExitCode == 0, rationale.Output + rationale.Error);
-        var finalized = Run("finalize", "--project", path, "--draft", name);
-        Assert.True(finalized.ExitCode == 0, finalized.Output + finalized.Error);
     }
 
     private static void AddEntryHygieneFindings(LcmCache cache)

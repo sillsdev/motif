@@ -27,7 +27,9 @@ namespace SIL.Motif.Tests.Cli;
 /// A Read verb that opens a store for writing fails by name (ReadVerbStoreAccess), so a refusal here is not a write.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
+public sealed class ReadVerbsLeaveStoresUnchangedTests(
+    ReadVerbsLeaveStoresUnchangedTests.Fixture fixture, Xunit.Abstractions.ITestOutputHelper output)
+    : IClassFixture<ReadVerbsLeaveStoresUnchangedTests.Fixture>
 {
     private static readonly string[] ProjectParameters = ["FwDataPath", "ProjectPath"];
 
@@ -45,8 +47,8 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
     // Arguments beyond --project that let a verb reach its read path on this fixture.
     private IEnumerable<string> ExtraArguments(string verb) => verb switch
     {
-        "report" => ["--assessment", _assessmentId, "--kind", "coverage"],
-        "lexical-entry" => [CanonicalId.FromGuid(_seed.FirstSenseId).Value],
+        "report" => ["--assessment", fixture.AssessmentId, "--kind", "coverage"],
+        "lexical-entry" => [CanonicalId.FromGuid(fixture.Seed.FirstSenseId).Value],
         "grammar read" => ["--kind", "phoneme"],
         "guide list" or "guide check" => ["--autonomous"],
         "disposition show" => [SeededProject.FirstForm],
@@ -54,32 +56,39 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         _ => [],
     };
 
-    private readonly string _root = MachineScope.UniqueScratch("motif-read-verbs-");
-    private readonly string _workerRoot = MachineScope.UniqueScratch("motif-read-verbs-worker-");
-    private readonly string _project;
-    private readonly SeededProject _seed;
-    private readonly string _assessmentId = CanonicalId.Mint("assessment/").Value;
-
-    private readonly Xunit.Abstractions.ITestOutputHelper output;
-
-    public ReadVerbsLeaveStoresUnchangedTests(PristineProjectFixture pristine, Xunit.Abstractions.ITestOutputHelper output)
+    public sealed class Fixture : IDisposable
     {
-        this.output = output;
-        Directory.CreateDirectory(_root);
-        Directory.CreateDirectory(_workerRoot);
-        _project = pristine.CopyProjectFile();
-        _seed = pristine.Seed;
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_project), _workerRoot).Succeeded);
-        SeedAssessment();
-        // The project is already Known, so a verb that records it again would show as a changed row.
-        Assert.Null(SIL.Motif.Worker.Store.KnownProjectRecorder.TryRecord(
-            _workerRoot, new ProjectLocator(_project, Path.GetFileNameWithoutExtension(_project))));
-    }
+        private readonly PristineProjectFixture _pristine = new();
+        internal readonly string WorkerRoot = MachineScope.UniqueScratch("motif-read-verbs-worker-");
+        internal readonly string Project;
+        internal readonly SeededProject Seed;
+        internal readonly string AssessmentId = CanonicalId.Mint("assessment/").Value;
+        internal readonly string ProjectStore;
+        internal readonly string MachineStore;
+        internal readonly string BeforeProjectDigest;
+        internal readonly string BeforeMachineDigest;
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
-        try { Directory.Delete(_workerRoot, recursive: true); } catch (IOException) { }
+        public Fixture()
+        {
+            Directory.CreateDirectory(WorkerRoot);
+            Project = _pristine.CopyProjectFile();
+            Seed = _pristine.Seed;
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(Project), WorkerRoot).Succeeded);
+            SeedAssessment(Project, AssessmentId);
+            // The project is already Known, so a verb that records it again would show as a changed row.
+            Assert.Null(SIL.Motif.Worker.Store.KnownProjectRecorder.TryRecord(
+                WorkerRoot, new ProjectLocator(Project, Path.GetFileNameWithoutExtension(Project))));
+            ProjectStore = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(Project, Path.GetFileNameWithoutExtension(Project)));
+            MachineStore = Path.Combine(WorkerRoot, "motif.db");
+            BeforeProjectDigest = Dump(ProjectStore);
+            BeforeMachineDigest = Dump(MachineStore);
+        }
+
+        public void Dispose()
+        {
+            try { Directory.Delete(WorkerRoot, recursive: true); } catch (IOException) { }
+            _pristine.Dispose();
+        }
     }
 
     public static TheoryData<string> ReadVerbsThatTakeAProject()
@@ -98,24 +107,35 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
 
     [Theory]
     [MemberData(nameof(ReadVerbsThatTakeAProject))]
-    public async Task ReadVerbRunsToExit0OrRefusesAndLeavesBothStoresUnchanged(string verb)
+    public void ReadVerbRunsToExit0OrRefusesAndLeavesBothStoresUnchanged(string verb)
     {
-        var arguments = verb.Split(' ').Concat(["--project", _project]).ToList();
+        var arguments = verb.Split(' ').Concat(["--project", fixture.Project]).ToList();
         arguments.AddRange(ExtraArguments(verb));
-
-        var projectStore = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(_project, Path.GetFileNameWithoutExtension(_project)));
-        var machineStore = Path.Combine(_workerRoot, "motif.db");
-        var before = (Dump(projectStore), Dump(machineStore));
 
         for (var call = 0; call < 2; call++)
         {
-            var run = await CliProcess.RunWithoutRunnerAsync(_workerRoot, null, developerCommands: true, [.. arguments]);
+            var run = CliInProcess.Run(fixture.WorkerRoot, null, developerCommands: true, [.. arguments]);
             output.WriteLine($"RAN {verb} exit={run.ExitCode} {(run.ExitCode == 0 ? "" : run.Error.Split('\n')[0])}");
             if (MustRun.Contains(verb)) Assert.True(run.ExitCode == 0, verb + ": " + run.Error + run.Output);
         }
 
-        Assert.Equal(before.Item1, Dump(projectStore));
-        Assert.Equal(before.Item2, Dump(machineStore));
+        Assert.Equal(fixture.BeforeProjectDigest, Dump(fixture.ProjectStore));
+        Assert.Equal(fixture.BeforeMachineDigest, Dump(fixture.MachineStore));
+    }
+
+    [Theory]
+    [InlineData("overview")]
+    [InlineData("query forms")]
+    public async Task SubprocessReadVerbRunsToExit0AndLeavesBothStoresUnchanged(string verb)
+    {
+        // Real subprocess smoke tests: verify OS process exit code and store integrity across both stores.
+        var arguments = verb.Split(' ').Concat(["--project", fixture.Project]).Concat(ExtraArguments(verb)).ToArray();
+
+        var run = await CliProcess.RunWithoutRunnerAsync(fixture.WorkerRoot, null, developerCommands: true, arguments);
+
+        Assert.True(run.ExitCode == 0, verb + ": " + run.Error + run.Output);
+        Assert.Equal(fixture.BeforeProjectDigest, Dump(fixture.ProjectStore));
+        Assert.Equal(fixture.BeforeMachineDigest, Dump(fixture.MachineStore));
     }
 
     // The digest of every table's rows and the schema, in a stable order: what sqlite3's .dump would print.
@@ -149,7 +169,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
     }
 
-    private void SeedAssessment()
+    private static void SeedAssessment(string project, string assessmentId)
     {
         var selection = Selection.Create("test", ["motifa", "motifb"]);
         var words = new[]
@@ -157,10 +177,10 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests : IDisposable
             new AssessedWord("motifa", "analysed", [new ParsedAnalysis(null, [], 0, "digest")]),
             new AssessedWord("motifb", "no-analysis", []),
         };
-        var result = ProjectStoreCommand.Run<string>(_project, "1.0", (database, _) =>
+        var result = ProjectStoreCommand.Run<string>(project, "1.0", (database, _) =>
         {
             new AssessmentRepository(database).Record(new NewAssessmentRecord(
-                AssessmentId: _assessmentId, ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss",
+                AssessmentId: assessmentId, ProposalId: null, ProposalIntentDigest: null, Assessor: "pangloss",
                 Kind: "Coverage",
                 ScopeJson: """{"words":[],"collect":[],"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
                 ScopeDigest: "sha256:" + new string('a', 64),
