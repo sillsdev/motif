@@ -68,7 +68,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AGainTargetWhoseReadingOnlyWasRenamedByAnEntryMergeStaysAlreadyParsed()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(), ["a", "fresh"],
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)),
             Swap("fresh", StemAffix(24, 11, 900002, 111, 211, Plural), StemAffix(24, 11, 900002, 111, 211, Plural)) with { BeforeSignatures = [], AfterSignatures = [StemAffix(24, 12, 900002, 112, 212, Plural)] });
@@ -81,7 +81,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ReadingsThatOnlyRenameRecordedMergeIdsAreRemappedListedAndLeaveNoSwapNoManifestRow()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)),
             Swap("b", StemAffix(22, 11, 900002, 111, 211, Plural), StemAffix(22, 12, 900002, 112, 212, Plural)),
@@ -109,7 +109,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ChainedMergesResolveToTheLastSurvivor()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12), Merge(12, 13)],
             [Recorded(11, 12, [(111, 112)], [(211, 212)]), Recorded(12, 13, [(112, 113)], [(212, 213)])],
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 13, 900002, 113, 213)),
@@ -130,7 +130,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TrueDuplicatesThatLeaveTheSurvivorMsaWithTwoSensesAreKeptAsEntryMergeRowsGroupedBySense()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         // X (111) is absorbed into Y (112); sense 900002 moves, so Y lists it beside 900012.
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211), AmbiguousAffix(21, 12, [900002, 900012], 112, 212)),
@@ -167,7 +167,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void MergingTheDuplicateSensesInTheSameProposalLeavesNoEntryMergeGroupAndDropsTheRenames()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         // X (11) is absorbed into Y (12) and its sense 900002 into Y's sense 900012, so the Reading is only renamed.
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12), SenseMerge(900002, 900012, 12)],
             [.. AbsorbAll(), RecordedSense(12, 900002, 900012)],
@@ -186,7 +186,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AForcedSenseMergeRecordsNoPairSoItsChangedRowsStay()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
             [Recorded(12, 12)],
             Swap("a", AmbiguousAffix(21, 12, [900002, 900012], 112, 212), StemAffix(21, 12, 900012, 112, 212)));
@@ -200,7 +200,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ASenseOnlyProposalNeverLabelsAKeptRowEntryMerge()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         // S 900002 merges into 900012 while the Proposal also adds 900013 under the same analysis.
         var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
             [RecordedSense(12, 900002, 900012)],
@@ -217,7 +217,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ASenseMergeThatLeavesTheAnalysisUnrecordedStillShowsTheChange()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         // Analyses 111 and 112 differ and no analysis pair is recorded, so the Reading is a change.
         var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
             [RecordedSense(12, 900002, 900012)],
@@ -232,7 +232,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnAmbiguousReadingWhoseCandidatesAreMergedBecomesTheResolvedSense()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [SenseMerge(900002, 900012, 12)],
             [RecordedSense(12, 900002, 900012)],
             Swap("a", AmbiguousAffix(21, 12, [900002, 900012], 112, 212), StemAffix(21, 12, 900012, 112, 212)));
@@ -246,7 +246,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AFeatureDifferenceOnAMergedMorphemeIsNeverAnEntryMergeRow()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural, Class5)));
         var directory = Path.Combine(fixture.Root, "feature");
@@ -262,7 +262,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnUnrelatedChangeInTheSameProposalStillShowsAndAMergedMorphemeThatAlsoChangesStemIsNotDropped()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("same", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900002, 112, 212)),
             Swap("real", StemAffix(22, 31, 900031, 131, 231), StemAffix(22, 32, 900031, 132, 232)),
@@ -278,7 +278,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ASlotRetargetOnTheMergedEntryInTheSameProposalIsNeverDroppedNorCalledAnEntryMerge()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         // The merge absorbs MSA 111 into 112; the Proposal also retargets the sense to MSA 150.
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 150, 212, Plural)));
@@ -296,7 +296,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnAllomorphChangeOnTheMergedEntryInTheSameProposalIsNeverDropped()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900002, 112, 250)));
         var directory = Path.Combine(fixture.Root, "allomorph");
@@ -312,7 +312,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialWithNoRecordedMergeDropsNothingAndReportsTheLimitation()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], null,
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900002, 112, 212)));
 
@@ -326,7 +326,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void DeletingAnEntryAndReslottingASurvivorDropsNothingBecauseNoMergeWasRecorded()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var remove = new { operationId = CanonicalId.Mint("operation/").Value, kind = "lexical/lexEntry/remove", target = Id(11) };
         var reslot = new { operationId = CanonicalId.Mint("operation/").Value, kind = "grammar/moInflAffMsa/addRefSlots", target = Id(112) };
         var proposal = PublishMerge(fixture.Project, [remove, reslot], [],
@@ -344,7 +344,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void WithoutAMergeTheSameRenameStaysASwap()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [], null,
             Swap("a", StemAffix(21, 11, 900002, 111, 211), StemAffix(21, 12, 900002, 112, 212)));
 

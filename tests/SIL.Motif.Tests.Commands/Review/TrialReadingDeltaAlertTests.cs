@@ -87,7 +87,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AnEntryMergeRemapPairsIntoNoChangeAndRaisesNoAlert()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        using var fixture = new SqliteProjectFixture();
         var proposal = PublishMerge(fixture.Project, [Merge(11, 12)], AbsorbAll(),
             Swap("a", StemAffix(21, 11, 900002, 111, 211, Plural), StemAffix(21, 12, 900002, 112, 212, Plural)));
         var job = TrialReadingDelta.Read(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal)).Value!.JobId;
@@ -287,19 +287,19 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void EachApprovalAndSpellingKindIsReadFromTheProjectOnAFixture()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        var approved = AddAnalysis(fixture.Project, "approved", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves), 0, 1);
-        var disapproved = AddAnalysis(fixture.Project, "bad", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions_Disapproves), 1, 0);
-        var typo = AddAnalysis(fixture.Project, "typo", (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
-        var other = AddAnalysis(fixture.Project, "other", null, 1, 1);
-        var job = PublishAndJob(fixture.Project,
+        var project = pristine.CopyProjectFile();
+        var approved = AddAnalysis(project, "approved", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, SIL.LCModel.Opinions.approves), 0, 1);
+        var disapproved = AddAnalysis(project, "bad", (_, analysis, _) => () => analysis.Cache.LangProject.DefaultUserAgent.SetEvaluation(analysis, Opinions_Disapproves), 1, 0);
+        var typo = AddAnalysis(project, "typo", (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
+        var other = AddAnalysis(project, "other", null, 1, 1);
+        var job = PublishAndJob(project,
             Change("approved", [approved, other], [other]), Change("bad", [], [disapproved]), Change("typo", [], [typo]),
             Change("plainlost", [other], []));
 
-        Assert.Equal(["approved-lost"], Kinds(fixture.Project, job, "approved"));
-        Assert.Equal(["disapproved-gained"], Kinds(fixture.Project, job, "bad"));
-        Assert.Equal(["misspelled-gained"], Kinds(fixture.Project, job, "typo"));
-        Assert.Equal(["lost"], Kinds(fixture.Project, job, "plainlost"));
+        Assert.Equal(["approved-lost"], Kinds(project, job, "approved"));
+        Assert.Equal(["disapproved-gained"], Kinds(project, job, "bad"));
+        Assert.Equal(["misspelled-gained"], Kinds(project, job, "typo"));
+        Assert.Equal(["lost"], Kinds(project, job, "plainlost"));
     }
 
     private static readonly SIL.LCModel.Opinions Opinions_Disapproves = SIL.LCModel.Opinions.disapproves;
@@ -307,13 +307,13 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void AFieldWorksApprovalMadeAfterTheTrialChangesTheAlertsOnTheNextRead()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        var plain = AddAnalysis(fixture.Project, "plain", null, 0, 1);
-        var job = PublishAndJob(fixture.Project, Change("plain", [plain], []));
-        Assert.Equal(["lost"], Kinds(fixture.Project, job, "plain"));
+        var project = pristine.CopyProjectFile();
+        var plain = AddAnalysis(project, "plain", null, 0, 1);
+        var job = PublishAndJob(project, Change("plain", [plain], []));
+        Assert.Equal(["lost"], Kinds(project, job, "plain"));
 
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fixture.Project)!)
-        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(fixture.Project, cacheLease))
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
             var analysis = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
                 .Single(item => item.Form.VernacularDefaultWritingSystem.Text == "plain").AnalysesOC.Single();
@@ -322,35 +322,35 @@ public sealed partial class TrialReadingDeltaTests
             new FwDataProjectLoader().Save(cache);
         }
 
-        Assert.Equal(["approved-lost"], Kinds(fixture.Project, job, "plain"));
+        Assert.Equal(["approved-lost"], Kinds(project, job, "plain"));
     }
 
     [Fact]
     public void AMotifStoreSpellingMarkMakesAGainedReadingARegression()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        var gained = AddAnalysis(fixture.Project, "unrelated", null, 0, 0, 1);
-        var recorded = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, _) =>
+        var project = pristine.CopyProjectFile();
+        var gained = AddAnalysis(project, "unrelated", null, 0, 0, 1);
+        var recorded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
         {
             new WordTypeDispositionRepository(database).Record(["stóred"], DispositionCategory.Misspelling, "test", "stored", "tester", false);
             return CommandOutcome<string>.Success("");
         });
         Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
-        var job = PublishAndJob(fixture.Project, Change("stóred", [], [gained]));
+        var job = PublishAndJob(project, Change("stóred", [], [gained]));
 
-        Assert.Equal(["misspelled-gained"], Kinds(fixture.Project, job, "stóred"));
+        Assert.Equal(["misspelled-gained"], Kinds(project, job, "stóred"));
     }
 
     [Fact]
     public void ThePrecomposedAndDecomposedSpellingOfAWordJoinTheTrialAlertsTheProjectAndTheWordsQuery()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var project = pristine.CopyProjectFile();
         const string composed = "káta";
-        var gained = AddAnalysis(fixture.Project, composed.Normalize(System.Text.NormalizationForm.FormD), (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
-        var job = PublishAndJob(fixture.Project, Change(composed, [], [gained]));
+        var gained = AddAnalysis(project, composed.Normalize(System.Text.NormalizationForm.FormD), (_, _, wordform) => () => wordform.SpellingStatus = 2, 0, 0);
+        var job = PublishAndJob(project, Change(composed, [], [gained]));
 
-        var kinds = Kinds(fixture.Project, job, composed);
-        var rows = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(new SIL.Motif.Contract.Requests.SubjectQueryRequest(fixture.Project, "readings",
+        var kinds = Kinds(project, job, composed);
+        var rows = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(new SIL.Motif.Contract.Requests.SubjectQueryRequest(project, "readings",
             Where: "word is " + composed, Select: "word,change-id,alert", In: "trial:" + job), TestActors.Person);
 
         Assert.Equal(["misspelled-gained"], kinds);
@@ -365,11 +365,11 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void TheAssistantsAttestationsAreReadBySeparateAgentIdentityAndNeverCountAsAPersons()
     {
-        using var fixture = new ReviewAcceptanceFixture();
-        var helped = AddAnalysis(fixture.Project, "helped", null, 0, 1, 0);
-        var dubious = AddAnalysis(fixture.Project, "dubious", null, 1, 0, 1);
-        using (var cacheLease = ProjectApplyLease.TryAcquire(fixture.Project)!)
-        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(fixture.Project, cacheLease))
+        var project = pristine.CopyProjectFile();
+        var helped = AddAnalysis(project, "helped", null, 0, 1, 0);
+        var dubious = AddAnalysis(project, "dubious", null, 1, 0, 1);
+        using (var cacheLease = ProjectApplyLease.TryAcquire(project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(project, cacheLease))
         {
             var id = MotifAssistantAgent.IdentityOf(cache.LangProject.Guid, MotifAssistantAgent.Name, MotifAssistantAgent.Version);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -385,10 +385,10 @@ public sealed partial class TrialReadingDeltaTests
             });
             new FwDataProjectLoader().Save(cache);
         }
-        var job = PublishAndJob(fixture.Project, Change("helped", [helped], []), Change("dubious", [], [dubious]));
+        var job = PublishAndJob(project, Change("helped", [helped], []), Change("dubious", [], [dubious]));
 
-        Assert.Equal(["assistant-approved-changed"], Kinds(fixture.Project, job, "helped"));
-        Assert.Equal(["assistant-disapproved-gained"], Kinds(fixture.Project, job, "dubious"));
+        Assert.Equal(["assistant-approved-changed"], Kinds(project, job, "helped"));
+        Assert.Equal(["assistant-disapproved-gained"], Kinds(project, job, "dubious"));
     }
 
     [Fact]
@@ -447,7 +447,7 @@ public sealed partial class TrialReadingDeltaTests
     [Fact]
     public void ATrialWhoseReadingChangesCannotBeReadStillCarriesAnUnavailableAlertsBlock()
     {
-        using var fixture = new ReviewAcceptanceFixture();
+        var fixture = sharedAcceptance.Inner;
 
         var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, fixture.Proposal, ReportId: fixture.Report), TestActors.Person);
 

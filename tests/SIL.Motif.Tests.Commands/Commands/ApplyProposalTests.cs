@@ -21,9 +21,119 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ApplyProposalTests(PristineProjectFixture pristine)
+public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyProposalTests.TriedTemplate template)
+    : IClassFixture<ApplyProposalTests.TriedTemplate>
 {
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
+    private const string TemplateWord = "template-pending";
+
+    public sealed class TriedTemplate : IDisposable
+    {
+        private readonly PristineProjectFixture _pristine;
+        private readonly string _root = MachineScope.UniqueScratch("motif-apply-template-");
+        private readonly string _workDir;
+        private readonly string _snapshotDir;
+        private readonly string _scratchSnapshotDir;
+        private readonly List<string> _trialScratchDirs = [];
+        private bool _built;
+        private PendingChangesSnapshot? _pending;
+
+        public TriedTemplate(PristineProjectFixture pristine)
+        {
+            _pristine = pristine;
+            _workDir = Path.Combine(_root, "work");
+            _snapshotDir = Path.Combine(_root, "snapshot");
+            _scratchSnapshotDir = Path.Combine(_root, "scratch-snapshot");
+            Directory.CreateDirectory(_root);
+        }
+
+        public async Task<(string Path, PendingChangesSnapshot Pending)> RestoreAsync()
+        {
+            if (!_built) await BuildAsync();
+            if (Directory.Exists(_workDir)) Directory.Delete(_workDir, true);
+            CopyDirectory(_snapshotDir, _workDir);
+            for (var index = 0; index < _trialScratchDirs.Count; index++)
+            {
+                var target = _trialScratchDirs[index];
+                if (Directory.Exists(target)) Directory.Delete(target, true);
+                CopyDirectory(Path.Combine(_scratchSnapshotDir, index.ToString()), target);
+            }
+            return (Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata"), _pending!);
+        }
+
+        private async Task BuildAsync()
+        {
+            Directory.CreateDirectory(_workDir);
+            var projectPath = Path.Combine(_workDir, NewLangProjFixture.ProjectName + ".fwdata");
+            Guid wordformId = Guid.Empty;
+            using (var scratch = _pristine.NewScratch())
+            {
+                var scratchDir = Path.GetDirectoryName(scratch.ProjectId.Path)!;
+                NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
+                    wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString(TemplateWord, scratch.DefaultVernWs)).Guid);
+                new FwDataProjectLoader().SavePrivate(scratch);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(scratchDir, _workDir);
+            }
+            var root = RootFor(projectPath);
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
+            var pending = PendingChanges.Put(new PutPendingChangeRequest(projectPath, ProductVersion,
+                PendingChanges.Load(new PendingChangesRequest(projectPath, ProductVersion)).Value!.Revision,
+                new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
+                    TemplateWord, OriginPage: "Texts")), TestActors.Person).Value!;
+            await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
+            {
+                var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(projectPath, pending.DraftId,
+                    pending.Revision, [TemplateWord]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
+                    "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
+                Assert.True(measured.Succeeded, measured.Refusal?.Message);
+                await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
+            }
+            // Checkpoint and release SQLite before snapshotting the directory.
+            using (var database = ProjectMotifDatabase.Open(projectPath))
+            {
+                using (var connection = database.OpenConnection())
+                using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                    command.ExecuteNonQuery();
+                }
+                foreach (var job in new SIL.Motif.Worker.Jobs.JobRepository(database).ListByProjectAndKind(
+                    SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(database.Project), "trial"))
+                {
+                    var scratchDir = SIL.Motif.Worker.Jobs.TrialScratchPath.ForJob(job.JobId);
+                    if (Directory.Exists(scratchDir)) _trialScratchDirs.Add(scratchDir);
+                }
+            }
+            _pending = PendingChanges.Load(new PendingChangesRequest(projectPath, ProductVersion)).Value!;
+            CopyDirectory(_workDir, _snapshotDir);
+            for (var index = 0; index < _trialScratchDirs.Count; index++)
+                CopyDirectory(_trialScratchDirs[index], Path.Combine(_scratchSnapshotDir, index.ToString()));
+            _built = true;
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), overwrite: true);
+            foreach (var dir in Directory.EnumerateDirectories(source))
+                CopyDirectory(dir, Path.Combine(destination, Path.GetFileName(dir)));
+        }
+
+        public void Dispose()
+        {
+            foreach (var dir in _trialScratchDirs)
+            {
+                try { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
 
     [Fact]
     public async Task ADisposedObjectDuringApplyIsARefusalNotAFaultedJob()
@@ -78,7 +188,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AppliedCandidateCanBeReusedAsTheNextBeforeAssessment()
     {
-        const string word = "reuse-after-apply";
+        const string word = TemplateWord;
         var (path, pending) = await TriedPendingChange(word);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
@@ -108,7 +218,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ALongerBeforeListAfterAnApplyParsesOnlyTheNewWords()
     {
-        const string word = "reuse-longer-list";
+        const string word = TemplateWord;
         var (path, pending) = await TriedPendingChange(word);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
@@ -308,18 +418,8 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine)
         Assert.Equal("Nothing to apply.", response.RootElement.GetProperty("summary").GetString());
     }
 
-    private async Task<(string Path, PendingChangesSnapshot Pending)> TriedPendingChange(
-        string word)
-    {
-        var (path, pending) = await NewPendingChange(word);
-        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
-        var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId,
-            pending.Revision, [word]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
-            "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
-        return (path, PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!);
-    }
+    private Task<(string Path, PendingChangesSnapshot Pending)> TriedPendingChange(string _) =>
+        template.RestoreAsync();
 
     private Task<(string Path, PendingChangesSnapshot Pending)> NewPendingChange(string word)
     {

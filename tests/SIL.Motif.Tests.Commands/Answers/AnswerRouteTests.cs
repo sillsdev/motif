@@ -19,10 +19,11 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>Answers recorded over every compose route, kept in the Proposal and carried at Apply, against a real project and store.</summary>
-public sealed class AnswerRouteTests : IDisposable
+public sealed class AnswerRouteTests(PristineProjectFixture pristine) : IClassFixture<PristineProjectFixture>
 {
     private const string Word = "zzkitu";
-    private readonly ReviewAcceptanceFixture _fixture = new();
+    private string? _project;
+    private string Project => _project ??= pristine.CopyProjectFile();
     private int _drafts;
 
     private static string Version => MotifProductVersion.CurrentText;
@@ -32,15 +33,13 @@ public sealed class AnswerRouteTests : IDisposable
     private static ReadingSignature Sig(int number) => new([new ReadingMorpheme(Id(number), Id(900001), [],
         ReadingSenseStatus.Resolved, Id(number + 100), Id(number + 200), null, true, null, [])]);
 
-    public void Dispose() => _fixture.Dispose();
-
     private string ChangeId => ReadingChangeIds.Of(Word, ReadingChangeIds.Added, Sig(2));
 
     // A Proposal whose Trial adds a reading to a word the project lacks, reopened as a Draft.
     private (string Proposal, string Draft) Setup()
     {
         string proposal = "";
-        var stored = ProjectStoreCommand.Run<string>(_fixture.Project, Version, (database, located) =>
+        var stored = ProjectStoreCommand.Run<string>(Project, Version, (database, located) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, located,
                 [new ProposalCompareExports.FormSpec(Word, [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] }]);
@@ -49,7 +48,7 @@ public sealed class AnswerRouteTests : IDisposable
         });
         Assert.True(stored.Succeeded, stored.Refusal?.Message);
         var draft = "answers-" + _drafts++;
-        var reopened = ProposalCommands.Reopen(new ReopenRequest(_fixture.Project, Version, draft, proposal), TestActors.Person);
+        var reopened = ProposalCommands.Reopen(new ReopenRequest(Project, Version, draft, proposal), TestActors.Person);
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
         return (proposal, draft);
     }
@@ -62,7 +61,7 @@ public sealed class AnswerRouteTests : IDisposable
     private Proposal Envelope(string draft)
     {
         Proposal? read = null;
-        var outcome = ProjectStoreCommand.Run<string>(_fixture.Project, Version, (database, _) =>
+        var outcome = ProjectStoreCommand.Run<string>(Project, Version, (database, _) =>
         {
             var record = new ProposalRepository(database).GetDraft(draft);
             read = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)));
@@ -81,16 +80,16 @@ public sealed class AnswerRouteTests : IDisposable
         {
             case "compose":
                 using (var document = JsonDocument.Parse(intent))
-                    return Erase(ProposalCommands.Compose(new ComposeRequest(_fixture.Project, Version, draft,
+                    return Erase(ProposalCommands.Compose(new ComposeRequest(Project, Version, draft,
                         [new ComposeStepRequest(verb, document.RootElement.Clone())], null, autonomous), actor));
             case "batch":
-                return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(_fixture.Project, Version, draft,
+                return Erase(ProposalCommands.ComposeBatch(new ComposeBatchRequest(Project, Version, draft,
                     "{\"intents\":[{\"verb\":\"" + verb + "\",\"intent\":" + intent + "}]}", null, false, autonomous), actor));
             case "intent":
-                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(_fixture.Project, Version, draft, verb, intent, null, autonomous), actor));
+                return Erase(ProposalCommands.ComposeIntent(new ComposeIntentRequest(Project, Version, draft, verb, intent, null, autonomous), actor));
             default:
                 return Erase(ProposalCommands.ComposeEditAnalysisDecision(
-                    new ComposeEditAnalysisDecisionRequest(_fixture.Project, Version, draft, intent, autonomous), actor));
+                    new ComposeEditAnalysisDecisionRequest(Project, Version, draft, intent, autonomous), actor));
         }
     }
 
@@ -445,6 +444,35 @@ public sealed class AnswerRouteTests : IDisposable
         Assert.Null(ApplyAuthorization.OrphanedAnswersRefusal(Envelope(Setup().Draft)));
     }
 
+    [Fact]
+    public void AnAnswerRecordedAgainstARealFwDataProjectReopensAndVerifies()
+    {
+        string proposal = "";
+        var project = Project;
+        var stored = ProjectStoreCommand.Run<string>(project, Version, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located,
+                [new ProposalCompareExports.FormSpec(Word, [], []) { BeforeSignatures = [], AfterSignatures = [Sig(2)] }]);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(stored.Succeeded, stored.Refusal?.Message);
+        const string draft = "fwdata-smoke";
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(project, Version, draft, proposal), TestActors.Person).Succeeded);
+        var recorded = ProposalCommands.ComposeEditAnalysisDecision(
+            new ComposeEditAnalysisDecisionRequest(project, Version, draft, Intent("approve"), false), TestActors.Person);
+        Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+        Proposal? envelope = null;
+        var read = ProjectStoreCommand.Run<string>(project, Version, (database, _) =>
+        {
+            var record = new ProposalRepository(database).GetDraft(draft);
+            envelope = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!)));
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(ChangeId, Assert.Single(AnswerOperations.Records(envelope!)).Change);
+    }
+
     private Refusal? Preflight(string proposal, Proposal envelope)
     {
         Refusal? refusal = null;
@@ -454,7 +482,7 @@ public sealed class AnswerRouteTests : IDisposable
 
     private void Store(Action<SIL.Motif.Host.Store.MotifDatabase> use)
     {
-        var outcome = ProjectStoreCommand.Run<string>(_fixture.Project, Version, (database, _) =>
+        var outcome = ProjectStoreCommand.Run<string>(Project, Version, (database, _) =>
         {
             use(database);
             return CommandOutcome<string>.Success("");

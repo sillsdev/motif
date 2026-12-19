@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -16,46 +17,115 @@ using Xunit;
 namespace SIL.Motif.Tests.Jobs;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class TrialBaselineLimitsTests : IDisposable
+public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimitsTests.WalkthroughTemplate>, IDisposable
 {
     private const string ProductVersion = "1.0";
-    private readonly WalkthroughProject _project;
+    private readonly WalkthroughTemplate _template;
+    private readonly string _projectRoot;
+    private readonly string _fwDataPath;
+    private readonly string _managedRoot;
     private readonly string _parser;
 
-    public TrialBaselineLimitsTests(PristineProjectFixture pristine)
+    public sealed class WalkthroughTemplate(PristineProjectFixture pristine) : IDisposable
     {
-        _project = new WalkthroughProject(pristine);
-        _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_project.ManagedRoot, "parser"));
+        private readonly WalkthroughProject _project = new(pristine);
+        public string SourceDir => Path.GetDirectoryName(_project.FwDataPath)!;
+        public string FwDataFileName => Path.GetFileName(_project.FwDataPath);
+        public SeededProject Seed => _project.Seed;
+        public void Dispose() => _project.Dispose();
+    }
+
+    public TrialBaselineLimitsTests(WalkthroughTemplate template)
+    {
+        _template = template;
+        _managedRoot = MachineScope.UniqueScratch("motif-baseline-limits-");
+        _projectRoot = Path.Combine(_managedRoot, "project");
+        PristineProjectFixture.CopyFieldWorksProjectFiles(template.SourceDir, _projectRoot);
+        _fwDataPath = Path.Combine(_projectRoot, template.FwDataFileName);
+        _parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRoot, "parser"));
     }
 
     public void Dispose()
     {
-        _project.Dispose();
+        try { if (Directory.Exists(_managedRoot)) Directory.Delete(_managedRoot, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     [Theory]
-    [InlineData(false, 10_000)]
-    [InlineData(true, 2500)]
-    public void AutomaticBaselineAndTrialUseTheSavedSelectionLimitsForNamedWords(bool explicitTime, int expectedMs)
+    [InlineData(false, 5000, null, 10_000)]
+    [InlineData(true, 5000, 2500, 2500)]
+    public void ParseRunLimitsResolvesEstimatedAndExplicitPolicies(bool explicitTime, int work, int? explicitMs, int expectedMs)
     {
-        SaveDefault(explicitTime
-            ? SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500)
-            : SelectionLimitPolicy.Estimated(new ParserWorkLimit(5000)));
+        var policy = explicitTime
+            ? SelectionLimitPolicy.Explicit(new ParserWorkLimit(work), explicitMs!.Value)
+            : SelectionLimitPolicy.Estimated(new ParserWorkLimit(work));
+
+        var resolved = ParseRunLimits.Resolve(policy, ParserWorkLimitEstimator.FromAssessment(null));
+
+        Assert.Equal(new ParserWorkLimit(work), resolved.PerWordParserWorkLimit);
+        Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), resolved.PerWordLimit);
+    }
+
+    [Fact]
+    public void ParseRunLimitsKeepsUnboundedSelectionsUnbounded()
+    {
+        var resolved = ParseRunLimits.Resolve(SelectionLimitPolicy.Estimated(ParserWorkLimit.Unbounded), ParserWorkLimitEstimator.FromAssessment(null));
+
+        Assert.Equal(ParserWorkLimit.Unbounded, resolved.PerWordParserWorkLimit);
+        Assert.Null(resolved.PerWordLimit);
+    }
+
+    [Fact]
+    public void SelectionLimitPolicyFollowingProjectTreatsDefaultAsUnsetAndPreservesCustomLimits()
+    {
+        var customProjectLimit = new ParserWorkLimit(75_000);
+        var defaultSaved = new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Explicit, 3000, AssessBudgetSeconds: 90);
+        var explicitSaved = new SelectionParsingLimits(new ParserWorkLimit(5000), SelectionTimeLimitMode.Explicit, 2500);
+
+        Assert.Equal(SelectionLimitPolicy.Estimated(customProjectLimit), SelectionLimitPolicy.FollowingProject(null, customProjectLimit));
+        var followed = SelectionLimitPolicy.FollowingProject(defaultSaved, customProjectLimit);
+        Assert.Equal(customProjectLimit, followed.PerWordParserWorkLimit);
+        Assert.Equal(3000, followed.ExplicitPerWordLimitMs);
+        Assert.Equal(90, followed.AssessBudgetSeconds);
+        Assert.Equal(explicitSaved, SelectionLimitPolicy.FollowingProject(explicitSaved, customProjectLimit));
+        Assert.Equal(SelectionTimeLimitMode.Estimated, SelectionLimitPolicy.WithWorkLimit(defaultSaved, ParserWorkLimit.Unbounded).TimeMode);
+    }
+
+    [Fact]
+    public void SecondPassFallsBackToATimeNetForFiniteWorkAndDropsItForUnbounded()
+    {
+        var finite = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.FromAssessment(null), new ParserWorkLimit(long.MaxValue),
+            ParserWorkLimit.Default, TimeSpan.FromMinutes(2));
+        var unbounded = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.FromAssessment(null), ParserWorkLimit.Unbounded,
+            ParserWorkLimit.Default, TimeSpan.FromMinutes(2));
+        var derived = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.FromAssessment(null), null, new ParserWorkLimit(5000), TimeSpan.FromSeconds(1));
+
+        Assert.NotNull(finite.PerWordLimit);
+        Assert.True(unbounded.PerWordParserWorkLimit.IsUnbounded);
+        Assert.Null(unbounded.PerWordLimit);
+        Assert.Equal(new ParserWorkLimit(50_000), derived.PerWordParserWorkLimit);
+    }
+
+    [Fact]
+    public void AutomaticBaselineAndTrialUseTheSavedSelectionLimitsForNamedWords()
+    {
+        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
 
         var (before, trial) = RunPair(NewRequest());
 
-        AssertLimits(before, trial, new ParserWorkLimit(5000), expectedMs);
+        AssertLimits(before, trial, new ParserWorkLimit(5000), 2500);
     }
 
     [Fact]
     public void AssessingNamedWordsUsesTheSameSavedLimitsAsATrial()
     {
         SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
-        var assess = TrialBaselines.Assess(_project.FwDataPath, [SeededProject.FirstForm],
-            _project.ManagedRoot, _parser, CancellationToken.None);
+        var assess = TrialBaselines.Assess(_fwDataPath, [SeededProject.FirstForm],
+            _managedRoot, _parser, CancellationToken.None);
         Assert.True(assess.Succeeded, assess.Refusal?.Message);
         var (_, trial) = RunPair(NewRequest());
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var before = new AssessmentRepository(database).Get(assess.Value!.Measurements
             .First(item => item.Kind == "Coverage").AssessmentId);
         AssertLimits(before, trial, new ParserWorkLimit(5000), 2500);
@@ -74,37 +144,6 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     }
 
     [Fact]
-    public void AnExplicitFiniteCapWithoutATimeOverrideKeepsTheTrialTimeUnbounded()
-    {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
-        var supplied = new TrialLimits(null, new ParserWorkLimit(123));
-
-        var (before, trial) = RunPair(NewRequest() with { Limits = supplied });
-
-        AssertLimits(before, trial, new ParserWorkLimit(123), null);
-    }
-
-    [Fact]
-    public void AnUnboundedSavedSelectionLeavesBothSearchesUnbounded()
-    {
-        SaveDefault(SelectionLimitPolicy.Estimated(ParserWorkLimit.Unbounded));
-
-        var (before, trial) = RunPair(NewRequest());
-
-        AssertLimits(before, trial, ParserWorkLimit.Unbounded, null);
-    }
-
-    [Fact]
-    public void AnExplicitUnboundedRequestOverridesTheFiniteSavedSelectionForBothSearches()
-    {
-        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
-
-        var (before, trial) = RunPair(NewRequest() with { Limits = new TrialLimits(null, ParserWorkLimit.Unbounded) });
-
-        AssertLimits(before, trial, ParserWorkLimit.Unbounded, null);
-    }
-
-    [Fact]
     public void NamedWordsWithoutASavedSelectionUseTheSameConfiguredLimitsOnBothSides()
     {
         var (before, trial) = RunPair(NewRequest());
@@ -118,7 +157,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     public async Task ATrialWaitsPastThePatienceForARunningParseThenRefusesBusyNamingJobsList(BaselineMode mode)
     {
         var request = NewRequest();
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
         using var _hook1 = Contention.OverrideBudget(Contention.Budgets.ProjectParseQueued(TimeSpan.FromMilliseconds(300)));
         var lines = new List<string>();
@@ -126,7 +165,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         using var clock = new SteppedClock(DateTimeOffset.UtcNow);
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
-        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, mode,
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _managedRoot, _parser, mode,
             CancellationToken.None, onProgress: line =>
             {
                 lock (lines) lines.Add(line);
@@ -154,7 +193,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     public async Task ATrialWaitsForARunningParseThenQueuesAndReportsWaitedMs()
     {
         var request = NewRequest();
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
         var lines = new List<string>();
         var waiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -162,7 +201,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         using var lane = new SteppedLane(clock);
         using var installed = TimingLanes.Use(lane);
         // A dedicated thread, so a saturated thread pool cannot delay the Trial past the moment the hold is released.
-        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required,
+        var run = Task.Factory.StartNew(() => TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required,
             CancellationToken.None, onProgress: line =>
             {
                 lock (lines) lines.Add(line);
@@ -197,12 +236,12 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     public void ACancelledTrialStopsWaitingForTheParseAtOnceAndRefusesAsCancelled()
     {
         var request = NewRequest();
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         using var held = ProjectParseLease.TryAcquire(database)!;
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var clock = System.Diagnostics.Stopwatch.StartNew();
 
-        var result = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required, cancel.Token);
+        var result = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, cancel.Token);
 
         Assert.False(result.Succeeded);
         Assert.Equal(FailureReason.Cancelled, result.Refusal!.Reason);
@@ -216,11 +255,11 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var parsedWhenStarted = new List<bool>();
         var queuedWhenStarted = new List<bool>();
 
-        var queued = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.BestEffort,
+        var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.BestEffort,
             CancellationToken.None, onAdmitted: () =>
             {
                 parsedWhenStarted.Add(FakeParser.Invocations(_parser).Contains("batch"));
-                using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+                using var database = ProjectMotifDatabase.Open(_fwDataPath);
                 queuedWhenStarted.Add(new JobRepository(database).ListActive().Count > 0);
             });
 
@@ -233,7 +272,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     public void ARefusedTrialNeverStartsTheRunner()
     {
         var started = false;
-        var refused = TrialWorkflow.Enqueue(NewRequest("refused") with { ProposalId = "missing" }, _project.ManagedRoot, _parser,
+        var refused = TrialWorkflow.Enqueue(NewRequest("refused") with { ProposalId = "missing" }, _managedRoot, _parser,
             BaselineMode.BestEffort, CancellationToken.None, onAdmitted: () => started = true);
 
         Assert.False(refused.Succeeded);
@@ -252,7 +291,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.Equal(RefusalCodes.TrialBaselineUnavailable, refused.Refusal!.Code);
         Assert.Contains("database is locked", refused.Refusal.Message);
         Assert.Contains("rerun", refused.Refusal.Message, StringComparison.OrdinalIgnoreCase);
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         Assert.Empty(new JobRepository(database).ListActive());
     }
 
@@ -270,7 +309,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         {
             var result = TrialWorkflow.Enqueue(WithReview(NewRequest("busy-then-free")), _ =>
             {
-                database ??= ProjectMotifDatabase.Open(_project.FwDataPath);
+                database ??= ProjectMotifDatabase.Open(_fwDataPath);
                 if (++attempts == 1)
                 {
                     holder = database.OpenConnection();
@@ -470,12 +509,12 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         Assert.False(Assert.Single(settled.Words!).IsIncomplete);
         var batches = BatchCount();
 
-        var assess = TrialBaselines.Assess(_project.FwDataPath, [SeededProject.FirstForm],
-            _project.ManagedRoot, _parser, CancellationToken.None);
+        var assess = TrialBaselines.Assess(_fwDataPath, [SeededProject.FirstForm],
+            _managedRoot, _parser, CancellationToken.None);
 
         Assert.True(assess.Succeeded, assess.Refusal?.Message);
         Assert.True(BatchCount() > batches);
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var measured = new AssessmentRepository(database).Get(assess.Value!.Measurements
             .First(item => item.Kind == "Coverage").AssessmentId);
         Assert.NotEqual(settled.AssessmentId, measured.AssessmentId);
@@ -487,7 +526,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     {
         CapFirstFormUntil(50_000_000);
         var (settled, _) = RunPair(NewRequest());
-        File.WriteAllText(Path.ChangeExtension(_project.FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
+        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
         var batches = BatchCount();
 
         var (again, trial) = RunPair(NewRequest("different"));
@@ -500,7 +539,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void AFiniteSecondPassLimitKeepsATimeNetEvenWhenNoEstimateSizesOne()
     {
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
 
         var limits = ParseRunLimits.SecondPass(database, new ParserWorkLimit(long.MaxValue), ParserWorkLimit.Default,
             TimeSpan.FromMinutes(2));
@@ -522,7 +561,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void AnExplicitUnboundedSecondPassLimitHasNoTimeNet()
     {
-        File.WriteAllText(Path.ChangeExtension(_project.FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = unbounded\n");
+        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = unbounded\n");
 
         var (_, trial) = RunPair(NewRequest());
 
@@ -533,7 +572,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void ASecondPassWorkLimitInTheProjectFileIsFrozenIntoTheTrial()
     {
-        File.WriteAllText(Path.ChangeExtension(_project.FwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
+        File.WriteAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "[parser]\nsecond-pass-work-limit = 90000000\n");
 
         var (_, trial) = RunPair(NewRequest());
 
@@ -547,13 +586,13 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
         var request = NewRequest();
         var supplied = new TrialLimits(TimeSpan.FromMilliseconds(700), new ParserWorkLimit(123));
-        var queued = TrialWorkflow.Enqueue(request with { Limits = supplied }, _project.ManagedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+        var queued = TrialWorkflow.Enqueue(request with { Limits = supplied }, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         var jobId = queued.Value!.Job.JobId;
 
-        var atProposal = ParseReadLimits.For(_project.FwDataPath, request.ProposalId, _parser);
-        var atTrial = ParseReadLimits.For(_project.FwDataPath, "trial:" + jobId, _parser);
-        var current = ParseReadLimits.For(_project.FwDataPath, null, _parser);
+        var atProposal = ParseReadLimits.For(_fwDataPath, request.ProposalId, _parser);
+        var atTrial = ParseReadLimits.For(_fwDataPath, "trial:" + jobId, _parser);
+        var current = ParseReadLimits.For(_fwDataPath, null, _parser);
 
         Assert.Equal(new ParserWorkLimit(123), atProposal.Work);
         Assert.Equal(700, atProposal.TimeoutMs);
@@ -569,7 +608,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
         var request = NewRequest();
         var (_, trial) = RunPair(request);
 
-        var read = ParseReadLimits.For(_project.FwDataPath, request.ProposalId, _parser);
+        var read = ParseReadLimits.For(_fwDataPath, request.ProposalId, _parser);
 
         Assert.Equal(trial.Limits!.PerWordParserWorkLimit, read.Work);
         Assert.NotNull(trial.Limits.SecondPass);
@@ -581,11 +620,11 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     [Fact]
     public void ACurrentLimitsReadAlsoHasASecondPassAndTheBaselineAndGrammarProgressReadsShareIt()
     {
-        var current = ParseReadLimits.For(_project.FwDataPath, null, _parser);
+        var current = ParseReadLimits.For(_fwDataPath, null, _parser);
 
         Assert.Equal(current.Work.Work * 10, current.SecondPass!.Work.Work);
         // Progress reads the live grammar at null; a Baseline read gets the same limits, so one index serves both.
-        Assert.Equal(current, ParseReadLimits.For(_project.FwDataPath, "baseline", _parser));
+        Assert.Equal(current, ParseReadLimits.For(_fwDataPath, "baseline", _parser));
     }
 
     [Fact]
@@ -593,7 +632,7 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     {
         var request = NewRequest("untried");
 
-        var read = ParseReadLimits.For(_project.FwDataPath, request.ProposalId, _parser);
+        var read = ParseReadLimits.For(_fwDataPath, request.ProposalId, _parser);
 
         Assert.Contains("current", read.Source);
         Assert.DoesNotContain("frozen", read.Source);
@@ -603,44 +642,44 @@ public sealed class TrialBaselineLimitsTests : IDisposable
     public void ATrialJobThatDoesNotExistIsRefusedWithACodeAndANextStepInsteadOfReadUnderOtherLimits()
     {
         var thrown = Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
-            ParseReadLimits.For(_project.FwDataPath, "trial:no-such-job", _parser));
+            ParseReadLimits.For(_fwDataPath, "trial:no-such-job", _parser));
 
         Assert.Equal(RefusalCodes.QueryTrialNotFound, thrown.Refusal.Code);
         Assert.Contains("Next:", thrown.Refusal.Message);
         Assert.Equal("no-such-job", thrown.Refusal.Facts["job"]);
         Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
-            ParseReadLimits.For(Path.Combine(_project.ManagedRoot, "no-store.fwdata"), "trial:no-such-job", _parser));
+            ParseReadLimits.For(Path.Combine(_managedRoot, "no-store.fwdata"), "trial:no-such-job", _parser));
     }
 
     private void SaveDefault(SelectionParsingLimits limits)
     {
-        var saved = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_project.FwDataPath));
+        var saved = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_fwDataPath));
         Assert.True(saved.Succeeded, saved.Refusal?.Message);
         var result = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
-            _project.FwDataPath, "Default", [], [SeededProject.FirstForm], limits,
+            _fwDataPath, "Default", [], [SeededProject.FirstForm], limits,
             saved.Value!.Selection?.Revision));
         Assert.True(result.Succeeded, result.Refusal?.Message);
     }
 
     private EnqueueTrialRequest NewRequest(string name = "limits")
     {
-        var created = ProposalCommands.New(new NewDraftRequest(_project.FwDataPath, ProductVersion, name, null), TestActors.Person);
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
-        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, ProductVersion, name,
-            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_project.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
+        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(_template.Seed.FirstSenseId).Value, "en", "changed gloss"), TestActors.Person);
         Assert.True(edited.Succeeded, edited.Refusal?.Message);
-        return new EnqueueTrialRequest(_project.FwDataPath, ProductVersion, created.Value!.ProposalId,
+        return new EnqueueTrialRequest(_fwDataPath, ProductVersion, created.Value!.ProposalId,
             Words: [SeededProject.FirstForm]);
     }
 
     private (AssessmentRecord Before, TrialJobInput Trial) RunPair(EnqueueTrialRequest request)
     {
-        var queued = TrialWorkflow.Enqueue(request, _project.ManagedRoot, _parser, BaselineMode.Required,
+        var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required,
             CancellationToken.None);
         Assert.True(queued.Succeeded, queued.Refusal?.Message);
         Assert.Null(queued.Value!.BaselineWarning);
         Assert.Contains("batch", FakeParser.Invocations(_parser));
-        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var trial = TrialJobInput.Parse(new JobRepository(database).Get(queued.Value.Job.JobId)!.InputJson);
         Assert.NotNull(trial.BaselineAssessmentIds);
         var repository = new AssessmentRepository(database);
