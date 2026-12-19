@@ -152,7 +152,7 @@ internal static class AssessmentRetention
         var keptPerKind = new Dictionary<string, int>(StringComparer.Ordinal);
         var maxWordsByKind = new Dictionary<string, (string AssessmentId, long WordCount)>(StringComparer.Ordinal);
         var maxCurrentWords = 0L;
-        (string AssessmentId, string Kind, long WordCount)? bestPrior = null;
+        var bestPriorByKind = new Dictionary<string, (string AssessmentId, long WordCount)>(StringComparer.Ordinal);
 
         using (var command = Command(connection, transaction, """
             SELECT a.AssessmentId, a.Kind, a.SubjectKind,
@@ -202,17 +202,19 @@ internal static class AssessmentRetention
                 }
                 else if (subjectKind == "words" && wordCount > 0)
                 {
-                    if (bestPrior is not { } current ||
-                        wordCount > current.WordCount ||
-                        (wordCount == current.WordCount &&
-                         string.Equals(kind, AssessmentKinds.Coverage, StringComparison.Ordinal) &&
-                         !string.Equals(current.Kind, AssessmentKinds.Coverage, StringComparison.Ordinal)))
-                        bestPrior = (id, kind, wordCount);
+                    // Rows arrive SavedUtc DESC, AssessmentId DESC, so strict > retains the newest max-word run per Kind.
+                    if (!bestPriorByKind.TryGetValue(kind, out var current) || wordCount > current.WordCount)
+                        bestPriorByKind[kind] = (id, wordCount);
                 }
             }
         }
         foreach (var best in maxWordsByKind.Values) keep.Add(best.AssessmentId);
-        if (bestPrior is { } prior && prior.WordCount > maxCurrentWords) keep.Add(prior.AssessmentId);
+        // Compare per Kind when current Baseline has it; else compare to max current words across Kinds.
+        foreach (var (kind, prior) in bestPriorByKind)
+        {
+            var threshold = maxWordsByKind.TryGetValue(kind, out var currentBest) ? currentBest.WordCount : maxCurrentWords;
+            if (prior.WordCount > threshold) keep.Add(prior.AssessmentId);
+        }
         removable.ExceptWith(keep);
         return removable;
     }
@@ -539,9 +541,13 @@ internal static class AssessmentRetention
             foreach (var id in jobIds)
                 if (_hiddenJobs.Add(id) && knownSuperseded is not null && !knownSuperseded.Contains(id))
                     invalidateSuperseded = true;
+            var anyReports = false;
             foreach (var id in reviewReportIds)
+            {
                 _hiddenReviewReports.Add(id);
-            if (reviewReportIds.Any()) _releasedReportJobs = null;
+                anyReports = true;
+            }
+            if (anyReports) _releasedReportJobs = null;
             if (_supersededTrials is not null)
             {
                 if (invalidateSuperseded) _supersededTrials = null;

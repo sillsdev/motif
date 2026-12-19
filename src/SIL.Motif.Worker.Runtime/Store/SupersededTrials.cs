@@ -109,9 +109,18 @@ internal static class SupersededTrials
               AND j.Kind = 'trial'
               AND j.Status = 'completed'
               AND j.ResultJson IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM ReviewReports r3
+                  WHERE r3.ProjectKey = r.ProjectKey
+                    AND r3.ProposalId = r.ProposalId
+                    AND r3.TrialJobId = r.TrialJobId
+                    AND ({ReviewReportRepository.JudgedAtSql("r3")} > {ReviewReportRepository.JudgedAtSql("r")}
+                         OR ({ReviewReportRepository.JudgedAtSql("r3")} = {ReviewReportRepository.JudgedAtSql("r")}
+                             AND r3.ReportId > r.ReportId)))
               AND EXISTS (
                   SELECT 1 FROM ReviewReports r2
-                  WHERE r2.ProposalId = r.ProposalId
+                  WHERE r2.ProjectKey = r.ProjectKey
+                    AND r2.ProposalId = r.ProposalId
                     AND r2.TrialJobId != r.TrialJobId
                     AND ({ReviewReportRepository.JudgedAtSql("r2")} > {ReviewReportRepository.JudgedAtSql("r")}
                          OR ({ReviewReportRepository.JudgedAtSql("r2")} = {ReviewReportRepository.JudgedAtSql("r")}
@@ -122,7 +131,7 @@ internal static class SupersededTrials
         {
             var jobId = reader.GetString(0);
             var ids = ReadResultAssessmentIds(reader.GetString(1));
-            if (ids is null) continue;
+            if (ids is null || ids.Length == 0) continue;
             var anyAlive = false;
             foreach (var id in ids)
             {

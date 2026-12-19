@@ -145,6 +145,7 @@ public static class ReviewInputArtifacts
         var protectedJobs = new HashSet<string>(StringComparer.Ordinal);
         var publishedJobs = new HashSet<string>(StringComparer.Ordinal);
         var supersededReleasedJobs = new HashSet<string>(StringComparer.Ordinal);
+        var nonSupersededJobs = new HashSet<string>(StringComparer.Ordinal);
         var before = new HashSet<string>(StringComparer.Ordinal);
         using (var exists = connection.CreateCommand())
         {
@@ -156,14 +157,24 @@ public static class ReviewInputArtifacts
                 reports.Transaction = transaction;
                 reports.CommandText = $"""
                     SELECT r.TrialJobId, r.InputReferencesJson, r.DetailAvailable,
+                           NOT EXISTS (
+                               SELECT 1 FROM ReviewReports r3
+                               WHERE r3.ProjectKey = r.ProjectKey
+                                 AND r3.ProposalId = r.ProposalId
+                                 AND r3.TrialJobId = r.TrialJobId
+                                 AND ({ReviewReportRepository.JudgedAtSql("r3")} > {ReviewReportRepository.JudgedAtSql("r")}
+                                      OR ({ReviewReportRepository.JudgedAtSql("r3")} = {ReviewReportRepository.JudgedAtSql("r")}
+                                          AND r3.ReportId > r.ReportId))
+                           ) AS IsNewestForJob,
                            EXISTS (
                                SELECT 1 FROM ReviewReports r2
-                               WHERE r2.ProposalId = r.ProposalId
+                               WHERE r2.ProjectKey = r.ProjectKey
+                                 AND r2.ProposalId = r.ProposalId
                                  AND r2.TrialJobId != r.TrialJobId
                                  AND ({ReviewReportRepository.JudgedAtSql("r2")} > {ReviewReportRepository.JudgedAtSql("r")}
                                       OR ({ReviewReportRepository.JudgedAtSql("r2")} = {ReviewReportRepository.JudgedAtSql("r")}
                                           AND r2.ReportId > r.ReportId))
-                           ) AS HasNewer
+                           ) AS HasNewerOtherJob
                     FROM ReviewReports r;
                     """;
                 using var reader = reports.ExecuteReader();
@@ -171,9 +182,12 @@ public static class ReviewInputArtifacts
                 {
                     var trialJobId = reader.GetString(0);
                     publishedJobs.Add(trialJobId);
+                    var isNewestForJob = reader.GetInt64(3) != 0;
+                    var hasNewerOtherJob = reader.GetInt64(4) != 0;
+                    if (isNewestForJob && !hasNewerOtherJob) nonSupersededJobs.Add(trialJobId);
                     if (reader.GetInt64(2) == 0 && reader.GetString(1) == "[]")
                     {
-                        if (reader.GetInt64(3) != 0) supersededReleasedJobs.Add(trialJobId);
+                        if (isNewestForJob && hasNewerOtherJob) supersededReleasedJobs.Add(trialJobId);
                         continue;
                     }
                     protectedJobs.Add(trialJobId);
@@ -247,7 +261,8 @@ public static class ReviewInputArtifacts
                 if (proposalId is null)
                     throw new InvalidDataException($"Trial job '{jobId}' is missing its Proposal identity; review input retention is unknown.");
                 var active = !JobStateMachine.IsTerminal(JobStatusJson.Parse(reader.GetString(1)));
-                var supersededReleased = supersededReleasedJobs.Contains(jobId) && !protectedJobs.Contains(jobId);
+                var supersededReleased = supersededReleasedJobs.Contains(jobId) &&
+                    !protectedJobs.Contains(jobId) && !nonSupersededJobs.Contains(jobId);
                 if (active || !publishedJobs.Contains(jobId) || protectedJobs.Contains(jobId) ||
                     (!supersededReleased && statuses.TryGetValue(proposalId, out var status) &&
                      ProposalDifferenceRetention.KeepsWordDetail(status)))
@@ -471,7 +486,8 @@ public static class ReviewInputArtifacts
         var catalogCases = new List<(ReviewPlannedCase Case, ReviewInputCatalog.Entry Entry)>();
         var unresolvedCases = new List<(ReviewPlannedCase Case, ReviewInputCatalog.WordEntry Entry)>();
         var extraCases = new List<ReviewPlannedCase>();
-        if (ReviewInputCatalog.IsStrictlySortedByCaseKey(inputs.Cases))
+        var wasStrictlySorted = ReviewInputCatalog.IsStrictlySortedByCaseKey(inputs.Cases);
+        if (wasStrictlySorted)
         {
             var seenIdentities = new HashSet<(string Ws, string Word, string WordformId)>();
             var seenWords = new HashSet<(byte Kind, string? Ws, string Word)>();
@@ -503,6 +519,8 @@ public static class ReviewInputArtifacts
         {
             foreach (var (item, _) in unresolvedCases) extraCases.Add(item);
             unresolvedCases.Clear();
+            if (wasStrictlySorted && catalogCases.Count == 0 && extraCases.Count > 1)
+                extraCases.Sort(static (a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
         }
 
         string? catalogSha256 = null;
@@ -731,7 +749,7 @@ public static class ReviewInputArtifacts
     }
 
     private static (SparseEntry<string>[]? Sparse, SparseEntry<string>[]? WordSparse, Dictionary<string, string>? Extra) PackCaseMap(
-        IReadOnlyDictionary<string, string>? map, Dictionary<string, int> caseKeyToIndex, Dictionary<string, int> wordKeyToIndex)
+        IReadOnlyDictionary<string, string>? map, Dictionary<string, int> caseKeyToIndex, Dictionary<string, int> wordCaseKeyToIndex)
     {
         if (map is null) return (null, null, null);
         var catalogItems = new List<(int Index, string Value)>();
@@ -740,7 +758,7 @@ public static class ReviewInputArtifacts
         foreach (var pair in map)
         {
             if (caseKeyToIndex.TryGetValue(pair.Key, out var index)) catalogItems.Add((index, pair.Value));
-            else if (wordKeyToIndex.TryGetValue(pair.Key, out var wordIndex)) wordItems.Add((wordIndex, pair.Value));
+            else if (wordCaseKeyToIndex.TryGetValue(pair.Key, out var wordIndex)) wordItems.Add((wordIndex, pair.Value));
             else extra[pair.Key] = pair.Value;
         }
         catalogItems.Sort(static (a, b) => a.Index.CompareTo(b.Index));
