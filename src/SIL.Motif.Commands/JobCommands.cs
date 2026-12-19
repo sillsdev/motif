@@ -328,7 +328,8 @@ public static class JobCommands
                     });
                 if (input.ReviewInputs is not null)
                 {
-                    try { TrialExportCapture.PublishInterrupted(database, stopped, Side.Before, stop.Code, stop.Message); }
+                    TrialReviewLedger? ledger = null;
+                    try { ledger = TrialExportCapture.PublishInterruptedWithLedger(database, stopped, Side.Before, stop.Code, stop.Message); }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
                         System.Diagnostics.Trace.TraceError("Could not publish the interrupted Trial export: {0}", exception.Message);
@@ -336,7 +337,7 @@ public static class JobCommands
                     try
                     {
                         new SIL.Motif.Worker.Runtime.Review.TrialReviewPublisher(database).PublishAsync(
-                            new SIL.Motif.Worker.Runtime.Review.ReviewPublishRequest(stopped.JobId), CancellationToken.None)
+                            new SIL.Motif.Worker.Runtime.Review.ReviewPublishRequest(stopped.JobId), ledger, CancellationToken.None)
                             .GetAwaiter().GetResult();
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
@@ -1035,9 +1036,10 @@ public static class JobCommands
             if (changed.Kind == TrialKind && changed.Status == JobStatus.Cancelled &&
                 TrialJobInput.Parse(changed.InputJson).ReviewInputs is not null)
             {
+                TrialReviewLedger? ledger = null;
                 try
                 {
-                    TrialExportCapture.PublishInterrupted(database, changed, Side.After, "cancelled", "The candidate was cancelled before dispatch.");
+                    ledger = TrialExportCapture.PublishInterruptedWithLedger(database, changed, Side.After, "cancelled", "The candidate was cancelled before dispatch.");
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -1046,7 +1048,7 @@ public static class JobCommands
                 try
                 {
                     new SIL.Motif.Worker.Runtime.Review.TrialReviewPublisher(database).PublishAsync(
-                        new SIL.Motif.Worker.Runtime.Review.ReviewPublishRequest(changed.JobId), deadline)
+                        new SIL.Motif.Worker.Runtime.Review.ReviewPublishRequest(changed.JobId), ledger, deadline)
                         .GetAwaiter().GetResult();
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)

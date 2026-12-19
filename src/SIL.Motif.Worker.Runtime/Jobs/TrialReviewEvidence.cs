@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
@@ -95,16 +94,16 @@ public static class TrialReviewEvidence
         return JsonSerializer.Deserialize<TrialReviewObservation[]>(bytes, MotifJson.CreateOptions())
             ?? throw new InvalidDataException("Before evidence is empty.");
     }
-    /// <summary>Reads a Trial ledger, including before evidence when the worker never started.</summary>
-    public static TrialReviewLedger? ReadJob(MotifDatabase database, string jobId)
+    /// <summary>Reconstructs a Trial ledger from SQLite and retained before inputs without touching disk sidecars.</summary>
+    internal static TrialReviewLedger? BuildFromStore(MotifDatabase database, string jobId)
     {
         var job = new JobRepository(database).Get(jobId) ?? throw new KeyNotFoundException("The Trial job is missing.");
         var input = TrialJobInput.Parse(job.InputJson);
         if (input.ReviewInputs is not { } reference) return null;
         var inputs = ReviewInputArtifacts.Read(database, reference).Inputs;
-        var ledger = Open(database, jobId, reference);
+        var ledger = new TrialReviewLedger(jobId, reference, [], [], []);
         if (input.ReviewBeforePartial is { } partial)
-            ledger = ledger with { Before = ledger.Before.Concat(ReadBefore(database, partial))
+            ledger = ledger with { Before = ReadBefore(database, partial)
                 .DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
         var repository = new AssessmentRepository(database);
         foreach (var partition in input.ReviewBaselines ?? [])
@@ -113,62 +112,38 @@ public static class TrialReviewEvidence
             ledger = ledger with { Before = ledger.Before.Concat(Observe(inputs, partition.CaseKeys, words))
                 .DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
         }
-        if (input.ReviewBeforeStopCode is { } stop && !ledger.Interruptions.Any(item => item.Side == "before" && item.Code == stop))
+        if (input.ReviewBeforeStopCode is { } stop)
             ledger = Interrupt(ledger, inputs, "before", stop);
-        return ledger;
-    }
-
-    /// <summary>Creates or reads the ledger while preserving an earlier attempt's evidence.</summary>
-    public static TrialReviewLedger Open(MotifDatabase database, string jobId, ReviewInputReference inputs)
-    {
-        var path = PathFor(database, jobId);
-        if (!File.Exists(path)) return new(jobId, inputs, [], [], []);
-        var ledger = JsonSerializer.Deserialize<TrialReviewLedger>(File.ReadAllBytes(path), MotifJson.CreateOptions())
-            ?? throw new InvalidDataException("The Trial review ledger is empty.");
-        if (ledger.JobId != jobId || ledger.Inputs != inputs)
-            throw new InvalidDataException("The Trial review ledger does not match its job.");
-        return ledger;
-    }
-
-    /// <summary>Atomically publishes a complete ledger snapshot for a job.</summary>
-    public static void Save(MotifDatabase database, TrialReviewLedger ledger)
-    {
-        var path = PathFor(database, ledger.JobId);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        if (!string.IsNullOrWhiteSpace(job.ResultJson) &&
+            TrialJobHandler.TryParseCompletionReview(job.ResultJson) is { } completion)
         {
-            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536))
+            if (completion.ReviewAfter is not null)
             {
-                JsonSerializer.Serialize(stream, ledger, MotifJson.CreateOptions());
+                var after = new List<TrialReviewObservation>();
+                foreach (var partition in completion.ReviewAfter)
+                {
+                    var seenOwners = new HashSet<string>(StringComparer.Ordinal);
+                    var words = partition.AssessmentIds
+                        .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
+                        .SelectMany(id => repository.Get(id).Words ?? []);
+                    after.AddRange(Observe(inputs, partition.CaseKeys, words));
+                }
+                ledger = ledger with
+                {
+                    After = after.DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray(),
+                };
             }
-            File.Move(temporary, path, overwrite: true);
+            ledger = ledger with
+            {
+                BeforeWarnings = completion.ReviewBeforeWarnings,
+                AfterWarnings = completion.ReviewAfterWarnings,
+                CandidateFileDigest = completion.ReviewCandidateFileDigest,
+                ShadowedAlternates = completion.ReviewShadowedAlternates,
+                GdrSync = completion.ReviewGdrSync,
+                GdrClaimScopes = completion.ReviewGdrClaimScopes,
+            };
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
-
-    internal static void SaveForClaim(MotifDatabase database, TrialReviewLedger ledger, string? claimToken) =>
-        WithClaim(database, ledger.JobId, claimToken, () => Save(database, ledger));
-
-    internal static void WithClaim(MotifDatabase database, string jobId, string? claimToken, Action publish) =>
-        WithClaim(database, jobId, claimToken, (_, _) => publish());
-
-    internal static void WithClaim(MotifDatabase database, string jobId, string? claimToken,
-        Action<SqliteConnection, SqliteTransaction> publish)
-    {
-        if (string.IsNullOrWhiteSpace(claimToken))
-            throw new OperationCanceledException("The Trial has no active claim for review evidence publication.");
-        using var connection = database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM Jobs WHERE JobId = $id AND ClaimToken IS $token;";
-        command.Parameters.AddWithValue("$id", jobId);
-        command.Parameters.AddWithValue("$token", (object?)claimToken ?? DBNull.Value);
-        if (Convert.ToInt64(command.ExecuteScalar()) != 1)
-            throw new OperationCanceledException("The Trial claim no longer owns review evidence publication.");
-        publish(connection, transaction);
-        transaction.Commit();
+        return ledger;
     }
 
     /// <summary>Maps only producer-attributed word rows to the planned cases of one partition.</summary>
@@ -199,13 +174,5 @@ public static class TrialReviewEvidence
             stopped.Order(StringComparer.Ordinal).ToArray(), inputs.Cases.Select(item => item.CaseKey)
                 .Where(key => !completed.Contains(key) && !stopped.Contains(key)).Order(StringComparer.Ordinal).ToArray());
         return ledger with { Interruptions = [.. ledger.Interruptions, interruption] };
-    }
-
-    private static string PathFor(MotifDatabase database, string jobId)
-    {
-        if (string.IsNullOrWhiteSpace(jobId))
-            throw new ArgumentException("Invalid job identity.", nameof(jobId));
-        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(jobId)));
-        return Path.Combine(SIL.Motif.Host.MotifDataPaths.ReviewEvidence(database.FullPath), key + ".json");
     }
 }

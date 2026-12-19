@@ -123,10 +123,9 @@ public sealed class TrialReviewInterruptionTests
             new JobRepository(database).RecordInterrupted("job/test", "project", "trial", json, "{}",
                 "2026-11-07T00:00:00Z", JobStatus.Failed);
 
-            var ledger = TrialReviewEvidence.ReadJob(database, "job/test")!;
+            var ledger = TrialReviewEvidence.BuildFromStore(database, "job/test")!;
             Assert.Equal(Completion.Stopped, Assert.Single(ledger.Before).Completion);
             Assert.Equal(new[] { "b", "c" }, Assert.Single(ledger.Interruptions).PendingCaseKeys);
-            Assert.Throws<OperationCanceledException>(() => TrialReviewEvidence.SaveForClaim(database, ledger, "stale-claim"));
         }
         finally { Directory.Delete(root, recursive: true); }
     }

@@ -404,16 +404,31 @@ public sealed class TrialReviewArgvTests
             var revision = FrozenProposalRevision.Create(proposalJson);
             new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(CanonicalId.Parse(proposal),
                 revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), TestActors.Person.Identity);
-            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference);
+            var (before, after) = observe("");
+            var beforePartial = before.Length > 0 ? TrialReviewEvidence.StoreBefore(database, before) : null;
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference, ReviewBeforePartial: beforePartial);
             var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             if (expectedCapped is not null) inputNode["expectedCapped"] = JsonSerializer.SerializeToNode(expectedCapped);
             if (expectedGain is not null) inputNode["expectedGain"] = JsonSerializer.SerializeToNode(expectedGain);
+            var resultJson = "{}";
+            if (after.Length > 0)
+            {
+                var afterId = "assessment/" + Guid.NewGuid().ToString("N");
+                var selection = SIL.Motif.Host.Corpus.Selection.Create("scope", words);
+                new AssessmentRepository(database).Record(new NewAssessmentRecord(afterId, null, null, "pangloss",
+                    "Coverage", "{}", "scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(selection, "none", "1"),
+                    JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
+                    new AssessmentRecordMaterial.Words(after.Select(row =>
+                        new SIL.Motif.Host.Parser.AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology }).ToArray(), null)));
+                resultJson = JsonSerializer.Serialize(new
+                {
+                    reviewAfter = new[] { new ReviewAfterPartition("ws", after.Select(row => row.CaseKey).ToArray(), [afterId]) },
+                }, MotifJson.CreateOptions());
+            }
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
-                "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
-            var (before, after) = observe("");
-            TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference, before, after, []));
+                resultJson, "2026-01-01T00:00:00Z", JobStatus.Failed);
             if (publishExport) SIL.Motif.Tests.TestFixtures.TrialExportSeed.Publish(database, job, proposal, words, nonExplicit);
             return CommandOutcome<string>.Success("seeded");
         });

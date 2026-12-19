@@ -130,9 +130,9 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             var subject = new GrammarWarningPart("subject", GrammarWarningPartRole.Object) { SubjectGuid = Form1 };
             var warning = new GrammarWarning(GrammarDiagnosticLevel.Warning, "label", [subject], [], "warning")
                 { Code = "new-warning", Origin = GrammarFindingOrigin.Check };
-            TrialReviewEvidence.Save(database, new TrialReviewLedger(job, inputRef, before, after, []) { BeforeWarnings = [], AfterWarnings = [warning] });
+            var ledger = new TrialReviewLedger(job, inputRef, before, after, []) { BeforeWarnings = [], AfterWarnings = [warning] };
             var publisher = new TrialReviewPublisher(database);
-            var firstId = publisher.PublishAsync(new ReviewPublishRequest(job)).GetAwaiter().GetResult();
+            var firstId = publisher.PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult();
             var first = new ReviewReportRepository(database).ReadManifest(firstId)!.Summary;
             var jobs = new JobRepository(database);
             var candidateId = ParsimonyAutoRun.Enqueue(database, jobs.Get(job)!, baseline, false)!;
@@ -164,7 +164,7 @@ public sealed class ReviewAcceptanceFixture : IDisposable
                 command.Parameters.AddWithValue("$id", candidateId);
                 command.ExecuteNonQuery();
             }
-            return CommandOutcome<string>.Success(publisher.PublishAsync(new ReviewPublishRequest(job)).GetAwaiter().GetResult().Value);
+            return CommandOutcome<string>.Success(publisher.PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult().Value);
         });
         if (!outcome.Succeeded) throw new InvalidOperationException(outcome.Refusal?.Message);
         Report = outcome.Value!;
@@ -199,8 +199,8 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             new JobRepository(database).RecordInterrupted(job, key, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
                 resultJson, "2026-01-01T00:00:00Z", JobStatus.Failed);
             var observation = new TrialReviewObservation("work", "work", "complete", evidence);
-            TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference, [observation], [observation], []) { BeforeWarnings = [], AfterWarnings = [] });
-            return CommandOutcome<string>.Success(new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job)).GetAwaiter().GetResult().Value);
+            var ledger = new TrialReviewLedger(job, reference, [observation], [observation], []) { BeforeWarnings = [], AfterWarnings = [] };
+            return CommandOutcome<string>.Success(new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult().Value);
         });
         if (!result.Succeeded) throw new InvalidOperationException(result.Refusal?.Message);
         return result.Value!;

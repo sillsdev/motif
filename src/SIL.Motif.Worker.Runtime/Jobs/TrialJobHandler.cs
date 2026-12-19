@@ -242,6 +242,9 @@ internal sealed class TrialJobHandler
     /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
     internal Action<ClaimedJob, BaselineToken>? AfterCommit { get; set; }
 
+    /// <summary>Called when a Trial stops early with an in-memory review ledger before the job is marked terminal.</summary>
+    internal Action<TrialReviewLedger>? AfterInterrupted { get; set; }
+
     /// <summary>How long a parser stage of a Trial may run before it is reported as not checked.</summary>
     internal TimeSpan StageTimeout { get; set; } = PanGlossInvoker.DefaultWallClockCap;
 
@@ -255,7 +258,7 @@ internal sealed class TrialJobHandler
             var artifact = ReviewInputArtifacts.Read(claim.Database, reference);
             var frozen = artifact.Inputs;
             var export = new TrialExportCapture(claim.Database, artifact, input);
-            var ledger = TrialReviewEvidence.Open(claim.Database, claim.JobId, reference);
+            var ledger = new TrialReviewLedger(claim.JobId, reference, [], [], []);
             if (input.ReviewBeforePartial is { } partial)
             {
                 var observations = TrialReviewEvidence.ReadBefore(claim.Database, partial);
@@ -282,7 +285,6 @@ internal sealed class TrialJobHandler
                 export.BeforeInterrupted(beforeStop);
             }
             review = new ReviewEvidenceState(claim.Database, claim.CapturedClaimToken, frozen, ledger, export);
-            review.Save();
         }
         var seconds = new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
         var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
@@ -298,8 +300,12 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
-            review?.Interrupt(CancellationCode());
-            review?.PublishExport();
+            if (review is not null)
+            {
+                review.Interrupt(CancellationCode());
+                review.PublishExport();
+                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+            }
             if (!budget.IsCancellationRequested || cancellationToken.IsCancellationRequested)
                 return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
             var completed = Volatile.Read(ref progress.Done);
@@ -323,17 +329,23 @@ internal sealed class TrialJobHandler
         public TrialReviewLedger Ledger { get; private set; } = ledger;
         public TrialExportCapture Export { get; } = export;
         public string? BaselinePath { get; set; }
+        public bool ClaimLost { get; private set; }
         private bool _exportPublished;
+        private bool _interrupted;
 
         public void PublishExport(bool releaseAfter = true)
         {
-            if (_exportPublished || string.IsNullOrWhiteSpace(claimToken)) return;
+            if (_exportPublished || ClaimLost || string.IsNullOrWhiteSpace(claimToken)) return;
             try
             {
                 Ledger = Export.FreezeLedgerReadings(Ledger, BaselinePath);
-                Save();
                 Export.Publish(database, Ledger.JobId, claimToken, releaseAfter);
                 _exportPublished = true;
+            }
+            catch (OperationCanceledException)
+            {
+                ClaimLost = true;
+                throw;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -341,7 +353,6 @@ internal sealed class TrialJobHandler
             }
         }
 
-        public void Save() => TrialReviewEvidence.SaveForClaim(database, Ledger, claimToken);
         public void Add(IReadOnlyCollection<string> keys, IEnumerable<AssessedWord> words)
         {
             var observed = TrialReviewEvidence.Observe(Inputs, keys, words);
@@ -352,32 +363,27 @@ internal sealed class TrialJobHandler
                     : Ledger.After.Concat(observed).GroupBy(item => item.CaseKey, StringComparer.Ordinal)
                         .Select(group => group.Last()).ToArray(),
             };
-            Save();
         }
-        public void SetWarnings(GrammarCheckResponse before, GrammarCheckResponse after)
-        {
+        public void SetWarnings(GrammarCheckResponse before, GrammarCheckResponse after) =>
             Ledger = Ledger with { BeforeWarnings = before.Findings.ToArray(), AfterWarnings = after.Findings.ToArray(),
                 ShadowedAlternates = after.ShadowedAlternates };
-            Save();
-        }
         public void SetGdrSync(GdrCheckResponse? check, IReadOnlyList<GdrClaimScope>? claimScopes = null)
         {
             if (check is null) return;
             Ledger = Ledger with { GdrSync = check, GdrClaimScopes = claimScopes };
-            Save();
         }
         public void BindCandidate(string path)
         {
             if (!File.Exists(path)) return;
             using var stream = File.OpenRead(path);
             Ledger = Ledger with { CandidateFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream)) };
-            Save();
         }
         public void Interrupt(string code, string? detail = null)
         {
+            if (_interrupted || _exportPublished) return;
+            _interrupted = true;
             Export.AfterInterrupted(code, detail);
             Ledger = TrialReviewEvidence.Interrupt(Ledger, Inputs, "after", code);
-            Save();
         }
     }
 
@@ -474,16 +480,19 @@ internal sealed class TrialJobHandler
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            export?.AfterInterrupted(JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable, exception.Message);
+            var code = JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable;
+            if (review is not null) review.Interrupt(code, exception.Message);
+            else export?.AfterInterrupted(code, exception.Message);
             PublishEvidence();
+            if (review is not null)
+            {
+                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+            }
             TryDeleteDirectory(scratchRoot);
             var detail = JobFailureDetail.Serialize(exception);
             // A successful terminal status may not carry a failure category, so only Failed gets one here.
             if (JobFailureDetail.Category(exception) is { } category)
-            {
-                review?.Interrupt(JobFailureDetail.Code(exception)!);
                 return new JobOutcome(JobStatus.Failed, category, detail);
-            }
             return claim.Job.DryRunPublished
                 ? new JobOutcome(JobStatus.CompletedWithAssessmentFailure, JobFailureCategory.None, detail)
                 : new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, detail);
@@ -675,7 +684,15 @@ internal sealed class TrialJobHandler
                     new TrialCompletion(baseline.Token, assessmentIds, input.AllWords, grammarCheckWarning,
                         droppedGrammar, hasReview ? reviewAfter : null,
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
-                        { Phases = phases.Snapshot() },
+                        {
+                            Phases = phases.Snapshot(),
+                            ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
+                            ReviewAfterWarnings = review?.Ledger.AfterWarnings,
+                            ReviewCandidateFileDigest = review?.Ledger.CandidateFileDigest,
+                            ReviewShadowedAlternates = review?.Ledger.ShadowedAlternates,
+                            ReviewGdrSync = review?.Ledger.GdrSync,
+                            ReviewGdrClaimScopes = review?.Ledger.GdrClaimScopes,
+                        },
                     MotifJson.CreateOptions());
                 try
                 {
@@ -691,6 +708,11 @@ internal sealed class TrialJobHandler
                         {
                             ReportTrialMaintenanceFailure(claim.JobId, "retain uncertain Assessment artifacts", retainException);
                         }
+                    }
+                    if (review is not null)
+                    {
+                        review.Interrupt(RefusalCodes.AssessUnavailable, exception.Message);
+                        if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
                     }
                     ReportTrialMaintenanceFailure(claim.JobId, "confirm publication", exception);
                     ReleaseSettledTrialParseLease(parseLease, claim.JobId);
@@ -712,17 +734,26 @@ internal sealed class TrialJobHandler
                 }
 
                 // The new Trial has replaced the earlier ones; release what only they held, while the lease is ours.
-                var releasedTrials = 0;
-                try { releasedTrials = SupersededTrialRetention.Run(claim.Database, parseLease, _workerRoot, cancellationToken).Assessments; }
+                try { SupersededTrialRetention.Run(claim.Database, parseLease, _workerRoot, cancellationToken); }
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "release superseded Trials", exception); }
                 ReleaseSettledTrialParseLease(parseLease, claim.JobId);
-                if (releasedTrials > 0)
+                try { SupersededTrialRetention.SweepSources(claim.Database, _workerRoot, cancellationToken); }
+                catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "sweep source copies", exception); }
+                var afterCommitStarted = Stopwatch.GetTimestamp();
+                if (review is not null)
                 {
-                    try { SupersededTrialRetention.SweepSources(claim.Database, _workerRoot, cancellationToken); }
-                    catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "sweep source copies", exception); }
+                    try
+                    {
+                        await new Runtime.Review.TrialReviewPublisher(claim.Database)
+                            .PublishAsync(new Runtime.Review.ReviewPublishRequest(claim.JobId), review.Ledger, CancellationToken.None)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        ReportTrialMaintenanceFailure(claim.JobId, "publish Trial review report", exception);
+                    }
                 }
                 // Advisory follow-on work: whatever it does, the committed Trial stays as it is.
-                var afterCommitStarted = Stopwatch.GetTimestamp();
                 try { AfterCommit?.Invoke(claim, baseline.Token); }
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "queue Parsimony", exception); }
                 cleanupExcluded = TrialPhaseLog.Since(afterCommitStarted);
@@ -745,7 +776,8 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
-            export?.AfterInterrupted(cancellationCode());
+            if (review is not null) review.Interrupt(cancellationCode());
+            else export?.AfterInterrupted(cancellationCode());
             PublishEvidence();
             throw;
         }
@@ -755,6 +787,10 @@ internal sealed class TrialJobHandler
             if (review is not null) review.Interrupt(code, exception.Message);
             else export?.AfterInterrupted(code, exception.Message);
             PublishEvidence();
+            if (review is not null)
+            {
+                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+            }
             var detail = JobFailureDetail.Serialize(exception);
             if (JobFailureDetail.Category(exception) is { } category)
                 return new JobOutcome(JobStatus.Failed, category, detail);
@@ -1064,7 +1100,13 @@ internal sealed class TrialJobHandler
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed record TrialCompletion(
+    internal static TrialCompletion? TryParseCompletionReview(string resultJson)
+    {
+        try { return JsonSerializer.Deserialize<TrialCompletion>(resultJson, MotifJson.CreateOptions()); }
+        catch (JsonException) { return null; }
+    }
+
+    internal sealed record TrialCompletion(
         [property: JsonPropertyName("baselineToken")] BaselineToken BaselineToken,
         [property: JsonPropertyName("assessmentIds")] IReadOnlyList<string> AssessmentIds,
         [property: JsonPropertyName("allWords")] bool AllWords,
@@ -1077,5 +1119,17 @@ internal sealed class TrialJobHandler
     {
         [JsonPropertyName("phases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<TrialPhase>? Phases { get; init; }
+        [JsonPropertyName("reviewBeforeWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<GrammarWarning>? ReviewBeforeWarnings { get; init; }
+        [JsonPropertyName("reviewAfterWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<GrammarWarning>? ReviewAfterWarnings { get; init; }
+        [JsonPropertyName("reviewCandidateFileDigest"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReviewCandidateFileDigest { get; init; }
+        [JsonPropertyName("reviewShadowedAlternates"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ShadowedAlternatesReport? ReviewShadowedAlternates { get; init; }
+        [JsonPropertyName("reviewGdrSync"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public GdrCheckResponse? ReviewGdrSync { get; init; }
+        [JsonPropertyName("reviewGdrClaimScopes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<GdrClaimScope>? ReviewGdrClaimScopes { get; init; }
     }
 }

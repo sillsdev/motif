@@ -164,11 +164,6 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
                 Baseline = baseline.Value.Token,
                 BaselineFile = baselineFwPath,
             });
-            var ledger = new TrialReviewLedger(jobId, reference,
-                TrialReviewEvidence.Observe(frozen, cases.Select(c => c.CaseKey).ToArray(), coverageRecord.Words),
-                TrialReviewEvidence.Observe(frozen, cases.Select(c => c.CaseKey).ToArray(), coverageRecord.Words),
-                []);
-            TrialReviewEvidence.Save(database, ledger);
 
             var proposalJson = JsonSerializer.Serialize(new
             {
@@ -210,10 +205,6 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         Assert.Equal(loadedCoverage.Words[^1].Word, loadedCorrectness.Words[^1].Word);
         Assert.NotNull(loadedCoverage.Words[0].Morphology?.Analyses[0].Signature);
         Assert.NotNull(loadedCoverage.Words[0].Morphology?.Analyses[0].MorphemeAcceptance);
-
-        var savedLedger = TrialReviewEvidence.Open(database, jobId, reference!);
-        Assert.Equal(WordCount, savedLedger.Before.Count);
-        Assert.Equal(WordCount, savedLedger.After.Count);
 
         var receipt = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(database, jobId));
         Assert.Equal(WordCount, receipt.Denominators.Submitted);

@@ -311,11 +311,11 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             TrialReviewObservation Observe(string key, string word, bool parses) => new(key, word, "complete",
                 new ParseWordEvidence("pangloss.parse-analysis", 0, word, 0, false, false, false,
                     parses ? [new ParseAnalysis([new ParseMorph(form, msa, null, null)])] : [], []));
-            TrialReviewEvidence.Save(database, new TrialReviewLedger(job, reference,
+            var ledger = new TrialReviewLedger(job, reference,
                 [Observe(attestedCase.CaseKey, attested, false), Observe(inventedCase.CaseKey, invented, false)],
-                [Observe(attestedCase.CaseKey, attested, true), Observe(inventedCase.CaseKey, invented, true)], []));
+                [Observe(attestedCase.CaseKey, attested, true), Observe(inventedCase.CaseKey, invented, true)], []);
 
-            var id = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job));
+            var id = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job), ledger);
             var gains = Assert.IsType<GainSummary>(new ReviewReportRepository(database).ReadManifest(id)!.Summary.Summary.Gains);
             Assert.True(gains.AttestedGained >= 1);
             Assert.True(gains.GeneratedGained >= 1);

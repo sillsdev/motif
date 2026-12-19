@@ -9,7 +9,7 @@ are protected.
 Pruning removes this project's unreferenced invocation directories when their Assessments are removed or the
 directories are older than 30 days. Directories whose ownership cannot be proven are kept, and prune reports their count, total size and parent path. Project grammar checks keep the two most recent Baselines, and Trial grammar checks keep the newest five rows per Proposal. Responses are compressed.
 
-The worker root's retained Assessment sources (`assessment-sources`), runs (`assessment-runs`) and published Baselines (`baselines`) have no size budget and no settings. Each Assess, Trial, Apply and Baseline capture removes what it supersedes once its rows commit, and a release that a busy lease or a crash left pending is finished by the next Assess or Trial, and for Baselines also by a runner start; a pending Assessment-row release waits for the project's next Assess, Trial or Apply. A runner start also removes orphan run and source folders. `store prune` repairs anything else.
+The worker root's retained Assessment sources (`assessment-sources`), runs (`assessment-runs`) and published Baselines (`baselines`) have no per-project settings and target 5 GiB together (see Retention below). Each Assess, Trial, Apply and Baseline capture removes what it supersedes once its rows commit, and a release that a busy lease or a crash left pending is finished by the next Assess or Trial, and for Baselines also by a runner start; a pending Assessment-row release waits for the project's next Assess, Trial or Apply. A runner start and post-Trial sweeps also remove orphan run folders and unreferenced regular files or directories in `assessment-sources`. `store prune` repairs anything else.
 
 ## Retention
 

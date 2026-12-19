@@ -113,10 +113,14 @@ public sealed class TrialExportCapture
     }
 
     /// <summary>Publishes observations for a Trial interrupted before the worker could measure the candidate.</summary>
-    public static void PublishInterrupted(MotifDatabase database, JobRecord job, Side side, string code, string message)
+    public static void PublishInterrupted(MotifDatabase database, JobRecord job, Side side, string code, string message) =>
+        _ = PublishInterruptedWithLedger(database, job, side, code, message);
+
+    internal static TrialReviewLedger? PublishInterruptedWithLedger(MotifDatabase database, JobRecord job, Side side,
+        string code, string message)
     {
         var input = TrialJobInput.Parse(job.InputJson);
-        if (input.ReviewInputs is not { } reference) return;
+        if (input.ReviewInputs is not { } reference) return null;
         var capture = new TrialExportCapture(database, ReviewInputArtifacts.Read(database, reference), input);
         if (input.ReviewBeforePartial is { } partial)
             capture.BeforePartial(TrialReviewEvidence.ReadBefore(database, partial));
@@ -127,9 +131,12 @@ public sealed class TrialExportCapture
         }
         if (side == Side.Before) capture.BeforeInterrupted(code, message);
         else capture.AfterInterrupted(code, message);
-        var ledger = TrialReviewEvidence.ReadJob(database, job.JobId)!;
-        TrialReviewEvidence.Save(database, capture.FreezeLedgerReadings(ledger, null));
+        var ledger = TrialReviewEvidence.BuildFromStore(database, job.JobId)!;
+        if (side == Side.After && !ledger.Interruptions.Any(item => item.Side == "after" && item.Code == code))
+            ledger = TrialReviewEvidence.Interrupt(ledger, capture._input.Inputs, "after", code);
+        var frozen = capture.FreezeLedgerReadings(ledger, null);
         capture.Publish(database, job.JobId);
+        return frozen;
     }
 
     internal TrialReviewLedger FreezeLedgerReadings(TrialReviewLedger ledger, string? baselinePath)

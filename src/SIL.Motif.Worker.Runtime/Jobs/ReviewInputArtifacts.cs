@@ -99,7 +99,6 @@ public static class ReviewInputArtifacts
         var protectedJobs = new HashSet<string>(StringComparer.Ordinal);
         var publishedJobs = new HashSet<string>(StringComparer.Ordinal);
         var before = new HashSet<string>(StringComparer.Ordinal);
-        var ledgers = new HashSet<string>(StringComparer.Ordinal);
         using (var exists = connection.CreateCommand())
         {
             exists.Transaction = transaction;
@@ -115,7 +114,6 @@ public static class ReviewInputArtifacts
                     publishedJobs.Add(reader.GetString(0));
                     if (reader.GetInt64(2) == 0 && reader.GetString(1) == "[]") continue;
                     protectedJobs.Add(reader.GetString(0));
-                    ledgers.Add(Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(reader.GetString(0)))));
                     foreach (var reference in JsonSerializer.Deserialize<string[]>(reader.GetString(1)) ?? [])
                     {
                         if (reference is null) throw new InvalidDataException("A retained report input reference is invalid.");
@@ -150,12 +148,11 @@ public static class ReviewInputArtifacts
                 {
                     retained.Add(reference.Sha256);
                     if (input.ReviewBeforePartial is { } partial) before.Add(partial);
-                    ledgers.Add(Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(reader.GetString(0)))));
                 }
             }
         }
         doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewBefore(databasePath), before));
-        doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewEvidence(databasePath), ledgers));
+        doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewEvidence(databasePath), new HashSet<string>(StringComparer.Ordinal)));
         if (!Directory.Exists(directory)) return doomed;
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {

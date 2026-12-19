@@ -287,10 +287,12 @@ internal static class AssessmentRetention
         var current = currentEvidence.ToHashSet(StringComparer.Ordinal);
         current.UnionWith(ReadIds(connection, transaction,
             "SELECT CurrentAssessmentId FROM MotifMetadata WHERE CurrentAssessmentId IS NOT NULL;"));
+        var superseded = SupersededTrials.Find(connection, transaction).Select(trial => trial.JobId).ToArray();
+        var supersededSql = string.Join(",", superseded.Select(id => $"'{id.Replace("'", "''")}'").Append("''"));
         var reports = ReadIds(connection, transaction, "SELECT AssessmentId FROM Reports WHERE AssessmentId IS NOT NULL;");
         reports.UnionWith(ReadFrozenReportAssessmentIds(connection, transaction));
         reports.UnionWith(ReadJsonReferences(connection, transaction,
-            "SELECT InputReferencesJson FROM ReviewReports WHERE InputReferencesJson != '[]';", all));
+            $"SELECT InputReferencesJson FROM ReviewReports WHERE InputReferencesJson != '[]' AND TrialJobId NOT IN ({supersededSql});", all));
         var record = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sql in new[]
         {
@@ -300,7 +302,7 @@ internal static class AssessmentRetention
             "SELECT ReceiptJson FROM Receipts;",
         })
             record.UnionWith(ReadJsonReferences(connection, transaction, sql, all));
-        var holding = TrialJobsThatHold(SupersededTrials.Find(connection, transaction).Select(trial => trial.JobId));
+        var holding = TrialJobsThatHold(superseded);
         var trials = ReadJsonReferences(connection, transaction, $"SELECT {JobRepository.InputJsonOf("j.JobId")} {holding};", all);
         trials.UnionWith(ReadJsonReferences(connection, transaction,
             $"SELECT j.ResultJson {holding} AND j.ResultJson IS NOT NULL;", all));

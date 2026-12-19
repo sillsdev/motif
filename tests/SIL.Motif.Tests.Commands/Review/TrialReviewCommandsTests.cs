@@ -43,8 +43,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task InterruptedTrialReturnsIncompleteReport()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
         Assert.Equal(1, report.Summary.Incomplete.RequiredCases);
         Assert.Equal(1, report.Summary.Incomplete.AffectedWords);
@@ -72,9 +72,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
-            [new("case", "word", "no-analysis", empty)], [new("case", "word", "analysed", empty)], []));
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = new TrialReviewLedger(Job, reference,
+            [new("case", "word", "no-analysis", empty)], [new("case", "word", "analysed", empty)], []);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var report = repository.ReadManifest(id)!.Summary;
         var flag = Assert.Single(report.FlagEvidence, item => item.Id == ReviewFlagId.KnownNonwordsNowAccepted);
@@ -103,9 +103,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
         new JobRepository(_database).RecordInterrupted(Job, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         var empty = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, false, false, [], []);
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
-            [new("case", "word", "no-analysis", empty)], [new("case", "word", "no-analysis", empty)], []));
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = new TrialReviewLedger(Job, reference,
+            [new("case", "word", "no-analysis", empty)], [new("case", "word", "no-analysis", empty)], []);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var report = repository.ReadManifest(id)!.Summary;
         Assert.Null(report.Summary.Approved.Expected);
@@ -144,13 +144,13 @@ public sealed class TrialReviewCommandsTests : IDisposable
         TrialReviewObservation Observe(string key, string word, bool parses) => new(key, word, "complete",
             new ParseWordEvidence("pangloss.parse-analysis", 0, word, 0, false, false, false,
                 parses ? [new ParseAnalysis([new ParseMorph(form, msa, null, null)])] : [], []));
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
+        var ledger = new TrialReviewLedger(Job, reference,
             [Observe("c/project", "project", true), Observe("c/kept", "kept", true),
                 Observe("c/gained", "gained", false), Observe("c/never", "never", false)],
             [Observe("c/project", "project", true), Observe("c/kept", "kept", true),
-                Observe("c/gained", "gained", true), Observe("c/never", "never", false)], []));
+                Observe("c/gained", "gained", true), Observe("c/never", "never", false)], []);
 
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var report = repository.ReadManifest(id)!.Summary;
 
@@ -206,11 +206,11 @@ public sealed class TrialReviewCommandsTests : IDisposable
         TrialReviewObservation Observe(string key, params ParseAnalysis[] readings) => new(key, key, "complete",
             new ParseWordEvidence("pangloss.parse-analysis", 0, key, 0, false, false, false, readings, []));
         var before = signBefore ? signed : unsigned;
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference,
+        var ledger = new TrialReviewLedger(Job, reference,
             [Observe("unavailable", before, before), Observe("unchanged", signed), Observe("loss", unsigned)],
-            [Observe("unavailable", unsigned, unsigned), Observe("unchanged", signed), Observe("loss")], []));
+            [Observe("unavailable", unsigned, unsigned), Observe("unchanged", signed), Observe("loss")], []);
 
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var children = repository.ReadChildren(new ReviewChildPageRequest("project", id, "readings", "unavailable"));
         var rows = children.Items.Cast<ReadingRow>().ToArray();
@@ -239,7 +239,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task RetainedDryRunContributesItsBoundEffectCount()
     {
-        CreateInterrupted();
+        var ledger = CreateInterrupted();
         var job = new JobRepository(_database).Get(Job)!;
         var input = TrialJobInput.Parse(job.InputJson);
         var intent = SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(
@@ -254,7 +254,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             command.Parameters.AddWithValue("$job", Job);
             command.ExecuteNonQuery();
         }
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
         Assert.Equal(1, report.Summary.Effects.ChangeCount);
         Assert.Equal("effect", report.Pins.DryRun!.EffectDigest);
@@ -264,8 +264,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task FailuresIncludesIncompleteCasesWithoutCallingThemFailures()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var result = new TrialReviewCommands(_database).Read(new ReviewReadRequest("project", _proposal.Value,
             ReportId: id.Value, Detail: DetailLevel.Failures));
         var report = Assert.IsType<AvailableTrialResult>(result.Value).Report;
@@ -278,8 +278,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task FailuresSetSelectionFiltersSamplesAndDrillDowns()
     {
-        CreateInterrupted(configured: true);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted(configured: true);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var commands = new TrialReviewCommands(_database);
         var request = new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value,
             Detail: DetailLevel.Failures, Section: "incomplete");
@@ -306,8 +306,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [InlineData("evidence")]
     public async Task ExplicitFailuresSectionIncludesEvidenceOrAnUnavailableReason(string section)
     {
-        CreateInterrupted(configured: true);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted(configured: true);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var result = new TrialReviewCommands(_database).Read(new ReviewReadRequest("project", _proposal.Value,
             ReportId: id.Value, Section: section));
         var report = Assert.IsType<AvailableTrialResult>(result.Value).Report;
@@ -322,8 +322,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task ASummaryNamesRegressedWordsWithBeforeAndAfterAnalysesAndCountsTheRest()
     {
-        CreateInterrupted();
-        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var summary = repository.ReadManifest(original)!.Summary;
         ReadingRow Reading(Side side, params (string Form, string Gloss)[] morphs) => new(null, side, IdentityState.Unavailable,
@@ -378,8 +378,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [InlineData(typeof(IOException))]
     public async Task AnUnreadableRegressionBlockLeavesTheSummaryAndSaysSo(Type failure)
     {
-        CreateInterrupted();
-        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var report = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(_database).Read(new ReviewReadRequest(
             "project", _proposal.Value)).Value).Report;
         var degraded = TrialRegressionReader.Attach(report, () => throw (Exception)Activator.CreateInstance(failure)!);
@@ -393,8 +393,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task CoverageFailuresSelectAffectedWeightedTokensAndUncoveredCells()
     {
-        CreateInterrupted();
-        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var summary = repository.ReadManifest(original)!.Summary;
         var cases = Enumerable.Range(0, 6).Select(i =>
@@ -451,9 +451,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task FailureWorkGroupsRankChangesAndShareTheSampleBudget()
     {
-        CreateInterrupted();
+        var ledger = CreateInterrupted();
         var repository = new ReviewReportRepository(_database);
-        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var summary = repository.ReadManifest(original)!.Summary;
         var scopeWork = new WorkChange(21, 6, "scope", WorkComparison.Comparable, []);
         var flag = new FlagFact(ReviewFlagId.ParserWorkIncrease, "Work increase", 6, null,
@@ -513,8 +513,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task AllDetailsShareIdenticalSummary()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var commands = new TrialReviewCommands(_database);
         var request = new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value);
         var summary = Assert.IsType<AvailableTrialResult>(commands.Read(request).Value).Report;
@@ -525,10 +525,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task ReadingNeverRunsParserOrLiveProject()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         Directory.Delete(_database.FullPath + ".review-inputs", true);
-        Directory.Delete(_database.FullPath + ".review-evidence", true);
         var result = new TrialReviewCommands(_database).Read(new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value));
         Assert.IsType<AvailableTrialResult>(result.Value);
     }
@@ -545,8 +544,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task LatestActiveTrialDoesNotSilentlyFallBack()
     {
-        CreateInterrupted();
-        await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted();
+        await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var jobs = new JobRepository(_database);
         var original = jobs.Get(Job)!;
         jobs.Create("job/new", "project", "trial", original.InputJson, "2026-01-02T00:00:00Z");
@@ -564,8 +563,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var proposals = new ProposalRepository(_database);
         proposals.SaveRevision(new ProposalRevisionRecord(prerequisite, frozen.IntentDigest, json,
             "proposed", null, null, null), SIL.Motif.Tests.TestFixtures.TestActors.Person.Identity);
-        CreateInterrupted([frozen]);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted([frozen]);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var commands = new TrialReviewCommands(_database);
         var request = new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value);
         var before = Assert.IsType<AvailableTrialResult>(commands.Read(request).Value).Report;
@@ -589,8 +588,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task DraftHasDigestAndNullRevision()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
         Assert.StartsWith("sha256:", report.Pins.IntentDigest);
         Assert.Null(report.Pins.Revision);
@@ -599,7 +598,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task EditingDraftMarksHistoricalWithoutChangingFrozenFacts()
     {
-        CreateInterrupted();
+        var ledger = CreateInterrupted();
         var input = TrialJobInput.Parse(new JobRepository(_database).Get(Job)!.InputJson);
         void WriteDraft(string json)
         {
@@ -611,7 +610,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             command.ExecuteNonQuery();
         }
         WriteDraft(input.ProposalJson);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var commands = new TrialReviewCommands(_database);
         var request = new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value);
         var before = Assert.IsType<AvailableTrialResult>(commands.Read(request).Value).Report;
@@ -630,8 +629,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task PurgedDetailReturnsItsReasonAndRetainedSummaryTarget()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -651,10 +650,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task PairedWarningsThatAreZeroOnBothSidesPublishIntegerZeros()
     {
-        CreateInterrupted();
-        var ledger = TrialReviewEvidence.ReadJob(_database, Job)!;
-        TrialReviewEvidence.Save(_database, ledger with { BeforeWarnings = [], AfterWarnings = [] });
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted() with { BeforeWarnings = [], AfterWarnings = [] };
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var warnings = new ReviewReportRepository(_database).ReadManifest(id)!.Summary.Summary.Warnings;
         Assert.Equal(0, warnings.NewCount);
         Assert.Equal(0, warnings.ResolvedCount);
@@ -665,8 +662,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task WarningCountsThatWereNeverPairedSayWhyTheyAreNull()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var warnings = new ReviewReportRepository(_database).ReadManifest(id)!.Summary.Summary.Warnings;
         Assert.Null(warnings.NewCount);
         Assert.Equal("paired-warning-evidence-unavailable", warnings.Unavailable);
@@ -675,14 +672,13 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task PairedWarningsFromTheTrialProduceAFlagEvenWithoutParsimony()
     {
-        CreateInterrupted();
-        var ledger = TrialReviewEvidence.ReadJob(_database, Job)!;
+        var ledger = CreateInterrupted();
         var subject = new GrammarWarningPart("subject", GrammarWarningPartRole.Object)
             { SubjectGuid = "11111111-1111-1111-1111-111111111111" };
         var warning = new GrammarWarning(GrammarDiagnosticLevel.Warning, "label", [subject], [], "warning")
             { Code = "new-warning", Origin = GrammarFindingOrigin.Check };
-        TrialReviewEvidence.Save(_database, ledger with { BeforeWarnings = [], AfterWarnings = [warning] });
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(
+            new ReviewPublishRequest(Job), ledger with { BeforeWarnings = [], AfterWarnings = [warning] });
         var report = new ReviewReportRepository(_database).ReadManifest(id)!.Summary;
         var flag = Assert.Single(report.Summary.Flags, item => item.Id == ReviewFlagId.NewWarningsOrParsimony);
         Assert.Equal(1, Assert.IsType<NewFindingFacts>(flag.Facts).Warnings);
@@ -703,15 +699,14 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task PromotedWarningAppearsInFlaggedAndFailurePages()
     {
-        CreateInterrupted();
-        var ledger = TrialReviewEvidence.ReadJob(_database, Job)!;
+        var ledger = CreateInterrupted();
         var subject = new GrammarWarningPart("subject", GrammarWarningPartRole.Object)
             { SubjectGuid = "11111111-1111-1111-1111-111111111111" };
         var warning = new GrammarWarning(GrammarDiagnosticLevel.Warning, "label", [subject], [], "warning")
             { Code = "promoted", Origin = GrammarFindingOrigin.Check };
         var info = warning with { Severity = GrammarDiagnosticLevel.Information };
-        TrialReviewEvidence.Save(_database, ledger with { BeforeWarnings = [info], AfterWarnings = [warning] });
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(
+            new ReviewPublishRequest(Job), ledger with { BeforeWarnings = [info], AfterWarnings = [warning] });
         var repository = new ReviewReportRepository(_database);
         var page = repository.ReadPage(new ReviewPageRequest("project", id, "warnings")
             { Flag = ReviewFlagId.NewWarningsOrParsimony });
@@ -726,8 +721,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task ConfiguredSetDescriptorsRemainAddressableFromEvidence()
     {
-        CreateInterrupted(configured: true);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted(configured: true);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var page = new ReviewReportRepository(_database).ReadPage(new ReviewPageRequest("project", id, "evidence"));
         var set = Assert.IsType<SetRow>(Assert.Single(page.Items));
         Assert.Equal("reference-set", set.Id);
@@ -740,8 +735,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     {
         var analysis = new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "22222222-2222-2222-2222-222222222222", null, null)]);
-        CreateInterrupted(analysis: analysis);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted(analysis: analysis);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var page = new ReviewReportRepository(_database).ReadChildren(new ReviewChildPageRequest("project", id, "readings", "case"));
         var row = Assert.IsType<ReadingRow>(Assert.Single(page.Items));
         Assert.Equal(Side.Before, row.Side);
@@ -753,8 +748,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     {
         var analysis = new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "22222222-2222-2222-2222-222222222222", null, null)]);
-        CreateInterrupted(analysis: analysis);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+        var ledger = CreateInterrupted(analysis: analysis);
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
         var result = new TrialReviewCommands(_database).Read(new ReviewReadRequest("project", _proposal.Value,
             ReportId: id.Value, Word: "word"));
         var word = Assert.IsType<AvailableTrialResult>(result.Value).Report.Word!;
@@ -765,9 +760,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task RefreshBindsLaterEvidenceOnlyInNewReport()
     {
-        CreateInterrupted();
+        var ledger = CreateInterrupted();
         var publisher = new TrialReviewPublisher(_database);
-        var firstId = await publisher.PublishAsync(new ReviewPublishRequest(Job));
+        var firstId = await publisher.PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var first = repository.ReadManifest(firstId)!.Summary;
         var jobs = new JobRepository(_database);
@@ -803,7 +798,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             command.Parameters.AddWithValue("$id", candidateId);
             command.ExecuteNonQuery();
         }
-        var secondId = await publisher.PublishAsync(new ReviewPublishRequest(Job));
+        var secondId = await publisher.PublishAsync(new ReviewPublishRequest(Job), ledger);
         Assert.NotEqual(firstId, secondId);
         Assert.Empty(first.Summary.Parsimony);
         var second = repository.ReadManifest(secondId)!.Summary;
@@ -831,8 +826,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task TraceWithoutPinnedParserDoesNotUseTheCurrentParserOrChangeTheReport()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var before = JsonSerializer.Serialize(repository.ReadManifest(id)!.Summary, ReviewJson.Options);
         var command = new ReviewTraceCommands(_database);
@@ -843,7 +838,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
         Assert.Equal(before, JsonSerializer.Serialize(repository.ReadManifest(id)!.Summary, ReviewJson.Options));
     }
 
-    private void CreateInterrupted(IReadOnlyList<FrozenProposalRevision>? prerequisites = null, ParseAnalysis? analysis = null,
+    private TrialReviewLedger CreateInterrupted(IReadOnlyList<FrozenProposalRevision>? prerequisites = null, ParseAnalysis? analysis = null,
         bool configured = false, string job = Job)
     {
         ReviewSetBinding[] sets = configured ? [new("reference-set", "Reference", "reference", "members", "expectations", "source", [])] : [];
@@ -859,7 +854,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
         var row = new ParseWordEvidence("pangloss.parse-analysis", 0, "word", 0, false, true, false, analysis is null ? [] : [analysis], []);
         var ledger = new TrialReviewLedger(job, reference, [new("case", "word", "timed-out", row)], [], []);
-        TrialReviewEvidence.Save(_database, TrialReviewEvidence.Interrupt(ledger, inputs, "after", "cancelled"));
+        return TrialReviewEvidence.Interrupt(ledger, inputs, "after", "cancelled");
     }
 
     private void FillStore(long bytes)
@@ -881,9 +876,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task DetailIsRetainedRightAfterATrialWhenTheStoreIsLarge()
     {
-        CreateInterrupted();
+        var ledger = CreateInterrupted();
         FillStore(150_000_000);
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         Assert.True(new ReviewReportRepository(_database).ReadManifest(id)!.DetailAvailable);
         var detail = new TrialReviewCommands(_database).Read(new ReviewReadRequest("project", _proposal.Value,
             ReportId: id.Value, Detail: DetailLevel.Full, Section: "wordforms"));
@@ -893,9 +888,9 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task ARepeatTrialKeepsItsDetailAndTheSupersededOneNamesWhatEvictedIt()
     {
-        CreateInterrupted();
-        var first = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
-        CreateInterrupted(job: "job/review-2");
+        var firstLedger = CreateInterrupted();
+        var first = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), firstLedger);
+        var secondLedger = CreateInterrupted(job: "job/review-2");
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -903,7 +898,7 @@ public sealed class TrialReviewCommandsTests : IDisposable
             command.Parameters.AddWithValue("$id", first.Value);
             command.ExecuteNonQuery();
         }
-        var second = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest("job/review-2"));
+        var second = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest("job/review-2"), secondLedger);
         var repository = new ReviewReportRepository(_database);
         Assert.NotEqual(first.Value, second.Value);
         Assert.True(repository.ReadManifest(second)!.DetailAvailable);
@@ -917,8 +912,8 @@ public sealed class TrialReviewCommandsTests : IDisposable
     [Fact]
     public async Task RefusalAfterTheProposalIsDecidedSaysSoAndHowToGetItBack()
     {
-        CreateInterrupted();
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job));
+        var ledger = CreateInterrupted();
+        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         using (var connection = _database.OpenConnection())
         {
             using var transaction = connection.BeginTransaction();
