@@ -50,11 +50,15 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
                 string? ownerId;
                 string? baseId;
                 byte[]? workDeltaBytes;
+                string? selectionWordsJson;
+                byte[]? selectionWordsPayload;
                 using (var hop = connection.CreateCommand())
                 {
                     hop.CommandText = """
                         SELECT a.AssessmentId, a.BaseAssessmentId,
-                               (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.WorkDeltaPayload) AS WorkDeltaPayload
+                               (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.WorkDeltaPayload) AS WorkDeltaPayload,
+                               a.SelectionWordsJson,
+                               (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.SelectionWordsPayload) AS SelectionWordsPayload
                         FROM Assessments a
                         WHERE a.AssessmentId = COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings
                             WHERE AssessmentId = $id), $id);
@@ -66,6 +70,8 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
                     if (!visited.Add(ownerId)) break;
                     baseId = hopReader.IsDBNull(1) ? null : hopReader.GetString(1);
                     workDeltaBytes = hopReader.IsDBNull(2) ? null : (byte[])hopReader.GetValue(2);
+                    selectionWordsJson = hopReader.IsDBNull(3) ? null : hopReader.GetString(3);
+                    selectionWordsPayload = hopReader.IsDBNull(4) ? null : (byte[])hopReader.GetValue(4);
                 }
 
                 using (var command = connection.CreateCommand())
@@ -100,7 +106,21 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
                     using var input = new MemoryStream(workDeltaBytes, writable: false);
                     using var decompressed = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
                     using var doc = JsonDocument.Parse(decompressed);
-                    if (doc.RootElement.TryGetProperty("RemovedWords", out var removed) && removed.ValueKind == JsonValueKind.Array)
+                    if (doc.RootElement.TryGetProperty("RestrictToSelection", out var restrict) &&
+                        restrict.ValueKind == JsonValueKind.True)
+                    {
+                        var kept = new HashSet<string>(StringComparer.Ordinal);
+                        var rawSelection = selectionWordsJson ?? (selectionWordsPayload is null ? null
+                            : System.Text.Encoding.UTF8.GetString(StoredPayload.DecompressBytes(selectionWordsPayload)));
+                        if (rawSelection is not null &&
+                            JsonSerializer.Deserialize<string[]>(rawSelection) is { } selected)
+                            kept.UnionWith(selected);
+                        if (doc.RootElement.TryGetProperty("KeptExtras", out var extras) && extras.ValueKind == JsonValueKind.Array)
+                            foreach (var item in extras.EnumerateArray())
+                                if (item.GetString() is { } extraWord) kept.Add(extraWord);
+                        pending.RemoveWhere(word => !kept.Contains(word));
+                    }
+                    else if (doc.RootElement.TryGetProperty("RemovedWords", out var removed) && removed.ValueKind == JsonValueKind.Array)
                         foreach (var item in removed.EnumerateArray())
                             if (item.GetString() is { } removedWord) pending.Remove(removedWord);
                 }

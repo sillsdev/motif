@@ -557,6 +557,8 @@ internal static class AssessmentRetention
                     UNION SELECT SelectionWordsPayload FROM Assessments WHERE SelectionWordsPayload IS NOT NULL
                     UNION SELECT ScopePayload FROM Assessments WHERE ScopePayload IS NOT NULL
                     UNION SELECT WorkDeltaPayload FROM Assessments WHERE WorkDeltaPayload IS NOT NULL
+                    UNION SELECT SelectionDescriptorPayload FROM RetainedInvocations WHERE SelectionDescriptorPayload IS NOT NULL
+                    UNION SELECT ScopePayload FROM RetainedInvocations WHERE ScopePayload IS NOT NULL
                     UNION SELECT PayloadHash FROM ReviewReportEvents WHERE PayloadHash IS NOT NULL);
                 """);
 

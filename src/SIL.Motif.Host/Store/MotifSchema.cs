@@ -20,7 +20,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 94;
+    public const int CurrentSchema = 95;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -180,7 +180,8 @@ public static class MotifSchema
             "IX_ProposalComments_Proposal", "IX_ProposalPictures_Proposal", "IX_Assessments_Proposal", "IX_Assessments_Kind",
             "IX_Assessments_BaseAssessmentId", "IX_Assessments_SelectionWordsPayload",
             "IX_Assessments_ScopePayload", "IX_Assessments_WorkDeltaPayload",
-            "IX_RetainedInvocations_Project", "IX_RetainedInvocationMembers_Assessment",
+            "IX_RetainedInvocations_Project", "IX_RetainedInvocations_SelectionDescriptorPayload",
+            "IX_RetainedInvocations_ScopePayload", "IX_RetainedInvocationMembers_Assessment",
             "IX_ParsimonyBundles_ProjectCreated", "IX_ParsimonyReaderLeases_BundleExpiry",
             "IX_ParsimonyBuildClaims_Project", "IX_GrammarChecks_Project", "IX_GrammarChecks_Proposal",
             "IX_ProposalDifferences_ProposalText", "IX_ProposalDifferenceOccurrences_Order", "IX_ProposalDifferenceBuckets_Bucket",
@@ -482,7 +483,8 @@ public static class MotifSchema
         "IX_ProposalPictures_Proposal" => "ProposalPictures",
         "IX_Assessments_Proposal" or "IX_Assessments_Kind" or "IX_Assessments_BaseAssessmentId" or
             "IX_Assessments_SelectionWordsPayload" or "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" => "Assessments",
-        "IX_RetainedInvocations_Project" => "RetainedInvocations",
+        "IX_RetainedInvocations_Project" or "IX_RetainedInvocations_SelectionDescriptorPayload"
+            or "IX_RetainedInvocations_ScopePayload" => "RetainedInvocations",
         "IX_RetainedInvocationMembers_Assessment" => "RetainedInvocationMembers",
         "IX_ParsimonyBundles_ProjectCreated" => "ParsimonyBundles",
         "IX_ParsimonyReaderLeases_BundleExpiry" => "ParsimonyReaderLeases",
@@ -520,7 +522,8 @@ public static class MotifSchema
         "IX_GrammarChecks_Proposal" or "IX_AssessedWords_MorphologyJson" or "IX_AssessedWords_CorrectnessJson" or
         "IX_AssessedWords_ReadingGradesJson" or "IX_AssessedWords_AnalysisComparisonJson" or "IX_AssessedWords_MissedApprovedJson" or
         "IX_Assessments_BaseAssessmentId" or "IX_Assessments_SelectionWordsPayload" or
-        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or "IX_ReviewReportEvents_PayloadHash";
+        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or "IX_ReviewReportEvents_PayloadHash"
+            or "IX_RetainedInvocations_SelectionDescriptorPayload" or "IX_RetainedInvocations_ScopePayload";
 
     private static IReadOnlyList<string> IndexColumnsFor(string index) => index switch
     {
@@ -549,6 +552,8 @@ public static class MotifSchema
         "IX_Assessments_ScopePayload" => ["ScopePayload"],
         "IX_Assessments_WorkDeltaPayload" => ["WorkDeltaPayload"],
         "IX_RetainedInvocations_Project" => ["ProjectKey"],
+        "IX_RetainedInvocations_SelectionDescriptorPayload" => ["SelectionDescriptorPayload"],
+        "IX_RetainedInvocations_ScopePayload" => ["ScopePayload"],
         "IX_RetainedInvocationMembers_Assessment" => ["AssessmentId"],
         "IX_ParsimonyBundles_ProjectCreated" => ["ProjectKey", "CreatedUtc"],
         "IX_ParsimonyReaderLeases_BundleExpiry" => ["BundleId", "ExpiresUtc"],
@@ -610,7 +615,9 @@ public static class MotifSchema
             new("Assessments", "ReplacesAssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
             new("AssessmentInvocations", "InvocationId", "InvocationId", "NO ACTION", "NO ACTION", "NONE"),
             new("Proposals", "ProposalId", "ProposalId", "NO ACTION", "NO ACTION", "NONE")],
-        "RetainedInvocations" => [new("AssessmentInvocations", "ArtifactInvocationId", "InvocationId", "NO ACTION", "NO ACTION", "NONE")],
+        "RetainedInvocations" => [new("AssessmentWordPayloads", "ScopePayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
+            new("AssessmentWordPayloads", "SelectionDescriptorPayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
+            new("AssessmentInvocations", "ArtifactInvocationId", "InvocationId", "NO ACTION", "NO ACTION", "NONE")],
         "RetainedInvocationMembers" => [new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
             new("RetainedInvocations", "InvocationId", "InvocationId", "NO ACTION", "NO ACTION", "NONE")],
         "DefaultSelection" or "ParsimonySelection" =>
@@ -956,7 +963,8 @@ public static class MotifSchema
             C("ExpectedKindsJson", "TEXT", true),
             C("Assessor", "TEXT", true),
             C("ScopeJson", "TEXT", true), C("ScopeDigest", "TEXT", true),
-            C("ArtifactInvocationId", "TEXT", true)],
+            C("ArtifactInvocationId", "TEXT", true),
+            C("SelectionDescriptorPayload", "BLOB"), C("ScopePayload", "BLOB")],
         "RetainedInvocationMembers" =>
         [C("InvocationId", "TEXT", true, 1), C("Kind", "TEXT", true, 2),
             C("AssessmentId", "TEXT", true)],
@@ -1679,9 +1687,15 @@ public static class MotifSchema
             Assessor TEXT NOT NULL,
             ScopeJson TEXT NOT NULL,
             ScopeDigest TEXT NOT NULL,
-            ArtifactInvocationId TEXT NOT NULL REFERENCES AssessmentInvocations(InvocationId)
+            ArtifactInvocationId TEXT NOT NULL REFERENCES AssessmentInvocations(InvocationId),
+            SelectionDescriptorPayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
+            ScopePayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash)
         );
         CREATE INDEX IX_RetainedInvocations_Project ON RetainedInvocations(ProjectKey);
+        CREATE INDEX IX_RetainedInvocations_SelectionDescriptorPayload
+            ON RetainedInvocations(SelectionDescriptorPayload) WHERE SelectionDescriptorPayload IS NOT NULL;
+        CREATE INDEX IX_RetainedInvocations_ScopePayload
+            ON RetainedInvocations(ScopePayload) WHERE ScopePayload IS NOT NULL;
 
         CREATE TABLE RetainedInvocationMembers (
             InvocationId TEXT NOT NULL REFERENCES RetainedInvocations(InvocationId),

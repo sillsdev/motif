@@ -262,8 +262,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var closedWordList = JobWordLists.Store(_database, ["closedword"]);
         var liveWordList = JobWordLists.Store(_database, ["liveword"]);
         var jobInputsDir = SIL.Motif.Host.MotifDataPaths.JobInputs(_database.FullPath);
-        var closedJobInputPath = Path.Combine(jobInputsDir, closedWordList.Sha256 + ".words.json");
-        var liveJobInputPath = Path.Combine(jobInputsDir, liveWordList.Sha256 + ".words.json");
+        var closedJobInputPath = Path.Combine(jobInputsDir, closedWordList.Sha256 + ".words.json.gz");
+        var liveJobInputPath = Path.Combine(jobInputsDir, liveWordList.Sha256 + ".words.json.gz");
         var aged = DateTime.UtcNow - JobWordLists.UnreferencedGrace - TimeSpan.FromMinutes(10);
         File.SetLastWriteTimeUtc(closedJobInputPath, aged);
         File.SetLastWriteTimeUtc(liveJobInputPath, aged);
@@ -319,7 +319,7 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Execute($"INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, " +
             $"SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES ('review-{number}', 'k', " +
             $"'{proposal.Value}', '{job}', 'm{number}', '{{}}', 's', '[]', 0, 0, '2026-01-01T00:00:00Z');");
-        var wordListPath = Path.Combine(SIL.Motif.Host.MotifDataPaths.JobInputs(_database.FullPath), wordList.Sha256 + ".words.json");
+        var wordListPath = Path.Combine(SIL.Motif.Host.MotifDataPaths.JobInputs(_database.FullPath), wordList.Sha256 + ".words.json.gz");
         File.SetLastWriteTimeUtc(wordListPath, DateTime.UtcNow.AddDays(-2));
         return new Seeded(proposal, job, before, after, wordListPath);
     }

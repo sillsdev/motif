@@ -840,10 +840,11 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
             File.Delete(versionFile);
             AssertReused("after deleting version override");
 
-            var tsvBytes = File.ReadAllBytes(record.Invocation!.TsvPath);
-            File.AppendAllText(record.Invocation.TsvPath, "corruption");
+            var tsvPath = record.Invocation!.TsvPath!;
+            var tsvBytes = File.ReadAllBytes(tsvPath);
+            File.AppendAllText(tsvPath, "corruption");
             AssertNoReuse(selection, scope, parser, "missing or changed", "artifact");
-            File.WriteAllBytes(record.Invocation.TsvPath, tsvBytes);
+            File.WriteAllBytes(tsvPath, tsvBytes);
             AssertReused("after restoring tsv");
 
             var analysesPath = record.Invocation.AnalysesPath!;

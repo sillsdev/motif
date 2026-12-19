@@ -1466,18 +1466,18 @@ public sealed class PanGlossInvokerTests : IDisposable
         var evidence = Assert.IsType<BatchInvocationEvidence>(completed.BatchEvidence);
         Assert.NotEqual(source, evidence.SourcePath);
         Assert.Equal(Path.Combine(artifacts, "source" + extension), evidence.SourcePath);
-        Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(evidence.SourcePath));
+        Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(evidence.SourcePath!));
         Assert.Equal(BatchInvocationEvidence.DigestSource(source), evidence.SourceBytesSha256);
         Assert.Equal(BatchInvocationEvidence.DigestFile(FakeParser.ExecutablePath), evidence.ExecutableBytesSha256);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.WordsPath), evidence.WordsSha256);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath), evidence.TsvSha256);
-        Assert.Equal(completed.Output, File.ReadAllText(evidence.TsvPath));
-        Assert.Equal(completed.StandardError, File.ReadAllText(evidence.StandardErrorPath));
+        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.WordsPath!), evidence.WordsSha256);
+        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath!), evidence.TsvSha256);
+        Assert.Equal(completed.Output, File.ReadAllText(evidence.TsvPath!));
+        Assert.Equal(completed.StandardError, File.ReadAllText(evidence.StandardErrorPath!));
         Assert.Equal(700, evidence.PerWordTimeoutMs);
         Assert.Equal(new SIL.Motif.Contract.Assess.ParserWorkLimit(123), evidence.PerWordParserWorkLimit);
         Assert.Equal(3, evidence.Threads);
         File.WriteAllText(source, "changed after invocation");
-        Assert.Equal(evidence.SourceBytesSha256, BatchInvocationEvidence.DigestSource(evidence.SourcePath));
+        Assert.Equal(evidence.SourceBytesSha256, BatchInvocationEvidence.DigestSource(evidence.SourcePath!));
     }
 
     [Fact]
@@ -1528,7 +1528,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             await invoker.RunAsync(Request("corrupt-first"), "test:shared", CancellationToken.None));
         using var lease = first.ArtifactLease;
         var path = corruptSnapshot ? first.BatchEvidence!.ImportedSnapshotPath! : first.BatchEvidence!.SourcePath;
-        File.AppendAllText(path, "tampered");
+        File.AppendAllText(path!, "tampered");
 
         var second = Assert.IsType<PanGlossOutcome.Completed>(
             await invoker.RunAsync(Request("corrupt-second"), "test:shared", CancellationToken.None));
@@ -1537,7 +1537,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var retained = corruptSnapshot ? second.BatchEvidence!.ImportedSnapshotPath! : second.BatchEvidence!.SourcePath;
         Assert.NotEqual(path, retained);
         Assert.Equal(corruptSnapshot ? snapshot.SnapshotSha256 : BatchInvocationEvidence.DigestFile(source),
-            BatchInvocationEvidence.DigestFile(retained));
+            BatchInvocationEvidence.DigestFile(retained!));
     }
 
     [Fact]

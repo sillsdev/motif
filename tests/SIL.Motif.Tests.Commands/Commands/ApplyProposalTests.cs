@@ -285,13 +285,20 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
     public async Task WhenTheTrialSourceFileChangedBeforeApply_BeforeBindingIsUnboundWithoutFailingApply()
     {
         var (path, pending) = await TriedPendingChange("source-changed");
-        string sourcePath;
+        var missingSourcePath = Path.Combine(Path.GetDirectoryName(path)!, "deleted-source.fwdata");
         using (var database = ProjectMotifDatabase.Open(path))
         {
-            sourcePath = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
-                .Last(record => record.Invocation?.SourcePath is not null).Invocation!.SourcePath!;
+            var candidate = new AssessmentRepository(database).ListByProposal(CanonicalId.Parse(pending.DraftId!))
+                .Last(record => record.Invocation is not null);
+            var updatedEvidence = System.Text.Json.JsonSerializer.Serialize(
+                candidate.Invocation! with { SourcePath = missingSourcePath });
+            using var conn = database.OpenConnection();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+            cmd.Parameters.AddWithValue("$json", updatedEvidence);
+            cmd.Parameters.AddWithValue("$id", candidate.Invocation.InvocationId);
+            cmd.ExecuteNonQuery();
         }
-        File.Delete(sourcePath);
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),

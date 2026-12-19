@@ -144,7 +144,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         {
             // PanGloss stops itself a grace before the kill and reports its rows.
             var request = new PanGlossRequest.Screen(grammar, wordsPath, queriesPath, rowsPath, summaryPath,
-                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap), ResolveCacheDir())
+                DeadlineMs(cap == Timeout.InfiniteTimeSpan ? budget.Remaining : cap), after ? null : ResolveCacheDir())
             { KeptScratch = keep ? scratch : null };
             outcome = invoker.RunAsync(request, "affected-" + side, linked.Token, cap).GetAwaiter().GetResult();
         }

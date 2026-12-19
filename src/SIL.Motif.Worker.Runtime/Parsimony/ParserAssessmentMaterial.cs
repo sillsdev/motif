@@ -34,8 +34,7 @@ internal static class ParserAssessmentMaterial
             }
             var invocation = assessment.Invocation;
             if (invocation is null || string.IsNullOrWhiteSpace(invocation.SourcePath))
-                throw new InvalidDataException(
-                    $"Parser Assessment '{assessmentId}' has no retained candidate source; rerun its Trial.");
+                return null;
             using (AssessmentRunLock.AcquireForFile(invocation.SourcePath, cancellationToken))
                 AssessmentSourceArtifactStore.Verify(invocation.SourcePath, invocation.SourceBytesSha256);
             var next = new ParserAssessmentSourceArtifact(invocation.SourcePath, invocation.SourceBytesSha256);

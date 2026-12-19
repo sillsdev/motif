@@ -302,6 +302,7 @@ public static class TrialReadingDelta
         }
 
         var allAfterHaveBase = afterPartitions.Count > 0;
+        var deferredRemoved = new List<(string? WritingSystem, string Word)>();
         foreach (var (ws, ids) in afterPartitions)
         {
             foreach (var id in ids)
@@ -314,17 +315,13 @@ public static class TrialReadingDelta
                     if (w.LowercaseOf is { } orig) AddTarget(ws, orig);
                 }
                 foreach (var w in own.RemovedWords)
-                    AddTarget(ws, w);
+                    deferredRemoved.Add((ws, w));
             }
         }
 
+        // Only expand after-side lowercase pairs up front; before-side pairs wait until the Trial scope is known.
         var beforeLowercase = assessments.ReadLowercaseMappingsByPartition(beforePartitions);
         var afterLowercase = assessments.ReadLowercaseMappingsByPartition(afterPartitions);
-        foreach (var ((ws, orig), lowers) in beforeLowercase)
-        {
-            AddTarget(ws, orig);
-            foreach (var l in lowers) AddTarget(ws, l);
-        }
         foreach (var ((ws, orig), lowers) in afterLowercase)
         {
             AddTarget(ws, orig);
@@ -365,7 +362,7 @@ public static class TrialReadingDelta
 
         // Load ReviewInputArtifact when detail rows are absent or After has no base.
         ReviewInputArtifact? artifact = null;
-        if ((!caseRowsFound || !allAfterHaveBase) && input?.ReviewInputs is { } reference)
+        if ((!caseRowsFound || !allAfterHaveBase || extraWords is { Count: > 0 }) && input?.ReviewInputs is { } reference)
         {
             artifact = ReviewInputArtifacts.Read(database, reference);
             foreach (var item in artifact.Inputs.Cases)
@@ -406,13 +403,30 @@ public static class TrialReadingDelta
         var (partitionsWithDispatch, beforeDispatched) = TrialReviewEvidence.ReadBeforeDispatches(database, input?.ReviewBeforeDispatches);
         var beforePartial = TrialReviewEvidence.ReadBeforePartialMap(database, input?.ReviewBeforePartial);
 
-        // When detail is evicted, load any incomplete words from Before assessments.
+        // Include dropped Baseline words only when the Trial was not intentionally screened to a subset.
+        if (input?.Affected is null)
+            foreach (var (ws, w) in deferredRemoved)
+                AddTarget(ws, w);
+
+        // Expand before-side lowercase pairs only for words already inside this Trial's scope.
+        foreach (var ((ws, orig), lowers) in beforeLowercase)
+        {
+            var wsKey = ws ?? "";
+            if (!targetsByWs.TryGetValue(wsKey, out var set) ||
+                (!set.Contains(orig) && !lowers.Any(set.Contains)))
+                continue;
+            AddTarget(ws, orig);
+            foreach (var l in lowers) AddTarget(ws, l);
+        }
+
+        // When detail is evicted, load any incomplete words from Before assessments inside the Trial scope.
         if (!caseRowsFound && allAfterHaveBase)
         {
             foreach (var (ws, bIds) in beforePartitions)
                 foreach (var bId in bIds)
                     foreach (var w in ReadIncompleteWords(database, bId))
-                        AddTarget(ws, w);
+                        if (input?.Affected is null || caseKeysByWsWord.ContainsKey((ws, w)))
+                            AddTarget(ws, w);
         }
 
         var beforeWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();

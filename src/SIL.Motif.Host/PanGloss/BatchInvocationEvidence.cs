@@ -10,14 +10,14 @@ namespace SIL.Motif.Host.PanGloss;
 /// <summary>Observed input and artifact bytes for one completed batch invocation.</summary>
 public sealed record BatchInvocationEvidence(
     string InvocationId,
-    string SourcePath,
+    string? SourcePath,
     string SourceBytesSha256,
     string ExecutableBytesSha256,
-    string WordsPath,
+    string? WordsPath,
     string WordsSha256,
-    string TsvPath,
+    string? TsvPath,
     string TsvSha256,
-    string StandardErrorPath,
+    string? StandardErrorPath,
     string StandardErrorSha256,
     int? PerWordTimeoutMs,
     ParserWorkLimit PerWordParserWorkLimit,
@@ -160,6 +160,7 @@ public sealed record BatchInvocationEvidence(
     /// <summary>Reads the exact parser input rows when their retained bytes still match the invocation.</summary>
     public static IReadOnlyList<string>? ReadVerifiedWords(BatchInvocationEvidence invocation)
     {
+        if (string.IsNullOrWhiteSpace(invocation.WordsPath)) return null;
         try
         {
             var snapshot = ReadTextWithDigest(invocation.WordsPath);
@@ -273,8 +274,8 @@ public sealed record BatchInvocationEvidence(
 /// <summary>
 /// The record that some words were measured twice. The first pass stopped them at the per-word time limit; a
 /// second invocation of the same parser on the same staged source ran only those words, serially, under
-/// <see cref="LimitMs"/>. The retained TSV and morphology files hold the retried rows for those words, and the
-/// first-pass files are kept beside them as <c>first-pass.tsv</c> and <c>first-pass-analyses.jsonl</c>.
+/// <see cref="LimitMs"/>. The retained TSV and morphology files hold the retried rows for those words, and
+/// <see cref="FirstPassTsvSha256"/> / <see cref="FirstPassAnalysesSha256"/> keep the first-pass digests.
 /// </summary>
 /// <remarks>
 /// Only primitive members, so two recordings of one invocation still compare equal. A recovered word's row is

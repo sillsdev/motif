@@ -245,6 +245,9 @@ internal sealed class TrialJobHandler
     /// <summary>Called when a Trial stops early with an in-memory review ledger before the job is marked terminal.</summary>
     internal Action<TrialReviewLedger>? AfterInterrupted { get; set; }
 
+    /// <summary>Called when post-commit review publication fails so follow-on hooks avoid repeating an OOM.</summary>
+    internal Action<string, Exception>? AfterPublishFailed { get; set; }
+
     /// <summary>How long a parser stage of a Trial may run before it is reported as not checked.</summary>
     internal TimeSpan StageTimeout { get; set; } = PanGlossInvoker.DefaultWallClockCap;
 
@@ -489,6 +492,7 @@ internal sealed class TrialJobHandler
         {
             string? grammarCheckWarning = null;
             PanGlossImportedSnapshot? importedSnapshot = null;
+            string? ephemeralSnapshotPath = null;
             DroppedGrammar droppedGrammar;
             if (_grammarHealth is not null)
             {
@@ -496,6 +500,7 @@ internal sealed class TrialJobHandler
                 claim.PublishStageProgress(grammarPhase);
                 var grammarWait = claim.ObserveParserWait(grammarPhase);
                 var snapshotPath = Path.Combine(scratchRoot, "grammar-snapshot.json");
+                ephemeralSnapshotPath = snapshotPath;
                 GrammarCheckResponse? pairedBaseline = null;
                 async Task<GrammarCheckResponse?> Check(string path, string name, Action<bool>? wait, CancellationToken token)
                 {
@@ -516,7 +521,7 @@ internal sealed class TrialJobHandler
                     {
                         response = await _grammarHealthWithSnapshot(path, name, snapshotPath, wait, token).ConfigureAwait(false);
                         if (response is not null) importedSnapshot = PanGlossImportedSnapshot.Capture(path, snapshotPath)
-                            with { TransferOwnership = candidate.Partitions.Count == 1 };
+                            with { TransferOwnership = false, Ephemeral = true };
                     }
                     if (path == baseline.FwDataPath) pairedBaseline = response;
                     return response;
@@ -563,48 +568,56 @@ internal sealed class TrialJobHandler
             try
             {
                 var completedEarlier = 0;
-                foreach (var partition in candidate.Partitions)
+                try
                 {
-                    void WordProgress(TrialWordProgress wordProgress)
+                    foreach (var partition in candidate.Partitions)
                     {
-                        var completed = completedEarlier + wordProgress.Completed;
-                        Interlocked.Exchange(ref progress.Done, completed);
-                        claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
+                        void WordProgress(TrialWordProgress wordProgress)
+                        {
+                            var completed = completedEarlier + wordProgress.Completed;
+                            Interlocked.Exchange(ref progress.Done, completed);
+                            claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
+                        }
+                        var produceStarted = Stopwatch.GetTimestamp();
+                        long? parserStarted = null;
+                        var produced = assessor is PanGlossAssessor panGloss
+                            ? await panGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
+                                batchWait.Observe, cancellationToken, importedSnapshot, rows =>
+                                {
+                                    if (review is null) return;
+                                    var partial = rows.Select(TrialReviewEvidence.PartialWord).ToArray();
+                                    review.Add(partition.CaseKeys, partial);
+                                }, (forms, executable) =>
+                                {
+                                    parserStarted ??= Stopwatch.GetTimestamp();
+                                })
+                                .ConfigureAwait(false)
+                            : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
+                                batchWait.Observe, cancellationToken).ConfigureAwait(false);
+                        var produceEnded = Stopwatch.GetTimestamp();
+                        // Staging the candidate runs before the parser starts, so the parser's own time is what follows.
+                        phases.Add(TrialPhaseNames.Export, parserStarted is { } started
+                            ? Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds : 0);
+                        phases.Add(TrialPhaseNames.ParseAfter, Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded).TotalSeconds);
+                        var reportStarted = Stopwatch.GetTimestamp();
+                        artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
+                            .Where(lease => !artifactLeases.Contains(lease)));
+                        var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
+                            scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
+                        groups.Add((partition, measured));
+                        if (review is not null)
+                        {
+                            var measuredWords = DistinctWords(measured);
+                            review.Add(partition.CaseKeys, measuredWords);
+                        }
+                        completedEarlier += partition.Scope.ParsedWords.Count;
+                        phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
                     }
-                    var produceStarted = Stopwatch.GetTimestamp();
-                    long? parserStarted = null;
-                    var produced = assessor is PanGlossAssessor panGloss
-                        ? await panGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
-                            batchWait.Observe, cancellationToken, importedSnapshot, rows =>
-                            {
-                                if (review is null) return;
-                                var partial = rows.Select(TrialReviewEvidence.PartialWord).ToArray();
-                                review.Add(partition.CaseKeys, partial);
-                            }, (forms, executable) =>
-                            {
-                                parserStarted ??= Stopwatch.GetTimestamp();
-                            })
-                            .ConfigureAwait(false)
-                        : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
-                            batchWait.Observe, cancellationToken).ConfigureAwait(false);
-                    var produceEnded = Stopwatch.GetTimestamp();
-                    // Staging the candidate runs before the parser starts, so the parser's own time is what follows.
-                    phases.Add(TrialPhaseNames.Export, parserStarted is { } started
-                        ? Stopwatch.GetElapsedTime(produceStarted, started).TotalSeconds : 0);
-                    phases.Add(TrialPhaseNames.ParseAfter, Stopwatch.GetElapsedTime(parserStarted ?? produceStarted, produceEnded).TotalSeconds);
-                    var reportStarted = Stopwatch.GetTimestamp();
-                    artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
-                        .Where(lease => !artifactLeases.Contains(lease)));
-                    var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
-                        scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
-                    groups.Add((partition, measured));
-                    if (review is not null)
-                    {
-                        var measuredWords = DistinctWords(measured);
-                        review.Add(partition.CaseKeys, measuredWords);
-                    }
-                    completedEarlier += partition.Scope.ParsedWords.Count;
-                    phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
+                }
+                finally
+                {
+                    if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
+                    importedSnapshot = null;
                 }
                 foreach (var admission in admissions.Entries)
                 {
@@ -693,14 +706,24 @@ internal sealed class TrialJobHandler
 
                 published = true;
                 committed = true;
+                records = null!;
+                completionJson = null!;
+                if (claim.StopHeartbeatAsync is { } stopHeartbeat)
+                    await stopHeartbeat().ConfigureAwait(false);
                 cleanupStarted = Stopwatch.GetTimestamp();
+                var retainRunArtifacts = assessor is not PanGlossAssessor panGlossAssessor || panGlossAssessor.RetainArtifacts;
                 foreach (var lease in artifactLeases)
                 {
-                    try { lease.Retain(); }
+                    try
+                    {
+                        if (retainRunArtifacts) lease.Retain();
+                        else lease.Dispose();
+                    }
                     catch (Exception exception)
                     {
                         preserveArtifacts = true;
-                        ReportTrialMaintenanceFailure(claim.JobId, "retain Assessment artifacts", exception);
+                        ReportTrialMaintenanceFailure(claim.JobId,
+                            retainRunArtifacts ? "retain Assessment artifacts" : "discard candidate Assessment artifacts", exception);
                     }
                 }
 
@@ -718,9 +741,11 @@ internal sealed class TrialJobHandler
                         await new Runtime.Review.TrialReviewPublisher(claim.Database)
                             .PublishAsync(new Runtime.Review.ReviewPublishRequest(claim.JobId), review.Ledger, CancellationToken.None)
                             .ConfigureAwait(false);
+                        StoreCompaction.TryCheckpointAndIncrementalVacuum(claim.Database);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
+                        AfterPublishFailed?.Invoke(claim.JobId, exception);
                         ReportTrialMaintenanceFailure(claim.JobId, "publish Trial review report", exception);
                     }
                 }
@@ -732,6 +757,7 @@ internal sealed class TrialJobHandler
             }
             finally
             {
+                if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
                 if (!published && !preserveArtifacts)
                 {
                     foreach (var lease in artifactLeases)
@@ -1083,6 +1109,13 @@ internal sealed class TrialJobHandler
         TryDeleteDirectory(path);
         Directory.CreateDirectory(path);
         return path;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     // Best effort: a leaked temp directory must not fail a Trial that already succeeded or already failed.

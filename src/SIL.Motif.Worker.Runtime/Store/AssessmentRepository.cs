@@ -303,9 +303,16 @@ public sealed class AssessmentRepository : IAssessmentRepository
     private sealed record WorkDeltaEntry(string Word, long? ParserWork);
 
     private sealed record DeltaManifest(
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         IReadOnlyList<WorkDeltaEntry>? WorkUpdates,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         IReadOnlyList<string>? RemovedWords,
-        IReadOnlyList<string>? WordOrder);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<string>? WordOrder,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool RestrictToSelection = false,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        IReadOnlyList<string>? KeptExtras = null);
 
     private readonly record struct DeltaRow(int OrdinalIndex, AssessedWord Word);
 
@@ -359,6 +366,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             throw new ArgumentException("A claim token is required.", nameof(claimToken));
         ArgumentNullException.ThrowIfNull(completionJson);
         var headers = PrepareBatchHeaders(assessments);
+        var preparedItems = PrepareBatchItemsOffLock(headers);
         using var resources = new TrialPublicationResources(_database.OpenConnection(), _trialPublicationStorage, jobId);
         var connection = resources.Connection;
         var transaction = resources.BeginTransaction(deferred: false);
@@ -366,7 +374,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             new JobRepository(_database).CompleteTrialForClaim(connection, transaction, jobId, claimToken,
                 completionJson);
-            InsertPrepared(connection, transaction, headers);
+            InsertPrecomputedItems(connection, transaction, preparedItems);
         }
         catch (Exception)
         {
@@ -577,6 +585,160 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }
     }
 
+    private sealed record PreparedWordChunk(
+        AssessedWordRow[] WordRows,
+        AnalysisRow[] Analyses,
+        StoredPayload[] Payloads);
+
+    private sealed record PreparedBatchItem(
+        PreparedAssessmentHeader Header,
+        string? OwnerAssessmentId,
+        int TotalWordRows,
+        PreparedWordChunk[] Chunks,
+        AssessmentRecordMaterial.PhonologyExamples? PhonologyExamples = null);
+
+    private PreparedBatchItem[] PrepareBatchItemsOffLock(IReadOnlyList<PreparedAssessmentHeader> assessments)
+    {
+        var items = new PreparedBatchItem[assessments.Count];
+        var wordOwners = new List<(string AssessmentId, IReadOnlyList<AssessedWord> Rows, string? EffectiveBaseId, StoredPayload? WorkDeltaPayload)>();
+        using var readConnection = _database.OpenConnection();
+        using var readTransaction = readConnection.BeginTransaction(deferred: true);
+        for (var idx = 0; idx < assessments.Count; idx++)
+        {
+            var prepared = assessments[idx];
+            var assessment = prepared.Record;
+            switch (assessment.Material)
+            {
+                case AssessmentRecordMaterial.Words material:
+                    string? ownerId = null;
+                    string? matchedBaseId = null;
+                    StoredPayload? matchedWorkDelta = null;
+                    if (material.Rows.Count > 0)
+                    {
+                        foreach (var candidate in wordOwners)
+                        {
+                            if (SameWordMaterial(candidate.Rows, material.Rows))
+                            {
+                                ownerId = candidate.AssessmentId;
+                                matchedBaseId = candidate.EffectiveBaseId;
+                                matchedWorkDelta = candidate.WorkDeltaPayload;
+                                break;
+                            }
+                        }
+                    }
+                    if (ownerId is not null)
+                    {
+                        var boundHeader = prepared with { EffectiveBaseId = matchedBaseId, WorkDeltaPayload = matchedWorkDelta };
+                        items[idx] = new PreparedBatchItem(boundHeader, ownerId, 0, []);
+                    }
+                    else if (assessment.BaseAssessmentId is { } requestedBaseId)
+                    {
+                        var delta = BuildDeltaPlan(readConnection, readTransaction, assessment, material.Rows, requestedBaseId);
+                        var deltaHeader = prepared with { EffectiveBaseId = delta.EffectiveBaseId, WorkDeltaPayload = delta.WorkDeltaPayload };
+                        var (total, chunks) = delta.SnapshotRows is { } fullRows
+                            ? PrepareChunksOffLock(assessment.AssessmentId, fullRows, static (row, _) => (row, -1))
+                            : PrepareChunksOffLock(assessment.AssessmentId, delta.DeltaRows!, static (row, _) => (row.Word, row.OrdinalIndex));
+                        items[idx] = new PreparedBatchItem(deltaHeader, null, total, chunks);
+                        if (material.Rows.Count != 0)
+                            wordOwners.Add((assessment.AssessmentId, material.Rows, delta.EffectiveBaseId, delta.WorkDeltaPayload));
+                    }
+                    else
+                    {
+                        var (total, chunks) = PrepareChunksOffLock(assessment.AssessmentId, material.Rows, static (row, i) => (row, i));
+                        items[idx] = new PreparedBatchItem(prepared, null, total, chunks);
+                        if (material.Rows.Count != 0)
+                            wordOwners.Add((assessment.AssessmentId, material.Rows, null, null));
+                    }
+                    break;
+                case AssessmentRecordMaterial.PhonologyExamples examples:
+                    items[idx] = new PreparedBatchItem(prepared, null, 0, [], examples);
+                    break;
+                default:
+                    throw new ArgumentException("Unknown Assessment material.");
+            }
+        }
+        return items;
+    }
+
+    private static (int Total, PreparedWordChunk[] Chunks) PrepareChunksOffLock<TRow>(
+        string assessmentId, IReadOnlyList<TRow> rows, Func<TRow, int, (AssessedWord Word, int Ordinal)> select)
+    {
+        if (rows.Count == 0) return (0, []);
+        var chunkCount = (rows.Count + WordInsertChunkSize - 1) / WordInsertChunkSize;
+        var chunks = new PreparedWordChunk[chunkCount];
+        for (var chunkIndex = 0; chunkIndex < chunkCount; chunkIndex++)
+        {
+            var start = chunkIndex * WordInsertChunkSize;
+            var count = Math.Min(WordInsertChunkSize, rows.Count - start);
+            var (wordRows, analyses) = PrepareChunk(assessmentId, rows, start, count, 0, (row, idx) =>
+            {
+                var selected = select(row, idx);
+                return (selected.Word, selected.Ordinal >= 0 ? selected.Ordinal : idx);
+            });
+            var collector = new PayloadCollector();
+            for (var i = 0; i < wordRows.Length; i++) wordRows[i].Write(collector);
+            chunks[chunkIndex] = new PreparedWordChunk(wordRows, analyses, collector.Payloads.ToArray());
+        }
+        return (rows.Count, chunks);
+    }
+
+    private static void InsertPrecomputedItems(
+        SqliteConnection connection, SqliteTransaction transaction, PreparedBatchItem[] items)
+    {
+        for (var itemIndex = 0; itemIndex < items.Length; itemIndex++)
+        {
+            var item = items[itemIndex];
+            var prepared = item.Header;
+            var assessment = prepared.Record;
+            if (assessment.Material is AssessmentRecordMaterial.Words { Invocation: { } invocation })
+                InsertInvocation(connection, transaction, invocation, prepared.InvocationJson!);
+            if (assessment.ReplacesAssessmentId is { } replaces)
+            {
+                var root = ReadHeader(connection, transaction, replaces)
+                    ?? throw new KeyNotFoundException("The replaced Assessment does not exist.");
+                root.RequireWords();
+            }
+            if (item.PhonologyExamples is { } examples)
+            {
+                InsertHeaderPayloads(connection, transaction, prepared);
+                InsertHeader(connection, transaction, prepared);
+                PhonologyAssessmentRepository.Insert(connection, transaction, assessment, examples);
+            }
+            else if (item.OwnerAssessmentId is { } ownerId)
+            {
+                InsertHeaderPayloads(connection, transaction, prepared);
+                InsertHeader(connection, transaction, prepared);
+                InsertRows(connection, transaction,
+                    [new AssessmentWordSetBindingRow { AssessmentId = assessment.AssessmentId, OwnerAssessmentId = ownerId }]);
+            }
+            else
+            {
+                InsertHeaderPayloads(connection, transaction, prepared);
+                InsertHeader(connection, transaction, prepared);
+                if (item.TotalWordRows > 0)
+                {
+                    var firstId = AllocateAssessedWordIds(connection, transaction, item.TotalWordRows);
+                    for (var c = 0; c < item.Chunks.Length; c++)
+                    {
+                        var chunk = item.Chunks[c];
+                        if (chunk.Payloads.Length > 0)
+                            InsertRows(connection, transaction,
+                                chunk.Payloads.Select(payload => new PayloadRow { Payload = payload }).ToArray(),
+                                " ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END");
+                        for (var i = 0; i < chunk.WordRows.Length; i++)
+                            chunk.WordRows[i] = chunk.WordRows[i] with { AssessedWordId = checked(firstId + chunk.WordRows[i].AssessedWordId) };
+                        for (var i = 0; i < chunk.Analyses.Length; i++)
+                            chunk.Analyses[i] = chunk.Analyses[i] with { AssessedWordId = checked(firstId + chunk.Analyses[i].AssessedWordId) };
+                        InsertRows(connection, transaction, chunk.WordRows);
+                        if (chunk.Analyses.Length > 0) InsertRows(connection, transaction, chunk.Analyses);
+                        item.Chunks[c] = null!;
+                    }
+                }
+            }
+            items[itemIndex] = null!;
+        }
+    }
+
     private sealed record DeltaWritePlan(
         string? EffectiveBaseId,
         StoredPayload? WorkDeltaPayload,
@@ -604,12 +766,13 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var deltaRows = new List<DeltaRow>();
         var workUpdates = new List<WorkDeltaEntry>();
         var deltaOrdinals = new List<(int OrdinalIndex, string Word)>();
+        var compareEnrichment = assessment.ProposalId is null;
         for (var i = 0; i < rows.Count; i++)
         {
             var word = rows[i];
             if (!currentWords.Add(word.Word))
                 return new DeltaWritePlan(null, null, null, rows);
-            if (!baseByWord.TryGetValue(word.Word, out var baseWord) || !SameNonWorkColumns(word, baseWord))
+            if (!baseByWord.TryGetValue(word.Word, out var baseWord) || !SameNonWorkColumns(word, baseWord, compareEnrichment))
             {
                 deltaRows.Add(new DeltaRow(i, word));
                 deltaOrdinals.Add((i, word.Word));
@@ -648,13 +811,27 @@ public sealed class AssessmentRepository : IAssessmentRepository
             }
         }
 
+        var restrictToSelection = removedWords.Count > rows.Count;
+        List<string>? keptExtras = null;
+        if (restrictToSelection)
+        {
+            var selectionSet = selectionWords.ToHashSet(StringComparer.Ordinal);
+            foreach (var word in rows)
+            {
+                if (!selectionSet.Contains(word.Word))
+                    (keptExtras ??= []).Add(word.Word);
+            }
+        }
+
         StoredPayload? workDeltaPayload = null;
         if (workUpdates.Count > 0 || removedWords.Count > 0 || explicitOrder is not null)
         {
             var manifest = new DeltaManifest(
                 workUpdates.Count > 0 ? workUpdates : null,
-                removedWords.Count > 0 ? removedWords : null,
-                explicitOrder);
+                !restrictToSelection && removedWords.Count > 0 ? removedWords : null,
+                explicitOrder,
+                restrictToSelection,
+                keptExtras);
             workDeltaPayload = new StoredPayload(CompressJson(manifest));
         }
         return new DeltaWritePlan(effectiveBaseId, workDeltaPayload, deltaRows, null);
@@ -691,22 +868,23 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return result;
     }
 
-    private static bool SameNonWorkColumns(AssessedWord a, AssessedWord b) =>
+    // Trial rows omit AssessCommand-only enrichments, so overlays compare parser-produced columns only.
+    private static bool SameNonWorkColumns(AssessedWord a, AssessedWord b, bool compareEnrichment) =>
         string.Equals(a.Word, b.Word, StringComparison.Ordinal) &&
         string.Equals(a.Outcome, b.Outcome, StringComparison.Ordinal) &&
         string.Equals(a.RawSignature, b.RawSignature, StringComparison.Ordinal) &&
         string.Equals(a.ProjectStanding, b.ProjectStanding, StringComparison.Ordinal) &&
-        a.OccurrenceCount == b.OccurrenceCount &&
-        a.MissedApprovedCount == b.MissedApprovedCount &&
+        (!compareEnrichment || (a.OccurrenceCount == b.OccurrenceCount && a.MissedApprovedCount == b.MissedApprovedCount)) &&
         a.IsIncomplete == b.IsIncomplete &&
         a.Attempts == b.Attempts &&
         string.Equals(a.LowercaseOf, b.LowercaseOf, StringComparison.Ordinal) &&
         SameAnalyses(a.Analyses, b.Analyses) &&
         SameJson(CanonicalizeMorphology(a.Morphology), CanonicalizeMorphology(b.Morphology), ParseMorphEvidence.StoredJsonOptions) &&
         SameJson(a.Correctness, b.Correctness, ParseMorphEvidence.JsonOptions) &&
-        SameJson(a.ReadingGrades, b.ReadingGrades, null) &&
-        SameJson(a.MissedApproved, b.MissedApproved, ParseMorphEvidence.JsonOptions) &&
-        SameJson(a.AnalysisComparison, b.AnalysisComparison, ParseMorphEvidence.JsonOptions);
+        (!compareEnrichment || (
+            SameJson(a.ReadingGrades, b.ReadingGrades, null) &&
+            SameJson(a.MissedApproved, b.MissedApproved, ParseMorphEvidence.JsonOptions) &&
+            SameJson(a.AnalysisComparison, b.AnalysisComparison, ParseMorphEvidence.JsonOptions)));
 
     private static void InsertHeaderPayloads(
         SqliteConnection connection, SqliteTransaction transaction, PreparedAssessmentHeader prepared)
@@ -1924,11 +2102,25 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             var hop = chain[hopIndex];
             var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
-            var removedSet = manifest?.RemovedWords is { Count: > 0 } removed
-                ? removed.ToHashSet(StringComparer.Ordinal) : null;
-            if (removedSet is not null)
-                foreach (var w in removedSet)
+            HashSet<string>? removedSet;
+            if (manifest is { RestrictToSelection: true })
+            {
+                var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
+                if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+                var dropped = byWord.Keys.Where(w => !kept.Contains(w)).ToList();
+                foreach (var w in dropped)
                     if (wordForms is null || wordForms.Contains(w)) byWord.Remove(w);
+                removedSet = currentOrder is null ? null
+                    : currentOrder.Where(w => !kept.Contains(w)).ToHashSet(StringComparer.Ordinal);
+            }
+            else
+            {
+                removedSet = manifest?.RemovedWords is { Count: > 0 } removed
+                    ? removed.ToHashSet(StringComparer.Ordinal) : null;
+                if (removedSet is not null)
+                    foreach (var w in removedSet)
+                        if (wordForms is null || wordForms.Contains(w)) byWord.Remove(w);
+            }
             if (applyWorkUpdate is not null && manifest?.WorkUpdates is { Count: > 0 } workUpdates)
             {
                 foreach (var entry in workUpdates)
@@ -2168,7 +2360,17 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 foreach (var hop in chain)
                 {
                     var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
-                    if (manifest?.RemovedWords is { Count: > 0 } removedWords)
+                    if (manifest is { RestrictToSelection: true })
+                    {
+                        var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
+                        if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+                        foreach (var w in pairs.Keys.Where(k => !kept.Contains(k)).ToArray())
+                        {
+                            pairs.Remove(w);
+                            removed.Add(w);
+                        }
+                    }
+                    else if (manifest?.RemovedWords is { Count: > 0 } removedWords)
                         foreach (var w in removedWords)
                         {
                             pairs.Remove(w);
@@ -2232,7 +2434,14 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 {
                     var hop = chain[hopIndex];
                     var manifest = ReadDeltaManifest(hop.WorkDeltaBytes);
-                    if (manifest?.RemovedWords is { Count: > 0 } removed)
+                    if (manifest is { RestrictToSelection: true })
+                    {
+                        var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
+                        if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+                        foreach (var key in parsed.Keys.Where(k => k.WritingSystemId == writingSystemId && !kept.Contains(k.Word)).ToArray())
+                            parsed.Remove(key);
+                    }
+                    else if (manifest?.RemovedWords is { Count: > 0 } removed)
                         foreach (var word in removed) parsed.Remove((writingSystemId, word));
 
                     using var command = connection.CreateCommand();
@@ -2250,6 +2459,56 @@ public sealed class AssessmentRepository : IAssessmentRepository
             }
         }
         return parsed;
+    }
+
+    internal bool HasTimedOutWord(string assessmentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        List<AssessmentChainHop> chain;
+        try { chain = ResolveChain(connection, transaction, assessmentId); }
+        catch (Exception exception) when (exception is AssessmentExpiredException or InvalidDataException or KeyNotFoundException)
+        {
+            return true;
+        }
+        var rows = MergeChain(
+            chain, null, ordered: false,
+            hop => ReadWordTimeoutHop(connection, transaction, hop.OwnerAssessmentId),
+            static item => item.Word);
+        return rows.Any(static item => item.TimedOut);
+    }
+
+    private static List<(int OrdinalIndex, (string Word, bool TimedOut) Item)> ReadWordTimeoutHop(
+        SqliteConnection connection, SqliteTransaction transaction, string ownerAssessmentId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            SELECT aw.OrdinalIndex, aw.Word, aw.Outcome,
+                   CASE WHEN aw.Outcome NOT IN ('memory-capped', 'timed-out') AND aw.IsIncomplete != 0
+                        THEN (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)
+                        ELSE NULL END AS MorphologyPayload
+            FROM AssessedWords aw
+            WHERE aw.AssessmentId = $id
+            ORDER BY aw.OrdinalIndex;
+            """;
+        command.Parameters.AddWithValue("$id", ownerAssessmentId);
+        RepositoryReadCounters.QueryExecuted();
+        using var reader = command.ExecuteReader();
+        var list = new List<(int OrdinalIndex, (string Word, bool TimedOut) Item)>();
+        while (reader.Read())
+        {
+            var outcome = reader.GetString(2);
+            var timedOut = outcome == "timed-out";
+            if (!timedOut && outcome != "memory-capped" && !reader.IsDBNull(3))
+            {
+                var morphology = JsonSerializer.Deserialize<ParseWordEvidence>(
+                    DecompressBytes((byte[])reader.GetValue(3)), ParseMorphEvidence.StoredJsonOptions);
+                timedOut = StopLimit.From(outcome, morphology) is StopLimit.Time or StopLimit.Both;
+            }
+            list.Add((reader.GetInt32(0), (reader.GetString(1), timedOut)));
+        }
+        return list;
     }
 
     internal Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)> ReadWordWorkByPartition(

@@ -104,12 +104,14 @@ internal sealed class ProposalAfterGrammar : IDisposable
 
     /// <summary>Resolves the after grammar: a Trial copy that is current, else a scratch build.</summary>
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, ProjectLocator project,
-        BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null) =>
-        Resolve(database, current, project, proposalId, ReadLookup(database, project, proposalId), cancellationToken, notice: notice);
+        BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null,
+        bool useCache = true) =>
+        Resolve(database, current, project, proposalId, ReadLookup(database, project, proposalId), cancellationToken,
+            notice: notice, useCache: useCache);
 
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, BaselineRecord? current,
         ProjectLocator project, string proposalId, TrialCopyLookup lookup, CancellationToken cancellationToken,
-        AfterGrammarCaching? caching = null, Action<string>? notice = null)
+        AfterGrammarCaching? caching = null, Action<string>? notice = null, bool useCache = true)
     {
         var progress = notice ?? (_ => { });
         if (current is null) return TracedGrammar.NoBaseline<ProposalAfterGrammar>(project.FullFwDataPath);
@@ -144,7 +146,9 @@ internal sealed class ProposalAfterGrammar : IDisposable
 
         var intentDigest = IntentDigest.Compute(proposal);
         caching ??= AfterGrammarCaching.Default;
-        var cache = AfterGrammarCache.ForBaseline(current.RootDirectory, caching.MaxBytes, caching.MaxEntries, caching.Clock);
+        var cache = useCache
+            ? AfterGrammarCache.ForBaseline(current.RootDirectory, caching.MaxBytes, caching.MaxEntries, caching.Clock)
+            : null;
         string? key = null;
         cache?.SweepOrphans();
         if (cache is not null)
@@ -211,7 +215,13 @@ internal sealed class ProposalAfterGrammar : IDisposable
             prerequisites.Select(item => item.Validate()).ToArray(), applied);
         ProposalDryRunner.Run(scratch, plan, cancellationToken: cancellationToken);
         loader.Save(cache);
-        return MachineScope.FullPath(cache.ProjectId.Path);
+        var saved = MachineScope.FullPath(cache.ProjectId.Path);
+        // LibLCM writes a sibling .bak copy on Save; drop it before publishing or retaining the scratch folder.
+        var backup = Path.ChangeExtension(saved, ".bak");
+        try { if (File.Exists(backup)) File.Delete(backup); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return saved;
     }
 
     private static CommandOutcome<ProposalAfterGrammar> Unavailable(string proposalId, string because, string detail) =>

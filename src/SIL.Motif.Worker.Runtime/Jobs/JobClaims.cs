@@ -218,6 +218,14 @@ public sealed class JobClaims : IJobClaimProtocol
         return extended;
     }
 
+    /// <summary>True when this claim already committed its job as completed.</summary>
+    public bool IsCompletedByClaim(string jobId, string claimToken)
+    {
+        var current = _jobs.Get(jobId);
+        return current is { Status: JobStatus.Completed } &&
+            string.Equals(current.ClaimToken, claimToken, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Drops this runner's claim on a row its handler parked and walked away from, leaving its status alone.
     /// </summary>
@@ -312,6 +320,8 @@ internal interface IJobClaimProtocol
     ClaimedJob Wrap(JobRecord claimed);
 
     bool Renew(string jobId, string claimToken, string nowUtc, TimeSpan lease);
+
+    bool IsCompletedByClaim(string jobId, string claimToken) => false;
 
     bool Finish(string jobId, string claimToken, JobStatus status, JobFailureCategory category, string? resultJson);
 

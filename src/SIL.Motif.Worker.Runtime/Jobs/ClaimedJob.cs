@@ -32,6 +32,8 @@ public sealed class ClaimedJob
         Job = claimed;
     }
 
+    internal Func<Task>? StopHeartbeatAsync { get; set; }
+
     internal SIL.Motif.Host.Store.MotifDatabase Database => _jobs.Database;
 
     internal string? CapturedClaimToken => _capturedClaimToken;

@@ -71,7 +71,7 @@ internal static class TrialAffectedFreeze
             if (scope.Value == TrialUniverse.Scopes[0] && failure is null)
             {
                 var computed = AffectedRunner.Compute(database, project, baseline, request.ProposalId, corpus.Value!, limits, budget,
-                    parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken);
+                    parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken, useAfterGrammarCache: false);
                 if (computed.Succeeded) run = computed.Value;
                 else if (computed.Refusal!.Code == RefusalCodes.ParseAlreadyRunning) return CommandOutcome<EnqueueTrialRequest>.Refused(computed.Refusal);
                 else failure = computed.Refusal.Code;

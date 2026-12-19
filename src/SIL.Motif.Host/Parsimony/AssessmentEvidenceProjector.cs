@@ -220,7 +220,11 @@ public static class AssessmentEvidenceProjector
             throw new InvalidDataException(
                 $"Assessment '{assessment.AssessmentId}' does not match the exact source and parser for this Report.");
         if (assessment.SourcePath is null)
+        {
+            // Candidate Trials drop disk copies after SQLite commit; caller checks reconstructed SourceSha256.
+            if (assessment.ProposalId is not null) return;
             throw new InvalidDataException($"Assessment '{assessment.AssessmentId}' has no retained source matching this Report.");
+        }
         using var sourceLock = AssessmentRunLock.AcquireForFile(assessment.SourcePath, cancellationToken);
         if (!File.Exists(assessment.SourcePath) ||
             BatchInvocationEvidence.DigestSource(assessment.SourcePath) != sourceSha256)
@@ -234,6 +238,19 @@ public static class AssessmentEvidenceProjector
         cases = [];
         if (assessment.SidecarPath is null || assessment.SidecarSha256 is null)
         {
+            if (assessment.ProposalId is not null && assessment.SourcePath is null &&
+                assessment.SidecarPath is null && assessment.SidecarSha256 is null)
+            {
+                var stored = assessment.StoredCases;
+                if (stored.Count == 0 || stored.Any(item => item is null))
+                {
+                    reason = "The Assessment has no complete stored parser cases.";
+                    return false;
+                }
+                cases = stored!;
+                reason = null;
+                return true;
+            }
             reason = "The retained morphology sidecar is unavailable.";
             return false;
         }

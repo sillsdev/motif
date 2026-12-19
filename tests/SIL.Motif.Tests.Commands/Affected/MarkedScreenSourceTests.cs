@@ -413,7 +413,8 @@ public sealed class MarkedScreenSourceTests(PristineProjectFixture pristine)
         File.WriteAllBytes(grammar, []);
         new MarkedScreenSource(invoker, scratchRoot: scratchRoot).Screen(new MarkedScreenInput(grammar, grammar, marks, ["maybe"], null), _ => { }, default);
         Assert.Equal(2, cacheDirs.Count);
-        Assert.All(cacheDirs, dir => Assert.Equal(temp.Combine("scratch-cache"), dir));
+        Assert.Equal(temp.Combine("scratch-cache"), cacheDirs[0]);
+        Assert.Null(cacheDirs[1]);
     }
 
     [Fact]
