@@ -31,15 +31,48 @@ namespace SIL.Motif.Tests.Commands;
 /// <see cref="EveryCatalogKindOfTheFamiliesHasExactlyOneCase"/>.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
+public sealed class ImportApplyReadbackTests(ImportApplyReadbackTests.SeedTemplate template)
+    : IClassFixture<ImportApplyReadbackTests.SeedTemplate>
 {
     private const string Version = "0.1.0";
     private const string DraftName = "readback";
 
+    public sealed class SeedTemplate : IDisposable
+    {
+        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-import-readback-");
+        private readonly string _templateDir;
+        private readonly string _fwDataName;
+        private int _next;
+
+        internal Seeded Seeded { get; }
+
+        public SeedTemplate(PristineProjectFixture pristine)
+        {
+            _templateDir = Path.Combine(_root, "template");
+            using var cache = pristine.NewScratch();
+            Seeded = Seed(cache);
+            _fwDataName = Path.GetFileName(cache.ProjectId.Path);
+            PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _templateDir);
+        }
+
+        internal LcmCache OpenScratch()
+        {
+            var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
+            PristineProjectFixture.CopyFieldWorksProjectFiles(_templateDir, dir);
+            return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName));
+        }
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort */ }
+        }
+    }
+
     /// <summary>Kinds with a known failure and its reason; the case must then fail.</summary>
     private static readonly Dictionary<string, string> KnownFailures = new(StringComparer.Ordinal);
 
-    private sealed record Seeded(Guid Entry, Guid Control, Guid Sense, Guid Example, IReadOnlyDictionary<string, Guid> Items);
+    internal sealed record Seeded(Guid Entry, Guid Control, Guid Sense, Guid Example, IReadOnlyDictionary<string, Guid> Items);
 
     private sealed record Case(string Kind, Action<LcmCache, Seeded>? Prepare, Action<RecordDocument, Seeded> Edit,
         Func<LcmCache, Seeded, string> Read, Func<Seeded, string> Before, Func<Seeded, string> After);
@@ -320,10 +353,37 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
             .Order(StringComparer.Ordinal).ToArray();
     }
 
-    public static TheoryData<string> CaseKinds()
+    private static readonly (string Name, bool Prepared, string[] Kinds)[] Batches =
+    [
+        ("AllSetAndAdd", false,
+        [
+            "customField/setString", "customField/setInteger", "customField/setAlternative",
+            "customField/setReference", "customField/addReference",
+            "lexical/lexSense/setStatus", "lexical/lexSense/setSenseType",
+            .. SetFields.Select(f => "lexical/lexSense/addRef" + Pascal(f)),
+            "lexical/lexExampleSentence/addRefDoNotPublishIn",
+        ]),
+        ("AllClearAndRemove", true,
+        [
+            "customField/clearString", "customField/clearInteger", "customField/clearAlternative",
+            "customField/clearReference", "customField/removeReference",
+            "lexical/lexSense/clearStatus", "lexical/lexSense/clearSenseType",
+            .. SetFields.Select(f => "lexical/lexSense/removeRef" + Pascal(f)),
+            "lexical/lexExampleSentence/removeRefDoNotPublishIn",
+        ]),
+    ];
+
+    public static TheoryData<string> BatchNames()
     {
         var data = new TheoryData<string>();
-        foreach (var kind in Cases.Select(c => c.Kind).Order(StringComparer.Ordinal)) data.Add(kind);
+        foreach (var (name, _, _) in Batches) data.Add(name);
+        return data;
+    }
+
+    public static TheoryData<string> KnownFailureKinds()
+    {
+        var data = new TheoryData<string>();
+        foreach (var kind in KnownFailures.Keys.Order(StringComparer.Ordinal)) data.Add(kind);
         return data;
     }
 
@@ -334,6 +394,10 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
         Assert.Empty(kinds.Except(Cases.Select(c => c.Kind)).Order());
         Assert.Empty(Cases.Select(c => c.Kind).Except(kinds).Order());
         Assert.Equal(Cases.Length, Cases.Select(c => c.Kind).Distinct().Count());
+        var batchedKinds = Batches.SelectMany(b => b.Kinds).ToArray();
+        Assert.Equal(Cases.Length, batchedKinds.Length);
+        Assert.Empty(kinds.Except(batchedKinds).Order());
+        Assert.Empty(batchedKinds.Except(kinds).Order());
         Assert.All(KnownFailures.Keys, kind => Assert.Contains(kind, kinds));
     }
 
@@ -351,16 +415,78 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
     }
 
     [Theory]
-    [MemberData(nameof(CaseKinds))]
-    public void AnImportedEditAppliesAndReadsBackAndNothingElseChanges(string kind)
+    [MemberData(nameof(BatchNames))]
+    public void BatchedImportedEditsApplyAndReadBackAndNothingElseChanges(string batchName)
     {
-        if (KnownFailures.TryGetValue(kind, out var reason))
+        var batch = Assert.Single(Batches, b => b.Name == batchName);
+        var items = batch.Kinds
+            .Where(kind => !KnownFailures.ContainsKey(kind))
+            .Select(kind => Assert.Single(Cases, c => c.Kind == kind))
+            .ToArray();
+        if (items.Length == 0) return;
+
+        string path, edited, controlBefore;
+        HashSet<(Guid, string)> objectsBefore;
+        var seeded = template.Seeded;
+        using (var cache = template.OpenScratch())
+        {
+            path = cache.ProjectId.Path;
+            if (batch.Prepared)
+            {
+                foreach (var item in items) item.Prepare?.Invoke(cache, seeded);
+                new FwDataProjectLoader().Save(cache);
+            }
+            foreach (var item in items)
+                Assert.Equal(item.Before(seeded), item.Read(cache, seeded));
+            controlBefore = ExportText(cache, seeded.Control);
+            objectsBefore = Objects(cache);
+
+            var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
+            var exporter = new ProjectRecordExporter(cache, schema);
+            var read = RecordFileReader.Read(exporter.Export(seeded.Entry).Text!, schema.Schema, exporter.CreateReadOptions());
+            Assert.False(read.HasErrors);
+            foreach (var item in items) item.Edit(read.Document!, seeded);
+            edited = RecordFileWriter.Write(read.Document!, schema.Schema);
+            var plan = new ProjectRecordImporter(exporter).Plan(edited, new CatalogWritableFields(schema));
+            Assert.Empty(plan.ChangeSet.Refusals);
+            Assert.NotEmpty(plan.ChangeSet.Changes);
+
+            Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import"), TestActors.Person).Succeeded);
+            var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            Assert.Empty(staged.Value!.Lowering.Refusals);
+            Assert.Equal(items.Select(i => i.Kind).Order(StringComparer.Ordinal),
+                staged.Value.Lowering.Operations.Select(op => op.Kind).Order(StringComparer.Ordinal));
+        }
+
+        FinalizeAndApply(path);
+
+        using var reloaded = new FwDataProjectLoader().LoadCache(path);
+        foreach (var item in items)
+            Assert.Equal(item.After(seeded), item.Read(reloaded, seeded));
+        Assert.Equal(controlBefore, ExportText(reloaded, seeded.Control));
+        var objectsAfter = Objects(reloaded);
+        Assert.Empty(objectsBefore.Except(objectsAfter));
+        Assert.DoesNotContain(objectsAfter.Except(objectsBefore), o => o.Item2 is "LexEntry" or "LexSense" or "LexExampleSentence" or "CmPossibility");
+
+        // The record as the project now exports it plans no change, and the file already applied plans none either.
+        var schemaAfter = ProjectRecordSchema.Generate(reloaded, ProjectRecordSchema.LexiconEntryOverlay);
+        var importer = new ProjectRecordImporter(new ProjectRecordExporter(reloaded, schemaAfter));
+        var catalog = new CatalogWritableFields(schemaAfter);
+        Assert.True(importer.Plan(ExportText(reloaded, seeded.Entry), catalog).IsEmpty);
+        var again = importer.Plan(edited, catalog);
+        Assert.Empty(again.ChangeSet.Changes);
+        Assert.NotEqual(ProjectRecordBaseVerdict.Fresh, again.BaseVerdict);
+    }
+
+    [Fact]
+    public void KnownFailureKindsStillFailIndependently()
+    {
+        foreach (var (kind, reason) in KnownFailures)
         {
             Assert.ThrowsAny<Exception>(() => ApplyAndReadBack(kind));
             Assert.False(string.IsNullOrWhiteSpace(reason));
-            return;
         }
-        ApplyAndReadBack(kind);
     }
 
     private void ApplyAndReadBack(string kind)
@@ -368,11 +494,10 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
         var item = Assert.Single(Cases, c => c.Kind == kind);
         string path, edited, controlBefore;
         HashSet<(Guid, string)> objectsBefore;
-        Seeded seeded;
-        using (var cache = pristine.NewScratch())
+        var seeded = template.Seeded;
+        using (var cache = template.OpenScratch())
         {
             path = cache.ProjectId.Path;
-            seeded = Seed(cache);
             if (item.Prepare is not null)
             {
                 item.Prepare(cache, seeded);
@@ -434,8 +559,8 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
     [Fact]
     public void ARunnerFailureAfterTheImportedOperationRollsTheWholeProposalBack()
     {
-        using var cache = pristine.NewScratch();
-        var seeded = Seed(cache);
+        using var cache = template.OpenScratch();
+        var seeded = template.Seeded;
         var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
         var exporter = new ProjectRecordExporter(cache, schema);
         var read = RecordFileReader.Read(exporter.Export(seeded.Entry).Text!, schema.Schema, exporter.CreateReadOptions());
@@ -460,11 +585,10 @@ public sealed class ImportApplyReadbackTests(PristineProjectFixture pristine)
     public void AStagedImportIsRefusedAtApplyWhenTheProjectMovedAfterTheDryRunAndChangesNothing()
     {
         string path;
-        Seeded seeded;
-        using (var cache = pristine.NewScratch())
+        var seeded = template.Seeded;
+        using (var cache = template.OpenScratch())
         {
             path = cache.ProjectId.Path;
-            seeded = Seed(cache);
             var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
             var exporter = new ProjectRecordExporter(cache, schema);
             var read = RecordFileReader.Read(exporter.Export(seeded.Entry).Text!, schema.Schema, exporter.CreateReadOptions());
