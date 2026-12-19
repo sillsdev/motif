@@ -224,9 +224,7 @@ public static class MarkRules
         var rule = For(operation.Kind);
         OperationMarks Done(OperationDisposition disposition, string? reason, MarkQuery? query = null, IEnumerable<string>? words = null) =>
             new(operation.OperationId.Value, operation.Kind, disposition, reason, query,
-                [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)],
-                disposition == OperationDisposition.Unmarkable && reason?.StartsWith(ObjectMarks.RequiredPos + ":", StringComparison.Ordinal) == true
-                    ? ObjectMarks.RequiredPos : null);
+                [.. (words ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]);
         if (rule is null) return Done(OperationDisposition.Unmarkable, "no mark rule for operation kind " + operation.Kind);
         switch (rule.Family)
         {
@@ -391,8 +389,16 @@ public static class MarkRules
             return true;
         }
 
-        // Populated addRef/removeRef on an active template stays required-pos.
-        return false;
+        foreach (var (cache, found) in sides)
+        {
+            if (cache.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var obj) &&
+                obj is IMoInflAffixTemplate template)
+            {
+                found.Resolved++;
+                ObjectMarks.Walk(cache, template, found, WalkMode.Target);
+            }
+        }
+        return true;
     }
 
     private static void MarkSlotAffixes(LcmCache cache, IMoInflAffixSlot slot, Collector found)

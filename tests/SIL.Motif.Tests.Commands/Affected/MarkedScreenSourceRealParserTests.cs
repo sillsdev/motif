@@ -1,5 +1,8 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -14,7 +17,7 @@ namespace SIL.Motif.Tests.Commands.Affected;
 
 /// <summary>The marked screen run for real on a conformance grammar, on a grammar that ships with root guessing on.</summary>
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class MarkedScreenSourceRealParserTests
+public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pristine)
 {
     [RealParserFact]
     public void TheRealScreenAnswersMaybeAndNoOnAGuessingGrammar()
@@ -188,6 +191,126 @@ public sealed class MarkedScreenSourceRealParserTests
             Directory.Delete(copy, recursive: true);
             if (Directory.Exists(afterCopy)) Directory.Delete(afterCopy, recursive: true);
         }
+    }
+
+    [RealParserFact]
+    public void TheRealScreenAnswersTemplateEditsWithoutRefusal()
+    {
+        var (nounId, verbId, otherId, slotId, templateId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var before = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: true, optional: false, moveNounUnderOther: false);
+        using var after = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: false, moveNounUnderOther: false);
+        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moInflAffixTemplate/clearDisabled",
+            target: CanonicalId.FromGuid(templateId), after: JsonSerializer.SerializeToElement(new { }))], before, after);
+
+        Assert.Contains(marks.Queries.Single().Before, item => item == new MarkedObject("template", templateId.ToString("D"), true));
+        Assert.Contains(marks.Queries.Single().After, item => item == new MarkedObject("template", templateId.ToString("D"), false));
+        using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+        var answered = new MarkedScreenSource(invoker).Screen(
+            new MarkedScreenInput(before.ProjectId.Path, after.ProjectId.Path, marks, ["bago", "pabago", "go", "zzz"], null), _ => { }, default);
+
+        Assert.Null(answered.WholeCorpusReason);
+        Assert.Empty(answered.Fallbacks);
+        Assert.Equal("maybe", answered.Words.Single(word => word.Form == "bago").Verdict);
+        Assert.Equal("maybe", answered.Words.Single(word => word.Form == "pabago").Verdict);
+        Assert.Equal("no", answered.Words.Single(word => word.Form == "go").Verdict);
+        Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
+    }
+
+    [RealParserFact]
+    public void TheRealScreenAnswersSlotEditsWithoutRefusal()
+    {
+        var (nounId, verbId, otherId, slotId, templateId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var before = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: false, moveNounUnderOther: false);
+        using var after = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: true, moveNounUnderOther: false);
+        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/moInflAffixSlot/setOptional",
+            target: CanonicalId.FromGuid(slotId), after: JsonSerializer.SerializeToElement(new { value = true }))], before, after);
+
+        Assert.Contains(marks.Queries.Single().Before, item => item == new MarkedObject("slot", slotId.ToString("D"), false));
+        Assert.Contains(marks.Queries.Single().After, item => item == new MarkedObject("slot", slotId.ToString("D"), false));
+        using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+        var answered = new MarkedScreenSource(invoker).Screen(
+            new MarkedScreenInput(before.ProjectId.Path, after.ProjectId.Path, marks, ["bago", "pabago", "go", "zzz"], null), _ => { }, default);
+
+        Assert.Null(answered.WholeCorpusReason);
+        Assert.Empty(answered.Fallbacks);
+        Assert.Equal("maybe", answered.Words.Single(word => word.Form == "bago").Verdict);
+        Assert.Equal("maybe", answered.Words.Single(word => word.Form == "pabago").Verdict);
+        Assert.Equal("no", answered.Words.Single(word => word.Form == "go").Verdict);
+        Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
+    }
+
+    [RealParserFact]
+    public void TheRealScreenAnswersCategoryEditsWithoutRefusal()
+    {
+        var (nounId, verbId, otherId, slotId, templateId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        using var before = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: true, moveNounUnderOther: false);
+        using var after = SeedMarkedScreenGrammar(nounId, verbId, otherId, slotId, templateId, disabled: false, optional: true, moveNounUnderOther: true);
+        var listId = CanonicalId.FromGuid(before.LangProject.PartsOfSpeechOA.Guid).Value;
+        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "grammar/partOfSpeech/moveToOwner",
+            target: CanonicalId.FromGuid(nounId),
+            after: JsonSerializer.SerializeToElement(new { fromOwner = listId, fromIsList = true, toOwner = CanonicalId.FromGuid(otherId).Value, toIsList = false }))],
+            before, after);
+
+        Assert.Contains(marks.Queries.Single().Before, item => item == new MarkedObject("category", nounId.ToString("D"), false));
+        Assert.Contains(marks.Queries.Single().After, item => item == new MarkedObject("category", nounId.ToString("D"), false));
+        using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+        var answered = new MarkedScreenSource(invoker).Screen(
+            new MarkedScreenInput(before.ProjectId.Path, after.ProjectId.Path, marks, ["bago", "go", "zzz"], null), _ => { }, default);
+
+        Assert.Null(answered.WholeCorpusReason);
+        Assert.Empty(answered.Fallbacks);
+        Assert.Equal("maybe", answered.Words.Single(word => word.Form == "bago").Verdict);
+        Assert.Equal("no", answered.Words.Single(word => word.Form == "go").Verdict);
+        Assert.Equal("no", answered.Words.Single(word => word.Form == "zzz").Verdict);
+    }
+
+    private LcmCache SeedMarkedScreenGrammar(Guid nounId, Guid verbId, Guid otherId, Guid slotId, Guid templateId,
+        bool disabled, bool optional, bool moveNounUnderOther)
+    {
+        var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "p", "a", "b", "g", "o");
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var posFactory = services.GetInstance<IPartOfSpeechFactory>();
+            var noun = posFactory.Create(nounId);
+            var verb = posFactory.Create(verbId);
+            var other = posFactory.Create(otherId);
+            noun.Name.set_String(cache.DefaultAnalWs, "Noun");
+            verb.Name.set_String(cache.DefaultAnalWs, "Verb");
+            other.Name.set_String(cache.DefaultAnalWs, "Other");
+            var list = cache.LangProject.PartsOfSpeechOA.PossibilitiesOS;
+            list.Add(verb);
+            list.Add(other);
+            if (moveNounUnderOther) other.SubPossibilitiesOS.Add(noun);
+            else list.Add(noun);
+
+            var slot = services.GetInstance<IMoInflAffixSlotFactory>().Create(slotId);
+            noun.AffixSlotsOC.Add(slot);
+            slot.Name.set_String(cache.DefaultAnalWs, "S1");
+            slot.Optional = optional;
+
+            var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
+            noun.AffixTemplatesOS.Add(template);
+            template.Name.set_String(cache.DefaultAnalWs, "T1");
+            template.Disabled = disabled;
+            template.Final = true;
+            template.PrefixSlotsRS.Add(slot);
+
+            var types = services.GetInstance<IMoMorphTypeRepository>();
+            var prefix = services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphPrefix),
+                TsStringUtils.MakeString("pa", cache.DefaultVernWs), "prefix", SandboxGenericMSA.Create(MsaType.kInfl, noun));
+            ((IMoInflAffMsa)prefix.MorphoSyntaxAnalysesOC.Single()).SlotsRC.Add(slot);
+            services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphStem),
+                TsStringUtils.MakeString("bago", cache.DefaultVernWs), "stem", SandboxGenericMSA.Create(MsaType.kStem, noun));
+            services.GetInstance<ILexEntryFactory>().Create(types.GetObject(MoMorphTypeTags.kguidMorphStem),
+                TsStringUtils.MakeString("go", cache.DefaultVernWs), "verb", SandboxGenericMSA.Create(MsaType.kStem, verb));
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+        return cache;
     }
 
     // Environments under the phonological data; the allomorph k lists those in phoneEnv.
