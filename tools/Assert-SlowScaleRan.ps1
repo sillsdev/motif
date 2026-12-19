@@ -17,6 +17,7 @@ $slowTests = @(
     'SIL.Motif.Tests.Commands.SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts',
     'SIL.Motif.Tests.Commands.SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork',
     'SIL.Motif.Tests.Commands.WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget',
+    'SIL.Motif.Tests.Commands.Review.TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity',
     'SIL.Motif.Tests.Contract.Parsimony.FormQueryTests.ThirtyOneThousandFormsGroupInLinearWork'
 )
 
