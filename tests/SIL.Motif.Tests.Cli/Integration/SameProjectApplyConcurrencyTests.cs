@@ -13,6 +13,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Model.AppliedLog;
 using SIL.Motif.Runner.AppliedLog;
+using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Jobs;
@@ -27,6 +28,14 @@ public sealed class SameProjectApplyConcurrencyTests(PristineProjectFixture pris
 {
     [Fact]
     public async Task ConcurrentApplyProcessesWriteOneReceiptAndOneAppliedProjectChange()
+    {
+        for (var iteration = 0; iteration < 2; iteration++)
+            await ApplySamePendingChangeTwice(iteration);
+    }
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public async Task TenConcurrentApplyIterationsWriteOneReceiptAndOneAppliedProjectChangeEach()
     {
         for (var iteration = 0; iteration < 10; iteration++)
             await ApplySamePendingChangeTwice(iteration);

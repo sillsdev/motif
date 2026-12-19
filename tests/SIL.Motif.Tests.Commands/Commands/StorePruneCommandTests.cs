@@ -8,6 +8,7 @@ using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -670,11 +671,19 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
-    public void TwentyApplyCyclesLeaveABoundedWorkerRoot()
+    public void ThreeApplyCyclesLeaveABoundedWorkerRoot() =>
+        RunApplyCyclesLeaveABoundedWorkerRoot(cycles: 3, prefix: "three");
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public void TwentyApplyCyclesLeaveABoundedWorkerRoot() =>
+        RunApplyCyclesLeaveABoundedWorkerRoot(cycles: 20, prefix: "twenty");
+
+    private void RunApplyCyclesLeaveABoundedWorkerRoot(int cycles, string prefix)
     {
-        var project = Path.Combine(_root, "twenty-cycles.fwdata");
+        var project = Path.Combine(_root, $"{prefix}-cycles.fwdata");
         File.WriteAllText(project, "fixture");
-        var data = Path.Combine(_root, "data-twenty-cycles");
+        var data = Path.Combine(_root, $"data-{prefix}-cycles");
         MachineDatabase.Open(data).Dispose();
         var workspaceKey = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText,
             (_, locator) => CommandOutcome<string>.Success(SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(locator))).Value!;
@@ -688,16 +697,16 @@ public sealed class StorePruneCommandTests : IDisposable
             new SIL.Motif.Host.Texts.ProjectSummarySnapshot(0, 0, 0, 0, [], []),
             SIL.Motif.Contract.MotifJson.CreateOptions()).Replace("'", "''", StringComparison.Ordinal);
 
-        for (var cycle = 1; cycle <= 20; cycle++)
+        for (var cycle = 1; cycle <= cycles; cycle++)
         {
             var prevBaseline = cycle == 1 ? null : "sha256:" + BaselineDigest(cycle - 1);
             var curBaseline = BaselineDigest(cycle);
             var sourceDigest = Digest(cycle);
-            var runName = $"run-twenty-{cycle:D4}-aaaa";
+            var runName = $"run-{prefix}-{cycle:D4}-aaaa";
             var standId = $"standalone-{cycle}";
             var trialId = $"trial-after-{cycle}";
-            var proposalId = $"proposal-twenty-{cycle}";
-            var jobId = $"job-twenty-{cycle}";
+            var proposalId = $"proposal-{prefix}-{cycle}";
+            var jobId = $"job-{prefix}-{cycle}";
             var nowUtc = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             var capturedUtc = DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -741,7 +750,7 @@ public sealed class StorePruneCommandTests : IDisposable
                     DateTimeOffset.UtcNow.AddMinutes(cycle - 30).ToString("O")));
                 Execute(database, $"UPDATE Assessments SET InvocationId = '{runName}' WHERE AssessmentId = '{standId}';");
                 using var lease = ProjectParseLease.TryAcquire(database)!;
-                var pruned = StorePruneCommand.RunHeld(database, new SIL.Motif.Contract.Projects.ProjectLocator(project, "twenty"),
+                var pruned = StorePruneCommand.RunHeld(database, new SIL.Motif.Contract.Projects.ProjectLocator(project, prefix),
                     lease, AssessmentRetention.StandaloneRetainedPerKind, data,
                     protectedAssessments: [standId], releaseSupersededSources: true);
                 return pruned.Succeeded ? CommandOutcome<string>.Success("assess") : CommandOutcome<string>.Refused(pruned.Refusal!);
@@ -762,7 +771,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 new SIL.Motif.Worker.Jobs.JobRepository(database).Create(jobId, workspaceKey, "trial", input, nowUtc);
                 Execute(database, $"UPDATE Jobs SET Status = 'completed', TrialProposalId = '{proposalId}', " +
                     $"ResultJson = '{{\"baseline\":\"{curBaseline}\"}}' WHERE JobId = '{jobId}';");
-                var reportId = $"review-twenty-{cycle}";
+                var reportId = $"review-{prefix}-{cycle}";
                 Execute(database, $"INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, " +
                     $"SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES " +
                     $"('{reportId}', '{workspaceKey}', '{proposalId}', '{jobId}', 'm-{cycle}', '{{}}', 's', '[]', 1, 100, '{nowUtc}');");
@@ -785,9 +794,9 @@ public sealed class StorePruneCommandTests : IDisposable
         }
 
         Assert.Single(Directory.EnumerateDirectories(Path.Combine(data, "baselines")));
-        Assert.True(Directory.Exists(Path.Combine(data, "baselines", BaselineDigest(20))));
+        Assert.True(Directory.Exists(Path.Combine(data, "baselines", BaselineDigest(cycles))));
         Assert.Equal((1, 1), (Measure(data).Sources, Measure(data).Runs));
-        Assert.InRange(sizes[19], sizes[0] * 0.8, sizes[0] * 1.2);
+        Assert.InRange(sizes[cycles - 1], sizes[0] * 0.8, sizes[0] * 1.2);
         Assert.All(sidecarSizes, size => Assert.Equal(0L, size));
         Assert.Single(Directory.EnumerateFiles(Path.Combine(data, "entry-owners", "baselines")));
         Assert.Single(Directory.EnumerateFiles(Path.Combine(data, "entry-owners", "assessment-sources")));

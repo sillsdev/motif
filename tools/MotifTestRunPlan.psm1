@@ -165,4 +165,60 @@ function Assert-MotifRunPartition {
     }
 }
 
-Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition
+<#
+  .SYNOPSIS
+  Returns the shard index (0..ShardCount-1) that ShardedTestFramework.Assign deals TargetClass to, or -1 if absent.
+
+  .DESCRIPTION
+  Matches ShardedTestFramework.Assign exactly: distinct class names are sorted by weight descending (1.0 when missing),
+  breaking ties ascending with StringComparer.Ordinal, and each class goes to the lightest shard so far (lowest index
+  on a tie). Used to prepare the portable Worker package only on the CLI shard running PortableWorkerPackageTests.
+#>
+function Get-MotifClassShard {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string[]] $ClassNames,
+        [Parameter(Mandatory)][string] $TargetClass,
+        [Parameter(Mandatory)][int] $ShardCount,
+        [hashtable] $Weights
+    )
+
+    if ($ShardCount -lt 1) { throw 'ShardCount must be at least 1.' }
+    $distinct = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($name in $ClassNames) {
+        if (-not [string]::IsNullOrWhiteSpace($name)) { [void] $distinct.Add($name) }
+    }
+    if (-not $distinct.Contains($TargetClass)) { return -1 }
+    if ($ShardCount -eq 1) { return 0 }
+
+    $items = [string[]]::new($distinct.Count)
+    $distinct.CopyTo($items)
+    $weightLookup = [System.Collections.Generic.Dictionary[string, double]]::new([StringComparer]::Ordinal)
+    if ($Weights) {
+        foreach ($entry in $Weights.GetEnumerator()) {
+            $weightLookup[[string] $entry.Key] = [double] $entry.Value
+        }
+    }
+    [Array]::Sort($items, [Comparison[string]] {
+        param($left, $right)
+        $lw = if ($weightLookup.ContainsKey($left)) { $weightLookup[$left] } else { 1.0 }
+        $rw = if ($weightLookup.ContainsKey($right)) { $weightLookup[$right] } else { 1.0 }
+        $byWeight = $rw.CompareTo($lw)
+        if ($byWeight -ne 0) { return $byWeight }
+        return [StringComparer]::Ordinal.Compare($left, $right)
+    })
+
+    $load = [double[]]::new($ShardCount)
+    foreach ($name in $items) {
+        $lightest = 0
+        for ($shard = 1; $shard -lt $ShardCount; $shard++) {
+            if ($load[$shard] -lt $load[$lightest]) { $lightest = $shard }
+        }
+        if ($name -ceq $TargetClass) { return $lightest }
+        $weight = if ($weightLookup.ContainsKey($name)) { $weightLookup[$name] } else { 1.0 }
+        $load[$lightest] += $weight
+    }
+    return -1
+}
+
+Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifClassShard, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition

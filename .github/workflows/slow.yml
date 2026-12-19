@@ -63,8 +63,9 @@ jobs:
         run: |
           $selections = @(
             # Query scale tests.
+            @{ Project = 'SIL.Motif.Tests.Cli'; Filter = 'Category=SlowScale' }
             @{ Project = 'SIL.Motif.Tests.Worker'; Filter = 'Category=SlowScale' }
-            @{ Project = 'SIL.Motif.Tests.Commands'; Filter = 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget|FullyQualifiedName~TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity' }
+            @{ Project = 'SIL.Motif.Tests.Commands'; Filter = 'FullyQualifiedName~SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts|FullyQualifiedName~SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork|FullyQualifiedName~WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget|FullyQualifiedName~TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity|FullyQualifiedName~StorePruneCommandTests.TwentyApplyCyclesLeaveABoundedWorkerRoot|FullyQualifiedName~HypothesisCommandsTests.EveryLookupSeeksAnIndexAndStaysFastOnTenThousandHypotheses|FullyQualifiedName~ProposalDifferenceCommandsTests.ListingTwoThousandWordsAgainChoosesTheSameWords|FullyQualifiedName~ProposalDifferenceCommandsTests.EveryCountOnSixThousandWordsSaysHowManyOfItsWordsAreListed|FullyQualifiedName~ProposalDifferenceCommandsTests.TheSummaryOfSixThousandVariedAndLimitedWordsStaysUnderEightKilobytes|FullyQualifiedName~ProposalDifferenceCommandsTests.ASourceValidatedSummaryOverTwoThousandWordsStaysSmall' }
             @{ Project = 'SIL.Motif.Tests.Contract'; Filter = 'Category=SlowScale' }
           )
           $kept = 'bin/slow-results'

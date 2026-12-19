@@ -13,7 +13,7 @@ namespace SIL.Motif.Tests.Commands;
 // The default row of difference produce is short, so a page fills the 8 KB budget and pages to every word.
 public sealed partial class ProposalDifferenceCommandsTests
 {
-    private const int BudgetWords = 150;
+    private const int BudgetWords = ProposalDifferenceListing.MostWordsPerGroup + 10;
 
     [Fact]
     public void ProduceWithNoLimitFitsTheBudgetAndPagesToEveryListedWordOnce()

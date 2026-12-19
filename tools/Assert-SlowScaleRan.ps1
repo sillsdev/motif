@@ -14,10 +14,17 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $slowTests = @(
+    'SIL.Motif.Tests.Cli.SameProjectApplyConcurrencyTests.TenConcurrentApplyIterationsWriteOneReceiptAndOneAppliedProjectChangeEach',
     'SIL.Motif.Tests.Commands.SourcePassageQueryTests.CebSizedIndexReportsWarmPageAndPendingPublicationCosts',
     'SIL.Motif.Tests.Commands.SourceApprovalTests.TenThousandApprovalsInOneApplyDoLinearWork',
     'SIL.Motif.Tests.Commands.WordsParseOutScaleTests.PlusParseOutStreamsTwoHundredEightyThousandTypesWellBelowBudget',
     'SIL.Motif.Tests.Commands.Review.TrialWriteBudgetTests.HundredThousandWordTrialWritesUnderTenMegabytesWithFullReaderAndCompactionParity',
+    'SIL.Motif.Tests.Commands.StorePruneCommandTests.TwentyApplyCyclesLeaveABoundedWorkerRoot',
+    'SIL.Motif.Tests.Commands.HypothesisCommandsTests.EveryLookupSeeksAnIndexAndStaysFastOnTenThousandHypotheses',
+    'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.ListingTwoThousandWordsAgainChoosesTheSameWords',
+    'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.EveryCountOnSixThousandWordsSaysHowManyOfItsWordsAreListed',
+    'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.TheSummaryOfSixThousandVariedAndLimitedWordsStaysUnderEightKilobytes',
+    'SIL.Motif.Tests.Commands.ProposalDifferenceCommandsTests.ASourceValidatedSummaryOverTwoThousandWordsStaysSmall',
     'SIL.Motif.Tests.Contract.Parsimony.FormQueryTests.ThirtyOneThousandFormsGroupInLinearWork'
 )
 

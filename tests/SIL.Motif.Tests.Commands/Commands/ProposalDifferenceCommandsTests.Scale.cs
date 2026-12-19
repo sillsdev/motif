@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -17,6 +18,26 @@ public sealed partial class ProposalDifferenceCommandsTests
                 Skip = "Set MOTIF_SLOW_SCALE=1 to run representative-scale measurements.";
         }
     }
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public void ListingTwoThousandWordsAgainChoosesTheSameWords() =>
+        AssertListingTheSameInputAgainChoosesTheSameWords(2000);
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public void EveryCountOnSixThousandWordsSaysHowManyOfItsWordsAreListed() =>
+        AssertEveryCountSaysHowManyOfItsWordsAreListed(6000, variedExtraWords: true);
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public void TheSummaryOfSixThousandVariedAndLimitedWordsStaysUnderEightKilobytes() =>
+        AssertSummaryStaysUnderEightKilobytes(6000);
+
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
+    public void ASourceValidatedSummaryOverTwoThousandWordsStaysSmall() =>
+        AssertSourceValidatedSummaryStaysSmall(2000);
 
     [ScaleFact]
     [Trait("Category", "SlowScale")]
