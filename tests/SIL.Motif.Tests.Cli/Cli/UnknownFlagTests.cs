@@ -31,15 +31,15 @@ public sealed class UnknownFlagTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Verbs))]
-    public async Task EveryCatalogVerbRefusesAnUnknownFlagWithItsUsageLine(string commandName)
+    public void EveryCatalogVerbRefusesAnUnknownFlagWithItsUsageLine(string commandName)
     {
         // `query subject` names a real subject; two verbs take a record id.
         var words = commandName.Split(' ').Concat(commandName is "parsimony revise" or "parsimony retract" ? ["x"] : []).Select(word => commandName == "query subject" && word == "subject"
             ? ReadSubjects.All.First().Name : word);
         var argv = words.Concat(["--" + Bogus, "--json"]).ToArray();
-        var result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, argv);
+        var result = CliInProcess.Run(_root, null, true, argv);
         if (result.Error.Contains("command.autonomous-required", StringComparison.Ordinal))
-            result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, [.. argv, "--autonomous"]);
+            result = CliInProcess.Run(_root, null, true, [.. argv, "--autonomous"]);
 
         // A catalog command with no CLI route of its own (reached through another verb) answers "Unknown command".
         if (result.Error.Contains("Unknown command", StringComparison.Ordinal)) return;
@@ -54,6 +54,7 @@ public sealed class UnknownFlagTests : IDisposable
     [Fact]
     public async Task ANearMissSuggestsTheDeclaredFlag()
     {
+        // Subprocess smoke test: verifies real exit code, stderr suggestion, and usage line.
         var result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, "guide", "list", "--projet", "x");
 
         Assert.Contains("has no flag --projet", result.Error, StringComparison.Ordinal);
@@ -62,9 +63,9 @@ public sealed class UnknownFlagTests : IDisposable
     }
 
     [Fact]
-    public async Task AFarMissGivesNoSuggestion()
+    public void AFarMissGivesNoSuggestion()
     {
-        var result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, "guide", "list", "--guide", "GDR-1");
+        var result = CliInProcess.Run(_root, null, true, "guide", "list", "--guide", "GDR-1");
 
         Assert.Contains("has no flag --guide", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("Did you mean", result.Error, StringComparison.Ordinal);
@@ -73,6 +74,7 @@ public sealed class UnknownFlagTests : IDisposable
     [Fact]
     public async Task AFlagWrittenWithAnEqualsSignIsToldToUseTwoWords()
     {
+        // Subprocess smoke test: verifies real JSON error envelope on stderr and empty stdout.
         var result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, "guide", "list", "--limit=5", "--json");
 
         Assert.Contains("Write --limit 5, not --limit=5.", result.Error, StringComparison.Ordinal);
@@ -81,9 +83,9 @@ public sealed class UnknownFlagTests : IDisposable
     }
 
     [Fact]
-    public async Task ApplyGivenAnExpectFlagPointsToTheTrial()
+    public void ApplyGivenAnExpectFlagPointsToTheTrial()
     {
-        var result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, "apply", "--proposal", "p", "--expect-loss", "f.txt", "--json");
+        var result = CliInProcess.Run(_root, null, true, "apply", "--proposal", "p", "--expect-loss", "f.txt", "--json");
 
         Assert.Contains("Declare --expect-loss on the Trial", result.Error, StringComparison.Ordinal);
     }
@@ -93,10 +95,10 @@ public sealed class UnknownFlagTests : IDisposable
     [InlineData("source", "--filter")]
     [InlineData("source", "--message")]
     [InlineData("put-pending-change", "--display-reading")]
-    public async Task AFlagTheCodeReadsIsNotRefusedAsUnknown(string verb, string flag)
+    public void AFlagTheCodeReadsIsNotRefusedAsUnknown(string verb, string flag)
     {
         var argv = verb == "source" ? new[] { "source", "add", flag, "x", "--json" } : [verb, flag, "x", "--json"];
-        var result = await CliProcess.RunWithoutRunnerAsync(_root, null, true, argv);
+        var result = CliInProcess.Run(_root, null, true, argv);
 
         Assert.DoesNotContain(HostRefusalCodes.CliUnknownFlag, result.Error, StringComparison.Ordinal);
     }
