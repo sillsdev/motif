@@ -269,13 +269,24 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
     [Fact]
     public void PendingTrialRequiresItsWaitFlag()
     {
-        var result = CliInProcess.Run(MachineScope.UniqueScratch("motif-pending-wait-"), null, true,
-            "trial", "--pending", "--project", "missing.fwdata", "--words", "word", "--json");
+        var root = MachineScope.UniqueScratch("motif-pending-wait-");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var result = CliInProcess.Run(root, null, true,
+                "trial", "--pending", "--project", "missing.fwdata", "--words", "word", "--json");
 
-        Assert.Equal(1, result.ExitCode);
-        Assert.Equal(FailureReason.InvalidArgument, Envelope(result.Error).Reason);
-        Assert.Contains("Usage: motif trial --pending", Envelope(result.Error).Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("always waits", Envelope(result.Error).Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(1, result.ExitCode);
+            Assert.Equal(FailureReason.InvalidArgument, Envelope(result.Error).Reason);
+            Assert.Contains("Usage: motif trial --pending", Envelope(result.Error).Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("always waits", Envelope(result.Error).Message, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static async Task<CliProcessResult> RunInProcessWithParserAsync(string root, string parser, params string[] arguments)
@@ -283,7 +294,6 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var options = new JobRunnerLaunchOptions(root, parser)
         {
             OwnerNamespace = Guid.NewGuid().ToString("N"),
-            IdleTimeout = TimeSpan.FromSeconds(1),
         };
         await using var launcher = new InProcessRunnerLauncher(options);
         var start = CliProcess.CreateStartInfo(root, parser, developerCommands: true);

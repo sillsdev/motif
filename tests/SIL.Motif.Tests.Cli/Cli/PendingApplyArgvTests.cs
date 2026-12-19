@@ -229,33 +229,21 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        await using var inProcess = new InProcessRunnerLauncher(runner.Options);
         var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
             path, added.Value!.DraftId!, added.Value.Revision, ["review-word"]),
-            new Progress<MeasureProgress>(), CancellationToken.None,
-            runnerLauncher: includeRevision ? inProcess : runner);
+            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
         Assert.True(measured.Value!.EvidenceComplete);
 
-        var arguments = new List<string> { "apply", "--all-pending", "--project", path };
+        // `apply --all-pending` calls FromEnvironment internally, so run both variants via CliProcess.
+        var apply = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path);
         if (includeRevision)
         {
-            arguments.Add("--revision");
-            arguments.Add(added.Value.Revision);
+            apply.ArgumentList.Add("--revision");
+            apply.ArgumentList.Add(added.Value.Revision);
         }
-        arguments.Add("--json");
-        int exitCode;
-        string output, error;
-        if (includeRevision)
-        {
-            (exitCode, output, error) = await RunInProcessAsync(runner.Options, [.. arguments], inProcess);
-        }
-        else
-        {
-            // Subprocess smoke test: verifies real CLI exit code, stdout JSON, and detached worker happy path.
-            var apply = CliProcess.Start(runner.Options, [.. arguments]);
-            (exitCode, output, error) = await CliProcess.RunAsync(apply);
-        }
+        apply.ArgumentList.Add("--json");
+        var (exitCode, output, error) = await CliProcess.RunAsync(apply);
 
         Assert.True(exitCode == 0, $"CLI failed with {exitCode}: {error}{output}");
         ApplyAllPendingContract.Match("applied", exitCode, output, error);
@@ -364,7 +352,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var (path, _) = ReleasedProjectWithWord("lost-word", out var senseId);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "loss-worker");
         var parser = FakeParser.Copy(root);
-        var runner = IsolatedRunner.Process(root, parser);
+        var runnerOptions = IsolatedRunner.Options(root, parser);
         var analysis = JsonDocument.Parse(
             "{\"morphs\":[{\"form\":\"11111111-1111-1111-1111-111111111111\",\"msa\":\"33333333-3333-3333-3333-333333333333\",\"inflType\":null,\"guessedString\":null}]}").RootElement;
         object Phase(bool analysed) => new
@@ -380,8 +368,8 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
             CanonicalId.FromGuid(senseId).Value, "en", "a later gloss"), TestActors.Person).Succeeded);
 
-        await using var inProcess = new InProcessRunnerLauncher(runner.Options);
-        var trial = await RunInProcessAsync(runner.Options, ["trial", "--project", path, later.Value!.ProposalId,
+        await using var inProcess = new InProcessRunnerLauncher(runnerOptions);
+        var trial = await RunInProcessAsync(runnerOptions, ["trial", "--project", path, later.Value!.ProposalId,
             "--wait", "--json"], inProcess);
 
         Assert.True(trial.ExitCode == SIL.Motif.Contract.Responses.FailureEnvelope.TrialLossExitCode, trial.Error + trial.Output);
@@ -431,6 +419,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         ProjectReconciliationMarker.Mark(path);
         var projectBytes = File.ReadAllBytes(path);
 
+        using var noKick = TestPoints.SuppressKick.Set(true);
         var (exitCode, output, error) = await CliInProcess.RunAsync(
             CliProcess.CreateStartInfo(root, null, false, "apply", "--all-pending", "--project", path, "--json"));
 
@@ -458,6 +447,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var arguments = asJson
             ? new[] { "apply", "--all-pending", "--project", path, "--json" }
             : new[] { "apply", "--all-pending", "--project", path };
+        using var noKick = TestPoints.SuppressKick.Set(true);
         var (exitCode, output, error) = await CliInProcess.RunAsync(
             CliProcess.CreateStartInfo(root, null, false, arguments));
 
@@ -506,6 +496,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
 
         using var held = new FieldWorksSimulator(path).Hold();
+        using var noKick = TestPoints.SuppressKick.Set(true);
         var (exitCode, output, error) = await CliInProcess.RunAsync(
             CliProcess.CreateStartInfo(root, parser, false, "apply", "--all-pending", "--project", path, "--json"));
 
@@ -590,6 +581,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(rechecked.Succeeded, rechecked.Refusal?.Message);
         Assert.Equal("uncertain", Assert.Single(rechecked.Value!.FitSummary).Status);
 
+        using var noKick = TestPoints.SuppressKick.Set(true);
         var (exitCode, output, error) = await CliInProcess.RunAsync(
             CliProcess.CreateStartInfo(root, null, false, "apply", "--all-pending", "--project", path, "--json"));
 
@@ -698,8 +690,12 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         foreach (var entry in start.Environment) environment[entry.Key] = entry.Value;
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exitCode = await Task.Run(() => global::SIL.Motif.Cli.Program.Run(
-            arguments, output, error, environment, (project, warn) => launcher.Start(project, warn)));
+        var exitCode = await Task.Run(() =>
+        {
+            using var noKick = TestPoints.SuppressKick.Set(true);
+            return global::SIL.Motif.Cli.Program.Run(
+                arguments, output, error, environment, (project, warn) => launcher.Start(project, warn));
+        });
         await launcher.WhenIdleAsync();
         return (exitCode, output.ToString(), error.ToString());
     }

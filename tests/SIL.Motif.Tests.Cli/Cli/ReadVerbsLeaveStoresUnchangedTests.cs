@@ -86,7 +86,9 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests(
 
         public void Dispose()
         {
-            try { Directory.Delete(WorkerRoot, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(WorkerRoot, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
             _pristine.Dispose();
         }
     }
