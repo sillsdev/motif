@@ -286,67 +286,66 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
         return (cache.ProjectId.Path, 0);
     }
 
-    private static void ApplyInDependencyOrder(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
-    {
-        OperationRegistryBootstrap.Initialize();
-        var byId = operations.ToDictionary(op => op.OperationId);
-        var state = new Dictionary<CanonicalId, int>();
-        var ordered = new List<OperationEnvelope>(operations.Count);
-        void Visit(OperationEnvelope op)
-        {
-            if (state.TryGetValue(op.OperationId, out var s))
-            {
-                if (s == 2) return;
-                throw new InvalidOperationException("Cycle in lowered rule-formula operations.");
-            }
-            state[op.OperationId] = 1;
-            foreach (var dep in op.DependsOn)
-                if (byId.TryGetValue(dep.OperationId, out var target)) Visit(target);
-            state[op.OperationId] = 2;
-            ordered.Add(op);
-        }
-        foreach (var op in operations) Visit(op);
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            foreach (var op in ordered)
-                OperationHandlerRegistry.Resolve(op.Kind, "rule-formula-tests").ApplyAndCaptureEffect(cache, op, []);
-        });
-    }
-
-    /// <summary>Applies each pair directly on one scratch cache through the real lowerer and handlers.</summary>
+    /// <summary>Applies steps via lowerer, validators, and handlers, then checks save/reopen.</summary>
     private void WalkFast(params (string? Input, string? Output)[] steps)
     {
-        using var cache = template.OpenScratch();
-        var schema = template.ReadOnlySchema;
-        var writable = template.ReadOnlyWritable;
-        foreach (var step in steps)
+        string path;
+        (string? Input, string? Output) finalStep = steps[^1];
+        using (var cache = template.OpenScratch())
         {
-            var exporter = new ProjectRecordExporter(cache, schema);
-            var read = RecordFileReader.Read(exporter.Export(EntryId).Text!, schema.Schema, exporter.CreateReadOptions());
-            Assert.False(read.HasErrors);
-            var process = Process(read.Document!);
-            if (step.Input is not null) process.Set("input", new RecordScalar(step.Input));
-            if (step.Output is not null) process.Set("output", new RecordScalar(step.Output));
-            var plan = new ProjectRecordImporter(exporter).Plan(
-                RecordFileWriter.Write(read.Document!, schema.Schema), template.ReadOnlyCatalog);
-            Assert.Empty(plan.ChangeSet.Refusals);
-            if (plan.ChangeSet.Changes.Count > 0)
+            path = cache.ProjectId.Path;
+            var schema = template.ReadOnlySchema;
+            var writable = template.ReadOnlyWritable;
+            foreach (var step in steps)
             {
-                var lowering = new RecordChangeSetLowerer(schema, writable).Lower(cache, plan);
-                Assert.Empty(lowering.Refusals);
-                ApplyInDependencyOrder(cache, lowering.Operations);
+                var exporter = new ProjectRecordExporter(cache, schema);
+                var read = RecordFileReader.Read(exporter.Export(EntryId).Text!, schema.Schema, exporter.CreateReadOptions());
+                Assert.False(read.HasErrors);
+                var process = Process(read.Document!);
+                if (step.Input is not null) process.Set("input", new RecordScalar(step.Input));
+                if (step.Output is not null) process.Set("output", new RecordScalar(step.Output));
+                var plan = new ProjectRecordImporter(exporter).Plan(
+                    RecordFileWriter.Write(read.Document!, schema.Schema), template.ReadOnlyCatalog);
+                Assert.Empty(plan.ChangeSet.Refusals);
+                if (plan.ChangeSet.Changes.Count > 0)
+                {
+                    var lowering = new RecordChangeSetLowerer(schema, writable).Lower(cache, plan);
+                    Assert.Empty(lowering.Refusals);
+                    var proposal = new Proposal(
+                        new Dictionary<string, string> { ["grammar"] = "1.0", ["lexical"] = "1.0", ["text"] = "1.0" },
+                        CanonicalId.Mint(), null, lowering.Operations);
+                    ProposalOperationSlotValidator.Validate(proposal);
+                    var ordered = OperationExecutionOrder.Sort(lowering.Operations);
+                    OperationRegistryBootstrap.Initialize();
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        foreach (var op in ordered)
+                            OperationHandlerRegistry.Resolve(op.Kind, "rule-formula-tests").ApplyAndCaptureEffect(cache, op, []);
+                    });
+                    AffixProcessSemanticValidator.ValidateProposal(cache, lowering.Operations);
+                    RuleContextSemanticValidator.ValidateProposal(cache, lowering.Operations);
+                }
+                var after = new ProjectRecordExporter(cache, schema).Export(EntryId);
+                var afterProcess = Process(after.Document);
+                if (step.Input is { } input) Assert.Equal(input, ((RecordScalar)afterProcess["input"]!).Text);
+                if (step.Output is { } output) Assert.Equal(output, ((RecordScalar)afterProcess["output"]!).Text);
+                var checkRead = RecordFileReader.Read(after.Text!, schema.Schema, exporter.CreateReadOptions());
+                Assert.False(checkRead.HasErrors);
+                Assert.Empty(new ProjectRecordImporter(exporter).Plan(
+                    RecordFileWriter.Write(checkRead.Document!, schema.Schema), template.ReadOnlyCatalog).ChangeSet.Changes);
+                Assert.Equal(cache.LangProject.PhonologicalDataOA.ContextsOS.Count,
+                    cache.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
             }
-            var after = new ProjectRecordExporter(cache, schema).Export(EntryId);
-            var afterProcess = Process(after.Document);
-            if (step.Input is { } input) Assert.Equal(input, ((RecordScalar)afterProcess["input"]!).Text);
-            if (step.Output is { } output) Assert.Equal(output, ((RecordScalar)afterProcess["output"]!).Text);
-            var checkRead = RecordFileReader.Read(after.Text!, schema.Schema, exporter.CreateReadOptions());
-            Assert.False(checkRead.HasErrors);
-            Assert.Empty(new ProjectRecordImporter(exporter).Plan(
-                RecordFileWriter.Write(checkRead.Document!, schema.Schema), template.ReadOnlyCatalog).ChangeSet.Changes);
-            Assert.Equal(cache.LangProject.PhonologicalDataOA.ContextsOS.Count,
-                cache.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
+            new FwDataProjectLoader().SavePrivate(cache);
         }
+
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(path);
+        var reopenedExport = new ProjectRecordExporter(reopened, template.ReadOnlySchema).Export(EntryId);
+        var reopenedProcess = Process(reopenedExport.Document);
+        if (finalStep.Input is { } finalInput) Assert.Equal(finalInput, ((RecordScalar)reopenedProcess["input"]!).Text);
+        if (finalStep.Output is { } finalOutput) Assert.Equal(finalOutput, ((RecordScalar)reopenedProcess["output"]!).Text);
+        Assert.Equal(reopened.LangProject.PhonologicalDataOA.ContextsOS.Count,
+            reopened.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
     }
 
     /// <summary>Applies each pair in turn and requires the project to export exactly that text.</summary>

@@ -39,29 +39,27 @@ public sealed class PhonologicalRuleOrderConformanceTests(
         internal IReadOnlyDictionary<string, string> Ids { get; }
         internal string[] SourceIntents { get; }
         internal byte[] ProjectHash { get; }
-        internal string[] OperationIds { get; }
-        internal int ProvenanceCount { get; }
+        internal string DraftJson { get; }
 
         public RejectTemplate(PristineProjectFixture pristine)
         {
             Directory.CreateDirectory(_root);
             var projectDir = System.IO.Path.Combine(_root, "project");
+            string scratchDir, name;
             using (var scratch = pristine.NewScratch())
             {
                 var scratchPath = scratch.ProjectId.Path;
-                var name = System.IO.Path.GetFileName(scratchPath);
-                scratch.Dispose();
-                PristineProjectFixture.CopyFieldWorksProjectFiles(System.IO.Path.GetDirectoryName(scratchPath)!, projectDir);
-                Path = System.IO.Path.Combine(projectDir, name);
+                name = System.IO.Path.GetFileName(scratchPath);
+                scratchDir = System.IO.Path.GetDirectoryName(scratchPath)!;
             }
+            PristineProjectFixture.CopyFieldWorksProjectFiles(scratchDir, projectDir);
+            Path = System.IO.Path.Combine(projectDir, name);
             Assert.True(ProposalCommands.New(new(Path, Version, DraftName, "Reject invalid rule labels"), TestActors.Person).Succeeded);
             FixtureRoot = System.IO.Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
             Ids = BindSyntheticInventory(Path, FixtureRoot);
             SourceIntents = File.ReadAllLines(System.IO.Path.Combine(FixtureRoot, "intents.jsonl"));
             ProjectHash = SHA256.HashData(File.ReadAllBytes(Path));
-            var draft = LoadDraft(Path, DraftName);
-            OperationIds = draft.Operations.Select(o => o.OperationId).ToArray();
-            ProvenanceCount = draft.ComposerProvenance.Count;
+            DraftJson = JsonSerializer.Serialize(LoadDraft(Path, DraftName));
             using var live = new FwDataProjectLoader().LoadScratchCopy(Path);
             Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
         }
@@ -311,10 +309,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
         Assert.Contains($"Intent {failingIndex} ({failingVerb})", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal(failingIndex.ToString(), refused.Refusal.Facts["intentIndex"]);
         Assert.Equal(failingVerb, refused.Refusal.Facts["verb"]);
-        var after = ReadDraft(path);
-        Assert.Equal(rejectTemplate.OperationIds,
-            after.Operations.Select(operation => operation.OperationId));
-        Assert.Equal(rejectTemplate.ProvenanceCount, after.ComposerProvenance.Count);
+        Assert.Equal(rejectTemplate.DraftJson, JsonSerializer.Serialize(ReadDraft(path)));
         Assert.Equal(rejectTemplate.ProjectHash, SHA256.HashData(File.ReadAllBytes(path)));
     }
 

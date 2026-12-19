@@ -380,13 +380,6 @@ public sealed class ImportApplyReadbackTests(ImportApplyReadbackTests.SeedTempla
         return data;
     }
 
-    public static TheoryData<string> KnownFailureKinds()
-    {
-        var data = new TheoryData<string>();
-        foreach (var kind in KnownFailures.Keys.Order(StringComparer.Ordinal)) data.Add(kind);
-        return data;
-    }
-
     [Fact]
     public void EveryCatalogKindOfTheFamiliesHasExactlyOneCase()
     {
@@ -419,21 +412,32 @@ public sealed class ImportApplyReadbackTests(ImportApplyReadbackTests.SeedTempla
     public void BatchedImportedEditsApplyAndReadBackAndNothingElseChanges(string batchName)
     {
         var batch = Assert.Single(Batches, b => b.Name == batchName);
-        var items = batch.Kinds
-            .Where(kind => !KnownFailures.ContainsKey(kind))
-            .Select(kind => Assert.Single(Cases, c => c.Kind == kind))
-            .ToArray();
+        var allItems = batch.Kinds.Select(kind => Assert.Single(Cases, c => c.Kind == kind)).ToArray();
+        foreach (var known in allItems.Where(i => KnownFailures.ContainsKey(i.Kind)))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(KnownFailures[known.Kind]));
+            Assert.ThrowsAny<Exception>(() => RunBatch([known], prepared: known.Prepare is not null));
+        }
+        var items = allItems.Where(i => !KnownFailures.ContainsKey(i.Kind)).ToArray();
         if (items.Length == 0) return;
+        if (!batch.Prepared) Assert.All(items, i => Assert.Null(i.Prepare));
+        else Assert.All(items, i => Assert.NotNull(i.Prepare));
 
+        RunBatch(items, batch.Prepared);
+        VerifyPerFieldBaseAndIsolation(items, batch.Prepared);
+    }
+
+    private void RunBatch(Case[] items, bool prepared)
+    {
         string path, edited, controlBefore;
         HashSet<(Guid, string)> objectsBefore;
         var seeded = template.Seeded;
         using (var cache = template.OpenScratch())
         {
             path = cache.ProjectId.Path;
-            if (batch.Prepared)
+            if (prepared)
             {
-                foreach (var item in items) item.Prepare?.Invoke(cache, seeded);
+                foreach (var item in items) item.Prepare!(cache, seeded);
                 new FwDataProjectLoader().Save(cache);
             }
             foreach (var item in items)
@@ -479,68 +483,58 @@ public sealed class ImportApplyReadbackTests(ImportApplyReadbackTests.SeedTempla
         Assert.NotEqual(ProjectRecordBaseVerdict.Fresh, again.BaseVerdict);
     }
 
-    [Fact]
-    public void KnownFailureKindsStillFailIndependently()
+    /// <summary>Verifies each kind changes its own <c>base:</c> digest and leaves siblings untouched.</summary>
+    private void VerifyPerFieldBaseAndIsolation(Case[] items, bool prepared)
     {
-        foreach (var (kind, reason) in KnownFailures)
-        {
-            Assert.ThrowsAny<Exception>(() => ApplyAndReadBack(kind));
-            Assert.False(string.IsNullOrWhiteSpace(reason));
-        }
-    }
-
-    private void ApplyAndReadBack(string kind)
-    {
-        var item = Assert.Single(Cases, c => c.Kind == kind);
-        string path, edited, controlBefore;
-        HashSet<(Guid, string)> objectsBefore;
         var seeded = template.Seeded;
-        using (var cache = template.OpenScratch())
-        {
-            path = cache.ProjectId.Path;
-            if (item.Prepare is not null)
-            {
-                item.Prepare(cache, seeded);
-                new FwDataProjectLoader().Save(cache);
-            }
-            Assert.Equal(item.Before(seeded), item.Read(cache, seeded));
-            controlBefore = ExportText(cache, seeded.Control);
-            objectsBefore = Objects(cache);
+        using var cache = template.OpenScratch();
+        if (prepared)
+            foreach (var item in items) item.Prepare!(cache, seeded);
 
-            var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
-            var exporter = new ProjectRecordExporter(cache, schema);
-            var read = RecordFileReader.Read(exporter.Export(seeded.Entry).Text!, schema.Schema, exporter.CreateReadOptions());
+        OperationRegistryBootstrap.Initialize();
+        var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(cache, schema);
+        var catalog = new CatalogWritableFields(schema);
+        var writable = new RecordWritableFields(schema);
+        var baseline = items.ToDictionary(i => i.Kind, i => i.Read(cache, seeded), StringComparer.Ordinal);
+        var previousBase = exporter.Export(seeded.Entry).Base!;
+        var expectedAfter = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var item in items)
+        {
+            var currentExport = exporter.Export(seeded.Entry);
+            var read = RecordFileReader.Read(currentExport.Text!, schema.Schema, exporter.CreateReadOptions());
             Assert.False(read.HasErrors);
             item.Edit(read.Document!, seeded);
-            edited = RecordFileWriter.Write(read.Document!, schema.Schema);
-            var plan = new ProjectRecordImporter(exporter).Plan(edited, new CatalogWritableFields(schema));
+            var plan = new ProjectRecordImporter(exporter).Plan(RecordFileWriter.Write(read.Document!, schema.Schema), catalog);
             Assert.Empty(plan.ChangeSet.Refusals);
-            Assert.NotEmpty(plan.ChangeSet.Changes);
+            var lowering = new RecordChangeSetLowerer(schema, writable).Lower(cache, plan);
+            Assert.Empty(lowering.Refusals);
+            var op = Assert.Single(lowering.Operations);
+            Assert.Equal(item.Kind, op.Kind);
+            Do(cache, () => OperationHandlerRegistry.Resolve(op.Kind, "import-readback-isolation").ApplyAndCaptureEffect(cache, op, []));
 
-            Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Record import"), TestActors.Person).Succeeded);
-            var staged = ProposalCommands.StageRecordImport(path, DraftName, schema, plan, TestActors.Person);
-            Assert.True(staged.Succeeded, staged.Refusal?.Message);
-            Assert.Empty(staged.Value!.Lowering.Refusals);
-            Assert.Equal(kind, Assert.Single(staged.Value.Lowering.Operations).Kind);
+            Assert.Equal(item.After(seeded), item.Read(cache, seeded));
+            var afterBase = exporter.Export(seeded.Entry).Base!;
+            Assert.NotEqual(previousBase, afterBase);
+
+            if (prepared)
+            {
+                foreach (var sibling in items.Where(other => other.Kind != item.Kind))
+                    Assert.Equal(baseline[sibling.Kind], sibling.Read(cache, seeded));
+                item.Prepare!(cache, seeded);
+                Assert.Equal(baseline[item.Kind], item.Read(cache, seeded));
+                Assert.Equal(previousBase, exporter.Export(seeded.Entry).Base!);
+            }
+            else
+            {
+                expectedAfter.Add(item.Kind);
+                foreach (var sibling in items.Where(other => other.Kind != item.Kind))
+                    Assert.Equal(expectedAfter.Contains(sibling.Kind) ? sibling.After(seeded) : baseline[sibling.Kind],
+                        sibling.Read(cache, seeded));
+                previousBase = afterBase;
+            }
         }
-
-        FinalizeAndApply(path);
-
-        using var reloaded = new FwDataProjectLoader().LoadCache(path);
-        Assert.Equal(item.After(seeded), item.Read(reloaded, seeded));
-        Assert.Equal(controlBefore, ExportText(reloaded, seeded.Control));
-        var objectsAfter = Objects(reloaded);
-        Assert.Empty(objectsBefore.Except(objectsAfter));
-        Assert.DoesNotContain(objectsAfter.Except(objectsBefore), o => o.Item2 is "LexEntry" or "LexSense" or "LexExampleSentence" or "CmPossibility");
-
-        // The record as the project now exports it plans no change, and the file already applied plans none either.
-        var schemaAfter = ProjectRecordSchema.Generate(reloaded, ProjectRecordSchema.LexiconEntryOverlay);
-        var importer = new ProjectRecordImporter(new ProjectRecordExporter(reloaded, schemaAfter));
-        var catalog = new CatalogWritableFields(schemaAfter);
-        Assert.True(importer.Plan(ExportText(reloaded, seeded.Entry), catalog).IsEmpty);
-        var again = importer.Plan(edited, catalog);
-        Assert.Empty(again.ChangeSet.Changes);
-        Assert.NotEqual(ProjectRecordBaseVerdict.Fresh, again.BaseVerdict);
     }
 
 

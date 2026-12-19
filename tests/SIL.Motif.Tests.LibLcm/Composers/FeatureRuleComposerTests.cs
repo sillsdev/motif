@@ -105,7 +105,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             EnvironmentContext[] contexts = location.Contains("sequence") ? [new(Phoneme: f.Phones["a"]), binder] : [binder];
             authored = location.StartsWith("left") ? authored with { Left = contexts } : authored with { Right = contexts };
         }
-        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, authored));
+        SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, authored));
         var rule = Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS);
         var constraint = Assert.Single(cache.LangProject.PhonologicalDataOA.FeatConstraintsOS);
         var wire = PhonologicalRuleReader.ToJson(PhonologicalRuleReader.Read(rule)!);
@@ -282,7 +282,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             [new(NaturalClass: f.Stops, Variables: location == "output" ? variables : null)],
             location is "left" or "both-contexts" ? [new(NaturalClass: f.Stops, Variables: variables)] : [],
             location is "right" or "both-contexts" ? [new(NaturalClass: f.Stops, Variables: variables)] : []);
-        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
+        AffixTestSupport.ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS));
         var constraint = Assert.Single(rule.FeatureConstraints);
         var read = PhonologicalRuleReader.Read(rule)!;
@@ -294,7 +294,7 @@ public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : 
             Assert.Equal(CanonicalId.FromGuid(constraint.Guid).Value, v.Variable);
             Assert.Equal(polarity, v.Polarity);
         });
-        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonologicalRuleComposer.Build(cache,
+        AffixTestSupport.ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache,
             new(CanonicalId.FromGuid(rule.Guid), new(Name: "renamed"))));
         Assert.Equal("renamed", rule.Name.BestAnalysisAlternative.Text);
         Assert.Equal(constraint.Guid, Assert.Single(rule.FeatureConstraints).Guid);
@@ -401,12 +401,14 @@ internal sealed class FeaturedSegments
     internal CanonicalId Stops { get; }
     internal CanonicalId Underlying { get; }
     internal PhonologicalFeatureValue Surface { get; }
-    internal Dictionary<string, CanonicalId> Phones { get; } = new();
+    internal IReadOnlyDictionary<string, CanonicalId> Phones { get; }
 
-    internal FeaturedSegments(LcmCache cache) : this(cache, SoundSystemComposerTests.ExecuteHandlers) { }
+    internal FeaturedSegments(LcmCache cache) : this(cache, SoundSystemComposerTests.Execute) { }
 
     internal FeaturedSegments(LcmCache cache, Action<LcmCache, IReadOnlyList<OperationEnvelope>> execute)
     {
+        var phones = new Dictionary<string, CanonicalId>();
+        Phones = phones;
         var place = Feature(cache, execute, "place", "labial", "coronal", "dorsal");
         Place = place.Feature;
         (Labial, Coronal, Dorsal) = (place.Values[0], place.Values[1], place.Values[2]);
@@ -424,7 +426,7 @@ internal sealed class FeaturedSegments
             if (phone is not ("N" or "a")) features.Add(new(Place, p));
             var ops = AuthorPhonemeComposer.Build(cache, new(phone, [phone], features));
             execute(cache, ops);
-            Phones.Add(phone, ops.First(o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value);
+            phones.Add(phone, ops.First(o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value);
         }
         Underlying = NaturalClass(cache, execute, "archiphonemes", "ARCH", new(arch.Feature, arch.Values[1]));
         Nasals = NaturalClass(cache, execute, "nasals", "NAS", new(manner.Feature, manner.Values[0]));

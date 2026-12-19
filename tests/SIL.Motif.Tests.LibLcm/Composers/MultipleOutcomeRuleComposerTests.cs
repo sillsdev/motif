@@ -224,10 +224,10 @@ public sealed class MultipleOutcomeRuleComposerTests(
         using var cache = Project();
         var outcomes = Enumerable.Range(0, count).Select(i => new PhonologicalRuleOutcome(
             [Seg(cache, i % 2 == 0 ? "m" : "t")], [], [])).ToArray();
-        var id = SeedAuthor(cache, Intent(cache, outcomes));
+        var id = Author(cache, Intent(cache, outcomes));
         var wire = Wire(cache, id);
         Assert.Equal(count, wire["rightHandSides"]!.AsArray().Count);
-        var copy = SeedAuthor(cache, AuthorPhonologicalRuleIntentParser.Parse(Json(wire)) with
+        var copy = Author(cache, AuthorPhonologicalRuleIntentParser.Parse(Json(wire)) with
             { Name = "copy", Placement = new(id, null) });
         Assert.Equal(count, ((IPhRegularRule)Get<IPhSegmentRule>(cache, copy)).RightHandSidesOS.Count);
         var reversed = new JsonArray(wire["rightHandSides"]!.AsArray().Reverse().Select(o => o!.DeepClone()).ToArray());
@@ -405,7 +405,7 @@ public sealed class MultipleOutcomeRuleComposerTests(
         }
         else
         {
-            SeedAuthor(cache, intent);
+            Author(cache, intent);
             Assert.Equal(24, cache.LangProject.PhonologicalDataOA.FeatConstraintsOS.Count);
         }
     }
