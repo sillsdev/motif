@@ -160,13 +160,15 @@ public sealed class WordListFileCountsTests : IDisposable
     {
         var line = new string('a', 1023) + "\t1\n";
         var atBound = new StringBuilder();
-        while (Encoding.UTF8.GetByteCount(atBound.ToString()) + line.Length < WordListFile.MaxBytes) atBound.Append(line);
-        var padding = WordListFile.MaxBytes - Encoding.UTF8.GetByteCount(atBound.ToString());
+        // Pure ASCII input: Length equals UTF-8 byte count without re-encoding each step.
+        while (atBound.Length + line.Length < WordListFile.MaxBytes) atBound.Append(line);
+        var padding = WordListFile.MaxBytes - atBound.Length;
         atBound.Append(new string('\n', padding));
-        Assert.Equal(WordListFile.MaxBytes, Encoding.UTF8.GetByteCount(atBound.ToString()));
+        var content = atBound.ToString();
+        Assert.Equal(WordListFile.MaxBytes, Encoding.UTF8.GetByteCount(content));
 
-        var fits = WordListFile.ResolveWithCounts(null, Write(atBound.ToString()));
-        var tooBig = WordListFile.ResolveWithCounts(null, Write(atBound + "\n"));
+        var fits = WordListFile.ResolveWithCounts(null, Write(content));
+        var tooBig = WordListFile.ResolveWithCounts(null, Write(content + "\n"));
 
         Assert.True(fits.Succeeded, fits.Refusal?.Message);
         Assert.Equal(RefusalCodes.AssessWordsFileTooLarge, tooBig.Refusal!.Code);

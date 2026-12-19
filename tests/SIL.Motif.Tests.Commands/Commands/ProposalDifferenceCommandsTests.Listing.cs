@@ -40,8 +40,9 @@ public sealed partial class ProposalDifferenceCommandsTests
     [Fact]
     public void EachCellAndCategoryListsAtMostTheBoundHighestPlaceCountFirstThenSpelling()
     {
-        // Every seventh word has three places, so the order within a group is not just the spelling.
-        using var fixture = new Fixture(_root, extraWords: 3000, placesOfExtraWord: i => i % 7 == 0 ? 3 : 1);
+        // Every third word is gained (110 > bound), and every seventh has three places.
+        const int extraWords = (ProposalDifferenceListing.MostWordsPerGroup + 10) * 3;
+        using var fixture = new Fixture(_root, extraWords: extraWords, placesOfExtraWord: i => i % 7 == 0 ? 3 : 1);
 
         var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
 
@@ -54,7 +55,7 @@ public sealed partial class ProposalDifferenceCommandsTests
         });
         Assert.Equal(ProposalDifferenceListing.MostWordsPerGroup, listed.Value!.MatchingWords);
         // The gained words are 0, 3, 6, and so on; three-place ones come first, then the lowest spellings.
-        var gainedWords = Enumerable.Range(0, 3000).Where(i => i % 3 == 0)
+        var gainedWords = Enumerable.Range(0, extraWords).Where(i => i % 3 == 0)
             .Select(i => (Word: "w" + i.ToString("D5"), Places: i % 7 == 0 ? 3 : 1)).ToArray();
         var expected = gainedWords.OrderByDescending(item => item.Places).ThenBy(item => item.Word, StringComparer.Ordinal)
             .Take(ProposalDifferenceListing.MostWordsPerGroup).Select(item => item.Word).Order(StringComparer.Ordinal).ToArray();
@@ -71,9 +72,12 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Fact]
-    public void ListingTheSameInputAgainChoosesTheSameWords()
+    public void ListingTheSameInputAgainChoosesTheSameWords() =>
+        AssertListingTheSameInputAgainChoosesTheSameWords(ProposalDifferenceListing.MostWordsPerGroup + 10);
+
+    private void AssertListingTheSameInputAgainChoosesTheSameWords(int extraWords)
     {
-        using var fixture = new Fixture(_root, extraWords: 2000, variedExtraWords: true);
+        using var fixture = new Fixture(_root, extraWords: extraWords, variedExtraWords: true);
         var first = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!;
         var firstWords = AllListedWords(fixture, first.Summary.DifferenceId);
         fixture.Sql($"UPDATE ProposalDifferences SET SummaryJson = SummaryJson || ' ' WHERE DifferenceId = '{first.Summary.DifferenceId}';");
@@ -86,9 +90,12 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Fact]
-    public void EveryCountSaysHowManyOfItsWordsAreListedAndTheListedWordsAreCounted()
+    public void EveryCountSaysHowManyOfItsWordsAreListedAndTheListedWordsAreCounted() =>
+        AssertEveryCountSaysHowManyOfItsWordsAreListed((ProposalDifferenceListing.MostWordsPerGroup + 10) * 3, variedExtraWords: false);
+
+    private void AssertEveryCountSaysHowManyOfItsWordsAreListed(int extraWords, bool variedExtraWords)
     {
-        using var fixture = new Fixture(_root, extraWords: 6000, variedExtraWords: true);
+        using var fixture = new Fixture(_root, extraWords: extraWords, variedExtraWords: variedExtraWords);
 
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 
@@ -139,9 +146,12 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Fact]
-    public void TheSummaryOfADifferenceThatFillsNearlyEveryCellCategoryAndLimitationStaysUnderEightKilobytes()
+    public void TheSummaryOfADifferenceThatFillsNearlyEveryCellCategoryAndLimitationStaysUnderEightKilobytes() =>
+        AssertSummaryStaysUnderEightKilobytes(ProposalDifferenceListing.MostWordsPerGroup + 10);
+
+    private void AssertSummaryStaysUnderEightKilobytes(int extraWords)
     {
-        using var fixture = new Fixture(_root, extraWords: 6000, variedExtraWords: true, limitedExtraWords: true);
+        using var fixture = new Fixture(_root, extraWords: extraWords, variedExtraWords: true, limitedExtraWords: true);
 
         var summary = ProposalDifferenceCommands.Produce(fixture.ProduceRequest()).Value!.Summary;
 

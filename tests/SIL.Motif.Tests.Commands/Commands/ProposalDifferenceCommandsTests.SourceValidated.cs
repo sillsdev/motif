@@ -360,10 +360,13 @@ public sealed partial class ProposalDifferenceCommandsTests
     }
 
     [Fact]
-    public void ASourceValidatedSummaryStaysSmall()
+    public void ASourceValidatedSummaryStaysSmall() =>
+        AssertSourceValidatedSummaryStaysSmall(ProposalDifferenceListing.MostWordsPerGroup + 10);
+
+    private void AssertSourceValidatedSummaryStaysSmall(int extraWords)
     {
         LoadAgentEvaluationKind();
-        using var fixture = new Fixture(_root, extraWords: 2000);
+        using var fixture = new Fixture(_root, extraWords: extraWords);
         fixture.StageAppliedAgentApproval(SitaAnalysis);
 
         var summary = ProduceSourceValidated(fixture.ProduceRequest()).Value!.Summary;

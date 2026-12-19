@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Tests.QueryScale;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -381,58 +382,17 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         Assert.Equal(RefusalCodes.HypothesisNotFound, outcome.Refusal!.Code);
     }
 
-    // No check may scan the ledger: plans prove the seeks, a loose timing bound the cost.
     [Fact]
+    public void EveryLookupSeeksAnIndexOnOneHundredHypotheses() =>
+        SeedLedgerAndAssertIndexPlans(100);
+
+    // No check may scan the ledger: plans prove the seeks, a loose timing bound the cost.
+    [SlowScaleFact]
+    [Trait("Category", "SlowScale")]
     public void EveryLookupSeeksAnIndexAndStaysFastOnTenThousandHypotheses()
     {
-        Assert.True(Add(Draft()).HypothesisId == "H-1");
         const int Count = 10_000;
-        using (var database = ProjectMotifDatabase.Open(Project))
-        using (var connection = database.OpenConnection())
-        using (var transaction = connection.BeginTransaction())
-        {
-            using var seed = connection.CreateCommand();
-            seed.Transaction = transaction;
-            seed.CommandText = $$"""
-                WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < {{Count}})
-                INSERT INTO Hypotheses (HypothesisId, Seq, Statement, Mechanism, ChangeText, Environment, Status, CreatedUtc, UpdatedUtc)
-                SELECT 'H-' || i, i, 'statement', 'environment', 'c' || (i % 2000) || '>x', 'e' || (i % 7),
-                       CASE i % 4 WHEN 0 THEN 'passed' WHEN 1 THEN 'failed' ELSE 'proposed' END, 'now', 'now' FROM n;
-                INSERT INTO HypothesisProposals (HypothesisId, ProposalId, LinkedUtc)
-                SELECT 'H-' || i, 'proposal/' || i, 'now' FROM (SELECT i FROM (WITH RECURSIVE m(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM m WHERE i < {{Count}}) SELECT i FROM m));
-                INSERT INTO HypothesisTests (HypothesisId, TestNumber, Verdict, PredictedForms, RuleHits, ControlHitsJson, Margin, RecordedUtc)
-                SELECT 'H-' || i, 1, 'PASS', 25, 60, '{}', 40, 'now' FROM (WITH RECURSIVE m(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM m WHERE i < {{Count}}) SELECT i FROM m);
-                """;
-            seed.ExecuteNonQuery();
-            transaction.Commit();
-
-            foreach (var (name, sql) in new[]
-            {
-                ("get by id", "SELECT * FROM Hypotheses WHERE HypothesisId = 'H-5000'"),
-                ("next id", "SELECT COALESCE(MAX(Seq), 0) + 1 FROM Hypotheses"),
-                ("neighbours", "SELECT * FROM Hypotheses WHERE ChangeText = 'c7>x' COLLATE NOCASE AND Environment = 'e1' COLLATE NOCASE ORDER BY Seq"),
-                ("page", "SELECT * FROM Hypotheses ORDER BY Seq LIMIT 50 OFFSET 100"),
-                ("deep page", "SELECT * FROM Hypotheses ORDER BY Seq LIMIT 50 OFFSET 5000"),
-                ("count", "SELECT COUNT(*) FROM Hypotheses WHERE 1 = 1"),
-                ("page by status", "SELECT * FROM Hypotheses WHERE Status = 'passed' ORDER BY Seq LIMIT 50"),
-                ("proposal to hypotheses", "SELECT HypothesisId FROM HypothesisProposals WHERE ProposalId = 'proposal/5000'"),
-                ("proposals of hypothesis", "SELECT ProposalId FROM HypothesisProposals WHERE HypothesisId = 'H-5000'"),
-                ("tests of hypothesis", "SELECT * FROM HypothesisTests WHERE HypothesisId = 'H-5000' ORDER BY TestNumber"),
-            })
-            {
-                using var plan = connection.CreateCommand();
-                plan.CommandText = "EXPLAIN QUERY PLAN " + sql;
-                using var reader = plan.ExecuteReader();
-                var steps = new List<string>();
-                while (reader.Read()) steps.Add(reader.GetString(3));
-                output.WriteLine($"{name}: {string.Join(" | ", steps)}");
-                Assert.DoesNotContain(steps, step => step.StartsWith("SCAN Hypotheses", StringComparison.Ordinal) &&
-                    !step.Contains("INDEX", StringComparison.Ordinal));
-                Assert.DoesNotContain(steps, step => step.StartsWith("SCAN HypothesisProposals", StringComparison.Ordinal) &&
-                    !step.Contains("INDEX", StringComparison.Ordinal));
-                Assert.DoesNotContain(steps, step => step.StartsWith("SCAN HypothesisTests", StringComparison.Ordinal));
-            }
-        }
+        SeedLedgerAndAssertIndexPlans(Count);
 
         // Warm the store once so a timing measures the operation, not the first open of the process.
         Assert.True(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(Project, "1.0", "c7>x"), TestActors.Person).Succeeded);
@@ -462,5 +422,55 @@ public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposa
         // Reports and listing the whole ledger are O(n) by nature and run on demand, never inside a check.
         Time("decision report", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "decisions", Path.Combine(_root, "decisions.md")), TestActors.Person).Succeeded);
         Time("question log", () => HypothesisCommands.Report(new HypothesisReportRequest(Project, "1.0", "questions", Path.Combine(_root, "questions.md")), TestActors.Person).Succeeded);
+    }
+
+    private void SeedLedgerAndAssertIndexPlans(int count)
+    {
+        Assert.True(Add(Draft()).HypothesisId == "H-1");
+        using var database = ProjectMotifDatabase.Open(Project);
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var seed = connection.CreateCommand();
+        seed.Transaction = transaction;
+        seed.CommandText = $$"""
+            WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < {{count}})
+            INSERT INTO Hypotheses (HypothesisId, Seq, Statement, Mechanism, ChangeText, Environment, Status, CreatedUtc, UpdatedUtc)
+            SELECT 'H-' || i, i, 'statement', 'environment', 'c' || (i % 2000) || '>x', 'e' || (i % 7),
+                   CASE i % 4 WHEN 0 THEN 'passed' WHEN 1 THEN 'failed' ELSE 'proposed' END, 'now', 'now' FROM n;
+            INSERT INTO HypothesisProposals (HypothesisId, ProposalId, LinkedUtc)
+            SELECT 'H-' || i, 'proposal/' || i, 'now' FROM (SELECT i FROM (WITH RECURSIVE m(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM m WHERE i < {{count}}) SELECT i FROM m));
+            INSERT INTO HypothesisTests (HypothesisId, TestNumber, Verdict, PredictedForms, RuleHits, ControlHitsJson, Margin, RecordedUtc)
+            SELECT 'H-' || i, 1, 'PASS', 25, 60, '{}', 40, 'now' FROM (WITH RECURSIVE m(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM m WHERE i < {{count}}) SELECT i FROM m);
+            """;
+        seed.ExecuteNonQuery();
+        transaction.Commit();
+
+        var probeId = count / 2;
+        foreach (var (name, sql) in new[]
+        {
+            ("get by id", $"SELECT * FROM Hypotheses WHERE HypothesisId = 'H-{probeId}'"),
+            ("next id", "SELECT COALESCE(MAX(Seq), 0) + 1 FROM Hypotheses"),
+            ("neighbours", "SELECT * FROM Hypotheses WHERE ChangeText = 'c7>x' COLLATE NOCASE AND Environment = 'e1' COLLATE NOCASE ORDER BY Seq"),
+            ("page", "SELECT * FROM Hypotheses ORDER BY Seq LIMIT 50 OFFSET 10"),
+            ("deep page", $"SELECT * FROM Hypotheses ORDER BY Seq LIMIT 50 OFFSET {probeId}"),
+            ("count", "SELECT COUNT(*) FROM Hypotheses WHERE 1 = 1"),
+            ("page by status", "SELECT * FROM Hypotheses WHERE Status = 'passed' ORDER BY Seq LIMIT 50"),
+            ("proposal to hypotheses", $"SELECT HypothesisId FROM HypothesisProposals WHERE ProposalId = 'proposal/{probeId}'"),
+            ("proposals of hypothesis", $"SELECT ProposalId FROM HypothesisProposals WHERE HypothesisId = 'H-{probeId}'"),
+            ("tests of hypothesis", $"SELECT * FROM HypothesisTests WHERE HypothesisId = 'H-{probeId}' ORDER BY TestNumber"),
+        })
+        {
+            using var plan = connection.CreateCommand();
+            plan.CommandText = "EXPLAIN QUERY PLAN " + sql;
+            using var reader = plan.ExecuteReader();
+            var steps = new List<string>();
+            while (reader.Read()) steps.Add(reader.GetString(3));
+            output.WriteLine($"{name}: {string.Join(" | ", steps)}");
+            Assert.DoesNotContain(steps, step => step.StartsWith("SCAN Hypotheses", StringComparison.Ordinal) &&
+                !step.Contains("INDEX", StringComparison.Ordinal));
+            Assert.DoesNotContain(steps, step => step.StartsWith("SCAN HypothesisProposals", StringComparison.Ordinal) &&
+                !step.Contains("INDEX", StringComparison.Ordinal));
+            Assert.DoesNotContain(steps, step => step.StartsWith("SCAN HypothesisTests", StringComparison.Ordinal));
+        }
     }
 }
