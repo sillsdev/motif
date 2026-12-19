@@ -248,4 +248,19 @@ public static partial class ProposalCommands
             if (owner.Guid == inflectionClass.Guid) return true;
         return false;
     }
+
+    private static ComposeAdvisory? SimultaneousOverlapAdvisory(LcmCache cache, int index, string? verb, JsonElement input)
+    {
+        var message = verb switch
+        {
+            "compose-author-phonological-rule" => SimultaneousFocusOverlap.WarningFor(
+                cache, AuthorPhonologicalRuleIntentParser.Parse(input)),
+            "compose-edit-phonological-rule" => SimultaneousFocusOverlap.WarningFor(
+                cache, EditPhonologicalRuleIntentParser.Parse(input)),
+            _ => null,
+        };
+        return message is null
+            ? null
+            : new(ComposeAdvisoryCodes.OverlappingSimultaneousMultiTokenFocus, message, [index]);
+    }
 }

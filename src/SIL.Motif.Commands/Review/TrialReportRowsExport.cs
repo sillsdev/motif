@@ -92,11 +92,13 @@ public static class TrialReportRowsExport
                         var whole = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(read.Value, ReviewJson.Options))!.ToJsonString();
                         RawLine("report", whole);
                     }
-                    var retirement = (losses?.NewlyLostReadings ?? []).OrderBy(row => row.Signature is not null).ToArray();
                     if (selection.Rows && losses?.RetirementAttestation is not null)
+                    {
+                        var retirement = (losses.NewlyLostReadings ?? []).OrderBy(row => row.Signature is not null).ToArray();
                         foreach (var row in retirement) Line("retirement", null, row);
+                    }
                     // No stopped cases means no detail is needed for them.
-                    if (selection.Rows && (report.StoppedWordsTotal ?? report.StoppedWords?.Count ?? 0) > 0)
+                    if ((selection.Rows || selection.Stopped) && (report.StoppedWordsTotal ?? report.StoppedWords?.Count ?? 0) > 0)
                     {
                         try
                         {
@@ -210,8 +212,9 @@ public static class TrialReportRowsExport
                 moved = true;
                 if (OutFileGuard.Commit(fullPath, temporary, force, projectPath, actor) is { } committed) return CommandOutcome<TrialReportRowsSummary>.Refused(committed);
                 var attestation = losses?.RetirementAttestation;
+                var newlyLost = losses?.NewlyLostReadings ?? [];
                 return CommandOutcome<TrialReportRowsSummary>.Success(new TrialReportRowsSummary(fullPath, lines,
-                    attestation is null ? 0 : losses!.NewlyLostReadings.Count, attestation is null ? 0 : losses!.NewlyLostReadings.Count(row => row.Signature is not null),
+                    attestation is null ? 0 : newlyLost.Count, attestation is null ? 0 : newlyLost.Count(row => row.Signature is not null),
                     bytes, Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant(), report.ReportId, report.ReportDigest,
                     attestation is not null, attestation?.Complete ?? false, attestation?.WaivedWords ?? [],
                     attestation?.Limitations ?? [], report.Pins.TrialJobId, witnesses, comparisonComplete, lists, stoppedRows));
@@ -254,8 +257,9 @@ public static class TrialReportRowsExport
             "The Proposal has no saved Trial report to read rows from.");
 }
 
-/// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, and a last check line.</summary>
+/// <summary>Which lines <c>--out</c> writes: the whole report as line 1, the row lines, the stopped lines, and a last check line.</summary>
 /// <param name="Report">Write the report line.</param>
-/// <param name="Rows">Write the retirement, loss and witness lines.</param>
+/// <param name="Rows">Write the retirement, stopped, loss and witness lines.</param>
 /// <param name="CheckRow">The check result as compact JSON, written as the last line, or null.</param>
-public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, string? CheckRow = null);
+/// <param name="Stopped">Write the stopped lines even when <paramref name="Rows"/> is false.</param>
+public sealed record TrialRowsSelection(bool Report = true, bool Rows = true, string? CheckRow = null, bool Stopped = false);

@@ -66,7 +66,7 @@ public sealed class ReviewScaleBudgetTests : IDisposable
         ParseWordEvidence Empty(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false, [], []);
         var before = planned.Select(c => new TrialReviewObservation(c.CaseKey, c.Word, "analysed", Empty(c.Word))).ToList();
         var after = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, c.Word, i % 3 == 0 ? "no-analysis" : "analysed", Empty(c.Word))).ToList();
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger(Job, reference, before, after, []));
+        var ledger = new TrialReviewLedger(Job, reference, before, after, []);
         before = after = null!;
         planned = null!;
         GC.Collect();
@@ -76,7 +76,7 @@ public sealed class ReviewScaleBudgetTests : IDisposable
         using (var peak = new HeapPeak())
         using (new BudgetedWork(Headroom))
         {
-            id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), CancellationToken.None);
+            id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger, CancellationToken.None);
             _output.WriteLine($"publish peak above start: {(peak.Peak - baselineHeap) >> 20} MB for {Words} words");
         }
 

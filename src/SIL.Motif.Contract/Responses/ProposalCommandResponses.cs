@@ -169,6 +169,14 @@ public static class ComposeAdvisoryCodes
     /// class, feature or environment; it stays a separate analysis, and this names the entry and where it is.
     /// </summary>
     public const string NearDuplicateEntry = "compose.near-duplicate-entry";
+
+    /// <summary>
+    /// A regular rewrite rule with <c>simultaneous</c> direction whose multi-token focus sites may overlap, causing
+    /// PanGloss's Affected Set screen to fall back to whole-corpus Trial parsing
+    /// (<c>construct.overlapping-simultaneous-multi-token-focus</c>), pinned by
+    /// <c>AuthorSimultaneousOverlappingMultiTokenRuleSucceedsAndWarns</c>.
+    /// </summary>
+    public const string OverlappingSimultaneousMultiTokenFocus = "compose.overlapping-simultaneous-multi-token-focus";
 }
 
 /// <summary>

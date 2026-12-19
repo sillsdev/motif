@@ -136,8 +136,10 @@ for space; if protected data prevents fitting, return OverBudget.
 **Closed Proposals release their Trial evidence.** Prune, and each completed Trial, remove the
 Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the three with the latest
 Receipts, three matching the pre-upgrade backup count): its completed Trial Jobs, review reports and export
-bindings, its removable Assessments, and the files they name in `<store>.trial-exports`, `.review-evidence`,
-`.review-inputs` and `.review-before`. Source copies and runs the removed Jobs and Assessments named then
+bindings, its removable Assessments, and the files they name in `<store>.trial-exports`, `.review-inputs`
+and `.review-before` (plus any leftover legacy `.review-evidence` directory from earlier versions). Review
+ledgers stay in memory during a Trial and publish straight to SQLite on completion or graceful interruption;
+a hard kill reruns the Trial. Source copies and runs the removed Jobs and Assessments named then
 fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last
 three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is
 derived, so a Trial is rerun, never migrated. The sidecar folders together target 1 GiB; live evidence alone may exceed it,
@@ -145,6 +147,9 @@ and prune reports `sidecarOverBudget` instead of trading it away. Prune also del
 verified pre-upgrade backup folder of the same or a newer schema exists, so a `.bak` that is the only pre-upgrade copy stays.
 
 The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
+In `assessment-sources`, `UserDataSweep.Sweep()` prunes unreferenced regular files as well as directories under the same
+ownership and age rules, while `SweepOrphans()` removes transient `.tmp-` staging entries immediately under the
+exclusive source lock.
 Referenced entries remain protected for actual use. Otherwise ordinary unreferenced runs age out at seven
 days; unreferenced sources/Baselines are budget-evicted oldest first after at least a day, not by age alone.
 Sources also have their own 3 GB budget and runs 1 GB, enforced when a new one is retained, least recently
@@ -233,8 +238,9 @@ an absent or unreadable store is not proof of release. Report bytes removed, pag
 shared bytes still used and pending reasons. Cancellation is checked between entries; failures remain for
 retry. No housekeeping delays shutdown indefinitely.
 
-Prune incrementally vacuums under the parse lease. Full rewrite runs only explicitly or daily for open
-stores when no Job parses, free pages exceed 16 MB and a quarter of the file, and enough disk exists for
+`StoreCompaction` runs a non-blocking `wal_checkpoint(TRUNCATE)` and `incremental_vacuum` automatically
+after Trial/closed-Proposal release, Proposal closure/finalization/supersession, and `store prune`.
+Full rewrite runs only explicitly or daily for open stores when no Job parses, free pages exceed 16 MB and a quarter of the file, and enough disk exists for
 used pages (twice in write-ahead mode). Busy/failed stores wait independently. Switch to incremental mode;
 keep a separate daily compaction stamp and stop/skip maintenance when shutdown begins.
 

@@ -1269,6 +1269,66 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.True(File.Exists(canonical));
     }
 
+    [Fact]
+    public void SweepOrphansAndReleaseSourcesPruneRegularJsonFilesWhilePreservingReferencedAndOwnedOnes()
+    {
+        var referenced = new string('1', 64);
+        var releasedOrphan = new string('2', 64);
+        var startupOrphan = new string('3', 64);
+        var unreadableOwned = new string('4', 64);
+        var store = AddLiveProject("json-sources", "run-json-live001", baselineDigest: referenced);
+        var sources = Path.Combine(Data, "assessment-sources");
+        var (referencedFile, _) = NewSource(sources, referenced, ".json", "referenced-snapshot");
+        var (releasedFile, _) = NewSource(sources, releasedOrphan, ".json", "released-orphan-snapshot");
+        var (startupFile, _) = NewSource(sources, startupOrphan, ".json", "startup-orphan-snapshot");
+        var (ownedFile, _) = NewSource(sources, unreadableOwned, ".json", "owned-snapshot");
+        var badStore = GarbageStore("json-unreadable-owner");
+        EntryOwners.Record(Data, "assessment-sources", referenced, store);
+        EntryOwners.Record(Data, "assessment-sources", releasedOrphan, store);
+        EntryOwners.Record(Data, "assessment-sources", unreadableOwned, badStore);
+        var stagingFile = Path.Combine(sources, startupOrphan + ".json.tmp-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(stagingFile, "half-published-json");
+        var referencedStagingFile = Path.Combine(sources, referenced + ".json.tmp-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(referencedStagingFile, "half-published-referenced-json");
+
+        var released = UserDataSweep.ReleaseSources(Data, store, ["sha256:" + referenced, "sha256:" + releasedOrphan],
+            CancellationToken.None);
+
+        Assert.Equal(1, released);
+        Assert.True(File.Exists(referencedFile));
+        Assert.False(File.Exists(releasedFile));
+        Assert.Null(EntryOwners.MarkerPathIfPresent(Data, "assessment-sources", releasedOrphan));
+
+        var orphanResult = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+
+        Assert.Equal(1, orphanResult.Sources);
+        Assert.Equal(2, orphanResult.Staging);
+        Assert.True(File.Exists(referencedFile));
+        Assert.True(File.Exists(ownedFile));
+        Assert.False(File.Exists(startupFile));
+        Assert.False(File.Exists(stagingFile));
+        Assert.False(File.Exists(referencedStagingFile));
+    }
+
+    [RequiresNonWindowsFact]
+    public void SweepOrphansSkipsStagingSymlinkWithoutTouchingTarget()
+    {
+        var targetDir = Path.Combine(_root, "symlink-target");
+        Directory.CreateDirectory(targetDir);
+        var targetFile = Path.Combine(targetDir, "keep.txt");
+        File.WriteAllText(targetFile, "must survive");
+        var sources = Path.Combine(Data, "assessment-sources");
+        Directory.CreateDirectory(sources);
+        var linkPath = Path.Combine(sources, new string('a', 64) + ".json.tmp-link");
+        File.CreateSymbolicLink(linkPath, targetDir);
+
+        var result = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+
+        Assert.Equal(0, result.Staging);
+        Assert.True(File.Exists(targetFile));
+        Assert.Equal("must survive", File.ReadAllText(targetFile));
+    }
+
     private string OwnedRun(string name, string ownerStore, int ageHours)
     {
         var directory = Path.Combine(Data, "assessment-runs", name);

@@ -26,11 +26,19 @@ internal sealed record ToolOutcome(JsonNode? Value, Refusal? Refusal, string? Ne
 
     private static string? ComposeHint<T>(T value, string? next) where T : class
     {
-        if (value is ComposedOperationsResponse composed &&
-            (next is null || !next.StartsWith("Draft now has ", StringComparison.Ordinal)))
+        if (value is ComposedOperationsResponse composed)
         {
-            var noun = composed.OperationCount == 1 ? "operation" : "operations";
-            next = $"Draft now has {composed.OperationCount} {noun}." + (next is null ? "" : $" {next}");
+            if (composed.Advisories is { Count: > 0 } advisories)
+            {
+                var advisoryNoun = advisories.Count == 1 ? "advisory" : "advisories";
+                var note = $"{advisories.Count} {advisoryNoun} ({string.Join(", ", advisories.Select(a => a.Code).Distinct())}); read advisories before going on.";
+                next = string.IsNullOrEmpty(next) ? note : $"{next} {note}";
+            }
+            if (next is null || !next.StartsWith("Draft now has ", StringComparison.Ordinal))
+            {
+                var noun = composed.OperationCount == 1 ? "operation" : "operations";
+                next = $"Draft now has {composed.OperationCount} {noun}." + (next is null ? "" : $" {next}");
+            }
         }
 
         const string prefix = "Draft now has 1 ";

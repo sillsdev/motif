@@ -42,6 +42,58 @@ internal static class BaselineBudget
     internal sealed record Saved(string SavedUtc, IReadOnlyList<AssessedWord> Words, long? WorkLimit, int? TimeoutMs,
         bool Current = true, IReadOnlyDictionary<string, string>? RetryStopped = null);
 
+    /// <summary>The budget of each word by its saved Baseline parses, read directly from narrow SQL projections.</summary>
+    internal static IReadOnlyDictionary<string, BaselineWordBudget> Read(AssessmentRepository repository,
+        IReadOnlyList<string> kinds, TrialBudget? trial, string? currentToken = null)
+    {
+        var meta = new Dictionary<string, (bool Current, string SavedUtc, IReadOnlyDictionary<string, string>? RetryStopped)>(StringComparer.Ordinal);
+        var latest = new Dictionary<string, (bool Current, string SavedUtc, BaselineWordBudget Budget)>(StringComparer.Ordinal);
+        repository.ForEachBaselineBudget(kinds, headers =>
+        {
+            if (headers.Count == 0) return false;
+            trial ??= new TrialBudget(
+                headers.Select(h => h.Invocation?.PerWordParserWorkLimit.Work).Where(limit => limit > 0).Min(),
+                headers.Select(h => (double?)h.Invocation?.PerWordTimeoutMs).Where(limit => limit > 0).Min());
+            foreach (var header in headers)
+                meta[header.AssessmentId] = (
+                    currentToken is null || header.BaselineToken == currentToken,
+                    header.SavedUtc,
+                    RetryStoppedOf(header.Invocation));
+            return true;
+        }, (header, word) =>
+        {
+            var key = AffectedSet.Normalize(word.Word);
+            if (key.Length == 0) return;
+            var (current, savedUtc, retryStopped) = meta[header.AssessmentId];
+            string? retry = null;
+            retryStopped?.TryGetValue(key, out retry);
+            var budget = Of(word.Outcome, word.ParserWork, word.ElapsedMs, word.MorphologyTimedOut, word.MorphologyCapped, trial!, retry);
+            Merge(latest, key, current, savedUtc, budget);
+        });
+        return latest.ToDictionary(pair => pair.Key, pair => pair.Value.Budget, StringComparer.Ordinal);
+    }
+
+    private static IReadOnlyDictionary<string, string>? RetryStoppedOf(SIL.Motif.Host.PanGloss.BatchInvocationEvidence? invocation)
+    {
+        var retry = invocation?.StoppedWordRetry;
+        var screen = invocation?.SecondPassScreen;
+        if (retry is null && screen is null) return null;
+        return (retry?.ReplacedWords().Concat(retry.FailedWords()) ?? []).Concat(screen?.SettledForms() ?? [])
+            .Select(AffectedSet.Normalize).Distinct(StringComparer.Ordinal).ToDictionary(form => form,
+                _ => invocation!.SecondPassWorkLimit is not null ? AffectedFallbacks.BaselineCap : AffectedFallbacks.BaselineTimeout,
+                StringComparer.Ordinal);
+    }
+
+    private static void Merge(
+        Dictionary<string, (bool Current, string SavedUtc, BaselineWordBudget Budget)> latest,
+        string key, bool current, string savedUtc, BaselineWordBudget budget)
+    {
+        if (!latest.TryGetValue(key, out var held)) { latest[key] = (current, savedUtc, budget); return; }
+        var order = current != held.Current ? current.CompareTo(held.Current) : string.CompareOrdinal(savedUtc, held.SavedUtc);
+        if (order > 0) latest[key] = (current, savedUtc, budget);
+        else if (order == 0) latest[key] = (held.Current, held.SavedUtc, BaselineWordBudget.MostConservative(held.Budget, budget)!);
+    }
+
     /// <summary>The budget of each word by its saved Baseline parses; see <see cref="Read(IEnumerable{Saved}, TrialBudget?)"/>.</summary>
     /// <param name="baselineAssessments">The saved Baseline Assessments.</param>
     /// <param name="trial">The limits a Trial runs under; null when unknown.</param>
@@ -49,17 +101,8 @@ internal static class BaselineBudget
     public static IReadOnlyDictionary<string, BaselineWordBudget> Read(IEnumerable<AssessmentRecord> baselineAssessments,
         TrialBudget? trial, string? currentToken = null) =>
         Read(baselineAssessments.Where(item => item.Subject is AssessmentSubject.Words && item.Words is not null).Select(item =>
-        {
-            var retry = item.Invocation?.StoppedWordRetry;
-            var screen = item.Invocation?.SecondPassScreen;
-            var stopped = retry is null && screen is null ? null
-                : (retry?.ReplacedWords().Concat(retry.FailedWords()) ?? []).Concat(screen?.SettledForms() ?? [])
-                    .Select(AffectedSet.Normalize).Distinct(StringComparer.Ordinal).ToDictionary(form => form,
-                        _ => item.Invocation!.SecondPassWorkLimit is not null ? AffectedFallbacks.BaselineCap : AffectedFallbacks.BaselineTimeout,
-                        StringComparer.Ordinal);
-            return new Saved(item.SavedUtc, item.Words!, item.Invocation?.PerWordParserWorkLimit.Work, item.Invocation?.PerWordTimeoutMs,
-                currentToken is null || item.BaselineToken == currentToken, stopped);
-        }), trial);
+            new Saved(item.SavedUtc, item.Words!, item.Invocation?.PerWordParserWorkLimit.Work, item.Invocation?.PerWordTimeoutMs,
+                currentToken is null || item.BaselineToken == currentToken, RetryStoppedOf(item.Invocation))), trial);
 
     /// <summary>
     /// The budget of each word by its saved Baseline parses, measured against the limits a Trial runs under, not those the save ran under:
@@ -81,11 +124,7 @@ internal static class BaselineBudget
                 if (key.Length == 0) continue;
                 string? retry = null;
                 save.RetryStopped?.TryGetValue(key, out retry);
-                var budget = Of(word, trial, retry);
-                if (!latest.TryGetValue(key, out var held)) { latest[key] = (save.Current, save.SavedUtc, budget); continue; }
-                var order = save.Current != held.Current ? save.Current.CompareTo(held.Current) : string.CompareOrdinal(save.SavedUtc, held.SavedUtc);
-                if (order > 0) latest[key] = (save.Current, save.SavedUtc, budget);
-                else if (order == 0) latest[key] = (held.Current, held.SavedUtc, BaselineWordBudget.MostConservative(held.Budget, budget)!);
+                Merge(latest, key, save.Current, save.SavedUtc, Of(word, trial, retry));
             }
         return latest.ToDictionary(pair => pair.Key, pair => pair.Value.Budget, StringComparer.Ordinal);
     }
@@ -97,15 +136,20 @@ internal static class BaselineBudget
     /// <param name="word">The stored row.</param>
     /// <param name="trial">The limits a Trial runs under.</param>
     /// <param name="retryStopped">The fallback when a stopped-word retry replaced this word's row; null otherwise.</param>
-    public static BaselineWordBudget Of(AssessedWord word, TrialBudget trial, string? retryStopped = null)
+    public static BaselineWordBudget Of(AssessedWord word, TrialBudget trial, string? retryStopped = null) =>
+        Of(word.Outcome, word.ParserWork, word.ElapsedMs, word.Morphology?.TimedOut == true,
+            word.Morphology?.Capped == true, trial, retryStopped);
+
+    private static BaselineWordBudget Of(string storedOutcome, long? parserWork, int? elapsedMs,
+        bool morphologyTimedOut, bool morphologyCapped, TrialBudget trial, string? retryStopped)
     {
-        var parsed = word.Outcome.TryParseStoredOutcome(out var outcome);
+        var parsed = storedOutcome.TryParseStoredOutcome(out var outcome);
         var stopped = parsed && outcome == WordOutcome.MemoryCapped ? AffectedFallbacks.BaselineOom
-            : parsed && outcome == WordOutcome.TimedOut || word.Morphology?.TimedOut == true ? AffectedFallbacks.BaselineTimeout
-            : parsed && outcome == WordOutcome.Capped || word.Morphology?.Capped == true ? AffectedFallbacks.BaselineCap
+            : parsed && outcome == WordOutcome.TimedOut || morphologyTimedOut ? AffectedFallbacks.BaselineTimeout
+            : parsed && outcome == WordOutcome.Capped || morphologyCapped ? AffectedFallbacks.BaselineCap
             : retryStopped;
-        double? work = word.ParserWork is { } used && trial.Work is > 0 ? (double)used / trial.Work.Value : null;
-        double? time = word.ElapsedMs is { } ms && trial.TimeoutMs is > 0 ? ms / trial.TimeoutMs.Value : null;
+        double? work = parserWork is { } used && trial.Work is > 0 ? (double)used / trial.Work.Value : null;
+        double? time = elapsedMs is { } ms && trial.TimeoutMs is > 0 ? ms / trial.TimeoutMs.Value : null;
         stopped ??= work >= 1 ? AffectedFallbacks.BaselineCap : time >= 1 ? AffectedFallbacks.BaselineTimeout : null;
         return new BaselineWordBudget(stopped, Larger(work, time));
     }

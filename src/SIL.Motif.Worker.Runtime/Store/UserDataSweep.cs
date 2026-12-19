@@ -224,14 +224,64 @@ public sealed class UserDataSweep
         CancellationToken cancellationToken, out bool deferred) =>
         ReleaseNamed(root, MotifDataPaths.BaselinesFolder, storePath, baselineDigests, cancellationToken, out deferred);
 
+    /// <summary>
+    /// Releases aged unreferenced entries in <c>assessment-sources/</c> (both directories and regular files such as
+    /// <c>&lt;sha256&gt;.json</c>) older than <paramref name="minimumAge"/>, reading the machine store read-only
+    /// without upgrading it, touching other families, or forgetting missing projects. Returns how many entries went.
+    /// </summary>
+    internal static int ReleaseAgedSources(string root, string? storePath, TimeSpan minimumAge,
+        CancellationToken cancellationToken)
+    {
+        var fullRoot = MachineScope.FullPath(root);
+        var sources = MotifDataPaths.AssessmentSources(fullRoot);
+        if (!Directory.Exists(sources)) return 0;
+        MachineDatabase machine;
+        try { machine = MachineDatabase.OpenExistingReadOnly(root); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
+            or SqliteException)
+        {
+            return 0;
+        }
+        using var open = machine;
+        var sweep = new UserDataSweep(root, new KnownProjectRegistry(machine),
+            alsoLive: storePath is null ? [] : [storePath]);
+        var now = sweep._clock.GetUtcNow().UtcDateTime;
+        var touchFailed = new HashSet<string>(
+            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(path => MachineScope.FullPath(path)), PathComparer);
+        var candidates = new List<string>();
+        foreach (var path in Directory.EnumerateFileSystemEntries(sources))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsSidecar(path) || IsTransient(path) || TryCheckReparsePoint(path)) continue;
+            if (touchFailed.Contains(MachineScope.FullPath(path))) continue;
+            try
+            {
+                var attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                var lastWrite = (attributes & FileAttributes.Directory) != 0
+                    ? DirectoryNewestWriteTimeUtc(path)
+                    : File.GetLastWriteTimeUtc(path);
+                if (lastWrite > now) lastWrite = now;
+                if (now - lastWrite >= minimumAge) candidates.Add(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return candidates.Count == 0 ? 0
+            : sweep.ReleaseCandidates(MotifDataPaths.AssessmentSourcesFolder, candidates, cancellationToken, out _);
+    }
+
     private static int ReleaseNamed(string root, string family, string? storePath, IReadOnlyCollection<string> digests,
         CancellationToken cancellationToken, out bool deferred)
     {
         deferred = false;
         var hex = digests.Select(digest => digest.StartsWith("sha256:", StringComparison.Ordinal) ? digest["sha256:".Length..] : digest)
-            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).Distinct(StringComparer.Ordinal).ToArray();
+            .Where(value => value.Length == 64 && value.All(char.IsAsciiHexDigit)).ToHashSet(StringComparer.Ordinal);
+        if (hex.Count == 0) return 0;
         var parent = Path.Combine(MachineScope.FullPath(root), family);
-        var present = hex.Select(value => Path.Combine(parent, value)).Where(Directory.Exists).ToArray();
+        if (!Directory.Exists(parent)) return 0;
+        var present = Directory.EnumerateFileSystemEntries(parent)
+            .Where(path => !IsSidecar(path) && !IsTransient(path) && !TryCheckReparsePoint(path) && hex.Contains(EntryKey(path)))
+            .ToArray();
         if (present.Length == 0) return 0;
         // A cleanup path never creates or upgrades the machine store: with none, the next runner start sweeps instead.
         MachineDatabase machine;
@@ -247,7 +297,7 @@ public sealed class UserDataSweep
             .ReleaseCandidates(family, present, cancellationToken, out deferred);
     }
 
-    private int ReleaseCandidates(string family, IReadOnlyList<string> folders, CancellationToken cancellationToken, out bool deferred)
+    private int ReleaseCandidates(string family, IReadOnlyList<string> entries, CancellationToken cancellationToken, out bool deferred)
     {
         deferred = false;
         // One lock guards every family: a reader publishes sources from a Baseline while it holds the shared lease.
@@ -261,10 +311,10 @@ public sealed class UserDataSweep
         }
         var accounting = ReadTokenAccounting([], missingProjectStores: null);
         var removed = 0;
-        foreach (var folder in folders)
+        foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var key = EntryKey(folder);
+            var key = EntryKey(entry);
             if (accounting.Tokens.Contains(key)) continue;
             if (!TryReadEntryOwners(family, key, runPath: null, out var owners, out var markerFailure) ||
                 OwnerBlockReason(owners, markerFailure, accounting) is not null)
@@ -274,7 +324,7 @@ public sealed class UserDataSweep
             }
             try
             {
-                Delete(folder);
+                Delete(entry);
                 EntryOwners.Remove(_root, family, key);
                 removed++;
             }
@@ -363,22 +413,35 @@ public sealed class UserDataSweep
         // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
         if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
         var accounting = ReadTokenAccounting([], missingProjectStores: null);
-        foreach (var path in Directory.EnumerateDirectories(sources))
+        foreach (var path in Directory.EnumerateFileSystemEntries(sources))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
-            if (name.StartsWith(".tmp-", StringComparison.Ordinal))
+            if (IsSidecar(path)) continue;
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                failures.Add(path + ": " + exception.Message);
+                continue;
+            }
+            if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
+            if (IsStagingName(name))
             {
                 if (TryRemove(path)) staging++;
+                continue;
             }
-            else if (!name.Contains(".trash-", StringComparison.Ordinal) && !accounting.Tokens.Contains(name))
+            var key = EntryKey(path);
+            if (!accounting.Tokens.Contains(key))
             {
-                if (!TryReadEntryOwners(MotifDataPaths.AssessmentSourcesFolder, name, runPath: null, out var owners, out var markerFailure) ||
+                if (!TryReadEntryOwners(MotifDataPaths.AssessmentSourcesFolder, key, runPath: null, out var owners, out var markerFailure) ||
                     OwnerBlockReason(owners, markerFailure, accounting) is not null)
                     continue;
                 if (TryRemove(path))
                 {
-                    try { EntryOwners.Remove(_root, MotifDataPaths.AssessmentSourcesFolder, name); }
+                    try { EntryOwners.Remove(_root, MotifDataPaths.AssessmentSourcesFolder, key); }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
                         failures.Add(path + ": " + exception.Message);
@@ -848,11 +911,14 @@ public sealed class UserDataSweep
         }
     }
 
-    // A staging folder or a folder renamed for deletion: never a live entry.
+    // A staging entry or an entry renamed for deletion: never a live entry.
+    private static bool IsStagingName(string name) =>
+        name.StartsWith(".tmp-", StringComparison.Ordinal) || name.Contains(".tmp-", StringComparison.Ordinal);
+
     private static bool IsTransient(string path)
     {
         var name = Path.GetFileName(path);
-        return name.StartsWith(".tmp-", StringComparison.Ordinal) || name.Contains(".trash-", StringComparison.Ordinal);
+        return IsStagingName(name) || name.Contains(".trash-", StringComparison.Ordinal);
     }
 
     private static bool IsSidecar(string path) => path.EndsWith(".owner", StringComparison.Ordinal) ||
@@ -926,7 +992,10 @@ public sealed class UserDataSweep
     // Rename to a trash name, then delete: a crash leaves trash, never a half-deleted live folder.
     private static void Delete(string path)
     {
-        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("A link is refused.");
+        if ((attributes & FileAttributes.Directory) == 0)
         {
             File.Delete(path);
             return;
@@ -939,17 +1008,16 @@ public sealed class UserDataSweep
     // Bottom-up delete that stops at the first link.
     private static void DeleteTree(string path)
     {
-        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("A link inside the entry is refused.");
+        if ((attributes & FileAttributes.Directory) == 0)
         {
             File.Delete(path);
             return;
         }
         foreach (var child in Directory.EnumerateFileSystemEntries(path))
-        {
-            if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("A link inside the entry is refused.");
             DeleteTree(child);
-        }
         Directory.Delete(path);
     }
 

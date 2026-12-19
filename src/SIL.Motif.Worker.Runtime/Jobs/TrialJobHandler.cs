@@ -242,6 +242,9 @@ internal sealed class TrialJobHandler
     /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
     internal Action<ClaimedJob, BaselineToken>? AfterCommit { get; set; }
 
+    /// <summary>Called when a Trial stops early with an in-memory review ledger before the job is marked terminal.</summary>
+    internal Action<TrialReviewLedger>? AfterInterrupted { get; set; }
+
     /// <summary>How long a parser stage of a Trial may run before it is reported as not checked.</summary>
     internal TimeSpan StageTimeout { get; set; } = PanGlossInvoker.DefaultWallClockCap;
 
@@ -255,7 +258,7 @@ internal sealed class TrialJobHandler
             var artifact = ReviewInputArtifacts.Read(claim.Database, reference);
             var frozen = artifact.Inputs;
             var export = new TrialExportCapture(claim.Database, artifact, input);
-            var ledger = TrialReviewEvidence.Open(claim.Database, claim.JobId, reference);
+            var ledger = new TrialReviewLedger(claim.JobId, reference, [], [], []);
             if (input.ReviewBeforePartial is { } partial)
             {
                 var observations = TrialReviewEvidence.ReadBefore(claim.Database, partial);
@@ -264,11 +267,17 @@ internal sealed class TrialJobHandler
             }
             foreach (var partition in input.ReviewBaselines ?? [])
             {
-                var records = partition.AssessmentIds.Select(id => _assessments.Get(id)).ToArray();
-                var words = records.SelectMany(item => item.Words ?? []).ToArray();
+                var records = LoadDistinctWordSetRecords(partition.AssessmentIds);
+                var words = DistinctWords(records);
                 export.BeforePartition(partition, id => records.First(item => item.AssessmentId == id));
-                ledger = ledger with { Before = ledger.Before.Concat(TrialReviewEvidence.Observe(frozen, partition.CaseKeys, words))
-                    .GroupBy(item => item.CaseKey, StringComparer.Ordinal).Select(group => group.Last()).ToArray() };
+                var observed = TrialReviewEvidence.Observe(frozen, partition.CaseKeys, words);
+                ledger = ledger with
+                {
+                    Before = ledger.Before.Count == 0
+                        ? observed
+                        : ledger.Before.Concat(observed).GroupBy(item => item.CaseKey, StringComparer.Ordinal)
+                            .Select(group => group.Last()).ToArray(),
+                };
             }
             if (input.ReviewBeforeStopCode is { } beforeStop)
             {
@@ -276,7 +285,6 @@ internal sealed class TrialJobHandler
                 export.BeforeInterrupted(beforeStop);
             }
             review = new ReviewEvidenceState(claim.Database, claim.CapturedClaimToken, frozen, ledger, export);
-            review.Save();
         }
         var seconds = new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
         var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
@@ -292,8 +300,12 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
-            review?.Interrupt(CancellationCode());
-            review?.PublishExport();
+            if (review is not null)
+            {
+                review.Interrupt(CancellationCode());
+                review.PublishExport();
+                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+            }
             if (!budget.IsCancellationRequested || cancellationToken.IsCancellationRequested)
                 return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
             var completed = Volatile.Read(ref progress.Done);
@@ -317,17 +329,23 @@ internal sealed class TrialJobHandler
         public TrialReviewLedger Ledger { get; private set; } = ledger;
         public TrialExportCapture Export { get; } = export;
         public string? BaselinePath { get; set; }
+        public bool ClaimLost { get; private set; }
         private bool _exportPublished;
+        private bool _interrupted;
 
-        public void PublishExport()
+        public void PublishExport(bool releaseAfter = true)
         {
-            if (_exportPublished || string.IsNullOrWhiteSpace(claimToken)) return;
+            if (_exportPublished || ClaimLost || string.IsNullOrWhiteSpace(claimToken)) return;
             try
             {
                 Ledger = Export.FreezeLedgerReadings(Ledger, BaselinePath);
-                Save();
-                Export.Publish(database, Ledger.JobId, claimToken);
+                Export.Publish(database, Ledger.JobId, claimToken, releaseAfter);
                 _exportPublished = true;
+            }
+            catch (OperationCanceledException)
+            {
+                ClaimLost = true;
+                throw;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -335,37 +353,37 @@ internal sealed class TrialJobHandler
             }
         }
 
-        public void Save() => TrialReviewEvidence.SaveForClaim(database, Ledger, claimToken);
         public void Add(IReadOnlyCollection<string> keys, IEnumerable<AssessedWord> words)
         {
-            Ledger = Ledger with { After = Ledger.After.Concat(TrialReviewEvidence.Observe(Inputs, keys, words))
-                .GroupBy(item => item.CaseKey, StringComparer.Ordinal).Select(group => group.Last()).ToArray() };
-            Save();
+            var observed = TrialReviewEvidence.Observe(Inputs, keys, words);
+            Ledger = Ledger with
+            {
+                After = Ledger.After.Count == 0
+                    ? observed
+                    : Ledger.After.Concat(observed).GroupBy(item => item.CaseKey, StringComparer.Ordinal)
+                        .Select(group => group.Last()).ToArray(),
+            };
         }
-        public void SetWarnings(GrammarCheckResponse before, GrammarCheckResponse after)
-        {
+        public void SetWarnings(GrammarCheckResponse before, GrammarCheckResponse after) =>
             Ledger = Ledger with { BeforeWarnings = before.Findings.ToArray(), AfterWarnings = after.Findings.ToArray(),
                 ShadowedAlternates = after.ShadowedAlternates };
-            Save();
-        }
         public void SetGdrSync(GdrCheckResponse? check, IReadOnlyList<GdrClaimScope>? claimScopes = null)
         {
             if (check is null) return;
             Ledger = Ledger with { GdrSync = check, GdrClaimScopes = claimScopes };
-            Save();
         }
         public void BindCandidate(string path)
         {
             if (!File.Exists(path)) return;
             using var stream = File.OpenRead(path);
             Ledger = Ledger with { CandidateFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream)) };
-            Save();
         }
         public void Interrupt(string code, string? detail = null)
         {
-            Export.AfterInterrupted(code, detail);
+            if (_interrupted) return;
+            _interrupted = true;
+            if (!_exportPublished) Export.AfterInterrupted(code, detail);
             Ledger = TrialReviewEvidence.Interrupt(Ledger, Inputs, "after", code);
-            Save();
         }
     }
 
@@ -418,12 +436,12 @@ internal sealed class TrialJobHandler
 
         var scratchRoot = TrialScratchPath.ForJob(claim.Job.JobId);
         var export = review?.Export;
-        void PublishEvidence()
+        void PublishEvidence(bool releaseAfter = true)
         {
-            if (review is not null) review.PublishExport();
+            if (review is not null) review.PublishExport(releaseAfter);
             else if (export is not null)
             {
-                try { export.Publish(claim.Database, claim.JobId, claim.CapturedClaimToken); }
+                try { export.Publish(claim.Database, claim.JobId, claim.CapturedClaimToken, releaseAfter); }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
                     ReportTrialMaintenanceFailure(claim.JobId, "publish Trial evidence export", exception);
@@ -446,10 +464,10 @@ internal sealed class TrialJobHandler
             {
                 export = TrialExportCapture.Unpartitioned(claim.Database, input, workspaceKey, proposal.ProposalId.Value, baseline.Token,
                     baseline.FwDataPath, candidate.Scope.WordForms);
-                var records = (input.BaselineAssessmentIds ?? []).Select(id => _assessments.Get(id)).ToArray();
+                var records = LoadDistinctWordSetRecords(input.BaselineAssessmentIds ?? []);
                 // Only the Trial's own words count; a complete row wins.
                 var measured = candidate.Scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
-                var beforeRows = records.SelectMany(item => item.Words ?? [])
+                var beforeRows = DistinctWords(records)
                     .Where(word => measured.Contains(word.Word)).GroupBy(word => word.Word, StringComparer.Ordinal)
                     .Select(group => group.FirstOrDefault(word => !word.IsIncomplete) ?? group.First()).ToArray();
                 export.Before(null, beforeRows, records.Select(item => item.Invocation), retained: true, fresh: false);
@@ -462,16 +480,19 @@ internal sealed class TrialJobHandler
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            export?.AfterInterrupted(JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable, exception.Message);
+            var code = JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable;
+            if (review is not null) review.Interrupt(code, exception.Message);
+            else export?.AfterInterrupted(code, exception.Message);
             PublishEvidence();
+            if (review is not null)
+            {
+                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+            }
             TryDeleteDirectory(scratchRoot);
             var detail = JobFailureDetail.Serialize(exception);
             // A successful terminal status may not carry a failure category, so only Failed gets one here.
             if (JobFailureDetail.Category(exception) is { } category)
-            {
-                review?.Interrupt(JobFailureDetail.Code(exception)!);
                 return new JobOutcome(JobStatus.Failed, category, detail);
-            }
             return claim.Job.DryRunPublished
                 ? new JobOutcome(JobStatus.CompletedWithAssessmentFailure, JobFailureCategory.None, detail)
                 : new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, detail);
@@ -612,7 +633,7 @@ internal sealed class TrialJobHandler
                     groups.Add((partition, measured));
                     if (export is not null)
                     {
-                        var measuredWords = measured.SelectMany(record => record.Words).ToArray();
+                        var measuredWords = DistinctWords(measured);
                         export.After(partition.WritingSystemId, measuredWords, produced.Select(item => item.Invocation));
                         review?.Add(partition.CaseKeys, measuredWords);
                     }
@@ -627,12 +648,13 @@ internal sealed class TrialJobHandler
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 var finishStarted = Stopwatch.GetTimestamp();
-                PublishEvidence();
+                PublishEvidence(releaseAfter: false);
                 var records = new List<NewAssessmentRecord>();
                 var reviewAfter = new List<ReviewAfterPartition>();
+                var updateAfterMorphology = export is not null && export.FrozeAfterReadings;
                 foreach (var group in groups)
                 {
-                    var part = export is null ? group.Records : group.Records.Select(record =>
+                    var part = !updateAfterMorphology ? group.Records : group.Records.Select(record =>
                     {
                         var material = record.RequireWordMaterial();
                         return record with
@@ -641,7 +663,7 @@ internal sealed class TrialJobHandler
                             {
                                 Rows = material.Rows.Select(word => word with
                                 {
-                                    Morphology = export.Morphology(false, group.Partition.WritingSystemId, word.Word)
+                                    Morphology = export!.Morphology(false, group.Partition.WritingSystemId, word.Word)
                                         ?? word.Morphology,
                                 }).ToArray(),
                             },
@@ -651,13 +673,26 @@ internal sealed class TrialJobHandler
                     reviewAfter.Add(new(group.Partition.WritingSystemId, group.Partition.CaseKeys,
                         part.Select(record => record.AssessmentId).ToArray()));
                 }
+                export?.ReleaseAfterObservations();
+                groups.Clear();
+                candidate = null!;
+                var hasReview = reviewArtifact is not null;
+                reviewArtifact = null;
                 var assessmentIds = records.Select(record => record.AssessmentId).ToArray();
                 phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(finishStarted));
                 var completionJson = JsonSerializer.Serialize(
                     new TrialCompletion(baseline.Token, assessmentIds, input.AllWords, grammarCheckWarning,
-                        droppedGrammar, reviewArtifact is null ? null : reviewAfter,
-                        reviewArtifact is null ? null : PanGlossInterfaceVersions.StatsCounterSemanticsVersion)
-                        { Phases = phases.Snapshot() },
+                        droppedGrammar, hasReview ? reviewAfter : null,
+                        hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
+                        {
+                            Phases = phases.Snapshot(),
+                            ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
+                            ReviewAfterWarnings = review?.Ledger.AfterWarnings,
+                            ReviewCandidateFileDigest = review?.Ledger.CandidateFileDigest,
+                            ReviewShadowedAlternates = review?.Ledger.ShadowedAlternates,
+                            ReviewGdrSync = review?.Ledger.GdrSync,
+                            ReviewGdrClaimScopes = review?.Ledger.GdrClaimScopes,
+                        },
                     MotifJson.CreateOptions());
                 try
                 {
@@ -673,6 +708,11 @@ internal sealed class TrialJobHandler
                         {
                             ReportTrialMaintenanceFailure(claim.JobId, "retain uncertain Assessment artifacts", retainException);
                         }
+                    }
+                    if (review is not null)
+                    {
+                        review.Interrupt(RefusalCodes.AssessUnavailable, exception.Message);
+                        if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
                     }
                     ReportTrialMaintenanceFailure(claim.JobId, "confirm publication", exception);
                     ReleaseSettledTrialParseLease(parseLease, claim.JobId);
@@ -694,17 +734,26 @@ internal sealed class TrialJobHandler
                 }
 
                 // The new Trial has replaced the earlier ones; release what only they held, while the lease is ours.
-                var releasedTrials = 0;
-                try { releasedTrials = SupersededTrialRetention.Run(claim.Database, parseLease, _workerRoot, cancellationToken).Assessments; }
+                try { SupersededTrialRetention.Run(claim.Database, parseLease, _workerRoot, cancellationToken); }
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "release superseded Trials", exception); }
                 ReleaseSettledTrialParseLease(parseLease, claim.JobId);
-                if (releasedTrials > 0)
+                try { SupersededTrialRetention.SweepSources(claim.Database, _workerRoot, cancellationToken); }
+                catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "sweep source copies", exception); }
+                var afterCommitStarted = Stopwatch.GetTimestamp();
+                if (review is not null)
                 {
-                    try { SupersededTrialRetention.SweepSources(claim.Database, _workerRoot, cancellationToken); }
-                    catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "sweep source copies", exception); }
+                    try
+                    {
+                        await new Runtime.Review.TrialReviewPublisher(claim.Database)
+                            .PublishAsync(new Runtime.Review.ReviewPublishRequest(claim.JobId), review.Ledger, CancellationToken.None)
+                            .ConfigureAwait(false);
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        ReportTrialMaintenanceFailure(claim.JobId, "publish Trial review report", exception);
+                    }
                 }
                 // Advisory follow-on work: whatever it does, the committed Trial stays as it is.
-                var afterCommitStarted = Stopwatch.GetTimestamp();
                 try { AfterCommit?.Invoke(claim, baseline.Token); }
                 catch (Exception exception) { ReportTrialMaintenanceFailure(claim.JobId, "queue Parsimony", exception); }
                 cleanupExcluded = TrialPhaseLog.Since(afterCommitStarted);
@@ -727,7 +776,8 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
-            export?.AfterInterrupted(cancellationCode());
+            if (review is not null) review.Interrupt(cancellationCode());
+            else export?.AfterInterrupted(cancellationCode());
             PublishEvidence();
             throw;
         }
@@ -737,6 +787,10 @@ internal sealed class TrialJobHandler
             if (review is not null) review.Interrupt(code, exception.Message);
             else export?.AfterInterrupted(code, exception.Message);
             PublishEvidence();
+            if (review is not null)
+            {
+                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+            }
             var detail = JobFailureDetail.Serialize(exception);
             if (JobFailureDetail.Category(exception) is { } category)
                 return new JobOutcome(JobStatus.Failed, category, detail);
@@ -885,25 +939,78 @@ internal sealed class TrialJobHandler
         var baselineTokenJson = JsonSerializer.Serialize(baselineToken, MotifJson.CreateOptions());
 
         var records = new List<NewAssessmentRecord>();
+        var rowsByRaw = new Dictionary<AssessmentRaw, IReadOnlyList<AssessedWord>>(ReferenceEqualityComparer.Instance);
         foreach (var item in produced)
         {
             var assessmentId = CanonicalId.Mint("assessment/").Value;
-            var record = AssessmentMaterial.ToWordRecord(item, assessmentId, proposal.ProposalId,
-                dryRun.IntentDigest, assessorName, scopeJson, scopeDigest, baselineTokenJson,
-                new AssessmentSubject.Words(selection, "none", "1"));
-            records.Add(record with
+            if (!rowsByRaw.TryGetValue(item.Raw, out var rows))
             {
-                Material = record.RequireWordMaterial() with
+                var sourceRows = AssessmentMaterial.From(item.Raw);
+                var standingRows = new AssessedWord[sourceRows.Count];
+                for (var i = 0; i < sourceRows.Count; i++)
                 {
-                    Rows = record.RequireWordMaterial().Rows.Select(word =>
-                        projectStandings.TryGetValue(
-                            word.Word.Normalize(System.Text.NormalizationForm.FormD), out var standing)
-                            ? word with { ProjectStanding = standing }
-                            : word).ToArray(),
-                },
-            });
+                    var word = sourceRows[i];
+                    standingRows[i] = projectStandings.TryGetValue(
+                        word.Word.Normalize(System.Text.NormalizationForm.FormD), out var standing)
+                        ? word with { ProjectStanding = standing }
+                        : word;
+                }
+                rows = standingRows;
+                rowsByRaw[item.Raw] = rows;
+            }
+            records.Add(AssessmentMaterial.ToWordRecord(item, assessmentId, proposal.ProposalId,
+                dryRun.IntentDigest, assessorName, scopeJson, scopeDigest, baselineTokenJson,
+                new AssessmentSubject.Words(selection, "none", "1"), rows));
         }
         return records;
+    }
+
+    private AssessmentRecord[] LoadDistinctWordSetRecords(IReadOnlyList<string> assessmentIds)
+    {
+        if (assessmentIds.Count == 0) return [];
+        if (_assessments is not AssessmentRepository repo)
+            return assessmentIds.Select(id => _assessments.Get(id)).ToArray();
+
+        var records = new AssessmentRecord[assessmentIds.Count];
+        var byOwner = new Dictionary<string, AssessmentRecord>(StringComparer.Ordinal);
+        for (var i = 0; i < assessmentIds.Count; i++)
+        {
+            var id = assessmentIds[i];
+            var owner = repo.WordSetOwnerOf(id);
+            if (byOwner.TryGetValue(owner, out var shared))
+            {
+                var header = repo.GetHeader(id) ?? throw new KeyNotFoundException($"Assessment '{id}' was not found.");
+                var details = shared.Details is AssessmentRecordDetails.Words words
+                    ? new AssessmentRecordDetails.Words(words.Rows, header.Invocation)
+                    : shared.Details;
+                records[i] = header with { Details = details };
+            }
+            else
+            {
+                var loaded = repo.GetForTrialBefore(id);
+                byOwner[owner] = loaded;
+                records[i] = loaded;
+            }
+        }
+        return records;
+    }
+
+    private static IEnumerable<AssessedWord> DistinctWords(IEnumerable<AssessmentRecord> records)
+    {
+        var seen = new HashSet<IReadOnlyList<AssessedWord>>(ReferenceEqualityComparer.Instance);
+        var lists = new List<IReadOnlyList<AssessedWord>>();
+        foreach (var record in records)
+            if (record.Words is { } words && seen.Add(words)) lists.Add(words);
+        return lists.Count == 1 ? lists[0] : lists.SelectMany(list => list);
+    }
+
+    private static IEnumerable<AssessedWord> DistinctWords(IReadOnlyList<NewAssessmentRecord> records)
+    {
+        var seen = new HashSet<IReadOnlyList<AssessedWord>>(ReferenceEqualityComparer.Instance);
+        var lists = new List<IReadOnlyList<AssessedWord>>();
+        foreach (var record in records)
+            if (seen.Add(record.Words)) lists.Add(record.Words);
+        return lists.Count == 1 ? lists[0] : lists.SelectMany(list => list);
     }
 
     private static void ReportTrialMaintenanceFailure(string jobId, string action, Exception exception)
@@ -993,7 +1100,13 @@ internal sealed class TrialJobHandler
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed record TrialCompletion(
+    internal static TrialCompletion? TryParseCompletionReview(string resultJson)
+    {
+        try { return JsonSerializer.Deserialize<TrialCompletion>(resultJson, MotifJson.CreateOptions()); }
+        catch (JsonException) { return null; }
+    }
+
+    internal sealed record TrialCompletion(
         [property: JsonPropertyName("baselineToken")] BaselineToken BaselineToken,
         [property: JsonPropertyName("assessmentIds")] IReadOnlyList<string> AssessmentIds,
         [property: JsonPropertyName("allWords")] bool AllWords,
@@ -1006,5 +1119,17 @@ internal sealed class TrialJobHandler
     {
         [JsonPropertyName("phases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<TrialPhase>? Phases { get; init; }
+        [JsonPropertyName("reviewBeforeWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<GrammarWarning>? ReviewBeforeWarnings { get; init; }
+        [JsonPropertyName("reviewAfterWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<GrammarWarning>? ReviewAfterWarnings { get; init; }
+        [JsonPropertyName("reviewCandidateFileDigest"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? ReviewCandidateFileDigest { get; init; }
+        [JsonPropertyName("reviewShadowedAlternates"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public ShadowedAlternatesReport? ReviewShadowedAlternates { get; init; }
+        [JsonPropertyName("reviewGdrSync"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public GdrCheckResponse? ReviewGdrSync { get; init; }
+        [JsonPropertyName("reviewGdrClaimScopes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<GdrClaimScope>? ReviewGdrClaimScopes { get; init; }
     }
 }

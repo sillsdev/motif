@@ -133,10 +133,24 @@ public static class BatchTsvParser
     public static IReadOnlyList<WordAnalysis> Parse(string tsv)
     {
         var results = new List<WordAnalysis>();
+        foreach (var row in ReadLines(ReadStringLines(tsv))) results.Add(row);
+        return results;
+    }
+
+    /// <summary>Streams <c>idx\tword\tms\tstatus\tsignature</c> rows from a TSV file without buffering the full file.</summary>
+    public static IEnumerable<WordAnalysis> ReadFile(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        using var reader = new StreamReader(path, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        foreach (var row in ReadLines(EnumerateReaderLines(reader))) yield return row;
+    }
+
+    private static IEnumerable<WordAnalysis> ReadLines(IEnumerable<string> lines)
+    {
         int? parserWorkColumn = null;
         var hasHeader = false;
 
-        foreach (var raw in tsv.Split('\n'))
+        foreach (var raw in lines)
         {
             var line = raw.TrimEnd('\r');
             if (line.Length == 0) continue;
@@ -158,7 +172,7 @@ public static class BatchTsvParser
             if (!int.TryParse(columns[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
                 continue;
 
-            results.Add(new WordAnalysis(
+            yield return new WordAnalysis(
                 Index: index,
                 Word: columns[1],
                 ElapsedMs: elapsedMs,
@@ -166,10 +180,29 @@ public static class BatchTsvParser
                 Signature: columns[4])
             {
                 ParserWork = ReadCounter(columns, parserWorkColumn ?? (!hasHeader && columns.Length is 6 ? 5 : null)),
-            });
+            };
         }
+    }
 
-        return results;
+    private static IEnumerable<string> ReadStringLines(string tsv)
+    {
+        var start = 0;
+        while (start <= tsv.Length)
+        {
+            var nl = tsv.IndexOf('\n', start);
+            if (nl < 0)
+            {
+                if (start < tsv.Length) yield return tsv[start..];
+                yield break;
+            }
+            yield return tsv[start..nl];
+            start = nl + 1;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateReaderLines(StreamReader reader)
+    {
+        while (reader.ReadLine() is { } line) yield return line;
     }
 
     private static bool IsHeader(string[] columns) =>

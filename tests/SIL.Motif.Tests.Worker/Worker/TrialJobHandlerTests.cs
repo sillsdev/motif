@@ -1082,7 +1082,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             });
         var finished = RunAndFinish(handler, job);
         Assert.Equal(JobStatus.Completed, finished.Status);
-        var ledger = TrialReviewEvidence.ReadJob(_database, job.JobId)!;
+        var ledger = TrialReviewEvidence.BuildFromStore(_database, job.JobId)!;
         Assert.Empty(ledger.BeforeWarnings!);
         Assert.Single(ledger.AfterWarnings!);
     }
@@ -1113,7 +1113,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(JobStatus.Completed, finished.Status);
         Assert.Equal(1, calls);
         JsonAssert.HasObjectWith(finished.ResultJson!, new System.Text.Json.Nodes.JsonObject { ["name"] = "grammar-health-baseline", ["seconds"] = 0, ["note"] = "reused" });
-        var ledger = TrialReviewEvidence.ReadJob(_database, job.JobId)!;
+        var ledger = TrialReviewEvidence.BuildFromStore(_database, job.JobId)!;
         Assert.Empty(ledger.BeforeWarnings!);
         Assert.Single(ledger.AfterWarnings!);
         var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId));
@@ -1502,13 +1502,17 @@ public sealed class TrialJobHandlerTests : IDisposable
             return new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", []) { Morphology = morphology }]);
         });
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference);
+        TrialReviewLedger? ledger = null;
+        var handler = BuildHandler(lanes, assessor);
+        handler.AfterInterrupted = item => ledger = item;
 
-        var finished = RunAndFinish(BuildHandler(lanes, assessor), job);
+        var finished = RunAndFinish(handler, job);
 
         Assert.Equal(JobStatus.Failed, finished.Status);
         Assert.Equal(JobFailureCategory.OutOfMemory, finished.FailureCategory);
-        var ledger = TrialReviewEvidence.ReadJob(_database, job.JobId)!;
-        Assert.Equal("case-a", Assert.Single(ledger.After).CaseKey);
+        Assert.False(Directory.Exists(MotifDataPaths.ReviewEvidence(_database.FullPath)));
+        Assert.NotNull(ledger);
+        Assert.Equal("case-a", Assert.Single(ledger!.After).CaseKey);
         var interruption = Assert.Single(ledger.Interruptions);
         Assert.Equal("assess.out-of-memory", interruption.Code);
         Assert.Equal("case-b", Assert.Single(interruption.PendingCaseKeys));
@@ -1542,15 +1546,214 @@ public sealed class TrialJobHandlerTests : IDisposable
         using var budget = new CancellationTokenSource();
         budget.Cancel();
         var job = CreateTrialJob(proposalJson, [UnanalysedWordform, "another"], reviewInputs: reference);
+        TrialReviewLedger? ledger = null;
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
+        handler.AfterInterrupted = item => ledger = item;
         TrialJobHandler.BudgetStopForTests.Value = budget.Token;
         try
         {
-            var finished = RunAndFinish(BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness])), job);
+            var finished = RunAndFinish(handler, job);
             Assert.Equal(JobStatus.StoppedByBudget, finished.Status);
-            var interruption = Assert.Single(TrialReviewEvidence.ReadJob(_database, job.JobId)!.Interruptions);
+            Assert.False(Directory.Exists(MotifDataPaths.ReviewEvidence(_database.FullPath)));
+            var interruption = Assert.Single(ledger!.Interruptions);
             Assert.Equal(2, interruption.PendingCaseKeys.Count);
         }
         finally { TrialJobHandler.BudgetStopForTests.Value = null; }
+    }
+
+    [Fact]
+    public void NormalCompletedTrialWritesZeroBytesToReviewEvidenceAndPublishesReportInMemory()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
+        var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "zero-byte review");
+        SaveCommittedProposal(proposalId, proposalJson);
+        ReviewPlannedCase[] cases =
+        [
+            new("case-a", "word-a", UnanalysedWordform, null, null, [], []),
+            new("case-b", "word-b", UnanalysedWordform, writingSystem, null, [], []),
+        ];
+        var workspace = ProjectWorkspaceKey.Compute(_project);
+        var inputs = new FrozenReviewInputs(workspace, proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var beforePartial = TrialReviewEvidence.StoreBefore(_database,
+            [new("case-a", UnanalysedWordform, "no-analysis", new("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []))]);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference, beforePartial: beforePartial);
+        var evidenceDir = MotifDataPaths.ReviewEvidence(_database.FullPath);
+
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+            new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", [])
+                { Morphology = new("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []) }]));
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var grammarCalls = 0;
+        var handler = BuildHandler(lanes, assessor,
+            grammarHealth: (_, _, _, _) =>
+            {
+                var findings = Interlocked.Increment(ref grammarCalls) == 1
+                    ? new[] { new GrammarWarning(GrammarDiagnosticLevel.Warning, "after", [], [], "after") { Code = "after" } }
+                    : Array.Empty<GrammarWarning>();
+                return Task.FromResult<GrammarCheckResponse?>(new GrammarCheckResponse(findings, true));
+            });
+
+        var finished = RunAndFinish(handler, job);
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        Assert.False(Directory.Exists(evidenceDir));
+        var repository = new ReviewReportRepository(_database);
+        Assert.True(repository.HasReportForJob(job.JobId));
+        var (reportId, _) = repository.FindTrialReportBinding(job.JobId, workspace, proposalId.Value);
+        var manifest = repository.ReadManifest(new ReviewReportId(reportId!))!;
+        Assert.Equal(1, manifest.Summary.Summary.Warnings.NewCount);
+        var ledger = TrialReviewEvidence.BuildFromStore(_database, job.JobId)!;
+        Assert.Single(ledger.Before);
+        Assert.Equal(2, ledger.After.Count);
+        Assert.Empty(ledger.BeforeWarnings!);
+        Assert.Single(ledger.AfterWarnings!);
+        Assert.NotNull(ledger.CandidateFileDigest);
+    }
+
+    [Fact]
+    public async Task InterruptedAndCancelledTrialsWriteZeroBytesToReviewEvidenceAndPublishInMemory()
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
+        var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+        var workspace = ProjectWorkspaceKey.Compute(_project);
+        var evidenceDir = MotifDataPaths.ReviewEvidence(_database.FullPath);
+
+        // Mid-batch OOM interruption keeps partial rows in memory with 0 disk writes.
+        var oomProposalId = CanonicalId.Mint("proposal/");
+        var oomProposalJson = BuildSetGlossProposalJson(oomProposalId, _seed.FirstSenseId, "oom zero-byte");
+        SaveCommittedProposal(oomProposalId, oomProposalJson);
+        ReviewPlannedCase[] cases =
+        [
+            new("case-a", "word-a", UnanalysedWordform, null, null, [], []),
+            new("case-b", "word-b", UnanalysedWordform, writingSystem, null, [], []),
+        ];
+        var oomInputs = new FrozenReviewInputs(workspace, oomProposalId.Value, "scope", "evidence", null, [], [], cases);
+        var oomRef = ReviewInputArtifacts.Store(_database, new(oomInputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var oomCalls = 0;
+        var oomAssessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+        {
+            if (Interlocked.Increment(ref oomCalls) == 2)
+                throw new AssessorUnavailableException("pangloss", "memory") { MemoryKill = new PanGlossMemoryKill(1024, null) };
+            return new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", [])
+                { Morphology = new("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []) }]);
+        });
+        var oomJob = CreateTrialJob(oomProposalJson, [UnanalysedWordform], reviewInputs: oomRef);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        TrialReviewLedger? oomLedger = null;
+        var oomHandler = BuildHandler(lanes, oomAssessor);
+        oomHandler.AfterInterrupted = item => oomLedger = item;
+        var finished = RunAndFinish(oomHandler, oomJob);
+        Assert.Equal(JobStatus.Failed, finished.Status);
+        Assert.Equal(JobFailureCategory.OutOfMemory, finished.FailureCategory);
+        Assert.False(Directory.Exists(evidenceDir));
+        Assert.NotNull(oomLedger);
+        Assert.Equal("case-a", Assert.Single(oomLedger!.After).CaseKey);
+        var interruption = Assert.Single(oomLedger.Interruptions);
+        Assert.Equal("assess.out-of-memory", interruption.Code);
+        Assert.Equal("case-b", Assert.Single(interruption.PendingCaseKeys));
+        var oomReportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(oomJob.JobId), oomLedger);
+        Assert.NotNull(new ReviewReportRepository(_database).ReadManifest(oomReportId));
+        Assert.False(Directory.Exists(evidenceDir));
+
+        // Mid-batch cancellation keeps partial rows in memory with 0 disk writes.
+        var cancelProposalId = CanonicalId.Mint("proposal/");
+        var cancelProposalJson = BuildSetGlossProposalJson(cancelProposalId, _seed.SecondSenseId, "cancel zero-byte");
+        SaveCommittedProposal(cancelProposalId, cancelProposalJson);
+        var cancelInputs = new FrozenReviewInputs(workspace, cancelProposalId.Value, "scope", "evidence", null, [], [], cases);
+        var cancelRef = ReviewInputArtifacts.Store(_database, new(cancelInputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        using var budget = new CancellationTokenSource();
+        var cancelCalls = 0;
+        var cancelAssessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+        {
+            if (Interlocked.Increment(ref cancelCalls) == 2)
+            {
+                budget.Cancel();
+                budget.Token.ThrowIfCancellationRequested();
+            }
+            return new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", [])
+                { Morphology = new("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []) }]);
+        });
+        var cancelJob = CreateTrialJob(cancelProposalJson, [UnanalysedWordform], reviewInputs: cancelRef,
+            createdUtc: "2026-08-29T00:00:01Z");
+        TrialReviewLedger? cancelLedger = null;
+        var cancelHandler = BuildHandler(lanes, cancelAssessor);
+        cancelHandler.AfterInterrupted = item => cancelLedger = item;
+        TrialJobHandler.BudgetStopForTests.Value = budget.Token;
+        try
+        {
+            var cancelFinished = RunAndFinish(cancelHandler, cancelJob);
+            Assert.Equal(JobStatus.StoppedByBudget, cancelFinished.Status);
+            Assert.False(Directory.Exists(evidenceDir));
+            Assert.NotNull(cancelLedger);
+            Assert.Equal("case-a", Assert.Single(cancelLedger!.After).CaseKey);
+            var cancelInterruption = Assert.Single(cancelLedger.Interruptions);
+            Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget, cancelInterruption.Code);
+            Assert.Equal("case-b", Assert.Single(cancelInterruption.PendingCaseKeys));
+            var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(cancelJob.JobId), cancelLedger);
+            Assert.NotNull(new ReviewReportRepository(_database).ReadManifest(reportId));
+            Assert.False(Directory.Exists(evidenceDir));
+        }
+        finally
+        {
+            TrialJobHandler.BudgetStopForTests.Value = null;
+        }
+    }
+
+    [Fact]
+    public void TrialSweepsOrphanedSourcesEvenWhenNoSupersededTrialsWereReleased()
+    {
+        var workerRoot = Path.Combine(_root, "worker-root");
+        var sourcesDir = Path.Combine(workerRoot, "assessment-sources");
+        Directory.CreateDirectory(sourcesDir);
+        var orphan = Path.Combine(sourcesDir, new string('e', 64) + ".json");
+        File.WriteAllText(orphan, "orphan source snapshot");
+        File.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddHours(-2));
+
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]), workerRoot: workerRoot);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "sweep on first trial");
+        SaveCommittedProposal(proposalId, proposalJson);
+
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson));
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        Assert.False(File.Exists(orphan));
+    }
+
+    [Fact]
+    public void PostExportPublicationFailureRecordsRunInterruptionOnInMemoryLedger()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "post-export interruption");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var workspace = ProjectWorkspaceKey.Compute(_project);
+        var inputs = new FrozenReviewInputs(workspace, proposalId.Value, "scope", "evidence", null, [], [],
+            [new("case-a", "word-a", UnanalysedWordform, null, null, [], [])]);
+        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], reviewInputs: reference);
+
+        var (proxy, barrier) = AssessmentRepositoryBarrier.Create(_assessments);
+        barrier.RecordBatchFailure = new TrialPublicationOutcomeUnknownException(job.JobId,
+            new InvalidOperationException("commit"), [], new InvalidOperationException("readback"));
+        barrier.Release.Set();
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
+            new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", [])
+                { Morphology = new("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []) }]));
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, assessor, assessments: proxy);
+        TrialReviewLedger? interrupted = null;
+        handler.AfterInterrupted = ledger => interrupted = ledger;
+
+        var finished = RunAndFinish(handler, job);
+        Assert.Equal(JobStatus.CompletedWithAssessmentFailure, finished.Status);
+        Assert.NotNull(interrupted);
+        var interruption = Assert.Single(interrupted!.Interruptions);
+        Assert.Equal("after", interruption.Side);
+        Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.AssessUnavailable, interruption.Code);
+        Assert.Single(interrupted.After);
     }
 
     [Fact]
@@ -3132,7 +3335,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         IProjectConfigurationReader? configuration = null,
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
         IAssessmentRepository? assessments = null,
-        Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null)
+        Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null,
+        string? workerRoot = null)
     {
         var catalog = new AssessorCatalog(new[] { assessor });
         var factory = new ScratchCacheFactory(_loader);
@@ -3147,7 +3351,7 @@ public sealed class TrialJobHandlerTests : IDisposable
                 return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)),
-            prepareForAssessment ?? DefaultPrepareForAssessment, _root, grammarHealth,
+            prepareForAssessment ?? DefaultPrepareForAssessment, workerRoot ?? _root, grammarHealth,
             baselineCheckIdentity: baselineCheckIdentity);
     }
 
@@ -3254,6 +3458,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         public bool PauseAfterReturn { get; set; }
         public bool DuplicateSecondAssessmentId { get; set; }
         public Action? AfterInnerPublication { get; set; }
+        public Exception? RecordBatchFailure { get; set; }
 
         public static (IAssessmentRepository Proxy, AssessmentRepositoryBarrier Barrier) Create(
             IAssessmentRepository inner)
@@ -3269,6 +3474,9 @@ public sealed class TrialJobHandlerTests : IDisposable
             ArgumentNullException.ThrowIfNull(targetMethod);
             var publication = targetMethod.Name is "RecordBatch" or "RecordBatchForClaim";
             if (publication && !PauseAfterReturn) Pause();
+
+            if (targetMethod.Name == "RecordBatchForClaim" && RecordBatchFailure is { } failure)
+                throw failure;
 
             if (targetMethod.Name == "RecordBatchForClaim" && DuplicateSecondAssessmentId && args is not null)
             {
@@ -3447,14 +3655,29 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private void AssertReviewReadingsFrozenOnBothSides(string jobId, ParseAnalysis unverifiable)
     {
-        var ledger = TrialReviewEvidence.ReadJob(_database, jobId)!;
-        var readings = ledger.Before.Concat(ledger.After).SelectMany(row => row.Morphology?.Analyses ?? []).ToArray();
-        Assert.NotEmpty(ledger.Before.SelectMany(row => row.Morphology?.Analyses ?? []));
-        Assert.NotEmpty(ledger.After.SelectMany(row => row.Morphology?.Analyses ?? []));
+        var receipt = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
+        using var document = JsonDocument.Parse(File.ReadAllBytes(receipt.Path));
+        var beforeReadings = document.RootElement.GetProperty("words").EnumerateArray()
+            .SelectMany(row => row.GetProperty("expandedForms").EnumerateArray())
+            .SelectMany(form => form.GetProperty("before").GetProperty("readings").EnumerateArray())
+            .ToArray();
+        Assert.NotEmpty(beforeReadings);
+        Assert.All(beforeReadings, reading => Assert.True(reading.TryGetProperty("signature", out var sig) && sig.ValueKind == JsonValueKind.Object));
+
+        var ledger = TrialReviewEvidence.BuildFromStore(_database, jobId)!;
+        var ledgerBeforeReadings = ledger.Before.SelectMany(row => row.Morphology?.Analyses ?? []).ToArray();
+        Assert.NotEmpty(ledgerBeforeReadings);
+        Assert.All(ledgerBeforeReadings, reading =>
+        {
+            Assert.NotNull(reading.Signature);
+            Assert.NotNull(reading.MorphemeAcceptance);
+        });
+        var afterReadings = ledger.After.SelectMany(row => row.Morphology?.Analyses ?? []).ToArray();
+        Assert.NotEmpty(afterReadings);
         // A Reading that cannot be verified keeps no Signature, so review reports it Unavailable.
         bool IsUnverifiable(ParseAnalysis reading) => reading.Morphs[0].Form == unverifiable.Morphs[0].Form;
-        Assert.All(readings.Where(reading => !IsUnverifiable(reading)), reading => Assert.NotNull(reading.Signature));
-        var unsigned = Assert.Single(readings, IsUnverifiable);
+        Assert.All(afterReadings.Where(reading => !IsUnverifiable(reading)), reading => Assert.NotNull(reading.Signature));
+        var unsigned = Assert.Single(afterReadings, IsUnverifiable);
         Assert.Null(unsigned.Signature);
         Assert.NotNull(unsigned.MorphemeAcceptance);
     }

@@ -35,9 +35,16 @@ public static class AssessmentMaterial
     /// <summary>Builds one recordable Assessment from what an Assessor produced, sharing every recorder's fields.</summary>
     public static NewAssessmentRecord ToWordRecord(
         ProducedAssessment produced, string assessmentId, CanonicalId? proposalId, string? proposalIntentDigest,
-        string assessor, string scopeJson, string scopeDigest, string baselineToken, AssessmentSubject.Words subject)
+        string assessor, string scopeJson, string scopeDigest, string baselineToken, AssessmentSubject.Words subject) =>
+        ToWordRecord(produced, assessmentId, proposalId, proposalIntentDigest, assessor, scopeJson, scopeDigest,
+            baselineToken, subject, prebuiltRows: null);
+
+    internal static NewAssessmentRecord ToWordRecord(
+        ProducedAssessment produced, string assessmentId, CanonicalId? proposalId, string? proposalIntentDigest,
+        string assessor, string scopeJson, string scopeDigest, string baselineToken, AssessmentSubject.Words subject,
+        IReadOnlyList<AssessedWord>? prebuiltRows)
     {
-        var words = From(produced.Raw);
+        var words = prebuiltRows ?? From(produced.Raw);
         return new NewAssessmentRecord(
             AssessmentId: assessmentId,
             ProposalId: proposalId,

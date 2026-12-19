@@ -236,17 +236,22 @@ public static class TrialExportArtifact
                 ReportRepository.Save(connection, transaction, report);
             }
 
+            using var connection = database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
             if (claimToken is not null)
             {
-                TrialReviewEvidence.WithClaim(database, jobId, claimToken, Retain);
+                if (string.IsNullOrWhiteSpace(claimToken))
+                    throw new OperationCanceledException("The Trial has no active claim for review evidence publication.");
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = "SELECT COUNT(*) FROM Jobs WHERE JobId = $id AND ClaimToken IS $token;";
+                command.Parameters.AddWithValue("$id", jobId);
+                command.Parameters.AddWithValue("$token", claimToken);
+                if (Convert.ToInt64(command.ExecuteScalar()) != 1)
+                    throw new OperationCanceledException("The Trial claim no longer owns review evidence publication.");
             }
-            else
-            {
-                using var connection = database.OpenConnection();
-                using var transaction = connection.BeginTransaction();
-                Retain(connection, transaction);
-                transaction.Commit();
-            }
+            Retain(connection, transaction);
+            transaction.Commit();
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

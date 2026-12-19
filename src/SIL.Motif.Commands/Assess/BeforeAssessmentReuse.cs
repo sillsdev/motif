@@ -175,10 +175,9 @@ internal static class BeforeAssessmentReuse
                     if (isBound || closest is null) closest = "a stored evidence file is missing or changed";
                     continue;
                 }
-                var detail = assessments.GetSelected(record.AssessmentId);
-                if (detail.Words is null || detail.Words.Count != scope.ParsedWords.Count ||
-                    detail.Words.Any(word => word.IsIncomplete) || !detail.Words.Select(word => word.Word)
-                    .ToHashSet(StringComparer.Ordinal).SetEquals(scope.ParsedWords))
+                var detail = assessments.ReadWordReuseFacts(record.AssessmentId);
+                if (detail is null || detail.Count != scope.ParsedWords.Count ||
+                    detail.AnyIncomplete || !detail.Words.SetEquals(scope.ParsedWords))
                 {
                     if (isBound || closest is null) closest = "a stored word timed out, was capped or is missing";
                     continue;
@@ -189,10 +188,10 @@ internal static class BeforeAssessmentReuse
                         .FirstOrDefault(item => item.Selection.Sha256 == selection.Sha256 &&
                             item.Selection.Words.SequenceEqual(selection.Words, StringComparer.Ordinal));
                     if (sibling is null) continue;
-                    var correctness = assessments.GetSelected(sibling.AssessmentId).Words;
+                    var correctness = assessments.ReadWordReuseFacts(sibling.AssessmentId);
                     if (correctness is null || correctness.Count != scope.ParsedWords.Count ||
-                        correctness.Any(word => word.Correctness is null || word.IsIncomplete) ||
-                        !correctness.Select(word => word.Word).ToHashSet(StringComparer.Ordinal).SetEquals(scope.ParsedWords))
+                        correctness.AnyMissingCorrectness || correctness.AnyIncomplete ||
+                        !correctness.Words.SetEquals(scope.ParsedWords))
                         continue;
                 }
                 cancellationToken.ThrowIfCancellationRequested();
@@ -256,25 +255,30 @@ internal static class BeforeAssessmentReuse
                 if (!collected.ToHashSet().SetEquals(scope.Collect)) continue;
                 var invocation = record.Invocation!;
                 if (!EvidenceIntact(invocation)) continue;
-                var detail = assessments.GetSelected(record.AssessmentId);
-                if (detail.Words is null) continue;
+                var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted);
+                if (detail is null) continue;
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
                 if (scope.Collect.Contains(AssessmentKind.Correctness) && invocation.ApprovedExpectationsSha256 !=
                     ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(cache,
-                        ApprovedMorphologyReader.FormsOf(detail.Words.Select(word => word.Word)))))
+                        ApprovedMorphologyReader.FormsOf(detail.Words))))
                     continue;
-                var served = detail.Words.Where(word => !word.IsIncomplete && wanted.Contains(word.Word))
-                    .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
+                var served = detail.CompleteWords!;
                 var ids = new List<string> { record.AssessmentId };
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
                     var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
                         .FirstOrDefault(item => item.Selection.Sha256 == record.Selection.Sha256);
                     if (sibling is null) continue;
-                    var correct = assessments.GetSelected(sibling.AssessmentId).Words;
-                    if (correct is null) continue;
-                    served.IntersectWith(correct.Where(word => word.Correctness is not null && !word.IsIncomplete)
-                        .Select(word => word.Word));
+                    if (assessments.WordSetOwnerOf(sibling.AssessmentId) == assessments.WordSetOwnerOf(record.AssessmentId))
+                    {
+                        served.IntersectWith(detail.CompleteWithCorrectnessWords!);
+                    }
+                    else
+                    {
+                        var correct = assessments.ReadWordReuseFacts(sibling.AssessmentId, wanted);
+                        if (correct is null) continue;
+                        served.IntersectWith(correct.CompleteWithCorrectnessWords!);
+                    }
                     ids.Add(sibling.AssessmentId);
                 }
                 if (served.Count > (best?.ServedWords.Count ?? 0)) best = new PartialReuse(ids, served);

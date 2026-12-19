@@ -46,6 +46,7 @@ public sealed class JobRunnerLoop
     private readonly Random _jitter = new();
 
     internal Func<JobRecord, Task>? AfterTerminal { get; set; }
+    internal Action<JobRecord>? AfterExit { get; set; }
 
     /// <summary>Creates a loop bound to one project's queue and the kinds it can run.</summary>
     public JobRunnerLoop(JobClaims claims, string projectKey, string ownerId, TimeSpan lease,
@@ -166,7 +167,15 @@ public sealed class JobRunnerLoop
                 if (parked && Volatile.Read(ref claimLost) == 0) ReleaseParkedClaim(claimed);
                 if (Volatile.Read(ref claimLost) == 0) await NotifyTerminal(claimed).ConfigureAwait(false);
             }
-            finally { execution?.Dispose(); }
+            finally
+            {
+                execution?.Dispose();
+                if (AfterExit is { } afterExit)
+                {
+                    try { afterExit(claimed); }
+                    catch (Exception) { }
+                }
+            }
         }
 
         bool PersistCleanup()

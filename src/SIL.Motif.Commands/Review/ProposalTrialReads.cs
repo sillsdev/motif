@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Review;
 /// </summary>
 public static class ProposalTrialReads
 {
-    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "stoppedRows", "lossLists"];
+    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists"];
 
     /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
     public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, Actor actor, string? parserPath = null)
@@ -59,7 +59,8 @@ public static class ProposalTrialReads
                 request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
             return Bad("--latest takes no other selector.", "latest");
         if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
-        if (request.Select is not null && request.Select is not ("report" or "rows" or "report,rows")) return Bad("--select is report, rows or report,rows.", "report", "rows");
+        if (request.Select is not null && !ValidSelect(request.Select))
+            return Bad("--select is a comma-separated combination of report, rows and stopped.", "report", "rows", "stopped");
         if (request.RefreshReport && (request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
             return Bad("--refresh-report takes no check flags.", "refresh-report");
         if ((request.ExpectLoss is not null || request.ExpectDeclaredSets is not null) && !request.RefreshReport)
@@ -163,7 +164,7 @@ public static class ProposalTrialReads
             held = RunCheck(request, review, actor, parserPath, bounded: false);
             if (held.Refusal is not null) return Refuse(held.Refusal);
         }
-        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString());
+        var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString(), parts.Contains("stopped"));
         if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
         var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, actor, parserPath, request.Force);
         if (!written.Succeeded)
@@ -176,6 +177,7 @@ public static class ProposalTrialReads
         if (!parts.Contains("rows"))
         {
             foreach (var key in RowOnlyKeys) node.Remove(key);
+            if (!parts.Contains("stopped")) node.Remove("stoppedRows");
         }
         node["unresolvedWords"] = UnresolvedWords(request, review, parserPath);
         if (held is not null) node["check"] = held.Summary;
@@ -416,6 +418,12 @@ public static class ProposalTrialReads
         $"The answer holds {bytes} bytes in '{field}', over the {ProposalTrialRequest.BudgetBytes} byte budget, and no list is ever cut. " +
         "Write it to a file with: motif proposal trial --project <fwdata> <proposalId> --out <file.jsonl> --select report",
         new Dictionary<string, string> { ["field"] = field, ["bytes"] = bytes.ToString(), ["budget"] = ProposalTrialRequest.BudgetBytes.ToString() });
+
+    private static bool ValidSelect(string select)
+    {
+        var parts = select.Split(',');
+        return parts.Length > 0 && parts.All(part => part is "report" or "rows" or "stopped");
+    }
 
     private static Refusal Invalid(string message) => new(RefusalCodes.TrialCheckInvalid, FailureReason.InvalidArgument, message);
 

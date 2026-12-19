@@ -57,13 +57,13 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         var now = DateTimeOffset.UtcNow.ToString("O");
         jobs.Create("trial", "project", "trial", JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions()), now);
         var claim = new JobClaims(_database).Claim("project", "owner", now, TimeSpan.FromMinutes(5))!;
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger("trial", reference, [], [], []));
         new ProposalRepository(_database).SetStatus(_proposal, "rejected", null);
         new AssessmentRepository(_database).RecordBatchForClaim([], claim.JobId, claim.ClaimToken!, "{}");
         TrialScratchRetention.PruneProject(_database, "project", "trial");
         var path = Path.Combine(_database.FullPath + ".review-inputs", reference.Sha256 + ".json");
         Assert.True(File.Exists(path));
-        var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest("trial"));
+        var id = await new TrialReviewPublisher(_database).PublishAsync(
+            new ReviewPublishRequest("trial"), new TrialReviewLedger("trial", reference, [], [], []));
         Assert.NotNull(_repository.ReadManifest(id));
         Assert.False(File.Exists(path));
     }
@@ -82,7 +82,6 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         var retainedInputs = new FrozenReviewInputs("project", retainedProposal.Value, "retained", "manifest", null, [], [], []);
         var retainedReference = ReviewInputArtifacts.Store(_database, new(retainedInputs, new Dictionary<string, byte[]>()));
         var retainedBefore = TrialReviewEvidence.StoreBefore(_database, [new TrialReviewObservation("a", "a", "skipped", null)]);
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger("archived-a", retainedReference, [], [], []));
         var retainedReport = Report();
         await _repository.PublishAsync(Publication("retained-a") with { ProposalId = retainedProposal.Value, TrialJobId = "archived-a",
             Summary = retainedReport with { Pins = retainedReport.Pins with { ProposalId = retainedProposal.Value } },
@@ -101,16 +100,19 @@ public sealed class ReviewReportRepositoryTests : IDisposable
         var now = DateTimeOffset.UtcNow.ToString("O");
         jobs.Create("trial", "project", "trial", JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions()), now);
         var claim = new JobClaims(_database).Claim("project", "owner", now, TimeSpan.FromMinutes(5))!;
-        TrialReviewEvidence.Save(_database, new TrialReviewLedger("trial", reference, [], [], []));
         new ProposalRepository(_database).SetStatus(_proposal, "rejected", null);
         new AssessmentRepository(_database).RecordBatchForClaim([], claim.JobId, claim.ClaimToken!, "{}");
+        // Seed a legacy sidecar to verify sweep removes pre-existing .review-evidence files.
+        var legacyDir = _database.FullPath + ".review-evidence";
+        Directory.CreateDirectory(legacyDir);
+        File.WriteAllText(Path.Combine(legacyDir, new string('c', 64) + ".json"), "{}");
         ReviewInputArtifacts.Sweep(_database);
         Assert.Equal(2, Directory.GetFiles(_database.FullPath + ".review-before", "*.json").Length);
-        Assert.Equal(2, Directory.GetFiles(_database.FullPath + ".review-evidence", "*.json").Length);
-        await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest("trial"));
+        Assert.Empty(Directory.GetFiles(legacyDir, "*.json"));
+        await new TrialReviewPublisher(_database).PublishAsync(
+            new ReviewPublishRequest("trial"), new TrialReviewLedger("trial", reference, [], [], []));
         jobs.DeleteArchived("trial");
         Assert.Single(Directory.GetFiles(_database.FullPath + ".review-before", "*.json"));
-        Assert.Single(Directory.GetFiles(_database.FullPath + ".review-evidence", "*.json"));
         Assert.True(File.Exists(Path.Combine(_database.FullPath + ".review-inputs", retainedReference.Sha256 + ".json")));
         Assert.False(File.Exists(Path.Combine(_database.FullPath + ".review-inputs", reference.Sha256 + ".json")));
     }

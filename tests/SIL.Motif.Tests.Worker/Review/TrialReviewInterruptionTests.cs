@@ -123,10 +123,47 @@ public sealed class TrialReviewInterruptionTests
             new JobRepository(database).RecordInterrupted("job/test", "project", "trial", json, "{}",
                 "2026-11-07T00:00:00Z", JobStatus.Failed);
 
-            var ledger = TrialReviewEvidence.ReadJob(database, "job/test")!;
+            var ledger = TrialReviewEvidence.BuildFromStore(database, "job/test")!;
             Assert.Equal(Completion.Stopped, Assert.Single(ledger.Before).Completion);
             Assert.Equal(new[] { "b", "c" }, Assert.Single(ledger.Interruptions).PendingCaseKeys);
-            Assert.Throws<OperationCanceledException>(() => TrialReviewEvidence.SaveForClaim(database, ledger, "stale-claim"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void ReviewBaselinesWinsOverReviewBeforePartialOnOverlappingCaseKeys()
+    {
+        var root = Directory.CreateTempSubdirectory("motif-review-before-precedence-").FullName;
+        try
+        {
+            var project = new ProjectLocator(Path.Combine(root, "project.fwdata"), "project");
+            using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.db"), project,
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            var inputs = ReviewInputArtifacts.Store(database, new(Inputs(), new Dictionary<string, byte[]>()));
+            var partial = TrialReviewEvidence.StoreBefore(database,
+                [new TrialReviewObservation("a", "first", "capped", Row("first", capped: true))]);
+            var assessments = new SIL.Motif.Worker.Store.AssessmentRepository(database);
+            var baselineId = SIL.Motif.Contract.Ids.CanonicalId.Mint("assessment/").Value;
+            var selection = SIL.Motif.Host.Corpus.Selection.Create("project", ["first"]);
+            assessments.RecordBatch([new SIL.Motif.Worker.Store.NewAssessmentRecord(
+                baselineId, null, null, "pangloss", nameof(SIL.Motif.Host.Assess.AssessmentKind.Correctness),
+                "{\"words\":\"all\"}", "sha256:scope",
+                new SIL.Motif.Host.Assess.AssessmentSubject.Words(selection, "none", "1"),
+                "{}", "sha256:outcome", "sha256:semantic", "sha256:source", null, null, 0,
+                new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(
+                    [new AssessedWord("first", "no-analysis", []) { Morphology = Row("first") }], null))]);
+            var input = new TrialJobInput("{}", null, ReviewInputs: inputs,
+                ReviewBeforePartial: partial,
+                ReviewBaselines: [new ReviewBaselinePartition("ws", ["a"], [baselineId])]);
+            var json = System.Text.Json.JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions());
+            new JobRepository(database).RecordInterrupted("job/precedence", "project", "trial", json, "{}",
+                "2026-11-07T00:00:00Z", JobStatus.Failed);
+
+            var ledger = TrialReviewEvidence.BuildFromStore(database, "job/precedence")!;
+            var observation = Assert.Single(ledger.Before);
+            Assert.Equal("a", observation.CaseKey);
+            Assert.Equal(Completion.Complete, observation.Completion);
+            Assert.Equal("no-analysis", observation.Outcome);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

@@ -69,7 +69,8 @@ internal static class AffectedRunner
     {
         var repository = new AssessmentRepository(database);
         return BaselineBudget.Read(
-            new[] { AssessmentKind.Coverage, AssessmentKind.Correctness }.SelectMany(kind => repository.ListBaselineAssessments(kind.ToStoredKind())),
+            repository,
+            [AssessmentKind.Coverage.ToStoredKind(), AssessmentKind.Correctness.ToStoredKind()],
             limits is null ? null : new TrialBudget(limits.PerWordParserWorkLimit.Work, limits.PerWordLimit?.TotalMilliseconds),
             System.Text.Json.JsonSerializer.Serialize(token, SIL.Motif.Contract.MotifJson.CreateOptions()));
     }

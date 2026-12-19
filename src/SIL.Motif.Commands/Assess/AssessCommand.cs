@@ -103,7 +103,7 @@ public static class AssessCommand
         ProjectParseLease? admission = null, bool reuseBefore = false, string? writingSystemId = null,
         Action<IReadOnlyList<ParseWordEvidence>>? onPartial = null, IReadOnlyCollection<string>? alsoProtect = null,
         Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false)
+        bool requireExplicitRefresh = false, bool includeWordRows = true)
     {
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
@@ -113,7 +113,8 @@ public static class AssessCommand
             invoker, line => ProjectDiagnosticLog.AppendLine(request.ProjectPath, line)),
             onPartial, onDispatched);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission, limits, recordBudgetStop,
-            reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath);
+            reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath,
+            includeWordRows);
     }
 
     /// <summary>
@@ -123,18 +124,19 @@ public static class AssessCommand
     /// </summary>
     internal static CommandOutcome<AssessCommandResponse> Run(
         AssessRequest request, string managedRoot, IAssessor assessor, IPanGlossInvoker invoker,
-        Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken) =>
-        RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, null);
+        Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken,
+        bool includeWordRows = true) =>
+        RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, null, includeWordRows: includeWordRows);
 
     /// <summary>Measures within a caller-owned admission for this project, shared with its later parsing.</summary>
     internal static CommandOutcome<AssessCommandResponse> RunAdmitted(
         AssessRequest request, string managedRoot, IAssessor assessor, IPanGlossInvoker invoker,
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease admission,
-        string? limitParserPath = null)
+        string? limitParserPath = null, bool includeWordRows = true)
     {
         ArgumentNullException.ThrowIfNull(admission);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
-            limitParserPath: limitParserPath);
+            limitParserPath: limitParserPath, includeWordRows: includeWordRows);
     }
 
     private static CommandOutcome<AssessCommandResponse> RunCore(
@@ -142,14 +144,14 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits = null, bool recordBudgetStop = true, string? reuseParserPath = null, string? writingSystemId = null,
         IReadOnlyCollection<string>? alsoProtect = null, Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, string? limitParserPath = null)
+        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
         {
             return RunMeasured(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
                 frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh,
-                limitParserPath);
+                limitParserPath, includeWordRows);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
         catch (OutOfMemoryException exception)
@@ -164,7 +166,7 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits, bool recordBudgetStop, string? reuseParserPath, string? writingSystemId,
         IReadOnlyCollection<string>? alsoProtect, Action<IReadOnlyList<string>, string?>? onDispatched,
-        bool requireExplicitRefresh, string? limitParserPath)
+        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows)
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
@@ -391,7 +393,7 @@ public static class AssessCommand
                     : ParseRunLimits.ForRun(database, baseline.Token, policy, limitParserPath).Limits);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)
-                { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId), SecondPass = limits.SecondPass };
+                { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath), SecondPass = limits.SecondPass };
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
                 reuseDecision = reuseParserPath is null ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
@@ -490,6 +492,8 @@ public static class AssessCommand
                     }
                 }
                 var timeLimit = limits.PerWordLimit;
+                baselineReader.Dispose();
+                BaselineReadScope.ReleaseActiveCache();
                 var latestWordProgress = new TrialWordProgress(0, parsedWords.Count, null);
                 onProgress?.Invoke(new AssessmentProgress(
                     AssessmentStage.Parsing, 0, parsedWords.Count, "Parsing the Selection...")
@@ -580,16 +584,31 @@ public static class AssessCommand
 
                 var assessmentIds = new List<string>();
                 var pendingRecords = new List<NewAssessmentRecord>();
+                AssessmentRaw? sharedRaw = null;
+                IReadOnlyList<AssessedWord>? sharedRows = null;
                 foreach (var item in produced)
                 {
                     var assessmentId = CanonicalId.Mint("assessment/").Value;
+                    IReadOnlyList<AssessedWord> itemRows;
+                    if (ReferenceEquals(item.Raw, sharedRaw))
+                    {
+                        itemRows = sharedRows!;
+                    }
+                    else
+                    {
+                        itemRows = AssessmentMaterial.From(item.Raw);
+                        if (sharedRaw is null) { sharedRaw = item.Raw; sharedRows = itemRows; }
+                    }
                     var record = AssessmentMaterial.ToWordRecord(item, assessmentId, proposalId: null,
                         proposalIntentDigest: null, assessor.Name, scopeJson, scopeDigest, baselineTokenJson,
-                        new AssessmentSubject.Words(composition.Selection, TokeniserName, TokeniserVersion)) with
+                        new AssessmentSubject.Words(composition.Selection, TokeniserName, TokeniserVersion), itemRows) with
                     { SavedUtc = savedUtc, ReplacesAssessmentId = request.ReplaceAssessmentId };
                     pendingRecords.Add(record);
                     assessmentIds.Add(assessmentId);
                 }
+                produced = null!;
+                sharedRaw = null;
+                sharedRows = null;
 
                 var invocations = pendingRecords.Select(record => record.RequireWordMaterial().Invocation).Distinct().ToArray();
                 var invocationCandidates = invocations.OfType<BatchInvocationEvidence>().Distinct().ToArray();
@@ -607,82 +626,177 @@ public static class AssessCommand
 
                 if (cancellationToken.IsCancellationRequested)
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
-                var namingCache = baselineReader.Cache;
-                var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
-                var wordContext = ReadProjectWordContext(namingCache, parsedWords,
-                    composition.Descriptor.TextIds);
-                var navigation = SavedProjectNavigation.Read(project.FullFwDataPath, baseline.Token.ProjectIdentity);
-                var storedContext = BaselineWordContext.Read(namingCache, navigation, parsedWords,
-                    wordContext.Approved, wordContext.Rejected, wordContext.Candidates);
-                // Named once and recorded, so a later read of the stored words glosses them as this run does.
-                var namedMissed = new Dictionary<string, ParserReading[]?>(StringComparer.Ordinal);
-                ParserReading[]? NameMissed(string word, WordCorrectness? correctness)
-                {
-                    if (namedMissed.TryGetValue(word, out var named)) return named;
-                    return namedMissed[word] = correctness?.Unmatched
-                        .Select(index => correctness.Expectations[index])
-                        .Select(missed => ReadStoredAnalysis(namingCache, projectName, missed, ReadingGrade.Approved, navigation.LinkFor))
-                        .ToArray();
-                }
                 var parseWordCount = pendingRecords
                     .FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())?.Words.Count ?? 0;
                 var finalizing = new FinalizingProgress(onProgress, parseWordCount);
                 finalizing.Report(0);
-                // Grades and comparison facts depend only on these inputs, so every record shares one computation.
-                var gradeMemo = new Dictionary<(string, IReadOnlyList<ParseAnalysis>), IReadOnlyList<string>>();
-                var comparisonMemo = new Dictionary<
-                    (string, ParseWordEvidence?, string, bool, WordCorrectness?), WordAnalysisComparison?>();
-                IReadOnlyList<string>? GradesOf(string wordText, ParseWordEvidence? morphology)
+                var grammarWarnings = invocation.GrammarWarningLines is { Count: > 0 } warningLines
+                    ? warningLines : null;
+                AssessmentWordResult[] words;
+                string completionSummary;
+                string correctnessStatus;
+                using (var postBaselineReader = BaselineReadScope.Open(baseline.FwDataPath))
                 {
-                    if (morphology is null) return null;
-                    var key = (wordText, morphology.Analyses);
-                    if (gradeMemo.TryGetValue(key, out var cached)) return cached;
-                    return gradeMemo[key] = GradeReadings(morphology.Analyses,
-                        wordContext.Approved.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>(),
-                        wordContext.Rejected.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>(),
-                        wordContext.Candidates.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>());
-                }
-                WordAnalysisComparison? ComparisonOf(AssessedWord word)
-                {
-                    var key = (word.Word, word.Morphology, word.Outcome, word.IsIncomplete, word.Correctness);
-                    if (comparisonMemo.TryGetValue(key, out var cached)) return cached;
-                    finalizing.FirstPassWordDone();
-                    return comparisonMemo[key] = CompareSemantics.Capture(new CompareWordFacts(
-                        wordContext.Standings.GetValueOrDefault(word.Word), word.Outcome, word.IsIncomplete,
-                        word.Morphology, null, word.Correctness?.Unmatched.Count ?? 0)
+                    var namingCache = postBaselineReader.Cache;
+                    var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
+                    var wordContext = ReadProjectWordContext(namingCache, parsedWords,
+                        composition.Descriptor.TextIds);
+                    var navigation = SavedProjectNavigation.Read(project.FullFwDataPath, baseline.Token.ProjectIdentity);
+                    var storedContext = includeWordRows
+                        ? BaselineWordContext.Read(namingCache, navigation, parsedWords,
+                            wordContext.Approved, wordContext.Rejected, wordContext.Candidates)
+                        : null;
+                    // Named once and recorded, so a later read of the stored words glosses them as this run does.
+                    var namedMissed = new Dictionary<string, ParserReading[]?>(StringComparer.Ordinal);
+                    ParserReading[]? NameMissed(string word, WordCorrectness? correctness)
                     {
-                        StoredAnalyses = storedContext.Analyses.GetValueOrDefault(word.Word) ?? [],
-                        StoredAnalysesAvailable = true,
-                        MissedApproved = NameMissed(word.Word, word.Correctness),
-                    });
-                }
-                try
-                {
-                    pendingRecords = pendingRecords.Select(record => record with
+                        if (correctness is null || correctness.Unmatched.Count == 0) return [];
+                        if (namedMissed.TryGetValue(word, out var named)) return named;
+                        return namedMissed[word] = correctness.Unmatched
+                            .Select(index => correctness.Expectations[index])
+                            .Select(missed => ReadStoredAnalysis(namingCache, projectName, missed, ReadingGrade.Approved, navigation.LinkFor))
+                            .ToArray();
+                    }
+                    IReadOnlyList<string>? GradesOf(string wordText, ParseWordEvidence? morphology)
                     {
-                        Material = record.RequireWordMaterial() with
+                        if (morphology is null) return null;
+                        return GradeReadings(morphology.Analyses,
+                            wordContext.Approved.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>(),
+                            wordContext.Rejected.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>(),
+                            wordContext.Candidates.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>());
+                    }
+                    IReadOnlyList<ParserReading> StoredAnalysesForComparison(string wordText)
+                    {
+                        if (storedContext is not null)
+                            return storedContext.Analyses.GetValueOrDefault(wordText) ?? [];
+                        var approved = wordContext.Approved.GetValueOrDefault(wordText);
+                        var rejected = wordContext.Rejected.GetValueOrDefault(wordText);
+                        var candidates = wordContext.Candidates.GetValueOrDefault(wordText);
+                        var total = (approved?.Count ?? 0) + (rejected?.Count ?? 0) + (candidates?.Count ?? 0);
+                        if (total == 0) return [];
+                        var list = new ParserReading[total];
+                        var at = 0;
+                        if (approved is not null)
+                            foreach (var analysis in approved)
+                                list[at++] = new ParserReading([]) { StoredAnalysisId = analysis.SourceAnalysisId, StoredAnalysisOpinion = ReadingGrade.Approved, Identity = analysis };
+                        if (rejected is not null)
+                            foreach (var analysis in rejected)
+                                list[at++] = new ParserReading([]) { StoredAnalysisId = analysis.SourceAnalysisId, StoredAnalysisOpinion = ReadingGrade.Disapproved, Identity = analysis };
+                        if (candidates is not null)
+                            foreach (var analysis in candidates)
+                                list[at++] = new ParserReading([]) { StoredAnalysisId = analysis.SourceAnalysisId, StoredAnalysisOpinion = ReadingGrade.Candidate, Identity = analysis };
+                        return list;
+                    }
+                    WordAnalysisComparison? ComparisonOf(AssessedWord word)
+                    {
+                        finalizing.FirstPassWordDone();
+                        if (!includeWordRows) finalizing.SecondPassWordDone();
+                        return CompareSemantics.Capture(new CompareWordFacts(
+                            wordContext.Standings.GetValueOrDefault(word.Word), word.Outcome, word.IsIncomplete,
+                            word.Morphology, null, word.Correctness?.Unmatched.Count ?? 0)
                         {
-                        Rows = record.RequireWordMaterial().Rows.Select(word =>
+                            StoredAnalyses = StoredAnalysesForComparison(word.Word),
+                            StoredAnalysesAvailable = true,
+                            MissedApproved = NameMissed(word.Word, word.Correctness),
+                        });
+                    }
+                    try
+                    {
+                        var enrichedBySource = new Dictionary<IReadOnlyList<AssessedWord>, IReadOnlyList<AssessedWord>>(ReferenceEqualityComparer.Instance);
+                        for (var recordIndex = 0; recordIndex < pendingRecords.Count; recordIndex++)
                         {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            return word with
+                            var record = pendingRecords[recordIndex];
+                            var sourceRows = record.RequireWordMaterial().Rows;
+                            if (!enrichedBySource.TryGetValue(sourceRows, out var updatedRows))
                             {
-                                ProjectStanding = wordContext.Standings.GetValueOrDefault(word.Word),
-                                OccurrenceCount = wordContext.HasTextSelection
-                                    ? wordContext.OccurrencesByWord.GetValueOrDefault(word.Word) : null,
-                                ReadingGrades = GradesOf(word.Word, word.Morphology),
-                                AnalysisComparison = ComparisonOf(word),
-                                MissedApprovedCount = word.Correctness?.Unmatched.Count,
-                                MissedApproved = NameMissed(word.Word, word.Correctness),
+                                var built = new AssessedWord[sourceRows.Count];
+                                for (var i = 0; i < sourceRows.Count; i++)
+                                {
+                                    cancellationToken.ThrowIfCancellationRequested();
+                                    var word = sourceRows[i];
+                                    built[i] = word with
+                                    {
+                                        ProjectStanding = wordContext.Standings.GetValueOrDefault(word.Word),
+                                        OccurrenceCount = wordContext.HasTextSelection
+                                            ? wordContext.OccurrencesByWord.GetValueOrDefault(word.Word) : null,
+                                        ReadingGrades = GradesOf(word.Word, word.Morphology),
+                                        AnalysisComparison = ComparisonOf(word),
+                                        MissedApprovedCount = word.Correctness?.Unmatched.Count,
+                                        MissedApproved = NameMissed(word.Word, word.Correctness),
+                                    };
+                                }
+                                updatedRows = built;
+                                enrichedBySource[sourceRows] = updatedRows;
+                            }
+                            pendingRecords[recordIndex] = record with
+                            {
+                                Material = record.RequireWordMaterial() with { Rows = updatedRows },
                             };
-                        }).ToArray(),
-                        },
-                    }).ToList();
+                        }
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        return CommandOutcome<AssessCommandResponse>.Refused(Stop());
+                    }
+
+                    var coverageRecord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind());
+                    var coverageWords = coverageRecord?.Words ?? [];
+                    if (includeWordRows)
+                    {
+                        words = coverageWords.Select(AssessmentWordRows.FromRecorded).ToArray();
+                        completionSummary = AssessmentWordRows.CompletionSummary(words);
+                        if (words.Length > 0)
+                        {
+                            var origin = new WordMeasurementOrigin(
+                                coverageRecord!.AssessmentId,
+                                invocation.InvocationId,
+                                DateTimeOffset.Parse(savedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
+                            var closedCategories = ParserReadingReader.ClosedCategories(namingCache);
+                            try
+                            {
+                                for (var i = 0; i < words.Length; i++)
+                                {
+                                    cancellationToken.ThrowIfCancellationRequested();
+                                    var word = words[i];
+                                    finalizing.SecondPassWordDone();
+                                    var readings = word.Morphology is null ? null
+                                        : ParserReadingReader.Read(namingCache, projectName, word.Morphology, navigation.LinkFor, closedCategories);
+                                    var storedAnalyses = storedContext!.Analyses[word.Word];
+                                    var row = word with
+                                    {
+                                        Origin = origin,
+                                        Readings = readings,
+                                        TryWordLink = storedContext.WordLinks.GetValueOrDefault(word.Word),
+                                        HasNoWordform = !storedContext.PresentWords.Contains(word.Word),
+                                        WordWritingSystem = storedContext.WordWritingSystems.GetValueOrDefault(word.Word),
+                                        ScriptSpelling = storedContext.ScriptSpellings.GetValueOrDefault(word.Word),
+                                        ExpectedAnalysis = AssessmentWordRows.ExpectedAnalysis(storedAnalyses),
+                                        StoredAnalyses = storedAnalyses,
+                                        StoredAnalysesAvailable = true,
+                                    };
+                                    words[i] = row with { FixFirst = AssessmentWordRows.FixFirst(row), Comparison = CompareSemantics.Compare(row) };
+                                }
+                            }
+                            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                            {
+                                return CommandOutcome<AssessCommandResponse>.Refused(Stop());
+                            }
+                        }
+                        correctnessStatus = FormatCorrectnessStatus(words.Any(word => word.Correctness is not null),
+                            words.Sum(word => word.Correctness?.Matched ?? 0),
+                            words.Sum(word => word.Correctness?.Expected ?? 0),
+                            words.Count(word => word.Correctness?.Status == "covered"),
+                            words.Count(word => word.Correctness?.Status == "unmatched"),
+                            words.Count(word => word.Correctness?.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true),
+                            words.Count(word => word.Correctness?.Expected == 0));
+                    }
+                    else
+                    {
+                        words = Array.Empty<AssessmentWordResult>();
+                        (completionSummary, correctnessStatus) = SummarizeRecordedWords(coverageWords);
+                    }
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    return CommandOutcome<AssessCommandResponse>.Refused(Stop());
-                }
+                BaselineReadScope.ReleaseActiveCache();
                 // Best-effort: a missing or malformed Baseline summary omits the warning and never fails a finished assess.
                 string? corpusWarning = null;
                 try
@@ -711,59 +825,7 @@ public static class AssessCommand
                     composition.Descriptor, assessor.Name, scopeJson, scopeDigest, invocation.InvocationId,
                     pendingRecords.Select(record => new RetainedInvocationMember(record.Kind, record.AssessmentId))
                         .ToArray());
-                var comparisonByWord = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
-                    ?.Words.ToDictionary(word => word.Word, word => word.AnalysisComparison, StringComparer.Ordinal);
-                var words = pendingRecords.FirstOrDefault(record => record.Kind == AssessmentKind.Coverage.ToStoredKind())
-                    ?.Words.Select(AssessmentWordRows.FromRecorded).ToArray() ?? Array.Empty<AssessmentWordResult>();
-                var completionSummary = AssessmentWordRows.CompletionSummary(words);
                 var summaryMarkdown = completionSummary + Environment.NewLine;
-                var grammarWarnings = invocation.GrammarWarningLines is { Count: > 0 } warningLines
-                    ? warningLines : null;
-                if (words.Length > 0)
-                {
-                    var origin = new WordMeasurementOrigin(
-                        pendingRecords.Single(record => record.Kind == AssessmentKind.Coverage.ToStoredKind()).AssessmentId,
-                        invocation.InvocationId,
-                        DateTimeOffset.Parse(savedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind));
-                    var closedCategories = ParserReadingReader.ClosedCategories(namingCache);
-                    try
-                    {
-                        words = words.Select(word =>
-                        {
-                            cancellationToken.ThrowIfCancellationRequested();
-                            finalizing.SecondPassWordDone();
-                            var readings = word.Morphology is null ? null
-                                : ParserReadingReader.Read(namingCache, projectName, word.Morphology, navigation.LinkFor, closedCategories);
-                            var readingGrades = GradesOf(word.Word, word.Morphology);
-                            var projectStanding = wordContext.Standings.GetValueOrDefault(word.Word);
-                            var missedApproved = NameMissed(word.Word, word.Correctness);
-                            var storedAnalyses = storedContext.Analyses[word.Word];
-                            var row = word with
-                            {
-                                Origin = origin,
-                                Readings = readings,
-                                TryWordLink = storedContext.WordLinks.GetValueOrDefault(word.Word),
-                                HasNoWordform = !storedContext.PresentWords.Contains(word.Word),
-                                WordWritingSystem = storedContext.WordWritingSystems.GetValueOrDefault(word.Word),
-                                ScriptSpelling = storedContext.ScriptSpellings.GetValueOrDefault(word.Word),
-                                ReadingGrades = readingGrades,
-                                ProjectStanding = projectStanding,
-                                OccurrenceCount = wordContext.HasTextSelection
-                                    ? wordContext.OccurrencesByWord.GetValueOrDefault(word.Word) : null,
-                                MissedApproved = missedApproved,
-                                ExpectedAnalysis = AssessmentWordRows.ExpectedAnalysis(storedAnalyses),
-                                StoredAnalyses = storedAnalyses,
-                                StoredAnalysesAvailable = true,
-                                AnalysisComparison = comparisonByWord?.GetValueOrDefault(word.Word),
-                            };
-                            return row with { FixFirst = AssessmentWordRows.FixFirst(row), Comparison = CompareSemantics.Compare(row) };
-                        }).ToArray();
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        return CommandOutcome<AssessCommandResponse>.Refused(Stop());
-                    }
-                }
 
                 var response = new AssessCommandResponse(baseline, composition.Projection, [.. assessmentIds, .. servedIds], summaryMarkdown)
                 {
@@ -776,15 +838,7 @@ public static class AssessCommand
                     CompletionSummary = completionSummary,
                     GrammarWarnings = grammarWarnings,
                     CorpusWritingSystemWarning = corpusWarning,
-                    CorrectnessStatus = words.Any(word => word.Correctness is not null)
-                        ? $"{words.Sum(word => word.Correctness?.Matched ?? 0)}/" +
-                          $"{words.Sum(word => word.Correctness?.Expected ?? 0)} approved readings matched; " +
-                          $"{words.Count(word => word.Correctness?.Status == "covered")} words covered; " +
-                          $"{words.Count(word => word.Correctness?.Status == "unmatched")} unmatched; " +
-                            $"{words.Count(word => word.Correctness?.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true)} with unavailable evidence; " +
-                            $"{words.Count(word => word.Correctness?.Expected == 0)} without approved expectations. " +
-                          "Search completion is reported separately for each word."
-                        : "Correctness unavailable: this Assessment did not collect approved morphology comparisons.",
+                    CorrectnessStatus = correctnessStatus,
                     Measurements = pendingRecords.Select(record => new ProducedAssessmentReference(
                         record.AssessmentId, record.Kind,
                         record.RequireWordMaterial().Invocation?.InvocationId ?? throw new InvalidDataException(
@@ -954,6 +1008,70 @@ public static class AssessCommand
             Signature = stored is null ? null : ReadingSignatureReader.Read(stored),
         };
     }
+
+    private static (string CompletionSummary, string CorrectnessStatus) SummarizeRecordedWords(IReadOnlyList<AssessedWord> words)
+    {
+        var completedCount = 0;
+        var incompleteCount = 0;
+        var skippedCount = 0;
+        var refusalOrder = new List<string>();
+        var refusalCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var hasCorrectness = false;
+        var matchedSum = 0;
+        var expectedSum = 0;
+        var coveredCount = 0;
+        var unmatchedCount = 0;
+        var unavailableCount = 0;
+        var noExpectationsCount = 0;
+
+        for (var i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            var isIncomplete = word.IsIncomplete || AssessmentWordRows.IsIncomplete(word.Outcome, word.Morphology);
+            var refusal = ParserRefusals.Of(word.Morphology, word.Outcome);
+            if (isIncomplete) incompleteCount++;
+            else if (refusal is null) completedCount++;
+            if (refusal is not null)
+            {
+                skippedCount++;
+                if (!refusalCounts.TryGetValue(refusal.Reason, out var existing))
+                    refusalOrder.Add(refusal.Reason);
+                refusalCounts[refusal.Reason] = existing + 1;
+            }
+            if (word.Correctness is { } correctness)
+            {
+                hasCorrectness = true;
+                matchedSum += correctness.Matched;
+                expectedSum += correctness.Expected;
+                if (correctness.Status == "covered") coveredCount++;
+                else if (correctness.Status == "unmatched") unmatchedCount++;
+                if (correctness.Unavailable.Count > 0 || word.Morphology?.InvalidShape == true) unavailableCount++;
+                if (correctness.Expected == 0) noExpectationsCount++;
+            }
+            else if (word.Morphology?.InvalidShape == true)
+            {
+                unavailableCount++;
+            }
+        }
+
+        var summary = AssessmentWordRows.CompletionSummary(completedCount, incompleteCount, skippedCount);
+        if (skippedCount > 0)
+            summary += " " + string.Join(" ", refusalOrder.Select(reason =>
+                $"{refusalCounts[reason]:N0} {(refusalCounts[reason] == 1 ? "word" : "words")}: {reason}"));
+        var correctnessStatus = FormatCorrectnessStatus(hasCorrectness, matchedSum, expectedSum,
+            coveredCount, unmatchedCount, unavailableCount, noExpectationsCount);
+        return (summary, correctnessStatus);
+    }
+
+    private static string FormatCorrectnessStatus(bool hasCorrectness, int matchedSum, int expectedSum,
+        int coveredCount, int unmatchedCount, int unavailableCount, int noExpectationsCount) =>
+        hasCorrectness
+            ? $"{matchedSum}/{expectedSum} approved readings matched; " +
+              $"{coveredCount} words covered; {unmatchedCount} unmatched; " +
+              $"{unavailableCount} with unavailable evidence; " +
+              $"{noExpectationsCount} without approved expectations. " +
+              "Search completion is reported separately for each word."
+            : "Correctness unavailable: this Assessment did not collect approved morphology comparisons.";
 
     private static string ResolveProductVersion() => MotifProductVersion.CurrentText;
 

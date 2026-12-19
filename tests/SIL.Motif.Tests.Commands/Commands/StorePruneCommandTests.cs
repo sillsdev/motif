@@ -1148,6 +1148,90 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void ReleaseSupersededSweepsAgedOrphanedJsonSourcesEvenWhenZeroAssessmentsWereReleased()
+    {
+        var (project, data) = SeedStores("release-zero-trials");
+        var sources = Path.Combine(data, "assessment-sources");
+        Directory.CreateDirectory(sources);
+        var orphanJson = Path.Combine(sources, new string('a', 64) + ".json");
+        var referencedJson = Path.Combine(sources, new string('b', 64) + ".json");
+        var heldJson = Path.Combine(sources, new string('c', 64) + ".json");
+        File.WriteAllText(orphanJson, "{\"snapshot\":\"orphan\"}");
+        File.WriteAllText(referencedJson, "{\"snapshot\":\"referenced\"}");
+        File.WriteAllText(heldJson, "{\"snapshot\":\"held\"}");
+        var aged = DateTime.UtcNow.AddHours(-2);
+        File.SetLastWriteTimeUtc(orphanJson, aged);
+        File.SetLastWriteTimeUtc(referencedJson, aged);
+        File.SetLastWriteTimeUtc(heldJson, aged);
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, "INSERT INTO Proposals (ProposalId, Status) VALUES ('open-proposal', 'proposed');" +
+                "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES " +
+                $"('run-live-0001', '{{\"ImportedSnapshotPath\":\"{referencedJson.Replace("\\", "\\\\")}\"}}');");
+            return CommandOutcome<string>.Success("seeded");
+        });
+        var live = SeedAssessment(project, "live-assessment", "open-proposal", "run-live-0001");
+
+        using (AssessmentRunLock.AcquireForFile(heldJson))
+        {
+            var duringHold = Release(project, data, live);
+            Assert.Equal(0, duringHold.Assessments);
+            Assert.Equal(0, duringHold.Sources);
+            Assert.True(File.Exists(orphanJson));
+            Assert.True(File.Exists(referencedJson));
+            Assert.True(File.Exists(heldJson));
+        }
+
+        var afterRelease = Release(project, data, live);
+        Assert.Equal(0, afterRelease.Assessments);
+        Assert.Equal(2, afterRelease.Sources);
+        Assert.False(File.Exists(orphanJson));
+        Assert.False(File.Exists(heldJson));
+        Assert.True(File.Exists(referencedJson));
+    }
+
+    [Fact]
+    public void PostReleaseCheckpointsAndTruncatesWalWithoutThrowingWhenConcurrentReaderHoldsSnapshot()
+    {
+        var (project, data) = SeedStores("wal-checkpoint");
+        ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, "INSERT INTO Proposals (ProposalId, Status) VALUES ('open-proposal', 'proposed');" +
+                "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES ('run-wal-live', '{}');");
+            return CommandOutcome<string>.Success("seeded");
+        });
+        var live = SeedAssessment(project, "live-wal", "open-proposal", "run-wal-live");
+        SeedTrialCycle(project, data, 1);
+
+        var dbPath = Path.ChangeExtension(project, ".motif.db");
+        var walPath = dbPath + "-wal";
+
+        // Grow the WAL under a pinned reader snapshot, then verify release truncates -wal once clear.
+        using (var reader = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = dbPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString()))
+        {
+            reader.Open();
+            using var begin = reader.CreateCommand();
+            begin.CommandText = "BEGIN DEFERRED; SELECT COUNT(*) FROM Assessments;";
+            begin.ExecuteScalar();
+
+            ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+            {
+                new SIL.Motif.Worker.Jobs.JobRepository(database).Create("wal-pad", "k", "trial",
+                    "{\"pad\":\"" + new string('x', 1_000_000) + "\"}", DateTimeOffset.UtcNow.ToString("O"));
+                return CommandOutcome<string>.Success("padded");
+            });
+
+            // Must not throw SQLITE_BUSY when a concurrent reader holds a snapshot.
+            Release(project, data, live);
+        }
+
+        // Now with no concurrent reader, release must checkpoint and truncate -wal.
+        Release(project, data, live);
+        Assert.True(!File.Exists(walPath) || new FileInfo(walPath).Length == 0,
+            $"Expected -wal to be truncated, actual length={(File.Exists(walPath) ? new FileInfo(walPath).Length : 0)}");
+    }
+
+    [Fact]
     public void NoSourceFileStillCarriesAStoreBudgetOrRetentionSetting()
     {
         var root = AppContext.BaseDirectory;

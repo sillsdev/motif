@@ -152,7 +152,7 @@ public sealed class PanGlossAssessor : IAssessor
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             var batch = new PanGlossRequest.Batch(
                 sources[0], requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
-                { CollectAnalyses = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
+                { CollectAnalyses = true, StreamOutputs = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot, SharedArtifactDirectory = _paths.SharedArtifactDirectory,
                     OnSourcePublished = digest => publishedSource = digest,
@@ -195,8 +195,12 @@ public sealed class PanGlossAssessor : IAssessor
             {
                 if (BatchInvocationEvidence.DigestFile(evidence.TsvPath) != evidence.TsvSha256)
                     throw new InvalidDataException("The retained TSV artifact changed.");
-                if (!BatchInvocationEvidence.TextMatchesDigest(completed.Output, evidence.TsvSha256))
+                if (!string.IsNullOrEmpty(completed.Output) &&
+                    !BatchInvocationEvidence.TextMatchesDigest(completed.Output, evidence.TsvSha256))
                     throw new InvalidDataException("The completed TSV payload does not match retained evidence.");
+                if (completed.MorphologyOutput is not null && evidence.AnalysesSha256 is not null &&
+                    !BatchInvocationEvidence.TextMatchesDigest(completed.MorphologyOutput, evidence.AnalysesSha256))
+                    throw new InvalidDataException("The completed morphology payload does not match retained evidence.");
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
             {
@@ -204,31 +208,40 @@ public sealed class PanGlossAssessor : IAssessor
             }
             StoppedWordRetryRunner.Outcome? retried = null;
             // Stopped words run again under a longer limit, or the second-pass limits; the record names each.
-            if (completed.MorphologyOutput is { } firstAnalyses)
+            if (evidence.AnalysesPath is not null && evidence.AnalysesSha256 is not null)
             {
                 try
                 {
+                    if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
+                        throw new InvalidDataException("The retained morphology artifact changed.");
                     retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, batch, evidence,
-                        completed.Output, firstAnalyses, onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
+                        onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
                     throw new AssessorUnavailableException(AssessorName, exception.Message);
                 }
                 if (retried is not null)
-                {
                     evidence = retried.Evidence;
-                    completed = completed with { Output = retried.Tsv, MorphologyOutput = retried.Analyses };
+            }
+            var rows = new WordAnalysis[requestedWords.Length];
+            var rowCount = 0;
+            try
+            {
+                foreach (var row in BatchTsvParser.ReadFile(evidence.TsvPath))
+                {
+                    if (rowCount >= requestedWords.Length || row.Index != rowCount ||
+                        !string.Equals(row.Word, requestedWords[rowCount], StringComparison.Ordinal))
+                        throw new AssessorUnavailableException(AssessorName,
+                            "The batch did not return exactly one ordered result for every requested word.");
+                    rows[rowCount++] = row;
                 }
             }
-            IReadOnlyList<WordAnalysis> rows;
-            try { rows = BatchTsvParser.Parse(completed.Output); }
             catch (InvalidOperationException exception)
             {
                 throw new AssessorUnavailableException(AssessorName, exception.Message);
             }
-            if (rows.Count != requestedWords.Length || rows.Where((row, index) =>
-                row.Index != index || !string.Equals(row.Word, requestedWords[index], StringComparison.Ordinal)).Any())
+            if (rowCount != requestedWords.Length)
                 throw new AssessorUnavailableException(AssessorName,
                     "The batch did not return exactly one ordered result for every requested word.");
             evidence = evidence with { GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(completed.StandardError) };
@@ -237,18 +250,18 @@ public sealed class PanGlossAssessor : IAssessor
             var retryWarnings = evidence.StoppedWordRetry?.GrammarWarningLines
                 .Where(BatchInvocationEvidence.IsUnsupportedGrammarWarning).ToArray() ?? [];
             var retriedWarnings = unavailableWarnings.Concat(retryWarnings).Distinct(StringComparer.Ordinal).ToArray();
-            if (completed.MorphologyOutput is null || evidence.AnalysesPath is null || evidence.AnalysesSha256 is null)
+            if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null)
                 throw new AssessorUnavailableException(AssessorName, "The invocation returned no retained morphology evidence.");
             try
             {
                 if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
                     throw new InvalidDataException("The retained morphology artifact changed.");
-                if (!BatchInvocationEvidence.TextMatchesDigest(completed.MorphologyOutput, evidence.AnalysesSha256))
-                    throw new InvalidDataException("The completed morphology payload does not match retained evidence.");
-                var morphology = ParseMorphEvidence.Read(completed.MorphologyOutput, requestedWords);
-                rows = rows.Select((row, index) =>
+                var anyAnalyses = false;
+                var rowIndex = 0;
+                foreach (var parsedItem in ParseMorphEvidence.ReadFile(evidence.AnalysesPath, requestedWords))
                 {
-                    var item = morphology[index];
+                    var row = rows[rowIndex];
+                    var item = parsedItem;
                     var expectedOutcome = item.InvalidShape ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
                         : item.Capped ? WordOutcome.Capped : item.Analyses.Count + item.Unavailable.Count > 0
                             ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
@@ -260,12 +273,14 @@ public sealed class PanGlossAssessor : IAssessor
                         row.Outcome == WordOutcome.Skipped ? [] : unavailableWarnings;
                     if (warnings.Length > 0)
                         item = item with { Unavailable = item.Unavailable.Concat(warnings).ToArray() };
-                    if (retry is null)
-                        return row with { Morphology = item, LowercaseOf = origin };
-                    return row with { Morphology = item, LowercaseOf = origin, WasRetried = true };
-                }).ToArray();
+                    if (item.Analyses.Count > 0) anyAnalyses = true;
+                    rows[rowIndex] = retry is null
+                        ? row with { Morphology = item, LowercaseOf = origin }
+                        : row with { Morphology = item, LowercaseOf = origin, WasRetried = true };
+                    rowIndex++;
+                }
                 var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
-                if (collectCorrectness || rows.Any(row => row.Morphology!.Analyses.Count > 0))
+                if (collectCorrectness || anyAnalyses)
                 {
                     using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath, evidence.SourceBytesSha256);
                     using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Copy);
@@ -275,23 +290,25 @@ public sealed class PanGlossAssessor : IAssessor
                         : null;
                     if (expected is not null)
                         evidence = evidence with { ApprovedExpectationsSha256 = ApprovedExpectationsDigest.Compute(expected) };
-                    rows = rows.Select(row =>
+                    for (var i = 0; i < rows.Length; i++)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        var row = rows[i];
                         var item = row.Morphology!;
                         if (item.Analyses.Count > 0)
-                            item = item with
-                            {
-                                Analyses = item.Analyses.Select(analysis => analysis with
-                                    { Signature = signatures.ReadVerified(analysis) }).ToArray(),
-                            };
-                        return row with
+                        {
+                            var signed = new ParseAnalysis[item.Analyses.Count];
+                            for (var a = 0; a < signed.Length; a++)
+                                signed[a] = signatures.CaptureVerified(item.Analyses[a]);
+                            item = item with { Analyses = signed };
+                        }
+                        rows[i] = row with
                         {
                             Morphology = item,
                             Correctness = expected is null ? null : MorphologyCorrectness.Compare(item,
                                 expected.TryGetValue(row.Word, out var approved) ? approved : []),
                         };
-                    }).ToArray();
+                    }
                     if (_sourceDigest(evidence.SourcePath) != evidence.SourceBytesSha256)
                         throw new InvalidDataException("The source changed while reading Assessment identity.");
                 }

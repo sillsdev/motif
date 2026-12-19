@@ -28,7 +28,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
-    public async Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default)
+    public Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, CancellationToken ct = default) =>
+        PublishAsync(request, ledger: null, ct);
+
+    /// <summary>Classifies the given or retained observations and atomically publishes their summary and detail.</summary>
+    public async Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var job = new JobRepository(_database).Get(request.JobId) ?? throw new KeyNotFoundException("The Trial was not found.");
@@ -41,7 +45,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var proposal = ProposalJsonParser.Parse(input.ProposalJson);
         if (inputs.ProjectKey != job.ProjectKey || inputs.ProposalId != proposal.ProposalId.Value)
             throw new InvalidDataException("The captured review scope does not match its Trial.");
-        var ledger = TrialReviewEvidence.ReadJob(_database, job.JobId) ?? throw new InvalidDataException("The Trial evidence is missing.");
+        if (ledger is not null && (ledger.JobId != job.JobId || ledger.Inputs != reference))
+            throw new InvalidDataException("The Trial review ledger does not match its job.");
+        ledger ??= TrialReviewEvidence.BuildFromStore(_database, job.JobId) ?? throw new InvalidDataException("The Trial evidence is missing.");
         var before = Index(ledger.Before);
         var after = Index(ledger.After);
         var accumulator = new ReviewSummaryAccumulator(inputs.Sets);

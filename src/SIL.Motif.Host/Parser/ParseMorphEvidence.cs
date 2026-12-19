@@ -26,61 +26,142 @@ public static class ParseMorphEvidence
     /// <summary>Serializes the closed parser wire, independently of evidence Motif derives from it.</summary>
     public static JsonSerializerOptions JsonOptions { get; } = new(StoredJsonOptions)
     {
-        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ExcludeTrialFields } },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ConfigureParseWire } },
     };
 
-    private static void ExcludeTrialFields(JsonTypeInfo info)
+    private static void ConfigureParseWire(JsonTypeInfo info)
     {
-        if (info.Type != typeof(ParseAnalysis)) return;
-        foreach (var property in info.Properties.Where(item => item.Name is "signature" or "morphemeAcceptance").ToArray())
-            info.Properties.Remove(property);
+        if (info.Type == typeof(ParseAnalysis))
+        {
+            foreach (var property in info.Properties.Where(item => item.Name is "signature" or "morphemeAcceptance").ToArray())
+                info.Properties.Remove(property);
+            return;
+        }
+        if (info.Type == typeof(ParseWordEvidence))
+        {
+            foreach (var property in info.Properties)
+                if (property.Name == "schemaVersion")
+                    property.IsRequired = true;
+        }
     }
 
     public static IReadOnlyList<ParseWordEvidence> Read(string jsonl, IReadOnlyList<string> words)
     {
-        try
+        var rows = new List<ParseWordEvidence>(words.Count);
+        foreach (var row in ReadLines(EnumerateStringLines(jsonl), words))
+            rows.Add(row);
+        return rows;
+    }
+
+    /// <summary>Streams and validates <c>analyses.jsonl</c> row-by-row from disk without loading a whole-file string.</summary>
+    public static IEnumerable<ParseWordEvidence> ReadFile(string path, IReadOnlyList<string> words)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        ArgumentNullException.ThrowIfNull(words);
+        using var reader = new StreamReader(path, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        foreach (var row in ReadLines(EnumerateReaderLines(reader), words))
+            yield return row;
+    }
+
+    private static IEnumerable<ParseWordEvidence> ReadLines(IEnumerable<string> lines, IReadOnlyList<string> words)
+    {
+        var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
+        var index = 0;
+        foreach (var raw in lines)
         {
-            var rows = jsonl.Split('\n').Where(line => !string.IsNullOrWhiteSpace(line))
-                .Select(line =>
-                {
-                    using (var raw = JsonDocument.Parse(line))
-                        if (raw.RootElement.ValueKind != JsonValueKind.Object ||
-                            !raw.RootElement.TryGetProperty("schemaVersion", out var version) ||
-                            version.ValueKind != JsonValueKind.Number)
-                            throw new JsonException("A batch case has no integer schemaVersion.");
-                    return JsonSerializer.Deserialize<ParseWordEvidence>(line, JsonOptions)
-                        ?? throw new JsonException("Null case.");
-                }).ToArray();
-            if (rows.Length != words.Count) throw new JsonException("Missing or extra batch cases.");
-            for (var index = 0; index < rows.Length; index++)
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            ParseWordEvidence row;
+            try
             {
-                var row = rows[index];
-                if (row.Schema != Schema || row.SchemaVersion != SchemaVersion || row.Index != index || row.Word != words[index] || row.ElapsedMs < 0)
-                    throw new JsonException("Unknown schema or mismatched batch case.");
-                if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
-                    throw new JsonException("An invalid shape cannot contain search findings or limits.");
-                if (row.Unavailable.Any(string.IsNullOrWhiteSpace)) throw new JsonException("Missing projection reason.");
-                foreach (var analysis in row.Analyses)
-                {
-                    if (analysis is null || analysis.Morphs is null || analysis.Morphs.Count == 0)
-                        throw new JsonException("An analysis must contain morphs.");
-                    foreach (var morph in analysis.Morphs)
-                    {
-                        if (morph is null) throw new JsonException("Null morph.");
-                        CheckGuid(morph.Form);
-                        CheckGuid(morph.Msa);
-                        CheckGuid(morph.InflType);
-                        if (morph.Form is null || morph.Msa is null)
-                            throw new JsonException("Every morph requires authoritative Form and MSA GUIDs.");
-                    }
-                }
+                if (index >= words.Count) throw new JsonException("Missing or extra batch cases.");
+                row = JsonSerializer.Deserialize<ParseWordEvidence>(raw, JsonOptions)
+                    ?? throw new JsonException("Null case.");
+                row = ValidateAndInternRow(row, index, words[index], guidPool);
             }
-            return rows;
+            catch (Exception exception) when (exception is JsonException or NotSupportedException)
+            {
+                throw new InvalidDataException("Invalid or obsolete parse morphology evidence: " + exception.Message, exception);
+            }
+            index++;
+            yield return row;
         }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException)
+        if (index != words.Count)
+            throw new InvalidDataException("Invalid or obsolete parse morphology evidence: Missing or extra batch cases.");
+    }
+
+    internal static ParseWordEvidence ValidateAndInternRow(
+        ParseWordEvidence row, int expectedIndex, string expectedWord, Dictionary<string, string>? guidPool = null)
+    {
+        if (row.Schema != Schema || row.SchemaVersion != SchemaVersion || row.Index != expectedIndex ||
+            row.Word != expectedWord || row.ElapsedMs < 0)
+            throw new JsonException("Unknown schema or mismatched batch case.");
+        return ValidateRowShape(row, guidPool);
+    }
+
+    internal static ParseWordEvidence ValidateRowShape(ParseWordEvidence row, Dictionary<string, string>? guidPool = null)
+    {
+        if (row.InvalidShape && (row.Capped || row.TimedOut || row.Analyses.Count != 0 || row.Unavailable.Count != 0))
+            throw new JsonException("An invalid shape cannot contain search findings or limits.");
+        if (row.Unavailable.Any(string.IsNullOrWhiteSpace)) throw new JsonException("Missing projection reason.");
+        var analyses = row.Analyses;
+        var internedAnalyses = guidPool is null || analyses.Count == 0 ? null : new ParseAnalysis[analyses.Count];
+        for (var a = 0; a < analyses.Count; a++)
         {
-            throw new InvalidDataException("Invalid or obsolete parse morphology evidence: " + exception.Message, exception);
+            var analysis = analyses[a];
+            if (analysis is null || analysis.Morphs is null || analysis.Morphs.Count == 0)
+                throw new JsonException("An analysis must contain morphs.");
+            var morphs = analysis.Morphs;
+            var internedMorphs = guidPool is null ? null : new ParseMorph[morphs.Count];
+            for (var m = 0; m < morphs.Count; m++)
+            {
+                var morph = morphs[m];
+                if (morph is null) throw new JsonException("Null morph.");
+                CheckGuid(morph.Form);
+                CheckGuid(morph.Msa);
+                CheckGuid(morph.InflType);
+                if (morph.Form is null || morph.Msa is null)
+                    throw new JsonException("Every morph requires authoritative Form and MSA GUIDs.");
+                if (internedMorphs is not null)
+                    internedMorphs[m] = new ParseMorph(
+                        Intern(guidPool!, morph.Form),
+                        Intern(guidPool!, morph.Msa),
+                        morph.InflType is null ? null : Intern(guidPool!, morph.InflType),
+                        morph.GuessedString);
+            }
+            if (internedAnalyses is not null)
+                internedAnalyses[a] = analysis with { Morphs = internedMorphs! };
         }
+        return internedAnalyses is not null
+            ? row with { Schema = Schema, Analyses = internedAnalyses }
+            : row with { Schema = Schema };
+    }
+
+    private static string Intern(Dictionary<string, string> pool, string value)
+    {
+        ref var slot = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(pool, value, out var exists);
+        if (!exists) slot = value;
+        return slot!;
+    }
+
+    private static IEnumerable<string> EnumerateStringLines(string jsonl)
+    {
+        var start = 0;
+        while (start <= jsonl.Length)
+        {
+            var nl = jsonl.IndexOf('\n', start);
+            if (nl < 0)
+            {
+                if (start < jsonl.Length) yield return jsonl[start..];
+                yield break;
+            }
+            yield return jsonl[start..nl];
+            start = nl + 1;
+        }
+    }
+
+    private static IEnumerable<string> EnumerateReaderLines(StreamReader reader)
+    {
+        while (reader.ReadLine() is { } line) yield return line;
     }
 
     /// <summary>Validates canonical source GUIDs and literal forms in frozen approved readings.</summary>

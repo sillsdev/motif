@@ -138,6 +138,7 @@ public static class ProjectJobHandlers
                     .RunAsync(job, token),
         };
 
+        var interruptedLedgers = new System.Collections.Concurrent.ConcurrentDictionary<string, TrialReviewLedger>(StringComparer.Ordinal);
         if (TryBuildTrialHandler(database, baselines, proposals, lanes, project, options, invoker,
                 defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()) is { } trial)
         {
@@ -146,6 +147,7 @@ public static class ProjectJobHandlers
                 if (IsForeground(claim.Job.InputJson)) return;
                 _ = ParsimonyAutoRun.Enqueue(database, claim.Job, baseline, retryFailed: true);
             };
+            trial.AfterInterrupted = ledger => interruptedLedgers[ledger.JobId] = ledger;
             handlers[TrialJobHandler.TrialKind] = (job, token) => trial.RunAsync(job, project, token);
             if (!foreground && Reconciled.TryAdd(workspaceKey, 0)) _ = TryReconcile(database, baselines, workspaceKey);
         }
@@ -155,10 +157,13 @@ public static class ProjectJobHandlers
         loop.AfterTerminal = async claimed =>
         {
             if (claimed.Kind != TrialJobHandler.TrialKind) return;
+            interruptedLedgers.TryRemove(claimed.JobId, out var interruptedLedger);
             var job = new JobRepository(database).Get(claimed.JobId);
             if (job is null || !JobStateMachine.IsTerminal(job.Status) || TrialJobInput.Parse(job.InputJson).ReviewInputs is null) return;
-            await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), CancellationToken.None).ConfigureAwait(false);
+            if (new ReviewReportRepository(database).HasReportForJob(job.JobId)) return;
+            await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), interruptedLedger, CancellationToken.None).ConfigureAwait(false);
         };
+        loop.AfterExit = claimed => interruptedLedgers.TryRemove(claimed.JobId, out _);
         return loop;
     }
 

@@ -57,15 +57,18 @@ public sealed class LowercasePass
     }
 
     /// <summary>Uses the exact project writing system, or the default when the case has none.</summary>
-    public static LowercasePass ForCache(SIL.LCModel.LcmCache cache, string? writingSystemId)
+    public static LowercasePass ForCache(SIL.LCModel.LcmCache cache, string? writingSystemId,
+        string? profileProjectPath = null)
     {
         ArgumentNullException.ThrowIfNull(cache);
-        if (writingSystemId is null) return ForCache(cache);
+        if (writingSystemId is null)
+            return new(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem,
+                profileProjectPath ?? cache.ProjectId.Path);
         var handle = cache.WritingSystemFactory.GetWsFromStr(writingSystemId);
         var writingSystem = handle == 0 ? null : cache.ServiceLocator.WritingSystemManager.Get(handle);
         return writingSystem is null
             ? throw new InvalidOperationException($"Writing system '{writingSystemId}' is not in the captured project.")
-            : new LowercasePass(writingSystem, cache.ProjectId.Path);
+            : new LowercasePass(writingSystem, profileProjectPath ?? cache.ProjectId.Path);
     }
 
     /// <summary>

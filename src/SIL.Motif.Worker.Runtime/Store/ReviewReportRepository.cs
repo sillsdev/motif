@@ -68,6 +68,15 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         return row.Read() ? (row.GetString(0), row.GetString(1)) : (null, null);
     }
 
+    internal bool HasReportForJob(string jobId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM ReviewReports WHERE TrialJobId=$job LIMIT 1;";
+        command.Parameters.AddWithValue("$job", jobId);
+        return command.ExecuteScalar() is not null;
+    }
+
     /// <summary>Stores a complete streamed index or an explicitly unavailable detail summary.</summary>
     public async Task<ReviewReportId> PublishAsync(ReviewReportPublication publication,
         IAsyncEnumerable<ReviewCaseDelta> cases, CancellationToken cancellationToken = default)

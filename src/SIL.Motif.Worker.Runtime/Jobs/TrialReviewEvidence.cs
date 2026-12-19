@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
@@ -59,21 +58,29 @@ public static class TrialReviewEvidence
     /// <summary>Stores partial before rows by content before the Trial job is queued.</summary>
     public static string StoreBefore(MotifDatabase database, IReadOnlyList<TrialReviewObservation> observations)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(observations, MotifJson.CreateOptions());
-        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
         var directory = SIL.Motif.Host.MotifDataPaths.ReviewBefore(database.FullPath);
         Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, digest + ".json");
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        var temporary = Path.Combine(directory, "." + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
-            File.WriteAllBytes(temporary, bytes);
+            string digest;
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 65536))
+            {
+                JsonSerializer.Serialize(stream, observations, MotifJson.CreateOptions());
+            }
+            using (var readStream = new FileStream(temporary, FileMode.Open, FileAccess.Read, FileShare.None, bufferSize: 65536))
+            {
+                digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(readStream));
+            }
+            var path = Path.Combine(directory, digest + ".json");
             try { File.Move(temporary, path, overwrite: false); }
             catch (IOException) when (File.Exists(path)) { }
+            using var verifyStream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 65536);
+            if (Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(verifyStream)) != digest)
+                throw new InvalidDataException("Before evidence digest mismatch.");
+            return digest;
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) throw new InvalidDataException("Before evidence digest mismatch.");
-        return digest;
     }
 
     /// <summary>Reads content-bound partial before rows.</summary>
@@ -87,77 +94,73 @@ public static class TrialReviewEvidence
         return JsonSerializer.Deserialize<TrialReviewObservation[]>(bytes, MotifJson.CreateOptions())
             ?? throw new InvalidDataException("Before evidence is empty.");
     }
-    /// <summary>Reads a Trial ledger, including before evidence when the worker never started.</summary>
-    public static TrialReviewLedger? ReadJob(MotifDatabase database, string jobId)
+    /// <summary>Reconstructs a Trial ledger from SQLite and retained before inputs without touching disk sidecars.</summary>
+    internal static TrialReviewLedger? BuildFromStore(MotifDatabase database, string jobId)
     {
         var job = new JobRepository(database).Get(jobId) ?? throw new KeyNotFoundException("The Trial job is missing.");
         var input = TrialJobInput.Parse(job.InputJson);
         if (input.ReviewInputs is not { } reference) return null;
-        var inputs = ReviewInputArtifacts.Read(database, reference).Inputs;
-        var ledger = Open(database, jobId, reference);
+        var artifact = ReviewInputArtifacts.Read(database, reference);
+        var inputs = artifact.Inputs;
+        var ledger = new TrialReviewLedger(jobId, reference, [], [], []);
         if (input.ReviewBeforePartial is { } partial)
-            ledger = ledger with { Before = ledger.Before.Concat(ReadBefore(database, partial))
-                .DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
+            ledger = ledger with
+            {
+                Before = ReadBefore(database, partial)
+                    .GroupBy(item => item.CaseKey, StringComparer.Ordinal)
+                    .Select(group => group.Last()).ToArray(),
+            };
         var repository = new AssessmentRepository(database);
         foreach (var partition in input.ReviewBaselines ?? [])
         {
-            var words = partition.AssessmentIds.SelectMany(id => repository.Get(id).Words ?? []);
-            ledger = ledger with { Before = ledger.Before.Concat(Observe(inputs, partition.CaseKeys, words))
-                .DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
+            var seenOwners = new HashSet<string>(StringComparer.Ordinal);
+            var words = partition.AssessmentIds
+                .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
+                .SelectMany(id => repository.Get(id).Words ?? []);
+            var observed = Observe(inputs, partition.CaseKeys, words);
+            ledger = ledger with
+            {
+                Before = ledger.Before.Count == 0
+                    ? observed
+                    : ledger.Before.Concat(observed)
+                        .GroupBy(item => item.CaseKey, StringComparer.Ordinal)
+                        .Select(group => group.Last()).ToArray(),
+            };
         }
-        if (input.ReviewBeforeStopCode is { } stop && !ledger.Interruptions.Any(item => item.Side == "before" && item.Code == stop))
+        if (artifact.BaselineFile is { } baselineFile && File.Exists(baselineFile))
+            ledger = ledger with { Before = TrialExportCapture.FreezeObservations(ledger.Before, baselineFile) };
+        if (input.ReviewBeforeStopCode is { } stop)
             ledger = Interrupt(ledger, inputs, "before", stop);
-        return ledger;
-    }
-
-    /// <summary>Creates or reads the ledger while preserving an earlier attempt's evidence.</summary>
-    public static TrialReviewLedger Open(MotifDatabase database, string jobId, ReviewInputReference inputs)
-    {
-        var path = PathFor(database, jobId);
-        if (!File.Exists(path)) return new(jobId, inputs, [], [], []);
-        var ledger = JsonSerializer.Deserialize<TrialReviewLedger>(File.ReadAllBytes(path), MotifJson.CreateOptions())
-            ?? throw new InvalidDataException("The Trial review ledger is empty.");
-        if (ledger.JobId != jobId || ledger.Inputs != inputs)
-            throw new InvalidDataException("The Trial review ledger does not match its job.");
-        return ledger;
-    }
-
-    /// <summary>Atomically publishes a complete ledger snapshot for a job.</summary>
-    public static void Save(MotifDatabase database, TrialReviewLedger ledger)
-    {
-        var path = PathFor(database, ledger.JobId);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        if (!string.IsNullOrWhiteSpace(job.ResultJson) &&
+            TrialJobHandler.TryParseCompletionReview(job.ResultJson) is { } completion)
         {
-            File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(ledger, MotifJson.CreateOptions()));
-            File.Move(temporary, path, overwrite: true);
+            if (completion.ReviewAfter is not null)
+            {
+                var after = new List<TrialReviewObservation>();
+                foreach (var partition in completion.ReviewAfter)
+                {
+                    var seenOwners = new HashSet<string>(StringComparer.Ordinal);
+                    var words = partition.AssessmentIds
+                        .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
+                        .SelectMany(id => repository.Get(id).Words ?? []);
+                    after.AddRange(Observe(inputs, partition.CaseKeys, words));
+                }
+                ledger = ledger with
+                {
+                    After = after.DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray(),
+                };
+            }
+            ledger = ledger with
+            {
+                BeforeWarnings = completion.ReviewBeforeWarnings,
+                AfterWarnings = completion.ReviewAfterWarnings,
+                CandidateFileDigest = completion.ReviewCandidateFileDigest,
+                ShadowedAlternates = completion.ReviewShadowedAlternates,
+                GdrSync = completion.ReviewGdrSync,
+                GdrClaimScopes = completion.ReviewGdrClaimScopes,
+            };
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
-    }
-
-    internal static void SaveForClaim(MotifDatabase database, TrialReviewLedger ledger, string? claimToken) =>
-        WithClaim(database, ledger.JobId, claimToken, () => Save(database, ledger));
-
-    internal static void WithClaim(MotifDatabase database, string jobId, string? claimToken, Action publish) =>
-        WithClaim(database, jobId, claimToken, (_, _) => publish());
-
-    internal static void WithClaim(MotifDatabase database, string jobId, string? claimToken,
-        Action<SqliteConnection, SqliteTransaction> publish)
-    {
-        if (string.IsNullOrWhiteSpace(claimToken))
-            throw new OperationCanceledException("The Trial has no active claim for review evidence publication.");
-        using var connection = database.OpenConnection();
-        using var transaction = connection.BeginTransaction();
-        using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "SELECT COUNT(*) FROM Jobs WHERE JobId = $id AND ClaimToken IS $token;";
-        command.Parameters.AddWithValue("$id", jobId);
-        command.Parameters.AddWithValue("$token", (object?)claimToken ?? DBNull.Value);
-        if (Convert.ToInt64(command.ExecuteScalar()) != 1)
-            throw new OperationCanceledException("The Trial claim no longer owns review evidence publication.");
-        publish(connection, transaction);
-        transaction.Commit();
+        return ledger;
     }
 
     /// <summary>Maps only producer-attributed word rows to the planned cases of one partition.</summary>
@@ -165,11 +168,15 @@ public static class TrialReviewEvidence
         IReadOnlyCollection<string> caseKeys, IEnumerable<AssessedWord> words)
     {
         var selected = caseKeys.ToHashSet(StringComparer.Ordinal);
-        var rows = words.GroupBy(word => word.Word, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        return inputs.Cases.Where(item => selected.Contains(item.CaseKey) && rows.ContainsKey(item.Word))
-            .Select(item => new TrialReviewObservation(item.CaseKey, item.Word, rows[item.Word].Outcome,
-                rows[item.Word].Morphology)).ToArray();
+        var rows = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
+        foreach (var word in words) rows.TryAdd(word.Word, word);
+        var observed = new List<TrialReviewObservation>(Math.Min(selected.Count, rows.Count));
+        foreach (var item in inputs.Cases)
+        {
+            if (selected.Contains(item.CaseKey) && rows.TryGetValue(item.Word, out var row))
+                observed.Add(new TrialReviewObservation(item.CaseKey, item.Word, row.Outcome, row.Morphology));
+        }
+        return observed;
     }
 
     /// <summary>Records an interruption without assigning it to undispatched or unattributed cases.</summary>
@@ -184,13 +191,5 @@ public static class TrialReviewEvidence
             stopped.Order(StringComparer.Ordinal).ToArray(), inputs.Cases.Select(item => item.CaseKey)
                 .Where(key => !completed.Contains(key) && !stopped.Contains(key)).Order(StringComparer.Ordinal).ToArray());
         return ledger with { Interruptions = [.. ledger.Interruptions, interruption] };
-    }
-
-    private static string PathFor(MotifDatabase database, string jobId)
-    {
-        if (string.IsNullOrWhiteSpace(jobId))
-            throw new ArgumentException("Invalid job identity.", nameof(jobId));
-        var key = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(jobId)));
-        return Path.Combine(SIL.Motif.Host.MotifDataPaths.ReviewEvidence(database.FullPath), key + ".json");
     }
 }

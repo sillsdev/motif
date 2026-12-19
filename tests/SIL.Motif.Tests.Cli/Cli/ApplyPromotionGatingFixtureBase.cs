@@ -140,6 +140,26 @@ public abstract class ApplyPromotionGatingFixtureBase
                   new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0)) { GateWords = 2 }
               : null,
           ExpectedLosses = scenario == "covered-loss" ? words : scenario == "partial-expected" ? ["alpha"] : [] };
+        // "loss-signed" carries Reading signatures, as a real Trial does.
+        ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
+            "33333333-3333-3333-3333-333333333333", null, null)]);
+        ParseWordEvidence Before(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false,
+            [scenario == "loss-signed" ? new ReadingSignatureReader(null).Capture(Reading()) : Reading()], []);
+        var loses = scenario is "loss" or "loss-signed" or "partial-expected" or "covered-loss";
+        var beforeObservations = words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Before(word))).ToArray();
+        var afterObservations = words.Select(word => new TrialReviewObservation("case-" + word, word,
+            scenario == "unmeasured" ? "timed-out" : loses ? "no-analysis" : "analysed",
+            scenario == "unmeasured" ? Before(word) with { TimedOut = true, Analyses = [] } :
+            loses ? Before(word) with { Analyses = [] } : Before(word))).ToArray();
+        var beforePartial = beforeObservations.Length > 0 ? TrialReviewEvidence.StoreBefore(database, beforeObservations) : null;
+        var afterAssessmentId = "assessment/" + Guid.NewGuid().ToString("N");
+        var selection = SIL.Motif.Host.Corpus.Selection.Create("scope", words);
+        new AssessmentRepository(database).Record(new NewAssessmentRecord(afterAssessmentId, null, null, "pangloss",
+            "Coverage", "{}", "scope", new AssessmentSubject.Words(selection, "none", "1"),
+            JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
+            new AssessmentRecordMaterial.Words(afterObservations.Select(row =>
+                new AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology }).ToArray(), null)));
+        input = input with { ReviewBeforePartial = beforePartial };
         var jobs = new JobRepository(database);
         var job = jobs.Create("gate-" + Guid.NewGuid().ToString("N"), key, "trial",
             JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
@@ -149,26 +169,17 @@ public abstract class ApplyPromotionGatingFixtureBase
             StoredTrialJob.LatestDryRunJson(jobs, key, proposalId) is { } dryRunJson)
             running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
         var completion = JsonSerializer.Serialize(new { baselineToken = baseline, assessmentIds = Array.Empty<string>(),
-            allWords = false, droppedGrammar = new DroppedGrammar([], 0) }, MotifJson.CreateOptions());
+            allWords = false, droppedGrammar = new DroppedGrammar([], 0),
+            reviewAfter = new[] { new ReviewAfterPartition("ws", afterObservations.Select(row => row.CaseKey).ToArray(), [afterAssessmentId]) } },
+            MotifJson.CreateOptions());
         jobs.Transition(running.JobId, scenario switch
         {
             "failed-latest" => JobStatus.Failed,
             "cancelled-latest" => JobStatus.Cancelled,
             _ => JobStatus.Completed,
         }, completion);
-        // "loss-signed" carries Reading signatures, as a real Trial does.
-        ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
-            "33333333-3333-3333-3333-333333333333", null, null)]);
-        ParseWordEvidence Before(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false,
-            [scenario == "loss-signed" ? new ReadingSignatureReader(null).Capture(Reading()) : Reading()], []);
-        var loses = scenario is "loss" or "loss-signed" or "partial-expected" or "covered-loss";
-        TrialReviewEvidence.Save(database, new TrialReviewLedger(job.JobId, reference,
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Before(word))).ToArray(),
-            words.Select(word => new TrialReviewObservation("case-" + word, word,
-                scenario == "unmeasured" ? "timed-out" : loses ? "no-analysis" : "analysed",
-                scenario == "unmeasured" ? Before(word) with { TimedOut = true, Analyses = [] } :
-                loses ? Before(word) with { Analyses = [] } : Before(word))).ToArray(), []));
-        var reportId = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId)).GetAwaiter().GetResult();
+        var ledger = new TrialReviewLedger(job.JobId, reference, beforeObservations, afterObservations, []);
+        var reportId = new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), ledger).GetAwaiter().GetResult();
         if (scenario == "changed-policy")
             File.AppendAllText(Path.ChangeExtension(_fwDataPath, ".motif.toml"), "\n[gain-gate]\nmode = \"hold\"\n");
         if (scenario == "changed-gold-list")

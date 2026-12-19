@@ -357,9 +357,12 @@ public static class StorePruneCommand
 
     /// <summary>
     /// Releases what a committed Apply superseded, with the walk <c>store prune</c> makes but no compaction: the row
-    /// removals commit first, then the runs and the source folders of exactly those runs go, not a sweep of every store. A crash between the two leaves unreferenced
-    /// files only, which the next release or <c>store prune</c> removes. <paramref name="live"/> names the Assessments
-    /// the Apply just made current; they and anything a live Trial, Proposal or Baseline pin references stay.
+    /// removals commit first, then the runs, the source entries of those runs, and any aged unreferenced
+    /// <c>assessment-sources</c> entries go (reading the machine store read-only without sweeping other families or
+    /// forgetting missing projects), followed by a non-blocking WAL checkpoint and incremental vacuum. A crash between
+    /// commit and file release leaves unreferenced files only, which the next release or <c>store prune</c> removes.
+    /// <paramref name="live"/> names the Assessments the Apply just made current; they and anything a live Trial,
+    /// Proposal or Baseline pin references stay.
     /// </summary>
     internal static SupersededRelease ReleaseSuperseded(MotifDatabase database, ProjectLocator project,
         ProjectParseLease lease, IReadOnlyCollection<string> live, string? managedRoot = null,
@@ -371,10 +374,13 @@ public static class StorePruneCommand
             explain: false);
         if (rows.Refusal is not null) throw new InvalidOperationException(rows.Refusal.Message);
         afterRowsCommitted?.Invoke();
-        var files = ReleaseFiles(database, project, lease, managedRoot, rows.RemovedInvocations, sweepUserData: false,
+        var root = managedRoot ?? RunnerOptions.ResolveRoot();
+        var files = ReleaseFiles(database, project, lease, root, rows.RemovedInvocations, sweepUserData: false,
             cancellationToken, evictedReviewReportIds: rows.Closed.EvictedReviewReportIds);
-        var sources = UserDataSweep.ReleaseSources(managedRoot ?? RunnerOptions.ResolveRoot(), database.FullPath,
+        StoreCompaction.TryCheckpointAndIncrementalVacuum(connection);
+        var sources = UserDataSweep.ReleaseSources(root, database.FullPath,
             rows.SourceCandidates ?? [], cancellationToken);
+        sources += UserDataSweep.ReleaseAgedSources(root, database.FullPath, SupersededTrialRetention.SourceAge, cancellationToken);
         return new SupersededRelease(rows.Removed, files.Reclaimed.Pruned, sources);
     }
 
@@ -412,9 +418,12 @@ public static class StorePruneCommand
             cancellationToken, rows.Files is null ? null : new HashSet<string>(rows.Files, StringComparer.Ordinal),
             closedEvicted.EvictedReviewReportIds);
         var (sidecars, schemaBackups, reclaimed, swept) = (files.Sidecars, files.SchemaBackups, files.Reclaimed, files.Swept);
-        var releasedSources = collectSources && !files.Stopped
-            ? UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken)
-            : 0;
+        var releasedSources = 0;
+        if (collectSources && !files.Stopped)
+        {
+            releasedSources = UserDataSweep.ReleaseSources(planRoot, database.FullPath, rows.SourceCandidates ?? [], cancellationToken);
+            releasedSources += UserDataSweep.ReleaseAgedSources(planRoot, database.FullPath, SupersededTrialRetention.SourceAge, cancellationToken);
+        }
         if (files.Stopped)
             return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                 new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
@@ -459,11 +468,5 @@ public static class StorePruneCommand
         IReadOnlySet<string>? allowed) =>
         UserDataSweep.SweepAfterRelease(root, storePath, UnreferencedRunAge, cancellationToken, allowed, Forget.Value);
 
-    private static bool Checkpoint(SqliteConnection connection)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-        using var reader = command.ExecuteReader();
-        return reader.Read() && reader.GetInt64(0) == 0;
-    }
+    private static bool Checkpoint(SqliteConnection connection) => StoreCompaction.TryCheckpoint(connection);
 }

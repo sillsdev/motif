@@ -49,7 +49,7 @@ public sealed class RetainedInvocationRepository
 
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        AssessmentRepository.InsertRecords(connection, transaction, assessments);
+        AssessmentRepository.InsertRecords(connection, transaction, assessments, cancellationToken);
         InsertAggregate(connection, transaction, retained);
         InsertMembers(connection, transaction, retained);
         cancellationToken.ThrowIfCancellationRequested();

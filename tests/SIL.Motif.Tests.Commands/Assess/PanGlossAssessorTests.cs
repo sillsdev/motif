@@ -534,8 +534,19 @@ public sealed class PanGlossAssessorTests : IDisposable
                 request = batch with { Words = ["other"] };
             var outcome = await inner.RunAsync(request, label, cancellationToken, wallClockCap);
             RetryThreads = (outcome as PanGlossOutcome.Completed)?.BatchEvidence?.Threads;
-            return failure == "empty" && outcome is PanGlossOutcome.Completed done
-                ? done with { Output = string.Empty } : outcome;
+            if (failure == "empty" && outcome is PanGlossOutcome.Completed done)
+            {
+                File.WriteAllText(done.BatchEvidence!.TsvPath, string.Empty);
+                return done with
+                {
+                    Output = string.Empty,
+                    BatchEvidence = done.BatchEvidence with
+                    {
+                        TsvSha256 = BatchInvocationEvidence.DigestFile(done.BatchEvidence.TsvPath),
+                    },
+                };
+            }
+            return outcome;
         }
     }
 
@@ -714,7 +725,7 @@ public sealed class PanGlossAssessorTests : IDisposable
             if (!mutateTsv)
             {
                 var morphology = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Responses.ParseWordEvidence>(
-                    completed.MorphologyOutput!, SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions)!;
+                    File.ReadAllText(evidence.AnalysesPath!), SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions)!;
                 var changed = morphology with
                 {
                     Analyses =
@@ -733,12 +744,13 @@ public sealed class PanGlossAssessorTests : IDisposable
                         SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions),
                 };
             }
-            var lineEnd = completed.Output.IndexOf('\n');
-            var cells = completed.Output[..lineEnd].Split('\t');
+            var tsvText = File.ReadAllText(evidence.TsvPath);
+            var lineEnd = tsvText.IndexOf('\n');
+            var cells = tsvText[..lineEnd].Split('\t');
             cells[^1] = "forged-signature";
             return completed with
             {
-                Output = string.Join('\t', cells) + completed.Output[lineEnd..],
+                Output = string.Join('\t', cells) + tsvText[lineEnd..],
             };
         }
     }
@@ -818,7 +830,8 @@ public sealed class PanGlossAssessorTests : IDisposable
             const string warnings = "warning: retained diagnostic";
             File.WriteAllText(evidence.TsvPath, rows);
             File.WriteAllText(evidence.StandardErrorPath, warnings);
-            var morphology = SIL.Motif.Host.Parser.ParseMorphEvidence.Read(completed.MorphologyOutput!, ["motifa", "motifb"])
+            var morphology = SIL.Motif.Host.Parser.ParseMorphEvidence.Read(
+                File.ReadAllText(evidence.AnalysesPath!), ["motifa", "motifb"])
                 .Select((row, index) => row with
                 {
                     ElapsedMs = index == 0 ? 700 : 12, Capped = index == 0,

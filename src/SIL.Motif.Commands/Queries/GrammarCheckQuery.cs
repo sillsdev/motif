@@ -189,6 +189,7 @@ public static class GrammarCheckQuery
                 if (storedAnalyses != StoredAnalysisComparison.Off)
                     projected = StoredAnalysisBundleWarnings.AddTo(projected, Cache());
                 projected = ReduplicationOrderWarnings.AddTo(projected, Cache());
+                projected = OverlappingSimultaneousFocusWarnings.AddTo(projected, Cache());
                 response = projected with
                 {
                     Findings = projected.Findings.Select(finding => WithReach(finding, Cache)).ToArray(),

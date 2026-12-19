@@ -113,10 +113,14 @@ public sealed class TrialExportCapture
     }
 
     /// <summary>Publishes observations for a Trial interrupted before the worker could measure the candidate.</summary>
-    public static void PublishInterrupted(MotifDatabase database, JobRecord job, Side side, string code, string message)
+    public static void PublishInterrupted(MotifDatabase database, JobRecord job, Side side, string code, string message) =>
+        _ = PublishInterruptedWithLedger(database, job, side, code, message);
+
+    internal static TrialReviewLedger? PublishInterruptedWithLedger(MotifDatabase database, JobRecord job, Side side,
+        string code, string message)
     {
         var input = TrialJobInput.Parse(job.InputJson);
-        if (input.ReviewInputs is not { } reference) return;
+        if (input.ReviewInputs is not { } reference) return null;
         var capture = new TrialExportCapture(database, ReviewInputArtifacts.Read(database, reference), input);
         if (input.ReviewBeforePartial is { } partial)
             capture.BeforePartial(TrialReviewEvidence.ReadBefore(database, partial));
@@ -127,10 +131,38 @@ public sealed class TrialExportCapture
         }
         if (side == Side.Before) capture.BeforeInterrupted(code, message);
         else capture.AfterInterrupted(code, message);
-        var ledger = TrialReviewEvidence.ReadJob(database, job.JobId)!;
-        TrialReviewEvidence.Save(database, capture.FreezeLedgerReadings(ledger, null));
+        var ledger = TrialReviewEvidence.BuildFromStore(database, job.JobId)!;
+        if (side == Side.After && !ledger.Interruptions.Any(item => item.Side == "after" && item.Code == code))
+            ledger = TrialReviewEvidence.Interrupt(ledger, capture._input.Inputs, "after", code);
+        var frozen = capture.FreezeLedgerReadings(ledger, null);
         capture.Publish(database, job.JobId);
+        return frozen;
     }
+
+    internal static IReadOnlyList<TrialReviewObservation> FreezeObservations(
+        IReadOnlyList<TrialReviewObservation> observations, string? baselinePath)
+    {
+        bool NeedsRowCapture(TrialReviewObservation row) =>
+            MorphologyNeedsCapture(row.Morphology) || row.ExpandedForms?.Any(MorphologyNeedsCapture) == true;
+        if (!observations.Any(NeedsRowCapture)) return observations;
+        using var project = baselinePath is not null && File.Exists(baselinePath) ? BaselineReadCache.Open(baselinePath) : null;
+        var reader = new ReadingSignatureReader(project?.Cache);
+        return observations.Select(row => !NeedsRowCapture(row) ? row : row with
+        {
+            Morphology = row.Morphology is null ? null : FreezeMorphology(reader, row.Morphology),
+            ExpandedForms = row.ExpandedForms?.Select(form => FreezeMorphology(reader, form)).ToArray(),
+        }).ToArray();
+    }
+
+    private static bool MorphologyNeedsCapture(ParseWordEvidence? morphology) =>
+        morphology?.Analyses?.Any(NeedsCapture) == true;
+
+    private static ParseWordEvidence FreezeMorphology(ReadingSignatureReader reader, ParseWordEvidence morphology) =>
+        !MorphologyNeedsCapture(morphology) ? morphology :
+        morphology with { Analyses = morphology.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray() };
+
+    private static bool NeedsCapture(ParseAnalysis analysis) =>
+        HasMorphemes(analysis) && analysis.MorphemeAcceptance is null;
 
     internal TrialReviewLedger FreezeLedgerReadings(TrialReviewLedger ledger, string? baselinePath)
     {
@@ -158,10 +190,12 @@ public sealed class TrialExportCapture
         _after.FreezeReadings(_candidatePath);
     }
 
+    internal bool FrozeAfterReadings => _after.FrozeReadings;
+
     internal ParseWordEvidence? Morphology(bool before, string? writingSystem, string word) =>
         (before ? _before : _after).Read(writingSystem, word)?.Morphology;
 
-    internal void Publish(MotifDatabase database, string jobId, string? token = null)
+    internal void Publish(MotifDatabase database, string jobId, string? token = null, bool releaseAfter = true)
     {
         if (_published || _input.Baseline is not { } baseline) return;
         FreezeReadings(null);
@@ -238,7 +272,11 @@ public sealed class TrialExportCapture
             new(cases.Count, expanded, afterFinished, new(beforeDispatched, beforeFinished), new(afterDispatched, afterFinished)),
             provenance, interruption, cases.Select(Project), token, secondPass);
         _published = true;
+        _before.ReleaseObservations();
+        if (releaseAfter) _after.ReleaseObservations();
     }
+
+    internal void ReleaseAfterObservations() => _after.ReleaseObservations();
 
     private int CountSettledReparses(IReadOnlyList<ReviewPlannedCase> cases)
     {
@@ -499,26 +537,23 @@ public sealed class TrialExportCapture
             forms.Add(form);
         }
 
+        internal bool FrozeReadings { get; private set; }
+
+        internal void ReleaseObservations()
+        {
+            _observations.Clear();
+            _freshRows.Clear();
+        }
+
         internal void FreezeReadings(string? path)
         {
-            var pending = _observations.Where(pair => pair.Value.Morphology?.Analyses?.Any(NeedsCapture) == true).ToArray();
+            var pending = _observations.Where(pair => MorphologyNeedsCapture(pair.Value.Morphology)).ToArray();
             if (pending.Length == 0) return;
+            FrozeReadings = true;
             using var project = path is not null && File.Exists(path) ? BaselineReadCache.Open(path) : null;
             var reader = new ReadingSignatureReader(project?.Cache);
             foreach (var (key, word) in pending)
-            {
-                var morphology = word.Morphology!;
-                _observations[key] = word with
-                {
-                    Morphology = morphology with
-                    {
-                        Analyses = morphology.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray(),
-                    },
-                };
-            }
+                _observations[key] = word with { Morphology = FreezeMorphology(reader, word.Morphology!) };
         }
-
-        private static bool NeedsCapture(ParseAnalysis analysis) => HasMorphemes(analysis) &&
-            analysis.MorphemeAcceptance is null;
     }
 }
