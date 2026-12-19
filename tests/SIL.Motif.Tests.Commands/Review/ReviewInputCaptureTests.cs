@@ -242,6 +242,52 @@ public sealed class ReviewInputCaptureTests
         Assert.Equal(other.Value, retained.ProposalId);
     }
 
+    [Fact]
+    public async Task CapturedInputsWithProjectIdentitiesRoundTripIdenticallyThroughCompactStore()
+    {
+        var root = MachineScope.Scratch(nameof(ReviewInputCaptureTests), Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var database = MotifDatabase.OpenOwned(Path.Combine(root, "project.db"),
+                new ProjectLocator(Path.Combine(root, "project.fwdata"), "project"),
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            var wf1 = Guid.NewGuid();
+            var wf2 = Guid.NewGuid();
+            var wf3 = Guid.NewGuid();
+            string MakeWordKey(string ws, Guid g) => "sha256:" + Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ws + "\0" + g.ToString("D"))));
+            var wf1Id = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(wf1).Value;
+            var wf2Id = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(wf2).Value;
+            var wf3Id = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(wf3).Value;
+            var identities = new[]
+            {
+                new ReviewProjectWordIdentity("cat", "qaa", "qaa", wf1Id, MakeWordKey("qaa", wf1)),
+                new ReviewProjectWordIdentity("cat", "qab", "qab", wf2Id, MakeWordKey("qab", wf2)),
+                new ReviewProjectWordIdentity("dog", "qaa", "qaa", wf3Id, MakeWordKey("qaa", wf3)),
+            };
+            var assertion = new ReviewAssertion("a1", "r1",
+                new ApprovedMorphology([]) { SourceWordformGuid = wf1.ToString("D") },
+                ReferenceAuthority.Human, "person", "rev", true, false, true, ["ref"]);
+            var set = Set("controls", "reference",
+                Member("c1", "cat") with { WordformId = wf1Id, ExpectationRefs = ["a1"] },
+                Member("c2", "unresolved-member"));
+            var captured = await ReviewInputCapture.CaptureAsync("project", "proposal", "sha256:parser",
+                [set], null, ["cat", "dog", "extra-touched"], identities, [assertion], [],
+                explicitWords: ["dog", "extra-explicit"], corpusWords: new HashSet<string>(["cat"], StringComparer.OrdinalIgnoreCase));
+            var artifact = new ReviewInputArtifact(captured, new Dictionary<string, byte[]> { ["controls"] = [1, 2, 3] });
+
+            var reference = ReviewInputArtifacts.Store(database, artifact);
+            var loaded = ReviewInputArtifacts.Read(database, reference);
+            var options = SIL.Motif.Contract.MotifJson.CreateOptions();
+            Assert.Equal(
+                System.Text.Json.JsonSerializer.Serialize(captured, options),
+                System.Text.Json.JsonSerializer.Serialize(loaded.Inputs, options));
+            Assert.Single(Directory.GetFiles(Path.Combine(database.FullPath + ".review-inputs", "catalogs"), "*.gz"));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     private static Task<SIL.Motif.Contract.Review.FrozenReviewInputs> Capture(
         IReadOnlyList<ReviewCaptureSet> sets, IReadOnlyList<string> touched, IReadOnlyList<string>? chosen = null) =>
         ReviewInputCapture.CaptureAsync("project", "proposal", null, sets, chosen, touched, [], [], []);
