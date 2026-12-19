@@ -29,6 +29,8 @@ public static class ParseMorphEvidence
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ConfigureParseWire } },
     };
 
+    private sealed record WireUnsegmentableAt(int CharIndex, int Offset);
+
     private static void ConfigureParseWire(JsonTypeInfo info)
     {
         if (info.Type == typeof(ParseAnalysis))
@@ -42,6 +44,19 @@ public static class ParseMorphEvidence
             foreach (var property in info.Properties)
                 if (property.Name == "schemaVersion")
                     property.IsRequired = true;
+            var unsegmentableAt = info.CreateJsonPropertyInfo(typeof(WireUnsegmentableAt), "unsegmentableAt");
+            unsegmentableAt.Get = static _ => null;
+            unsegmentableAt.ShouldSerialize = static (_, _) => false;
+            unsegmentableAt.Set = static (target, value) =>
+            {
+                if (value is not WireUnsegmentableAt pos)
+                    return;
+                if (!((ParseWordEvidence)target).InvalidShape)
+                    throw new JsonException("unsegmentableAt is only valid when invalidShape is true.");
+                if (pos.CharIndex < 0 || pos.Offset < 0)
+                    throw new JsonException("unsegmentableAt indices must be non-negative.");
+            };
+            info.Properties.Add(unsegmentableAt);
         }
     }
 

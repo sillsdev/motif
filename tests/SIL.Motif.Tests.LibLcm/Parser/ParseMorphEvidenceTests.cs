@@ -97,6 +97,29 @@ public sealed class ParseMorphEvidenceTests
         }
     }
 
+    [Fact]
+    public void WireAcceptsUnsegmentableAtOnlyOnInvalidShapeWithoutEmittingIt()
+    {
+        var invalidRow = Row() with { InvalidShape = true };
+        var wire = JsonSerializer.Serialize(invalidRow, ParseMorphEvidence.JsonOptions);
+        var withPos = wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":0}");
+        var parsed = Assert.Single(ParseMorphEvidence.Read(withPos, ["word"]));
+        Assert.True(parsed.InvalidShape);
+        Assert.DoesNotContain("unsegmentableAt", JsonSerializer.Serialize(parsed, ParseMorphEvidence.JsonOptions));
+
+        var validWire = JsonSerializer.Serialize(Row(Analysis(Form, Msa)), ParseMorphEvidence.JsonOptions);
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(
+            validWire.Replace("\"invalidShape\":false", "\"invalidShape\":false,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":0}"), ["word"]));
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(
+            wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":-1,\"offset\":0}"), ["word"]));
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(
+            wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":-1}"), ["word"]));
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(
+            wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0}"), ["word"]));
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(
+            wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":0,\"extra\":1}"), ["word"]));
+    }
+
     private static ParseAnalysis Analysis(string form, string msa) => new([new(form, msa, null, null)]);
     private static ApprovedMorphology Expected(ParseAnalysis analysis) => new(analysis.Morphs
         .Select(morph => new ApprovedMorph(morph.Form, morph.Msa, morph.InflType, [])).ToArray());
