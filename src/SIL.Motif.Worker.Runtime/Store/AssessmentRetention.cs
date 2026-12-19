@@ -460,13 +460,18 @@ internal static class AssessmentRetention
 
         internal void MarkJobsRemoved(IEnumerable<string> jobIds, IEnumerable<string> reviewReportIds)
         {
-            var removedJobs = false;
+            var knownSuperseded = _supersededTrials?.Select(trial => trial.JobId).ToHashSet(StringComparer.Ordinal);
+            var invalidateSuperseded = false;
             foreach (var id in jobIds)
-                if (_hiddenJobs.Add(id)) removedJobs = true;
+                if (_hiddenJobs.Add(id) && knownSuperseded is not null && !knownSuperseded.Contains(id))
+                    invalidateSuperseded = true;
             foreach (var id in reviewReportIds)
                 _hiddenReviewReports.Add(id);
-            if (removedJobs && _supersededTrials is not null)
-                _supersededTrials.RemoveAll(trial => _hiddenJobs.Contains(trial.JobId));
+            if (_supersededTrials is not null)
+            {
+                if (invalidateSuperseded) _supersededTrials = null;
+                else _supersededTrials.RemoveAll(trial => _hiddenJobs.Contains(trial.JobId));
+            }
         }
 
         internal List<(string Reason, HashSet<string> Ids)> GetHolds(IReadOnlyCollection<string> currentEvidence)

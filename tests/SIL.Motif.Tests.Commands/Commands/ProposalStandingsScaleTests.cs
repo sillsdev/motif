@@ -85,5 +85,57 @@ public sealed class ProposalStandingsScaleTests(ITestOutputHelper output) : IDis
         Assert.Equal(2, card.Trial.ApprovedTotal.Before);
     }
 
+    [Fact]
+    public void SingleTargetLostApprovedMatchesMixedNfcAndNfdWords()
+    {
+        const string composed = "\u0BAA\u0BCA\u0BA9\u0BCD";
+        const string decomposed = "\u0BAA\u0BC6\u0BBE\u0BA9\u0BCD";
+        var directory = Path.Combine(_root, "nfc-nfd-lost");
+        Directory.CreateDirectory(directory);
+        using var fixture = new TrialsTests.ProjectFixture(directory);
+        fixture.SetDefaultSelection([fixture.TextId], []);
+        var tokenJson = System.Text.Json.JsonSerializer.Serialize(fixture.Token, SIL.Motif.Contract.MotifJson.CreateOptions());
+        var scopeJson = SIL.Motif.Host.Assess.ScopeCodec.Write(new SIL.Motif.Host.Assess.StoredScope.Trial(
+            "all", [], [], TimeSpan.FromSeconds(1), SIL.Motif.Contract.Assess.ParserWorkLimit.Default));
+        var inv = new SIL.Motif.Host.PanGloss.BatchInvocationEvidence("inv-shared", "src", "sh", "exe",
+            "w", "wh", "t", "th", "e", "eh", null, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1);
+        var repo = new SIL.Motif.Worker.Store.AssessmentRepository(fixture.Database);
+        repo.Record(new SIL.Motif.Worker.Store.NewAssessmentRecord(
+            "base-cov", null, null, "pangloss", AssessmentKinds.Coverage, "{}", "sha256:s",
+            new SIL.Motif.Host.Assess.AssessmentSubject.Words(
+                SIL.Motif.Host.Corpus.Selection.Create("Default", ["cat"]), "whitespace", "1"),
+            tokenJson, "o", "sem", "g", "mf", "p", 0,
+            new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words([new AssessedWord("cat", "analysed", [])])
+                { Invocation = inv }, "2026-09-24T10:45:00Z"));
+        repo.Record(new SIL.Motif.Worker.Store.NewAssessmentRecord(
+            "base-corr", null, null, "pangloss", AssessmentKinds.Correctness, scopeJson, "sha256:s",
+            new SIL.Motif.Host.Assess.AssessmentSubject.Words(
+                SIL.Motif.Host.Corpus.Selection.Create("Default", [composed]), "none", "1"),
+            tokenJson, "o", "sem", "g", "mf", "p", 0,
+            new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(
+                [SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(composed, true)])
+                { Invocation = inv }, "2026-09-24T10:45:00Z"));
+        var proposal = fixture.SaveProposal();
+        fixture.RecordAssessment(proposal, "trial-cov", AssessmentKinds.Coverage);
+        repo.Record(new SIL.Motif.Worker.Store.NewAssessmentRecord(
+            "trial-corr", proposal.Id, proposal.Digest, "pangloss", AssessmentKinds.Correctness, scopeJson, "sha256:s",
+            new SIL.Motif.Host.Assess.AssessmentSubject.Words(
+                SIL.Motif.Host.Corpus.Selection.Create("Default", [decomposed]), "none", "1"),
+            tokenJson, "o", "sem", "g", "mf", "p", 0,
+            new SIL.Motif.Worker.Store.AssessmentRecordMaterial.Words(
+                [SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(decomposed, false)]),
+            "2026-09-24T11:00:00Z"));
+        fixture.CreateJob(proposal.Json, "2026-09-24T11:00:00Z", "trial-nfc", ["trial-cov", "trial-corr"],
+            allWords: true, baselineAssessmentIds: ["base-cov"]);
+
+        var standings = ProposalStandingsCommand.Read(fixture.Database, fixture.Project, includeSetAside: false);
+
+        Assert.True(standings.Succeeded, standings.Refusal?.Message);
+        var card = Assert.Single(standings.Value!.Proposals);
+        Assert.NotNull(card.Trial);
+        Assert.Equal(1, card.Trial.LostApproved);
+        Assert.True(card.Trial.LostApprovedKnown);
+    }
+
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 }

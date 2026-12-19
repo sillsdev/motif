@@ -189,7 +189,7 @@ public static class ProposalStandingsCommand
                         if (beforeId is not null)
                         {
                             IReadOnlySet<string>? scopeWords = lostTargets.Count == 1
-                                ? trialCorrectness.Selection.Words.ToHashSet(StringComparer.Ordinal)
+                                ? ExpandNormalizedWords(trialCorrectness)
                                 : null;
                             loadedBefore = assessments.GetForCorrectness(beforeId, scopeWords);
                         }
@@ -380,6 +380,20 @@ public static class ProposalStandingsCommand
         {
             return (0, false, []);
         }
+    }
+
+    private static HashSet<string> ExpandNormalizedWords(AssessmentRecord assessment)
+    {
+        var expanded = new HashSet<string>(StringComparer.Ordinal);
+        void AddForms(string word)
+        {
+            expanded.Add(word);
+            expanded.Add(word.Normalize(System.Text.NormalizationForm.FormD));
+            expanded.Add(word.Normalize(System.Text.NormalizationForm.FormC));
+        }
+        foreach (var word in assessment.Selection.Words) AddForms(word);
+        foreach (var word in assessment.Words ?? []) AddForms(word.Word);
+        return expanded;
     }
 
     private sealed record Candidate(ProposalRecord Record, ContractProposal Proposal, bool IsPendingDraft,

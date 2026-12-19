@@ -311,6 +311,24 @@ public sealed class ReviewInputArtifactsTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => ReviewInputArtifacts.Read(_database, reference));
     }
 
+    [Theory]
+    [InlineData("{not-json", null)]
+    [InlineData("""{"reviewInputs":"bad"}""", "proposal-a")]
+    [InlineData("""{"reviewInputs":{"Sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"proposalJson":"{}"}""", null)]
+    [InlineData("""{"reviewInputs":{"Sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"reviewBeforePartial":123}""", "proposal-a")]
+    public void UnretainedFailsClosedOnCorruptTrialInputOrMissingProposalIdentity(string inputJson, string? trialProposalId)
+    {
+        ExecSql("""
+            INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, TrialProposalId)
+            VALUES ('job-bad', 'project', 'trial', 'completed', 'job-bad', '2026-11-07T00:00:00Z', '2026-11-07T00:00:00Z', $pid);
+            INSERT INTO JobPayloads (JobId, InputJson) VALUES ('job-bad', $input);
+            """, ("$pid", trialProposalId), ("$input", inputJson));
+
+        using var connection = _database.OpenConnection();
+        Assert.Throws<InvalidDataException>(() =>
+            ReviewInputArtifacts.Unretained(connection, null, _database.FullPath));
+    }
+
     [Fact]
     public void BoundedDecompressionAndBoundedFileReadRejectOversizedPayloads()
     {

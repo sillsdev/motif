@@ -150,31 +150,55 @@ public static class ReviewInputArtifacts
             jobs.Transaction = transaction;
             jobs.CommandText = """
                 SELECT j.JobId, j.Status, j.TrialProposalId,
-                       json_extract(p.InputJson, '$.reviewInputs.Sha256'),
-                       json_extract(p.InputJson, '$.reviewBeforePartial'),
-                       CASE WHEN j.TrialProposalId IS NULL THEN json_extract(p.InputJson, '$.proposalJson') END,
-                       json_type(p.InputJson, '$.reviewInputs.Sha256')
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson) = 'object'
+                            THEN json_type(p.InputJson, '$.reviewInputs') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_extract(p.InputJson, '$.reviewInputs.Sha256') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_type(p.InputJson, '$.reviewInputs.Sha256') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_extract(p.InputJson, '$.reviewBeforePartial') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_type(p.InputJson, '$.reviewBeforePartial') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                                 AND j.TrialProposalId IS NULL
+                            THEN json_extract(p.InputJson, '$.proposalJson') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                                 AND j.TrialProposalId IS NULL
+                            THEN json_type(p.InputJson, '$.proposalJson') END
                 FROM Jobs j JOIN JobPayloads p USING (JobId)
-                WHERE j.Kind = $kind AND json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object';
+                WHERE j.Kind = $kind
+                  AND (p.InputJson IS NULL OR NOT json_valid(p.InputJson) OR json_type(p.InputJson) != 'object'
+                       OR (json_type(p.InputJson, '$.reviewInputs') IS NOT NULL
+                           AND json_type(p.InputJson, '$.reviewInputs') != 'null'));
                 """;
             jobs.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
             using var reader = jobs.ExecuteReader();
             while (reader.Read())
             {
                 var jobId = reader.GetString(0);
+                if (reader.IsDBNull(3) || reader.GetString(3) != "object")
+                    throw new InvalidDataException($"Trial job '{jobId}' has malformed input JSON; review input retention is unknown.");
                 var proposalId = !reader.IsDBNull(2) ? reader.GetString(2)
-                    : !reader.IsDBNull(5) ? ReadProposalId(reader.GetString(5))
+                    : !reader.IsDBNull(9) && reader.GetString(9) == "text" && !reader.IsDBNull(8)
+                        ? ReadProposalId(reader.GetString(8))
                     : null;
-                if (proposalId is null) continue;
+                if (proposalId is null)
+                    throw new InvalidDataException($"Trial job '{jobId}' is missing its Proposal identity; review input retention is unknown.");
                 var active = !JobStateMachine.IsTerminal(JobStatusJson.Parse(reader.GetString(1)));
                 if (active || !publishedJobs.Contains(jobId) || protectedJobs.Contains(jobId) ||
                     statuses.TryGetValue(proposalId, out var status) && ProposalDifferenceRetention.KeepsWordDetail(status))
                 {
-                    if (!reader.IsDBNull(6) && reader.GetString(6) == "text" &&
-                        !reader.IsDBNull(3) && ReviewInputCatalog.IsHexDigest(reader.GetString(3)))
-                        retained.Add(reader.GetString(3));
+                    if (!reader.IsDBNull(5) && reader.GetString(5) == "text" &&
+                        !reader.IsDBNull(4) && ReviewInputCatalog.IsHexDigest(reader.GetString(4)))
+                        retained.Add(reader.GetString(4));
                     else hasInvalidReference = true;
-                    if (!reader.IsDBNull(4) && reader.GetString(4) is { } partial) before.Add(partial);
+                    if (!reader.IsDBNull(7) && reader.GetString(7) != "null")
+                    {
+                        if (reader.GetString(7) != "text" || reader.IsDBNull(6))
+                            throw new InvalidDataException($"Trial job '{jobId}' has an invalid reviewBeforePartial value.");
+                        before.Add(reader.GetString(6));
+                    }
                 }
             }
         }
