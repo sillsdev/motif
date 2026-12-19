@@ -250,8 +250,12 @@ internal static class StoppedWordRetryRunner
         }
         finally
         {
-            if (File.Exists(tsvTemp)) File.Delete(tsvTemp);
-            if (File.Exists(analysesTemp)) File.Delete(analysesTemp);
+            try { if (File.Exists(tsvTemp)) File.Delete(tsvTemp); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            try { if (File.Exists(analysesTemp)) File.Delete(analysesTemp); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 

@@ -534,6 +534,6 @@ public sealed class TrialExportCapture
         }
 
         private static bool NeedsCapture(ParseAnalysis analysis) => HasMorphemes(analysis) &&
-            (analysis.Signature is null || analysis.MorphemeAcceptance is null);
+            analysis.MorphemeAcceptance is null;
     }
 }

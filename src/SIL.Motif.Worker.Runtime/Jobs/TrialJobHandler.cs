@@ -944,7 +944,10 @@ internal sealed class TrialJobHandler
             if (byOwner.TryGetValue(owner, out var shared))
             {
                 var header = repo.GetHeader(id) ?? throw new KeyNotFoundException($"Assessment '{id}' was not found.");
-                records[i] = header with { Details = shared.Details };
+                var details = shared.Details is AssessmentRecordDetails.Words words
+                    ? new AssessmentRecordDetails.Words(words.Rows, header.Invocation)
+                    : shared.Details;
+                records[i] = header with { Details = details };
             }
             else
             {

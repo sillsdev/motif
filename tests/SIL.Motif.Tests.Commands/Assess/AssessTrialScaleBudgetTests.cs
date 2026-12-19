@@ -281,6 +281,71 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
             covB.Words!.Select(w => (w.Word, w.Outcome, w.Morphology?.Analyses.Count)));
     }
 
+    [Fact]
+    public void GuessedMorphWithPopulatedAcceptanceSkipsFreezeReloadAndKeepsAcceptance()
+    {
+        Directory.CreateDirectory(_root);
+        var projectPath = CopySyntheticProject("proj-guessed");
+        var managedRoot = Path.Combine(_root, "managed-guessed");
+        Directory.CreateDirectory(managedRoot);
+        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath, NoBackground: true), managedRoot);
+        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+
+        using var database = OpenDatabase(projectPath);
+        var formGuid = pristine.Seed.FirstLexemeFormId.ToString("D");
+        var guessedId = Guid.NewGuid().ToString("D");
+        var analysis = new ParseAnalysis(
+            [new ParseMorph(formGuid, guessedId, null, null), new ParseMorph(null, null, null, "guess")])
+        {
+            Signature = null,
+            MorphemeAcceptance = [ReadingAcceptance.LexiconBacked, ReadingAcceptance.Guessed],
+        };
+        var morphology = new ParseWordEvidence("pangloss.parse-analysis", 1, "takx", 2, false, false, false, [analysis], []);
+        var row = new AssessedWord("takx", "analysed", []) { Morphology = morphology };
+
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = JsonSerializer.Serialize(new
+        {
+            contractVersions = new { lexical = "1.0" },
+            proposalId = proposalId.Value,
+            operations = new[]
+            {
+                new
+                {
+                    operationId = CanonicalId.Mint().Value,
+                    kind = "lexical/lexSense/setGloss",
+                    target = CanonicalId.FromGuid(Guid.NewGuid()).Value,
+                    after = new { ws = "en", text = "guess" },
+                },
+            },
+        });
+        var cases = new[] { new ReviewPlannedCase("c/0", "k/0", "takx", null, null, [], []) };
+        var frozenInputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "manifest", null, [], [], cases);
+        var reference = ReviewInputArtifacts.Store(database, new ReviewInputArtifact(frozenInputs, new Dictionary<string, byte[]>())
+        {
+            Baseline = baseline.Value!.Token,
+            BaselineFile = baseline.Value.FwDataPath,
+        });
+        var jobId = CanonicalId.Mint("job/").Value;
+        var beforeObs = TrialReviewEvidence.Observe(frozenInputs, ["c/0"], [row]);
+        var afterObs = TrialReviewEvidence.Observe(frozenInputs, ["c/0"], [row]);
+        var ledger = new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []);
+
+        var export = new TrialExportCapture(database, ReviewInputArtifacts.Read(database, reference),
+            new TrialJobInput(proposalJson, null));
+        export.Before(null, [row], [], retained: true, fresh: false);
+        export.After(null, [row], []);
+        var frozenLedger = export.FreezeLedgerReadings(ledger, null);
+        export.Publish(database, jobId);
+
+        Assert.False(export.FrozeAfterReadings);
+        Assert.Null(frozenLedger.After[0].Morphology!.Analyses[0].Signature);
+        Assert.Equal([ReadingAcceptance.LexiconBacked, ReadingAcceptance.Guessed],
+            frozenLedger.Before[0].Morphology!.Analyses[0].MorphemeAcceptance!);
+        Assert.Equal([ReadingAcceptance.LexiconBacked, ReadingAcceptance.Guessed],
+            frozenLedger.After[0].Morphology!.Analyses[0].MorphemeAcceptance!);
+    }
+
     private string CopySyntheticProject(string name)
     {
         var projectPath = Path.Combine(_root, name, "synthetic.fwdata");
