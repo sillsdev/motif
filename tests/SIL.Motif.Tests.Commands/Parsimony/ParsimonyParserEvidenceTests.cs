@@ -285,6 +285,30 @@ public sealed class ParsimonyParserEvidenceTests : IDisposable
         Assert.Empty(projection.DisapprovedMatches);
     }
 
+    [Fact]
+    public void CanonicalizedStoredCasesWithZeroedElapsedMsAndIndexMatchMultiWordSidecar()
+    {
+        var second = Wordform() with
+        {
+            Guid = Guid.Parse("55555555-5555-4555-8555-555555555555"),
+            Forms = [new EvidenceForm("en", "luma", "luma")],
+        };
+        var source = Source([Case("kita", Analysis(Morph(_approvedForm))), Case("luma")]);
+        source = source with
+        {
+            StoredCases = source.StoredCases!
+                .Select(item => item is null ? null : item with { ElapsedMs = 0, Index = 0 })
+                .ToArray(),
+        };
+
+        var projection = AssessmentEvidenceProjector.Build([source], [Wordform(), second],
+            source.SourceSha256, ParserHash(), "proposal/exact", "sha256:intent");
+
+        Assert.Equal("complete", Assert.Single(projection.Runs).Status);
+        Assert.Equal(2, projection.Cases.Count);
+        Assert.All(projection.Cases, item => Assert.Equal("complete", item.Completion));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
