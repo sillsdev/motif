@@ -65,9 +65,13 @@ run one at a time, each outside the budget, and raise it by the heap they added.
 against the budget, so a copy at the same path that is never retired is caught; a copy at another path is a new project.
 Going over ends the command with a refusal naming the command, the operation and the managed memory in use against the
 budget: never a silent kill, except an out-of-memory failure on a background thread or swallowed by a broad catch,
-which the runtime ends as it always did. Per-word data is streamed, never read as a whole set. CI tests run a large
-corpus through Trial review, the Affected Set and the parse index inside a process with a small `MOTIF_MEMORY_BUDGET`
-that a whole-set read would exceed. Measured 2026-12-15 on tam: normal commands peak under 300 MB.
+which the runtime ends as it always did. Per-word data is streamed, never read as a whole set. PanGloss parses
+fast enough that rerunning cached Trials beats migrating or writing redundant full-corpus SSD sidecars: Trial
+publication discards unchanged ordinary words in memory, stores `Assessments` as `BaseAssessmentId` delta-overlays
+and `ReviewReports` sparsely in SQLite without `*.review-evidence/`, `*.review-readings/`, or `*.trial-exports/`
+sidecars, shares content-addressed `*.review-inputs/`, and applies zero migration for cached Trial tables. CI tests
+run a large corpus through Trial review, the Affected Set and the parse index inside a process with a small
+`MOTIF_MEMORY_BUDGET` that a whole-set read would exceed. Measured 2026-12-15 on tam: normal commands peak under 300 MB.
 
 ### D8. One warm PanGloss session per open project
 

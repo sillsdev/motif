@@ -143,7 +143,7 @@ The read-only `IRuleAttemptLedger.Find` uses ADR 0011's CLI-written hypothesis l
 A tested passed/failed hypothesis clears a group if its change is the full shape key, or its correspondence
 with a blank or matching environment. Proposed/superseded hypotheses do not clear it. Lookup is one indexed
 seek per group. Freeze Baseline lexeme forms named by `createVariantRef` (one lookup per link) and policy in
-FrozenReviewInputs; group operations and publish `summary.ruleAttempts` without parsing. The same check runs
+FrozenReviewInputs in the shared content-addressed `*.review-inputs/` catalog; group operations and publish `summary.ruleAttempts` without parsing. The same check runs
 over a compose-batch plan with `parsimony --rule-attempts --plan`. Apply does not consume that report line.
 
 ### D8. Redundancy measures use bounded grammar queries

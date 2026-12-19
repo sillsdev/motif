@@ -16,7 +16,7 @@ The Affected Set replaces the Regression Selection and the Working set. Active w
 
 ### D2. Proven, a superset
 
-Every word whose analyses could differ is in the set, and extra words are allowed. The audit is manual. Running everything stays possible, and nothing more is designed for it.
+Every word whose analyses could differ is in the set, and extra words are allowed. The audit is manual. Running everything stays possible, and even on whole-corpus Trials unchanged ordinary words are discarded in memory and stored as delta-overlay `Assessments` and sparse `ReviewReports` ([ADR 0023](0023-one-store-beside-each-project-inside-a-byte-budget.md)).
 
 ### D3. Motif owns the set
 
@@ -88,7 +88,7 @@ One Affected Set epic. The superseded issues close and #972 folds in.
 
 ## Consequences
 
-A Trial no longer takes a word list. The rig and the lane scripts lose every selection flag on the day of the switch, with no alias. A change kind PanGloss does not yet follow costs a whole-corpus Trial until it does.
+A Trial no longer takes a word list. The rig and the lane scripts lose every selection flag on the day of the switch, with no alias. A change kind PanGloss does not yet follow costs a whole-corpus Trial until it does, though storage stays bounded to the delta against the Baseline.
 
 ## Amendment 2026-12-03: Alerts on today's Trials
 

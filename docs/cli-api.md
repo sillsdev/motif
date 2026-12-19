@@ -62,7 +62,7 @@ Each `show --json` operation includes `placement` and `storageIdOverride`. An un
 
 Detailed `assess --json` readings carry a `signature` whose `morphemes` array is in parser order. Each morpheme identifies its entry, allomorph, MSA, and applicable inflection type. A resolved sense carries its ID. A parser result that could mean several senses sharing one MSA lists the candidates with `senseStatus: "ambiguous"`. A stored FieldWorks analysis uses its selected sense when available. Feature values name their authored role, full path, and symbolic value IDs. An empty `featureValues` array means the supported feature structures were read and had no values. A null Reading signature means canonical identity is unavailable, for example when a source reference cannot be resolved or a feature structure cannot be represented. The parser's reading positions are in `sourceIndex`, and repeated readings are retained.
 
-New Assessment records freeze this identity from the measured source. Stored Assessment and Trial word evidence carry it with the ordered parser analyses when available.
+New Assessment records freeze this identity from the measured source. Trial `Assessments` persist as `BaseAssessmentId` delta-overlays with content-hashed word payloads and ordered parser analyses when available, while `ReviewReports` store only material cases sparsely without per-report `*.review-readings/` or `*.trial-exports/` sidecars.
 
 Trial review preserves observed Readings in order, including repeated Readings. A Reading with unavailable canonical identity has `identityState: "unavailable"`, `identityDigest: null`, and `signature: null`. If either side contains such a Reading, the canonical comparison stays unknown and the case remains visible under the `review` filter.
 

@@ -93,12 +93,12 @@ replaces the earlier rules that MCP cannot initiate an upgrade and that the mach
 path after confirmation and a project-identity check, and records the old path, new path, time and basis in the
 store's `StoreRelocations` history, which an upgrade does not carry: it carries.
 
-A project store of an older schema is not migrated step by step. Trials, Assessments, Baselines, Jobs, review
-reports and indexes are dropped and rebuilt when a command needs them; Proposal Differences (summaries, Cases, occurrences and
+A project store of an older schema is not migrated step by step: parsing is fast enough that dropping and rerunning cached Trial data on a schema change beats migrating or persisting full-corpus sidecar copies on SSD. Trials, Assessments, Baselines, Jobs, review
+reports, sidecar inputs and indexes are dropped and rebuilt when a command needs them; Proposal Differences (summaries, Cases, occurrences and
 buckets) are carried, because once a Proposal is applied or declined nothing can rebuild them (amended 2026-12-15). An upgrade
 cannot erase an unreadable Proposal revision just because the current operation registry cannot parse it.
 
-**A project store is replaced, not migrated (amended 2026-12-15).** There is no step table and no per-schema fixture:
+**A project store is replaced, not migrated (amended 2026-12-15).** Zero migration applies to all disposable cached Trial data; there is no step table and no per-schema fixture:
 a schema bump changes nothing about the upgrade.
 
 - Open builds the fresh store beside the old one (`<store>.rebuilding`), copies the Proposal tables and Receipts, and
@@ -125,25 +125,15 @@ a schema bump changes nothing about the upgrade.
 
 ### D8. Project and per-user byte budgets are housekeeping targets
 
-The project target is 100 MB of used pages, excluding SQLite free pages. Prune follows successful Assess
-and an applied store prune, first applying standalone Assessment caps: 20 per kind.
-Then remove oldest unneeded Assessments with payloads transactionally in doubling batches and set-based
-payload cleanup. Protect current/pinned/shared actually needed evidence, roots of surviving replacements,
-active jobs and publication handoffs, including a newly saved Assessment through its own command prune and
-Trial Before inputs until the Job is recorded. Recently active open Proposal evidence is not traded away
-for space; if protected data prevents fitting, return OverBudget.
+The project target is 100 MB of used pages, excluding SQLite free pages. Trial `Assessments` are stored as `BaseAssessmentId` delta-overlays with content-hashed Brotli payloads (`AssessmentWordPayloads`, deduped across chains and compacted back to a snapshot at depth 8 or >25% delta on promotion) and `ReviewReports` store only material cases (changed, flagged, stopped, set-member, explicit, or non-unchanged parser work), discarding unchanged ordinary words in memory before writing.
 
 **Closed Proposals release their Trial evidence.** Prune, and each completed Trial, remove the
 Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the three with the latest
-Receipts, three matching the pre-upgrade backup count): its completed Trial Jobs, review reports and export
-bindings, its removable Assessments, and the files they name in `<store>.trial-exports`, `.review-inputs`
-and `.review-before` (plus any leftover legacy `.review-evidence` directory from earlier versions). Review
-ledgers stay in memory during a Trial and publish straight to SQLite on completion or graceful interruption;
-a hard kill reruns the Trial. Source copies and runs the removed Jobs and Assessments named then
+Receipts, three matching the pre-upgrade backup count): its completed Trial Jobs and review reports,
+its removable Assessments, and unreferenced entries in the shared content-addressed `.review-inputs` catalog (plus any leftover legacy `.trial-exports`, `.review-readings`, `.review-before`, or `.review-evidence` folders from earlier versions; active Trials write none of those legacy sidecars, keeping review ledgers in memory until sparse SQLite publish). Source copies and runs the removed Jobs and Assessments named then
 fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last
 three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is
-derived, so a Trial is rerun, never migrated. The sidecar folders together target 1 GiB; live evidence alone may exceed it,
-and prune reports `sidecarOverBudget` instead of trading it away. Prune also deletes a `<store>.schemaN.bak` once a
+derived, so a Trial is rerun, never migrated. Prune reports `sidecarOverBudget` if remaining sidecars exceed 1 GiB instead of trading live evidence away. Prune also deletes a `<store>.schemaN.bak` once a
 verified pre-upgrade backup folder of the same or a newer schema exists, so a `.bak` that is the only pre-upgrade copy stays.
 
 The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
@@ -238,9 +228,8 @@ an absent or unreadable store is not proof of release. Report bytes removed, pag
 shared bytes still used and pending reasons. Cancellation is checked between entries; failures remain for
 retry. No housekeeping delays shutdown indefinitely.
 
-`StoreCompaction` runs a non-blocking `wal_checkpoint(TRUNCATE)` and `incremental_vacuum` automatically
-after Trial/closed-Proposal release, Proposal closure/finalization/supersession, and `store prune`.
-Full rewrite runs only explicitly or daily for open stores when no Job parses, free pages exceed 16 MB and a quarter of the file, and enough disk exists for
+`StoreCompaction` runs a non-blocking `wal_checkpoint(TRUNCATE)` and `incremental_vacuum` automatically after Trial/closed-Proposal release, Proposal closure/finalization/supersession, and `store prune`. Full rewrite runs only explicitly or daily for open
+stores when no Job parses, free pages exceed 16 MB and a quarter of the file, and enough disk exists for
 used pages (twice in write-ahead mode). Busy/failed stores wait independently. Switch to incremental mode;
 keep a separate daily compaction stamp and stop/skip maintenance when shutdown begins.
 
