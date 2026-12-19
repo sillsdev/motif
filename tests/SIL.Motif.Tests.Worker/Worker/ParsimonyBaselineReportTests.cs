@@ -34,8 +34,69 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Worker;
 
 [Collection(LcmCacheTestCollection.Name)]
-public sealed class ParsimonyBaselineReportTests : IDisposable
+public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<ParsimonyBaselineReportTests.TemplateBundleFixture>
 {
+    public sealed class TemplateBundleFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.Scratch("pbr-tpl", Guid.NewGuid().ToString("N")[..8]);
+        private readonly SemaphoreSlim _gate = new(1, 1);
+        private readonly Dictionary<string, CachedBundle> _bundles = new(StringComparer.Ordinal);
+
+        public sealed record CachedBundle(
+            ParsimonyBundleRecord Record,
+            string FactsPath,
+            string EvidencePath,
+            BaselineToken Token);
+
+        public async Task<(string BundleId, ParsimonyBundleRecord Bundle)> CopyAsync(
+            string key, string targetRoot, string workerName, BaselineToken token,
+            Func<Task<(string BundleId, ParsimonyBundleRecord Bundle)>> build)
+        {
+            CachedBundle cached;
+            await _gate.WaitAsync();
+            try
+            {
+                if (!_bundles.TryGetValue(key, out cached!))
+                {
+                    var (_, built) = await build();
+                    var dir = Path.Combine(_root, key);
+                    Directory.CreateDirectory(dir);
+                    var facts = Path.Combine(dir, "grammar-facts.sqlite");
+                    var evidence = Path.Combine(dir, "evidence.sqlite");
+                    File.Copy(built.GrammarFactsPath, facts, overwrite: true);
+                    File.Copy(built.EvidencePath, evidence, overwrite: true);
+                    cached = new CachedBundle(built, facts, evidence, token);
+                    _bundles[key] = cached;
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+
+            var copyDir = Path.Combine(targetRoot, workerName + "-" + Guid.NewGuid().ToString("N")[..8]);
+            Directory.CreateDirectory(copyDir);
+            var copyFacts = Path.Combine(copyDir, "grammar-facts.sqlite");
+            var copyEvidence = Path.Combine(copyDir, "evidence.sqlite");
+            File.Copy(cached.FactsPath, copyFacts, overwrite: true);
+            File.Copy(cached.EvidencePath, copyEvidence, overwrite: true);
+            var copied = cached.Record with
+            {
+                EvidenceDirectory = copyDir,
+                GrammarFactsPath = copyFacts,
+                EvidencePath = copyEvidence,
+            };
+            return (copied.BundleId, copied);
+        }
+
+        public void Dispose()
+        {
+            _gate.Dispose();
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
     private const string RootCategoryGuid = "20000000-0000-0000-0000-000000000001";
     private const string ChildCategoryGuid = "20000000-0000-0000-0000-000000000002";
     private const string AncestorTemplateGuid = "20000000-0000-0000-0000-000000000231";
@@ -74,6 +135,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
     // SQLite opens "-journal" beside a facts file; a Windows path past 259 characters cannot open it.
     private readonly string _root = MachineScope.Scratch("pbr", Guid.NewGuid().ToString("N")[..8]);
     private readonly PristineProjectFixture _pristine;
+    private readonly TemplateBundleFixture _bundleTemplates;
     private readonly ProjectLocator _project;
     private readonly MotifDatabase _database;
     private readonly JobRepository _jobs;
@@ -82,9 +144,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
     private readonly BaselineToken _token;
     private SeededText _seededText = null!;
 
-    public ParsimonyBaselineReportTests(PristineProjectFixture pristine)
+    public ParsimonyBaselineReportTests(PristineProjectFixture pristine, TemplateBundleFixture bundleTemplates)
     {
         _pristine = pristine;
+        _bundleTemplates = bundleTemplates;
         Directory.CreateDirectory(_root);
         _project = new ProjectLocator(Path.Combine(_root, "live", NewLangProjFixture.ProjectName + ".fwdata"),
             "live-project-identity");
@@ -1107,20 +1170,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
 
     private async Task RunSessionAsync(Action<string> addFacts, Action<ParsimonyQuerySession, string> assert)
     {
-        await PublishBaselineAsync(_pristine);
-        var parserPath = FactsParser(_pristine.Seed);
-        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
-        var job = CreateJob("P-statement-unused",
-            new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "statement-usage-worker"), ParserPath = parserPath },
-            invoker);
-        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
-        Assert.Equal(JobStatus.Completed, outcome!.Status);
-
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var (bundleId, bundle) = await CopyProjectApprovedBundleAsync("statement-usage-worker");
         addFacts(bundle.GrammarFactsPath);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null,
             bundle.ModelFingerprint,
@@ -1133,18 +1183,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
 
     private async Task<(ParsimonyBundleRecord Bundle, ParsimonyReportInputs Inputs)> PublishNamedMeasureBundleAsync()
     {
-        await PublishBaselineAsync(_pristine);
-        var parserPath = FactsParser(_pristine.Seed);
-        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
-        var scopeBinding = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
-        var job = CreateJob("P-allo-duplicate-form", scopeBinding);
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "measure-worker"), ParserPath = parserPath }, invoker);
-        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
-        Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var (_, bundle) = await CopyProjectApprovedBundleAsync("measure-worker");
         AddNamedMeasureFacts(bundle.GrammarFactsPath);
         var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null, bundle.ModelFingerprint,
             new ParsimonyArtifactDigest(bundle.GrammarFactsSchemaVersion, Sha256Of(bundle.GrammarFactsPath)),
@@ -1778,18 +1817,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
     private async Task<(string FactsPath, Func<ParsimonyMeasureResult> Measure)> SeedDuplicateAllomorphsAsync(
         params (string Guid, string MorphType, string Form)[] allomorphs)
     {
-        await PublishBaselineAsync(_pristine);
-        var parserPath = FactsParser(_pristine.Seed);
-        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
-        var scopeBinding = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
-        var job = CreateJob("P-allo-duplicate-form", scopeBinding);
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "duplicate-identity-worker"), ParserPath = parserPath }, invoker);
-        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
-        Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
+        var (bundleId, bundle) = await CopyProjectApprovedBundleAsync("duplicate-identity-worker");
 
         var statements = new List<string>
         {
@@ -4501,7 +4529,25 @@ public sealed class ParsimonyBaselineReportTests : IDisposable
             new ParsimonySelectionSnapshot("Default", [_seededText.TextId], [], selection.Words, selection.Sha256));
     }
 
-    private async Task<(string BundleId, ParsimonyBundleRecord Bundle)> RunScopedMeasureJobAsync(string measureId,
+    private async Task<(string BundleId, ParsimonyBundleRecord Bundle)> CopyProjectApprovedBundleAsync(string workerName)
+    {
+        await PublishBaselineAsync(_pristine);
+        return await _bundleTemplates.CopyAsync("project-approved", _root, workerName, _token, () =>
+            BuildScopedMeasureBundleAsync("P-allo-alternation-family",
+                new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null), workerName));
+    }
+
+    private Task<(string BundleId, ParsimonyBundleRecord Bundle)> RunScopedMeasureJobAsync(string measureId,
+        ParsimonyScopeBinding binding, string workerName)
+    {
+        var key = binding.Kind == ParsimonyEvidenceScopeKind.ProjectApproved
+            ? "project-approved"
+            : $"default-selection:{binding.Selection?.SelectionSha256 ?? "none"}";
+        return _bundleTemplates.CopyAsync(key, _root, workerName, _token, () =>
+            BuildScopedMeasureBundleAsync(measureId, binding, workerName));
+    }
+
+    private async Task<(string BundleId, ParsimonyBundleRecord Bundle)> BuildScopedMeasureBundleAsync(string measureId,
         ParsimonyScopeBinding binding, string workerName)
     {
         var parserPath = FactsParser(_pristine.Seed);

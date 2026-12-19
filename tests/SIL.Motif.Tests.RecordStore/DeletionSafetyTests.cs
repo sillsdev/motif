@@ -14,8 +14,49 @@ using Store = SIL.Motif.RecordStore.RecordStore;
 namespace SIL.Motif.Tests.RecordStore;
 
 [Collection(LcmCacheTestCollection.Name)]
-public sealed partial class DeletionSafetyTests : IDisposable
+public sealed partial class DeletionSafetyTests(DeletionSafetyTests.SeededStoreFixture seeded)
+    : IDisposable, IClassFixture<DeletionSafetyTests.SeededStoreFixture>
 {
+    public sealed class SeededStoreFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-deletion-safety-template-");
+        public string DatabasePath => Path.Combine(_root, "records.sqlite");
+        public SeededProject Seed { get; }
+
+        public SeededStoreFixture()
+        {
+            using var cache = NewLangProjFixture.CreateCache(_root);
+            var seed = SeededProject.Seed(cache);
+            var text = SeededProject.SeedText(cache, seed);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
+                var existing = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
+                AddBundle(existing);
+                var second = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                ((IWfiWordform)existing.Owner).AnalysesOC.Add(second);
+                AddBundle(second);
+                void AddBundle(IWfiAnalysis analysis)
+                {
+                    var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                    analysis.MorphBundlesOS.Add(bundle);
+                    bundle.MorphRA = entry.LexemeFormOA;
+                    bundle.SenseRA = entry.SensesOS[0];
+                    bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                }
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+            LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(_root), DatabasePath)
+                .GetAwaiter().GetResult();
+            Seed = seed;
+        }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        }
+    }
+
     private readonly string root = MachineScope.UniqueScratch("motif-deletion-safety-");
     private string Database => Path.Combine(root, "records.sqlite");
 
@@ -225,31 +266,22 @@ public sealed partial class DeletionSafetyTests : IDisposable
         Assert.Throws<IncompleteDeletionClosureException>(() => impact.RequireDeletionAllowed(impact.PlanToken));
     }
 
-    private async Task<SeededProject> Import()
+    private Task<SeededProject> Import()
     {
-        using var cache = NewLangProjFixture.CreateCache(root);
-        var seed = SeededProject.Seed(cache);
-        var text = SeededProject.SeedText(cache, seed);
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        Directory.CreateDirectory(root);
+        File.Copy(seeded.DatabasePath, Database, overwrite: true);
+        var sourceResources = seeded.DatabasePath + ".resources";
+        if (Directory.Exists(sourceResources))
         {
-            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
-            var existing = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
-            AddBundle(existing);
-            var second = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-            ((IWfiWordform)existing.Owner).AnalysesOC.Add(second);
-            AddBundle(second);
-            void AddBundle(IWfiAnalysis analysis)
+            var targetResources = Database + ".resources";
+            foreach (var file in Directory.GetFiles(sourceResources, "*", SearchOption.AllDirectories))
             {
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                analysis.MorphBundlesOS.Add(bundle);
-                bundle.MorphRA = entry.LexemeFormOA;
-                bundle.SenseRA = entry.SensesOS[0];
-                bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                var copy = Path.Combine(targetResources, Path.GetRelativePath(sourceResources, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy, overwrite: true);
             }
-        });
-        new FwDataProjectLoader().SavePrivate(cache);
-        await LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(root), Database);
-        return seed;
+        }
+        return Task.FromResult(seeded.Seed);
     }
 
     public void Dispose() { if (Directory.Exists(root)) Directory.Delete(root, true); }

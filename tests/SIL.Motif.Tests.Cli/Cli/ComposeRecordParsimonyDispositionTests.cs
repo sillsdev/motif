@@ -49,7 +49,7 @@ namespace SIL.Motif.Tests.Cli;
 public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClassFixture<ComposeRecordParsimonyDispositionTests.ProjectFixture>
 {
     private const string ProductVersion = "0.1.0";
-    private readonly string _root = MachineScope.UniqueScratch("motif-record-disposition-");
+    private readonly ProjectFixture _fixture;
     private readonly string _projectPath;
     private readonly string _workerRoot;
     private readonly CanonicalId _recordTypeId;
@@ -62,7 +62,13 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public sealed class ProjectFixture : IDisposable
     {
         private readonly PristineProjectFixture _pristine = new();
+        private readonly string _workRoot = MachineScope.UniqueScratch("motif-record-disposition-work-");
+        private readonly string _baseSnapshotRoot = MachineScope.UniqueScratch("motif-record-disposition-base-");
+        private readonly string _recipeSnapshotRoot = MachineScope.UniqueScratch("motif-record-disposition-recipe-");
         internal readonly string ProjectPath;
+        internal readonly string WorkerRoot;
+        internal readonly SIL.Motif.Contract.Baselines.BaselineToken BaseBaselineToken;
+        internal readonly SIL.Motif.Contract.Baselines.BaselineToken RecipeBaselineToken;
         internal readonly CanonicalId RecordTypeId;
         internal readonly string[] MemberGuids;
         internal readonly string EntryGuid;
@@ -73,121 +79,177 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         public ProjectFixture()
         {
             var pristine = _pristine;
-            ProjectPath = pristine.CopyProjectFile();
-            using var cacheLease = ProjectApplyLease.TryAcquire(ProjectPath)!;
-            using var cache = new FwDataProjectLoader().LoadCacheForWrite(ProjectPath, cacheLease);
-            ICmPossibility recordType = null!;
-            IMoStemAllomorph duplicate = null!;
-            IMoInflAffMsa recipeMsa = null!;
-            IMoInflAffMsa secondRecipeMsa = null!;
-            IMoInflAffMsa thirdRecipeMsa = null!;
-            IMoInflAffMsa fourthRecipeMsa = null!;
-            IMoInflAffixSlot recipeSlot = null!;
-            IMoInflAffixSlot secondRecipeSlot = null!;
-            IMoInflAffixTemplate recipeTemplate = null!;
-            IPhNCSegments recipeNaturalClass = null!;
-            IMoMorphAdhocProhib[] recipeProhibitions = [];
-            string[] alternationMembers = [];
-            IWfiWordform caseWordform = null!;
-            string[] memberGuids = [];
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            var sourceProjectPath = pristine.CopyProjectFile();
+            WorkerRoot = Path.Combine(_workRoot, "worker");
+            var projectDir = Path.Combine(_workRoot, "project");
+            CopyDirectory(Path.GetDirectoryName(sourceProjectPath)!, projectDir);
+            ProjectPath = Path.Combine(projectDir, Path.GetFileName(sourceProjectPath));
+            using (var cacheLease = ProjectApplyLease.TryAcquire(ProjectPath)!)
+            using (var cache = new FwDataProjectLoader().LoadCacheForWrite(ProjectPath, cacheLease))
             {
-                var notebook = cache.LangProject.ResearchNotebookOA;
-                var recordTypes = notebook.RecTypesOA ?? cache.ServiceLocator
-                    .GetInstance<ICmPossibilityListFactory>().Create();
-                notebook.RecTypesOA = recordTypes;
-                recordType = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
-                recordTypes.PossibilitiesOS.Add(recordType);
-                recordType.Name.set_String(cache.DefaultAnalWs,
-                    TsStringUtils.MakeString("Motif human judgment", cache.DefaultAnalWs));
+                ICmPossibility recordType = null!;
+                IMoStemAllomorph duplicate = null!;
+                IMoInflAffMsa recipeMsa = null!;
+                IMoInflAffMsa secondRecipeMsa = null!;
+                IMoInflAffMsa thirdRecipeMsa = null!;
+                IMoInflAffMsa fourthRecipeMsa = null!;
+                IMoInflAffixSlot recipeSlot = null!;
+                IMoInflAffixSlot secondRecipeSlot = null!;
+                IMoInflAffixTemplate recipeTemplate = null!;
+                IPhNCSegments recipeNaturalClass = null!;
+                IMoMorphAdhocProhib[] recipeProhibitions = [];
+                string[] alternationMembers = [];
+                IWfiWordform caseWordform = null!;
+                string[] memberGuids = [];
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var notebook = cache.LangProject.ResearchNotebookOA;
+                    var recordTypes = notebook.RecTypesOA ?? cache.ServiceLocator
+                        .GetInstance<ICmPossibilityListFactory>().Create();
+                    notebook.RecTypesOA = recordTypes;
+                    recordType = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+                    recordTypes.PossibilitiesOS.Add(recordType);
+                    recordType.Name.set_String(cache.DefaultAnalWs,
+                        TsStringUtils.MakeString("Motif human judgment", cache.DefaultAnalWs));
 
-                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-                    .GetObject(pristine.Seed.FirstEntryId);
-                var original = Assert.IsAssignableFrom<IMoStemAllomorph>(entry.LexemeFormOA);
-                duplicate = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
-                entry.AlternateFormsOS.Add(duplicate);
-                duplicate.Form.set_String(cache.DefaultVernWs, "another-form");
-                memberGuids = [original.Guid.ToString("D"), duplicate.Guid.ToString("D")];
+                    var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                        .GetObject(pristine.Seed.FirstEntryId);
+                    var original = Assert.IsAssignableFrom<IMoStemAllomorph>(entry.LexemeFormOA);
+                    duplicate = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                    entry.AlternateFormsOS.Add(duplicate);
+                    duplicate.Form.set_String(cache.DefaultVernWs, "another-form");
+                    memberGuids = [original.Guid.ToString("D"), duplicate.Guid.ToString("D")];
 
-                var firstEntry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-                    .GetObject(pristine.Seed.FirstEntryId);
-                var secondEntry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-                    .GetObject(pristine.Seed.SecondEntryId);
-                var category = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>()
-                    .GetObject(pristine.Seed.PartOfSpeechId);
-                recipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
-                    firstEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
-                secondRecipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
-                    secondEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
-                thirdRecipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
-                    firstEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
-                fourthRecipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
-                    secondEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
-                recipeSlot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
-                category.AffixSlotsOC.Add(recipeSlot);
-                recipeSlot.Name.set_String(cache.DefaultAnalWs, "Recipe position");
-                secondRecipeSlot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
-                category.AffixSlotsOC.Add(secondRecipeSlot);
-                secondRecipeSlot.Name.set_String(cache.DefaultAnalWs, "Following position");
-                recipeMsa.SlotsRC.Add(recipeSlot);
-                thirdRecipeMsa.SlotsRC.Add(recipeSlot);
-                secondRecipeMsa.SlotsRC.Add(secondRecipeSlot);
-                fourthRecipeMsa.SlotsRC.Add(secondRecipeSlot);
-                recipeTemplate = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
-                category.AffixTemplatesOS.Add(recipeTemplate);
-                recipeTemplate.Name.set_String(cache.DefaultAnalWs, "Recipe order");
-                recipeTemplate.SuffixSlotsRS.Add(recipeSlot);
-                recipeTemplate.SuffixSlotsRS.Add(secondRecipeSlot);
+                    var firstEntry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                        .GetObject(pristine.Seed.FirstEntryId);
+                    var secondEntry = cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                        .GetObject(pristine.Seed.SecondEntryId);
+                    var category = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>()
+                        .GetObject(pristine.Seed.PartOfSpeechId);
+                    recipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
+                        firstEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
+                    secondRecipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
+                        secondEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
+                    thirdRecipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
+                        firstEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
+                    fourthRecipeMsa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create(
+                        secondEntry, SandboxGenericMSA.Create(MsaType.kInfl, category));
+                    recipeSlot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+                    category.AffixSlotsOC.Add(recipeSlot);
+                    recipeSlot.Name.set_String(cache.DefaultAnalWs, "Recipe position");
+                    secondRecipeSlot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>().Create();
+                    category.AffixSlotsOC.Add(secondRecipeSlot);
+                    secondRecipeSlot.Name.set_String(cache.DefaultAnalWs, "Following position");
+                    recipeMsa.SlotsRC.Add(recipeSlot);
+                    thirdRecipeMsa.SlotsRC.Add(recipeSlot);
+                    secondRecipeMsa.SlotsRC.Add(secondRecipeSlot);
+                    fourthRecipeMsa.SlotsRC.Add(secondRecipeSlot);
+                    recipeTemplate = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>().Create();
+                    category.AffixTemplatesOS.Add(recipeTemplate);
+                    recipeTemplate.Name.set_String(cache.DefaultAnalWs, "Recipe order");
+                    recipeTemplate.SuffixSlotsRS.Add(recipeSlot);
+                    recipeTemplate.SuffixSlotsRS.Add(secondRecipeSlot);
 
-                recipeNaturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
-                cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(recipeNaturalClass);
-                recipeNaturalClass.Name.set_String(cache.DefaultAnalWs, "Recipe segment class");
+                    recipeNaturalClass = cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+                    cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(recipeNaturalClass);
+                    recipeNaturalClass.Name.set_String(cache.DefaultAnalWs, "Recipe segment class");
 
-                recipeProhibitions = [
-                    CreateMorphemeProhibition(cache, recipeMsa, secondRecipeMsa),
-                    CreateMorphemeProhibition(cache, thirdRecipeMsa, fourthRecipeMsa),
-                ];
-                alternationMembers = CreateAlternationFamily(cache, category);
-                caseWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
-                    TsStringUtils.MakeString("pka", cache.DefaultVernWs));
-            });
-            RecordTypeId = CanonicalId.FromGuid(recordType.Guid);
-            MemberGuids = memberGuids;
-            EntryGuid = pristine.Seed.FirstEntryId.ToString("D");
-            MsaId = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-                .GetObject(pristine.Seed.FirstEntryId).MorphoSyntaxAnalysesOC.First().Guid).Value;
-            var caseId = Guid.NewGuid();
-            NegativeCaseId = CanonicalId.FromGuid(caseId).Value;
-            RecipeObjects = new RecipeObjectIds(
-                CanonicalId.FromGuid(recipeMsa.Guid).Value,
-                CanonicalId.FromGuid(recipeSlot.Guid).Value,
-                CanonicalId.FromGuid(recipeTemplate.Guid).Value,
-                CanonicalId.FromGuid(recipeNaturalClass.Guid).Value,
-                CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-                    .GetObject(pristine.Seed.FirstEntryId).LexemeFormOA!.Guid).Value,
-                CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
-                    .GetObject(pristine.Seed.SecondEntryId).LexemeFormOA!.Guid).Value,
-                CanonicalId.FromGuid(caseWordform.Guid).Value,
-                recipeProhibitions.Select(item => CanonicalId.FromGuid(item.Guid).Value).ToArray(),
-                alternationMembers);
-            new FwDataProjectLoader().Save(cache);
+                    recipeProhibitions = [
+                        CreateMorphemeProhibition(cache, recipeMsa, secondRecipeMsa),
+                        CreateMorphemeProhibition(cache, thirdRecipeMsa, fourthRecipeMsa),
+                    ];
+                    alternationMembers = CreateAlternationFamily(cache, category);
+                    caseWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+                        TsStringUtils.MakeString("pka", cache.DefaultVernWs));
+                });
+                RecordTypeId = CanonicalId.FromGuid(recordType.Guid);
+                MemberGuids = memberGuids;
+                EntryGuid = pristine.Seed.FirstEntryId.ToString("D");
+                MsaId = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                    .GetObject(pristine.Seed.FirstEntryId).MorphoSyntaxAnalysesOC.First().Guid).Value;
+                var caseId = Guid.NewGuid();
+                NegativeCaseId = CanonicalId.FromGuid(caseId).Value;
+                RecipeObjects = new RecipeObjectIds(
+                    CanonicalId.FromGuid(recipeMsa.Guid).Value,
+                    CanonicalId.FromGuid(recipeSlot.Guid).Value,
+                    CanonicalId.FromGuid(recipeTemplate.Guid).Value,
+                    CanonicalId.FromGuid(recipeNaturalClass.Guid).Value,
+                    CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                        .GetObject(pristine.Seed.FirstEntryId).LexemeFormOA!.Guid).Value,
+                    CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+                        .GetObject(pristine.Seed.SecondEntryId).LexemeFormOA!.Guid).Value,
+                    CanonicalId.FromGuid(caseWordform.Guid).Value,
+                    recipeProhibitions.Select(item => CanonicalId.FromGuid(item.Guid).Value).ToArray(),
+                    alternationMembers);
+                new FwDataProjectLoader().Save(cache);
+            }
+
+            var initialization = ProjectInitializationCommand.Initialize(
+                new ProjectInitializationRequest(ProjectPath, ProjectInitializationCommand.ConfirmationPhrase), WorkerRoot);
+            Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
+            var baseBaseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(ProjectPath), WorkerRoot);
+            Assert.True(baseBaseline.Succeeded, baseBaseline.Refusal?.Message);
+            BaseBaselineToken = baseBaseline.Value!.Token;
+            CopyDirectory(_workRoot, _baseSnapshotRoot);
+
+            using (var cacheLease = ProjectApplyLease.TryAcquire(ProjectPath)!)
+            using (var cache = new FwDataProjectLoader().LoadCacheForWrite(ProjectPath, cacheLease))
+            {
+                var recordId = Guid.NewGuid();
+                var field = NotebookJudgmentFixture.InitializeReservedField(cache);
+                var negative = new HumanJudgment(CanonicalId.FromGuid(cache.LangProject.Guid).Value,
+                    CanonicalId.FromGuid(recordId).Value, CanonicalId.FromGuid(recordId).Value, [],
+                    new ReviewedNegativeJudgment(NegativeCaseId,
+                        cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs), "tkap", "standard dialect",
+                        new SurfaceNegativeTarget()), "The reviewed slot swap is impossible.",
+                    new JudgmentActor(JudgmentActorKind.Human));
+                NotebookJudgmentFixture.AddRecord(cache, recordId, field,
+                    HumanJudgmentCodec.Format(negative));
+                new FwDataProjectLoader().Save(cache);
+            }
+            var recipeBaseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(ProjectPath), WorkerRoot);
+            Assert.True(recipeBaseline.Succeeded, recipeBaseline.Refusal?.Message);
+            RecipeBaselineToken = recipeBaseline.Value!.Token;
+            CopyDirectory(_workRoot, _recipeSnapshotRoot);
         }
 
-        public void Dispose() => _pristine.Dispose();
+        internal void RestoreBase() => RestoreFrom(_baseSnapshotRoot);
+
+        internal void RestoreRecipe() => RestoreFrom(_recipeSnapshotRoot);
+
+        private void RestoreFrom(string snapshotRoot)
+        {
+            if (Directory.Exists(_workRoot)) Directory.Delete(_workRoot, recursive: true);
+            CopyDirectory(snapshotRoot, _workRoot);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+                File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
+        }
+
+        public void Dispose()
+        {
+            foreach (var path in new[] { _workRoot, _baseSnapshotRoot, _recipeSnapshotRoot })
+            {
+                try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            _pristine.Dispose();
+        }
     }
 
     public ComposeRecordParsimonyDispositionTests(ProjectFixture fixture)
     {
-        Directory.CreateDirectory(_root);
-        _workerRoot = Path.Combine(_root, "worker");
-        var source = Path.GetDirectoryName(fixture.ProjectPath)!;
-        var destination = Path.Combine(_root, "project");
-        foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
-            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
-        Directory.CreateDirectory(destination);
-        foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
-            File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)));
-        _projectPath = Path.Combine(destination, Path.GetFileName(fixture.ProjectPath));
+        _fixture = fixture;
+        _fixture.RestoreBase();
+        _workerRoot = fixture.WorkerRoot;
+        _projectPath = fixture.ProjectPath;
         _recordTypeId = fixture.RecordTypeId;
         _memberGuids = fixture.MemberGuids;
         _entryGuid = fixture.EntryGuid;
@@ -203,13 +265,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     [InlineData("defer")]
     public async Task AFindingDispositionRunsDryAndSurvivesSaveAndReopen(string disposition)
     {
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-
-        var reportId = SaveReport(baseline.Value!.Token);
+        var reportId = SaveReport(_fixture.BaseBaselineToken);
 
         var draft = "disposition-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
@@ -290,14 +346,9 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     public void AFirstWaveRecipeDispositionUsesItsExactFindingWithoutEditingGrammar(
         string measureId, string disposition)
     {
-        SeedReviewedNegativeForRecipeFinding();
+        _fixture.RestoreRecipe();
         var recipe = RecipeRouteDefinitions.Single(item => item.MeasureId == measureId);
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-        var report = SaveRecipeReport(baseline.Value!.Token, recipe);
+        var report = SaveRecipeReport(_fixture.RecipeBaselineToken, recipe);
 
         var draft = "recipe-disposition-" + measureId.Replace('-', '_') + "-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
@@ -422,12 +473,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     [Fact]
     public void AFindingAbsentFromTheStoredReportIsRefused()
     {
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-        var reportId = SaveReport(baseline.Value!.Token);
+        var reportId = SaveReport(_fixture.BaseBaselineToken);
 
         var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:other", "keep",
@@ -440,12 +486,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     [Fact]
     public void DisposeRefusesAFindingIdThatMatchesTwoFindings()
     {
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-        var reportId = SaveReport(baseline.Value!.Token, findingCopies: 2);
+        var reportId = SaveReport(_fixture.BaseBaselineToken, findingCopies: 2);
 
         var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             _projectPath, ProductVersion, reportId, "P-allo-duplicate-form:exact-finding", "keep",
@@ -576,12 +617,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
     private string StageReportAndDraft(string draft)
     {
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-        var reportId = SaveReport(baseline.Value!.Token);
+        var reportId = SaveReport(_fixture.BaseBaselineToken);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
             "Record a Parsimony decision"), TestActors.Person).Succeeded);
         return reportId;
@@ -594,12 +630,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     [Fact]
     public void AReportFromAnotherBaselineIsRefused()
     {
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-        var token = baseline.Value!.Token;
+        var token = _fixture.BaseBaselineToken;
         var otherBaseline = new SIL.Motif.Contract.Baselines.BaselineToken(token.ProjectIdentity,
             "sha256:" + new string('e', 64), token.ProjectionVersion, token.CapturedUtc, token.BundleDigest,
             token.CapturedHostSessionId, token.CapturedEditGeneration);
@@ -903,12 +934,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
 
     private Proposal CreateFinalizedDispositionProposal(string draft, bool includeGrammar = false)
     {
-        var initialization = ProjectInitializationCommand.Initialize(
-            new ProjectInitializationRequest(_projectPath, ProjectInitializationCommand.ConfirmationPhrase), _workerRoot);
-        Assert.True(initialization.Succeeded, initialization.Refusal?.Message);
-        var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
-        Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
-        var reportId = SaveReport(baseline.Value!.Token);
+        var reportId = SaveReport(_fixture.BaseBaselineToken);
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
             "Record one exact Parsimony finding"), TestActors.Person).Succeeded);
         var composed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
@@ -1090,23 +1116,6 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
                     "adhoc-slot-order/" + key, GroupKind: ParsimonyGroupKind.AdhocSlotOrder), key,
                 recipe.MeasureId + ":theme/suffix/A-before-B", references);
         }
-    }
-
-    private void SeedReviewedNegativeForRecipeFinding()
-    {
-        using var cacheLease = ProjectApplyLease.TryAcquire(_projectPath)!;
-        using var cache = new FwDataProjectLoader().LoadCacheForWrite(_projectPath, cacheLease);
-        var recordId = Guid.NewGuid();
-        var field = NotebookJudgmentFixture.InitializeReservedField(cache);
-        var negative = new HumanJudgment(CanonicalId.FromGuid(cache.LangProject.Guid).Value,
-            CanonicalId.FromGuid(recordId).Value, CanonicalId.FromGuid(recordId).Value, [],
-            new ReviewedNegativeJudgment(_negativeCaseId,
-                cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs), "tkap", "standard dialect",
-                new SurfaceNegativeTarget()), "The reviewed slot swap is impossible.",
-            new JudgmentActor(JudgmentActorKind.Human));
-        NotebookJudgmentFixture.AddRecord(cache, recordId, field,
-            HumanJudgmentCodec.Format(negative));
-        new FwDataProjectLoader().Save(cache);
     }
 
     private static ParsimonyEvidenceReference Evidence(string bundleId, string view, object arguments) =>
@@ -1320,10 +1329,5 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_root, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
+    public void Dispose() { }
 }

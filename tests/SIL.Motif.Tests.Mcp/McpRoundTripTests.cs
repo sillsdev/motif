@@ -42,14 +42,146 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Mcp;
 
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class McpRoundTripTests(PristineProjectFixture pristine)
+public sealed class McpRoundTripTests(
+    PristineProjectFixture pristine, McpRoundTripTests.SeededWalkthroughFixture seeded)
+    : IClassFixture<McpRoundTripTests.SeededWalkthroughFixture>
 {
+    public sealed class SeededWalkthroughFixture : IDisposable
+    {
+        private readonly PristineProjectFixture _pristine = new();
+        private readonly WalkthroughProject _template;
+        private readonly SemaphoreSlim _sessionGate = new(1, 1);
+        private readonly Dictionary<string, Session> _sharedServers = new(StringComparer.Ordinal);
+        private CopiedWalkthroughProject? _readOnlyBaselineProject;
+        private Session? _readOnlyBaselineSession;
+        private CopiedWalkthroughProject? _readOnlyNoBaselineProject;
+        private Session? _readOnlyNoBaselineSession;
+        public SeededProject Seed => _template.Seed;
+        public SeededText Text => _template.Text;
+        public Guid FirstMsaId => _template.FirstMsaId;
+        public Guid TextId => _template.TextId;
+
+        public SeededWalkthroughFixture()
+        {
+            _template = new WalkthroughProject(_pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        }
+
+        internal async Task<(CopiedWalkthroughProject Project, Session Session)> GetReadOnlyBaselineAsync()
+        {
+            await _sessionGate.WaitAsync();
+            try
+            {
+                if (_readOnlyBaselineSession is null)
+                {
+                    _readOnlyBaselineProject = CopyProject();
+                    var captured = BaselineCaptureCommand.Capture(
+                        new BaselineCaptureRequest(_readOnlyBaselineProject.FwDataPath),
+                        _readOnlyBaselineProject.ManagedRoot);
+                    Assert.True(captured.Succeeded, captured.Refusal?.Message);
+                    _readOnlyBaselineSession = await Session.StartAsync(
+                        _readOnlyBaselineProject.FwDataPath, new McpLaunchOptions(Profile: "full"));
+                }
+                return (_readOnlyBaselineProject!, _readOnlyBaselineSession);
+            }
+            finally
+            {
+                _sessionGate.Release();
+            }
+        }
+
+        internal async Task<(CopiedWalkthroughProject Project, Session Session)> GetReadOnlyNoBaselineAsync()
+        {
+            await _sessionGate.WaitAsync();
+            try
+            {
+                if (_readOnlyNoBaselineSession is null)
+                {
+                    _readOnlyNoBaselineProject = CopyProject();
+                    _readOnlyNoBaselineSession = await Session.StartAsync(
+                        _readOnlyNoBaselineProject.FwDataPath, new McpLaunchOptions(Profile: "full"));
+                }
+                return (_readOnlyNoBaselineProject!, _readOnlyNoBaselineSession);
+            }
+            finally
+            {
+                _sessionGate.Release();
+            }
+        }
+
+        public CopiedWalkthroughProject CopyProject()
+        {
+            var root = MachineScope.UniqueScratch("SIL.Motif.McpCopy-");
+            var projectDir = Path.Combine(root, "project");
+            var managedRoot = Path.Combine(root, "managed");
+            var sourceDir = Path.GetDirectoryName(_template.FwDataPath)!;
+            Directory.CreateDirectory(projectDir);
+            Directory.CreateDirectory(managedRoot);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(projectDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+                File.Copy(file, Path.Combine(projectDir, Path.GetRelativePath(sourceDir, file)), overwrite: true);
+            var fwDataPath = Path.Combine(projectDir, Path.GetFileName(_template.FwDataPath));
+            return new CopiedWalkthroughProject(root, fwDataPath, managedRoot, Seed, Text, FirstMsaId, TextId);
+        }
+
+        internal async Task<Session> BindSharedAsync(string projectPath, string profile, bool openStore = true)
+        {
+            await _sessionGate.WaitAsync();
+            try
+            {
+                if (!_sharedServers.TryGetValue(profile, out var server))
+                {
+                    server = await Session.StartServerAsync(new McpLaunchOptions(Profile: profile));
+                    _sharedServers[profile] = server;
+                }
+                return Session.Bind(server, projectPath, openStore);
+            }
+            finally
+            {
+                _sessionGate.Release();
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var server in _sharedServers.Values)
+                server.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            if (_readOnlyBaselineSession is not null)
+                _readOnlyBaselineSession.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            if (_readOnlyNoBaselineSession is not null)
+                _readOnlyNoBaselineSession.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            _readOnlyBaselineProject?.Dispose();
+            _readOnlyNoBaselineProject?.Dispose();
+            _sessionGate.Dispose();
+            _template.Dispose();
+            _pristine.Dispose();
+        }
+    }
+
+    public sealed class CopiedWalkthroughProject(
+        string root, string fwDataPath, string managedRoot,
+        SeededProject seed, SeededText text, Guid firstMsaId, Guid textId) : IDisposable
+    {
+        public string FwDataPath { get; } = fwDataPath;
+        public string ManagedRoot { get; } = managedRoot;
+        public SeededProject Seed { get; } = seed;
+        public SeededText Text { get; } = text;
+        public Guid FirstMsaId { get; } = firstMsaId;
+        public Guid TextId { get; } = textId;
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ProgressLeavesMissingAndOlderStoresUnchanged(bool older)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         if (older)
         {
@@ -64,7 +196,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             .Order(StringComparer.Ordinal).ToArray();
         var files = StoreFiles().ToDictionary(file => file, File.ReadAllBytes);
         var before = File.ReadAllBytes(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"), openStore: false);
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full", openStore: false);
         var response = await session.Client.CallToolAsync("motif_progress", new Dictionary<string, object?>
         {
             ["project"] = project.FwDataPath,
@@ -96,7 +228,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData(true, "fw-md")]
     public async Task GdrShowLeavesMissingAndOlderStoresUnchanged(bool older, string? format)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         if (older)
         {
@@ -111,7 +243,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             .Order(StringComparer.Ordinal).ToArray();
         var files = StoreFiles().ToDictionary(file => file, File.ReadAllBytes);
         var before = File.ReadAllBytes(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"), openStore: false);
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full", openStore: false);
         var arguments = new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["id"] = "GDR-1" };
         if (format is not null) arguments["format"] = format;
 
@@ -129,12 +261,12 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GdrShowDoesNotInitializeAnEmptyStoreForTheNotice()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         File.WriteAllBytes(store, []);
         var files = CaptureStoreFiles(store);
         var before = File.ReadAllBytes(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"), openStore: false);
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full", openStore: false);
 
         var response = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
         {
@@ -151,7 +283,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GdrShowDoesNotCreateAStoreLeaseForAnOlderStoreNoticeRead()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         using (var database = ProjectMotifDatabase.Open(project.FwDataPath))
         using (var connection = database.OpenConnection())
@@ -163,7 +295,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         File.Delete(store + ".use.lock");
         var files = CaptureStoreFiles(store);
         var before = File.ReadAllBytes(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"), openStore: false);
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full", openStore: false);
 
         var response = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
         {
@@ -190,10 +322,10 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GdrShowCarriesTheOpenRequestNoticeForACurrentStore()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         Assert.True(RequestCommands.Create(new CreateRequestRequest(project.FwDataPath,
             MotifProductVersion.CurrentText, "word", "wordform", "wordform", "Check this word.")).Succeeded);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
 
         var response = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
         {
@@ -212,10 +344,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData("fw-md")]
     public async Task GdrReadsPreserveJsonAndReturnTheSameMarkdownAsTheCliWithoutWriting(string? format)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyBaselineAsync();
         var before = File.ReadAllBytes(project.FwDataPath);
         var pendingRequest = new PendingChangesRequest(project.FwDataPath, MotifProductVersion.CurrentText);
         var pending = ProjectionJson.Serialize(PendingChanges.Load(pendingRequest).Value);
@@ -227,8 +356,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         var value = response.GetProperty("result");
         if (format == "fw-md")
         {
-            var cli = await CliProcess.RunAsync(project.ManagedRoot, null, false, "guide", "show", "--project",
-                project.FwDataPath, "GDR-1", "--format", "fw-md");
+            var args = new[] { "guide", "show", "--project", project.FwDataPath, "GDR-1", "--format", "fw-md" };
+            var cli = CliInProcess.Run(CliProcess.CreateStartInfo(project.ManagedRoot, null, developerCommands: false, args), args);
             Assert.True(cli.ExitCode == 0, cli.Error);
             Assert.Equal(Encoding.UTF8.GetBytes(cli.Output), Encoding.UTF8.GetBytes(value.GetString()!));
         }
@@ -245,10 +374,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GuideShowWithNoIdListsTheSectionsAsGuideListDoes()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyBaselineAsync();
         Assert.DoesNotContain(AgentTools.All, tool => tool.Name == "motif_guide_list");
 
         var response = await session.CallAsync("motif_guide_show");
@@ -273,7 +399,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         });
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
 
         var listed = new List<string>();
         string? cursor = null;
@@ -325,8 +451,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData("format", "fw-md")]
     public async Task GuideShowWithNoIdRefusesAnArgumentThatReadsOneSection(string argument, string value)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync();
 
         var response = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
         {
@@ -340,10 +465,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GuideCheckReturnsTheCheckTheCliCommandReadsWithoutWriting()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyBaselineAsync();
         var before = File.ReadAllBytes(project.FwDataPath);
         var tool = Assert.Single(AgentTools.All, candidate => candidate.Name == "motif_guide_check");
         Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Read, tool.Class);
@@ -362,10 +484,10 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GuideDecideStagesOneDecisionAsAnAgentAndNeverAnApproval()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var tool = Assert.Single(AgentTools.All, candidate => candidate.Name == "motif_guide_decide");
         Assert.Equal(SIL.Motif.Commands.Catalog.AgentClass.Draft, tool.Class);
         Assert.False(tool.ReadOnly);
@@ -394,10 +516,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData(null)]
     public async Task GdrReadRejectsAnInvalidFormatWithoutWriting(object? format)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyBaselineAsync();
         var before = File.ReadAllBytes(project.FwDataPath);
 
         var response = await session.Client.CallToolAsync("motif_guide_show", new Dictionary<string, object?>
@@ -415,8 +534,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public async Task UnderlyingFormToolsStageGuardedWritesWithoutApplying(bool citation)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var alternate = AddAlternateForms(project, pristine.Seed, count: 1)[0];
+        using var project = seeded.CopyProject();
+        var alternate = AddAlternateForms(project, project.Seed, count: 1)[0];
         string ws;
         string expected;
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
@@ -427,7 +546,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
                 : entry.AlternateFormsOS[0].Form.get_String(cache.DefaultVernWs).Text;
         }
         var hash = HashProject(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         await session.CallAsync("motif_start_proposal", ("draft", "underlying"),
             ("label", "Restore underlying forms"), ("rationale", "Retain selected source distinctions."));
         var entryId = CanonicalId.FromGuid(project.Seed.FirstEntryId).Value;
@@ -452,7 +571,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task LexicalTextToolsStageGuardedEditsAndClearsWithoutChangingSavedBytes()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var bytes = File.ReadAllBytes(project.FwDataPath);
         var sense = CanonicalId.FromGuid(project.Seed.FirstSenseId).Value;
         var entry = CanonicalId.FromGuid(project.Seed.FirstEntryId).Value;
@@ -460,7 +579,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
             gloss = cache.ServiceLocator.GetInstance<ILexSenseRepository>().GetObject(project.Seed.FirstSenseId)
                 .Gloss.get_String(cache.DefaultAnalWs).Text ?? "";
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "lexical-text"),
             ("label", "Lexical text"), ("rationale", "Separate the full meaning from its short gloss and record examples."));
         var proposal = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -495,7 +614,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task DefinitionGuardsKeepLookupTextLiteralThroughMcp()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var loader = new FwDataProjectLoader();
         void SaveDefinition(string text)
         {
@@ -508,7 +627,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         }
         SaveDefinition("lookup:not-a-reference");
         var sense = CanonicalId.FromGuid(project.Seed.FirstSenseId).Value;
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         foreach (var (draft, text) in new[] { ("literal-edit", "changed"), ("literal-clear", "") })
         {
             await session.CallAsync("motif_start_proposal", ("draft", draft),
@@ -534,9 +653,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task EntryDoNotParseToolStagesWithoutApplying()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var projectHash = HashProject(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         await session.CallAsync("motif_start_proposal", ("draft", "entry-flag"),
             ("label", "Flag entry"), ("rationale", "Review the entry flag."));
 
@@ -554,7 +673,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task GrammarCheckAndWarningsReturnMcpErrorsWithoutABaseline()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var profile = Path.Combine(project.ManagedRoot, "grammar-tools.json");
         File.WriteAllText(profile, """
             {"name":"grammar-tools","tools":[{"tool":"motif_check_grammar"},{"tool":"motif_findings"}]}
@@ -578,10 +697,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AffixAuthoringToolsRouteEntryConditionsAndAnAlternateForm()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var projectHash = HashProject(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "phonology"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "affix-authoring"),
             ("label", "Author a conditioned prefix"), ("rationale", "Each form names its conditions."));
 
@@ -644,8 +762,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task OneBatchCreatesAnEnvironmentAndPointsAnAlternateFormAtItByLabelAndProposalsListsTheDraftLabel()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         await session.CallAsync("motif_start_proposal", ("draft", "batch-labels"),
             ("label", "Environment then allomorph"), ("rationale", "One batch names what it creates."));
 
@@ -685,9 +803,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task DerivationalRestrictionToolSetsTheClassOnAStagedDerivationalEntryAndAlternateFormClassesAreRefused()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "phonology"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "derivational"),
             ("label", "Restrict a derivational prefix"), ("rationale", "Only marked stems take it."));
         var category = CanonicalId.FromGuid(project.Seed.PartOfSpeechId).Value;
@@ -730,9 +847,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task MotifQueryNamesTheCursorOfTheRowsAPageLeftOut()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
 
         var first = await session.CallAsync("motif_query", ("from", "objects"), ("where", "class is morph_type"), ("limit", 1));
         var result = first.GetProperty("result");
@@ -772,7 +889,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task DefaultMcpToolsAuthorStructuredLexicalAndGrammarIntentsThroughFinalizeAndDryRun()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
@@ -867,8 +984,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TheBatchStagesARetirementIntentWithTheOrdinaryIntentBeforeIt()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var retirementIntent = AddDuplicateAffixRetirementIntent(project, pristine.Seed);
+        using var project = seeded.CopyProject();
+        var retirementIntent = AddDuplicateAffixRetirementIntent(project, project.Seed);
         await using var experimental = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: "parsimony-experimental"));
 
@@ -880,7 +997,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.True(retired.GetProperty("ok").GetBoolean(), retired.ToString());
         Assert.True(retired.GetProperty("result").GetProperty("operationCount").GetInt32() > 0);
 
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         const string safeDraft = "batch-retirement-safe-control";
         await session.CallAsync("motif_start_proposal", ("draft", safeDraft),
             ("label", "Stage an ordinary phoneme"), ("rationale", "Confirm the safe composer accepts this intent."));
@@ -933,8 +1050,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ACompositionStepRunsARetirement()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var retirementIntent = AddDuplicateAffixRetirementIntent(project, pristine.Seed);
+        using var project = seeded.CopyProject();
+        var retirementIntent = AddDuplicateAffixRetirementIntent(project, project.Seed);
         using var parsed = JsonDocument.Parse(retirementIntent);
         await using var session = await Session.StartAsync(project.FwDataPath,
             new McpLaunchOptions(Profile: ComposeProfile(project.ManagedRoot)));
@@ -956,8 +1073,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData("motif_import_record", "page", 1)]
     public async Task TheOldPagingArgumentsAreRefusedAsUnknown(string tool, string argument, int value)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync();
         var refused = await session.Client.CallToolAsync(tool, new Dictionary<string, object?>
         {
             ["project"] = project.FwDataPath,
@@ -970,9 +1086,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AddFeatureValueToolComposesItsOperationsIntoTheDraftAndRefusesUnknownArguments()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var (featStruc, feature, value) = SeedFeatureStructureWithClosedFeature(project);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "feature-value"),
             ("label", "Add a feature value"), ("rationale", "The structure needs one specification."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -1005,7 +1121,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AddAllomorphRequiredFeaturesToolStagesItsOwningCreateAndValuesWithoutApplying()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var (_, feature, value) = SeedFeatureStructureWithClosedFeature(project);
         string form;
         var loader = new FwDataProjectLoader();
@@ -1029,7 +1145,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             loader.Save(cache);
         }
         var bytes = File.ReadAllBytes(project.FwDataPath);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "required-features"),
             ("label", "Select prefix forms"), ("rationale", "Select by the stem's features."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -1047,13 +1163,13 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     }
 
     private (string FeatStruc, string Feature, string Value) SeedFeatureStructureWithClosedFeature(
-        WalkthroughProject project)
+        CopiedWalkthroughProject project)
     {
         var loader = new FwDataProjectLoader();
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
         using var cache = loader.LoadCacheForWrite(project.FwDataPath, cacheLease);
         var msa = (IMoStemMsa)cache.ServiceLocator.GetInstance<ILexSenseRepository>()
-            .GetObject(pristine.Seed.FirstSenseId).MorphoSyntaxAnalysisRA;
+            .GetObject(project.Seed.FirstSenseId).MorphoSyntaxAnalysisRA;
         var featStrucGuid = Guid.NewGuid();
         Guid featureGuid = default, valueGuid = default;
         UndoableUnitOfWorkHelper.Do("test setup", "test setup", cache.ServiceLocator.GetInstance<IActionHandler>(), () =>
@@ -1074,8 +1190,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnEmptyDraftCanBeWithdrawnThroughMcp()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
 
         var started = await session.CallAsync("motif_start_proposal", ("draft", "empty-draft"),
             ("label", "An empty draft"), ("rationale", "No change was needed."));
@@ -1093,8 +1209,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AMotifWrittenHistoryNoteIsShownInTheProposalRead()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "history-draft"),
             ("label", "A history draft"), ("rationale", "Why this draft exists."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -1113,8 +1229,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ACommentTheLinguistLeftIsReportedOnEveryResultAboutTheProposalUntilTheNextRationale()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "noted-draft"),
             ("label", "A noted draft"), ("rationale", "Why this draft exists."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -1146,8 +1262,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ShowingAProposalPagesItsOperationsAndNamesTheNextCursor()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "paged-draft"),
             ("label", "A paged draft"), ("rationale", "Many phonemes."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -1194,8 +1310,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TheProposalsListIsPagedAndNamesTheNextCursor()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         for (var i = 0; i < 3; i++)
             await session.CallAsync("motif_start_proposal", ("draft", "listed-" + i), ("label", "L" + i), ("rationale", "r"));
 
@@ -1209,8 +1325,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ComposingManyIntentsReturnsEveryIntent()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         await session.CallAsync("motif_start_proposal", ("draft", "bulk"), ("label", "Bulk"), ("rationale", "Many."));
 
         var batched = (await session.CallAsync("motif_compose_batch", ("draft", "bulk"), ("guide", "GDR-1"), ("intents",
@@ -1262,7 +1378,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ProposalCommentsNoticeDoesNotRecreateAUseLeaseRemovedAfterTheToolRead()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         var useLock = store + ".use.lock";
         var intercepted = false;
@@ -1302,7 +1418,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ProposalCommentsNoticeIgnoresACorruptStoreAfterTheToolRead()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var store = Path.ChangeExtension(project.FwDataPath, ".motif.db");
         var armed = false;
         // Set first: the server runs on its own async flow, which copies the hooks in force when it begins.
@@ -1330,7 +1446,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnAgentAddsAnAttributedCommentWhichDoesNotRaiseTheFlagAndCannotBeEditedOrDeletedByTool()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
         var started = await session.CallAsync("motif_start_proposal", ("draft", "agent-comment-draft"),
             ("label", "An agent comment draft"), ("rationale", "Why this draft exists."));
@@ -1350,9 +1466,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnAgentIsToldTheFindingsOfItsRationaleAndCommentAndFinalizeRefusesUntilTheRationaleIsClean()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
         var started = await session.CallAsync("motif_start_proposal", ("draft", "findings-draft"),
             ("label", "A findings draft"), ("rationale", "Why this draft exists."));
         var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
@@ -1381,7 +1497,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TryWordParsesAWordWithADraftsChangesAndNamesTheDraftItTracedAgainst()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
             new JobRunnerLaunchOptions(project.ManagedRoot, FakeParser.ExecutablePath));
@@ -1444,9 +1560,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ExplainLoadReadsASavedTraceEvenThoughTheSessionHasAProject()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
-        var saved = Path.Combine(project.ManagedRoot, "saved-trace.json");
+        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync();
+        var saved = Path.Combine(project.ManagedRoot, "saved-trace-" + Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(saved, """
             {"schema":"pangloss.trace-details","schemaVersion":7,"word":"word",
              "search":{"completed":true,"capped":false,"timedOut":false,"invalidShape":false,"elapsedNs":2},
@@ -1462,7 +1577,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AnAgentMeasuresADraftBeforeFinalizingItsUnchangedContent()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var callLogDirectory = Path.Combine(project.ManagedRoot, "calls");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
@@ -1562,8 +1677,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [InlineData("entries")]
     public async Task AReadBeforeAnyBaselineIsAToolErrorThatSaysHowToTakeOne(string subject)
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "full"));
+        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync();
 
         var result = await session.Client.CallToolAsync("motif_query",
             new Dictionary<string, object?> { ["project"] = project.FwDataPath, ["from"] = subject });
@@ -1577,7 +1691,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task TheBuiltCliListsToolsAndServesAReadOverStdio()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         var serverErrors = new System.Collections.Concurrent.ConcurrentQueue<string>();
@@ -1609,7 +1723,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AProfileThatRenamesAndHidesToolsChangesWhatTheClientSees()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "lean"));
 
         var names = (await session.Client.ListToolsAsync()).Select(tool => tool.Name).ToList();
@@ -1623,7 +1737,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AReadOutOutsideTheAllowedRootsIsRefusedAndForceKeepsAForeignFile()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var folder = MachineScope.Scratch("motif-out", "motif-mcp-out-" + Guid.NewGuid().ToString("N"));
         var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "motif-mcp-out-" + Guid.NewGuid().ToString("N") + ".json");
         Directory.CreateDirectory(folder);
@@ -1662,7 +1776,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ExperimentalParsimonyToolsAndResourceUseTheSharedCommandHandlers()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var prohibitionId = CreateAllomorphProhibition(project);
         var slotId = CreateAffixSlot(project);
         Assert.True(BaselineCaptureCommand.Capture(
@@ -1804,7 +1918,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ExperimentalDispositionToolsStageMeasuredChangesWithoutApplyingThem()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         var savedDispositions = SeedSavedDispositions(project);
         var duplicateRules = CreateDuplicateAllomorphProhibitions(project);
         Assert.True(BaselineCaptureCommand.Capture(
@@ -1895,8 +2009,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task PhonologyToolsUseDraftReferencesAndReturnActionableRefusals()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "phonology"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "sounds"), ("label", "Add vowel context"),
             ("rationale", "Synthetic phonological contrast."));
         var phoneme = await session.CallAsync("motif_add_phoneme", ("draft", "sounds"), ("name", "z"), ("representations", new[] { "z" }));
@@ -1931,9 +2045,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AffixProcessToolResolvesEarlierStagedReferencesAndPersistsTypedOperations()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "phonology"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "process"),
             ("label", "Add a copying affix"), ("rationale", "The process repeats the matched stem."));
         var phoneme = await session.CallAsync("motif_add_phoneme", ("draft", "process"),
@@ -1995,7 +2108,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task EditingOnePhonemeRepresentationReportsOneOperation()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         string phonemeId;
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.FwDataPath))
         {
@@ -2004,7 +2117,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             phonemeId = CanonicalId.FromGuid(phoneme.Guid).Value;
         }
 
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "phonology"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "respell"),
             ("label", "Respell a phoneme"), ("rationale", "Keep its identity."));
         var result = await session.CallAsync("motif_edit_phoneme", ("draft", "respell"), ("target", phonemeId),
@@ -2018,7 +2131,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task MergePhonemeToolStagesTheMergeAndNeverApplies()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         string sourceId;
         string targetId;
         Guid sourceGuid;
@@ -2034,7 +2147,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             phonemeCount = set.PhonemesOC.Count;
         }
 
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "phonology"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "merge"),
             ("label", "Merge m into n"), ("rationale", "The language writes one nasal two ways."));
         var merged = await session.CallAsync("motif_merge_phoneme", ("draft", "merge"),
@@ -2061,7 +2174,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task ChangeAffixKindToolStagesTheNewInfoAndNeverApplies()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         string msaId;
         Guid msaGuid = default;
         using (var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!)
@@ -2086,7 +2199,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
             new FwDataProjectLoader().Save(cache);
         }
 
-        await using var session = await Session.StartAsync(project.FwDataPath, new McpLaunchOptions(Profile: "phonology"));
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "kind"),
             ("label", "Prefix is derivational"), ("rationale", "The prefix makes a new word."));
         var changed = await session.CallAsync("motif_change_affix_kind", ("draft", "kind"),
@@ -2110,9 +2223,8 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task EditPhonemeToolStagesADigraphOnAnEarlierPhonemeAndNeverApplies()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "phonology"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
         await session.CallAsync("motif_start_proposal", ("draft", "digraphs"),
             ("label", "Add ng"), ("rationale", "The language writes the velar nasal as ng."));
         var phoneme = await session.CallAsync("motif_add_phoneme", ("draft", "digraphs"),
@@ -2136,14 +2248,13 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AllomorphConditionToolAcceptsItsCamelCaseIntentFields()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "parsimony-experimental"));
+        using var project = seeded.CopyProject();
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "parsimony-experimental");
         await session.CallAsync("motif_start_proposal", ("draft", "condition"),
             ("label", "Restrict one allomorph"), ("rationale", "The environment identifies its use."));
 
         var result = await session.CallAsync("motif_edit_allomorph_condition", ("draft", "condition"),
-            ("target", CanonicalId.FromGuid(pristine.Seed.FirstLexemeFormId).Value), ("field", "phoneEnv"),
+            ("target", CanonicalId.FromGuid(project.Seed.FirstLexemeFormId).Value), ("field", "phoneEnv"),
             ("expected_environments", Array.Empty<string>()), ("environments", Array.Empty<string>()));
 
         Assert.True(result.GetProperty("ok").GetBoolean(), result.ToString());
@@ -2153,10 +2264,9 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task AllomorphOrderToolAcceptsItsCamelCaseIntentFields()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
-        var expectedAlternates = AddAlternateForms(project, pristine.Seed, count: 2);
-        await using var session = await Session.StartAsync(project.FwDataPath,
-            new McpLaunchOptions(Profile: "parsimony-experimental"));
+        using var project = seeded.CopyProject();
+        var expectedAlternates = AddAlternateForms(project, project.Seed, count: 2);
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "parsimony-experimental");
         await session.CallAsync("motif_start_proposal", ("draft", "order"),
             ("label", "Order alternate forms"), ("rationale", "The first form is preferred."));
 
@@ -2179,7 +2289,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     [Fact]
     public async Task MotifProposalsListsAppliedProposalsByComposerLikeTheCliVerb()
     {
-        using var project = new WalkthroughProject(pristine, configure: (cache, _, _) => SeededGdrs.Seed(cache));
+        using var project = seeded.CopyProject();
         const string version = "1.0";
         Assert.True(ProposalCommands.New(new NewDraftRequest(project.FwDataPath, version, "by-composer", "By composer"), TestActors.Person).Succeeded);
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(project.FwDataPath, version, "by-composer", """
@@ -2211,16 +2321,19 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Equal(0, none.GetProperty("proposals").GetArrayLength());
     }
 
-    private sealed class Session : IAsyncDisposable
+    internal sealed class Session : IAsyncDisposable
     {
-        private readonly CancellationTokenSource _stop = new();
+        private readonly CancellationTokenSource? _stop;
         private readonly Task _server;
+        private readonly bool _ownsServer;
 
-        private Session(McpClient client, Task server, string project)
+        private Session(McpClient client, Task server, CancellationTokenSource? stop, string project, bool ownsServer)
         {
             _project = project;
             Client = client;
             _server = server;
+            _stop = stop;
+            _ownsServer = ownsServer;
         }
 
         private readonly string _project;
@@ -2228,6 +2341,29 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         public McpClient Client { get; }
 
         public string ProjectPath => _project;
+
+        public static async Task<Session> StartServerAsync(McpLaunchOptions options)
+        {
+            options = options with { ParserPath = FakeParser.ExecutablePath };
+            var toServer = new Pipe();
+            var fromServer = new Pipe();
+            var stop = new CancellationTokenSource();
+            var server = Task.Run(() => MotifMcpServer.RunAsync(options, toServer.Reader.AsStream(),
+                fromServer.Writer.AsStream(), TextWriter.Null, stop.Token));
+            var connecting = McpClient.CreateAsync(
+                new StreamClientTransport(toServer.Writer.AsStream(), fromServer.Reader.AsStream()));
+            if (await Task.WhenAny(connecting, server) == server) await server;
+            var client = await connecting;
+            return new Session(client, server, stop, string.Empty, ownsServer: true);
+        }
+
+        public static Session Bind(Session server, string project, bool openStore = true)
+        {
+            if (openStore) Assert.True(ProposalCommands.Open(new OpenRequest(project, "1.0")).Succeeded);
+            KnownProjectTestSetup.AssignUniqueTag(RunnerOptions.ResolveRoot(), project,
+                Path.GetFileNameWithoutExtension(project));
+            return new Session(server.Client, Task.CompletedTask, stop: null, project, ownsServer: false);
+        }
 
         public static async Task<Session> StartAsync(string project, McpLaunchOptions options, bool openStore = true)
         {
@@ -2245,9 +2381,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
                 new StreamClientTransport(toServer.Writer.AsStream(), fromServer.Reader.AsStream()));
             if (await Task.WhenAny(connecting, server) == server) await server;
             var client = await connecting;
-            var session = new Session(client, server, project);
-            session._stop.Token.Register(stop.Cancel);
-            return session;
+            return new Session(client, server, stop, project, ownsServer: true);
         }
 
         public async Task<JsonElement> CallAsync(string tool, params (string Name, object? Value)[] arguments)
@@ -2273,14 +2407,15 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
         public async ValueTask DisposeAsync()
         {
+            if (!_ownsServer) return;
             await Client.DisposeAsync();
-            _stop.Cancel();
+            _stop!.Cancel();
             try { await _server.WaitAsync(TimeSpan.FromSeconds(10)); }
             catch (Exception exception) when (exception is OperationCanceledException or TimeoutException) { }
         }
     }
 
-    private static CanonicalId CreateAllomorphProhibition(WalkthroughProject project)
+    private static CanonicalId CreateAllomorphProhibition(CopiedWalkthroughProject project)
     {
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
         using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
@@ -2295,7 +2430,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         return id;
     }
 
-    private static string[] AddAlternateForms(WalkthroughProject project, SeededProject seed, int count)
+    private static string[] AddAlternateForms(CopiedWalkthroughProject project, SeededProject seed, int count)
     {
         var loader = new FwDataProjectLoader();
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
@@ -2318,7 +2453,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         return ids.ToArray();
     }
 
-    private static SavedDispositionPair SeedSavedDispositions(WalkthroughProject project)
+    private static SavedDispositionPair SeedSavedDispositions(CopiedWalkthroughProject project)
     {
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
         using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
@@ -2363,7 +2498,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
     private static SavedDisposition ToSavedHead(HumanJudgment judgment) => new(judgment.RevisionId,
         new JudgmentPredecessor(judgment.RevisionId, HumanJudgmentCodec.LogicalDigest(judgment)));
 
-    private static CanonicalId[] CreateDuplicateAllomorphProhibitions(WalkthroughProject project)
+    private static CanonicalId[] CreateDuplicateAllomorphProhibitions(CopiedWalkthroughProject project)
     {
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
         using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
@@ -2413,7 +2548,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         return composers.Select(item => item.GetProperty("input").Clone()).ToArray();
     }
 
-    private static void AssertProjectUnchanged(WalkthroughProject project, string expectedHash,
+    private static void AssertProjectUnchanged(CopiedWalkthroughProject project, string expectedHash,
         SavedDispositionPair savedDispositions)
     {
         Assert.Equal(expectedHash, HashProject(project.FwDataPath));
@@ -2467,7 +2602,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
         Assert.Equal(before.Revision, after.Revision);
     }
 
-    private static string AddDuplicateAffixRetirementIntent(WalkthroughProject project, SeededProject seed)
+    private static string AddDuplicateAffixRetirementIntent(CopiedWalkthroughProject project, SeededProject seed)
     {
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
         using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
@@ -2508,7 +2643,7 @@ public sealed class McpRoundTripTests(PristineProjectFixture pristine)
 
     private sealed record SavedDispositionPair(SavedDisposition ToRevise, SavedDisposition ToRetract);
 
-    private static CanonicalId CreateAffixSlot(WalkthroughProject project)
+    private static CanonicalId CreateAffixSlot(CopiedWalkthroughProject project)
     {
         using var cacheLease = ProjectApplyLease.TryAcquire(project.FwDataPath)!;
         using var cache = new FwDataProjectLoader().LoadCacheForWrite(project.FwDataPath, cacheLease);
