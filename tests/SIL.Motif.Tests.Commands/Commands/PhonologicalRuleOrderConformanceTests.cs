@@ -21,12 +21,55 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture pristine)
+public sealed class PhonologicalRuleOrderConformanceTests(
+    PristineProjectFixture pristine,
+    PhonologicalRuleOrderConformanceTests.RejectTemplate rejectTemplate)
+    : IClassFixture<PhonologicalRuleOrderConformanceTests.RejectTemplate>
 {
     private const string Version = "1.0";
     private const string DraftName = "research-rule-order";
     private const string CreateRuleKind = "grammar/phPhonData/createPhonRules";
     private const string PhonologicalRuleVerb = "compose-author-phonological-rule";
+
+    public sealed class RejectTemplate : IDisposable
+    {
+        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-rule-order-reject-");
+        internal string Path { get; }
+        internal string FixtureRoot { get; }
+        internal IReadOnlyDictionary<string, string> Ids { get; }
+        internal string[] SourceIntents { get; }
+        internal byte[] ProjectHash { get; }
+        internal string DraftJson { get; }
+
+        public RejectTemplate(PristineProjectFixture pristine)
+        {
+            Directory.CreateDirectory(_root);
+            var projectDir = System.IO.Path.Combine(_root, "project");
+            string scratchDir, name;
+            using (var scratch = pristine.NewScratch())
+            {
+                var scratchPath = scratch.ProjectId.Path;
+                name = System.IO.Path.GetFileName(scratchPath);
+                scratchDir = System.IO.Path.GetDirectoryName(scratchPath)!;
+            }
+            PristineProjectFixture.CopyFieldWorksProjectFiles(scratchDir, projectDir);
+            Path = System.IO.Path.Combine(projectDir, name);
+            Assert.True(ProposalCommands.New(new(Path, Version, DraftName, "Reject invalid rule labels"), TestActors.Person).Succeeded);
+            FixtureRoot = System.IO.Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
+            Ids = BindSyntheticInventory(Path, FixtureRoot);
+            SourceIntents = File.ReadAllLines(System.IO.Path.Combine(FixtureRoot, "intents.jsonl"));
+            ProjectHash = SHA256.HashData(File.ReadAllBytes(Path));
+            DraftJson = JsonSerializer.Serialize(LoadDraft(Path, DraftName));
+            using var live = new FwDataProjectLoader().LoadScratchCopy(Path);
+            Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
+        }
+
+        public void Dispose()
+        {
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort */ }
+        }
+    }
 
     [Fact]
     public void BatchLabelsResolveRulePlacementAndDeclareDependencies()
@@ -179,13 +222,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
     public void BatchLabelsRejectInvalidShapesAndReferencesWithoutChangingTheDraftOrProject(
         string scenario, int failingIndex, string expectedMessage)
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Reject invalid rule labels"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot);
-        var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.Path;
+        var ids = rejectTemplate.Ids;
+        var intents = rejectTemplate.SourceIntents;
         var first = RuleBatchEntry(intents[0], ids, "r1");
         var second = RuleBatchEntry(intents[1], ids, "r2");
         string json;
@@ -262,8 +301,6 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null);
         }
-        var before = ReadDraft(path);
-
         var refused = ProposalCommands.ComposeBatch(new(path, Version, DraftName, json), TestActors.Person);
 
         Assert.False(refused.Succeeded);
@@ -272,12 +309,8 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.Contains($"Intent {failingIndex} ({failingVerb})", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal(failingIndex.ToString(), refused.Refusal.Facts["intentIndex"]);
         Assert.Equal(failingVerb, refused.Refusal.Facts["verb"]);
-        var after = ReadDraft(path);
-        Assert.Equal(before.Operations.Select(operation => operation.OperationId),
-            after.Operations.Select(operation => operation.OperationId));
-        Assert.Equal(before.ComposerProvenance.Count, after.ComposerProvenance.Count);
-        using var live = new FwDataProjectLoader().LoadScratchCopy(path);
-        Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
+        Assert.Equal(rejectTemplate.DraftJson, JsonSerializer.Serialize(ReadDraft(path)));
+        Assert.Equal(rejectTemplate.ProjectHash, SHA256.HashData(File.ReadAllBytes(path)));
     }
 
     [Fact]
@@ -721,27 +754,35 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
             saved.LangProject.PhonologicalDataOA.PhonRulesOS.Select(rule => rule.Guid));
     }
 
-    private Dictionary<string, string> BindSyntheticInventory(string path, string fixtureRoot,
+    private static Dictionary<string, string> BindSyntheticInventory(string path, string fixtureRoot,
         string draftName = DraftName)
     {
         using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(fixtureRoot, "bindings.json")));
         var bindings = document.RootElement.EnumerateObject().ToArray();
-        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        var entries = new JsonArray();
+        var keys = new List<(string SourceId, string KindSuffix)>();
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        var nextLabel = 0;
+
         foreach (var binding in bindings.Where(binding =>
                      binding.Value.GetProperty("kind").GetString() == "phoneme"))
         {
             var sourceId = binding.Name;
             var definition = binding.Value;
-            var result = ProposalCommands.ComposeAuthorPhoneme(new(path, Version, draftName,
-                JsonSerializer.Serialize(new
+            var label = $"p{++nextLabel}";
+            labels[sourceId] = "@" + label + ":phonemes";
+            entries.Add(new JsonObject
+            {
+                ["verb"] = "compose-author-phoneme",
+                ["as"] = label,
+                ["intent"] = new JsonObject
                 {
-                    name = definition.GetProperty("name").GetString(),
-                    representations = definition.GetProperty("representations").EnumerateArray()
-                        .Select(value => value.GetString()).ToArray(),
-                })), TestActors.Person);
-            Assert.True(result.Succeeded, result.Refusal?.Message);
-            ids.Add(sourceId, Assert.Single(result.Value!.Operations,
-                operation => operation.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!);
+                    ["name"] = definition.GetProperty("name").GetString(),
+                    ["representations"] = new JsonArray(definition.GetProperty("representations").EnumerateArray()
+                        .Select(value => (JsonNode?)value.GetString()).ToArray()),
+                },
+            });
+            keys.Add((sourceId, "/createPhonemes"));
         }
 
         foreach (var binding in bindings.Where(binding =>
@@ -749,20 +790,31 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         {
             var sourceId = binding.Name;
             var definition = binding.Value;
-            var members = definition.GetProperty("members").EnumerateArray()
-                .Select(member => ids[member.GetString()!]).ToArray();
-            var result = ProposalCommands.ComposeAuthorNaturalClass(new(path, Version, draftName,
-                JsonSerializer.Serialize(new
+            var members = new JsonArray(definition.GetProperty("members").EnumerateArray()
+                .Select(member => (JsonNode?)labels[member.GetString()!]).ToArray());
+            entries.Add(new JsonObject
+            {
+                ["verb"] = "compose-author-natural-class",
+                ["intent"] = new JsonObject
                 {
-                    name = definition.GetProperty("name").GetString(),
-                    abbreviation = definition.GetProperty("abbreviation").GetString(),
-                    members,
-                })), TestActors.Person);
-            Assert.True(result.Succeeded, result.Refusal?.Message);
-            ids.Add(sourceId, Assert.Single(result.Value!.Operations,
-                operation => operation.Kind.EndsWith("/createNaturalClasses", StringComparison.Ordinal)).EntityId!);
+                    ["name"] = definition.GetProperty("name").GetString(),
+                    ["abbreviation"] = definition.GetProperty("abbreviation").GetString(),
+                    ["members"] = members,
+                },
+            });
+            keys.Add((sourceId, "/createNaturalClasses"));
         }
 
+        var result = ProposalCommands.ComposeBatch(new(path, Version, draftName,
+            new JsonObject { ["intents"] = entries }.ToJsonString()), TestActors.Person);
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(keys.Count, result.Value!.Intents.Count);
+        var ids = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < keys.Count; i++)
+        {
+            ids.Add(keys[i].SourceId, Assert.Single(result.Value.Intents[i].Operations,
+                operation => operation.Kind.EndsWith(keys[i].KindSuffix, StringComparison.Ordinal)).EntityId!);
+        }
         return ids;
     }
 
@@ -801,13 +853,13 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         string sourceIntent, IReadOnlyDictionary<string, string> ids)
     {
         var beforeDraft = ReadDraft(path);
+        var beforeProject = SHA256.HashData(File.ReadAllBytes(path));
         var refused = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
             BatchJson(RuleBatchEntry(sourceIntent, ids, null, after, before))), TestActors.Person);
         AssertBatchRefusedAt(refused, 0, PhonologicalRuleVerb, "anchors are stale or are not adjacent");
         Assert.Equal(beforeDraft.Operations.Select(operation => operation.OperationId),
             ReadDraft(path).Operations.Select(operation => operation.OperationId));
-        using var live = new FwDataProjectLoader().LoadScratchCopy(path);
-        Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
+        Assert.Equal(beforeProject, SHA256.HashData(File.ReadAllBytes(path)));
     }
 
     private static void AddStoredBoundaryMarker(LcmCache cache, Guid guid, string representation)
@@ -856,7 +908,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(PristineProjectFixture
         Assert.Equal(verb, outcome.Refusal.Facts["verb"]);
     }
 
-    private DraftDocument ReadDraft(string path, string draftName = DraftName)
+    private static DraftDocument ReadDraft(string path, string draftName = DraftName) => LoadDraft(path, draftName);
+
+    private static DraftDocument LoadDraft(string path, string draftName)
     {
         var loaded = ProjectStoreCommand.Run(path, Version, (database, _) =>
             CommandOutcome<DraftDocument>.Success(ProposalCommands.DeserializeDraft(

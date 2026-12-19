@@ -11,13 +11,13 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
+public sealed class FeatureRuleComposerTests(FeaturedSegmentsFixture fixture) : IClassFixture<FeaturedSegmentsFixture>
 {
     [Fact]
     public void FeatureChangeSetsOnlyTheNamedFeatureAndReadsBackAsAnEditableIntent()
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var intent = AuthorPhonologicalRuleIntentParser.Parse(JsonSerializer.SerializeToElement(new
         {
             name = "labialize", direction = "simultaneous",
@@ -47,8 +47,8 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData("-")]
     public void AlphaConstraintsPersistAndPartialEditsReuseTheSameVariable(string polarity)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var intent = AuthorPhonologicalRuleIntentParser.Parse(f.Assimilation(polarity));
         SoundSystemComposerTests.Execute(cache, AuthorPhonologicalRuleComposer.Build(cache, intent));
         var loader = new FwDataProjectLoader();
@@ -91,8 +91,8 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData("negative-context")]
     public void AlphaBindingsInEveryRepresentablePositionSurviveAWholeRuleRoundTrip(string location)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var authored = AuthorPhonologicalRuleIntentParser.Parse(f.Assimilation()) with { Right = [] };
         if (location == "input") authored = authored with
         {
@@ -128,8 +128,8 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData("unequal", "aligned")]
     public void InvalidFeatureRulesRefuseBeforeMintingAnyIdentity(string scenario, string message)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        var cache = fixture.ReadOnlyCache;
+        var f = fixture.ReadOnlySegments;
         var intent = AuthorPhonologicalRuleIntentParser.Parse(f.Assimilation());
         if (scenario == "contradiction") intent = intent with
         {
@@ -153,8 +153,8 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void AFeatureCannotHaveTwoFixedValuesAndAlphaCannotDisappearIntoAnAllomorphEnvironment()
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        var cache = fixture.ReadOnlyCache;
+        var f = fixture.ReadOnlySegments;
         var authored = new AuthorPhonologicalRuleIntent("contradiction", PhonologicalRuleDirection.Simultaneous,
             [new(NaturalClass: f.Nasals)], [new(Change: [new(f.Place, f.Labial), new(f.Place, f.Coronal)])], [], []);
         var duplicate = Assert.Throws<InvalidOperationException>(() => AuthorPhonologicalRuleComposer.Build(cache, authored));
@@ -170,8 +170,8 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData("both", 1, -1)]
     public void AlphaOnlyInsideRepeatedSequenceItemsIsRefusedBeforeMinting(string side, int minimum, int maximum)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        var cache = fixture.ReadOnlyCache;
+        var f = fixture.ReadOnlySegments;
         EnvironmentContext[] contexts = [new(Phoneme: f.Phones["a"]),
             new(NaturalClass: f.Stops, Minimum: minimum, Maximum: maximum, Variables: [new("alpha", f.Place)])];
         var intent = new AuthorPhonologicalRuleIntent("hidden variable", PhonologicalRuleDirection.Simultaneous,
@@ -191,11 +191,11 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void LibLcmReadBackExposesTheLoaderOmissionAndAnEditCanMakeTheVariableDiscoverable()
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         EnvironmentContext[] contexts = [new(Phoneme: f.Phones["a"]),
             new(NaturalClass: f.Stops, Minimum: 1, Maximum: -1, Variables: [new("alpha", f.Place)])];
-        AffixTestSupport.ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache,
             new("hidden variable", PhonologicalRuleDirection.Simultaneous, [new(NaturalClass: f.Nasals)],
                 [new(NaturalClass: f.Stops, Variables: [new("alpha", f.Place)])], contexts, contexts)));
         var authored = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(cache.LangProject.PhonologicalDataOA.PhonRulesOS));
@@ -229,11 +229,11 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData("-", 2)]
     public void ReplacingAllInputReferencesPreservesAlphaSharing(string polarity, int count)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var input = Enumerable.Range(0, count).Select(_ =>
             new PhonologicalRuleItem(NaturalClass: f.Nasals, Variables: [new("alpha", f.Place, polarity)])).ToArray();
-        AffixTestSupport.ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache,
             new("Input agreement", PhonologicalRuleDirection.Simultaneous, input, [new(NaturalClass: f.Stops)], [], [])));
         var data = cache.LangProject.PhonologicalDataOA;
         var rule = Assert.IsAssignableFrom<IPhRegularRule>(Assert.Single(data.PhonRulesOS));
@@ -274,8 +274,8 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData("both-contexts", "-")]
     public void SingleReferencesAndAllNegativeVariablesReadBackAndRemainEditable(string location, string polarity)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         PhonologicalRuleVariable[] variables = [new("alpha", f.Surface.Feature, polarity)];
         var intent = new AuthorPhonologicalRuleIntent("agreement", PhonologicalRuleDirection.Simultaneous,
             [new(NaturalClass: f.Nasals, Variables: location == "input" ? variables : null)],
@@ -305,10 +305,10 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [InlineData(true)]
     public void ADeclaredFeatureMayBeUsedBeforeAnyPhonemeHasItsValues(bool alpha)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var ops = AuthorPhonologicalFeatureComposer.Build(cache, new("unused", [new("yes"), new("no")]));
-        SoundSystemComposerTests.Execute(cache, ops);
+        SoundSystemComposerTests.ExecuteHandlers(cache, ops);
         var feature = ops[0].EntityId!.Value;
         var value = ops.First(o => o.Kind == FsClosedFeatureValuesOperationKinds.Create).EntityId!.Value;
         var intent = new AuthorPhonologicalRuleIntent("declared feature", PhonologicalRuleDirection.Simultaneous,
@@ -325,9 +325,9 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void ClearingTheLastPhonemeUseOfAFeatureDoesNotBlockANameEdit()
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
-        AffixTestSupport.ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache,
+        using var scratch = fixture.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorPhonologicalRuleComposer.Build(cache,
             AuthorPhonologicalRuleIntentParser.Parse(f.Assimilation())));
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -343,6 +343,54 @@ public sealed class FeatureRuleComposerTests(PristineProjectFixture pristine)
 
 }
 
+/// <summary>Builds one project seeded with <see cref="FeaturedSegments"/>, sharing it read-only or cloning it per mutating test.</summary>
+public sealed class FeaturedSegmentsFixture : IDisposable
+{
+    private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-featured-segments-");
+    private readonly string _templateDir;
+    private readonly string _fwDataName;
+    private int _next;
+
+    internal LcmCache ReadOnlyCache { get; }
+    internal FeaturedSegments ReadOnlySegments { get; }
+
+    public FeaturedSegmentsFixture(PristineProjectFixture pristine)
+    {
+        _templateDir = Path.Combine(_root, "template");
+        Directory.CreateDirectory(_templateDir);
+        using (var master = pristine.NewScratch())
+        {
+            ReadOnlySegments = new FeaturedSegments(master, SoundSystemComposerTests.ExecuteHandlers);
+            var loader = new FwDataProjectLoader();
+            loader.SavePrivate(master);
+            _fwDataName = Path.GetFileName(master.ProjectId.Path);
+            PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(master.ProjectId.Path)!, _templateDir);
+        }
+        ReadOnlyCache = OpenCopy();
+    }
+
+    internal readonly record struct Scratch(LcmCache Cache, FeaturedSegments Segments) : IDisposable
+    {
+        public void Dispose() => Cache?.Dispose();
+    }
+
+    internal Scratch NewScratch() => new(OpenCopy(), ReadOnlySegments);
+
+    private LcmCache OpenCopy()
+    {
+        var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
+        PristineProjectFixture.CopyFieldWorksProjectFiles(_templateDir, dir);
+        return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName));
+    }
+
+    public void Dispose()
+    {
+        ReadOnlyCache.Dispose();
+        try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+        catch { /* best effort */ }
+    }
+}
+
 internal sealed class FeaturedSegments
 {
     internal CanonicalId Place { get; }
@@ -353,15 +401,19 @@ internal sealed class FeaturedSegments
     internal CanonicalId Stops { get; }
     internal CanonicalId Underlying { get; }
     internal PhonologicalFeatureValue Surface { get; }
-    internal Dictionary<string, CanonicalId> Phones { get; } = new();
+    internal IReadOnlyDictionary<string, CanonicalId> Phones { get; }
 
-    internal FeaturedSegments(LcmCache cache)
+    internal FeaturedSegments(LcmCache cache) : this(cache, SoundSystemComposerTests.Execute) { }
+
+    internal FeaturedSegments(LcmCache cache, Action<LcmCache, IReadOnlyList<OperationEnvelope>> execute)
     {
-        var place = Feature(cache, "place", "labial", "coronal", "dorsal");
+        var phones = new Dictionary<string, CanonicalId>();
+        Phones = phones;
+        var place = Feature(cache, execute, "place", "labial", "coronal", "dorsal");
         Place = place.Feature;
         (Labial, Coronal, Dorsal) = (place.Values[0], place.Values[1], place.Values[2]);
-        var manner = Feature(cache, "manner", "nasal", "stop", "vowel");
-        var arch = Feature(cache, "archiphoneme", "surface", "underlying");
+        var manner = Feature(cache, execute, "manner", "nasal", "stop", "vowel");
+        var arch = Feature(cache, execute, "archiphoneme", "surface", "underlying");
         Surface = new(arch.Feature, arch.Values[0]);
         foreach (var (phone, p, m) in new[]
                  { ("N", Labial, 0), ("m", Labial, 0), ("n", Coronal, 0), ("ŋ", Dorsal, 0),
@@ -373,12 +425,12 @@ internal sealed class FeaturedSegments
             };
             if (phone is not ("N" or "a")) features.Add(new(Place, p));
             var ops = AuthorPhonemeComposer.Build(cache, new(phone, [phone], features));
-            SoundSystemComposerTests.Execute(cache, ops);
-            Phones.Add(phone, ops.First(o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value);
+            execute(cache, ops);
+            phones.Add(phone, ops.First(o => o.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value);
         }
-        Underlying = NaturalClass(cache, "archiphonemes", "ARCH", new(arch.Feature, arch.Values[1]));
-        Nasals = NaturalClass(cache, "nasals", "NAS", new(manner.Feature, manner.Values[0]));
-        Stops = NaturalClass(cache, "stops", "STP", new(manner.Feature, manner.Values[1]));
+        Underlying = NaturalClass(cache, execute, "archiphonemes", "ARCH", new(arch.Feature, arch.Values[1]));
+        Nasals = NaturalClass(cache, execute, "nasals", "NAS", new(manner.Feature, manner.Values[0]));
+        Stops = NaturalClass(cache, execute, "stops", "STP", new(manner.Feature, manner.Values[1]));
     }
 
     internal JsonElement Assimilation(string polarity = "+") => JsonSerializer.SerializeToElement(new
@@ -390,18 +442,20 @@ internal sealed class FeaturedSegments
             variables = new[] { new { variable = "alpha", feature = Place.Value, polarity = "+" } } } },
     });
 
-    private static (CanonicalId Feature, CanonicalId[] Values) Feature(LcmCache cache, string name, params string[] values)
+    private static (CanonicalId Feature, CanonicalId[] Values) Feature(LcmCache cache,
+        Action<LcmCache, IReadOnlyList<OperationEnvelope>> execute, string name, params string[] values)
     {
         var ops = AuthorPhonologicalFeatureComposer.Build(cache, new(name, values.Select(v => new PhonologicalFeatureOption(v)).ToArray()));
-        SoundSystemComposerTests.Execute(cache, ops);
+        execute(cache, ops);
         return (ops[0].EntityId!.Value, ops.Where(o => o.Kind == FsClosedFeatureValuesOperationKinds.Create)
             .Select(o => o.EntityId!.Value).ToArray());
     }
 
-    private static CanonicalId NaturalClass(LcmCache cache, string name, string abbreviation, PhonologicalFeatureValue value)
+    private static CanonicalId NaturalClass(LcmCache cache,
+        Action<LcmCache, IReadOnlyList<OperationEnvelope>> execute, string name, string abbreviation, PhonologicalFeatureValue value)
     {
         var ops = AuthorNaturalClassComposer.Build(cache, new(name, abbreviation, Features: [value]));
-        SoundSystemComposerTests.Execute(cache, ops);
+        execute(cache, ops);
         return ops[0].EntityId!.Value;
     }
 }

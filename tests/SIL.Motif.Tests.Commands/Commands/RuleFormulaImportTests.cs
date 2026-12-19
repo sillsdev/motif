@@ -4,8 +4,11 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Records;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Model.DryRun;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
@@ -15,10 +18,81 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>An affix process's Input and Output are one rule-formula key each; an import of the text writes the objects FieldWorks's affix editor makes.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
+public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, RuleFormulaImportTests.Template template)
+    : IClassFixture<RuleFormulaImportTests.Template>
 {
     private const string Version = "0.1.0";
     private static readonly Guid EntryId = Guid.Parse("00000000-0000-4000-8000-0000000000e2");
+
+    public sealed class Template : IDisposable
+    {
+        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-rule-formula-template-");
+        private readonly string _templateDir;
+        private readonly string _unrenderableDir;
+        private readonly string _fwDataName;
+        private int _next;
+
+        internal LcmCache ReadOnlyCache { get; }
+        internal ProjectRecordSchemaResult ReadOnlySchema { get; }
+        internal ProjectRecordExporter ReadOnlyExporter { get; }
+        internal string ReadOnlyExportedText { get; }
+        internal CatalogWritableFields ReadOnlyCatalog { get; }
+        internal RecordWritableFields ReadOnlyWritable { get; }
+
+        internal LcmCache ReadOnlyUnrenderableCache { get; }
+        internal ProjectRecordSchemaResult ReadOnlyUnrenderableSchema { get; }
+        internal ProjectRecordExporter ReadOnlyUnrenderableExporter { get; }
+        internal string ReadOnlyUnrenderableText { get; }
+        internal CatalogWritableFields ReadOnlyUnrenderableCatalog { get; }
+
+        public Template(PristineProjectFixture pristine)
+        {
+            _templateDir = Path.Combine(_root, "template");
+            using (var cache = pristine.NewScratch())
+            {
+                Build(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                _fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _templateDir);
+            }
+            ReadOnlyCache = OpenCopy(_templateDir);
+            ReadOnlySchema = ProjectRecordSchema.Generate(ReadOnlyCache, ProjectRecordSchema.LexiconEntryOverlay);
+            ReadOnlyExporter = new ProjectRecordExporter(ReadOnlyCache, ReadOnlySchema);
+            ReadOnlyExportedText = ReadOnlyExporter.Export(EntryId).Text!;
+            ReadOnlyCatalog = new CatalogWritableFields(ReadOnlySchema);
+            ReadOnlyWritable = new RecordWritableFields(ReadOnlySchema);
+
+            _unrenderableDir = Path.Combine(_root, "unrenderable");
+            using (var cache = OpenCopy(_templateDir))
+            {
+                BuildUnrenderable(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _unrenderableDir);
+            }
+            ReadOnlyUnrenderableCache = OpenCopy(_unrenderableDir);
+            ReadOnlyUnrenderableSchema = ProjectRecordSchema.Generate(ReadOnlyUnrenderableCache, ProjectRecordSchema.LexiconEntryOverlay);
+            ReadOnlyUnrenderableExporter = new ProjectRecordExporter(ReadOnlyUnrenderableCache, ReadOnlyUnrenderableSchema);
+            ReadOnlyUnrenderableText = ReadOnlyUnrenderableExporter.Export(EntryId).Text!;
+            ReadOnlyUnrenderableCatalog = new CatalogWritableFields(ReadOnlyUnrenderableSchema);
+        }
+
+        internal LcmCache OpenScratch() => OpenCopy(_templateDir);
+
+        private LcmCache OpenCopy(string sourceDir)
+        {
+            var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
+            PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, dir);
+            return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName));
+        }
+
+        public void Dispose()
+        {
+            ReadOnlyCache.Dispose();
+            ReadOnlyUnrenderableCache.Dispose();
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort */ }
+        }
+    }
 
     private static void Build(LcmCache cache, bool ambiguous = false)
     {
@@ -132,6 +206,34 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
         return new ProjectRecordImporter(exporter).Plan(RecordFileWriter.Write(read.Document!, schema.Schema), new CatalogWritableFields(schema));
     }
 
+    private ProjectRecordPlan PlanReadOnlyEdit(Action<RecordObject> edit)
+    {
+        var read = RecordFileReader.Read(template.ReadOnlyExportedText, template.ReadOnlySchema.Schema, template.ReadOnlyExporter.CreateReadOptions());
+        Assert.False(read.HasErrors);
+        edit(Process(read.Document!));
+        return new ProjectRecordImporter(template.ReadOnlyExporter).Plan(
+            RecordFileWriter.Write(read.Document!, template.ReadOnlySchema.Schema), template.ReadOnlyCatalog);
+    }
+
+    private RecordLowering LowerReadOnly(string? input, string? output)
+    {
+        var plan = PlanReadOnlyEdit(process =>
+        {
+            if (input is not null) process.Set("input", new RecordScalar(input));
+            if (output is not null) process.Set("output", new RecordScalar(output));
+        });
+        Assert.Empty(plan.ChangeSet.Refusals);
+        return new RecordChangeSetLowerer(template.ReadOnlySchema, template.ReadOnlyWritable).Lower(template.ReadOnlyCache, plan);
+    }
+
+    private void RefusedReadOnly(string? input, string? output, string code)
+    {
+        var lowering = LowerReadOnly(input, output);
+        Assert.Empty(lowering.Operations);
+        Assert.All(lowering.Refusals, refusal => Assert.Equal(code, refusal.Code));
+        Assert.NotEmpty(lowering.Refusals);
+    }
+
     private static RecordLowering Lower(LcmCache cache, string? input, string? output)
     {
         var plan = PlanEdit(cache, process =>
@@ -180,10 +282,70 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
 
     private (string Path, int Step) Start()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
+        using var cache = template.OpenScratch();
         return (cache.ProjectId.Path, 0);
+    }
+
+    /// <summary>Applies steps via lowerer, validators, and handlers, then checks save/reopen.</summary>
+    private void WalkFast(params (string? Input, string? Output)[] steps)
+    {
+        string path;
+        (string? Input, string? Output) finalStep = steps[^1];
+        using (var cache = template.OpenScratch())
+        {
+            path = cache.ProjectId.Path;
+            var schema = template.ReadOnlySchema;
+            var writable = template.ReadOnlyWritable;
+            foreach (var step in steps)
+            {
+                var exporter = new ProjectRecordExporter(cache, schema);
+                var read = RecordFileReader.Read(exporter.Export(EntryId).Text!, schema.Schema, exporter.CreateReadOptions());
+                Assert.False(read.HasErrors);
+                var process = Process(read.Document!);
+                if (step.Input is not null) process.Set("input", new RecordScalar(step.Input));
+                if (step.Output is not null) process.Set("output", new RecordScalar(step.Output));
+                var plan = new ProjectRecordImporter(exporter).Plan(
+                    RecordFileWriter.Write(read.Document!, schema.Schema), template.ReadOnlyCatalog);
+                Assert.Empty(plan.ChangeSet.Refusals);
+                if (plan.ChangeSet.Changes.Count > 0)
+                {
+                    var lowering = new RecordChangeSetLowerer(schema, writable).Lower(cache, plan);
+                    Assert.Empty(lowering.Refusals);
+                    var proposal = new Proposal(
+                        new Dictionary<string, string> { ["grammar"] = "1.0", ["lexical"] = "1.0", ["text"] = "1.0" },
+                        CanonicalId.Mint(), null, lowering.Operations);
+                    ProposalOperationSlotValidator.Validate(proposal);
+                    var ordered = OperationExecutionOrder.Sort(lowering.Operations);
+                    OperationRegistryBootstrap.Initialize();
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        foreach (var op in ordered)
+                            OperationHandlerRegistry.Resolve(op.Kind, "rule-formula-tests").ApplyAndCaptureEffect(cache, op, []);
+                    });
+                    AffixProcessSemanticValidator.ValidateProposal(cache, lowering.Operations);
+                    RuleContextSemanticValidator.ValidateProposal(cache, lowering.Operations);
+                }
+                var after = new ProjectRecordExporter(cache, schema).Export(EntryId);
+                var afterProcess = Process(after.Document);
+                if (step.Input is { } input) Assert.Equal(input, ((RecordScalar)afterProcess["input"]!).Text);
+                if (step.Output is { } output) Assert.Equal(output, ((RecordScalar)afterProcess["output"]!).Text);
+                var checkRead = RecordFileReader.Read(after.Text!, schema.Schema, exporter.CreateReadOptions());
+                Assert.False(checkRead.HasErrors);
+                Assert.Empty(new ProjectRecordImporter(exporter).Plan(
+                    RecordFileWriter.Write(checkRead.Document!, schema.Schema), template.ReadOnlyCatalog).ChangeSet.Changes);
+                Assert.Equal(cache.LangProject.PhonologicalDataOA.ContextsOS.Count,
+                    cache.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
+            }
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(path);
+        var reopenedExport = new ProjectRecordExporter(reopened, template.ReadOnlySchema).Export(EntryId);
+        var reopenedProcess = Process(reopenedExport.Document);
+        if (finalStep.Input is { } finalInput) Assert.Equal(finalInput, ((RecordScalar)reopenedProcess["input"]!).Text);
+        if (finalStep.Output is { } finalOutput) Assert.Equal(finalOutput, ((RecordScalar)reopenedProcess["output"]!).Text);
+        Assert.Equal(reopened.LangProject.PhonologicalDataOA.ContextsOS.Count,
+            reopened.LangProject.PhonologicalDataOA.ContextsOS.Count(context => context.ReferringObjects.Any()));
     }
 
     /// <summary>Applies each pair in turn and requires the project to export exactly that text.</summary>
@@ -205,10 +367,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void TheFormulaIsTheOneTextKeyAndThePartsKeyReachesTheMembers()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
-        var process = Process(new ProjectRecordExporter(cache, schema).Export(EntryId).Document);
+        var process = Process(template.ReadOnlyExporter.Export(EntryId).Document);
         Assert.Equal("*", ((RecordScalar)process["input"]!).Text);
         Assert.Equal("$1 m", ((RecordScalar)process["output"]!).Text);
         Assert.NotNull(process["input-parts"]);
@@ -245,7 +404,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [InlineData("<[C] [V]> *", "$1 $2 a", "<[C] a> *", "$1 $2 a")]        // member feature-structure set
     [InlineData("<[C] [V]> *", "$1 $2 a", "[C] *", "$1 $2 a")]            // a column becomes a bare context; its members go
     public void InputColumnsAreEditedByTheirText(string firstInput, string firstOutput, string secondInput, string secondOutput) =>
-        Walk((firstInput, firstOutput), (secondInput, secondOutput));
+        WalkFast((firstInput, firstOutput), (secondInput, secondOutput));
 
     [Theory]
     [InlineData("$1 m", "$1 m a")]                   // output AddObject insert phones
@@ -262,7 +421,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [InlineData("$1~[Vd] a", "$1 a")]                // modify removed
     [InlineData("a $1 i", "i $1 a")]                 // output MoveObject
     public void OutputStepsAreEditedByTheirText(string first, string second) =>
-        Walk(("[C] *", first + " $2"), ("[C] *", second + " $2"));
+        WalkFast(("[C] *", first + " $2"), ("[C] *", second + " $2"));
 
     [Fact]
     public void ACopyAndAModifyPointAtTheColumnTheTextNames() => Walk(("[C] *", "$1 $2 a"), ("[C] *", "$2 $1 a"), ("[C] [V] *", "$2~[voi:+] $1 $3"));
@@ -316,13 +475,8 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData("[C] *", "$1 $2~[voi:+]")]
     [InlineData("*", "$1~[voi:+]")]
-    public void AModifyOfAStemVariableIsRefusedAsFieldWorksRefusesIt(string input, string output)
-    {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
-        Refused(cache, input, output, RefusalCodes.RuleNotationContextNotAllowed);
-    }
+    public void AModifyOfAStemVariableIsRefusedAsFieldWorksRefusesIt(string input, string output) =>
+        RefusedReadOnly(input, output, RefusalCodes.RuleNotationContextNotAllowed);
 
     [Fact]
     public void AnInputOnlyChangeThatRetargetsAModifyAtAStemVariableIsRefused()
@@ -336,13 +490,11 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void AMemberFieldTheFormulaExpressesIsNotWritableThroughThePartsKey()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        var plan = PlanEdit(cache, process =>
+        var plan = PlanReadOnlyEdit(process =>
         {
             process.Set("output", new RecordScalar("m $1"));
             ((RecordObject)((RecordList)process["output-parts"]!).Items[0]).Fields.RemoveAll(field => field.Key == "content");
-        }, out _);
+        });
         Assert.Contains(plan.ChangeSet.Refusals, refusal => refusal.Kind == RecordRefusalKind.FieldNotWritable);
     }
 
@@ -375,18 +527,14 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void EveryMemberFieldCoveredAsWrittenByAFormulaKeyIsWrittenByAFormula()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
         var written = new[] { ("p + [C] <[C] [V]> *", "$1 $2 $3~[voi:+] $4 $5"), ("*", "m <a i> [V] $1") }
-            .SelectMany(pair => Lower(cache, pair.Item1, pair.Item2).Operations).Select(operation => operation.Kind).ToHashSet();
+            .SelectMany(pair => LowerReadOnly(pair.Item1, pair.Item2).Operations).Select(operation => operation.Kind).ToHashSet();
         var (path, _) = Start();
         Import(path, "seed", "<[C] [V]> *", "$1 $2 <a i>");
         using (var seeded = new FwDataProjectLoader().LoadCache(path))
             written.UnionWith(Lower(seeded, "<[C] a p> *", "$1 $2 <a p>").Operations.Select(operation => operation.Kind));
         written.UnionWith(PhonologicalRuleKinds());
-        var schema = ProjectRecordSchema.Generate(cache, ProjectRecordSchema.LexiconEntryOverlay);
-        var owned = new RecordWritableFields(schema).Entries.Where(entry => entry.Value is WritableFieldResolution.Covered { Owner: not null }).ToList();
+        var owned = template.ReadOnlyWritable.Entries.Where(entry => entry.Value is WritableFieldResolution.Covered { Owner: not null }).ToList();
         Assert.NotEmpty(owned);
         Assert.All(owned, entry => Assert.Contains(((WritableFieldResolution.Covered)entry.Value).Kind, written));
     }
@@ -576,22 +724,14 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [InlineData(null, "$1 *", RuleNotation.ContextNotAllowed)]
     [InlineData(null, "<a a>", RefusalCodes.RuleNotationUnsupportedClass)]
     [InlineData("[cons:+ voi:+x] *", null, "fs-notation.unknown-value")]
-    public void ABadTextIsRefusedByCodeAndStagesNothing(string? input, string? output, string code)
-    {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
-        Refused(cache, input, output, code);
-    }
+    public void ABadTextIsRefusedByCodeAndStagesNothing(string? input, string? output, string code) =>
+        RefusedReadOnly(input, output, code);
 
     [Fact]
     public void ATextPastTheLimitIsRefused()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
-        Refused(cache, string.Join(" ", Enumerable.Repeat("*", 17)), "$1", RefusalCodes.RuleNotationLimitExceeded);
-        Refused(cache, null, string.Join(" ", Enumerable.Repeat("$1", 257)), RefusalCodes.RuleNotationLimitExceeded);
+        RefusedReadOnly(string.Join(" ", Enumerable.Repeat("*", 17)), "$1", RefusalCodes.RuleNotationLimitExceeded);
+        RefusedReadOnly(null, string.Join(" ", Enumerable.Repeat("$1", 257)), RefusalCodes.RuleNotationLimitExceeded);
     }
 
     [Fact]
@@ -615,9 +755,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void AnEditAgainstAChangedProjectIsStale()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
+        using var cache = template.OpenScratch();
         var plan = PlanEdit(cache, process => process.Set("output", new RecordScalar("a $1")), out var schema);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -638,11 +776,8 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void AnEmptyFormulaIsRefused()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
-        var plan = PlanEdit(cache, process => process.Fields.RemoveAll(field => field.Key == "input"), out var schema);
-        var lowering = new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
+        var plan = PlanReadOnlyEdit(process => process.Fields.RemoveAll(field => field.Key == "input"));
+        var lowering = new RecordChangeSetLowerer(template.ReadOnlySchema, template.ReadOnlyWritable).Lower(template.ReadOnlyCache, plan);
         Assert.Empty(lowering.Operations);
         Assert.Equal(RuleNotation.Syntax, Assert.Single(lowering.Refusals).Code);
     }
@@ -650,10 +785,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void ARefusalOfOneFieldRefusesItsSiblingToo()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        new FwDataProjectLoader().Save(cache);
-        var lowering = Lower(cache, "[C] *", "$9");
+        var lowering = LowerReadOnly("[C] *", "$9");
         Assert.Empty(lowering.Operations);
         Assert.Equal(2, lowering.Refusals.Count);
         Assert.Equal(2, lowering.RefusedChanges!.Count);
@@ -673,8 +805,7 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void AContextDescriptionStaysWritableThroughTheInputParts()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
+        using var cache = template.OpenScratch();
         AddSegmentContext(cache);
         var plan = PlanEdit(cache, process => ((RecordObject)((RecordList)process["input-parts"]!).Items[0])
             .Set("description", new RecordScalar("lead")), out var schema);
@@ -687,16 +818,13 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [Fact]
     public void AMemberCannotBeRemovedThroughThePartsKey()
     {
-        using var cache = pristine.NewScratch();
-        Build(cache);
-        var plan = PlanEdit(cache, process => ((RecordList)process["input-parts"]!).Items.Clear(), out var schema);
-        var lowering = plan.ChangeSet.Refusals.Count > 0 ? null : new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
+        var plan = PlanReadOnlyEdit(process => ((RecordList)process["input-parts"]!).Items.Clear());
+        var lowering = plan.ChangeSet.Refusals.Count > 0 ? null : new RecordChangeSetLowerer(template.ReadOnlySchema, template.ReadOnlyWritable).Lower(template.ReadOnlyCache, plan);
         Assert.True(plan.ChangeSet.Refusals.Count > 0 || lowering!.Refusals.Count > 0);
     }
 
     private static void BuildUnrenderable(LcmCache cache)
     {
-        Build(cache);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             var process = cache.LangProject.LexDbOA.Entries.Single(e => e.Guid == EntryId).AlternateFormsOS.OfType<IMoAffixProcess>().Single();
@@ -712,10 +840,12 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine)
     [InlineData("output")]
     public void AnUnrenderableFormulaLocksItsKey(string key)
     {
-        using var cache = pristine.NewScratch();
-        BuildUnrenderable(cache);
-        new FwDataProjectLoader().Save(cache);
-        var edit = PlanEdit(cache, process => process.Set(key, new RecordScalar("x")), out _);
+        var read = RecordFileReader.Read(template.ReadOnlyUnrenderableText, template.ReadOnlyUnrenderableSchema.Schema,
+            template.ReadOnlyUnrenderableExporter.CreateReadOptions());
+        Assert.False(read.HasErrors);
+        Process(read.Document!).Set(key, new RecordScalar("x"));
+        var edit = new ProjectRecordImporter(template.ReadOnlyUnrenderableExporter).Plan(
+            RecordFileWriter.Write(read.Document!, template.ReadOnlyUnrenderableSchema.Schema), template.ReadOnlyUnrenderableCatalog);
         Assert.NotEmpty(edit.ChangeSet.Refusals);
     }
 }

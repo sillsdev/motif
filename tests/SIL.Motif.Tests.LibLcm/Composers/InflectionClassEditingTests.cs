@@ -17,16 +17,122 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
+public sealed class InflectionClassEditingTests(PristineProjectFixture pristine, InflectionClassEditingTests.Templates templates)
+    : IClassFixture<InflectionClassEditingTests.Templates>
 {
+    public sealed class Templates : IDisposable
+    {
+        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-infl-class-templates-");
+        private readonly string _driftDir;
+        private readonly string _fwDataName;
+        private int _next;
+
+        internal CanonicalId DriftParent { get; }
+        internal CanonicalId DriftChild { get; }
+        internal CanonicalId DriftCls { get; }
+        internal CanonicalId DriftFallback { get; }
+        internal CanonicalId DriftSubclass { get; }
+        internal CanonicalId DriftOtherCategory { get; }
+        internal CanonicalId DriftOtherEntry { get; }
+        internal CanonicalId DriftEntry { get; }
+        internal CanonicalId DriftMsa { get; }
+        internal CanonicalId DriftForm { get; }
+
+        internal LcmCache RefusalCache { get; }
+        internal CanonicalId RefusalCategory { get; }
+        internal CanonicalId RefusalCls { get; }
+        internal CanonicalId RefusalForeign { get; }
+        internal CanonicalId RefusalForm { get; }
+
+        public Templates(PristineProjectFixture pristine)
+        {
+            _driftDir = Path.Combine(_root, "drift");
+            using (var cache = pristine.NewScratch())
+            {
+                DriftParent = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                DriftChild = AddChildCategory(cache, DriftParent);
+                DriftCls = SeedClass(cache, DriftParent, "restricted");
+                DriftFallback = SeedClass(cache, DriftParent, "fallback");
+                DriftSubclass = Created(SeedOps(cache, AuthorInflectionClassComposer.Build(cache,
+                    new(DriftParent, "subclass", Anal(cache), Parent: DriftCls))), MoInflClassSubclassesOperationKinds.Create);
+                DriftOtherCategory = AddCategory(cache, "other category");
+                (DriftOtherEntry, _, _) = SeedPrefix(cache, "other", DriftChild);
+                SeedOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(DriftParent, null, DriftFallback)));
+                (DriftEntry, DriftMsa, DriftForm) = SeedPrefix(cache, "n", DriftChild);
+                SeedOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(DriftForm, [], [DriftCls])));
+                new FwDataProjectLoader().SavePrivate(cache);
+                _fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _driftDir);
+            }
+
+            var refusalDir = Path.Combine(_root, "refusal");
+            using (var cache = pristine.NewScratch())
+            {
+                RefusalCategory = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                RefusalCls = SeedClass(cache, RefusalCategory, "concord");
+                RefusalForeign = SeedClass(cache, AddCategory(cache, "foreign"), "foreign");
+                (_, _, RefusalForm) = SeedPrefix(cache, "n", RefusalCategory);
+                new FwDataProjectLoader().SavePrivate(cache);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, refusalDir);
+            }
+            RefusalCache = new FwDataProjectLoader().LoadPrivateCache(Path.Combine(refusalDir, _fwDataName));
+        }
+
+        internal LcmCache OpenDriftScratch()
+        {
+            var dir = Path.Combine(_root, "drift-" + Interlocked.Increment(ref _next));
+            PristineProjectFixture.CopyFieldWorksProjectFiles(_driftDir, dir);
+            return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName));
+        }
+
+        public void Dispose()
+        {
+            RefusalCache.Dispose();
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort */ }
+        }
+    }
+
+    private static Proposal SeedOps(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    {
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        return Proposal(operations);
+    }
+
+    private static CanonicalId SeedClass(LcmCache cache, CanonicalId category, string name) =>
+        Created(SeedOps(cache, AuthorInflectionClassComposer.Build(cache, new(category, name, Anal(cache)))),
+            PartOfSpeechInflectionClassesOperationKinds.Create);
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) SeedPrefix(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = SeedOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) SeedStem(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = SeedOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
     [Fact]
     public void DefaultSetClearAndNoopUseExplicitStateAndPreserveInheritedDefault()
     {
         using var cache = pristine.NewScratch();
         var parent = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var child = AddChildCategory(cache, parent);
-        var concord = AddInflectionClass(cache, parent, "concord");
-        var invariant = AddInflectionClass(cache, parent, "invariant");
+        var concord = SeedClass(cache, parent, "concord");
+        var invariant = SeedClass(cache, parent, "invariant");
         var operations = EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(Alias(parent), null, Alias(concord)));
         var set = Assert.Single(operations);
         Assert.Equal(PartOfSpeechDefaultInflectionClassOperationKinds.SetDefaultInflectionClass, set.Kind);
@@ -51,9 +157,9 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var parent = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var child = AddChildCategory(cache, parent);
-        var first = AddInflectionClass(cache, parent, "first");
-        var second = AddInflectionClass(cache, parent, "second");
-        var (_, msa, form) = AddInflectionalPrefix(cache, "n", child);
+        var first = SeedClass(cache, parent, "first");
+        var second = SeedClass(cache, parent, "second");
+        var (_, msa, form) = SeedPrefix(cache, "n", child);
         ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(Alias(form), [], [Alias(second), first])));
         Assert.Empty(EditAffixInflectionClassesComposer.Build(cache, new(form, [second, Alias(first)], [first, second])));
         var remove = EditAffixInflectionClassesComposer.Build(cache, new(form, [second, first], [second]));
@@ -71,7 +177,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var (entryId, _, form) = AddInflectionalPrefix(cache, "n", category);
+        var (entryId, _, form) = SeedPrefix(cache, "n", category);
         var entry = Get<ILexEntry>(cache, entryId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -97,14 +203,14 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var parent = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var child = AddChildCategory(cache, parent);
-        var cls = AddInflectionClass(cache, parent, "parent class");
-        var nested = Created(ApplyOps(cache, AuthorInflectionClassComposer.Build(cache,
+        var cls = SeedClass(cache, parent, "parent class");
+        var nested = Created(SeedOps(cache, AuthorInflectionClassComposer.Build(cache,
             new(parent, "nested", Anal(cache), Parent: cls))), MoInflClassSubclassesOperationKinds.Create);
         var type = MorphType(suffix ? MoMorphTypeTags.kguidMorphSuffix : MoMorphTypeTags.kguidMorphPrefix);
-        var entry = Created(ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache,
+        var entry = Created(SeedOps(cache, AuthorLexicalEntryComposer.Build(cache,
             new("n", Vern(cache), type, "concord", Anal(cache), new(LexicalEntryMsaKind.Inflectional, child)))),
             LexDbEntriesOperationKinds.Create);
-        var alternate = Created(ApplyOps(cache, AuthorAlternateFormComposer.Build(cache,
+        var alternate = Created(SeedOps(cache, AuthorAlternateFormComposer.Build(cache,
             new(entry, "wa", Vern(cache), type))), LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
         ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(alternate, [], [Alias(nested)]))
             .Concat(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(child, null, Alias(nested)))).ToArray());
@@ -118,8 +224,8 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
-        var (_, _, form) = AddInflectionalPrefix(cache, "n", category);
+        var cls = SeedClass(cache, category, "concord");
+        var (_, _, form) = SeedPrefix(cache, "n", category);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
             Get<IMoAffixAllomorph>(cache, form).Form.set_String(cache.DefaultVernWs, "[C]"));
         var before = BaselineSemanticDigest.Compute(cache);
@@ -132,7 +238,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
+        var cls = SeedClass(cache, category, "concord");
         var proposal = Proposal(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(category, null, cls)));
         var foreign = AddCategory(cache, "foreign");
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -147,11 +253,11 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     [Fact]
     public void WrongTypeForeignOwnerExpectedMismatchAndDecodedDuplicatesLeaveLiveStateAlone()
     {
-        using var cache = pristine.NewScratch();
-        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
-        var foreign = AddInflectionClass(cache, AddCategory(cache, "foreign"), "foreign");
-        var (_, _, form) = AddInflectionalPrefix(cache, "n", category);
+        var cache = templates.RefusalCache;
+        var category = templates.RefusalCategory;
+        var cls = templates.RefusalCls;
+        var foreign = templates.RefusalForeign;
+        var form = templates.RefusalForm;
         var before = BaselineSemanticDigest.Compute(cache);
         foreach (var desired in new[] { category, foreign, CanonicalId.Mint() })
         {
@@ -180,7 +286,7 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var (entryId, msaId, form) = AddInflectionalPrefix(cache, "n", category);
+        var (entryId, msaId, form) = SeedPrefix(cache, "n", category);
         var entry = Get<ILexEntry>(cache, entryId);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
@@ -219,18 +325,15 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     [InlineData("formOwner")]
     public void RemovalOnlyEditsBindClassCategoryDefaultAndEntryScope(string drift)
     {
-        using var cache = pristine.NewScratch();
-        var parent = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var child = AddChildCategory(cache, parent);
-        var cls = AddInflectionClass(cache, parent, "restricted");
-        var fallback = AddInflectionClass(cache, parent, "fallback");
-        var subclass = Created(ApplyOps(cache, AuthorInflectionClassComposer.Build(cache,
-            new(parent, "subclass", Anal(cache), Parent: cls))), MoInflClassSubclassesOperationKinds.Create);
-        var otherCategory = AddCategory(cache, "other category");
-        var (otherEntry, _, _) = AddInflectionalPrefix(cache, "other", child);
-        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(parent, null, fallback)));
-        var (entry, msa, form) = AddInflectionalPrefix(cache, "n", child);
-        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls])));
+        using var cache = templates.OpenDriftScratch();
+        var parent = templates.DriftParent;
+        var child = templates.DriftChild;
+        var cls = templates.DriftCls;
+        var fallback = templates.DriftFallback;
+        var subclass = templates.DriftSubclass;
+        var otherCategory = templates.DriftOtherCategory;
+        var otherEntry = templates.DriftOtherEntry;
+        var (entry, msa, form) = (templates.DriftEntry, templates.DriftMsa, templates.DriftForm);
         var proposal = Proposal(EditAffixInflectionClassesComposer.Build(cache, new(form, [cls], [])));
         var dryRun = ScratchDryRun.Of(cache, proposal);
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -270,10 +373,10 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var parent = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var child = AddChildCategory(cache, parent);
-        var cls = AddInflectionClass(cache, parent, "explicit");
-        var inherited = AddInflectionClass(cache, parent, "inherited");
-        ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(parent, null, inherited)));
-        if (clear) ApplyOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(child, null, cls)));
+        var cls = SeedClass(cache, parent, "explicit");
+        var inherited = SeedClass(cache, parent, "inherited");
+        SeedOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(parent, null, inherited)));
+        if (clear) SeedOps(cache, EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(child, null, cls)));
         var proposal = Proposal(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache,
             new(child, clear ? cls : null, clear ? null : cls)));
         var dryRun = ScratchDryRun.Of(cache, proposal);
@@ -291,9 +394,9 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
-        var (_, _, form) = AddInflectionalPrefix(cache, "n", category);
-        var (_, _, stem) = AddStem(cache, "root", category);
+        var cls = SeedClass(cache, category, "concord");
+        var (_, _, form) = SeedPrefix(cache, "n", category);
+        var (_, _, stem) = SeedStem(cache, "root", category);
         var proposal = Proposal(EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]))
             .Concat(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(category, null, cls))).ToArray());
         var dryRun = ScratchDryRun.Of(cache, proposal);
@@ -308,8 +411,8 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
-        var (_, _, form) = AddInflectionalPrefix(cache, "n", category);
+        var cls = SeedClass(cache, category, "concord");
+        var (_, _, form) = SeedPrefix(cache, "n", category);
         var before = Snapshots(cache, category, form);
         var proposal = Proposal(EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]))
             .Concat(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(category, null, cls))).Reverse().ToArray());
@@ -336,8 +439,8 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
-        var (_, _, form) = AddInflectionalPrefix(cache, "n", category);
+        var cls = SeedClass(cache, category, "concord");
+        var (_, _, form) = SeedPrefix(cache, "n", category);
         var edits = EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]))
             .Concat(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(category, null, cls))).ToArray();
         var valid = Proposal(edits);
@@ -364,9 +467,9 @@ public sealed class InflectionClassEditingTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "concord");
-        var (_, _, form) = AddInflectionalPrefix(cache, "n", category);
-        ApplyOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]))
+        var cls = SeedClass(cache, category, "concord");
+        var (_, _, form) = SeedPrefix(cache, "n", category);
+        SeedOps(cache, EditAffixInflectionClassesComposer.Build(cache, new(form, [], [cls]))
             .Concat(EditPartOfSpeechInflectionClassDefaultComposer.Build(cache, new(category, null, cls))).ToArray());
         var before = Snapshots(cache, category, form);
         var proposal = Proposal(EditAffixInflectionClassesComposer.Build(cache, new(form, [Alias(cls)], []))

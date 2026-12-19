@@ -18,23 +18,102 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pristine)
+public sealed class MultipleOutcomeRuleComposerTests(
+    MultipleOutcomeRuleComposerTests.Templates templates,
+    FeaturedSegmentsFixture featured)
+    : IClassFixture<MultipleOutcomeRuleComposerTests.Templates>, IClassFixture<FeaturedSegmentsFixture>
 {
-    private LcmCache Project()
+    public sealed class Templates : IDisposable
     {
-        var cache = pristine.NewScratch();
-        RealParserProject.PrepareForParsing(cache, "n", "m", "t", "a", "u");
-        return cache;
+        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-multi-outcome-templates-");
+        private readonly string _baseDir;
+        private readonly string _driftDir;
+        private readonly string _fwDataName;
+        private int _next;
+
+        internal CanonicalId DriftRequired { get; }
+        internal CanonicalId DriftExcluded { get; }
+        internal CanonicalId DriftCategory { get; }
+        internal CanonicalId DriftOther { get; }
+        internal CanonicalId DriftRuleId { get; }
+
+        internal LcmCache ReadOnlyInvalidCache { get; }
+        internal CanonicalId ReadOnlyTagFeature { get; }
+
+        public Templates(PristineProjectFixture pristine)
+        {
+            _baseDir = Path.Combine(_root, "base");
+            using (var cache = pristine.NewScratch())
+            {
+                RealParserProject.PrepareForParsing(cache, "n", "m", "t", "a", "u");
+                new FwDataProjectLoader().SavePrivate(cache);
+                _fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _baseDir);
+            }
+
+            _driftDir = Path.Combine(_root, "drift");
+            using (var cache = OpenCopy(_baseDir))
+            {
+                DriftRequired = SeedFeature(cache, "required");
+                DriftExcluded = SeedFeature(cache, "excluded");
+                DriftCategory = AddCategory(cache, "Word");
+                DriftOther = SeedFeature(cache, "other");
+                DriftRuleId = SeedAuthor(cache, Intent(cache,
+                    new([Seg(cache, "m")], [new(Phoneme: Seg(cache, "a").Phoneme, Minimum: 0, Maximum: 1)], [], [DriftRequired], [DriftExcluded]),
+                    new([Seg(cache, "t")], [], [])));
+                new FwDataProjectLoader().SavePrivate(cache);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, _driftDir);
+            }
+
+            var invalidDir = Path.Combine(_root, "invalid");
+            using (var cache = OpenCopy(_baseDir))
+            {
+                ReadOnlyTagFeature = SeedFeature(cache, "tag");
+                new FwDataProjectLoader().SavePrivate(cache);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, invalidDir);
+            }
+            ReadOnlyInvalidCache = new FwDataProjectLoader().LoadPrivateCache(Path.Combine(invalidDir, _fwDataName));
+        }
+
+        internal LcmCache OpenBase() => OpenCopy(_baseDir);
+
+        internal LcmCache OpenDrift() => OpenCopy(_driftDir);
+
+        private LcmCache OpenCopy(string sourceDir)
+        {
+            var dir = Path.Combine(_root, "copy-" + Interlocked.Increment(ref _next));
+            PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, dir);
+            return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(dir, _fwDataName));
+        }
+
+        public void Dispose()
+        {
+            ReadOnlyInvalidCache.Dispose();
+            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            catch { /* best effort */ }
+        }
+    }
+
+    private LcmCache Project() => templates.OpenBase();
+
+    private static Proposal SeedOps(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    {
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        return Proposal(operations);
     }
 
     private static PhonologicalRuleItem Seg(LcmCache cache, string text) => new(Phoneme: RealParserReadings.Phonemes(cache)[text]);
     private static JsonElement Json(object value) => JsonSerializer.SerializeToElement(value);
     private static JsonObject Wire(LcmCache cache, CanonicalId id) => PhonologicalRuleReader.ToJson(
         PhonologicalRuleReader.Read(Get<IPhSegmentRule>(cache, id))!);
+    private static CanonicalId SeedFeature(LcmCache cache, string name) => Created(SeedOps(cache,
+        AuthorExceptionFeatureComposer.Build(cache, new(name, Anal(cache), null))), CmPossibilityListPossibilitiesOperationKinds.Create);
     private static CanonicalId Feature(LcmCache cache, string name) => Created(ApplyOps(cache,
         AuthorExceptionFeatureComposer.Build(cache, new(name, Anal(cache), null))), CmPossibilityListPossibilitiesOperationKinds.Create);
     private static AuthorPhonologicalRuleIntent Intent(LcmCache cache, params PhonologicalRuleOutcome[] outcomes) =>
         new("alternatives", PhonologicalRuleDirection.Simultaneous, [Seg(cache, "n")], [], [], [], RightHandSides: outcomes);
+    private static CanonicalId SeedAuthor(LcmCache cache, AuthorPhonologicalRuleIntent intent) => Created(
+        SeedOps(cache, AuthorPhonologicalRuleComposer.Build(cache, intent)), PhPhonDataPhonRulesOperationKinds.Create);
     private static CanonicalId Author(LcmCache cache, AuthorPhonologicalRuleIntent intent) => Created(
         ApplyOps(cache, AuthorPhonologicalRuleComposer.Build(cache, intent).Reverse().ToArray()), PhPhonDataPhonRulesOperationKinds.Create);
     private static EditPhonologicalRuleIntent Edit(CanonicalId id, JsonArray outcomes, JsonObject expected) =>
@@ -107,7 +186,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
     public void LegacyEditsOfRuleWidePartsPreserveEveryOutcomeButOutcomeShorthandAndUnguardedReplacementAreRefused()
     {
         using var cache = Project();
-        var id = Author(cache, Intent(cache, new([Seg(cache, "m")], [], []), new([Seg(cache, "t")], [], [])));
+        var id = SeedAuthor(cache, Intent(cache, new([Seg(cache, "m")], [], []), new([Seg(cache, "t")], [], [])));
         var rule = (IPhRegularRule)Get<IPhSegmentRule>(cache, id);
         var ids = rule.RightHandSidesOS.Select(r => r.Guid).ToArray();
         ApplyOps(cache, EditPhonologicalRuleComposer.Build(cache, new(id, new(Name: "renamed", Input: [Seg(cache, "a")]))));
@@ -130,7 +209,7 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
             () => { minted++; return CanonicalId.Mint(); }));
         Assert.Equal(0, minted);
         Assert.Throws<ContractParseException>(() => AuthorPhonologicalRuleIntentParser.Parse(Json(PhonologicalRuleReader.ToJson(invalid))));
-        var id = Author(cache, Intent(cache, new PhonologicalRuleOutcome([Seg(cache, "m")], [], [])));
+        var id = SeedAuthor(cache, Intent(cache, new PhonologicalRuleOutcome([Seg(cache, "m")], [], [])));
         Assert.Throws<InvalidOperationException>(() => EditPhonologicalRuleComposer.Build(cache,
             new(id, new(RightHandSides: outcomes), new(RightHandSides: [new([Seg(cache, "m")], [], [])])),
             () => { minted++; return CanonicalId.Mint(); }));
@@ -175,14 +254,10 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
     [InlineData("output", true)]
     public void OutcomeDriftAfterStagingOrBoundDryRunRefusesBeforeMutation(string drift, bool bound)
     {
-        using var cache = Project();
-        var required = Feature(cache, "required");
-        var excluded = Feature(cache, "excluded");
-        var category = AddCategory(cache, "Word");
-        var other = Feature(cache, "other");
-        var id = Author(cache, Intent(cache,
-            new([Seg(cache, "m")], [new(Phoneme: Seg(cache, "a").Phoneme, Minimum: 0, Maximum: 1)], [], [required], [excluded]),
-            new([Seg(cache, "t")], [], [])));
+        using var cache = templates.OpenDrift();
+        var category = templates.DriftCategory;
+        var other = templates.DriftOther;
+        var id = templates.DriftRuleId;
         var rule = (IPhRegularRule)Get<IPhSegmentRule>(cache, id);
         var rhs = rule.RightHandSidesOS[0];
         var expected = Wire(cache, id);
@@ -229,12 +304,12 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
     [InlineData("process")]
     public void ReplacingTheLastRhsAlphaUseCollectsOnlyUnreferencedConstraintsAfterSaveAndReopen(string remaining)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = featured.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var variable = new PhonologicalRuleVariable("alpha", f.Place);
         var alpha = new PhonologicalRuleItem(NaturalClass: f.Nasals, Variables: [variable]);
         var plain = new PhonologicalRuleItem(NaturalClass: f.Stops);
-        var id = Author(cache, new("alpha retirement", PhonologicalRuleDirection.Simultaneous, [plain], [], [], [],
+        var id = SeedAuthor(cache, new("alpha retirement", PhonologicalRuleDirection.Simultaneous, [plain], [], [], [],
             RightHandSides: [new([alpha], [], []), new([plain], [], [])]));
         var constraint = Assert.Single(cache.LangProject.PhonologicalDataOA.FeatConstraintsOS);
         var constraintId = Id(constraint);
@@ -287,8 +362,8 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
     [InlineData("ambiguous")]
     public void InvalidLaterOutcomesAreRefusedBeforeAnyIdentityIsMinted(string scenario)
     {
-        using var cache = Project();
-        var feature = Feature(cache, "tag");
+        var cache = templates.ReadOnlyInvalidCache;
+        var feature = templates.ReadOnlyTagFeature;
         var bad = scenario switch
         {
             "overlap" => new PhonologicalRuleOutcome([], [], [], [feature], [feature]),
@@ -310,8 +385,9 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
     [InlineData(25)]
     public void TheWholeRuleRespectsFieldWorksTwentyFourVariableLoaderLimit(int count)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = count == 25 ? default : featured.NewScratch();
+        var cache = count == 25 ? featured.ReadOnlyCache : scratch.Cache;
+        var f = count == 25 ? featured.ReadOnlySegments : scratch.Segments;
         var input = Enumerable.Range(0, 8).Select(i => new PhonologicalRuleItem(NaturalClass: f.Nasals,
             Variables: [new($"v{i}", f.Place)])).ToArray();
         PhonologicalRuleOutcome Outcome(int start, bool extra) => new(
@@ -341,12 +417,12 @@ public sealed class MultipleOutcomeRuleComposerTests(PristineProjectFixture pris
     [InlineData(true, true)]
     public void FeatureChangesAndAlphaSharingSurviveOutcomeReplacementWithAndWithoutReplacedInput(bool inputReference, bool replaceInput)
     {
-        using var cache = pristine.NewScratch();
-        var f = new FeaturedSegments(cache);
+        using var scratch = featured.NewScratch();
+        var (cache, f) = (scratch.Cache, scratch.Segments);
         var input = new PhonologicalRuleItem(NaturalClass: f.Nasals,
             Variables: inputReference ? [new("alpha", f.Place)] : null);
         var output = new PhonologicalRuleItem(Change: [], Variables: [new("alpha", f.Place)]);
-        var id = Author(cache, new("alpha outcomes", PhonologicalRuleDirection.Simultaneous, [input], [], [], [],
+        var id = SeedAuthor(cache, new("alpha outcomes", PhonologicalRuleDirection.Simultaneous, [input], [], [], [],
             RightHandSides: [new([output], [], [new(NaturalClass: f.Stops, Variables: [new("alpha", f.Place)])]),
                 new([new(Change: [new(f.Surface.Feature, f.Surface.Value)], Variables: [new("alpha", f.Place, "-")])], [], [])]));
         var data = cache.LangProject.PhonologicalDataOA;
