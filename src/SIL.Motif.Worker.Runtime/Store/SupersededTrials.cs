@@ -87,6 +87,86 @@ internal static class SupersededTrials
         return superseded;
     }
 
+    /// <summary>
+    /// Finds completed Trial Jobs whose <c>ReviewReports</c> row has already released its detail and input references
+    /// (<c>DetailAvailable = 0</c>, <c>InputReferencesJson = '[]'</c>), a strictly newer report exists for the same
+    /// Proposal and a different Trial Job, and none of the Job's recorded <c>After</c> Assessments remain in
+    /// <paramref name="existingAssessmentIds"/>. Used by retention holds so superseded Trials do not pin stale
+    /// <c>beforeAssessmentIds</c> indefinitely after their <c>After</c> Assessments have been pruned.
+    /// </summary>
+    internal static HashSet<string> FindReleasedReportJobs(SqliteConnection connection, SqliteTransaction transaction,
+        IReadOnlySet<string> existingAssessmentIds)
+    {
+        var released = new HashSet<string>(StringComparer.Ordinal);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = $"""
+            SELECT r.TrialJobId, j.ResultJson
+            FROM ReviewReports r
+            JOIN Jobs j ON j.JobId = r.TrialJobId
+            WHERE r.DetailAvailable = 0
+              AND r.InputReferencesJson = '[]'
+              AND j.Kind = 'trial'
+              AND j.Status = 'completed'
+              AND j.ResultJson IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM ReviewReports r3
+                  WHERE r3.ProjectKey = r.ProjectKey
+                    AND r3.ProposalId = r.ProposalId
+                    AND r3.TrialJobId = r.TrialJobId
+                    AND ({ReviewReportRepository.JudgedAtSql("r3")} > {ReviewReportRepository.JudgedAtSql("r")}
+                         OR ({ReviewReportRepository.JudgedAtSql("r3")} = {ReviewReportRepository.JudgedAtSql("r")}
+                             AND r3.ReportId > r.ReportId)))
+              AND EXISTS (
+                  SELECT 1 FROM ReviewReports r2
+                  WHERE r2.ProjectKey = r.ProjectKey
+                    AND r2.ProposalId = r.ProposalId
+                    AND r2.TrialJobId != r.TrialJobId
+                    AND ({ReviewReportRepository.JudgedAtSql("r2")} > {ReviewReportRepository.JudgedAtSql("r")}
+                         OR ({ReviewReportRepository.JudgedAtSql("r2")} = {ReviewReportRepository.JudgedAtSql("r")}
+                             AND r2.ReportId > r.ReportId)));
+            """;
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var jobId = reader.GetString(0);
+            var ids = ReadResultAssessmentIds(reader.GetString(1));
+            if (ids is null || ids.Length == 0) continue;
+            var anyAlive = false;
+            foreach (var id in ids)
+            {
+                if (!existingAssessmentIds.Contains(id)) continue;
+                anyAlive = true;
+                break;
+            }
+            if (!anyAlive) released.Add(jobId);
+        }
+        return released;
+    }
+
+    private static string[]? ReadResultAssessmentIds(string resultJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(resultJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("assessmentIds", out var property) ||
+                property.ValueKind != JsonValueKind.Array)
+                return null;
+            var unique = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in property.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } id) return null;
+                unique.Add(id);
+            }
+            return [.. unique];
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static string[]? ReadAssessmentIds(string json)
     {
         try

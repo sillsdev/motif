@@ -475,9 +475,20 @@ public static class AssessCommand
                             {
                                 ProjectDiagnosticLog.Append(request.ProjectPath, "Assess reused evidence but could not prune old evidence.", exception);
                             }
-                            if (onDispatched is not null && assessments.GetHeader(servedIds[0])?.Invocation is { } servedInvocation &&
-                                BatchInvocationEvidence.ReadVerifiedWords(servedInvocation) is { } servedBatch)
-                                onDispatched(servedBatch.Where(scope.ParsedWords.ToHashSet(StringComparer.Ordinal).Contains).ToArray(), servedInvocation.ExecutableBytesSha256);
+                            if (onDispatched is not null)
+                            {
+                                var wantedForms = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
+                                var seenInvocations = new HashSet<string>(StringComparer.Ordinal);
+                                foreach (var id in servedIds)
+                                {
+                                    if (assessments.GetHeader(id)?.Invocation is not { } servedInvocation ||
+                                        !seenInvocations.Add(servedInvocation.InvocationId) ||
+                                        BatchInvocationEvidence.ReadVerifiedWords(servedInvocation) is not { } servedBatch)
+                                        continue;
+                                    var matching = servedBatch.Where(wantedForms.Contains).ToArray();
+                                    if (matching.Length > 0) onDispatched(matching, servedInvocation.ExecutableBytesSha256);
+                                }
+                            }
                             return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(
                                 baseline, composition.Projection, servedIds, string.Empty)
                                 {

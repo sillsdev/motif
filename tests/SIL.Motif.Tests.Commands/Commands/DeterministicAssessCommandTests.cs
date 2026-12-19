@@ -618,6 +618,39 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Fact]
+    public void TwoDisjointQualifyingRunsServeEveryWordWithZeroFreshParsing()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("partial-union", "balay", "ba", "tao", "buhay");
+        var first = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        var second = AssessWords(seeded, parser, root, limits, "tao");
+
+        var dispatchedWords = new List<string>();
+        var thirdOutcome = AssessCommand.AssessWithLimits(
+            new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["ba", "balay", "tao"], false, null)),
+            root, parser, null, CancellationToken.None, limits, reuseBefore: true,
+            onDispatched: (words, _) => dispatchedWords.AddRange(words));
+        Assert.True(thirdOutcome.Succeeded, JsonSerializer.Serialize(thirdOutcome.Refusal));
+        var third = thirdOutcome.Value!;
+
+        Assert.True(third.ReusedEvidence);
+        Assert.Equal(new ParseReuseReport(3, 0, null), third.ParseReuse);
+        var firstCov = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        var secondCov = second.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+        Assert.Contains(firstCov, third.ServedAssessmentIds);
+        Assert.Contains(secondCov, third.ServedAssessmentIds);
+        Assert.Equal(["ba", "balay", "tao"], dispatchedWords.Order(StringComparer.Ordinal).ToArray());
+
+        // When one word is uncovered by both runs, only that residual word is parsed afresh.
+        var fourth = AssessWords(seeded, parser, root, limits, "ba", "balay", "tao", "buhay");
+        Assert.False(fourth.ReusedEvidence);
+        Assert.Equal(new ParseReuseReport(3, 1, null), fourth.ParseReuse);
+        Assert.Equal(["buhay"], ParsedWordsOf(seeded, fourth));
+        Assert.Contains(firstCov, fourth.ServedAssessmentIds);
+        Assert.Contains(secondCov, fourth.ServedAssessmentIds);
+    }
+
+    [Fact]
     public void AShorterWordListIsServedWhollyByAnEarlierRun()
     {
         using var seeded = NewSeededScratch();

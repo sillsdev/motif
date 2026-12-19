@@ -429,6 +429,194 @@ public sealed class ReviewInputArtifactsTests : IDisposable
     }
 
     [Fact]
+    public void NonWordformCorpusCasesDeduplicateViaSharedCatalogAcrossTrials()
+    {
+        const int wordCount = 10_000;
+        var cases1 = new List<ReviewPlannedCase>(wordCount + 2);
+        var cases2 = new List<ReviewPlannedCase>(wordCount + 2);
+        var submitted1 = new Dictionary<string, string>(StringComparer.Ordinal);
+        var submitted2 = new Dictionary<string, string>(StringComparer.Ordinal);
+        var expansions1 = new Dictionary<string, string>(StringComparer.Ordinal);
+        var expansions2 = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        for (var i = 0; i < wordCount; i++)
+        {
+            var word = $"corpusword{i:D5}";
+            var wk = CaptureHash(new { unresolved = word });
+            ReviewMembership[] m1 = i == 0 ? [new ReviewMembership("gate", "g1", "reference", 1, null, null, [])] : [];
+            ReviewMembership[] m2 = i == 1 ? [new ReviewMembership("gate", "g2", "reference", 1, null, null, [])] : [];
+            var ck1 = m1.Length > 0 ? MembershipCaseKey(wk, m1[0].CaseId) : OrdinaryCaseKey(wk);
+            var ck2 = m2.Length > 0 ? MembershipCaseKey(wk, m2[0].CaseId) : OrdinaryCaseKey(wk);
+            cases1.Add(new ReviewPlannedCase(ck1, wk, word, null, null, m1, []) { Attested = i % 3 == 0 });
+            cases2.Add(new ReviewPlannedCase(ck2, wk, word, null, null, m2, []) { Attested = i % 2 == 0 });
+            if (i == 0) { submitted1[ck1] = "CorpusWord00000"; expansions1[ck1] = word; }
+            if (i == 1) { submitted2[ck2] = "CorpusWord00001"; expansions2[ck2] = word; }
+        }
+        // Cover scoped-null-ws and scoped-ws kinds too so all 3 v2 word catalog kinds round-trip cleanly.
+        var nullWsKey = ReviewInputCatalog.NullWordformScopedWordKey(null, "scopednull");
+        var wsKey = ReviewInputCatalog.NullWordformScopedWordKey("qaa", "scopedws");
+        cases1.Add(new ReviewPlannedCase(OrdinaryCaseKey(nullWsKey), nullWsKey, "scopednull", null, null, [], []));
+        cases1.Add(new ReviewPlannedCase(OrdinaryCaseKey(wsKey), wsKey, "scopedws", "qaa", null, [], []));
+        cases2.Add(new ReviewPlannedCase(OrdinaryCaseKey(nullWsKey), nullWsKey, "scopednull", null, null, [], []));
+        cases2.Add(new ReviewPlannedCase(OrdinaryCaseKey(wsKey), wsKey, "scopedws", "qaa", null, [], []));
+
+        cases1.Sort((a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
+        cases2.Sort((a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
+
+        var artifact1 = new ReviewInputArtifact(
+            new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "s1", "m1", null, [], [], cases1),
+            new Dictionary<string, byte[]>(StringComparer.Ordinal))
+        {
+            SubmittedForms = submitted1,
+            BeforeExpansionForms = expansions1,
+        };
+        var artifact2 = new ReviewInputArtifact(
+            new FrozenReviewInputs("project", CanonicalId.Mint("proposal/").Value, "s2", "m2", null, [], [], cases2),
+            new Dictionary<string, byte[]>(StringComparer.Ordinal))
+        {
+            SubmittedForms = submitted2,
+            BeforeExpansionForms = expansions2,
+        };
+
+        var directory = MotifDataPaths.ReviewInputs(_database.FullPath);
+        var catalogDir = ReviewInputCatalog.DirectoryFor(directory);
+        var ref1 = ReviewInputArtifacts.Store(_database, artifact1);
+        var catalogFiles1 = Directory.GetFiles(catalogDir, "*" + ReviewInputCatalog.FileExtension);
+        var catalogFile = Assert.Single(catalogFiles1);
+        var catalogBefore = new FileInfo(catalogFile);
+        var trial1Bytes = new FileInfo(Path.Combine(directory, ref1.Sha256 + ".json")).Length;
+
+        var ref2 = ReviewInputArtifacts.Store(_database, artifact2);
+        var catalogFiles2 = Directory.GetFiles(catalogDir, "*" + ReviewInputCatalog.FileExtension);
+        Assert.Equal(catalogFiles1, catalogFiles2);
+        var catalogAfter = new FileInfo(catalogFile);
+        Assert.Equal(catalogBefore.Length, catalogAfter.Length);
+        Assert.Equal(catalogBefore.LastWriteTimeUtc, catalogAfter.LastWriteTimeUtc);
+
+        var trial2Bytes = new FileInfo(Path.Combine(directory, ref2.Sha256 + ".json")).Length;
+        _output.WriteLine($"10k non-WordformId cases: catalog={catalogBefore.Length} B, trial1={trial1Bytes} B, trial2={trial2Bytes} B");
+        Assert.True(trial2Bytes < 100_000, $"Expected Trial #2 artifact << 100 KB, got {trial2Bytes} bytes.");
+
+        AssertEquivalent(artifact1, ReviewInputArtifacts.Read(_database, ref1));
+        AssertEquivalent(artifact2, ReviewInputArtifacts.Read(_database, ref2));
+
+        // Corrupt v2 catalog fails closed on read.
+        var original = File.ReadAllBytes(catalogFile);
+        var flipped = original.ToArray();
+        flipped[flipped.Length / 2] ^= 0x01;
+        File.WriteAllBytes(catalogFile, flipped);
+        Assert.Throws<InvalidOperationException>(() => ReviewInputArtifacts.Read(_database, ref2));
+        File.Delete(catalogFile);
+        Assert.Throws<InvalidOperationException>(() => ReviewInputArtifacts.Read(_database, ref2));
+    }
+
+    [Fact]
+    public void SweepReleasesSupersededTrialsReviewInputWhileKeepingLatestOpenAndActive()
+    {
+        var proposal = CanonicalId.Mint("proposal/");
+        InsertProposal(proposal, "proposed");
+
+        var ref1 = ReviewInputArtifacts.Store(_database, MakeArtifact(proposal.Value, "s1", "m1", CreateIdentityCases(4, 10, "superseded")));
+        var ref2 = ReviewInputArtifacts.Store(_database, MakeArtifact(proposal.Value, "s2", "m2", CreateIdentityCases(4, 200, "latest")));
+        var ref3 = ReviewInputArtifacts.Store(_database, MakeArtifact(proposal.Value, "s3", "m3", CreateIdentityCases(4, 400, "active")));
+
+        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
+        var repo = new JobRepository(_database);
+        repo.Create("job-1", "project", "trial",
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref1), MotifJson.CreateOptions()),
+            "2026-11-07T00:01:00Z");
+        repo.Create("job-2", "project", "trial",
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref2), MotifJson.CreateOptions()),
+            "2026-11-07T00:02:00Z");
+        repo.Create("job-3", "project", "trial",
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref3), MotifJson.CreateOptions()),
+            "2026-11-07T00:03:00Z");
+        ExecSql("UPDATE Jobs SET Status = 'completed' WHERE JobId IN ('job-1', 'job-2');");
+        ExecSql("UPDATE Jobs SET TrialProposalId = $pid WHERE JobId IN ('job-1', 'job-2', 'job-3');", ("$pid", proposal.Value));
+
+        // job-1's report is released and superseded by job-2's report (which is itself evicted for budget).
+        ExecSql("""
+            INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest,
+                SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc)
+            VALUES
+              ('rep-1', 'project', $pid, 'job-1', 'm1', '{}', 's1', '[]', 0, 0, '2026-11-07T00:01:00Z'),
+              ('rep-2', 'project', $pid, 'job-2', 'm2', '{}', 's2', '[]', 0, 0, '2026-11-07T00:02:00Z');
+            """, ("$pid", proposal.Value));
+
+        var directory = MotifDataPaths.ReviewInputs(_database.FullPath);
+        ReviewInputArtifacts.Sweep(_database);
+
+        Assert.False(File.Exists(Path.Combine(directory, ref1.Sha256 + ".json")));
+        Assert.True(File.Exists(Path.Combine(directory, ref2.Sha256 + ".json")));
+        Assert.True(File.Exists(Path.Combine(directory, ref3.Sha256 + ".json")));
+        // Only the two catalogs belonging to ref2 (latest open) and ref3 (active) remain.
+        Assert.Equal(2, Directory.GetFiles(ReviewInputCatalog.DirectoryFor(directory), "*" + ReviewInputCatalog.FileExtension).Length);
+    }
+
+    [Fact]
+    public void SweepKeepsArtifactWhenTrialJobAlsoOwnsTheLatestEvictedReport()
+    {
+        var proposal = CanonicalId.Mint("proposal/");
+        InsertProposal(proposal, "proposed");
+
+        var ref1 = ReviewInputArtifacts.Store(_database, MakeArtifact(proposal.Value, "s1", "m1", CreateIdentityCases(4, 10, "latest-multi")));
+        var ref2 = ReviewInputArtifacts.Store(_database, MakeArtifact(proposal.Value, "s2", "m2", CreateIdentityCases(4, 200, "superseded-middle")));
+
+        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = proposal.Value, operations = Array.Empty<object>() });
+        var repo = new JobRepository(_database);
+        repo.Create("job-1", "project", "trial",
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref1), MotifJson.CreateOptions()),
+            "2026-11-07T00:01:00Z");
+        repo.Create("job-2", "project", "trial",
+            JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: ref2), MotifJson.CreateOptions()),
+            "2026-11-07T00:02:00Z");
+        ExecSql("UPDATE Jobs SET Status = 'completed', TrialProposalId = $pid WHERE JobId IN ('job-1', 'job-2');",
+            ("$pid", proposal.Value));
+
+        // rep-1a (job-1, t=1) < rep-2 (job-2, t=2) < rep-1b (job-1, t=3), all released: job-1 stays, job-2 sweeps.
+        ExecSql("""
+            INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest,
+                SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc)
+            VALUES
+              ('rep-1a', 'project', $pid, 'job-1', 'm1a', '{}', 's1a', '[]', 0, 0, '2026-11-07T00:01:00Z'),
+              ('rep-2',  'project', $pid, 'job-2', 'm2',  '{}', 's2',  '[]', 0, 0, '2026-11-07T00:02:00Z'),
+              ('rep-1b', 'project', $pid, 'job-1', 'm1b', '{}', 's1b', '[]', 0, 0, '2026-11-07T00:03:00Z');
+            """, ("$pid", proposal.Value));
+
+        var directory = MotifDataPaths.ReviewInputs(_database.FullPath);
+        ReviewInputArtifacts.Sweep(_database);
+
+        Assert.True(File.Exists(Path.Combine(directory, ref1.Sha256 + ".json")));
+        Assert.False(File.Exists(Path.Combine(directory, ref2.Sha256 + ".json")));
+        Assert.Single(Directory.GetFiles(ReviewInputCatalog.DirectoryFor(directory), "*" + ReviewInputCatalog.FileExtension));
+    }
+
+    [Fact]
+    public void ThresholdFallbackPreservesSortedOrderForInterleavedUnresolvedAndIneligibleCases()
+    {
+        var candidates = new List<ReviewPlannedCase>();
+        for (var i = 0; i < 40; i++)
+        {
+            var word = $"w{i:D2}";
+            var wk = ReviewInputCatalog.UnresolvedWordKey(word);
+            candidates.Add(new ReviewPlannedCase(OrdinaryCaseKey(wk), wk, word, null, null, [], []));
+        }
+        candidates.Sort((a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
+        var first = candidates[0];
+        var last = candidates[^1];
+        var mid = candidates[candidates.Count / 2];
+        var ineligible = new ReviewPlannedCase(mid.CaseKey, "sha256:custom-ineligible", mid.Word, null, null, [], []);
+        var cases = new[] { first, ineligible, last };
+        Assert.True(ReviewInputCatalog.IsStrictlySortedByCaseKey(cases));
+
+        var artifact = MakeArtifact(CanonicalId.Mint("proposal/").Value, "s", "m", cases);
+        var reference = ReviewInputArtifacts.Store(_database, artifact);
+        var loaded = ReviewInputArtifacts.Read(_database, reference);
+
+        AssertEquivalent(artifact, loaded);
+    }
+
+    [Fact]
     public void PreservesUnsortedSyntheticCaseOrder()
     {
         var cases = new[]

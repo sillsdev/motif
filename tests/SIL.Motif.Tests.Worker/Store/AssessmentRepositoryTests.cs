@@ -1425,6 +1425,319 @@ public sealed class AssessmentRepositoryTests : IDisposable
         return new AssessmentRepository(database);
     }
 
+    [Fact]
+    public void PlanStandaloneProtectsFullCorpusPriorBaselineUntilCurrentReachesItsCoverageAndNeverLetsPartialEvictWider()
+    {
+        var repository = NewRepository("baseline-coverage-retention.fwdata", out var database);
+        using var owned = database;
+        var oldDigest = "sha256:" + new string('1', 64);
+        var curDigest = "sha256:" + new string('2', 64);
+        var oldToken = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken("id", oldDigest, "v1", "2026-01-01T00:00:00Z", oldDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        var curToken = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken("id", curDigest, "v1", "2026-01-02T00:00:00Z", curDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        static AssessedWord[] MakeWords(int count, int offset = 0) =>
+            Enumerable.Range(offset, count).Select(i => new AssessedWord($"w{i:D3}", "analysed", [])).ToArray();
+
+        // Baseline A has a full-corpus 50-word standalone assessment; switch Baselines to B.
+        repository.Record(NewAssessment("base-a-full", null, null, "Coverage", MakeWords(50),
+            "2026-01-01T00:00:00Z") with { BaselineToken = oldToken });
+        var bDir = Path.Combine(_root, "b-cur");
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion,
+                    CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ('k', 'id', $sem, 'v1', '2026-01-02T00:00:00Z', $cur, $rootDir, $fwData,
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$sem", curDigest);
+            command.Parameters.AddWithValue("$cur", curDigest);
+            command.Parameters.AddWithValue("$rootDir", bDir);
+            command.Parameters.AddWithValue("$fwData", Path.Combine(bDir, "x.fwdata"));
+            command.ExecuteNonQuery();
+        }
+
+        // Save two partial affected-scope Before batches on Baseline B (30 words + 10 words).
+        repository.Record(NewAssessment("base-b-part1", null, null, "Coverage", MakeWords(30),
+            "2026-01-02T00:01:00Z") with { BaselineToken = curToken });
+        repository.Record(NewAssessment("base-b-part2", null, null, "Coverage", MakeWords(10, 30),
+            "2026-01-02T00:02:00Z") with { BaselineToken = curToken });
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(0, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+
+        Assert.Equal("base-a-full", repository.Get("base-a-full").AssessmentId);
+        Assert.Equal("base-b-part1", repository.Get("base-b-part1").AssessmentId);
+        Assert.Equal("base-b-part2", repository.Get("base-b-part2").AssessmentId);
+
+        // Adding a smaller 3rd partial batch prunes only part2 while preserving full A and widest B (part1).
+        repository.Record(NewAssessment("base-b-part3", null, null, "Coverage", MakeWords(5, 30),
+            "2026-01-02T00:03:00Z") with { BaselineToken = curToken });
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(1, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("base-b-part2"));
+        Assert.Equal("base-a-full", repository.Get("base-a-full").AssessmentId);
+        Assert.Equal("base-b-part1", repository.Get("base-b-part1").AssessmentId);
+        Assert.Equal("base-b-part3", repository.Get("base-b-part3").AssessmentId);
+
+        // Once Baseline B reaches full coverage (>= 50 words), Baseline A and the partial batches are pruned.
+        repository.Record(NewAssessment("base-b-full", null, null, "Coverage", MakeWords(50),
+            "2026-01-02T00:04:00Z") with { BaselineToken = curToken });
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(3, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("base-a-full"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("base-b-part1"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("base-b-part3"));
+        Assert.Equal("base-b-full", repository.Get("base-b-full").AssessmentId);
+    }
+
+    [Fact]
+    public void SupersededReleasedTrialStopsPinningStaleBeforeAssessmentsWhileLatestEvictedTrialKeepsPins()
+    {
+        var repository = NewRepository("superseded-released-pins.fwdata", out var database);
+        using var owned = database;
+        var proposal = CanonicalId.Mint("proposal/");
+        SeedProposal(database, proposal.Value);
+
+        // Record standalone before assessments (same word count so only holds keep old ones alive) + live after-2.
+        repository.Record(NewAssessment("before-1", null, null, "Coverage", savedUtc: "2026-01-01T00:01:00Z"));
+        repository.Record(NewAssessment("before-2", null, null, "Coverage", savedUtc: "2026-01-01T00:02:00Z"));
+        repository.Record(NewAssessment("before-latest", null, null, "Coverage", savedUtc: "2026-01-01T00:03:00Z"));
+        repository.Record(NewAssessment("before-current", null, null, "Coverage", savedUtc: "2026-01-01T00:04:00Z"));
+        repository.Record(NewAssessment("after-2", proposal, "sha256:intent", "Coverage", savedUtc: "2026-01-01T00:02:30Z"));
+        repository.Record(NewAssessment("after-3", proposal, "sha256:intent", "Coverage", savedUtc: "2026-01-01T00:03:30Z"));
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $$"""
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, ResultJson, TrialProposalId)
+                VALUES
+                  ('job-1', 'k', 'trial', 'completed', 'job-1', '2026-01-01T00:01:00Z', '2026-01-01T00:01:00Z',
+                   '{"assessmentIds":["after-1-deleted"]}', '{{proposal.Value}}'),
+                  ('job-2', 'k', 'trial', 'completed', 'job-2', '2026-01-01T00:02:00Z', '2026-01-01T00:02:00Z',
+                   '{"assessmentIds":["after-2"]}', '{{proposal.Value}}'),
+                  ('job-3', 'k', 'trial', 'completed', 'job-3', '2026-01-01T00:03:00Z', '2026-01-01T00:03:00Z',
+                   '{"assessmentIds":["after-3"]}', '{{proposal.Value}}');
+                INSERT INTO JobPayloads (JobId, InputJson)
+                VALUES
+                  ('job-1', '{"baselineAssessmentIds":["before-1"]}'),
+                  ('job-2', '{"baselineAssessmentIds":["before-2"]}'),
+                  ('job-3', '{"baselineAssessmentIds":["before-latest"]}');
+                INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest,
+                    SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc, ProvenanceJson)
+                VALUES
+                  ('rep-1', 'k', '{{proposal.Value}}', 'job-1', 'm1', '{}', 's1', '[]', 0, 0,
+                   '2026-01-01T00:01:00Z', '{"beforeAssessmentIds":["before-1"]}'),
+                  ('rep-2', 'k', '{{proposal.Value}}', 'job-2', 'm2', '{}', 's2', '[]', 0, 0,
+                   '2026-01-01T00:02:00Z', '{"beforeAssessmentIds":["before-2"]}'),
+                  ('rep-3', 'k', '{{proposal.Value}}', 'job-3', 'm3', '{}', 's3', '[]', 0, 0,
+                   '2026-01-01T00:03:00Z', '{"beforeAssessmentIds":["before-latest"]}');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        // First verify the cached RetentionCache path matches expectations without deleting.
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        using (var plan = new RetentionPlan(connection, transaction))
+        {
+            var cache = new AssessmentRetention.RetentionCache(connection, transaction);
+            var planned = AssessmentRetention.PlanStandalone(connection, transaction, plan,
+                AssessmentRetention.StandaloneRetainedPerKind, [], out _, default, null, cache);
+            Assert.Equal(1, planned);
+            var kept = AssessmentRetention.ExplainKept(connection, transaction, [], cache);
+            Assert.True(kept.GetValueOrDefault("report") > 0 || kept.GetValueOrDefault("openTrial") > 0);
+        }
+
+        // Then execute the uncached SweepStandalone path and confirm exact survivors.
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(1, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("before-1"));
+        Assert.Equal("before-2", repository.Get("before-2").AssessmentId);
+        Assert.Equal("before-latest", repository.Get("before-latest").AssessmentId);
+        Assert.Equal("before-current", repository.Get("before-current").AssessmentId);
+    }
+
+    [Fact]
+    public void MultiReportJobWhoseNewestReportIsLatestForOpenProposalStaysPinnedAndEmptyResultIsSkipped()
+    {
+        var repository = NewRepository("multi-report-job-pin.fwdata", out var database);
+        using var owned = database;
+        var proposal = CanonicalId.Mint("proposal/");
+        SeedProposal(database, proposal.Value);
+
+        repository.Record(NewAssessment("before-1", null, null, "Coverage", savedUtc: "2026-01-01T00:01:00Z"));
+        repository.Record(NewAssessment("before-2", null, null, "Coverage", savedUtc: "2026-01-01T00:02:00Z"));
+        repository.Record(NewAssessment("before-empty", null, null, "Coverage", savedUtc: "2026-01-01T00:03:00Z"));
+        repository.Record(NewAssessment("before-current", null, null, "Coverage", savedUtc: "2026-01-01T00:04:00Z"));
+
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $$"""
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, ResultJson, TrialProposalId)
+                VALUES
+                  ('job-1', 'k', 'trial', 'completed', 'job-1', '2026-01-01T00:01:00Z', '2026-01-01T00:01:00Z',
+                   '{"assessmentIds":["after-1-deleted"]}', '{{proposal.Value}}'),
+                  ('job-2', 'k', 'trial', 'completed', 'job-2', '2026-01-01T00:02:00Z', '2026-01-01T00:02:00Z',
+                   '{"assessmentIds":["after-2-deleted"]}', '{{proposal.Value}}'),
+                  ('job-empty', 'k', 'trial', 'completed', 'job-empty', '2026-01-01T00:00:30Z', '2026-01-01T00:00:30Z',
+                   '{"assessmentIds":[]}', '{{proposal.Value}}');
+                INSERT INTO JobPayloads (JobId, InputJson)
+                VALUES
+                  ('job-1', '{"baselineAssessmentIds":["before-1"]}'),
+                  ('job-2', '{"baselineAssessmentIds":["before-2"]}'),
+                  ('job-empty', '{"baselineAssessmentIds":["before-empty"]}');
+                INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest,
+                    SummaryJson, SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc, ProvenanceJson)
+                VALUES
+                  ('rep-empty', 'k', '{{proposal.Value}}', 'job-empty', 'me', '{}', 'se', '[]', 0, 0,
+                   '2026-01-01T00:00:30Z', '{"beforeAssessmentIds":["before-empty"]}'),
+                  ('rep-1a', 'k', '{{proposal.Value}}', 'job-1', 'm1a', '{}', 's1a', '[]', 0, 0,
+                   '2026-01-01T00:01:00Z', '{"beforeAssessmentIds":["before-1"]}'),
+                  ('rep-2', 'k', '{{proposal.Value}}', 'job-2', 'm2', '{}', 's2', '[]', 0, 0,
+                   '2026-01-01T00:02:00Z', '{"beforeAssessmentIds":["before-2"]}'),
+                  ('rep-1b', 'k', '{{proposal.Value}}', 'job-1', 'm1b', '{}', 's1b', '[]', 0, 0,
+                   '2026-01-01T00:03:00Z', '{"beforeAssessmentIds":["before-1"]}');
+                """;
+            command.ExecuteNonQuery();
+        }
+
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            var released = SupersededTrials.FindReleasedReportJobs(connection, transaction,
+                new HashSet<string>(["before-1", "before-2", "before-empty", "before-current"], StringComparer.Ordinal));
+            Assert.Equal(["job-2"], released.Order(StringComparer.Ordinal).ToArray());
+        }
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(1, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("before-2"));
+        Assert.Equal("before-1", repository.Get("before-1").AssessmentId);
+        Assert.Equal("before-empty", repository.Get("before-empty").AssessmentId);
+        Assert.Equal("before-current", repository.Get("before-current").AssessmentId);
+    }
+
+    [Fact]
+    public void PlanStandaloneRetainsPriorCorrectnessCompanionBoundViaWordSetOwnerDuringPartialCurrentBaseline()
+    {
+        var repository = NewRepository("prior-correctness-companion.fwdata", out var database);
+        using var owned = database;
+        var oldDigest = "sha256:" + new string('3', 64);
+        var curDigest = "sha256:" + new string('4', 64);
+        var oldToken = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken("id", oldDigest, "v1", "2026-01-01T00:00:00Z", oldDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        var curToken = JsonSerializer.Serialize(
+            new SIL.Motif.Contract.Baselines.BaselineToken("id", curDigest, "v1", "2026-01-02T00:00:00Z", curDigest),
+            SIL.Motif.Contract.MotifJson.CreateOptions());
+        static AssessedWord[] MakeWords(int count) =>
+            Enumerable.Range(0, count).Select(i => new AssessedWord($"w{i:D3}", "analysed", [])).ToArray();
+
+        var fullWords = MakeWords(50);
+        repository.RecordBatch([
+            NewAssessment("a-cov", null, null, "Coverage", fullWords, "2026-01-01T00:00:00Z") with { BaselineToken = oldToken },
+            NewAssessment("a-cor", null, null, "Correctness", fullWords, "2026-01-01T00:00:01Z") with { BaselineToken = oldToken },
+        ]);
+        var bDir = Path.Combine(_root, "b-pair");
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Baselines (ProjectKey, ProjectIdentity, SemanticSnapshotDigest, ProjectionVersion,
+                    CapturedUtc, BundleDigest, RootDirectory, FwDataPath, PublishedUtc, SourceLastWriteUtc)
+                VALUES ('k', 'id', $sem, 'v1', '2026-01-02T00:00:00Z', $cur, $rootDir, $fwData,
+                    '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z');
+                """;
+            command.Parameters.AddWithValue("$sem", curDigest);
+            command.Parameters.AddWithValue("$cur", curDigest);
+            command.Parameters.AddWithValue("$rootDir", bDir);
+            command.Parameters.AddWithValue("$fwData", Path.Combine(bDir, "x.fwdata"));
+            command.ExecuteNonQuery();
+        }
+        var partialWords = MakeWords(10);
+        repository.RecordBatch([
+            NewAssessment("b-cov", null, null, "Coverage", partialWords, "2026-01-02T00:01:00Z") with { BaselineToken = curToken },
+            NewAssessment("b-cor", null, null, "Correctness", partialWords, "2026-01-02T00:01:01Z") with { BaselineToken = curToken },
+        ]);
+
+        using var lease = ProjectParseLease.TryAcquire(database)!;
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(0, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Equal("a-cov", repository.Get("a-cov").AssessmentId);
+        Assert.Equal("a-cor", repository.Get("a-cor").AssessmentId);
+
+        // Once current Baseline has full Coverage and partial Correctness, prior Correctness stays until matched.
+        repository.Record(NewAssessment("b-cov-full", null, null, "Coverage", fullWords, "2026-01-02T00:02:00Z")
+            with { BaselineToken = curToken });
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(2, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("a-cov"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("b-cov"));
+        Assert.Equal("a-cor", repository.Get("a-cor").AssessmentId);
+        Assert.Equal("b-cor", repository.Get("b-cor").AssessmentId);
+        Assert.Equal("b-cov-full", repository.Get("b-cov-full").AssessmentId);
+
+        // Full Correctness on current Baseline releases the prior Correctness companion too.
+        repository.Record(NewAssessment("b-cor-full", null, null, "Correctness", fullWords, "2026-01-02T00:03:00Z")
+            with { BaselineToken = curToken });
+        using (var connection = database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Equal(2, AssessmentRetention.SweepStandalone(
+                connection, transaction, lease, AssessmentRetention.StandaloneRetainedPerKind, []));
+            transaction.Commit();
+        }
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("a-cor"));
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("b-cor"));
+        Assert.Equal("b-cov-full", repository.Get("b-cov-full").AssessmentId);
+        Assert.Equal("b-cor-full", repository.Get("b-cor-full").AssessmentId);
+    }
+
     private static void SeedProposal(MotifDatabase database, string proposalId)
     {
         using var connection = database.OpenConnection();
