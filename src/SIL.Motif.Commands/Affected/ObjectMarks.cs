@@ -335,7 +335,8 @@ internal static class ObjectMarks
             return;
         }
         if (HasAnyMsa(slot))
-            found.Add(MarkKind.Slot, slot.Guid);
+            // PanGloss omits slots whose MSAs all fail to build rules, so allow absent.
+            found.Add(MarkKind.Slot, slot.Guid, mayBeAbsent: true);
         else
             // PanGloss omits ILexEntryInflType-only slots without an MSA; mark active templates.
             foreach (var template in activeTemplates) Template(template, found, shallow);
@@ -345,7 +346,8 @@ internal static class ObjectMarks
     {
         if (shallow) return;
         if (IsActiveTemplate(template))
-            found.Add(MarkKind.Template, template.Guid);
+            // PanGloss omits templates whose slots all lack compiled rules, so allow absent.
+            found.Add(MarkKind.Template, template.Guid, mayBeAbsent: true);
         else
             found.Inert.Add("a disabled or empty affix template is read by no parse");
     }

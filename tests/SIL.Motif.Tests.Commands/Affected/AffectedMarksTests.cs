@@ -803,15 +803,15 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         {
             Assert.Equal(OperationDisposition.Marked, op.Disposition);
             Assert.Null(op.WholeCorpusKind);
-            Assert.Equal(Sorted(("slot", msaSlot.Guid.ToString("D"), false)), Flat(op.Query!.Before));
-            Assert.Equal(Sorted(("slot", msaSlot.Guid.ToString("D"), false)), Flat(op.Query!.After));
+            Assert.Equal(Sorted(("slot", msaSlot.Guid.ToString("D"), true)), Flat(op.Query!.Before));
+            Assert.Equal(Sorted(("slot", msaSlot.Guid.ToString("D"), true)), Flat(op.Query!.After));
         }
         foreach (var op in marks.Operations.Skip(2).Take(2))
         {
             Assert.Equal(OperationDisposition.Marked, op.Disposition);
             Assert.Null(op.WholeCorpusKind);
-            Assert.Equal(Sorted(("template", activeTemplate.Guid.ToString("D"), false)), Flat(op.Query!.Before));
-            Assert.Equal(Sorted(("template", activeTemplate.Guid.ToString("D"), false)), Flat(op.Query!.After));
+            Assert.Equal(Sorted(("template", activeTemplate.Guid.ToString("D"), true)), Flat(op.Query!.Before));
+            Assert.Equal(Sorted(("template", activeTemplate.Guid.ToString("D"), true)), Flat(op.Query!.After));
         }
         Assert.Equal(OperationDisposition.Inert, marks.Operations[4].Disposition);
         Assert.Null(marks.Operations[4].Query);
@@ -1070,7 +1070,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         Assert.Equal(OperationDisposition.Marked, marks.Disposition);
         Assert.Null(marks.WholeCorpusKind);
-        var expected = Sorted(("template", templateId.ToString("D"), false));
+        var expected = Sorted(("template", templateId.ToString("D"), true));
         Assert.Equal(expected, Flat(marks.Query!.Before));
         Assert.Equal(expected, Flat(marks.Query!.After));
     }
@@ -1249,25 +1249,25 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
             Assert.Null(op.WholeCorpusKind);
             Assert.NotNull(op.Query);
         });
-        Assert.Equal(Sorted(("template", requiredTemplateId.ToString("D"), false)), Flat(marks.Operations[0].Query!.Before));
-        Assert.Equal(Sorted(("template", requiredTemplateId.ToString("D"), false)), Flat(marks.Operations[0].Query!.After));
-        Assert.Equal(Sorted(("template", templateId.ToString("D"), false)), Flat(marks.Operations[1].Query!.Before));
-        Assert.Equal(Sorted(("template", templateId.ToString("D"), false)), Flat(marks.Operations[1].Query!.After));
-        Assert.Equal(Sorted(("template", finalOnlyTemplateId.ToString("D"), false)), Flat(marks.Operations[2].Query!.Before));
+        Assert.Equal(Sorted(("template", requiredTemplateId.ToString("D"), true)), Flat(marks.Operations[0].Query!.Before));
+        Assert.Equal(Sorted(("template", requiredTemplateId.ToString("D"), true)), Flat(marks.Operations[0].Query!.After));
+        Assert.Equal(Sorted(("template", templateId.ToString("D"), true)), Flat(marks.Operations[1].Query!.Before));
+        Assert.Equal(Sorted(("template", templateId.ToString("D"), true)), Flat(marks.Operations[1].Query!.After));
+        Assert.Equal(Sorted(("template", finalOnlyTemplateId.ToString("D"), true)), Flat(marks.Operations[2].Query!.Before));
         Assert.Equal(Sorted(("template", finalOnlyTemplateId.ToString("D"), true)), Flat(marks.Operations[2].Query!.After));
         Assert.Equal(Sorted(("template", activatingTemplateId.ToString("D"), true)), Flat(marks.Operations[3].Query!.Before));
-        Assert.Equal(Sorted(("template", activatingTemplateId.ToString("D"), false)), Flat(marks.Operations[3].Query!.After));
+        Assert.Equal(Sorted(("template", activatingTemplateId.ToString("D"), true)), Flat(marks.Operations[3].Query!.After));
         Assert.Equal(Sorted(("template", clearDisabledTemplateId.ToString("D"), true)), Flat(marks.Operations[4].Query!.Before));
-        Assert.Equal(Sorted(("template", clearDisabledTemplateId.ToString("D"), false)), Flat(marks.Operations[4].Query!.After));
+        Assert.Equal(Sorted(("template", clearDisabledTemplateId.ToString("D"), true)), Flat(marks.Operations[4].Query!.After));
         Assert.Equal(Sorted(("template", createdActiveTemplateId.ToString("D"), true)), Flat(marks.Operations[5].Query!.Before));
-        Assert.Equal(Sorted(("template", createdActiveTemplateId.ToString("D"), false)), Flat(marks.Operations[5].Query!.After));
-        Assert.Equal(Sorted(("template", setDisabledTemplateId.ToString("D"), false)), Flat(marks.Operations[6].Query!.Before));
+        Assert.Equal(Sorted(("template", createdActiveTemplateId.ToString("D"), true)), Flat(marks.Operations[5].Query!.After));
+        Assert.Equal(Sorted(("template", setDisabledTemplateId.ToString("D"), true)), Flat(marks.Operations[6].Query!.Before));
         Assert.Equal(Sorted(("template", setDisabledTemplateId.ToString("D"), true)), Flat(marks.Operations[6].Query!.After));
         Assert.Equal(Sorted(("template", clearDisabledTemplateId.ToString("D"), true)), Flat(marks.Operations[7].Query!.Before));
-        Assert.Equal(Sorted(("template", clearDisabledTemplateId.ToString("D"), false)), Flat(marks.Operations[7].Query!.After));
-        Assert.Equal(Sorted(("template", finalOnlyTemplateId.ToString("D"), false)), Flat(marks.Operations[8].Query!.Before));
+        Assert.Equal(Sorted(("template", clearDisabledTemplateId.ToString("D"), true)), Flat(marks.Operations[7].Query!.After));
+        Assert.Equal(Sorted(("template", finalOnlyTemplateId.ToString("D"), true)), Flat(marks.Operations[8].Query!.Before));
         Assert.Equal(Sorted(("template", finalOnlyTemplateId.ToString("D"), true)), Flat(marks.Operations[8].Query!.After));
-        Assert.Equal(Sorted(("slot", finalOnlySlotId.ToString("D"), false)), Flat(marks.Operations[9].Query!.Before));
+        Assert.Equal(Sorted(("slot", finalOnlySlotId.ToString("D"), true)), Flat(marks.Operations[9].Query!.Before));
         Assert.Equal(Sorted(("slot", finalOnlySlotId.ToString("D"), true)), Flat(marks.Operations[9].Query!.After));
         Assert.Equal(Sorted(("category", subPosParentId.ToString("D"), false)), Flat(marks.Operations[10].Query!.Before));
         Assert.Equal(Sorted(("category", subPosParentId.ToString("D"), false)), Flat(marks.Operations[10].Query!.After));
@@ -1375,20 +1375,77 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
 
         Assert.Equal(7, marks.Operations.Count);
         Assert.All(marks.Operations, op => Assert.Equal(OperationDisposition.Marked, op.Disposition));
-        Assert.Equal(Sorted(("template", deletedTemplateId.ToString("D"), false)), Flat(marks.Operations[0].Query!.Before));
+        Assert.Equal(Sorted(("template", deletedTemplateId.ToString("D"), true)), Flat(marks.Operations[0].Query!.Before));
         Assert.Equal(Sorted(("template", deletedTemplateId.ToString("D"), true)), Flat(marks.Operations[0].Query!.After));
-        Assert.Equal(Sorted(("template", movedTemplateId.ToString("D"), false)), Flat(marks.Operations[1].Query!.Before));
-        Assert.Equal(Sorted(("template", movedTemplateId.ToString("D"), false)), Flat(marks.Operations[1].Query!.After));
-        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), false)), Flat(marks.Operations[2].Query!.Before));
-        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), false)), Flat(marks.Operations[2].Query!.After));
-        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), false)), Flat(marks.Operations[3].Query!.Before));
-        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), false)), Flat(marks.Operations[3].Query!.After));
+        Assert.Equal(Sorted(("template", movedTemplateId.ToString("D"), true)), Flat(marks.Operations[1].Query!.Before));
+        Assert.Equal(Sorted(("template", movedTemplateId.ToString("D"), true)), Flat(marks.Operations[1].Query!.After));
+        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), true)), Flat(marks.Operations[2].Query!.Before));
+        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), true)), Flat(marks.Operations[2].Query!.After));
+        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), true)), Flat(marks.Operations[3].Query!.Before));
+        Assert.Equal(Sorted(("template", finalTemplateId.ToString("D"), true)), Flat(marks.Operations[3].Query!.After));
         Assert.Equal(Sorted(("category", pristine.Seed.PartOfSpeechId.ToString("D"), false)), Flat(marks.Operations[4].Query!.Before));
         Assert.Equal(Sorted(("category", pristine.Seed.PartOfSpeechId.ToString("D"), false)), Flat(marks.Operations[4].Query!.After));
         Assert.Equal(Sorted(("category", phonPosId.ToString("D"), false)), Flat(marks.Operations[5].Query!.Before));
         Assert.Equal(Sorted(("category", phonPosId.ToString("D"), false)), Flat(marks.Operations[5].Query!.After));
         Assert.Equal(Sorted(("category", alloPosId.ToString("D"), false)), Flat(marks.Operations[6].Query!.Before));
         Assert.Equal(Sorted(("category", alloPosId.ToString("D"), false)), Flat(marks.Operations[6].Query!.After));
+    }
+
+    [Fact]
+    public void SlotAndTemplateBackedOnlyByUncompilableMsaEmitMayBeAbsentTrue()
+    {
+        using var cache = pristine.NewScratch();
+        IMoInflAffixSlot abstractSlot = null!;
+        IMoInflAffixTemplate abstractTemplate = null!;
+        Edit(cache, () =>
+        {
+            var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.SecondEntryId);
+            var slotFactory = cache.ServiceLocator.GetInstance<IMoInflAffixSlotFactory>();
+            var templateFactory = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateFactory>();
+            var affixFactory = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>();
+
+            // Entry whose only allomorph is abstract: LibLCM holds the MSA, while PanGloss drops its rules.
+            var abstractEntry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            var abstractForm = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+            abstractEntry.LexemeFormOA = abstractForm;
+            abstractForm.IsAbstract = true;
+            var abstractMsa = affixFactory.Create();
+            abstractEntry.MorphoSyntaxAnalysesOC.Add(abstractMsa);
+
+            var loadedSlot = slotFactory.Create();
+            pos.AffixSlotsOC.Add(loadedSlot);
+            var loadedMsa = affixFactory.Create();
+            entry.MorphoSyntaxAnalysesOC.Add(loadedMsa);
+            loadedMsa.SlotsRC.Add(loadedSlot);
+
+            abstractSlot = slotFactory.Create();
+            pos.AffixSlotsOC.Add(abstractSlot);
+            abstractMsa.SlotsRC.Add(abstractSlot);
+
+            var activeTemplate = templateFactory.Create();
+            pos.AffixTemplatesOS.Add(activeTemplate);
+            activeTemplate.SuffixSlotsRS.Add(loadedSlot);
+            activeTemplate.SuffixSlotsRS.Add(abstractSlot);
+
+            var templateOnlySlot = slotFactory.Create();
+            pos.AffixSlotsOC.Add(templateOnlySlot);
+            abstractMsa.SlotsRC.Add(templateOnlySlot);
+            abstractTemplate = templateFactory.Create();
+            pos.AffixTemplatesOS.Add(abstractTemplate);
+            abstractTemplate.SuffixSlotsRS.Add(templateOnlySlot);
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/moInflAffixSlot/setOptional", abstractSlot.Guid, after: new { value = true }),
+            Op("grammar/moInflAffixTemplate/setFinal", abstractTemplate.Guid, after: new { value = true }),
+        ], cache, cache);
+
+        Assert.Equal(2, marks.Operations.Count);
+        Assert.Equal(Sorted(("slot", abstractSlot.Guid.ToString("D"), true)), Flat(marks.Operations[0].Query!.Before));
+        Assert.Equal(Sorted(("slot", abstractSlot.Guid.ToString("D"), true)), Flat(marks.Operations[0].Query!.After));
+        Assert.Equal(Sorted(("template", abstractTemplate.Guid.ToString("D"), true)), Flat(marks.Operations[1].Query!.Before));
+        Assert.Equal(Sorted(("template", abstractTemplate.Guid.ToString("D"), true)), Flat(marks.Operations[1].Query!.After));
     }
 
     [Fact]

@@ -331,7 +331,7 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         Assert.Null(set.WholeCorpusReason);
         Assert.Equal(["bare-stem"], Forms(set));
         Assert.Contains(op.Query!.Before, item => item == new MarkedObject("template", templateId.ToString("D"), true));
-        Assert.Contains(op.Query!.After, item => item == new MarkedObject("template", templateId.ToString("D"), false));
+        Assert.Contains(op.Query!.After, item => item == new MarkedObject("template", templateId.ToString("D"), true));
     }
 
     [Fact]
@@ -351,7 +351,8 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         Edit(before, () => Build(before, false));
         Edit(after, () => Build(after, true));
 
-        var marks = AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/moveToOwner", templateId, after: new { owner = Id(otherId) })], before, after);
+        var marks = AffectedMarks.Compute([Op("grammar/moInflAffixTemplate/moveToOwner", templateId,
+            after: new { fromOwner = Id(pristine.Seed.PartOfSpeechId), toOwner = Id(otherId) })], before, after);
         var set = SetOf(marks,
             new Parse("bare-stem", [templateId], []),
             new Parse("new-stem", [], [templateId]),
@@ -361,6 +362,8 @@ public sealed class AffectedSixKindsTests(PristineProjectFixture pristine)
         Assert.Equal(OperationDisposition.Marked, op.Disposition);
         Assert.Null(set.WholeCorpusReason);
         Assert.Equal(["bare-stem", "new-stem"], Forms(set));
+        Assert.Equal([new MarkedObject("template", templateId.ToString("D"), true)], op.Query!.Before);
+        Assert.Equal([new MarkedObject("template", templateId.ToString("D"), true)], op.Query!.After);
     }
 
     [Fact]
