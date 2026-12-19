@@ -137,7 +137,9 @@ public sealed class PanGlossAssessor : IAssessor
         var casing = wordsScope.Casing ?? _lowercasePass(sources[0], requestedWords);
         var profile = casing is { WritingSystemId: { } writingSystem, ProfileProjectPath: { } profilePath } &&
             Path.IsPathFullyQualified(profilePath)
-            ? new BatchInputProfile(writingSystem, WritingSystemProfileDigest.Read(profilePath), BatchInputProfile.WholeWordLowercase)
+            ? new BatchInputProfile(writingSystem,
+                WritingSystemProfileDigest.Read(File.Exists(profilePath) ? profilePath : sources[0]),
+                BatchInputProfile.WholeWordLowercase)
             : null;
         var (parsedWords, lowercaseOrigin) = casing.Expand(requestedWords);
         requestedWords = parsedWords.ToArray();

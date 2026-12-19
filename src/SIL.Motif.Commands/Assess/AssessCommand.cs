@@ -393,7 +393,7 @@ public static class AssessCommand
                     : ParseRunLimits.ForRun(database, baseline.Token, policy, limitParserPath).Limits);
                 scope = new AssessmentScope.Words(composition.Selection.Words, collected,
                     limits.PerWordLimit, limits.PerWordParserWorkLimit)
-                { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId), SecondPass = limits.SecondPass };
+                { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath), SecondPass = limits.SecondPass };
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
                 reuseDecision = reuseParserPath is null ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
