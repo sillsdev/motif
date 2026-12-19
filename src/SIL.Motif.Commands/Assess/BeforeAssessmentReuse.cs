@@ -208,16 +208,17 @@ internal static class BeforeAssessmentReuse
     internal sealed record PartialReuse(IReadOnlyList<string> AssessmentIds, IReadOnlySet<string> ServedWords);
 
     /// <summary>
-    /// Finds earlier evidence that serves part of the requested words when no stored run serves all of them. A run
-    /// qualifies under the same rules as <see cref="Find"/> (same grammar identity or Apply-bound, parser bytes and
-    /// version, export format, expectations, work limit, a time limit that serves, intact evidence files) except that its
-    /// word list may differ. A word is served only when the run holds it complete in every collected kind, so a word
-    /// that timed out, was capped or is absent is parsed afresh. The run serving the most words wins; null when none does.
+    /// Finds earlier evidence that serves part or all of the requested words when no single stored run matches the exact
+    /// list. A run qualifies under the same rules as <see cref="Find"/> (same grammar identity or Apply-bound, parser
+    /// bytes and version, export format, expectations, work limit, a time limit that serves, intact evidence files)
+    /// except that its word list may differ. A word is served only when a qualifying run holds it complete in every
+    /// collected kind, so a word that timed out, was capped or is absent is parsed afresh. When a single qualifying run
+    /// covers every requested word it is returned directly (Apply-bound first, then newest); otherwise qualifying runs
+    /// are greedily combined by largest newly-covered word count so residual parsing covers only truly uncovered words.
     /// </summary>
     internal static PartialReuse? FindPartial(MotifDatabase database, AssessmentRepository assessments, BaselineToken baseline,
         AssessmentScope.Words scope, LcmCache cache, string parserPath, CancellationToken cancellationToken)
     {
-        PartialReuse? best = null;
         try
         {
             var parserHash = BatchInvocationEvidence.DigestFile(parserPath);
@@ -232,6 +233,8 @@ internal static class BeforeAssessmentReuse
                 candidates.Insert(0, promoted);
             }
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
+            if (wanted.Count == 0) return null;
+            var qualified = new List<(IReadOnlyList<string> Ids, HashSet<string> Served)>();
             foreach (var record in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -274,8 +277,44 @@ internal static class BeforeAssessmentReuse
                     }
                     ids.Add(sibling.AssessmentId);
                 }
-                if (served.Count > (best?.ServedWords.Count ?? 0)) best = new PartialReuse(ids, served);
+                if (served.Count == 0) continue;
+                if (served.Count == wanted.Count) return new PartialReuse(ids, served);
+                qualified.Add((ids, served));
             }
+            if (qualified.Count == 0) return null;
+            var uncovered = new HashSet<string>(wanted, StringComparer.Ordinal);
+            var unionServed = new HashSet<string>(StringComparer.Ordinal);
+            var chosenIds = new List<string>();
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            var used = new bool[qualified.Count];
+            while (uncovered.Count > 0)
+            {
+                var bestIndex = -1;
+                var bestGain = 0;
+                for (var i = 0; i < qualified.Count; i++)
+                {
+                    if (used[i]) continue;
+                    var gain = 0;
+                    foreach (var word in qualified[i].Served)
+                        if (uncovered.Contains(word)) gain++;
+                    if (gain > bestGain)
+                    {
+                        bestGain = gain;
+                        bestIndex = i;
+                    }
+                }
+                if (bestIndex < 0) break;
+                used[bestIndex] = true;
+                var picked = qualified[bestIndex];
+                foreach (var word in picked.Served)
+                {
+                    uncovered.Remove(word);
+                    unionServed.Add(word);
+                }
+                foreach (var id in picked.Ids)
+                    if (seenIds.Add(id)) chosenIds.Add(id);
+            }
+            return unionServed.Count == 0 ? null : new PartialReuse(chosenIds, unionServed);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             InvalidDataException or JsonException or ArgumentException or KeyNotFoundException or ReportRefusalException or
@@ -283,7 +322,6 @@ internal static class BeforeAssessmentReuse
         {
             return null;
         }
-        return best;
     }
 
     private static bool EvidenceIntact(AssessmentRecord record, BatchInvocationEvidence invocation) =>

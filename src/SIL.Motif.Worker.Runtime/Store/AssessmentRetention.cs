@@ -130,20 +130,7 @@ internal static class AssessmentRetention
         ArgumentNullException.ThrowIfNull(currentEvidence);
         plan.RecordBindings(BeforeAssessmentBindingRepository.Prunable(connection, transaction));
         var all = cache?.AllIds ?? ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
-        var removable = ReadIds(connection, transaction, """
-            SELECT AssessmentId FROM (
-                SELECT AssessmentId, ROW_NUMBER() OVER (PARTITION BY Kind ORDER BY SavedUtc DESC, AssessmentId DESC) AS rank
-                FROM Assessments WHERE ProposalId IS NULL
-            ) WHERE rank > CAST($keep AS INTEGER)
-            UNION
-            SELECT a.AssessmentId FROM Assessments a
-            WHERE a.ProposalId IS NULL
-              AND EXISTS (SELECT 1 FROM Baselines)
-              AND json_valid(a.BaselineToken)
-              AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest')) IS NOT NULL
-              AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest'))
-                  NOT IN (SELECT BundleDigest FROM Baselines);
-            """, ("$keep", keepPerKind.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        var removable = ReadStandaloneRemovable(connection, transaction, keepPerKind);
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts,
             cancellationToken, progress, plan, "standalone", cache);
@@ -151,6 +138,83 @@ internal static class AssessmentRetention
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return count;
+    }
+
+    // Keeps newest keepPerKind and widest words Assessment on current Baseline, plus widest prior until surpassed.
+    private static HashSet<string> ReadStandaloneRemovable(SqliteConnection connection, SqliteTransaction transaction,
+        int keepPerKind)
+    {
+        if (keepPerKind == 0)
+            return ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments WHERE ProposalId IS NULL;");
+
+        var removable = new HashSet<string>(StringComparer.Ordinal);
+        var keep = new HashSet<string>(StringComparer.Ordinal);
+        var keptPerKind = new Dictionary<string, int>(StringComparer.Ordinal);
+        var maxWordsByKind = new Dictionary<string, (string AssessmentId, long WordCount)>(StringComparer.Ordinal);
+        var maxCurrentWords = 0L;
+        (string AssessmentId, string Kind, long WordCount)? bestPrior = null;
+
+        using (var command = Command(connection, transaction, """
+            SELECT a.AssessmentId, a.Kind, a.SubjectKind,
+                   CASE
+                       WHEN NOT EXISTS (SELECT 1 FROM Baselines) THEN 1
+                       WHEN json_valid(a.BaselineToken)
+                            AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest')) IS NOT NULL
+                            AND COALESCE(json_extract(a.BaselineToken, '$.BundleDigest'), json_extract(a.BaselineToken, '$.bundleDigest'))
+                                NOT IN (SELECT BundleDigest FROM Baselines) THEN 0
+                       ELSE 1
+                   END AS IsCurrent,
+                   CASE WHEN a.SubjectKind = 'words'
+                        THEN (SELECT COUNT(*) FROM AssessedWords aw
+                              WHERE aw.AssessmentId = COALESCE(
+                                  (SELECT b.OwnerAssessmentId FROM AssessmentWordSetBindings b WHERE b.AssessmentId = a.AssessmentId),
+                                  a.AssessmentId))
+                        ELSE 0
+                   END AS WordCount
+            FROM Assessments a
+            WHERE a.ProposalId IS NULL
+            ORDER BY a.SavedUtc DESC, a.AssessmentId DESC;
+            """))
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var id = reader.GetString(0);
+                var kind = reader.GetString(1);
+                var subjectKind = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
+                var isCurrent = reader.GetInt64(3) != 0;
+                var wordCount = reader.GetInt64(4);
+                removable.Add(id);
+                if (isCurrent)
+                {
+                    var count = keptPerKind.GetValueOrDefault(kind);
+                    if (count < keepPerKind)
+                    {
+                        keptPerKind[kind] = count + 1;
+                        keep.Add(id);
+                    }
+                    if (subjectKind == "words" && wordCount > 0)
+                    {
+                        if (!maxWordsByKind.TryGetValue(kind, out var best) || wordCount > best.WordCount)
+                            maxWordsByKind[kind] = (id, wordCount);
+                        if (wordCount > maxCurrentWords) maxCurrentWords = wordCount;
+                    }
+                }
+                else if (subjectKind == "words" && wordCount > 0)
+                {
+                    if (bestPrior is not { } current ||
+                        wordCount > current.WordCount ||
+                        (wordCount == current.WordCount &&
+                         string.Equals(kind, AssessmentKinds.Coverage, StringComparison.Ordinal) &&
+                         !string.Equals(current.Kind, AssessmentKinds.Coverage, StringComparison.Ordinal)))
+                        bestPrior = (id, kind, wordCount);
+                }
+            }
+        }
+        foreach (var best in maxWordsByKind.Values) keep.Add(best.AssessmentId);
+        if (bestPrior is { } prior && prior.WordCount > maxCurrentWords) keep.Add(prior.AssessmentId);
+        removable.ExceptWith(keep);
+        return removable;
     }
 
     /// <summary>
@@ -298,7 +362,9 @@ internal static class AssessmentRetention
         var current = currentEvidence.ToHashSet(StringComparer.Ordinal);
         current.UnionWith(ReadIds(connection, transaction,
             "SELECT CurrentAssessmentId FROM MotifMetadata WHERE CurrentAssessmentId IS NOT NULL;"));
-        var superseded = SupersededTrials.Find(connection, transaction).Select(trial => trial.JobId).ToArray();
+        var superseded = SupersededTrials.Find(connection, transaction).Select(trial => trial.JobId)
+            .Concat(SupersededTrials.FindReleasedReportJobs(connection, transaction, all))
+            .Distinct(StringComparer.Ordinal).ToArray();
         var supersededSql = string.Join(",", superseded.Select(id => $"'{id.Replace("'", "''")}'").Append("''"));
         var reports = ReadIds(connection, transaction, "SELECT AssessmentId FROM Reports WHERE AssessmentId IS NOT NULL;");
         reports.UnionWith(ReadFrozenReportAssessmentIds(connection, transaction));
@@ -421,6 +487,7 @@ internal static class AssessmentRetention
         private readonly HashSet<string> _hiddenJobs = new(StringComparer.Ordinal);
         private readonly HashSet<string> _hiddenReviewReports = new(StringComparer.Ordinal);
         private List<SupersededTrials.Trial>? _supersededTrials;
+        private HashSet<string>? _releasedReportJobs;
         private bool _holdsLoaded;
         private HashSet<string> _currentMetadata = [];
         private HashSet<string> _pinned = [];
@@ -444,10 +511,17 @@ internal static class AssessmentRetention
             return _supersededTrials;
         }
 
+        private HashSet<string> GetReleasedReportJobs()
+        {
+            _releasedReportJobs ??= SupersededTrials.FindReleasedReportJobs(connection, transaction, _all);
+            return _releasedReportJobs;
+        }
+
         internal void MarkAssessmentsRemoved(HashSet<string> removed)
         {
             if (removed.Count == 0) return;
             _all.ExceptWith(removed);
+            _releasedReportJobs = null;
             if (_lineageLoaded)
             {
                 _replacements.RemoveAll(pair => removed.Contains(pair.Replacement));
@@ -467,17 +541,21 @@ internal static class AssessmentRetention
                     invalidateSuperseded = true;
             foreach (var id in reviewReportIds)
                 _hiddenReviewReports.Add(id);
+            if (reviewReportIds.Any()) _releasedReportJobs = null;
             if (_supersededTrials is not null)
             {
                 if (invalidateSuperseded) _supersededTrials = null;
                 else _supersededTrials.RemoveAll(trial => _hiddenJobs.Contains(trial.JobId));
             }
+            if (_releasedReportJobs is not null)
+                _releasedReportJobs.ExceptWith(_hiddenJobs);
         }
 
         internal List<(string Reason, HashSet<string> Ids)> GetHolds(IReadOnlyCollection<string> currentEvidence)
         {
             EnsureHoldsLoaded();
             var supersededIds = GetSupersededTrials().Select(trial => trial.JobId).ToHashSet(StringComparer.Ordinal);
+            supersededIds.UnionWith(GetReleasedReportJobs());
             var current = currentEvidence.ToHashSet(StringComparer.Ordinal);
             current.UnionWith(_currentMetadata);
             var reports = new HashSet<string>(_staticReports, StringComparer.Ordinal);

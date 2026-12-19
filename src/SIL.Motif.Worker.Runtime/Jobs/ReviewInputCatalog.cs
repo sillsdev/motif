@@ -22,10 +22,16 @@ internal static class ReviewInputCatalog
 
     private static readonly byte[] Magic = "MRIC"u8.ToArray();
     private const byte FormatVersion = 1;
+    private const byte WordFormatVersion = 2;
+    internal const int MinWordCatalogCount = 16;
+    internal const byte WordKindUnresolved = 0;
+    internal const byte WordKindScopedNullWs = 1;
+    internal const byte WordKindScopedWs = 2;
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     internal static readonly JsonSerializerOptions CaptureJsonOptions = new(JsonSerializerDefaults.Web);
 
     internal readonly record struct Entry(string WritingSystemId, string Word, string WordformId);
+    internal readonly record struct WordEntry(byte Kind, string? WritingSystemId, string Word);
 
     internal static string DirectoryFor(string reviewInputsDirectory) =>
         Path.Combine(reviewInputsDirectory, FolderName);
@@ -101,6 +107,49 @@ internal static class ReviewInputCatalog
     internal static string MembershipCaseKey(string wordKey, string caseId) =>
         CaptureHash(new { wordKey, caseId });
 
+    internal static string UnresolvedWordKey(string word) =>
+        CaptureHash(new { unresolved = word });
+
+    internal static string NullWordformScopedWordKey(string? writingSystemId, string word) =>
+        CaptureHash(new { writingSystemId, word });
+
+    internal static string WordKeyFor(WordEntry entry) => entry.Kind switch
+    {
+        WordKindUnresolved => UnresolvedWordKey(entry.Word),
+        WordKindScopedNullWs => NullWordformScopedWordKey(null, entry.Word),
+        WordKindScopedWs => NullWordformScopedWordKey(entry.WritingSystemId, entry.Word),
+        _ => throw new InvalidOperationException("The shared review input catalog entry kind is unsupported."),
+    };
+
+    internal static bool IsWordCatalogEligible(ReviewPlannedCase item, out WordEntry entry)
+    {
+        entry = default;
+        if (item.WordformId is not null) return false;
+        byte kind;
+        string expectedWordKey;
+        if (item.WritingSystemId is null)
+        {
+            if (string.Equals(item.WordKey, expectedWordKey = UnresolvedWordKey(item.Word), StringComparison.Ordinal))
+                kind = WordKindUnresolved;
+            else if (string.Equals(item.WordKey, expectedWordKey = NullWordformScopedWordKey(null, item.Word), StringComparison.Ordinal))
+                kind = WordKindScopedNullWs;
+            else
+                return false;
+        }
+        else
+        {
+            expectedWordKey = NullWordformScopedWordKey(item.WritingSystemId, item.Word);
+            if (!string.Equals(item.WordKey, expectedWordKey, StringComparison.Ordinal)) return false;
+            kind = WordKindScopedWs;
+        }
+        var caseKey = item.Memberships.Count > 0
+            ? MembershipCaseKey(expectedWordKey, item.Memberships[0].CaseId)
+            : OrdinaryCaseKey(expectedWordKey);
+        if (!string.Equals(item.CaseKey, caseKey, StringComparison.Ordinal)) return false;
+        entry = new WordEntry(kind, item.WritingSystemId, item.Word);
+        return true;
+    }
+
     internal static bool IsCatalogEligible(ReviewPlannedCase item)
     {
         if (item.WritingSystemId is null || item.WordformId is null) return false;
@@ -122,9 +171,14 @@ internal static class ReviewInputCatalog
         return true;
     }
 
-    internal static string EnsureStored(string reviewInputsDirectory, IReadOnlyList<Entry> entries)
+    internal static string EnsureStored(string reviewInputsDirectory, IReadOnlyList<Entry> entries) =>
+        EnsurePayloadStored(reviewInputsDirectory, BuildPayload(entries));
+
+    internal static string EnsureWordsStored(string reviewInputsDirectory, IReadOnlyList<WordEntry> entries) =>
+        EnsurePayloadStored(reviewInputsDirectory, BuildWordPayload(entries));
+
+    private static string EnsurePayloadStored(string reviewInputsDirectory, byte[] payload)
     {
-        var payload = BuildPayload(entries);
         var digest = Convert.ToHexStringLower(SHA256.HashData(payload));
         var path = FilePath(reviewInputsDirectory, digest);
         if (File.Exists(path))
@@ -141,7 +195,13 @@ internal static class ReviewInputCatalog
         return digest;
     }
 
-    internal static Entry[] Read(string reviewInputsDirectory, string catalogSha256)
+    internal static Entry[] Read(string reviewInputsDirectory, string catalogSha256) =>
+        ReadCatalog(reviewInputsDirectory, catalogSha256, ParsePayload);
+
+    internal static WordEntry[] ReadWords(string reviewInputsDirectory, string catalogSha256) =>
+        ReadCatalog(reviewInputsDirectory, catalogSha256, ParseWordPayload);
+
+    private static T ReadCatalog<T>(string reviewInputsDirectory, string catalogSha256, Func<byte[], T> parse)
     {
         if (!IsHexDigest(catalogSha256))
             throw new InvalidOperationException("The shared review input catalog reference is invalid.");
@@ -152,7 +212,7 @@ internal static class ReviewInputCatalog
         {
             var compressed = ReadBoundedFile(path, MaxCompressedFileBytes);
             var payload = VerifyCatalogBytes(compressed, catalogSha256);
-            return ParsePayload(payload);
+            return parse(payload);
         }
         catch (InvalidDataException exception)
         {
@@ -225,6 +285,78 @@ internal static class ReviewInputCatalog
                     throw new InvalidOperationException("The shared review input catalog is invalid.");
                 var guid = Guid.ParseExact(Convert.ToHexStringLower(idBytes), "N");
                 entries[i] = new Entry(writingSystems[wsIdx], word, CanonicalId.FromGuid(guid).Value);
+            }
+            if (stream.Position != stream.Length)
+                throw new InvalidOperationException("The shared review input catalog contains trailing data.");
+            return entries;
+        }
+        catch (Exception exception) when (exception is EndOfStreamException or FormatException or IOException)
+        {
+            throw new InvalidOperationException("The shared review input catalog is invalid.", exception);
+        }
+    }
+
+    private static byte[] BuildWordPayload(IReadOnlyList<WordEntry> entries)
+    {
+        var writingSystems = entries.Where(item => item.Kind == WordKindScopedWs)
+            .Select(item => item.WritingSystemId!).Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).ToArray();
+        var wsIndex = new Dictionary<string, int>(writingSystems.Length, StringComparer.Ordinal);
+        for (var i = 0; i < writingSystems.Length; i++) wsIndex[writingSystems[i]] = i;
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream, StrictUtf8, leaveOpen: true);
+        writer.Write(Magic);
+        writer.Write(WordFormatVersion);
+        writer.Write7BitEncodedInt(writingSystems.Length);
+        foreach (var ws in writingSystems) writer.Write(ws);
+        writer.Write7BitEncodedInt(entries.Count);
+        foreach (var entry in entries)
+        {
+            writer.Write(entry.Kind);
+            if (entry.Kind == WordKindScopedWs) writer.Write7BitEncodedInt(wsIndex[entry.WritingSystemId!]);
+            writer.Write(entry.Word);
+        }
+        writer.Flush();
+        return stream.ToArray();
+    }
+
+    private static WordEntry[] ParseWordPayload(byte[] payload)
+    {
+        try
+        {
+            using var stream = new MemoryStream(payload);
+            using var reader = new BinaryReader(stream, StrictUtf8, leaveOpen: true);
+            Span<byte> magic = stackalloc byte[Magic.Length];
+            if (reader.Read(magic) != Magic.Length || !magic.SequenceEqual(Magic))
+                throw new InvalidOperationException("The shared review input catalog header is invalid.");
+            if (reader.ReadByte() != WordFormatVersion)
+                throw new InvalidOperationException("The shared review input catalog version is unsupported.");
+            var wsCount = reader.Read7BitEncodedInt();
+            if (wsCount < 0 || wsCount > stream.Length - stream.Position)
+                throw new InvalidOperationException("The shared review input catalog is invalid.");
+            var writingSystems = new string[wsCount];
+            for (var i = 0; i < wsCount; i++) writingSystems[i] = reader.ReadString();
+            var count = reader.Read7BitEncodedInt();
+            if (count < 0 || (long)count * 2 > stream.Length - stream.Position)
+                throw new InvalidOperationException("The shared review input catalog is invalid.");
+            var entries = new WordEntry[count];
+            for (var i = 0; i < count; i++)
+            {
+                var kind = reader.ReadByte();
+                string? ws = null;
+                if (kind == WordKindScopedWs)
+                {
+                    var wsIdx = reader.Read7BitEncodedInt();
+                    if ((uint)wsIdx >= (uint)writingSystems.Length)
+                        throw new InvalidOperationException("The shared review input catalog is invalid.");
+                    ws = writingSystems[wsIdx];
+                }
+                else if (kind is not (WordKindUnresolved or WordKindScopedNullWs))
+                {
+                    throw new InvalidOperationException("The shared review input catalog entry kind is unsupported.");
+                }
+                var word = reader.ReadString();
+                entries[i] = new WordEntry(kind, ws, word);
             }
             if (stream.Position != stream.Length)
                 throw new InvalidOperationException("The shared review input catalog contains trailing data.");
