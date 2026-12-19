@@ -52,6 +52,6 @@ internal static class SupersededTrialRetention
     /// Removes source copies nothing references. It reads every Known project's store, so the caller runs it after
     /// releasing the project's parse lease.
     /// </summary>
-    internal static UserDataSweepResult SweepSources(MotifDatabase database, string workerRoot, CancellationToken cancellationToken) =>
+    internal static void SweepSources(MotifDatabase database, string workerRoot, CancellationToken cancellationToken) =>
         UserDataSweep.SweepAfterRelease(workerRoot, database.FullPath, SourceAge, cancellationToken);
 }

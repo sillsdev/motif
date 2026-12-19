@@ -71,7 +71,7 @@ public static class StoreCompaction
             using var connection = database.OpenConnection();
             return TryCheckpointAndIncrementalVacuum(connection);
         }
-        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+        catch (SqliteException exception) when (IsBusyOrFull(exception))
         {
             return false;
         }
@@ -86,7 +86,7 @@ public static class StoreCompaction
             {
                 var first = TryCheckpoint(connection);
                 var vacuumed = true;
-                if (IsIncrementalVacuum(connection) && FreelistCount(connection) > 0)
+                if (first && IsIncrementalVacuum(connection) && FreelistCount(connection) > 0)
                 {
                     try
                     {
@@ -94,7 +94,7 @@ public static class StoreCompaction
                         vacuum.CommandText = "PRAGMA incremental_vacuum;";
                         vacuum.ExecuteNonQuery();
                     }
-                    catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+                    catch (SqliteException exception) when (IsBusyOrFull(exception))
                     {
                         vacuumed = false;
                     }
@@ -103,7 +103,7 @@ public static class StoreCompaction
                 return first && vacuumed && last;
             }
         }
-        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+        catch (SqliteException exception) when (IsBusyOrFull(exception))
         {
             return false;
         }
@@ -118,11 +118,13 @@ public static class StoreCompaction
             using var reader = command.ExecuteReader();
             return reader.Read() && reader.GetInt64(0) == 0;
         }
-        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
+        catch (SqliteException exception) when (IsBusyOrFull(exception))
         {
             return false;
         }
     }
+
+    private static bool IsBusyOrFull(SqliteException exception) => exception.SqliteErrorCode is 5 or 6 or 13;
 
     private static bool IsIncrementalVacuum(SqliteConnection connection) => PragmaInt(connection, "auto_vacuum") == 2;
     private static long FreelistCount(SqliteConnection connection) => PragmaInt(connection, "freelist_count");

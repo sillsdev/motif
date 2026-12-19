@@ -224,6 +224,52 @@ public sealed class UserDataSweep
         CancellationToken cancellationToken, out bool deferred) =>
         ReleaseNamed(root, MotifDataPaths.BaselinesFolder, storePath, baselineDigests, cancellationToken, out deferred);
 
+    /// <summary>
+    /// Releases aged unreferenced entries in <c>assessment-sources/</c> (both directories and regular files such as
+    /// <c>&lt;sha256&gt;.json</c>) older than <paramref name="minimumAge"/>, reading the machine store read-only
+    /// without upgrading it, touching other families, or forgetting missing projects. Returns how many entries went.
+    /// </summary>
+    internal static int ReleaseAgedSources(string root, string? storePath, TimeSpan minimumAge,
+        CancellationToken cancellationToken)
+    {
+        var fullRoot = MachineScope.FullPath(root);
+        var sources = MotifDataPaths.AssessmentSources(fullRoot);
+        if (!Directory.Exists(sources)) return 0;
+        MachineDatabase machine;
+        try { machine = MachineDatabase.OpenExistingReadOnly(root); }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or NotSupportedException
+            or SqliteException)
+        {
+            return 0;
+        }
+        using var open = machine;
+        var sweep = new UserDataSweep(root, new KnownProjectRegistry(machine),
+            alsoLive: storePath is null ? [] : [storePath]);
+        var now = sweep._clock.GetUtcNow().UtcDateTime;
+        var touchFailed = new HashSet<string>(
+            Host.Assess.AssessmentSourceFolders.TakeTouchFailures().Select(path => MachineScope.FullPath(path)), PathComparer);
+        var candidates = new List<string>();
+        foreach (var path in Directory.EnumerateFileSystemEntries(sources))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (IsSidecar(path) || IsTransient(path) || TryCheckReparsePoint(path)) continue;
+            if (touchFailed.Contains(MachineScope.FullPath(path))) continue;
+            try
+            {
+                var attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                var lastWrite = (attributes & FileAttributes.Directory) != 0
+                    ? DirectoryNewestWriteTimeUtc(path)
+                    : File.GetLastWriteTimeUtc(path);
+                if (lastWrite > now) lastWrite = now;
+                if (now - lastWrite >= minimumAge) candidates.Add(path);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return candidates.Count == 0 ? 0
+            : sweep.ReleaseCandidates(MotifDataPaths.AssessmentSourcesFolder, candidates, cancellationToken, out _);
+    }
+
     private static int ReleaseNamed(string root, string family, string? storePath, IReadOnlyCollection<string> digests,
         CancellationToken cancellationToken, out bool deferred)
     {
@@ -371,12 +417,6 @@ public sealed class UserDataSweep
         {
             cancellationToken.ThrowIfCancellationRequested();
             var name = Path.GetFileName(path);
-            if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
-            if (IsStagingName(name))
-            {
-                if (TryRemove(path)) staging++;
-                continue;
-            }
             if (IsSidecar(path)) continue;
             try
             {
@@ -385,6 +425,12 @@ public sealed class UserDataSweep
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 failures.Add(path + ": " + exception.Message);
+                continue;
+            }
+            if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
+            if (IsStagingName(name))
+            {
+                if (TryRemove(path)) staging++;
                 continue;
             }
             var key = EntryKey(path);
@@ -946,7 +992,10 @@ public sealed class UserDataSweep
     // Rename to a trash name, then delete: a crash leaves trash, never a half-deleted live folder.
     private static void Delete(string path)
     {
-        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("A link is refused.");
+        if ((attributes & FileAttributes.Directory) == 0)
         {
             File.Delete(path);
             return;
@@ -959,17 +1008,16 @@ public sealed class UserDataSweep
     // Bottom-up delete that stops at the first link.
     private static void DeleteTree(string path)
     {
-        if ((File.GetAttributes(path) & FileAttributes.Directory) == 0)
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("A link inside the entry is refused.");
+        if ((attributes & FileAttributes.Directory) == 0)
         {
             File.Delete(path);
             return;
         }
         foreach (var child in Directory.EnumerateFileSystemEntries(path))
-        {
-            if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("A link inside the entry is refused.");
             DeleteTree(child);
-        }
         Directory.Delete(path);
     }
 

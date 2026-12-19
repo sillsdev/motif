@@ -1310,6 +1310,25 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.False(File.Exists(referencedStagingFile));
     }
 
+    [RequiresNonWindowsFact]
+    public void SweepOrphansSkipsStagingSymlinkWithoutTouchingTarget()
+    {
+        var targetDir = Path.Combine(_root, "symlink-target");
+        Directory.CreateDirectory(targetDir);
+        var targetFile = Path.Combine(targetDir, "keep.txt");
+        File.WriteAllText(targetFile, "must survive");
+        var sources = Path.Combine(Data, "assessment-sources");
+        Directory.CreateDirectory(sources);
+        var linkPath = Path.Combine(sources, new string('a', 64) + ".json.tmp-link");
+        File.CreateSymbolicLink(linkPath, targetDir);
+
+        var result = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
+
+        Assert.Equal(0, result.Staging);
+        Assert.True(File.Exists(targetFile));
+        Assert.Equal("must survive", File.ReadAllText(targetFile));
+    }
+
     private string OwnedRun(string name, string ownerStore, int ageHours)
     {
         var directory = Path.Combine(Data, "assessment-runs", name);
