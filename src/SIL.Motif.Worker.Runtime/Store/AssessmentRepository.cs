@@ -2542,18 +2542,21 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
                         if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
                         if (manifest.RemovedWords is { Count: > 0 } removedInSelection) kept.ExceptWith(removedInSelection);
-                        foreach (var w in pairs.Keys.Where(k => !kept.Contains(k)).ToArray())
+                        foreach (var kv in pairs.Where(kv => !kept.Contains(kv.Key) || !kept.Contains(kv.Value)).ToArray())
                         {
-                            pairs.Remove(w);
-                            removed.Add(w);
+                            pairs.Remove(kv.Key);
+                            removed.Add(kv.Key);
                         }
                     }
                     else if (manifest?.RemovedWords is { Count: > 0 } removedWords)
-                        foreach (var w in removedWords)
+                    {
+                        var removedSet = removedWords.ToHashSet(StringComparer.Ordinal);
+                        foreach (var kv in pairs.Where(kv => removedSet.Contains(kv.Key) || removedSet.Contains(kv.Value)).ToArray())
                         {
-                            pairs.Remove(w);
-                            removed.Add(w);
+                            pairs.Remove(kv.Key);
+                            removed.Add(kv.Key);
                         }
+                    }
                     using var command = connection.CreateCommand();
                     command.Transaction = transaction;
                     command.CommandText = "SELECT Word, LowercaseOf FROM AssessedWords WHERE AssessmentId = $id;";
