@@ -277,8 +277,13 @@ public static partial class ProposalCommands
             try
             {
                 using var document = JsonDocument.Parse(intentJson);
-                return Single(ComposeStepsIntoDraft(database, project, draftName,
-                    [ComposeStep.From(composer, document.RootElement.Clone())], actor, autonomous: autonomous));
+                var warnings = new List<ComposeAdvisory>();
+                var composed = Single(ComposeStepsIntoDraft(database, project, draftName,
+                    [ComposeStep.From(composer, document.RootElement.Clone())], actor,
+                    autonomous: autonomous, entryWarnings: warnings));
+                return composed.Succeeded && warnings.Count > 0
+                    ? CommandOutcome<ComposedOperationsResponse>.Success(composed.Value! with { Advisories = warnings })
+                    : composed;
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {
@@ -640,6 +645,7 @@ public static partial class ProposalCommands
                     .SelectMany(other => PendingEntriesOf(other)).ToArray());
                 var keptApartAdvisories = new List<ComposeAdvisory>();
                 var nearDuplicateAdvisories = new List<ComposeAdvisory>();
+                var simultaneousOverlapAdvisories = new List<ComposeAdvisory>();
                 for (var index = 0; index < steps.Count; index++)
                 {
                     var step = steps[index];
@@ -779,6 +785,8 @@ public static partial class ProposalCommands
                         if (advisories is not null)
                             keptApartAdvisories.AddRange(KeptApartAdvisories(cache, index, added));
                         nearDuplicateAdvisories.AddRange(NearDuplicateAdvisories(index, DuplicateEntryGuard.TakeNearMatches()));
+                        if (SimultaneousOverlapAdvisory(cache, index, step.Verb, input) is { } overlapAdvisory)
+                            simultaneousOverlapAdvisories.Add(overlapAdvisory);
                         // Later steps read the project as a later single call would, after this step's changes.
                         if (index < steps.Count - 1)
                         {
@@ -821,7 +829,7 @@ public static partial class ProposalCommands
                 }
                 if (expansionFailures.Count > 0) throw new ComposeStepFailures(expansionFailures);
                 // Assigned, not appended, so a retried read leaves one copy.
-                entryAdvisories = nearDuplicateAdvisories;
+                entryAdvisories = [.. nearDuplicateAdvisories, .. simultaneousOverlapAdvisories];
                 if (advisories is not null)
                 {
                     var composedResults = results.Select(result => (result.Input, result.Added)).ToArray();

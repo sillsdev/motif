@@ -56,4 +56,12 @@ public static class GrammarFindingCodes
 
     /// <summary>A compound rule whose non-head side no root entry can fill, which HermitCrab needs because it drops a non-head that is not a root.</summary>
     public const string CompoundNonHeadNoRoot = "grammar.compound-nonhead-no-root";
+
+    /// <summary>
+    /// An active regular rewrite rule with <c>simultaneous</c> direction whose multi-token focus sites may overlap,
+    /// causing PanGloss's Affected Set screen to fall back to whole-corpus Trial parsing
+    /// (<c>construct.overlapping-simultaneous-multi-token-focus</c>), pinned by
+    /// <c>GrammarCheckWarnsOnlyForEnabledSimultaneousOverlappingMultiTokenRules</c>.
+    /// </summary>
+    public const string OverlappingSimultaneousMultiTokenFocus = "grammar.overlapping-simultaneous-multi-token-focus";
 }
