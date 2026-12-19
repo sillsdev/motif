@@ -51,6 +51,50 @@ public static class ReviewInputArtifacts
     /// <summary>Runs after a failed lock attempt in <see cref="Acquire"/>, before waiting for the next attempt.</summary>
     internal static readonly TestHook<Action> WaitAttemptHook = new();
 
+    private static readonly object InFlightGate = new();
+    private static readonly Dictionary<(string StoreKey, string Sha256), int> InFlightPins = new();
+
+    /// <summary>Pins an in-flight artifact (and its referenced catalog) against sweeps in this process until disposed.</summary>
+    internal static IDisposable PinInFlight(string databasePath, string sha256)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sha256);
+        if (!ReviewInputCatalog.IsHexDigest(sha256))
+            throw new ArgumentException("The review input reference is invalid.", nameof(sha256));
+        var key = (MachineScope.LockName(LockKind.ReviewInputs, databasePath), sha256);
+        lock (InFlightGate)
+            InFlightPins[key] = InFlightPins.GetValueOrDefault(key) + 1;
+        return new InFlightPin(key);
+    }
+
+    private static void AddInFlightPins(string databasePath, HashSet<string> retained)
+    {
+        lock (InFlightGate)
+        {
+            if (InFlightPins.Count == 0) return;
+            var storeKey = MachineScope.LockName(LockKind.ReviewInputs, databasePath);
+            foreach (var (key, _) in InFlightPins)
+                if (string.Equals(key.StoreKey, storeKey, StringComparison.Ordinal))
+                    retained.Add(key.Sha256);
+        }
+    }
+
+    private sealed class InFlightPin((string StoreKey, string Sha256) key) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+            lock (InFlightGate)
+            {
+                if (!InFlightPins.TryGetValue(key, out var count)) return;
+                if (count <= 1) InFlightPins.Remove(key);
+                else InFlightPins[key] = count - 1;
+            }
+        }
+    }
+
     internal static WorkerMutexOwner Acquire(string databasePath)
     {
         var owner = NewOwner(databasePath);
@@ -166,6 +210,7 @@ public static class ReviewInputArtifacts
                 }
             }
         }
+        AddInFlightPins(databasePath, retained);
         doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewBefore(databasePath), before));
         doomed.AddRange(UnretainedSidecars(MotifDataPaths.ReviewEvidence(databasePath), new HashSet<string>(StringComparer.Ordinal)));
         if (!Directory.Exists(directory)) return doomed;

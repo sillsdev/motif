@@ -26,7 +26,7 @@ namespace SIL.Motif.Commands.Review;
 internal static class ReviewTrialCapture
 {
     internal static CommandOutcome<EnqueueTrialRequest> Capture(EnqueueTrialRequest request,
-        IReadOnlyList<string>? ordinaryWords, string? parserPath)
+        IReadOnlyList<string>? ordinaryWords, string? parserPath, Action<IDisposable>? onPinned = null)
     {
         if (request.ReviewInputs is not null) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
@@ -198,6 +198,12 @@ internal static class ReviewTrialCapture
                     { SubmittedForms = submitted, BeforeExpansionForms = expansions, Baseline = evidence.Baseline.Token,
                         Scope = scope, Limits = limits, BaselineFile = evidence.Baseline.FwDataPath,
                         BaselineFileDigest = baselineFileDigest, BaselineSidecarDigest = sidecars.Digest });
+                if (onPinned is not null)
+                {
+                    var pin = ReviewInputArtifacts.PinInFlight(database.FullPath, reference.Sha256);
+                    try { onPinned(pin); }
+                    catch { pin.Dispose(); throw; }
+                }
                 return CommandOutcome<EnqueueTrialRequest>.Success(request with
                 {
                     Words = inputs.Cases.Select(item => item.Word).Distinct(StringComparer.Ordinal).ToArray(),

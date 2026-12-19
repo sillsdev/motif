@@ -2,6 +2,7 @@ using SIL.Motif.Host.Platform;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -144,6 +145,11 @@ internal sealed class UnixFileLock : IDisposable
 {
     private const int AccessDenied = 13;
     private const int Interrupted = 4;
+    private const int MaxAcquireAttempts = 16;
+
+    /// <summary>Runs after opening the lock file and before calling <c>flock</c>, so a test can race an unlink.</summary>
+    internal static readonly TestHook<Action<string>> BeforeFlockHook = new();
+
     private readonly string _lockPath;
     private readonly string _registryPath;
     private readonly bool _machineWide;
@@ -179,24 +185,37 @@ internal sealed class UnixFileLock : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_held) return true;
 
-        var registryDescriptor = OpenFile(_registryPath, _machineWide, "worker lock registry");
+        var registryDescriptor = OpenAndAcquireRegistry(_registryPath, _machineWide);
         var lockDescriptor = -1;
         try
         {
-            AcquireRegistry(registryDescriptor);
-            lockDescriptor = OpenFile(_lockPath, _machineWide, "worker lock file");
             var access = _access == WorkerLockAccess.Shared ? UnixNative.LockShared : UnixNative.LockExclusive;
-            if (UnixNative.Flock(lockDescriptor, access | UnixNative.LockNonBlocking) != 0)
+            for (var attempt = 0; attempt < MaxAcquireAttempts; attempt++)
             {
-                var error = UnixNative.LastError;
-                if (error is 11 or 35) return false;
-                throw new IOException("Could not acquire the worker lock.", error);
+                lockDescriptor = OpenFile(_lockPath, _machineWide, "worker lock file");
+                BeforeFlockHook.Value?.Invoke(_lockPath);
+                if (UnixNative.Flock(lockDescriptor, access | UnixNative.LockNonBlocking) != 0)
+                {
+                    var error = UnixNative.LastError;
+                    if (error is 11 or 35) return false;
+                    throw new IOException("Could not acquire the worker lock.", error);
+                }
+
+                // Verify the locked inode is still the one at _lockPath; retry if unlinked or replaced before flock.
+                if (MatchesPath(lockDescriptor, _lockPath))
+                {
+                    RefreshLastWriteTime(_lockPath);
+                    _fileDescriptor = lockDescriptor;
+                    lockDescriptor = -1;
+                    _held = true;
+                    return true;
+                }
+
+                _ = UnixNative.Close(lockDescriptor);
+                lockDescriptor = -1;
             }
 
-            _fileDescriptor = lockDescriptor;
-            lockDescriptor = -1;
-            _held = true;
-            return true;
+            throw new IOException($"Could not acquire worker lock file '{_lockPath}' after repeated replacement.");
         }
         finally
         {
@@ -216,11 +235,13 @@ internal sealed class UnixFileLock : IDisposable
             // Held under the registry, so no waiter locks a deleted file.
             if (_deleteOnRelease)
             {
-                registryDescriptor = OpenFile(_registryPath, _machineWide, "worker lock registry");
-                AcquireRegistry(registryDescriptor);
-                try { File.Delete(_lockPath); }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
+                registryDescriptor = OpenAndAcquireRegistry(_registryPath, _machineWide);
+                if (MatchesPath(_fileDescriptor, _lockPath))
+                {
+                    try { File.Delete(_lockPath); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
             if (UnixNative.Flock(_fileDescriptor, UnixNative.LockUnlock) != 0)
                 failure = new IOException("Could not release the worker lock.", UnixNative.LastError);
@@ -292,6 +313,54 @@ internal sealed class UnixFileLock : IDisposable
         {
             Marshal.FreeHGlobal(nativePath);
         }
+    }
+
+    private static int OpenAndAcquireRegistry(string path, bool machineWide)
+    {
+        for (var attempt = 0; attempt < MaxAcquireAttempts; attempt++)
+        {
+            var descriptor = OpenFile(path, machineWide, "worker lock registry");
+            try
+            {
+                AcquireRegistry(descriptor);
+                if (MatchesPath(descriptor, path))
+                {
+                    RefreshLastWriteTime(path);
+                    var acquired = descriptor;
+                    descriptor = -1;
+                    return acquired;
+                }
+            }
+            finally
+            {
+                if (descriptor >= 0) _ = UnixNative.Close(descriptor);
+            }
+        }
+        throw new IOException($"Could not acquire worker lock registry '{path}' after repeated replacement.");
+    }
+
+    private static bool MatchesPath(int descriptor, string path)
+    {
+        try
+        {
+            using var handle = new SafeFileHandle((IntPtr)descriptor, ownsHandle: false);
+            var openIdentity = FileIdentity.Read(handle);
+            var pathIdentity = FileIdentity.Read(path, followLinks: false);
+            return pathIdentity is { } current &&
+                current.Volume == openIdentity.Volume &&
+                current.Index == openIdentity.Index;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return true;
+        }
+    }
+
+    private static void RefreshLastWriteTime(string path)
+    {
+        try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private static void AcquireRegistry(int fileDescriptor)

@@ -113,4 +113,31 @@ public sealed class MachineScopeTests
         Assert.StartsWith(Path.Combine(MachineScope.TempRoot, "motif-words-"), unique);
         Assert.Matches(@"motif-words-[0-9a-f]{32}\.x$", unique);
     }
+
+    [RequiresLinuxFact]
+    public void ReviewInputsLockNameFollowsSymlinksAndFoldsMntCase()
+    {
+        var root = MachineScope.UniqueScratch("motif-review-lock-link-");
+        try
+        {
+            var realDir = Path.Combine(root, "real");
+            var linkDir = Path.Combine(root, "link");
+            Directory.CreateDirectory(realDir);
+            var realStore = Path.Combine(realDir, "project.motif.db");
+            File.WriteAllBytes(realStore, []);
+            Directory.CreateSymbolicLink(linkDir, realDir);
+            var linkStore = Path.Combine(linkDir, "project.motif.db");
+
+            Assert.Equal(
+                MachineScope.LockName(LockKind.ReviewInputs, realStore),
+                MachineScope.LockName(LockKind.ReviewInputs, linkStore));
+            Assert.Equal(
+                MachineScope.LockName(LockKind.ReviewInputs, "/mnt/C/data/p/store.db"),
+                MachineScope.LockName(LockKind.ReviewInputs, "/mnt/c/data/p/store.db"));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }
