@@ -85,7 +85,8 @@ public static class JobWordLists
         {
             using var input = new MemoryStream(bytes, writable: false);
             using var gzip = new GZipStream(input, CompressionMode.Decompress);
-            words = JsonSerializer.Deserialize<string[]>(gzip)
+            var jsonBytes = StoredPayload.DecompressBounded(gzip);
+            words = JsonSerializer.Deserialize<string[]>(jsonBytes)
                 ?? throw new InvalidOperationException($"The job's word list {list.Sha256} is not a list of words.");
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException)

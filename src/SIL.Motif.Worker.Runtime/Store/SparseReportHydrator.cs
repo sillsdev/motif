@@ -405,9 +405,34 @@ internal static class SparseReportHydrator
         return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey);
     }
 
-    internal static bool MatchesOmittedCase(ReviewPageRequest request, bool isParsed)
+    internal static bool HasEligibleReadingAssertion(ReviewPlannedCase planned) =>
+        planned.Assertions.Any(a => a.Eligible && !a.WholeWordNegative);
+
+    internal static HashSet<string> FindMissingExpectationCases(
+        MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
+        DeltaHeader header, IReadOnlyList<ReviewPlannedCase> candidates)
     {
-        if (request.Filter == "review" && isParsed) return false;
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        if (candidates.Count == 0) return missing;
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in candidates) words.Add(item.Word);
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header, words);
+        if (!evidence.AfterAvailable) throw new ReviewDetailUnavailableException();
+        foreach (var item in candidates)
+        {
+            if (missing.Contains(item.CaseKey)) continue;
+            evidence.TryGetBefore(item.WritingSystemId, item.Word, out var bw);
+            if (!evidence.TryGetAfter(item.WritingSystemId, item.Word, out var aw))
+                throw new ReviewDetailUnavailableException();
+            if (ClassifyCase(item, bw, aw)?.After.MissingExpectationIds.Count > 0)
+                missing.Add(item.CaseKey);
+        }
+        return missing;
+    }
+
+    internal static bool MatchesOmittedCase(ReviewPageRequest request, bool isParsed, bool hasMissingExpectation = false)
+    {
+        if (request.Filter == "review" && isParsed && !hasMissingExpectation) return false;
         if (request.Outcome is null) return true;
         var tokens = request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return tokens.Any(t => (t == "parsed" && isParsed) || (t == "no-parse" && !isParsed));

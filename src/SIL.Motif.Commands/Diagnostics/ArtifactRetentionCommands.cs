@@ -605,8 +605,8 @@ public static class ArtifactRetentionCommands
                         "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads", "ExecutableVersion",
                         "ExecutablePath", "AnalysesPath", "AnalysesSha256", "StoppedWordRetry", "SecondPassScreen", "GrammarWarnings",
                         "GrammarExportFormat", "ApprovedExpectationsSha256", "ImportedSnapshotPath", "ImportedSnapshotSha256"],
-                    ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
-                        "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256",
+                    ["InvocationId", "SourceBytesSha256", "ExecutableBytesSha256",
+                        "WordsSha256", "TsvSha256", "StandardErrorSha256",
                         "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads"],
                     "invocation evidence");
                 if (evidenceDocument.RootElement.TryGetProperty("StoppedWordRetry", out var retry) &&

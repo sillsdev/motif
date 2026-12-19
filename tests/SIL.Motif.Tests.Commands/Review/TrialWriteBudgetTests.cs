@@ -40,7 +40,7 @@ namespace SIL.Motif.Tests.Commands.Review;
 
 public sealed class TrialWriteBudgetTests : IDisposable
 {
-    private const long TenThousandWriteBudgetBytes = 2L * 1024 * 1024;
+    private const long TenThousandWriteBudgetBytes = 1L * 1024 * 1024;
     private const long HundredThousandWriteBudgetBytes = 10L * 1024 * 1024;
     private static readonly ReadingSignature SampleSignature = new([new ReadingMorpheme(
         ReadingSignatureFixture.StemEntryId, ReadingSignatureFixture.Id(4), [], ReadingSenseStatus.Resolved,
@@ -376,6 +376,8 @@ public sealed class TrialWriteBudgetTests : IDisposable
             return CommandOutcome<string>.Success("");
         });
         Assert.True(cacheCheck.Succeeded, cacheCheck.Refusal?.Message);
+        Assert.True(File.Exists(backupFile));
+        Assert.Equal(2L * 1024 * 1024, new FileInfo(backupFile).Length);
         Assert.Equal(0L, DirectorySize(Path.Combine(wrRoot, "after-grammars")));
 
         // Verify MarkedScreenSource passes CacheDir only for the Baseline (before) side, never candidate (after).

@@ -303,7 +303,7 @@ public sealed class RetainedInvocationRepository
         var compactSelectionJson = fullSelectionJson;
         if (retained.Selection.PastedWords.Count >= 16 || retained.Selection.ResolvedWords.Count >= 16 || fullSelectionJson.Length > 512)
         {
-            selectionPayload = new StoredPayload(CompressUtf8(fullSelectionJson));
+            selectionPayload = new StoredPayload(StoredPayload.CompressBytes(Encoding.UTF8.GetBytes(fullSelectionJson)));
             compactSelectionJson = JsonSerializer.Serialize(
                 retained.Selection with { PastedWords = [], ResolvedWords = [] }, JsonOptions);
         }
@@ -318,7 +318,7 @@ public sealed class RetainedInvocationRepository
                 var trial = ScopeCodec.ReadTrial(fullScopeJson, "retained");
                 if (trial.Words.Count > 0)
                 {
-                    scopePayload = new StoredPayload(CompressUtf8(fullScopeJson));
+                    scopePayload = new StoredPayload(StoredPayload.CompressBytes(Encoding.UTF8.GetBytes(fullScopeJson)));
                     compactScopeJson = ScopeCodec.Write(trial with { Words = [] });
                 }
             }
@@ -370,14 +370,6 @@ public sealed class RetainedInvocationRepository
         command.Parameters.AddWithValue("$selectionPayload", (object?)selectionPayload?.Hash ?? DBNull.Value);
         command.Parameters.AddWithValue("$scopePayload", (object?)scopePayload?.Hash ?? DBNull.Value);
         command.ExecuteNonQuery();
-    }
-
-    private static byte[] CompressUtf8(string value)
-    {
-        using var output = new MemoryStream();
-        using (var compressed = new System.IO.Compression.BrotliStream(output, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-            compressed.Write(Encoding.UTF8.GetBytes(value));
-        return output.ToArray();
     }
 
     private static void InsertMembers(

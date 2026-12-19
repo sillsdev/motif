@@ -52,13 +52,16 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
                 byte[]? workDeltaBytes;
                 string? selectionWordsJson;
                 byte[]? selectionWordsPayload;
+                bool selectionPayloadMissing;
                 using (var hop = connection.CreateCommand())
                 {
                     hop.CommandText = """
                         SELECT a.AssessmentId, a.BaseAssessmentId,
                                (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.WorkDeltaPayload) AS WorkDeltaPayload,
                                a.SelectionWordsJson,
-                               (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.SelectionWordsPayload) AS SelectionWordsPayload
+                               (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.SelectionWordsPayload) AS SelectionWordsPayload,
+                               (a.SelectionWordsJson IS NULL AND a.SelectionWordsPayload IS NOT NULL AND NOT EXISTS (
+                                   SELECT 1 FROM AssessmentWordPayloads WHERE Hash = a.SelectionWordsPayload)) AS SelectionPayloadMissing
                         FROM Assessments a
                         WHERE a.AssessmentId = COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings
                             WHERE AssessmentId = $id), $id);
@@ -72,7 +75,10 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
                     workDeltaBytes = hopReader.IsDBNull(2) ? null : (byte[])hopReader.GetValue(2);
                     selectionWordsJson = hopReader.IsDBNull(3) ? null : hopReader.GetString(3);
                     selectionWordsPayload = hopReader.IsDBNull(4) ? null : (byte[])hopReader.GetValue(4);
+                    selectionPayloadMissing = hopReader.GetInt64(5) != 0;
                 }
+                if (selectionPayloadMissing)
+                    throw new InvalidDataException("An Assessment selection payload is missing.");
 
                 using (var command = connection.CreateCommand())
                 {
@@ -103,21 +109,24 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
 
                 if (pending.Count > 0 && workDeltaBytes is not null)
                 {
-                    using var input = new MemoryStream(workDeltaBytes, writable: false);
-                    using var decompressed = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
-                    using var doc = JsonDocument.Parse(decompressed);
+                    using var doc = JsonDocument.Parse(StoredPayload.DecompressBytes(workDeltaBytes));
                     if (doc.RootElement.TryGetProperty("RestrictToSelection", out var restrict) &&
                         restrict.ValueKind == JsonValueKind.True)
                     {
                         var kept = new HashSet<string>(StringComparer.Ordinal);
                         var rawSelection = selectionWordsJson ?? (selectionWordsPayload is null ? null
                             : System.Text.Encoding.UTF8.GetString(StoredPayload.DecompressBytes(selectionWordsPayload)));
-                        if (rawSelection is not null &&
-                            JsonSerializer.Deserialize<string[]>(rawSelection) is { } selected)
+                        if (rawSelection is null)
+                            throw new InvalidDataException("An Assessment selection payload is missing.");
+                        if (JsonSerializer.Deserialize<string[]>(rawSelection) is { } selected)
                             kept.UnionWith(selected);
                         if (doc.RootElement.TryGetProperty("KeptExtras", out var extras) && extras.ValueKind == JsonValueKind.Array)
                             foreach (var item in extras.EnumerateArray())
                                 if (item.GetString() is { } extraWord) kept.Add(extraWord);
+                        if (doc.RootElement.TryGetProperty("RemovedWords", out var removedInSelection) &&
+                            removedInSelection.ValueKind == JsonValueKind.Array)
+                            foreach (var item in removedInSelection.EnumerateArray())
+                                if (item.GetString() is { } removedWord) kept.Remove(removedWord);
                         pending.RemoveWhere(word => !kept.Contains(word));
                     }
                     else if (doc.RootElement.TryGetProperty("RemovedWords", out var removed) && removed.ValueKind == JsonValueKind.Array)

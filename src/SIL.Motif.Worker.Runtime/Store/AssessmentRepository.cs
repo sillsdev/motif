@@ -811,27 +811,33 @@ public sealed class AssessmentRepository : IAssessmentRepository
             }
         }
 
-        var restrictToSelection = removedWords.Count > rows.Count;
-        List<string>? keptExtras = null;
-        if (restrictToSelection)
+        var selectionSet = selectionWords.ToHashSet(StringComparer.Ordinal);
+        List<string>? removedWithinSelection = null;
+        foreach (var w in removedWords)
         {
-            var selectionSet = selectionWords.ToHashSet(StringComparer.Ordinal);
-            foreach (var word in rows)
-            {
-                if (!selectionSet.Contains(word.Word))
-                    (keptExtras ??= []).Add(word.Word);
-            }
+            if (selectionSet.Contains(w))
+                (removedWithinSelection ??= []).Add(w);
         }
+        List<string>? keptExtras = null;
+        foreach (var word in rows)
+        {
+            if (!selectionSet.Contains(word.Word))
+                (keptExtras ??= []).Add(word.Word);
+        }
+        var restrictToSelection = removedWords.Count > rows.Count &&
+            ((removedWithinSelection?.Count ?? 0) + (keptExtras?.Count ?? 0)) < removedWords.Count;
 
         StoredPayload? workDeltaPayload = null;
         if (workUpdates.Count > 0 || removedWords.Count > 0 || explicitOrder is not null)
         {
             var manifest = new DeltaManifest(
                 workUpdates.Count > 0 ? workUpdates : null,
-                !restrictToSelection && removedWords.Count > 0 ? removedWords : null,
+                restrictToSelection
+                    ? (removedWithinSelection is { Count: > 0 } ? removedWithinSelection : null)
+                    : (removedWords.Count > 0 ? removedWords : null),
                 explicitOrder,
                 restrictToSelection,
-                keptExtras);
+                restrictToSelection ? keptExtras : null);
             workDeltaPayload = new StoredPayload(CompressJson(manifest));
         }
         return new DeltaWritePlan(effectiveBaseId, workDeltaPayload, deltaRows, null);
@@ -2107,6 +2113,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             {
                 var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
                 if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+                if (manifest.RemovedWords is { Count: > 0 } removedInSelection) kept.ExceptWith(removedInSelection);
                 var dropped = byWord.Keys.Where(w => !kept.Contains(w)).ToList();
                 foreach (var w in dropped)
                     if (wordForms is null || wordForms.Contains(w)) byWord.Remove(w);
@@ -2317,7 +2324,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         IReadOnlyList<AssessedWord> ChangedWords,
         IReadOnlyList<string> RemovedWords);
 
-    internal OwnDeltaWords ReadOwnDeltaWords(string assessmentId)
+    internal OwnDeltaWords ReadOwnDeltaWords(string assessmentId, bool includeRestrictedRemoved = true)
     {
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
@@ -2327,7 +2334,38 @@ public sealed class AssessmentRepository : IAssessmentRepository
         var manifest = ReadDeltaManifest(header.WorkDeltaBytes);
         var words = ReadWordsDirect(connection, ownerId, null, transaction, requireContiguous: header.BaseAssessmentId is null)
             .ConvertAll(item => item.Word);
+        if (manifest is { RestrictToSelection: true } && header.BaseAssessmentId is not null && includeRestrictedRemoved)
+        {
+            var fullHeader = ReadHopHeader(connection, transaction, ownerId, includeSelection: true)
+                ?? throw new KeyNotFoundException($"Assessment '{assessmentId}' was not found.");
+            var kept = fullHeader.SelectionWords.ToHashSet(StringComparer.Ordinal);
+            if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+            if (manifest.RemovedWords is { Count: > 0 } removedInSelection) kept.ExceptWith(removedInSelection);
+            foreach (var w in words) kept.Add(w.Word);
+            var baseChain = ResolveChain(connection, transaction, header.BaseAssessmentId);
+            var baseNames = MergeChain(
+                baseChain, null, ordered: false,
+                hop => ReadWordNamesDirect(connection, transaction, hop.OwnerAssessmentId),
+                static name => name);
+            var removed = baseNames.Where(name => !kept.Contains(name)).ToArray();
+            return new OwnDeltaWords(header.BaseAssessmentId, words, removed);
+        }
         return new OwnDeltaWords(header.BaseAssessmentId, words, manifest?.RemovedWords ?? []);
+    }
+
+    private static List<(int OrdinalIndex, string Word)> ReadWordNamesDirect(
+        SqliteConnection connection, SqliteTransaction transaction, string ownerAssessmentId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT OrdinalIndex, Word FROM AssessedWords WHERE AssessmentId = $id ORDER BY OrdinalIndex;";
+        command.Parameters.AddWithValue("$id", ownerAssessmentId);
+        RepositoryReadCounters.QueryExecuted();
+        using var reader = command.ExecuteReader();
+        var list = new List<(int OrdinalIndex, string Word)>();
+        while (reader.Read())
+            list.Add((reader.GetInt32(0), reader.GetString(1)));
+        return list;
     }
 
     internal void VerifyChainsAvailable(IEnumerable<string> assessmentIds)
@@ -2364,6 +2402,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     {
                         var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
                         if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+                        if (manifest.RemovedWords is { Count: > 0 } removedInSelection) kept.ExceptWith(removedInSelection);
                         foreach (var w in pairs.Keys.Where(k => !kept.Contains(k)).ToArray())
                         {
                             pairs.Remove(w);
@@ -2438,6 +2477,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     {
                         var kept = hop.SelectionWords.ToHashSet(StringComparer.Ordinal);
                         if (manifest.KeptExtras is { Count: > 0 } extras) kept.UnionWith(extras);
+                        if (manifest.RemovedWords is { Count: > 0 } removedInSelection) kept.ExceptWith(removedInSelection);
                         foreach (var key in parsed.Keys.Where(k => k.WritingSystemId == writingSystemId && !kept.Contains(k.Word)).ToArray())
                             parsed.Remove(key);
                     }

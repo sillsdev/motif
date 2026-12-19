@@ -21,28 +21,29 @@ internal static class ParserAssessmentMaterial
 
         var repository = new AssessmentRepository(database);
         ParserAssessmentSourceArtifact? artifact = null;
+        string? expectedDigest = null;
+        var anyMissingSource = false;
         foreach (var assessmentId in assessmentIds)
         {
-            AssessmentRecord assessment;
-            try
-            {
-                assessment = repository.Get(assessmentId);
-            }
-            catch (KeyNotFoundException exception)
-            {
-                throw new InvalidDataException($"Parser Assessment '{assessmentId}' was not found.", exception);
-            }
+            var assessment = repository.GetHeader(assessmentId)
+                ?? throw new InvalidDataException($"Parser Assessment '{assessmentId}' was not found.");
             var invocation = assessment.Invocation;
+            if (invocation is not null)
+            {
+                if (expectedDigest is not null && expectedDigest != invocation.SourceBytesSha256)
+                    throw new InvalidDataException("Parser Assessments do not share one retained candidate source.");
+                expectedDigest ??= invocation.SourceBytesSha256;
+            }
             if (invocation is null || string.IsNullOrWhiteSpace(invocation.SourcePath))
-                return null;
+            {
+                anyMissingSource = true;
+                continue;
+            }
             using (AssessmentRunLock.AcquireForFile(invocation.SourcePath, cancellationToken))
                 AssessmentSourceArtifactStore.Verify(invocation.SourcePath, invocation.SourceBytesSha256);
-            var next = new ParserAssessmentSourceArtifact(invocation.SourcePath, invocation.SourceBytesSha256);
-            if (artifact is not null && artifact.SourceBytesSha256 != next.SourceBytesSha256)
-                throw new InvalidDataException("Parser Assessments do not share one retained candidate source.");
-            artifact ??= next;
+            artifact ??= new ParserAssessmentSourceArtifact(invocation.SourcePath, invocation.SourceBytesSha256);
         }
-        return artifact;
+        return anyMissingSource ? null : artifact;
     }
 
     public static IReadOnlyList<ParserAssessmentSource> Read(MotifDatabase database,

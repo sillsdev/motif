@@ -40,24 +40,54 @@ internal sealed class StoredPayload
     /// <summary>Wraps an existing 32-byte payload hash for compaction without re-inserting or decompressing bytes.</summary>
     public static StoredPayload FromExistingHash(byte[] hash) => new(hash, true);
 
-    public static (byte[] Hash, byte[] Payload, string Digest) CompressWithDigest(byte[] rawBytes)
+    public const int DefaultMaxDecompressedBytes = 128 * 1024 * 1024;
+
+    public static byte[] CompressBytes(byte[] rawBytes)
     {
-        var rawDigest = Convert.ToHexStringLower(SHA256.HashData(rawBytes));
         using var buffer = new MemoryStream();
         using (var compressed = new System.IO.Compression.BrotliStream(
             buffer, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
             compressed.Write(rawBytes);
-        var payload = buffer.ToArray();
+        return buffer.ToArray();
+    }
+
+    public static (byte[] Hash, byte[] Payload, string Digest) CompressWithDigest(byte[] rawBytes)
+    {
+        var rawDigest = Convert.ToHexStringLower(SHA256.HashData(rawBytes));
+        var payload = CompressBytes(rawBytes);
         return (SHA256.HashData(payload), payload, rawDigest);
     }
 
-    public static byte[] DecompressBytes(byte[] compressedBytes)
+    public static byte[] DecompressBounded(Stream source, int maxBytes = DefaultMaxDecompressedBytes)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (maxBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxBytes));
+        using var output = new MemoryStream();
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(16 * 1024);
+        try
+        {
+            long total = 0;
+            int read;
+            while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                    throw new InvalidDataException($"Compressed payload exceeds the {maxBytes}-byte decompressed limit.");
+                output.Write(buffer, 0, read);
+            }
+            return output.ToArray();
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    public static byte[] DecompressBytes(byte[] compressedBytes, int maxBytes = DefaultMaxDecompressedBytes)
     {
         using var input = new MemoryStream(compressedBytes, writable: false);
         using var decompressed = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
-        using var output = new MemoryStream();
-        decompressed.CopyTo(output);
-        return output.ToArray();
+        return DecompressBounded(decompressed, maxBytes);
     }
 
     public byte[] Bytes { get; }
