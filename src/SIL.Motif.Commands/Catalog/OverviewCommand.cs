@@ -49,25 +49,25 @@ public static class OverviewCommand
     /// <summary>Reads an Overview, taking today's evidence from <paramref name="readCurrent"/> so a caller that reads many can read it once.</summary>
     internal static CommandOutcome<OverviewResponse> Overview(MotifDatabase database, ProjectLocator project,
         EvidenceSet set, Func<CommandOutcome<CurrentEvidenceSnapshot>>? readCurrent,
-        Func<string, AssessmentRecord>? readShared = null)
+        Func<string, AssessmentRecord>? readShared = null, bool includeWordContext = true)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(set);
-        var current = readCurrent?.Invoke() ?? ReadCurrentForOverview(database, project);
+        var current = readCurrent?.Invoke() ?? ReadCurrentForOverview(database, project, forOverview: !includeWordContext);
         if (!current.Succeeded)
             return CommandOutcome<OverviewResponse>.Refused(current.Refusal!);
         var evidence = current.Value!;
         if (set.Origin.Kind == EvidenceOriginKind.Trial)
         {
             var assessments = new AssessmentRepository(database);
-            var root = set.RootAssessmentId is null ? null : TryRead(assessments, set.RootAssessmentId);
+            var root = set.RootAssessmentId is null ? null : TryRead(assessments, set.RootAssessmentId, includeWordContext);
             if (root is null || root.ProposalId?.Value != set.Origin.ProposalId ||
                 root.ProposalIntentDigest != set.Origin.IntentDigest || root.BaselineToken !=
                 System.Text.Json.JsonSerializer.Serialize(set.Baseline, MotifJson.CreateOptions()))
                 return CommandOutcome<OverviewResponse>.Refused(new Refusal("assessment.invalid-evidence",
                     FailureReason.Refused, "The Trial's Assessment does not match its evidence set."));
-            var replacements = set.ReplacementAssessmentIds.Select(id => TryRead(assessments, id)).ToArray();
+            var replacements = set.ReplacementAssessmentIds.Select(id => TryRead(assessments, id, includeWordContext)).ToArray();
             if (replacements.Any(record => record is null || record.ProposalId != root.ProposalId ||
                 record.ProposalIntentDigest != root.ProposalIntentDigest || record.BaselineToken != root.BaselineToken))
                 return CommandOutcome<OverviewResponse>.Refused(new Refusal("assessment.invalid-evidence",
@@ -96,11 +96,11 @@ public static class OverviewCommand
                 Set = set,
             };
         }
-        return BuildOverview(database, project, evidence, readShared);
+        return BuildOverview(database, project, evidence, readShared, includeWordContext);
 
-        static AssessmentRecord? TryRead(AssessmentRepository repository, string id)
+        static AssessmentRecord? TryRead(AssessmentRepository repository, string id, bool withWordContext)
         {
-            try { return repository.Get(id); }
+            try { return withWordContext ? repository.Get(id) : repository.GetForOverview(id); }
             catch (KeyNotFoundException) { return null; }
         }
     }
@@ -113,21 +113,22 @@ public static class OverviewCommand
     }
 
     internal static CommandOutcome<CurrentEvidenceSnapshot> ReadCurrentForOverview(MotifDatabase database,
-        ProjectLocator project) => CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
-            includeResolvedReadings: false, includeWordContext: false);
+        ProjectLocator project, bool forOverview = false) => CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
+            includeResolvedReadings: false, includeWordContext: false, forOverview: forOverview);
 
     internal static CommandOutcome<OverviewResponse> OverviewCurrent(MotifDatabase database, ProjectLocator project,
         Func<CommandOutcome<CurrentEvidenceSnapshot>>? readCurrent = null,
-        Func<string, AssessmentRecord>? readShared = null)
+        Func<string, AssessmentRecord>? readShared = null, bool includeWordContext = true)
     {
-        var current = readCurrent?.Invoke() ?? ReadCurrentForOverview(database, project);
+        var current = readCurrent?.Invoke() ?? ReadCurrentForOverview(database, project, forOverview: !includeWordContext);
         return current.Succeeded
-            ? BuildOverview(database, project, current.Value!, readShared)
+            ? BuildOverview(database, project, current.Value!, readShared, includeWordContext)
             : CommandOutcome<OverviewResponse>.Refused(current.Refusal!);
     }
 
     private static CommandOutcome<OverviewResponse> BuildOverview(MotifDatabase database, ProjectLocator project,
-        CurrentEvidenceSnapshot evidence, Func<string, AssessmentRecord>? readShared = null)
+        CurrentEvidenceSnapshot evidence, Func<string, AssessmentRecord>? readShared = null,
+        bool includeWordContext = true)
     {
             var summary = evidence.ProjectSummary;
             var selection = evidence.Selection;
@@ -153,7 +154,7 @@ public static class OverviewCommand
             var needsEntryComparisons = assessedWords.Any(word => CompareSemantics.PlacementOf(
                 CompareSemantics.Compare(AssessmentWordRows.FromRecorded(word))) is
                 { Standing: ProjectStanding.Approved, Column: CompareColumnKind.NoMatch });
-            var context = evidence.Set?.Origin.Kind != EvidenceOriginKind.Trial &&
+            var context = includeWordContext && evidence.Set?.Origin.Kind != EvidenceOriginKind.Trial &&
                 (needsAssociations || needsEntryComparisons)
                 ? CurrentEvidenceQuery.ReadWordContext(evidence, project.FullFwDataPath,
                     includeResolvedReadings: needsEntryComparisons)

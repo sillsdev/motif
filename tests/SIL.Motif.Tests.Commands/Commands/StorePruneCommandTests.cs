@@ -405,6 +405,96 @@ public sealed class StorePruneCommandTests : IDisposable
     }
 
     [Fact]
+    public void PlanDoesNotLoadWordRowsForCurrentBaselineAssessment()
+    {
+        const int wordCount = 200;
+        var directory = Path.Combine(_root, "id-only");
+        Directory.CreateDirectory(directory);
+        var data = Path.Combine(_root, "data-id-only");
+        using var fixture = new TrialsTests.ProjectFixture(directory);
+        fixture.SetDefaultSelection([fixture.TextId], []);
+        var words = Enumerable.Range(0, wordCount).Select(i =>
+            new AssessedWord($"word-{i:000}", "analysed", [new ParsedAnalysis(null, ["m1"], 0, $"id-{i}")])).ToArray();
+        fixture.RecordProjectAssessment("coverage-current", AssessmentKinds.Coverage, words);
+        fixture.RecordProjectAssessment("coverage-old", AssessmentKinds.Coverage, words);
+        MachineDatabase.Open(data).Dispose();
+
+        using var reads = SIL.Motif.Tests.TestFixtures.ScaleCountHarness.ObserveRepositoryReads();
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(fixture.Project.FullFwDataPath), data);
+        var count = reads.Snapshot();
+
+        Assert.True(plan.Succeeded, plan.Refusal?.Message);
+        Assert.Equal(1, plan.Value!.AssessmentsRemoved);
+        Assert.True(count.RecordsDeserialized < 10,
+            $"store prune deserialized {count.RecordsDeserialized} records for a {wordCount}-word current Assessment.");
+    }
+
+    [Fact]
+    public void ClosedProposalEvictionKeepsLegacyTrialAssessmentWhenSupersedingTrialIsHidden()
+    {
+        var (project, _) = SeedStores("legacy-superseded", assessments: 2);
+        var proposal = SIL.Motif.Contract.Ids.CanonicalId.Mint("proposal/");
+        var proposalId = proposal.Value;
+        var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            Execute(database, $"INSERT INTO Proposals (ProposalId, CurrentIntentDigest, Status) VALUES ('{proposalId}', 'sha256:d', 'rejected');");
+            var repo = new AssessmentRepository(database);
+            var scopeJson = System.Text.Json.JsonSerializer.Serialize(new { words = new[] { "word" } });
+            var subject = new AssessmentSubject.Words(Selection.Create("Default", ["word"]), "none", "1");
+            repo.Record(new NewAssessmentRecord("old-assmt",
+                proposal, "sha256:d", "pangloss",
+                "Coverage", scopeJson, "scope", subject, "{}", "o", "s", "g", "m", "p", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
+                "2026-09-24T10:00:00Z"));
+            repo.Record(new NewAssessmentRecord("new-assmt",
+                proposal, "sha256:d", "pangloss",
+                "Coverage", scopeJson, "scope", subject, "{}", "o", "s", "g", "m", "p", 0,
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
+                "2026-09-24T11:00:00Z"));
+            var inputJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId }),
+            });
+            var oldResult = System.Text.Json.JsonSerializer.Serialize(new { assessmentIds = new[] { "old-assmt" } });
+            var newResult = System.Text.Json.JsonSerializer.Serialize(new { assessmentIds = new[] { "new-assmt" } });
+            Execute(database, $"""
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, ResultJson, TrialProposalId)
+                VALUES ('old-trial', 'k', 'trial', 'completed', 'old-trial', '2026-09-24T10:00:00Z', '2026-09-24T10:00:00Z',
+                        '{oldResult}', NULL),
+                       ('new-trial', 'k', 'trial', 'completed', 'new-trial', '2026-09-24T11:00:00Z', '2026-09-24T11:00:00Z',
+                        '{newResult}', '{proposalId}');
+                INSERT INTO JobPayloads (JobId, InputJson)
+                VALUES ('old-trial', '{inputJson.Replace("'", "''")}'),
+                       ('new-trial', '{inputJson.Replace("'", "''")}');
+                """);
+            return CommandOutcome<string>.Success("ok");
+        });
+        Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+
+        var verified = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var connection = database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            using var plan = new RetentionPlan(connection, transaction);
+            var cache = new AssessmentRetention.RetentionCache(connection, transaction);
+            var standalone = AssessmentRetention.PlanStandalone(connection, transaction, plan,
+                AssessmentRetention.StandaloneRetainedPerKind, [], out _, default, null, cache);
+            Assert.Contains(cache.GetSupersededTrials(), trial => trial.JobId == "old-trial");
+
+            var closed = ClosedProposalEvidence.PlanEviction(connection, transaction, plan, [], fullPass: true, cache);
+            var kept = AssessmentRetention.ExplainKept(connection, transaction, [], cache);
+
+            // Hiding new-trial invalidates cached supersession so legacy old-trial still holds old-assmt.
+            Assert.Equal(1, standalone);
+            Assert.Equal(1, closed.Assessments);
+            Assert.Empty(cache.GetSupersededTrials());
+            Assert.Equal(1, kept["openTrial"]);
+            return CommandOutcome<string>.Success("ok");
+        });
+        Assert.True(verified.Succeeded, verified.Refusal?.Message);
+    }
+
+    [Fact]
     public void APlanKeepsARunAndASourceAParseIsReadingAsInUse()
     {
         var (project, data) = SeedStores("inuse");

@@ -85,7 +85,8 @@ internal static class ClosedProposalEvidence
 
     /// <summary>Records what <see cref="Evict"/> would remove, deleting nothing.</summary>
     internal static ClosedEvidenceEviction PlanEviction(SqliteConnection connection, SqliteTransaction transaction,
-        RetentionPlan plan, IReadOnlyCollection<string> currentEvidence, bool fullPass = false)
+        RetentionPlan plan, IReadOnlyCollection<string> currentEvidence, bool fullPass = false,
+        AssessmentRetention.RetentionCache? cache = null)
     {
         var proposals = EvictableProposals(connection, transaction)
             .Where(id => AssessmentRetention.CountPhonologyExampleSetReferences(connection, transaction, id) == 0)
@@ -125,12 +126,13 @@ internal static class ClosedProposalEvidence
         }
 
         plan.RecordJobs(jobIds, reviewReports);
+        cache?.MarkJobsRemoved(jobIds, reviewReports);
         if (owners.Count == 0 && !fullPass) return ClosedEvidenceEviction.None;
 
         var sweep = fullPass ? proposals : owners;
         var before = AssessmentCounts(connection, transaction, sweep);
         var assessments = AssessmentRetention.PlanClosedProposals(connection, transaction, plan, sweep, currentEvidence,
-            out var invocations);
+            out var invocations, cache);
         var after = AssessmentCounts(connection, transaction, sweep);
         var released = owners.Concat(before.Where(pair => after.GetValueOrDefault(pair.Key) < pair.Value).Select(pair => pair.Key))
             .ToHashSet(StringComparer.Ordinal);

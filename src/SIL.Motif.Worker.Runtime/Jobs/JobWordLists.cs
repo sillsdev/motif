@@ -128,7 +128,27 @@ public static class JobWordLists
         var directory = SIL.Motif.Host.MotifDataPaths.JobInputs(databasePath);
         if (!Directory.Exists(directory) || (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
             return [];
-        var inputs = new List<string>();
+        var unconditional = new List<string>();
+        var candidates = new List<(string Path, string Sha256)>();
+        var remainingKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in Directory.EnumerateFiles(directory))
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) continue;
+            if (nowUtc - File.GetLastWriteTimeUtc(path) < UnreferencedGrace) continue;
+            var name = Path.GetFileName(path);
+            if (name.EndsWith(Suffix, StringComparison.Ordinal) || name.EndsWith(".words.json", StringComparison.Ordinal))
+            {
+                var sha256 = name.Split('.')[0];
+                candidates.Add((path, sha256));
+                remainingKeys.Add(sha256);
+            }
+            else
+            {
+                unconditional.Add(path);
+            }
+        }
+        if (remainingKeys.Count == 0) return unconditional;
+        var keys = remainingKeys.ToList();
         using (var exists = connection.CreateCommand())
         {
             exists.Transaction = transaction;
@@ -139,10 +159,21 @@ public static class JobWordLists
                 command.Transaction = transaction;
                 command.CommandText = "SELECT InputJson FROM JobPayloads;";
                 using var reader = command.ExecuteReader();
-                while (reader.Read()) inputs.Add(reader.GetString(0));
+                while (reader.Read() && keys.Count > 0)
+                {
+                    var input = reader.GetString(0);
+                    for (var index = keys.Count - 1; index >= 0; index--)
+                    {
+                        if (!input.Contains(keys[index], StringComparison.Ordinal)) continue;
+                        remainingKeys.Remove(keys[index]);
+                        keys.RemoveAt(index);
+                    }
+                }
             }
         }
-        return FindUnreferenced(directory, inputs, nowUtc).ToArray();
+        foreach (var (path, sha256) in candidates)
+            if (remainingKeys.Contains(sha256)) unconditional.Add(path);
+        return unconditional;
     }
 
     private static IEnumerable<string> FindUnreferenced(string directory, IEnumerable<string> remainingInputs, DateTime nowUtc)

@@ -123,13 +123,13 @@ internal static class AssessmentRetention
     /// <summary>Records what a standalone sweep would remove, deleting nothing.</summary>
     internal static int PlanStandalone(SqliteConnection connection, SqliteTransaction transaction, RetentionPlan plan,
         int keepPerKind, IReadOnlyCollection<string> currentEvidence, out IReadOnlyList<string> removedInvocations,
-        CancellationToken cancellationToken = default, Action<string>? progress = null)
+        CancellationToken cancellationToken = default, Action<string>? progress = null, RetentionCache? cache = null)
     {
         removedInvocations = [];
         ArgumentOutOfRangeException.ThrowIfNegative(keepPerKind);
         ArgumentNullException.ThrowIfNull(currentEvidence);
         plan.RecordBindings(BeforeAssessmentBindingRepository.Prunable(connection, transaction));
-        var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
+        var all = cache?.AllIds ?? ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, """
             SELECT AssessmentId FROM (
                 SELECT AssessmentId, ROW_NUMBER() OVER (PARTITION BY Kind ORDER BY SavedUtc DESC, AssessmentId DESC) AS rank
@@ -146,7 +146,7 @@ internal static class AssessmentRetention
             """, ("$keep", keepPerKind.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts,
-            cancellationToken, progress, plan, "standalone");
+            cancellationToken, progress, plan, "standalone", cache);
         var count = deleted.Count;
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
@@ -174,17 +174,18 @@ internal static class AssessmentRetention
 
     /// <summary>Records what <see cref="SweepSupersededTrials"/> would remove, deleting nothing.</summary>
     internal static int PlanSupersededTrials(SqliteConnection connection, SqliteTransaction transaction, RetentionPlan plan,
-        out IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken = default)
+        out IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken = default, RetentionCache? cache = null)
     {
         removedInvocations = [];
         cancellationToken.ThrowIfCancellationRequested();
-        var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
+        var all = cache?.AllIds ?? ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments WHERE ProposalId IS NOT NULL;");
-        removable.IntersectWith(SupersededTrials.Find(connection, transaction).SelectMany(trial => trial.AssessmentIds));
+        var superseded = cache?.GetSupersededTrials() ?? SupersededTrials.Find(connection, transaction);
+        removable.IntersectWith(superseded.SelectMany(trial => trial.AssessmentIds));
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, [], all, artifacts, cancellationToken, null,
-            plan, "trials");
+            plan, "trials", cache);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -212,12 +213,12 @@ internal static class AssessmentRetention
     /// <summary>Records what <see cref="SweepClosedProposals"/> would remove, deleting nothing.</summary>
     internal static int PlanClosedProposals(SqliteConnection connection, SqliteTransaction transaction, RetentionPlan plan,
         IReadOnlyCollection<string> proposalIds, IReadOnlyCollection<string> currentEvidence,
-        out IReadOnlyList<string> removedInvocations)
+        out IReadOnlyList<string> removedInvocations, RetentionCache? cache = null)
     {
         removedInvocations = [];
         if (proposalIds.Count == 0) return 0;
         var owners = proposalIds.ToHashSet(StringComparer.Ordinal);
-        var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
+        var all = cache?.AllIds ?? ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var removable = new HashSet<string>(StringComparer.Ordinal);
         using (var command = Command(connection, transaction,
                    "SELECT AssessmentId, ProposalId FROM Assessments WHERE ProposalId IS NOT NULL;"))
@@ -227,7 +228,7 @@ internal static class AssessmentRetention
         if (removable.Count == 0) return 0;
         var artifacts = new List<(string Artifact, string[] Requires)>();
         var deleted = RemoveUnneeded(connection, transaction, removable, currentEvidence, all, artifacts, default, null,
-            plan, "closed");
+            plan, "closed", cache);
         removedInvocations = artifacts.Where(entry => entry.Requires.All(deleted.Contains))
             .Select(entry => entry.Artifact).Distinct(StringComparer.Ordinal).ToArray();
         return deleted.Count;
@@ -246,11 +247,14 @@ internal static class AssessmentRetention
     private static HashSet<string> RemoveUnneeded(SqliteConnection connection, SqliteTransaction transaction,
         HashSet<string> removable, IReadOnlyCollection<string> currentEvidence,
         HashSet<string> all, List<(string Artifact, string[] Requires)> artifacts, CancellationToken cancellationToken,
-        Action<string>? progress, RetentionPlan plan, string phase)
+        Action<string>? progress, RetentionPlan plan, string phase, RetentionCache? cache)
     {
         if (removable.Count == 0) return [];
-        foreach (var (_, held) in Holds(connection, transaction, currentEvidence, all)) removable.ExceptWith(held);
-        var invocationMembers = KeepLineage(connection, transaction, removable, all);
+        var holds = cache is not null ? cache.GetHolds(currentEvidence) : Holds(connection, transaction, currentEvidence, all);
+        foreach (var (_, held) in holds) removable.ExceptWith(held);
+        var invocationMembers = cache is not null
+            ? cache.KeepLineage(removable)
+            : KeepLineage(connection, transaction, removable, all);
         if (removable.Count == 0) return [];
         // An artifact goes only when every Assessment needing it was removed.
         var found = new List<(string Artifact, string[] Requires)>();
@@ -268,6 +272,7 @@ internal static class AssessmentRetention
                      """))
             if (removable.Contains(assessment)) found.Add((retry, [assessment]));
         plan.RecordAssessments(phase, removable, found);
+        cache?.MarkAssessmentsRemoved(removable);
         artifacts.AddRange(found);
         return removable;
     }
@@ -379,18 +384,20 @@ internal static class AssessmentRetention
     /// left it.
     /// </summary>
     internal static IReadOnlyDictionary<string, int> ExplainKept(SqliteConnection connection,
-        SqliteTransaction transaction, IReadOnlyCollection<string> currentEvidence)
+        SqliteTransaction transaction, IReadOnlyCollection<string> currentEvidence, RetentionCache? cache = null)
     {
-        var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
+        var all = cache?.AllIds ?? ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         var counts = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var left = new HashSet<string>(all, StringComparer.Ordinal);
         Take("openProposal", ReadIds(connection, transaction, $"""
             SELECT a.AssessmentId FROM Assessments a JOIN Proposals p ON p.ProposalId = a.ProposalId
             WHERE p.Status NOT IN {ClosedStatuses};
             """));
-        foreach (var (reason, held) in Holds(connection, transaction, currentEvidence, all)) Take(reason, held);
+        var holds = cache is not null ? cache.GetHolds(currentEvidence) : Holds(connection, transaction, currentEvidence, all);
+        foreach (var (reason, held) in holds) Take(reason, held);
         var unlinked = new HashSet<string>(left, StringComparer.Ordinal);
-        KeepLineage(connection, transaction, unlinked, all);
+        if (cache is not null) cache.KeepLineage(unlinked);
+        else KeepLineage(connection, transaction, unlinked, all);
         Take("lineage", left.Where(id => !unlinked.Contains(id)).ToHashSet(StringComparer.Ordinal));
         Take("withinLimits", left.ToHashSet(StringComparer.Ordinal));
         return counts;
@@ -404,56 +411,425 @@ internal static class AssessmentRetention
         }
     }
 
+    /// <summary>
+    /// Caches parsed Assessment citation scans and lineage edges for one retention walk so large JSON columns are
+    /// parsed once instead of once per retention phase. Updates in memory as phases hide rows in <see cref="RetentionPlan"/>.
+    /// </summary>
+    internal sealed class RetentionCache(SqliteConnection connection, SqliteTransaction transaction)
+    {
+        private readonly HashSet<string> _all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
+        private readonly HashSet<string> _hiddenJobs = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _hiddenReviewReports = new(StringComparer.Ordinal);
+        private List<SupersededTrials.Trial>? _supersededTrials;
+        private bool _holdsLoaded;
+        private HashSet<string> _currentMetadata = [];
+        private HashSet<string> _pinned = [];
+        private HashSet<string> _staticReports = [];
+        private List<(string ReportId, string TrialJobId, HashSet<string> Refs)> _reviewReportRefs = [];
+        private HashSet<string> _proposalRecord = [];
+        private HashSet<string> _beforeBinding = [];
+        private List<(string JobId, bool IsTrial, HashSet<string> Refs)> _jobRefs = [];
+        private bool _lineageLoaded;
+        private List<(string Replacement, string Root)> _replacements = [];
+        private List<(string Replacement, string Root)> _bases = [];
+        private Dictionary<string, List<string>> _invocationMembers = new(StringComparer.Ordinal);
+        private Dictionary<string, HashSet<string>> _invocationReferences = new(StringComparer.Ordinal);
+        private Dictionary<string, HashSet<string>> _assessmentReferences = new(StringComparer.Ordinal);
+
+        internal HashSet<string> AllIds => _all;
+
+        internal IReadOnlyList<SupersededTrials.Trial> GetSupersededTrials()
+        {
+            _supersededTrials ??= SupersededTrials.Find(connection, transaction).ToList();
+            return _supersededTrials;
+        }
+
+        internal void MarkAssessmentsRemoved(HashSet<string> removed)
+        {
+            if (removed.Count == 0) return;
+            _all.ExceptWith(removed);
+            if (_lineageLoaded)
+            {
+                _replacements.RemoveAll(pair => removed.Contains(pair.Replacement));
+                _bases.RemoveAll(pair => removed.Contains(pair.Replacement));
+                foreach (var id in removed) _assessmentReferences.Remove(id);
+                foreach (var (_, members) in _invocationMembers)
+                    members.RemoveAll(removed.Contains);
+            }
+        }
+
+        internal void MarkJobsRemoved(IEnumerable<string> jobIds, IEnumerable<string> reviewReportIds)
+        {
+            var knownSuperseded = _supersededTrials?.Select(trial => trial.JobId).ToHashSet(StringComparer.Ordinal);
+            var invalidateSuperseded = false;
+            foreach (var id in jobIds)
+                if (_hiddenJobs.Add(id) && knownSuperseded is not null && !knownSuperseded.Contains(id))
+                    invalidateSuperseded = true;
+            foreach (var id in reviewReportIds)
+                _hiddenReviewReports.Add(id);
+            if (_supersededTrials is not null)
+            {
+                if (invalidateSuperseded) _supersededTrials = null;
+                else _supersededTrials.RemoveAll(trial => _hiddenJobs.Contains(trial.JobId));
+            }
+        }
+
+        internal List<(string Reason, HashSet<string> Ids)> GetHolds(IReadOnlyCollection<string> currentEvidence)
+        {
+            EnsureHoldsLoaded();
+            var supersededIds = GetSupersededTrials().Select(trial => trial.JobId).ToHashSet(StringComparer.Ordinal);
+            var current = currentEvidence.ToHashSet(StringComparer.Ordinal);
+            current.UnionWith(_currentMetadata);
+            var reports = new HashSet<string>(_staticReports, StringComparer.Ordinal);
+            foreach (var (reportId, trialJobId, refs) in _reviewReportRefs)
+                if (!_hiddenReviewReports.Contains(reportId) && !supersededIds.Contains(trialJobId))
+                    reports.UnionWith(refs);
+            var trials = new HashSet<string>(StringComparer.Ordinal);
+            var activeJobs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (jobId, isTrial, refs) in _jobRefs)
+            {
+                if (_hiddenJobs.Contains(jobId)) continue;
+                if (isTrial)
+                {
+                    if (!supersededIds.Contains(jobId)) trials.UnionWith(refs);
+                }
+                else
+                {
+                    activeJobs.UnionWith(refs);
+                }
+            }
+            return
+            [
+                ("current", current),
+                ("pinned", _pinned),
+                ("report", reports),
+                ("openTrial", trials),
+                ("activeJob", activeJobs),
+                ("proposalRecord", _proposalRecord),
+                ("beforeBinding", _beforeBinding),
+            ];
+        }
+
+        internal Dictionary<string, string[]> KeepLineage(HashSet<string> removable)
+        {
+            EnsureLineageLoaded();
+            var snapshot = new Dictionary<string, string[]>(_invocationMembers.Count, StringComparer.Ordinal);
+            foreach (var (invocation, members) in _invocationMembers)
+                if (members.Count > 0) snapshot[invocation] = [.. members];
+            bool changed;
+            do
+            {
+                changed = false;
+                foreach (var (replacement, root) in _replacements)
+                    if (!removable.Contains(replacement) && removable.Remove(root)) changed = true;
+                foreach (var (delta, root) in _bases)
+                    if (!removable.Contains(delta) && removable.Remove(root)) changed = true;
+                foreach (var (assessment, references) in _assessmentReferences)
+                    if (!removable.Contains(assessment))
+                        foreach (var reference in references)
+                            if (removable.Remove(reference)) changed = true;
+                foreach (var (invocation, members) in snapshot)
+                {
+                    if (members.All(removable.Contains)) continue;
+                    foreach (var member in members)
+                        if (removable.Remove(member)) changed = true;
+                    if (!_invocationReferences.TryGetValue(invocation, out var references))
+                        throw new InvalidDataException("A retained invocation is missing its aggregate.");
+                    foreach (var reference in references)
+                        if (removable.Remove(reference)) changed = true;
+                }
+            } while (changed);
+            return snapshot;
+        }
+
+        private void EnsureHoldsLoaded()
+        {
+            if (_holdsLoaded) return;
+            _holdsLoaded = true;
+            _currentMetadata = ReadIds(connection, transaction,
+                "SELECT CurrentAssessmentId FROM MotifMetadata WHERE CurrentAssessmentId IS NOT NULL;");
+            _pinned = ReadIds(connection, transaction, "SELECT AssessmentId FROM AssessmentPins;");
+            _beforeBinding = ReadIds(connection, transaction, "SELECT AssessmentId FROM BeforeAssessmentBinding;");
+            _staticReports = ReadIds(connection, transaction, "SELECT AssessmentId FROM Reports WHERE AssessmentId IS NOT NULL;");
+            _staticReports.UnionWith(ReadFrozenReportAssessmentIds(connection, transaction));
+            ReadKeyedReviewReportRefs(_reviewReportRefs,
+                "SELECT ReportId, TrialJobId, InputReferencesJson FROM ReviewReports WHERE InputReferencesJson != '[]';");
+            ReadKeyedReviewReportRefs(_reviewReportRefs,
+                "SELECT ReportId, TrialJobId, ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL;");
+            foreach (var sql in new[]
+            {
+                "SELECT ProposalJson FROM ProposalRevisions;",
+                "SELECT DraftJson FROM Proposals WHERE DraftJson IS NOT NULL;",
+                "SELECT AnchorJson FROM Proposals WHERE AnchorJson IS NOT NULL;",
+                "SELECT ReceiptJson FROM Receipts;",
+            })
+                _proposalRecord.UnionWith(ReadJsonReferences(connection, transaction, sql, _all));
+            var holdingFrom = $"""
+                FROM Jobs j WHERE j.Kind = 'trial'
+                    AND (j.Status IN {ActiveJobStatuses} OR NOT EXISTS (
+                    SELECT 1 FROM Proposals p WHERE p.Status IN {ClosedStatuses} AND p.ProposalId = j.TrialProposalId))
+                """;
+            ReadKeyedJobRefs(_jobRefs, isTrial: true,
+                $"SELECT j.JobId, {JobRepository.InputJsonOf("j.JobId")} {holdingFrom};");
+            ReadKeyedJobRefs(_jobRefs, isTrial: true,
+                $"SELECT j.JobId, j.ResultJson {holdingFrom} AND j.ResultJson IS NOT NULL;");
+            ReadKeyedJobRefs(_jobRefs, isTrial: false,
+                $"SELECT JobId, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('parsimony-report', 'parsimony-candidate') AND Status IN {ActiveJobStatuses};");
+        }
+
+        private void ReadKeyedReviewReportRefs(List<(string ReportId, string TrialJobId, HashSet<string> Refs)> target, string sql)
+        {
+            var matcher = new ReferenceMatcher(_all);
+            using var command = Command(connection, transaction, sql);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.IsDBNull(2)) continue;
+                var refs = ScanColumnReferences(reader, 2, matcher);
+                if (refs.Count > 0) target.Add((reader.GetString(0), reader.GetString(1), refs));
+            }
+        }
+
+        private void ReadKeyedJobRefs(List<(string JobId, bool IsTrial, HashSet<string> Refs)> target, bool isTrial, string sql)
+        {
+            var matcher = new ReferenceMatcher(_all);
+            using var command = Command(connection, transaction, sql);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                if (reader.IsDBNull(1)) continue;
+                var refs = ScanColumnReferences(reader, 1, matcher);
+                if (refs.Count > 0) target.Add((reader.GetString(0), isTrial, refs));
+            }
+        }
+
+        private void EnsureLineageLoaded()
+        {
+            if (_lineageLoaded) return;
+            _lineageLoaded = true;
+            _replacements = ReadPairs(connection, transaction,
+                "SELECT AssessmentId, ReplacesAssessmentId FROM Assessments WHERE ReplacesAssessmentId IS NOT NULL;");
+            _bases = ReadPairs(connection, transaction,
+                "SELECT AssessmentId, BaseAssessmentId FROM Assessments WHERE BaseAssessmentId IS NOT NULL;");
+            foreach (var (invocation, member) in ReadPairs(connection, transaction,
+                         "SELECT InvocationId, AssessmentId FROM RetainedInvocationMembers;"))
+            {
+                if (!_invocationMembers.TryGetValue(invocation, out var list))
+                    _invocationMembers[invocation] = list = [];
+                list.Add(member);
+            }
+            var matcher = new ReferenceMatcher(_all);
+            using (var command = Command(connection, transaction,
+                       "SELECT InvocationId, SelectionDescriptorJson FROM RetainedInvocations;"))
+            using (var reader = command.ExecuteReader())
+                while (reader.Read())
+                    _invocationReferences.Add(reader.GetString(0), ScanColumnReferences(reader, 1, matcher));
+            using (var command = Command(connection, transaction, "SELECT AssessmentId, ScopeJson FROM Assessments;"))
+            using (var reader = command.ExecuteReader())
+                while (reader.Read())
+                {
+                    var refs = ScanColumnReferences(reader, 1, matcher);
+                    if (refs.Count > 0) _assessmentReferences.Add(reader.GetString(0), refs);
+                }
+        }
+    }
+
+    private sealed class ReferenceMatcher
+    {
+        public readonly HashSet<string> Ids;
+        public readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> Lookup;
+        public readonly int MinLength;
+        public readonly int MaxLength;
+
+        public ReferenceMatcher(HashSet<string> ids)
+        {
+            Ids = ids;
+            Lookup = ids.GetAlternateLookup<ReadOnlySpan<char>>();
+            var min = int.MaxValue;
+            var max = 0;
+            foreach (var id in ids)
+            {
+                var byteLen = Encoding.UTF8.GetByteCount(id);
+                if (byteLen < min) min = byteLen;
+                if (byteLen > max) max = byteLen;
+            }
+            MinLength = min;
+            MaxLength = max;
+        }
+    }
+
     private static HashSet<string> ReadJsonReferences(SqliteConnection connection, SqliteTransaction transaction,
         string sql, HashSet<string> assessmentIds)
     {
         var references = new HashSet<string>(StringComparer.Ordinal);
+        if (assessmentIds.Count == 0) return references;
+        var matcher = new ReferenceMatcher(assessmentIds);
         using var command = Command(connection, transaction, sql);
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
-            var value = reader.GetValue(0);
-            var json = value is byte[] bytes ? new UTF8Encoding(false, true).GetString(bytes) : (string)value;
-            references.UnionWith(References(json, assessmentIds));
+            if (reader.IsDBNull(0)) continue;
+            ScanColumnReferences(reader, 0, matcher, references);
         }
         return references;
+    }
+
+    private static HashSet<string> ScanColumnReferences(SqliteDataReader reader, int ordinal, ReferenceMatcher matcher)
+    {
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        ScanColumnReferences(reader, ordinal, matcher, references);
+        return references;
+    }
+
+    private static void ScanColumnReferences(SqliteDataReader reader, int ordinal, ReferenceMatcher matcher,
+        HashSet<string> references)
+    {
+        try
+        {
+            var fieldType = reader.GetFieldType(ordinal);
+            if (fieldType == typeof(string) || fieldType == typeof(byte[]))
+            {
+                using var stream = reader.GetStream(ordinal);
+                ScanJsonStream(stream, matcher, references);
+                return;
+            }
+            var text = Convert.ToString(reader.GetValue(ordinal), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+            ScanJsonBytes(Encoding.UTF8.GetBytes(text), matcher, references);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("Stored evidence has malformed JSON; its Assessment citations are unknown.", exception);
+        }
+    }
+
+    private static void ScanJsonStream(Stream stream, ReferenceMatcher matcher, HashSet<string> references)
+    {
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(64 * 1024);
+        var charBuffer = System.Buffers.ArrayPool<char>.Shared.Rent(Math.Max(64, matcher.MaxLength));
+        try
+        {
+            var state = new JsonReaderState();
+            var bytesInBuffer = 0;
+            var isFinalBlock = false;
+            var sawToken = false;
+            while (true)
+            {
+                if (!isFinalBlock)
+                {
+                    if (bytesInBuffer == buffer.Length)
+                    {
+                        var grown = System.Buffers.ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+                        buffer.AsSpan(0, bytesInBuffer).CopyTo(grown);
+                        System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+                        buffer = grown;
+                    }
+                    var read = stream.Read(buffer, bytesInBuffer, buffer.Length - bytesInBuffer);
+                    if (read == 0) isFinalBlock = true;
+                    else bytesInBuffer += read;
+                }
+                var reader = new Utf8JsonReader(buffer.AsSpan(0, bytesInBuffer), isFinalBlock, state);
+                while (reader.Read())
+                {
+                    sawToken = true;
+                    if (reader.TokenType == JsonTokenType.String)
+                        InspectStringToken(ref reader, matcher, references, ref charBuffer);
+                }
+                state = reader.CurrentState;
+                var consumed = (int)reader.BytesConsumed;
+                if (isFinalBlock)
+                {
+                    if (!sawToken) throw new JsonException("The JSON document is empty.");
+                    break;
+                }
+                var leftover = bytesInBuffer - consumed;
+                if (leftover > 0 && consumed > 0)
+                    buffer.AsSpan(consumed, leftover).CopyTo(buffer);
+                bytesInBuffer = leftover;
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+            System.Buffers.ArrayPool<char>.Shared.Return(charBuffer);
+        }
+    }
+
+    private static void ScanJsonBytes(ReadOnlySpan<byte> utf8, ReferenceMatcher matcher, HashSet<string> references)
+    {
+        var charBuffer = System.Buffers.ArrayPool<char>.Shared.Rent(Math.Max(64, matcher.MaxLength));
+        try
+        {
+            var reader = new Utf8JsonReader(utf8, isFinalBlock: true, state: default);
+            var sawToken = false;
+            while (reader.Read())
+            {
+                sawToken = true;
+                if (reader.TokenType == JsonTokenType.String)
+                    InspectStringToken(ref reader, matcher, references, ref charBuffer);
+            }
+            if (!sawToken) throw new JsonException("The JSON document is empty.");
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<char>.Shared.Return(charBuffer);
+        }
+    }
+
+    private static void InspectStringToken(ref Utf8JsonReader reader, ReferenceMatcher matcher,
+        HashSet<string> references, ref char[] charBuffer)
+    {
+        var span = reader.ValueSpan;
+        if (span.Length == 0) return;
+        if (!reader.ValueIsEscaped)
+        {
+            if (span.Length > 1 && span[0] is (byte)'{' or (byte)'[')
+            {
+                try { ScanJsonBytes(span, matcher, references); }
+                catch (JsonException) { }
+                return;
+            }
+            if (span.Length < matcher.MinLength || span.Length > matcher.MaxLength) return;
+            var charCount = Encoding.UTF8.GetCharCount(span);
+            if (charCount > charBuffer.Length)
+            {
+                System.Buffers.ArrayPool<char>.Shared.Return(charBuffer);
+                charBuffer = System.Buffers.ArrayPool<char>.Shared.Rent(charCount);
+            }
+            var written = Encoding.UTF8.GetChars(span, charBuffer);
+            if (matcher.Lookup.TryGetValue(charBuffer.AsSpan(0, written), out var matched))
+                references.Add(matched);
+            return;
+        }
+        var text = reader.GetString()!;
+        if (matcher.Ids.Contains(text)) references.Add(text);
+        else if (text.Length > 1 && text[0] is '{' or '[')
+        {
+            try { ScanJsonBytes(Encoding.UTF8.GetBytes(text), matcher, references); }
+            catch (JsonException) { }
+        }
     }
 
     private static HashSet<string> References(string json, HashSet<string> assessmentIds)
     {
         var references = new HashSet<string>(StringComparer.Ordinal);
+        if (assessmentIds.Count == 0)
+        {
+            try { using var doc = JsonDocument.Parse(json); }
+            catch (JsonException exception)
+            {
+                throw new InvalidDataException("Stored evidence has malformed JSON; its Assessment citations are unknown.", exception);
+            }
+            return references;
+        }
         try
         {
-            using var document = JsonDocument.Parse(json);
-            Visit(document.RootElement);
+            ScanJsonBytes(Encoding.UTF8.GetBytes(json), new ReferenceMatcher(assessmentIds), references);
         }
         catch (JsonException exception)
         {
             throw new InvalidDataException("Stored evidence has malformed JSON; its Assessment citations are unknown.", exception);
         }
         return references;
-
-        void Visit(JsonElement value)
-        {
-            switch (value.ValueKind)
-            {
-                case JsonValueKind.Object:
-                    foreach (var property in value.EnumerateObject()) Visit(property.Value);
-                    break;
-                case JsonValueKind.Array:
-                    foreach (var item in value.EnumerateArray()) Visit(item);
-                    break;
-                case JsonValueKind.String:
-                    var text = value.GetString()!;
-                    if (assessmentIds.Contains(text)) references.Add(text);
-                    else if (text.Length > 1 && text[0] is '{' or '[')
-                    {
-                        try { using var nested = JsonDocument.Parse(text); Visit(nested.RootElement); }
-                        catch (JsonException) { }
-                    }
-                    break;
-            }
-        }
     }
 
     /// <summary>Removes whole Assessments one by one, stopping between them on cancellation.</summary>

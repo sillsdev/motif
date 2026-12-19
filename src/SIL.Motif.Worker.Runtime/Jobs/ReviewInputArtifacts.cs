@@ -148,21 +148,57 @@ public static class ReviewInputArtifacts
         using (var jobs = connection.CreateCommand())
         {
             jobs.Transaction = transaction;
-            jobs.CommandText = "SELECT JobId, Status, InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = $kind;";
+            jobs.CommandText = """
+                SELECT j.JobId, j.Status, j.TrialProposalId,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson) = 'object'
+                            THEN json_type(p.InputJson, '$.reviewInputs') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_extract(p.InputJson, '$.reviewInputs.Sha256') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_type(p.InputJson, '$.reviewInputs.Sha256') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_extract(p.InputJson, '$.reviewBeforePartial') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                            THEN json_type(p.InputJson, '$.reviewBeforePartial') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                                 AND j.TrialProposalId IS NULL
+                            THEN json_extract(p.InputJson, '$.proposalJson') END,
+                       CASE WHEN json_valid(p.InputJson) AND json_type(p.InputJson, '$.reviewInputs') = 'object'
+                                 AND j.TrialProposalId IS NULL
+                            THEN json_type(p.InputJson, '$.proposalJson') END
+                FROM Jobs j JOIN JobPayloads p USING (JobId)
+                WHERE j.Kind = $kind
+                  AND (p.InputJson IS NULL OR NOT json_valid(p.InputJson) OR json_type(p.InputJson) != 'object'
+                       OR (json_type(p.InputJson, '$.reviewInputs') IS NOT NULL
+                           AND json_type(p.InputJson, '$.reviewInputs') != 'null'));
+                """;
             jobs.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
             using var reader = jobs.ExecuteReader();
             while (reader.Read())
             {
-                var input = TrialJobInput.Parse(reader.GetString(2));
-                if (input.ReviewInputs is not { } reference) continue;
-                var proposalId = ProposalJsonParser.Parse(input.ProposalJson).ProposalId.Value;
+                var jobId = reader.GetString(0);
+                if (reader.IsDBNull(3) || reader.GetString(3) != "object")
+                    throw new InvalidDataException($"Trial job '{jobId}' has malformed input JSON; review input retention is unknown.");
+                var proposalId = !reader.IsDBNull(2) ? reader.GetString(2)
+                    : !reader.IsDBNull(9) && reader.GetString(9) == "text" && !reader.IsDBNull(8)
+                        ? ReadProposalId(reader.GetString(8))
+                    : null;
+                if (proposalId is null)
+                    throw new InvalidDataException($"Trial job '{jobId}' is missing its Proposal identity; review input retention is unknown.");
                 var active = !JobStateMachine.IsTerminal(JobStatusJson.Parse(reader.GetString(1)));
-                if (active || !publishedJobs.Contains(reader.GetString(0)) || protectedJobs.Contains(reader.GetString(0)) ||
+                if (active || !publishedJobs.Contains(jobId) || protectedJobs.Contains(jobId) ||
                     statuses.TryGetValue(proposalId, out var status) && ProposalDifferenceRetention.KeepsWordDetail(status))
                 {
-                    if (ReviewInputCatalog.IsHexDigest(reference.Sha256)) retained.Add(reference.Sha256);
+                    if (!reader.IsDBNull(5) && reader.GetString(5) == "text" &&
+                        !reader.IsDBNull(4) && ReviewInputCatalog.IsHexDigest(reader.GetString(4)))
+                        retained.Add(reader.GetString(4));
                     else hasInvalidReference = true;
-                    if (input.ReviewBeforePartial is { } partial) before.Add(partial);
+                    if (!reader.IsDBNull(7) && reader.GetString(7) != "null")
+                    {
+                        if (reader.GetString(7) != "text" || reader.IsDBNull(6))
+                            throw new InvalidDataException($"Trial job '{jobId}' has an invalid reviewBeforePartial value.");
+                        before.Add(reader.GetString(6));
+                    }
                 }
             }
         }
@@ -560,16 +596,31 @@ public static class ReviewInputArtifacts
         return true;
     }
 
+    private static string? ReadProposalId(string proposalJson)
+    {
+        using var document = JsonDocument.Parse(proposalJson);
+        return document.RootElement.ValueKind == JsonValueKind.Object &&
+               document.RootElement.TryGetProperty("proposalId", out var property) &&
+               property.ValueKind == JsonValueKind.String
+            ? property.GetString()
+            : null;
+    }
+
     private static bool TryReadCatalogReference(string artifactPath, string expectedDigest, out string? catalogSha256)
     {
         catalogSha256 = null;
         try
         {
-            var bytes = ReviewInputCatalog.ReadBoundedFile(artifactPath, ReviewInputCatalog.MaxCompressedFileBytes);
-            if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expectedDigest, StringComparison.Ordinal))
+            using var file = new FileStream(artifactPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (file.CanSeek && file.Length > ReviewInputCatalog.MaxCompressedFileBytes) return false;
+            using var boundedFile = new BoundedReadStream(file, ReviewInputCatalog.MaxCompressedFileBytes, hashSha256: true);
+            using var gzip = new System.IO.Compression.GZipStream(boundedFile, System.IO.Compression.CompressionMode.Decompress, leaveOpen: true);
+            using var boundedJson = new BoundedReadStream(gzip, ReviewInputCatalog.MaxDecompressedBytes, hashSha256: false);
+            var decoded = JsonSerializer.Deserialize<CatalogRef>(boundedJson, ReviewInputCatalog.CaptureJsonOptions);
+            Drain(boundedJson);
+            Drain(boundedFile);
+            if (!string.Equals(boundedFile.GetHexSha256(), expectedDigest, StringComparison.Ordinal))
                 return false;
-            var jsonBytes = ReviewInputCatalog.DecompressGZip(bytes, ReviewInputCatalog.MaxDecompressedBytes);
-            var decoded = JsonSerializer.Deserialize<CatalogRef>(jsonBytes, ReviewInputCatalog.CaptureJsonOptions);
             if (decoded?.CatalogSha256 is null) return decoded is not null;
             if (!ReviewInputCatalog.IsHexDigest(decoded.CatalogSha256)) return false;
             catalogSha256 = decoded.CatalogSha256;
@@ -579,6 +630,66 @@ public static class ReviewInputArtifacts
             InvalidDataException or InvalidOperationException or JsonException)
         {
             return false;
+        }
+    }
+
+    private static void Drain(Stream stream)
+    {
+        var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(8192);
+        try
+        {
+            while (stream.Read(buffer, 0, buffer.Length) != 0) { }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
+    }
+
+    private sealed class BoundedReadStream(Stream inner, long maxBytes, bool hashSha256) : Stream
+    {
+        private readonly IncrementalHash? _hash = hashSha256 ? IncrementalHash.CreateHash(HashAlgorithmName.SHA256) : null;
+        private long _readBytes;
+
+        public string GetHexSha256() => Convert.ToHexStringLower(_hash!.GetHashAndReset());
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _readBytes; set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, count);
+            if (read == 0) return 0;
+            _readBytes += read;
+            if (_readBytes > maxBytes)
+                throw new InvalidDataException("The review input payload exceeds the maximum allowed size.");
+            _hash?.AppendData(buffer, offset, read);
+            return read;
+        }
+
+        public override int Read(Span<byte> buffer)
+        {
+            var read = inner.Read(buffer);
+            if (read == 0) return 0;
+            _readBytes += read;
+            if (_readBytes > maxBytes)
+                throw new InvalidDataException("The review input payload exceeds the maximum allowed size.");
+            _hash?.AppendData(buffer[..read]);
+            return read;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _hash?.Dispose();
+            base.Dispose(disposing);
         }
     }
 }

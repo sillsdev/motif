@@ -77,6 +77,29 @@ public sealed class StorePruneForgetMissingTests : IDisposable
         Assert.Contains("store.prune-forget-unknown", refusal.GetRawText());
     }
 
+    [Fact]
+    public void AutonomousModeAppliesAStorePrunePlanWithoutRequiringMessage()
+    {
+        var planStart = CliProcess.NewStart();
+        planStart.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        planStart.Environment["MOTIF_AUTONOMOUS"] = "1";
+        var planResult = CliInProcess.Run(planStart, ["store", "prune", "--project", _project, "--json"]);
+        Assert.Equal(0, planResult.ExitCode);
+        using var planDoc = JsonDocument.Parse(planResult.Output);
+        var planId = planDoc.RootElement.GetProperty("planId").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(planId));
+
+        var applyStart = CliProcess.NewStart();
+        applyStart.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        applyStart.Environment["MOTIF_AUTONOMOUS"] = "1";
+        var applyResult = CliInProcess.Run(applyStart,
+            ["store", "prune", "--project", _project, "--apply", "--plan", planId!, "--json"]);
+        Assert.True(applyResult.ExitCode == 0, $"Exit {applyResult.ExitCode}: stdout={applyResult.Output} stderr={applyResult.Error}");
+        Assert.DoesNotContain("apply.message-required", applyResult.Error + applyResult.Output, StringComparison.Ordinal);
+        using var applyDoc = JsonDocument.Parse(applyResult.Output);
+        Assert.True(applyDoc.RootElement.GetProperty("applied").GetBoolean());
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }

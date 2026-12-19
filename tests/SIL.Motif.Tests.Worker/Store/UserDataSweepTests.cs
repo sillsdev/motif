@@ -958,6 +958,43 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void CandidateMatchingHandlesTokensAcrossStreamBufferBoundariesAndIgnoresNonCandidates()
+    {
+        const string referencedRun = "run-boundary-0001-abcdef12";
+        const string orphanRun = "run-orphan-0002-12345678";
+        Run(referencedRun, ageDays: 10);
+        var orphanDir = Run(orphanRun, ageDays: 10);
+
+        var store = AddLiveProject("boundary", "ignored-run-0000");
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = store }.ToString()))
+        {
+            connection.Open();
+            // Place referencedRun straddling the 64 KiB read chunk boundary with long non-candidate words and UTF-8 text.
+            var prefix = new string('x', 65_530) + " é ";
+            var payload = $"{{\"noise\":\"{prefix}\",\"path\":\"/x/{referencedRun}/stats.sqlite\",\"after\":\"{new string('y', 100)}\"}}";
+            using var insert = connection.CreateCommand();
+            insert.CommandText = """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc)
+                VALUES ('job-boundary', 'k', 'trial', 'running', 'job-boundary', 'now', 'now');
+                INSERT INTO JobPayloads (JobId, InputJson) VALUES ('job-boundary', $input);
+                """;
+            insert.Parameters.AddWithValue("$input", payload);
+            insert.ExecuteNonQuery();
+        }
+
+        var dry = new UserDataSweep(Data, _registry, new SteppedClock(Now), dryRun: true).Sweep();
+        Assert.Equal(1, dry.RunsRemoved);
+        var retained = Assert.Single(dry.Retained!);
+        Assert.Equal(referencedRun, retained.Name);
+        Assert.Contains("Trial job job-boundary", Assert.Single(retained.RetainedBy));
+
+        var applied = SweepAt(Now);
+        Assert.Equal(1, applied.RunsRemoved);
+        Assert.False(Directory.Exists(orphanDir));
+        Assert.True(Directory.Exists(Path.Combine(Data, "assessment-runs", referencedRun)));
+    }
+
+    [Fact]
     public void AStartupSweepRemovesWhatACrashLeftAndKeepsWhatIsLiveOrHeld()
     {
         var referenced = new string('a', 64);

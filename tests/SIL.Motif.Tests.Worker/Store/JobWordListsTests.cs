@@ -62,6 +62,40 @@ public sealed class JobWordListsTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => JobWordLists.Read(database, orphan));
     }
 
+    [Fact]
+    public void UnretainedStreamsJobPayloadsAndSkipsWhenNoCandidatesExist()
+    {
+        using var database = OpenDatabase();
+        using var connection = database.OpenConnection();
+        Assert.Empty(JobWordLists.Unretained(connection, null, database.FullPath, DateTime.UtcNow));
+
+        var first = JobWordLists.Store(database, ["alpha"]);
+        var second = JobWordLists.Store(database, ["beta"]);
+        var orphan = JobWordLists.Store(database, ["gamma"]);
+        var directory = database.FullPath + ".job-inputs";
+        var old = DateTime.UtcNow - JobWordLists.UnreferencedGrace - TimeSpan.FromMinutes(1);
+        foreach (var list in new[] { first, second, orphan })
+            File.SetLastWriteTimeUtc(Path.Combine(directory, list.Sha256 + ".words.json.gz"), old);
+
+        using (var insert = connection.CreateCommand())
+        {
+            insert.CommandText = """
+                INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc)
+                VALUES ('j1', 'k', 'trial', 'completed', 'j1', 'now', 'now'),
+                       ('j2', 'k', 'trial', 'completed', 'j2', 'now', 'now');
+                INSERT INTO JobPayloads (JobId, InputJson)
+                VALUES ('j1', $first), ('j2', $second);
+                """;
+            insert.Parameters.AddWithValue("$first", $"{{\"wordList\":{{\"sha256\":\"{first.Sha256}\"}}}}");
+            insert.Parameters.AddWithValue("$second", $"{{\"wordList\":{{\"sha256\":\"{second.Sha256}\"}}}}");
+            insert.ExecuteNonQuery();
+        }
+
+        var unretained = JobWordLists.Unretained(connection, null, database.FullPath, DateTime.UtcNow);
+        var expected = Path.Combine(directory, orphan.Sha256 + ".words.json.gz");
+        Assert.Equal([expected], unretained);
+    }
+
     private MotifDatabase OpenDatabase()
     {
         var project = new ProjectLocator(Path.Combine(_root, "words.fwdata"), "words");
