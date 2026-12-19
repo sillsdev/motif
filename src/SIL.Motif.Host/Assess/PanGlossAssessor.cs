@@ -52,26 +52,34 @@ public sealed class PanGlossAssessor : IAssessor
     private readonly Func<string, IReadOnlyList<string>, LowercasePass> _lowercasePass;
 
     private readonly Action<string> _report;
+    private readonly bool _retainArtifacts;
+
+    /// <summary>Whether completed invocations keep their run directory and shared source/snapshot copies.</summary>
+    internal bool RetainArtifacts => _retainArtifacts;
 
     /// <param name="report">
     /// Receives a line for each best-effort cleanup that failed; none when null, because standard error may carry a
     /// command's JSON answer.
     /// </param>
-    public PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker, Action<string>? report = null)
-        : this(paths, invoker, BatchInvocationEvidence.DigestSource)
+    /// <param name="retainArtifacts">False for Proposal Trials, which commit everything to SQLite and discard run files.</param>
+    public PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker, Action<string>? report = null,
+        bool retainArtifacts = true)
+        : this(paths, invoker, BatchInvocationEvidence.DigestSource, retainArtifacts: retainArtifacts)
     {
         _report = report ?? (_ => { });
     }
 
     internal PanGlossAssessor(IAssessorCachePathResolver paths, IPanGlossInvoker invoker,
         Func<string, string> sourceDigest,
-        Func<string, IReadOnlyList<string>, LowercasePass>? lowercasePass = null)
+        Func<string, IReadOnlyList<string>, LowercasePass>? lowercasePass = null,
+        bool retainArtifacts = true)
     {
         _lowercasePass = lowercasePass ?? ((source, words) => LowercasePass.ForOwnCopyIfNeeded(source, words));
         _paths = paths ?? throw new ArgumentNullException(nameof(paths));
         _invoker = invoker ?? throw new ArgumentNullException(nameof(invoker));
         _sourceDigest = sourceDigest ?? throw new ArgumentNullException(nameof(sourceDigest));
         _report = _ => { };
+        _retainArtifacts = retainArtifacts;
     }
 
     public string Name => AssessorName;
@@ -154,7 +162,8 @@ public sealed class PanGlossAssessor : IAssessor
                 sources[0], requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
                 { CollectAnalyses = true, StreamOutputs = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
-                    ImportedSnapshot = importedSnapshot, SharedArtifactDirectory = _paths.SharedArtifactDirectory,
+                    ImportedSnapshot = importedSnapshot,
+                    SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
                     OnSourcePublished = digest => publishedSource = digest,
                     OnSharedArtifactPublished = key => _paths.RecordSharedSourceOwner(key) };
             var outcome = await _invoker.RunAsync(batch,
@@ -176,13 +185,13 @@ public sealed class PanGlossAssessor : IAssessor
                     ParserRefusal = outcome as PanGlossOutcome.Refused,
                     MemoryKill = (outcome as PanGlossOutcome.MemoryLimit)?.Kill,
                 };
-            var shared = _paths.SharedArtifactDirectory;
+            var shared = _retainArtifacts ? _paths.SharedArtifactDirectory : null;
             var expectedSource = shared is null
                 ? Path.Combine(MachineScope.FullPath(directory), "source.fwdata")
                 : Path.Combine(MachineScope.FullPath(shared), evidence.SourceBytesSha256.Replace("sha256:", "", StringComparison.Ordinal),
                     AssessmentSourceFolders.FwDataName);
             var comparison = HostPaths.Comparison;
-            var actualSource = MachineScope.FullPath(evidence.SourcePath);
+            var actualSource = MachineScope.FullPath(evidence.SourcePath!);
             var matchingArtifacts = evidence.InvocationId == invocationId &&
                 (string.Equals(actualSource, expectedSource, comparison) ||
                  string.Equals(actualSource, Path.Combine(MachineScope.FullPath(directory), "source.fwdata"), comparison));
@@ -193,7 +202,7 @@ public sealed class PanGlossAssessor : IAssessor
                 throw new AssessorUnavailableException(AssessorName, "The invocation evidence does not match the requested scope.");
             try
             {
-                if (BatchInvocationEvidence.DigestFile(evidence.TsvPath) != evidence.TsvSha256)
+                if (BatchInvocationEvidence.DigestFile(evidence.TsvPath!) != evidence.TsvSha256)
                     throw new InvalidDataException("The retained TSV artifact changed.");
                 if (!string.IsNullOrEmpty(completed.Output) &&
                     !BatchInvocationEvidence.TextMatchesDigest(completed.Output, evidence.TsvSha256))
@@ -228,7 +237,7 @@ public sealed class PanGlossAssessor : IAssessor
             var rowCount = 0;
             try
             {
-                foreach (var row in BatchTsvParser.ReadFile(evidence.TsvPath))
+                foreach (var row in BatchTsvParser.ReadFile(evidence.TsvPath!))
                 {
                     if (rowCount >= requestedWords.Length || row.Index != rowCount ||
                         !string.Equals(row.Word, requestedWords[rowCount], StringComparison.Ordinal))
@@ -282,7 +291,7 @@ public sealed class PanGlossAssessor : IAssessor
                 var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
                 if (collectCorrectness || anyAnalyses)
                 {
-                    using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath, evidence.SourceBytesSha256);
+                    using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath!, evidence.SourceBytesSha256);
                     using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Copy);
                     var signatures = new ReadingSignatureReader(cache);
                     var expected = collectCorrectness
@@ -309,7 +318,7 @@ public sealed class PanGlossAssessor : IAssessor
                                 expected.TryGetValue(row.Word, out var approved) ? approved : []),
                         };
                     }
-                    if (_sourceDigest(evidence.SourcePath) != evidence.SourceBytesSha256)
+                    if (_sourceDigest(evidence.SourcePath!) != evidence.SourceBytesSha256)
                         throw new InvalidDataException("The source changed while reading Assessment identity.");
                 }
             }
@@ -317,11 +326,24 @@ public sealed class PanGlossAssessor : IAssessor
             {
                 throw new AssessorUnavailableException(AssessorName, exception.Message);
             }
-            var analysis = new BatchAnalysis(rows, evidence.PerWordTimeoutMs, evidence.SourcePath, evidence.GrammarWarningLines)
+            var analysis = new BatchAnalysis(rows, evidence.PerWordTimeoutMs, evidence.SourcePath!, evidence.GrammarWarningLines)
             {
                 PerWordParserWorkLimit = evidence.PerWordParserWorkLimit,
             };
-            var recorded = evidence with { InputProfile = profile };
+            var recorded = _retainArtifacts
+                ? evidence with { InputProfile = profile }
+                : evidence with
+                {
+                    InputProfile = profile,
+                    SourcePath = null,
+                    WordsPath = null,
+                    TsvPath = null,
+                    StandardErrorPath = null,
+                    AnalysesPath = null,
+                    AnalysesSha256 = null,
+                    ImportedSnapshotPath = null,
+                    ImportedSnapshotSha256 = null,
+                };
             var results = new List<ProducedAssessment>();
             if (wanted.Contains(AssessmentKind.Coverage))
                 results.Add(Produced(AssessmentKind.Coverage, new AssessmentRaw.Batch(analysis), recorded));

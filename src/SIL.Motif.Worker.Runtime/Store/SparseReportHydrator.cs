@@ -260,6 +260,44 @@ internal static class SparseReportHydrator
     internal static TrialReviewObservation? ToObservation(string caseKey, AssessedWord? word) =>
         word is null ? null : new TrialReviewObservation(caseKey, word.Word, word.Outcome, word.Morphology);
 
+    internal static ReviewCaseDelta? ClassifyCase(
+        ReviewPlannedCase planned, AssessedWord? beforeWord, AssessedWord? afterWord)
+    {
+        if (beforeWord is null && afterWord is null) return null;
+        var bObs = ToObservation(planned.CaseKey, beforeWord);
+        var aObs = ToObservation(planned.CaseKey, afterWord);
+        var facts = new ReviewCaseFacts(planned.CaseKey, planned.WordKey, planned.Word, planned.WritingSystemId,
+            bObs?.Morphology, aObs?.Morphology, planned.Assertions, planned.Memberships)
+        {
+            IdentityAvailable = !string.IsNullOrWhiteSpace(planned.CaseKey) &&
+                !string.IsNullOrWhiteSpace(planned.WordKey) &&
+                !string.IsNullOrWhiteSpace(planned.WritingSystemId),
+        };
+        return ReviewCaseClassifier.Compare(facts);
+    }
+
+    internal static IReadOnlyList<ExpectationRow> BuildExpectationRows(
+        ReviewPlannedCase planned, AssessedWord? beforeWord, AssessedWord? afterWord)
+    {
+        if (planned.Assertions.Count == 0) return [];
+        var delta = ClassifyCase(planned, beforeWord, afterWord);
+        var beforeSide = delta?.Before ?? ReviewCaseSideFacts.NotMeasured;
+        var afterSide = delta?.After ?? ReviewCaseSideFacts.NotMeasured;
+        var rows = new ExpectationRow[planned.Assertions.Count];
+        for (var i = 0; i < planned.Assertions.Count; i++)
+        {
+            var assertion = planned.Assertions[i];
+            rows[i] = new ExpectationRow(assertion.Id,
+                assertion.WholeWordNegative ? ExpectationAssertion.WholeWordNegative : ExpectationAssertion.CorrectReading,
+                assertion.Authority, assertion.ActorId, assertion.RevisionId,
+                string.IsNullOrEmpty(assertion.ReadingIdentity) ? null : assertion.ReadingIdentity, assertion.SourceRefs,
+                ReviewReportRepository.ExpectationState(assertion, beforeSide),
+                ReviewReportRepository.ExpectationState(assertion, afterSide))
+            { Context = assertion.Context };
+        }
+        return rows;
+    }
+
     internal static ReviewWordRow BuildWordRow(
         string project, ReviewReportId report, ReviewPlannedCase planned,
         AssessedWord? beforeWord, AssessedWord? afterWord)
@@ -269,15 +307,78 @@ internal static class SparseReportHydrator
         var beforeReadings = ReadingCount(beforeObs, beforeWord);
         var afterReadings = ReadingCount(afterObs, afterWord);
         var hasReadings = beforeObs?.Morphology is not null || afterObs?.Morphology is not null;
-        var link = hasReadings ? new ReadTarget(TargetKind.Resource, "readings",
-            $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report.Value)}/cases/{Uri.EscapeDataString(planned.CaseKey)}/readings",
-            null, null) : null;
-        var beforeSide = new WordSide(SideCompletion(beforeWord), [], beforeReadings, 0, 0, 0, 0, 0, 0, null, link);
-        var afterSide = new WordSide(SideCompletion(afterWord), [], afterReadings, 0, 0, 0, 0, 0, 0, null, link);
+        var link = hasReadings ? ChildTarget(project, report, planned.CaseKey, "readings") : null;
+        if (planned.Memberships.Count == 0 && planned.Assertions.Count == 0)
+        {
+            var beforeSide = new WordSide(SideCompletion(beforeWord), [], beforeReadings, 0, 0, 0, 0, 0, 0, null, link);
+            var afterSide = new WordSide(SideCompletion(afterWord), [], afterReadings, 0, 0, 0, 0, 0, 0, null, link);
+            return new ReviewWordRow(planned.CaseKey, planned.WordKey, planned.Word, planned.WritingSystemId,
+                beforeSide, afterSide, [], [], [], 0, 0,
+                new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
+                link is null ? [] : [link]);
+        }
+
+        var delta = ClassifyCase(planned, beforeWord, afterWord);
+        var referenceIds = planned.Memberships.Where(member => member.Role is "reference" or "regression")
+            .SelectMany(member => member.ExpectationIds).ToHashSet(StringComparer.Ordinal);
+        var bTotals = delta is null ? null : ReviewReportRepository.CountSide(delta, delta.Before, referenceIds);
+        var aTotals = delta is null ? null : ReviewReportRepository.CountSide(delta, delta.After, referenceIds);
+        var setIds = planned.Memberships.Select(m => m.SetId).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var expectationsTotal = planned.Assertions.Select(a => a.Id).Distinct(StringComparer.Ordinal).LongCount();
+        var links = new List<ReadTarget>();
+        if (link is not null) links.Add(link);
+        if (planned.Memberships.Count > 0) links.Add(ChildTarget(project, report, planned.CaseKey, "memberships"));
+        if (planned.Assertions.Count > 0) links.Add(ChildTarget(project, report, planned.CaseKey, "expectations"));
         return new ReviewWordRow(planned.CaseKey, planned.WordKey, planned.Word, planned.WritingSystemId,
-            beforeSide, afterSide, [], [], [], 0, 0,
-            new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
-            link is null ? [] : [link]);
+            new WordSide(delta?.Before.Completion ?? SideCompletion(beforeWord), delta?.Before.StopReasons ?? [], beforeReadings,
+                bTotals?.ApprovedMatched, bTotals?.ApprovedMissing, bTotals?.ApprovedUnknown,
+                bTotals?.ReferenceMatched, bTotals?.ReferenceMissing, bTotals?.ReferenceUnknown, null, link),
+            new WordSide(delta?.After.Completion ?? SideCompletion(afterWord), delta?.After.StopReasons ?? [], afterReadings,
+                aTotals?.ApprovedMatched, aTotals?.ApprovedMissing, aTotals?.ApprovedUnknown,
+                aTotals?.ReferenceMatched, aTotals?.ReferenceMissing, aTotals?.ReferenceUnknown, null, link),
+            delta?.Flags ?? [], [], setIds, planned.Memberships.Count, expectationsTotal,
+            new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed, links);
+    }
+
+    internal static ReadTarget ChildTarget(string project, ReviewReportId report, string caseKey, string kind) =>
+        new(TargetKind.Resource, kind,
+            $"motif://projects/{Uri.EscapeDataString(project)}/trial-reports/{Uri.EscapeDataString(report.Value)}/cases/{Uri.EscapeDataString(caseKey)}/{kind}",
+            null, null);
+
+    internal static bool CanUseOmittedWordPage(ReviewPageRequest request)
+    {
+        if (request.Section != "wordforms" || request.Flag is not null) return false;
+        if (request.Filter is not (null or "unchanged" or "review")) return false;
+        if (request.Outcome is null) return true;
+        var tokens = request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return tokens.Any(t => t is "parsed" or "no-parse");
+    }
+
+    internal static bool CanUseOmittedMembershipPage(ReviewPageRequest request)
+    {
+        if (request.Flag is not null) return false;
+        if (request.Filter is not (null or "unchanged" or "review")) return false;
+        if (request.Outcome is null) return true;
+        var tokens = request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return tokens.Any(t => t is "parsed" or "no-parse");
+    }
+
+    internal static HashSet<string>? ParseSetSelector(string? selector) =>
+        selector is null ? null
+        : selector.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToHashSet(StringComparer.Ordinal);
+
+    internal static HashSet<string> ReadMaterialCaseKeys(
+        SqliteConnection connection, SqliteTransaction transaction, string reportId)
+    {
+        var materialKeys = new HashSet<string>(StringComparer.Ordinal);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT CaseKey FROM ReviewReportCases WHERE ReportId = $report;";
+        command.Parameters.AddWithValue("$report", reportId);
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) materialKeys.Add(reader.GetString(0));
+        return materialKeys;
     }
 
     private static Completion SideCompletion(AssessedWord? word) =>
@@ -304,18 +405,34 @@ internal static class SparseReportHydrator
         return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey);
     }
 
-    internal static bool CanUseOmittedWordPage(ReviewPageRequest request)
+    internal static bool HasEligibleReadingAssertion(ReviewPlannedCase planned) =>
+        planned.Assertions.Any(a => a.Eligible && !a.WholeWordNegative);
+
+    internal static HashSet<string> FindMissingExpectationCases(
+        MotifDatabase database, SqliteConnection connection, SqliteTransaction transaction,
+        DeltaHeader header, IReadOnlyList<ReviewPlannedCase> candidates)
     {
-        if (request.Section != "wordforms" || request.Set is not null || request.Flag is not null) return false;
-        if (request.Filter is not (null or "unchanged" or "review")) return false;
-        if (request.Outcome is null) return true;
-        var tokens = request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return tokens.Any(t => t is "parsed" or "no-parse");
+        var missing = new HashSet<string>(StringComparer.Ordinal);
+        if (candidates.Count == 0) return missing;
+        var words = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in candidates) words.Add(item.Word);
+        var evidence = LoadEvidenceForWords(database, connection, transaction, header, words);
+        if (!evidence.AfterAvailable) throw new ReviewDetailUnavailableException();
+        foreach (var item in candidates)
+        {
+            if (missing.Contains(item.CaseKey)) continue;
+            evidence.TryGetBefore(item.WritingSystemId, item.Word, out var bw);
+            if (!evidence.TryGetAfter(item.WritingSystemId, item.Word, out var aw))
+                throw new ReviewDetailUnavailableException();
+            if (ClassifyCase(item, bw, aw)?.After.MissingExpectationIds.Count > 0)
+                missing.Add(item.CaseKey);
+        }
+        return missing;
     }
 
-    internal static bool MatchesOmittedCase(ReviewPageRequest request, bool isParsed)
+    internal static bool MatchesOmittedCase(ReviewPageRequest request, bool isParsed, bool hasMissingExpectation = false)
     {
-        if (request.Filter == "review" && isParsed) return false;
+        if (request.Filter == "review" && isParsed && !hasMissingExpectation) return false;
         if (request.Outcome is null) return true;
         var tokens = request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return tokens.Any(t => (t == "parsed" && isParsed) || (t == "no-parse" && !isParsed));

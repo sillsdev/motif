@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -6,7 +7,7 @@ using SIL.Motif.Host.Store;
 namespace SIL.Motif.Worker.Jobs;
 
 /// <summary>A word list a job reads from a file beside the project's store, named by its content digest.</summary>
-/// <param name="Sha256">Lower-case hex SHA-256 of the file's UTF-8 JSON array of words.</param>
+/// <param name="Sha256">Lower-case hex SHA-256 of the file's compressed UTF-8 JSON array of words.</param>
 /// <param name="Count">How many words the list holds.</param>
 public sealed record JobWordList(
     [property: JsonPropertyName("sha256")] string Sha256,
@@ -26,14 +27,23 @@ public static class JobWordLists
     /// <summary>How long an unreferenced list file is kept, covering the moment between writing it and its job.</summary>
     public static readonly TimeSpan UnreferencedGrace = TimeSpan.FromHours(1);
 
-    private const string Suffix = ".words.json";
+    private const string Suffix = ".words.json.gz";
+
+    /// <summary>The file name for a stored word list reference.</summary>
+    internal static string FileName(JobWordList list) => list.Sha256 + Suffix;
 
     /// <summary>Writes the list, or refreshes the existing identical file, and returns the reference to it.</summary>
     public static JobWordList Store(MotifDatabase database, IReadOnlyList<string> words)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(words);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(words);
+        byte[] bytes;
+        using (var output = new MemoryStream())
+        {
+            using (var gzip = new GZipStream(output, CompressionLevel.Optimal, leaveOpen: true))
+                JsonSerializer.Serialize(gzip, words);
+            bytes = output.ToArray();
+        }
         var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var directory = DirectoryOf(database);
         Directory.CreateDirectory(directory);
@@ -70,8 +80,19 @@ public static class JobWordLists
         var bytes = File.ReadAllBytes(path);
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), list.Sha256, StringComparison.Ordinal))
             throw new InvalidOperationException($"The job's word list {list.Sha256} was altered after it was stored.");
-        var words = JsonSerializer.Deserialize<string[]>(bytes)
-            ?? throw new InvalidOperationException($"The job's word list {list.Sha256} is not a list of words.");
+        string[] words;
+        try
+        {
+            using var input = new MemoryStream(bytes, writable: false);
+            using var gzip = new GZipStream(input, CompressionMode.Decompress);
+            var jsonBytes = StoredPayload.DecompressBounded(gzip);
+            words = JsonSerializer.Deserialize<string[]>(jsonBytes)
+                ?? throw new InvalidOperationException($"The job's word list {list.Sha256} is not a list of words.");
+        }
+        catch (Exception exception) when (exception is InvalidDataException or JsonException)
+        {
+            throw new InvalidOperationException($"The job's word list {list.Sha256} is not a valid compressed list of words.", exception);
+        }
         if (words.Length != list.Count)
             throw new InvalidOperationException(
                 $"The job's word list {list.Sha256} holds {words.Length} words, not {list.Count}.");
@@ -134,7 +155,7 @@ public static class JobWordLists
             if (nowUtc - File.GetLastWriteTimeUtc(path) < UnreferencedGrace) continue;
             var name = Path.GetFileName(path);
             var sha256 = name.Split('.')[0];
-            if (name.EndsWith(Suffix, StringComparison.Ordinal) &&
+            if ((name.EndsWith(Suffix, StringComparison.Ordinal) || name.EndsWith(".words.json", StringComparison.Ordinal)) &&
                 inputs.Any(input => input.Contains(sha256, StringComparison.Ordinal)))
                 continue;
             yield return path;

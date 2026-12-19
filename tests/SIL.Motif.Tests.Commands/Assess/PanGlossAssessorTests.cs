@@ -53,7 +53,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(new[] { AssessmentKind.Coverage }, produced.Select(p => p.Kind));
         var timing = produced[0];
         var evidence = Assert.IsType<BatchInvocationEvidence>(timing.Invocation);
-        Assert.Equal(BatchInvocationEvidence.DigestSource(evidence.SourcePath), timing.GrammarSourceSha256);
+        Assert.Equal(BatchInvocationEvidence.DigestSource(evidence.SourcePath!), timing.GrammarSourceSha256);
         Assert.Equal(new SIL.Motif.Contract.Assess.ParserWorkLimit(123), evidence.PerWordParserWorkLimit);
         Assert.Equal(700, evidence.PerWordTimeoutMs);
         Assert.Equal(PanGlossCpuBudget.DefaultBatchThreadCount, evidence.Threads);
@@ -236,12 +236,16 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(7000, retry.LimitMs);
         Assert.Equal((1, 1, 1, 0), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
         Assert.Equal("0\tslow\t900\t900\trecovered", retry.Words);
-        var directory = Path.GetDirectoryName(evidence.TsvPath)!;
-        Assert.Contains("TIMEOUT", File.ReadAllText(Path.Combine(directory, "first-pass.tsv")));
-        Assert.Equal(retry.FirstPassTsvSha256, BatchInvocationEvidence.DigestFile(Path.Combine(directory, "first-pass.tsv")));
-        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath), evidence.TsvSha256);
+        var directory = Path.GetDirectoryName(evidence.TsvPath!)!;
+        Assert.False(File.Exists(Path.Combine(directory, "first-pass.tsv")));
+        Assert.False(File.Exists(Path.Combine(directory, "first-pass-analyses.jsonl")));
+        Assert.False(File.Exists(Path.Combine(directory, "retry.tsv")));
+        Assert.False(File.Exists(Path.Combine(directory, "retry-analyses.jsonl")));
+        Assert.StartsWith("sha256:", retry.FirstPassTsvSha256, StringComparison.Ordinal);
+        Assert.StartsWith("sha256:", retry.RetryTsvSha256, StringComparison.Ordinal);
+        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath!), evidence.TsvSha256);
         Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!), evidence.AnalysesSha256);
-        Assert.DoesNotContain("TIMEOUT", File.ReadAllText(evidence.TsvPath));
+        Assert.DoesNotContain("TIMEOUT", File.ReadAllText(evidence.TsvPath!));
         Assert.Equal(["batch", "batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
     }
 
@@ -331,9 +335,10 @@ public sealed class PanGlossAssessorTests : IDisposable
         var retry = Assert.IsType<StoppedWordRetry>(evidence.StoppedWordRetry);
         Assert.Equal((3, 2, 0, 2), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
         Assert.DoesNotContain("compound", retry.ReplacedWords());
-        Assert.Equal(evidence.TsvSha256, BatchInvocationEvidence.DigestFile(evidence.TsvPath));
+        Assert.Equal(evidence.TsvSha256, BatchInvocationEvidence.DigestFile(evidence.TsvPath!));
         Assert.Equal(evidence.AnalysesSha256, BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!));
-        Assert.Equal(retry.FirstPassTsvSha256, BatchInvocationEvidence.DigestFile(Path.Combine(Path.GetDirectoryName(evidence.TsvPath)!, "first-pass.tsv")));
+        Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(evidence.TsvPath!)!, "first-pass.tsv")));
+        Assert.StartsWith("sha256:", retry.FirstPassTsvSha256, StringComparison.Ordinal);
         Assert.Equal(["batch", "screen", "batch"], FakeParser.Invocations(parser).Where(command => command is "screen" or "batch"));
     }
 
@@ -353,7 +358,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(3, evidence.SecondPassScreen!.Settled);
         Assert.True(evidence.SecondPassWorkLimit!.IsUnbounded);
         Assert.Equal(["batch"], FakeParser.Invocations(parser).Where(command => command == "batch"));
-        Assert.Equal(evidence.TsvSha256, BatchInvocationEvidence.DigestFile(evidence.TsvPath));
+        Assert.Equal(evidence.TsvSha256, BatchInvocationEvidence.DigestFile(evidence.TsvPath!));
     }
 
     [Fact]
@@ -491,7 +496,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(retry.Failure));
         Assert.Equal((1, 1, 0, 1), (retry.Stopped, retry.Retried, retry.Recovered, retry.StillStopped));
         Assert.Equal("0\tslow\t900\t-\tretry-failed", retry.Words.Replace("\t3\t", "\t900\t"));
-        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath), evidence.TsvSha256);
+        Assert.Equal(BatchInvocationEvidence.DigestFile(evidence.TsvPath!), evidence.TsvSha256);
         Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(evidence.TsvPath)!, "first-pass.tsv")));
     }
 
@@ -536,13 +541,13 @@ public sealed class PanGlossAssessorTests : IDisposable
             RetryThreads = (outcome as PanGlossOutcome.Completed)?.BatchEvidence?.Threads;
             if (failure == "empty" && outcome is PanGlossOutcome.Completed done)
             {
-                File.WriteAllText(done.BatchEvidence!.TsvPath, string.Empty);
+                File.WriteAllText(done.BatchEvidence!.TsvPath!, string.Empty);
                 return done with
                 {
                     Output = string.Empty,
                     BatchEvidence = done.BatchEvidence with
                     {
-                        TsvSha256 = BatchInvocationEvidence.DigestFile(done.BatchEvidence.TsvPath),
+                        TsvSha256 = BatchInvocationEvidence.DigestFile(done.BatchEvidence.TsvPath!),
                     },
                 };
             }
@@ -573,13 +578,13 @@ public sealed class PanGlossAssessorTests : IDisposable
         var assessor = new PanGlossAssessor(_paths, invoker);
         var first = await assessor.ProduceAsync(Scope(), _candidate, CancellationToken.None);
         var firstRows = first[0].Invocation!.TsvPath;
-        var firstBytes = File.ReadAllBytes(firstRows);
+        var firstBytes = File.ReadAllBytes(firstRows!);
         var second = await assessor.ProduceAsync(Scope(), _candidate, CancellationToken.None);
 
         Assert.NotEqual(first[0].Invocation!.InvocationId, second[0].Invocation!.InvocationId);
         Assert.NotEqual(firstRows, second[0].Invocation!.TsvPath);
-        Assert.Equal(firstBytes, File.ReadAllBytes(firstRows));
-        Assert.Equal(first[0].Invocation!.TsvSha256, BatchInvocationEvidence.DigestFile(firstRows));
+        Assert.Equal(firstBytes, File.ReadAllBytes(firstRows!));
+        Assert.Equal(first[0].Invocation!.TsvSha256, BatchInvocationEvidence.DigestFile(firstRows!));
     }
 
     [Fact]
@@ -598,7 +603,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
         var correctness = Assert.Single(produced);
         Assert.Equal(AssessmentKind.Correctness, correctness.Kind);
-        Assert.Equal(BatchInvocationEvidence.DigestSource(correctness.Invocation!.SourcePath),
+        Assert.Equal(BatchInvocationEvidence.DigestSource(correctness.Invocation!.SourcePath!),
             correctness.GrammarSourceSha256);
     }
 
@@ -703,7 +708,7 @@ public sealed class PanGlossAssessorTests : IDisposable
                 await inner.RunAsync(request, label, cancellationToken, wallClockCap));
             var evidence = completed.BatchEvidence!;
             ArtifactDirectory = Path.GetDirectoryName(evidence.TsvPath)!;
-            File.AppendAllText(evidence.TsvPath, "mutated after invocation");
+            File.AppendAllText(evidence.TsvPath!, "mutated after invocation");
             return completed;
         }
     }
@@ -720,7 +725,7 @@ public sealed class PanGlossAssessorTests : IDisposable
                 await inner.RunAsync(request, label, cancellationToken, wallClockCap));
             var evidence = completed.BatchEvidence!;
             ArtifactDirectory = Path.GetDirectoryName(evidence.TsvPath)!;
-            ArtifactsMatchEvidence = BatchInvocationEvidence.DigestFile(evidence.TsvPath) == evidence.TsvSha256 &&
+            ArtifactsMatchEvidence = BatchInvocationEvidence.DigestFile(evidence.TsvPath!) == evidence.TsvSha256 &&
                 BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!) == evidence.AnalysesSha256;
             if (!mutateTsv)
             {
@@ -744,7 +749,7 @@ public sealed class PanGlossAssessorTests : IDisposable
                         SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions),
                 };
             }
-            var tsvText = File.ReadAllText(evidence.TsvPath);
+            var tsvText = File.ReadAllText(evidence.TsvPath!);
             var lineEnd = tsvText.IndexOf('\n');
             var cells = tsvText[..lineEnd].Split('\t');
             cells[^1] = "forged-signature";
@@ -828,8 +833,8 @@ public sealed class PanGlossAssessorTests : IDisposable
             var evidence = completed.BatchEvidence!;
             const string rows = "0\tmotifa\t700\tCAP\tpartial-match\n1\tmotifb\t12\tok\tcomplete-match\n";
             const string warnings = "warning: retained diagnostic";
-            File.WriteAllText(evidence.TsvPath, rows);
-            File.WriteAllText(evidence.StandardErrorPath, warnings);
+            File.WriteAllText(evidence.TsvPath!, rows);
+            File.WriteAllText(evidence.StandardErrorPath!, warnings);
             var morphology = SIL.Motif.Host.Parser.ParseMorphEvidence.Read(
                 File.ReadAllText(evidence.AnalysesPath!), ["motifa", "motifb"])
                 .Select((row, index) => row with
@@ -848,8 +853,8 @@ public sealed class PanGlossAssessorTests : IDisposable
                 BatchEvidence = evidence with
                 {
                     AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
-                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
-                    StandardErrorSha256 = BatchInvocationEvidence.DigestFile(evidence.StandardErrorPath),
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                    StandardErrorSha256 = BatchInvocationEvidence.DigestFile(evidence.StandardErrorPath!),
                 },
             };
         }

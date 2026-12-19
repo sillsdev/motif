@@ -298,16 +298,56 @@ public sealed class RetainedInvocationRepository
     private static void InsertAggregate(
         SqliteConnection connection, SqliteTransaction transaction, RetainedInvocationRecord retained)
     {
+        var fullSelectionJson = JsonSerializer.Serialize(retained.Selection, JsonOptions);
+        StoredPayload? selectionPayload = null;
+        var compactSelectionJson = fullSelectionJson;
+        if (retained.Selection.PastedWords.Count >= 16 || retained.Selection.ResolvedWords.Count >= 16 || fullSelectionJson.Length > 512)
+        {
+            selectionPayload = new StoredPayload(StoredPayload.CompressBytes(Encoding.UTF8.GetBytes(fullSelectionJson)));
+            compactSelectionJson = JsonSerializer.Serialize(
+                retained.Selection with { PastedWords = [], ResolvedWords = [] }, JsonOptions);
+        }
+
+        var fullScopeJson = retained.ScopeJson;
+        StoredPayload? scopePayload = null;
+        var compactScopeJson = fullScopeJson;
+        if (fullScopeJson.Length > 512)
+        {
+            try
+            {
+                var trial = ScopeCodec.ReadTrial(fullScopeJson, "retained");
+                if (trial.Words.Count > 0)
+                {
+                    scopePayload = new StoredPayload(StoredPayload.CompressBytes(Encoding.UTF8.GetBytes(fullScopeJson)));
+                    compactScopeJson = ScopeCodec.Write(trial with { Words = [] });
+                }
+            }
+            catch (ReportRefusalException) { }
+        }
+
+        foreach (var payload in new[] { selectionPayload, scopePayload }.OfType<StoredPayload>().DistinctBy(p => p.Key, StringComparer.Ordinal))
+        {
+            using var payloadCmd = connection.CreateCommand();
+            payloadCmd.Transaction = transaction;
+            payloadCmd.CommandText = "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) " +
+                "ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;";
+            payloadCmd.Parameters.AddWithValue("$hash", payload.Hash);
+            payloadCmd.Parameters.AddWithValue("$payload", payload.Bytes);
+            payloadCmd.ExecuteNonQuery();
+        }
+
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO RetainedInvocations
                 (InvocationId, ProjectKey, BaselineToken, BaselineRootDirectory, BaselineFwDataPath,
                  BaselineSourceLastWriteUtc, BaselinePublishedUtc, SavedUtc, SelectionDescriptorJson,
-                 SelectionDescriptorSha256, ExpectedKindsJson, Assessor, ScopeJson, ScopeDigest, ArtifactInvocationId)
+                 SelectionDescriptorSha256, ExpectedKindsJson, Assessor, ScopeJson, ScopeDigest,
+                 ArtifactInvocationId, SelectionDescriptorPayload, ScopePayload)
             VALUES
                 ($invocation, $project, $baseline, $root, $fwdata, $sourceSaved, $published, $saved,
-                 $selection, $selectionSha, $expectedKinds, $assessor, $scope, $scopeDigest, $artifact);
+                 $selection, $selectionSha, $expectedKinds, $assessor, $scope, $scopeDigest,
+                 $artifact, $selectionPayload, $scopePayload);
             """;
         command.Parameters.AddWithValue("$invocation", retained.InvocationId);
         command.Parameters.AddWithValue("$project", retained.ProjectKey);
@@ -318,15 +358,17 @@ public sealed class RetainedInvocationRepository
         command.Parameters.AddWithValue("$sourceSaved", Utc(retained.BaselineSourceLastWriteUtc));
         command.Parameters.AddWithValue("$published", Utc(retained.BaselinePublishedUtc));
         command.Parameters.AddWithValue("$saved", Utc(retained.SavedUtc));
-        command.Parameters.AddWithValue("$selection", JsonSerializer.Serialize(retained.Selection, JsonOptions));
+        command.Parameters.AddWithValue("$selection", compactSelectionJson);
         command.Parameters.AddWithValue("$selectionSha", retained.Selection.DescriptorSha256);
         command.Parameters.AddWithValue("$expectedKinds",
             JsonSerializer.Serialize(retained.Members.Select(member => member.Kind)
                 .OrderBy(kind => kind, StringComparer.Ordinal), JsonOptions));
         command.Parameters.AddWithValue("$assessor", retained.Assessor);
-        command.Parameters.AddWithValue("$scope", retained.ScopeJson);
+        command.Parameters.AddWithValue("$scope", compactScopeJson);
         command.Parameters.AddWithValue("$scopeDigest", retained.ScopeDigest);
         command.Parameters.AddWithValue("$artifact", retained.ArtifactInvocationId);
+        command.Parameters.AddWithValue("$selectionPayload", (object?)selectionPayload?.Hash ?? DBNull.Value);
+        command.Parameters.AddWithValue("$scopePayload", (object?)scopePayload?.Hash ?? DBNull.Value);
         command.ExecuteNonQuery();
     }
 
@@ -356,17 +398,27 @@ public sealed class RetainedInvocationRepository
         command.CommandText = "SELECT InvocationId, ProjectKey, BaselineToken, BaselineRootDirectory, " +
             "BaselineFwDataPath, BaselineSourceLastWriteUtc, BaselinePublishedUtc, SavedUtc, " +
             "SelectionDescriptorJson, SelectionDescriptorSha256, ExpectedKindsJson, Assessor, ScopeJson, " +
-            "ScopeDigest, ArtifactInvocationId " +
+            "ScopeDigest, ArtifactInvocationId, " +
+            "(SELECT Payload FROM AssessmentWordPayloads WHERE Hash = RetainedInvocations.SelectionDescriptorPayload), " +
+            "(SELECT Payload FROM AssessmentWordPayloads WHERE Hash = RetainedInvocations.ScopePayload), " +
+            "(SelectionDescriptorPayload IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = RetainedInvocations.SelectionDescriptorPayload)) OR " +
+            "(ScopePayload IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = RetainedInvocations.ScopePayload)) " +
             "FROM RetainedInvocations WHERE InvocationId = $invocation;";
         command.Parameters.AddWithValue("$invocation", invocationId);
         using var reader = command.ExecuteReader();
         if (!reader.Read()) return null;
         try
         {
+            if (reader.GetInt64(17) != 0)
+                throw new InvalidDataException("A retained invocation payload is missing.");
             var baselineJson = reader.GetString(2);
             var baseline = JsonSerializer.Deserialize<BaselineToken>(baselineJson, MotifJson.CreateOptions())
                 ?? throw new JsonException("Missing Baseline token.");
-            var selection = JsonSerializer.Deserialize<SelectionDescriptor>(reader.GetString(8), JsonOptions)
+            var selectionJson = reader.IsDBNull(15) ? reader.GetString(8)
+                : Encoding.UTF8.GetString(StoredPayload.DecompressBytes((byte[])reader.GetValue(15)));
+            var scopeJson = reader.IsDBNull(16) ? reader.GetString(12)
+                : Encoding.UTF8.GetString(StoredPayload.DecompressBytes((byte[])reader.GetValue(16)));
+            var selection = JsonSerializer.Deserialize<SelectionDescriptor>(selectionJson, JsonOptions)
                 ?? throw new JsonException("Missing Selection descriptor.");
             var selectionSha = reader.GetString(9);
             if (!StringComparer.Ordinal.Equals(selection.DescriptorSha256, selectionSha))
@@ -374,7 +426,7 @@ public sealed class RetainedInvocationRepository
             var record = new RetainedInvocationRecord(
                 reader.GetString(0), reader.GetString(1), baseline, reader.GetString(3), reader.GetString(4),
                 ParseUtc(reader.GetString(5)), ParseUtc(reader.GetString(6)), ParseUtc(reader.GetString(7)), selection,
-                reader.GetString(11), reader.GetString(12), reader.GetString(13), reader.GetString(14), []);
+                reader.GetString(11), scopeJson, reader.GetString(13), reader.GetString(14), []);
             return new StoredAggregate(record, reader.GetString(10));
         }
         catch (InvalidDataException) { throw; }

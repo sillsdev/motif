@@ -605,8 +605,8 @@ public static class ArtifactRetentionCommands
                         "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads", "ExecutableVersion",
                         "ExecutablePath", "AnalysesPath", "AnalysesSha256", "StoppedWordRetry", "SecondPassScreen", "GrammarWarnings",
                         "GrammarExportFormat", "ApprovedExpectationsSha256", "ImportedSnapshotPath", "ImportedSnapshotSha256"],
-                    ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
-                        "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256",
+                    ["InvocationId", "SourceBytesSha256", "ExecutableBytesSha256",
+                        "WordsSha256", "TsvSha256", "StandardErrorSha256",
                         "PerWordTimeoutMs", "PerWordParserWorkLimit", "Threads"],
                     "invocation evidence");
                 if (evidenceDocument.RootElement.TryGetProperty("StoppedWordRetry", out var retry) &&
@@ -1273,11 +1273,14 @@ public static class ArtifactRetentionCommands
     }
 
     private static bool IsCompleteEvidence(BatchInvocationEvidence evidence) =>
-        IsAbsolutePath(evidence.SourcePath) && IsAbsolutePath(evidence.WordsPath) &&
-        IsAbsolutePath(evidence.TsvPath) && IsAbsolutePath(evidence.StandardErrorPath) &&
+        (evidence.SourcePath is null || IsAbsolutePath(evidence.SourcePath)) &&
+        (evidence.WordsPath is null || IsAbsolutePath(evidence.WordsPath)) &&
+        (evidence.TsvPath is null || IsAbsolutePath(evidence.TsvPath)) &&
+        (evidence.StandardErrorPath is null || IsAbsolutePath(evidence.StandardErrorPath)) &&
         IsDigest(evidence.SourceBytesSha256) && IsDigest(evidence.WordsSha256) &&
         IsDigest(evidence.TsvSha256) && IsDigest(evidence.StandardErrorSha256) &&
-        (evidence.StoppedWordRetry?.RetryStandardErrorSha256 is null || Path.GetDirectoryName(evidence.TsvPath) is not null) &&
+        (evidence.StoppedWordRetry?.RetryStandardErrorSha256 is null || evidence.TsvPath is null ||
+         Path.GetDirectoryName(evidence.TsvPath) is not null) &&
         (evidence.AnalysesPath is null && evidence.AnalysesSha256 is null ||
          IsAbsolutePath(evidence.AnalysesPath) && IsDigest(evidence.AnalysesSha256)) &&
         (evidence.ImportedSnapshotPath is null && evidence.ImportedSnapshotSha256 is null ||
@@ -1285,11 +1288,11 @@ public static class ArtifactRetentionCommands
 
     private static IEnumerable<string> EvidencePaths(BatchInvocationEvidence evidence)
     {
-        yield return MachineScope.FullPath(evidence.SourcePath);
-        yield return MachineScope.FullPath(evidence.WordsPath);
-        yield return MachineScope.FullPath(evidence.TsvPath);
-        yield return MachineScope.FullPath(evidence.StandardErrorPath);
-        if (evidence.StoppedWordRetry?.RetryStandardErrorSha256 is not null)
+        if (evidence.SourcePath is not null) yield return MachineScope.FullPath(evidence.SourcePath);
+        if (evidence.WordsPath is not null) yield return MachineScope.FullPath(evidence.WordsPath);
+        if (evidence.TsvPath is not null) yield return MachineScope.FullPath(evidence.TsvPath);
+        if (evidence.StandardErrorPath is not null) yield return MachineScope.FullPath(evidence.StandardErrorPath);
+        if (evidence.StoppedWordRetry?.RetryStandardErrorSha256 is not null && evidence.TsvPath is not null)
             yield return Path.Combine(Path.GetDirectoryName(evidence.TsvPath)!, StoppedWordRetry.StandardErrorFileName);
         if (evidence.AnalysesPath is not null) yield return MachineScope.FullPath(evidence.AnalysesPath);
         if (evidence.ImportedSnapshotPath is not null) yield return MachineScope.FullPath(evidence.ImportedSnapshotPath);

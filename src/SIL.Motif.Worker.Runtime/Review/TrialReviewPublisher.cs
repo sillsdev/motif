@@ -96,9 +96,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             if (item.Changed == true) changedWords.Add(item.Word);
             var isExplicit = explicitWords.Contains(item.Word);
             if (isExplicit) explicitCaseKeys.Add(item.CaseKey);
-            if (item.Changed != false || item.Flags.Count > 0 || item.Before.Completion != Completion.Complete ||
-                item.After.Completion != Completion.Complete || item.Memberships.Count > 0 || item.Assertions.Count > 0 ||
-                (item.Sources?.Count ?? 0) > 0 || isExplicit)
+            if (item.Changed != false || item.ReadingLosses.Count > 0 || item.Flags.Count > 0 ||
+                item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete ||
+                item.NewNoParse || item.NewApprovedLoss || item.NewlyAcceptedNegative ||
+                item.Limitations.Count > 0 || isExplicit)
                 materialEstimateCount++;
             if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete) measuredCount++;
             if (item.Before.Parsed == true)
@@ -125,13 +126,18 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
         }
         var facts = accumulator.Snapshot();
-        var manifestBytes = JsonSerializer.SerializeToUtf8Bytes(new { input = reference.Sha256, job.JobId,
-            job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm }, MotifJson.CreateOptions());
         // A declaration made after the Trial is part of what the report was built from, so it changes the digest.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
-        var digestBytes = declaredLines.Length == 0 ? manifestBytes
-            : [.. manifestBytes, .. System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredLines))];
-        var digest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(digestBytes));
+        string digest;
+        using (var hashing = new HashingCountingStream())
+        {
+            JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
+                job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm },
+                MotifJson.CreateOptions());
+            if (declaredLines.Length > 0)
+                hashing.Write(System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredLines)));
+            digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
+        }
         var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Distinct(StringComparer.Ordinal).ToArray();
         var afterAssessmentIds = AfterAssessments(job.ResultJson).Distinct(StringComparer.Ordinal).ToArray();
@@ -238,7 +244,20 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
-        var estimate = checked((long)manifestBytes.Length * 12 + (long)materialEstimateCount * 20_000 + 100_000);
+        var workEstimateCount = 0;
+        if (work is not null)
+        {
+            var oldWorkByKey = work.Before.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
+            var newWorkByKey = work.After.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
+            foreach (var key in work.RequiredCases)
+            {
+                if (!oldWorkByKey.TryGetValue(key, out var oldWork) || !newWorkByKey.TryGetValue(key, out var newWork) ||
+                    !oldWork.Complete || !newWork.Complete || oldWork.Work != newWork.Work)
+                    workEstimateCount++;
+            }
+        }
+        // Estimate strictly from the sparse rows persisted to SQLite, never the discarded full in-memory ledger.
+        var estimate = checked((long)(materialEstimateCount + inputs.Sets.Count + workEstimateCount) * 20_000 + 100_000);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
@@ -382,6 +401,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ParsedBeforeFormsCount = parsedBeforeFormsCount,
         };
         var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
+        estimate = checked(estimate + (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 20_000);
         var sections = new List<string> { "evidence" };
         if (wordWorkRows is not null) sections.Add("parser-work");
         if (warningRows is not null) sections.Add("warnings");
@@ -471,8 +491,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             scopeDigest, tokeniser is null || tokeniserVersion is null ? null : new TokeniserPin(tokeniser, tokeniserVersion));
     }
 
-    private static string Digest<T>(T value) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(
-        JsonSerializer.SerializeToUtf8Bytes(value, MotifJson.CreateOptions())));
+    private static string Digest<T>(T value)
+    {
+        using var hashing = new HashingCountingStream();
+        JsonSerializer.Serialize(hashing, value, MotifJson.CreateOptions());
+        return "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
+    }
 
     private static Dictionary<string, TrialReviewObservation> Index(IReadOnlyList<TrialReviewObservation> observations)
     {
@@ -594,11 +618,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private static async IAsyncEnumerable<ReviewSectionItem> Sections(IEnumerable<ReviewSectionItem> rows,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        var emitted = 0;
         foreach (var row in rows)
         {
             ct.ThrowIfCancellationRequested();
             yield return row;
-            await Task.Yield();
+            if ((++emitted & 255) == 0) await Task.Yield();
         }
     }
 
@@ -625,11 +650,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
         [EnumeratorCancellation] CancellationToken ct)
     {
+        var emitted = 0;
         foreach (var item in Classify(inputs, before, after))
         {
             ct.ThrowIfCancellationRequested();
             yield return item;
-            await Task.Yield();
+            if ((++emitted & 255) == 0) await Task.Yield();
         }
     }
 
@@ -700,6 +726,55 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 measure.Limitation is null ? measure.EvidenceChanged.Count : null, measure.Unit,
                 measure.Limitation is null ? EvidenceState.Complete : EvidenceState.Unavailable)).ToArray() ?? [],
             new EffectsSummary(null, false), facts.Sections);
+    }
+}
+
+/// <summary>Streams UTF-8 JSON straight into a SHA-256 hash and counts bytes without buffering.</summary>
+internal sealed class HashingCountingStream : Stream
+{
+    private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+    public long BytesWritten { get; private set; }
+    public override bool CanRead => false;
+    public override bool CanSeek => false;
+    public override bool CanWrite => true;
+    public override long Length => BytesWritten;
+    public override long Position
+    {
+        get => BytesWritten;
+        set => throw new NotSupportedException();
+    }
+
+    public byte[] GetHashAndReset() => _hash.GetHashAndReset();
+
+    public override void Flush() { }
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count)
+    {
+        _hash.AppendData(buffer, offset, count);
+        BytesWritten += count;
+    }
+
+    public override void Write(ReadOnlySpan<byte> buffer)
+    {
+        _hash.AppendData(buffer);
+        BytesWritten += buffer.Length;
+    }
+
+    public override void WriteByte(byte value)
+    {
+        Span<byte> single = [value];
+        _hash.AppendData(single);
+        BytesWritten++;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) _hash.Dispose();
+        base.Dispose(disposing);
     }
 }
 

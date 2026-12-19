@@ -345,21 +345,24 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     {
                         if (!importedSnapshot.Matches(stagedSource))
                             return new PanGlossOutcome.Incomplete("The imported snapshot's project changed before staging.", string.Empty);
-                        var stagedSnapshot = Path.Combine(scratch, "grammar-snapshot.json");
-                        if (batch.SharedArtifactDirectory is { } snapshotDirectory)
+                        if (!importedSnapshot.Ephemeral)
                         {
-                            try
+                            var stagedSnapshot = Path.Combine(scratch, "grammar-snapshot.json");
+                            if (batch.SharedArtifactDirectory is { } snapshotDirectory)
                             {
-                                stagedSnapshot = SharedAssessmentArtifacts.Publish(snapshotDirectory, importedSnapshot.Path,
-                                    importedSnapshot.TransferOwnership);
-                                batch.OnSharedArtifactPublished?.Invoke(Path.GetFileNameWithoutExtension(stagedSnapshot));
+                                try
+                                {
+                                    stagedSnapshot = SharedAssessmentArtifacts.Publish(snapshotDirectory, importedSnapshot.Path,
+                                        importedSnapshot.TransferOwnership);
+                                    batch.OnSharedArtifactPublished?.Invoke(Path.GetFileNameWithoutExtension(stagedSnapshot));
+                                }
+                                catch (InvalidDataException) { File.Copy(importedSnapshot.Path, stagedSnapshot, overwrite: false); }
                             }
-                            catch (InvalidDataException) { File.Copy(importedSnapshot.Path, stagedSnapshot, overwrite: false); }
+                            else File.Copy(importedSnapshot.Path, stagedSnapshot, overwrite: false);
+                            importedSnapshot = importedSnapshot with { Path = stagedSnapshot };
+                            if (!importedSnapshot.Matches(stagedSource))
+                                return new PanGlossOutcome.Incomplete("The imported snapshot changed while staging.", string.Empty);
                         }
-                        else File.Copy(importedSnapshot.Path, stagedSnapshot, overwrite: false);
-                        importedSnapshot = importedSnapshot with { Path = stagedSnapshot };
-                        if (!importedSnapshot.Matches(stagedSource))
-                            return new PanGlossOutcome.Incomplete("The imported snapshot changed while staging.", string.Empty);
                     }
                     request = batch with { ProjectFilePath = stagedSource, ImportedSnapshot = importedSnapshot };
                     sourceDigest = SourceDigest(stagedSource);
@@ -521,8 +524,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     GrammarExportFormat = GrammarExportFormats.ForPath(capturedBatch.ProjectFilePath),
                     AnalysesPath = analysesPath,
                     AnalysesSha256 = analysesDigest,
-                    ImportedSnapshotPath = capturedBatch.ImportedSnapshot?.Path,
-                    ImportedSnapshotSha256 = capturedBatch.ImportedSnapshot?.SnapshotSha256,
+                    ImportedSnapshotPath = capturedBatch.ImportedSnapshot is { Ephemeral: false } kept ? kept.Path : null,
+                    ImportedSnapshotSha256 = capturedBatch.ImportedSnapshot is { Ephemeral: false } keptSha ? keptSha.SnapshotSha256 : null,
                     ExecutableVersion = version.Version,
                     ExecutablePath = MachineScope.FullPath(executable),
                 };

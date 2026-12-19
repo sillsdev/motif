@@ -163,14 +163,7 @@ internal static class BeforeAssessmentReuse
                     closest ??= "the stored scope differs";
                     continue;
                 }
-                if (!MatchesSource(invocation.SourcePath, invocation.SourceBytesSha256) ||
-                    !Matches(invocation.WordsPath, invocation.WordsSha256) ||
-                    !Matches(invocation.TsvPath, invocation.TsvSha256) ||
-                    !Matches(invocation.StandardErrorPath, invocation.StandardErrorSha256) ||
-                    !Matches(invocation.AnalysesPath, invocation.AnalysesSha256) ||
-                    ((invocation.ImportedSnapshotPath is null) != (invocation.ImportedSnapshotSha256 is null)) ||
-                    (invocation.ImportedSnapshotPath is not null &&
-                        !Matches(invocation.ImportedSnapshotPath, invocation.ImportedSnapshotSha256)))
+                if (!EvidenceIntact(record, invocation))
                 {
                     if (isBound || closest is null) closest = "a stored evidence file is missing or changed";
                     continue;
@@ -254,7 +247,7 @@ internal static class BeforeAssessmentReuse
                     : stored.Collect;
                 if (!collected.ToHashSet().SetEquals(scope.Collect)) continue;
                 var invocation = record.Invocation!;
-                if (!EvidenceIntact(invocation)) continue;
+                if (!EvidenceIntact(record, invocation)) continue;
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted);
                 if (detail is null) continue;
                 // The stored digest covers the run's own rows, so the current approvals are read over those same words.
@@ -292,6 +285,15 @@ internal static class BeforeAssessmentReuse
         }
         return best;
     }
+
+    private static bool EvidenceIntact(AssessmentRecord record, BatchInvocationEvidence invocation) =>
+        record.ProposalId is not null &&
+        invocation.SourcePath is null && invocation.WordsPath is null &&
+        invocation.TsvPath is null && invocation.StandardErrorPath is null &&
+        invocation.AnalysesPath is null && invocation.ImportedSnapshotPath is null &&
+        invocation.ImportedSnapshotSha256 is null
+            ? string.Equals(record.GrammarSourceSha256, invocation.SourceBytesSha256, StringComparison.Ordinal)
+            : EvidenceIntact(invocation);
 
     private static bool EvidenceIntact(BatchInvocationEvidence invocation) =>
         MatchesSource(invocation.SourcePath, invocation.SourceBytesSha256) &&

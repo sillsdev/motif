@@ -388,9 +388,6 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         || item.NewApprovedLoss
         || item.NewlyAcceptedNegative
         || item.Limitations.Count > 0
-        || item.Memberships.Count > 0
-        || item.Assertions.Count > 0
-        || (item.Sources?.Count ?? 0) > 0
         || (explicitCaseKeys is not null && explicitCaseKeys.Contains(item.CaseKey));
 
     private static bool ShouldPersistReadingEvents(ReviewCaseDelta item) =>
@@ -444,10 +441,10 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         return command.ExecuteScalar() is string json ? JsonSerializer.Deserialize<ReportPins>(json, ReviewJson.Options) : null;
     }
 
-    private sealed record SideTotals(long ApprovedMatched, long ApprovedMissing, long ApprovedUnknown,
+    internal sealed record SideTotals(long ApprovedMatched, long ApprovedMissing, long ApprovedUnknown,
         long ReferenceMatched, long ReferenceMissing, long ReferenceUnknown);
 
-    private static SideTotals? CountSide(ReviewCaseDelta item, ReviewCaseSideFacts side, HashSet<string> referenceIds)
+    internal static SideTotals? CountSide(ReviewCaseDelta item, ReviewCaseSideFacts side, HashSet<string> referenceIds)
     {
         if (!item.AssertionsCaptured && item.Assertions.Count == 0) return null;
         static (long Matched, long Missing, long Unknown) Count(IEnumerable<ReviewAssertion> assertions, ReviewCaseSideFacts side)
@@ -470,7 +467,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         return new(approved.Matched, approved.Missing, approved.Unknown, reference.Matched, reference.Missing, reference.Unknown);
     }
 
-    private static ExpectationOutcome ExpectationState(ReviewAssertion assertion, ReviewCaseSideFacts side)
+    internal static ExpectationOutcome ExpectationState(ReviewAssertion assertion, ReviewCaseSideFacts side)
     {
         if (!assertion.Eligible) return ExpectationOutcome.Unknown;
         if (assertion.WholeWordNegative)

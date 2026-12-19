@@ -42,7 +42,7 @@ internal static class StoppedWordRetryRunner
         else retryTime = secondPass.PerWordLimit;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         // A second pass takes every work-capped or timed-out word; the time retry takes a few timed-out ones.
-        var stopped = BatchTsvParser.ReadFile(evidence.TsvPath).Where(row => secondPass is null
+        var stopped = BatchTsvParser.ReadFile(evidence.TsvPath!).Where(row => secondPass is null
                 ? row.Outcome == WordOutcome.TimedOut
                 : row.Outcome is WordOutcome.TimedOut or WordOutcome.Capped)
             .OrderBy(row => row.Index).ToArray();
@@ -51,25 +51,22 @@ internal static class StoppedWordRetryRunner
         var firstPassTsvSha256 = evidence.TsvSha256;
         var firstPassAnalysesSha256 = evidence.AnalysesSha256;
         var screenedIndices = new HashSet<int>();
-        var firstPassKept = false;
         if (secondPass is not null)
         {
             // The screen's sound no settles a word as no parse; the rest are parsed again.
-            var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath,
+            var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath!,
                 evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass, cancellationToken).ConfigureAwait(false);
             evidence = evidence with { SecondPassScreen = screen.Record };
             if (screen.Settled.Count > 0)
             {
                 var noParse = SettledRows(screen.Settled);
                 var settledIndices = screen.Settled.Select(item => item.Index).ToArray();
-                if (!MergeIntoFiles(evidence.TsvPath, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses,
-                    () => KeepFirstPass(evidence)))
+                if (!MergeIntoFiles(evidence.TsvPath!, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses))
                     throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
-                firstPassKept = true;
                 evidence = evidence with
                 {
-                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
-                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath),
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
                 };
                 screenedIndices = screen.Settled.Select(item => item.Index).ToHashSet();
                 chosen = chosen.Where(row => !screenedIndices.Contains(row.Index)).ToArray();
@@ -82,13 +79,15 @@ internal static class StoppedWordRetryRunner
         AssessmentArtifactLease? lease = null;
         try
         {
-            var request = new PanGlossRequest.Batch(evidence.SourcePath, retryWords, retryTime,
+            var request = new PanGlossRequest.Batch(evidence.SourcePath!, retryWords, retryTime,
                 secondPass?.PerWordParserWorkLimit ?? first.PerWordParserWorkLimit, retryDirectory)
             {
                 CollectAnalyses = true,
                 StreamOutputs = true,
-                ImportedSnapshot = first.ImportedSnapshot is { } snapshot && evidence.ImportedSnapshotPath is { } path
-                    ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot,
+                ImportedSnapshot = first.ImportedSnapshot is { } snapshot
+                    ? (snapshot.Ephemeral ? snapshot with { TransferOwnership = false }
+                        : evidence.ImportedSnapshotPath is { } path ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot)
+                    : null,
                 SharedArtifactDirectory = first.SharedArtifactDirectory,
                 OnSharedArtifactPublished = first.OnSharedArtifactPublished,
                 OnAdmissionWait = onAdmissionWait,
@@ -110,28 +109,23 @@ internal static class StoppedWordRetryRunner
                 return Failed("the retry run did not complete: " + outcome.Message);
             if (retry.SourceBytesSha256 != evidence.SourceBytesSha256 ||
                 retry.ExecutableBytesSha256 != evidence.ExecutableBytesSha256 ||
-                BatchInvocationEvidence.DigestFile(retry.TsvPath) != retry.TsvSha256 ||
+                BatchInvocationEvidence.DigestFile(retry.TsvPath!) != retry.TsvSha256 ||
                 BatchInvocationEvidence.DigestFile(retry.AnalysesPath) != retry.AnalysesSha256 ||
                 (!string.IsNullOrEmpty(done.Output) && !BatchInvocationEvidence.TextMatchesDigest(done.Output, retry.TsvSha256)) ||
                 !BatchInvocationEvidence.TextMatchesDigest(done.StandardError, retry.StandardErrorSha256) ||
                 (done.MorphologyOutput is not null && !BatchInvocationEvidence.TextMatchesDigest(done.MorphologyOutput, retry.AnalysesSha256)))
                 return Failed("the retry run's source, parser or retained files did not match the first pass");
-            var retryRows = BatchTsvParser.ReadFile(retry.TsvPath).ToArray();
+            var retryRows = BatchTsvParser.ReadFile(retry.TsvPath!).ToArray();
             if (retryRows.Length != retryWords.Length || retryRows.Where((row, i) =>
                 row.Index != i || row.Word != retryWords[i]).Any())
                 return Failed("the retry run did not return one ordered row for every retried word");
-            var directory = Path.GetDirectoryName(evidence.TsvPath)!;
+            var directory = Path.GetDirectoryName(evidence.TsvPath!)!;
             var stderr = Path.Combine(directory, StoppedWordRetry.StandardErrorFileName);
-            File.Copy(retry.StandardErrorPath, stderr, overwrite: true);
+            File.Copy(retry.StandardErrorPath!, stderr, overwrite: true);
             if (BatchInvocationEvidence.DigestFile(stderr) != retry.StandardErrorSha256)
                 return Failed("the retained retry diagnostics did not match the completed retry");
-            if (!MergeFilesIntoTargets(evidence.TsvPath, evidence.AnalysesPath!, chosen.Select(row => row.Index).ToArray(),
-                retry.TsvPath, retry.AnalysesPath, () =>
-                {
-                    if (!firstPassKept) KeepFirstPass(evidence);
-                    File.Copy(retry.TsvPath, Path.Combine(directory, "retry.tsv"), overwrite: true);
-                    File.Copy(retry.AnalysesPath, Path.Combine(directory, "retry-analyses.jsonl"), overwrite: true);
-                }))
+            if (!MergeFilesIntoTargets(evidence.TsvPath!, evidence.AnalysesPath!, chosen.Select(row => row.Index).ToArray(),
+                retry.TsvPath!, retry.AnalysesPath))
                 return Failed("the retry rows could not be merged into the first-pass files");
 
             var recovered = retryRows.Count(row => row.Outcome is not (WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped));
@@ -161,8 +155,8 @@ internal static class StoppedWordRetryRunner
             };
             return new Outcome(evidence with
             {
-                TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath),
-                AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath),
+                TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
                 StoppedWordRetry = record,
             }, chosen.Select(row => row.Index).Concat(screenedIndices).ToHashSet());
         }
@@ -188,14 +182,6 @@ internal static class StoppedWordRetryRunner
         }
     }
 
-    /// <summary>Keeps the first pass's TSV and morphology beside the files a later step rewrites.</summary>
-    private static void KeepFirstPass(BatchInvocationEvidence evidence)
-    {
-        var directory = Path.GetDirectoryName(evidence.TsvPath)!;
-        File.Copy(evidence.TsvPath, Path.Combine(directory, "first-pass.tsv"), overwrite: true);
-        File.Copy(evidence.AnalysesPath!, Path.Combine(directory, "first-pass-analyses.jsonl"), overwrite: true);
-    }
-
     /// <summary>The rows of words a sound screen "no" settled: finished, no reading, in the position order <see cref="Merge"/> reads.</summary>
     internal static (string Tsv, string Analyses) SettledRows(IReadOnlyList<(int Index, string Word)> settled) =>
         (string.Concat(settled.Select((item, at) => $"{at}\t{item.Word}\t0\tok\t-\n")),
@@ -207,26 +193,24 @@ internal static class StoppedWordRetryRunner
          }, new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n")));
 
     private static bool MergeIntoFiles(
-        string tsvPath, string analysesPath, IReadOnlyList<int> indices, string retryTsv, string retryAnalyses,
-        Action beforeOverwrite)
+        string tsvPath, string analysesPath, IReadOnlyList<int> indices, string retryTsv, string retryAnalyses)
     {
         using var retryTsvReader = new StringReader(retryTsv);
         using var retryAnalysesReader = new StringReader(retryAnalyses);
-        return MergeFilesCore(tsvPath, analysesPath, indices, retryTsvReader, retryAnalysesReader, beforeOverwrite);
+        return MergeFilesCore(tsvPath, analysesPath, indices, retryTsvReader, retryAnalysesReader, null);
     }
 
     private static bool MergeFilesIntoTargets(
-        string tsvPath, string analysesPath, IReadOnlyList<int> indices, string retryTsvPath, string retryAnalysesPath,
-        Action beforeOverwrite)
+        string tsvPath, string analysesPath, IReadOnlyList<int> indices, string retryTsvPath, string retryAnalysesPath)
     {
         using var retryTsvReader = new StreamReader(retryTsvPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         using var retryAnalysesReader = new StreamReader(retryAnalysesPath, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
-        return MergeFilesCore(tsvPath, analysesPath, indices, retryTsvReader, retryAnalysesReader, beforeOverwrite);
+        return MergeFilesCore(tsvPath, analysesPath, indices, retryTsvReader, retryAnalysesReader, null);
     }
 
     private static bool MergeFilesCore(
         string tsvPath, string analysesPath, IReadOnlyList<int> indices, TextReader retryTsvReader, TextReader retryAnalysesReader,
-        Action beforeOverwrite)
+        Action? beforeOverwrite)
     {
         var utf8 = new UTF8Encoding(false);
         var tsvTemp = tsvPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -243,7 +227,7 @@ internal static class StoppedWordRetryRunner
                     tsvWriter, analysesWriter, trailingNewline: true))
                     return false;
             }
-            beforeOverwrite();
+            beforeOverwrite?.Invoke();
             File.Move(tsvTemp, tsvPath, overwrite: true);
             File.Move(analysesTemp, analysesPath, overwrite: true);
             return true;

@@ -46,7 +46,7 @@ public sealed class SnapshotBatchRealParserTests(PristineProjectFixture pristine
         var evidence = Assert.IsType<BatchInvocationEvidence>(snapshotBatch.BatchEvidence);
 
         Assert.Equal(".json", Path.GetExtension(evidence.SourcePath));
-        Assert.Equal(File.ReadAllBytes(snapshot), File.ReadAllBytes(evidence.SourcePath));
+        Assert.Equal(File.ReadAllBytes(snapshot), File.ReadAllBytes(evidence.SourcePath!));
         Assert.Equal(BatchInvocationEvidence.DigestFile(snapshot), evidence.SourceBytesSha256);
         Assert.Equal(ParseResults(sourceBatch.Output), ParseResults(snapshotBatch.Output));
         Assert.Equal(AnalysisResults(sourceBatch.MorphologyOutput!), AnalysisResults(snapshotBatch.MorphologyOutput!));
@@ -60,7 +60,7 @@ public sealed class SnapshotBatchRealParserTests(PristineProjectFixture pristine
         });
         var sourceFacts = await Run(new PanGlossRequest.Facts(snapshot, context, Light: true));
         using var sourceLease = sourceFacts.FactsArtifactLease;
-        var snapshotFacts = await Run(new PanGlossRequest.Facts(evidence.SourcePath, context, Light: true));
+        var snapshotFacts = await Run(new PanGlossRequest.Facts(evidence.SourcePath!, context, Light: true));
         using var snapshotLease = snapshotFacts.FactsArtifactLease;
         Assert.Equal(sourceFacts.Facts!.ModelFingerprint, snapshotFacts.Facts!.ModelFingerprint);
         Assert.Equal(ReadFacts(sourceFacts.Facts.Path), ReadFacts(snapshotFacts.Facts.Path));

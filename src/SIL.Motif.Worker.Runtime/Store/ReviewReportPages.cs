@@ -67,9 +67,9 @@ public sealed partial class ReviewReportRepository
         var header = RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
         var result = request.Section switch
         {
-            "sampled-tokens" => ReadTokens(connection, transaction, request, digest, last),
-            "controls" or "negative-controls" => ReadControlMemberships(connection, transaction, request, digest, last),
-            "paradigm-cells" => ReadCells(connection, transaction, request, digest, last),
+            "sampled-tokens" => ReadTokens(connection, transaction, header, request, digest, last),
+            "controls" or "negative-controls" => ReadControlMemberships(connection, transaction, header, request, digest, last),
+            "paradigm-cells" => ReadCells(connection, transaction, header, request, digest, last),
             _ when ReviewReportPages.IsEventSection(request.Section) => ReadSectionRows(connection, transaction, header, request, digest, last),
             _ => ReadWords(connection, transaction, header, request, digest, last),
         };
@@ -267,7 +267,7 @@ public sealed partial class ReviewReportRepository
         if (request.Kind is "memberships" or "variants")
         {
             var page = request.Kind == "variants"
-                ? ReadVariantChildren(connection, transaction, request, digest, lastText, parent)
+                ? ReadVariantChildren(connection, transaction, header, request, digest, lastText, parent)
                 : ReadMembershipChildren(connection, transaction, header, request, digest, last);
             transaction.Commit();
             return page;
@@ -285,14 +285,25 @@ public sealed partial class ReviewReportRepository
                 var deltaInputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId);
                 if (deltaInputs is null)
                     return new ReviewPage(request.Kind, digest, request.Kind, null, null, 0, request.Limit, null, ListAvailability.Unavailable, []);
-                if (deltaInputs.Cases.Any(c => string.Equals(c.CaseKey, request.CaseKey, StringComparison.Ordinal)))
+                if (deltaInputs.Cases.FirstOrDefault(c => string.Equals(c.CaseKey, request.CaseKey, StringComparison.Ordinal)) is { } planned)
                 {
-                    if (request.Kind != "readings")
-                        return new ReviewPage(request.Kind, digest, request.Kind, 0, 0, 0, request.Limit, null, ListAvailability.Complete, []);
+                    if (request.Kind == "expectations")
+                    {
+                        var evidence = SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header,
+                            new HashSet<string>(StringComparer.Ordinal) { planned.Word });
+                        evidence.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
+                        evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
+                        ListAvailability? availabilityOverride = planned.Assertions.Count == 0 ? null
+                            : evidence.BeforeAvailable && evidence.AfterAvailable ? null
+                            : evidence.BeforeAvailable || evidence.AfterAvailable ? ListAvailability.Partial
+                            : ListAvailability.Unavailable;
+                        return PageHydratedRows(request, digest, last,
+                            SparseReportHydrator.BuildExpectationRows(planned, bw, aw), availabilityOverride);
+                    }
                     var hydrated = SparseReportHydrator.TryBuildReadingRows(_database, connection, transaction, header, request.CaseKey, request.Side);
                     if (hydrated is null)
                         return new ReviewPage(request.Kind, digest, request.Kind, null, null, 0, request.Limit, null, ListAvailability.Unavailable, []);
-                    return PageHydratedReadings(request, digest, last, hydrated);
+                    return PageHydratedRows(request, digest, last, hydrated);
                 }
             }
             throw new KeyNotFoundException("The review case was not found.");
@@ -331,7 +342,7 @@ public sealed partial class ReviewReportRepository
             if (fallbackReadings is null || (fallbackReadings.Count == 0 && expectedReadings > 0))
                 return new ReviewPage(request.Kind, digest, request.Kind, null, null, 0, request.Limit, null, ListAvailability.Unavailable, []);
             if (fallbackReadings.Count > 0)
-                return PageHydratedReadings(request, digest, last, fallbackReadings);
+                return PageHydratedRows(request, digest, last, fallbackReadings);
         }
         using var command = PageCommand(connection, transaction,
             "SELECT e.Ordinal,e.FactsJson,p.Payload FROM ReviewReportEvents e LEFT JOIN AssessmentWordPayloads p ON p.Hash = e.PayloadHash WHERE e.ReportId=$report AND e.CaseKey=$case AND json_extract(e.FactsJson,'$.kind')=$kind AND ($side IS NULL OR json_extract(e.FactsJson,'$.side')=$side) AND e.Ordinal>$last ORDER BY e.Ordinal LIMIT $limit;",
@@ -358,8 +369,9 @@ public sealed partial class ReviewReportRepository
             buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
-    private static ReviewPage PageHydratedReadings(
-        ReviewChildPageRequest request, string digest, int last, IReadOnlyList<ReadingRow> rows)
+    private static ReviewPage PageHydratedRows(
+        ReviewChildPageRequest request, string digest, int last, IReadOnlyList<ReviewRow> rows,
+        ListAvailability? availabilityOverride = null)
     {
         var buf = new ReviewPageBuffer(request.Limit);
         var current = last;
@@ -370,12 +382,13 @@ public sealed partial class ReviewReportRepository
         }
         var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Kind, digest, 1, current.ToString(CultureInfo.InvariantCulture), request.Kind, request.CaseKey)) : null;
+        var availability = availabilityOverride ?? (buf.Partial ? ListAvailability.Partial : ListAvailability.Complete);
         return new ReviewPage(request.Kind, digest, request.Kind, rows.Count, rows.Count, buf.Items.Count, request.Limit, next,
-            buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
+            availability, buf.Items);
     }
 
-    private static ReviewPage ReadVariantChildren(SqliteConnection connection, SqliteTransaction transaction,
-        ReviewChildPageRequest request, string digest, string? last, string parent)
+    private ReviewPage ReadVariantChildren(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header, ReviewChildPageRequest request, string digest, string? last, string parent)
     {
         var args = new List<(string, object?)> { ("$report", request.ReportId.Value), ("$set", request.SetId), ("$cell", request.CaseKey) };
         const string source = " FROM ReviewReportMemberships m JOIN ReviewReportCases c ON c.ReportId=m.ReportId AND c.CaseKey=m.CaseKey " +
@@ -384,33 +397,96 @@ public sealed partial class ReviewReportRepository
         var tuple = last is null ? null : ReadTuple(last, 2);
         if (tuple is not null && (!int.TryParse(tuple[1], NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal) || ordinal < 0))
             throw new ReviewCursorInvalidException();
-        args.Add(("$case", tuple?[0]));
-        args.Add(("$ordinal", tuple is null ? -1 : int.Parse(tuple[1], CultureInfo.InvariantCulture)));
+        var lastCase = tuple?[0];
+        var lastOrdinal = tuple is null ? -1 : int.Parse(tuple[1], CultureInfo.InvariantCulture);
+
+        var omitted = Array.Empty<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+        if (header.IsDeltaIndexed)
+        {
+            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException();
+            var materialKeys = SparseReportHydrator.ReadMaterialCaseKeys(connection, transaction, request.ReportId.Value);
+            omitted = inputs.Cases
+                .Where(c => !materialKeys.Contains(c.CaseKey))
+                .SelectMany(c => c.Memberships.Select((m, idx) => (c, idx, m)))
+                .Where(item => item.m.Role == "paradigm-cells" &&
+                    string.Equals(item.m.SetId, request.SetId, StringComparison.Ordinal) &&
+                    string.Equals(item.m.CellId, request.CaseKey, StringComparison.Ordinal))
+                .OrderBy(item => item.c.CaseKey, StringComparer.Ordinal)
+                .ThenBy(item => item.idx)
+                .ToArray();
+            total += omitted.Length;
+        }
+        var omittedPos = 0;
+        if (lastCase is not null)
+        {
+            while (omittedPos < omitted.Length &&
+                CompareCaseOrdinal(omitted[omittedPos].Planned.CaseKey, omitted[omittedPos].Ordinal, lastCase, lastOrdinal) <= 0)
+                omittedPos++;
+        }
+        var prefetch = omitted.Skip(omittedPos).Take(request.Limit).Select(item => item.Planned.Word)
+            .ToHashSet(StringComparer.Ordinal);
+        var evidence = prefetch.Count == 0 ? null
+            : SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header, prefetch);
+
+        args.Add(("$case", lastCase));
+        args.Add(("$ordinal", lastOrdinal));
         args.Add(("$limit", request.Limit + 1));
         using var command = PageCommand(connection, transaction,
             "SELECT m.CaseKey,m.Ordinal,m.FactsJson,c.WordKey,c.Word,c.WritingSystemId,c.FactsJson" + source +
             " AND ($case IS NULL OR (m.CaseKey,m.Ordinal)>($case,$ordinal)) ORDER BY m.CaseKey,m.Ordinal LIMIT $limit;", args.ToArray());
         using var reader = command.ExecuteReader();
+        var dbHasRow = reader.Read();
         var items = new List<ReviewRow>();
         string? anchor = null;
         var bytes = 16 * 1024;
         var partial = false;
         var more = false;
-        while (reader.Read())
+        while (dbHasRow || omittedPos < omitted.Length)
         {
             if (items.Count == request.Limit) { more = true; break; }
-            var key = reader.GetString(0);
-            var member = JsonSerializer.Deserialize<ReviewMembership>(reader.GetString(2), ReviewJson.Options) ?? throw new InvalidDataException("Invalid variant index.");
-            var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(6), ReviewJson.Options) ?? throw new InvalidDataException("Invalid case index.");
-            var link = facts.ReadingsAvailable ? ChildLink(request.ProjectKey, request.ReportId, key, "readings") : null;
-            var memberLink = ChildLink(request.ProjectKey, request.ReportId, key, "memberships/" + reader.GetInt32(1).ToString(CultureInfo.InvariantCulture));
-            var (beforeReadings, afterReadings) = ReadingTotals(connection, transaction, request.ReportId.Value, key, facts.ReadingsAvailable);
-            ReviewRow row = new ReviewWordRow(key, reader.GetString(3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
-                SideFacts(facts.Before, link, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, link, afterReadings, facts.AfterCounts), facts.Flags,
-                CaseCauses(connection, transaction, request.ReportId.Value, key, facts), [member.SetId], 1,
-                member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
-                new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
-                link is null ? [memberLink] : [memberLink, link]);
+            bool takeDb;
+            if (!dbHasRow) takeDb = false;
+            else if (omittedPos >= omitted.Length) takeDb = true;
+            else takeDb = CompareCaseOrdinal(reader.GetString(0), reader.GetInt32(1),
+                omitted[omittedPos].Planned.CaseKey, omitted[omittedPos].Ordinal) <= 0;
+            ReviewRow row;
+            string nextKey;
+            int nextOrdinal;
+            if (takeDb)
+            {
+                nextKey = reader.GetString(0);
+                nextOrdinal = reader.GetInt32(1);
+                var member = JsonSerializer.Deserialize<ReviewMembership>(reader.GetString(2), ReviewJson.Options) ?? throw new InvalidDataException("Invalid variant index.");
+                var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(6), ReviewJson.Options) ?? throw new InvalidDataException("Invalid case index.");
+                var link = facts.ReadingsAvailable ? ChildLink(request.ProjectKey, request.ReportId, nextKey, "readings") : null;
+                var memberLink = ChildLink(request.ProjectKey, request.ReportId, nextKey, "memberships/" + nextOrdinal.ToString(CultureInfo.InvariantCulture));
+                var (beforeReadings, afterReadings) = ReadingTotals(connection, transaction, request.ReportId.Value, nextKey, facts.ReadingsAvailable);
+                row = new ReviewWordRow(nextKey, reader.GetString(3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
+                    SideFacts(facts.Before, link, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, link, afterReadings, facts.AfterCounts), facts.Flags,
+                    CaseCauses(connection, transaction, request.ReportId.Value, nextKey, facts), [member.SetId], 1,
+                    member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
+                    new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
+                    link is null ? [memberLink] : [memberLink, link]);
+            }
+            else
+            {
+                var (planned, memberOrdinal, member) = omitted[omittedPos];
+                nextKey = planned.CaseKey;
+                nextOrdinal = memberOrdinal;
+                evidence!.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
+                evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
+                var wordRow = SparseReportHydrator.BuildWordRow(request.ProjectKey, request.ReportId, planned, bw, aw);
+                var readingLink = wordRow.Links.FirstOrDefault(l => l.Name == "readings");
+                var memberLink = ChildLink(request.ProjectKey, request.ReportId, nextKey, "memberships/" + memberOrdinal.ToString(CultureInfo.InvariantCulture));
+                row = wordRow with
+                {
+                    SetIds = [member.SetId],
+                    MembershipsTotal = 1,
+                    ExpectationsTotal = member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
+                    Links = readingLink is null ? [memberLink] : [memberLink, readingLink],
+                };
+            }
             var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
             if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
             if (bytes + size > PageBytes)
@@ -422,7 +498,9 @@ public sealed partial class ReviewReportRepository
             }
             bytes += size;
             items.Add(row);
-            anchor = JsonSerializer.Serialize(new[] { key, reader.GetInt32(1).ToString(CultureInfo.InvariantCulture) });
+            anchor = JsonSerializer.Serialize(new[] { nextKey, nextOrdinal.ToString(CultureInfo.InvariantCulture) });
+            if (takeDb) dbHasRow = reader.Read();
+            else omittedPos++;
         }
         var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Kind, digest, 1, anchor!, request.Kind, parent)) : null;
@@ -439,8 +517,40 @@ public sealed partial class ReviewReportRepository
         if (exists.ExecuteScalar() is null)
         {
             if (header.IsDeltaIndexed && SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId) is { } inputs &&
-                inputs.Cases.Any(c => string.Equals(c.CaseKey, request.CaseKey, StringComparison.Ordinal)))
-                return new ReviewPage(request.Kind, digest, request.Kind, 0, 0, 0, request.Limit, null, ListAvailability.Complete, []);
+                inputs.Cases.FirstOrDefault(c => string.Equals(c.CaseKey, request.CaseKey, StringComparison.Ordinal)) is { } planned)
+            {
+                if (planned.Memberships.Count == 0)
+                    return new ReviewPage(request.Kind, digest, request.Kind, 0, 0, 0, request.Limit, null, ListAvailability.Complete, []);
+                var evidence = SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header,
+                    new HashSet<string>(StringComparer.Ordinal) { planned.Word });
+                evidence.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
+                evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
+                var delta = SparseReportHydrator.ClassifyCase(planned, bw, aw);
+                var wordRow = SparseReportHydrator.BuildWordRow(request.ProjectKey, request.ReportId, planned, bw, aw);
+                var readingLink = wordRow.Links.FirstOrDefault(l => l.Name == "readings");
+                var hydratedRows = new ReviewRow[planned.Memberships.Count];
+                for (var i = 0; i < planned.Memberships.Count; i++)
+                {
+                    var member = planned.Memberships[i];
+                    if (member.Role == "sampled-tokens")
+                        hydratedRows[i] = new TokenRow(member.CaseId, planned.WordKey, member.OccurrenceId ?? member.CaseId,
+                            member.Weight, member.SourceLocator ?? "", wordRow.Before, wordRow.After,
+                            readingLink is null ? [] : [readingLink]);
+                    else if (member.Role == "paradigm-cells" && member.CellId is not null)
+                        hydratedRows[i] = new CellRow(member.SetId, member.CellId, member.LexemeId ?? "", member.Features, 1,
+                            delta is null ? CellOutcome.Unknown : VariantState(member.ExpectationIds, delta.Before),
+                            delta is null ? CellOutcome.Unknown : VariantState(member.ExpectationIds, delta.After), []);
+                    else
+                        hydratedRows[i] = wordRow with
+                        {
+                            SetIds = [member.SetId],
+                            MembershipsTotal = 1,
+                            ExpectationsTotal = member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
+                            Links = readingLink is null ? [] : [readingLink],
+                        };
+                }
+                return PageHydratedRows(request, digest, last, hydratedRows);
+            }
             throw new KeyNotFoundException("The review case was not found.");
         }
         var args = new List<(string, object?)> { ("$report", request.ReportId.Value), ("$case", request.CaseKey) };
@@ -615,9 +725,10 @@ public sealed partial class ReviewReportRepository
     private ReviewPage ReadWords(SqliteConnection connection, SqliteTransaction transaction, SparseReportHydrator.DeltaHeader header,
         ReviewPageRequest request, string digest, string? last, string? exactCase = null)
     {
-        if (header.IsDeltaIndexed && exactCase is null && SparseReportHydrator.CanUseOmittedWordPage(request) &&
-            SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId) is { } inputs)
+        if (header.IsDeltaIndexed && exactCase is null && SparseReportHydrator.CanUseOmittedWordPage(request))
         {
+            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException();
             return ReadDeltaMergedWords(connection, transaction, header, inputs, request, digest, last);
         }
         var exact = exactCase is null ? "" : " AND c.CaseKey=$exact";
@@ -670,18 +781,36 @@ public sealed partial class ReviewReportRepository
             : (null, false);
         if (SparseReportHydrator.NeedsParsedCheckForOmitted(request) && parsedMap is null)
             throw new ReviewDetailUnavailableException();
+        var setFilter = SparseReportHydrator.ParseSetSelector(request.Set);
         var omittedList = new List<(int Index, (string WordSort, string WsSort, string CaseKey) SortKey)>(
             Math.Max(0, inputs.Cases.Count - materialKeys.Count));
+        List<(int Index, ReviewPlannedCase Case)>? pendingAssertions = null;
         for (var i = 0; i < inputs.Cases.Count; i++)
         {
             var c = inputs.Cases[i];
             if (materialKeys.Contains(c.CaseKey)) continue;
+            if (setFilter is not null && !c.Memberships.Any(m => setFilter.Contains(m.SetId))) continue;
             if (parsedMap is not null)
             {
                 var isParsed = SparseReportHydrator.TryLookupParsed(parsedMap, hasUnpartitioned, c.WritingSystemId, c.Word, out var found) && found;
-                if (!SparseReportHydrator.MatchesOmittedCase(request, isParsed)) continue;
+                if (!SparseReportHydrator.MatchesOmittedCase(request, isParsed))
+                {
+                    if (request.Filter == "review" && isParsed &&
+                        SparseReportHydrator.HasEligibleReadingAssertion(c) &&
+                        SparseReportHydrator.MatchesOmittedCase(request, isParsed: true, hasMissingExpectation: true))
+                        (pendingAssertions ??= []).Add((i, c));
+                    continue;
+                }
             }
             omittedList.Add((i, (SparseReportHydrator.NormalizeSortText(c.Word), c.WritingSystemId ?? "", c.CaseKey)));
+        }
+        if (pendingAssertions is { Count: > 0 })
+        {
+            var missing = SparseReportHydrator.FindMissingExpectationCases(
+                _database, connection, transaction, header, pendingAssertions.ConvertAll(p => p.Case));
+            foreach (var (index, c) in pendingAssertions)
+                if (missing.Contains(c.CaseKey))
+                    omittedList.Add((index, (SparseReportHydrator.NormalizeSortText(c.Word), c.WritingSystemId ?? "", c.CaseKey)));
         }
         var omitted = omittedList.ToArray();
         Array.Sort(omitted, (a, b) => SparseReportHydrator.CompareCaseKeys(a.SortKey, b.SortKey));
@@ -795,8 +924,8 @@ public sealed partial class ReviewReportRepository
             new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed, links);
     }
 
-    private static ReviewPage ReadTokens(SqliteConnection connection, SqliteTransaction transaction, ReviewPageRequest request,
-        string digest, string? last)
+    private ReviewPage ReadTokens(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header, ReviewPageRequest request, string digest, string? last)
     {
         var args = FilterArguments(request).ToList();
         args.Add(("$report", request.ReportId.Value));
@@ -807,31 +936,139 @@ public sealed partial class ReviewReportRepository
         var total = Count(connection, transaction, "SELECT COUNT(*)" + source, args);
         var matching = Count(connection, transaction, "SELECT COUNT(*)" + source + filter, args);
         var tuple = last is null ? null : ReadTuple(last, 3);
-        args.Add(("$weight", tuple is null ? 0 : long.Parse(tuple[0], CultureInfo.InvariantCulture)));
-        args.Add(("$case", tuple?[1]));
+        var lastWeight = tuple is null ? 0 : long.Parse(tuple[0], CultureInfo.InvariantCulture);
+        var lastCase = tuple?[1];
         if (tuple is not null && (!int.TryParse(tuple[2], NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal) || ordinal < 0))
             throw new ReviewCursorInvalidException();
-        args.Add(("$ordinal", tuple is null ? -1 : int.Parse(tuple[2], CultureInfo.InvariantCulture)));
+        var lastOrdinal = tuple is null ? -1 : int.Parse(tuple[2], CultureInfo.InvariantCulture);
+
+        var omitted = Array.Empty<(long NegWeight, ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+        if (header.IsDeltaIndexed)
+        {
+            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException();
+            var materialKeys = SparseReportHydrator.ReadMaterialCaseKeys(connection, transaction, request.ReportId.Value);
+            var setFilter = SparseReportHydrator.ParseSetSelector(request.Set);
+            var allOmitted = new List<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+            foreach (var c in inputs.Cases)
+            {
+                if (materialKeys.Contains(c.CaseKey)) continue;
+                for (var i = 0; i < c.Memberships.Count; i++)
+                    if (c.Memberships[i].Role == "sampled-tokens")
+                        allOmitted.Add((c, i, c.Memberships[i]));
+            }
+            total += allOmitted.Count;
+            if (SparseReportHydrator.CanUseOmittedMembershipPage(request) && allOmitted.Count > 0)
+            {
+                var (parsedMap, hasUnpartitioned) = SparseReportHydrator.NeedsParsedCheckForOmitted(request)
+                    ? SparseReportHydrator.LoadParsedMap(_database, connection, transaction, header)
+                    : (null, false);
+                if (SparseReportHydrator.NeedsParsedCheckForOmitted(request) && parsedMap is null)
+                    throw new ReviewDetailUnavailableException();
+                var weights = new Dictionary<string, long>(StringComparer.Ordinal);
+                var filtered = new List<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+                List<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>? pendingAssertions = null;
+                foreach (var item in allOmitted)
+                {
+                    if (setFilter is not null && !setFilter.Contains(item.Member.SetId)) continue;
+                    if (parsedMap is not null)
+                    {
+                        var isParsed = SparseReportHydrator.TryLookupParsed(parsedMap, hasUnpartitioned, item.Planned.WritingSystemId, item.Planned.Word, out var found) && found;
+                        if (!SparseReportHydrator.MatchesOmittedCase(request, isParsed))
+                        {
+                            if (request.Filter == "review" && isParsed &&
+                                SparseReportHydrator.HasEligibleReadingAssertion(item.Planned) &&
+                                SparseReportHydrator.MatchesOmittedCase(request, isParsed: true, hasMissingExpectation: true))
+                                (pendingAssertions ??= []).Add(item);
+                            continue;
+                        }
+                    }
+                    filtered.Add(item);
+                    weights[item.Planned.CaseKey] = weights.GetValueOrDefault(item.Planned.CaseKey) + item.Member.Weight;
+                }
+                if (pendingAssertions is { Count: > 0 })
+                {
+                    var missing = SparseReportHydrator.FindMissingExpectationCases(
+                        _database, connection, transaction, header, pendingAssertions.ConvertAll(p => p.Planned));
+                    foreach (var item in pendingAssertions)
+                    {
+                        if (!missing.Contains(item.Planned.CaseKey)) continue;
+                        filtered.Add(item);
+                        weights[item.Planned.CaseKey] = weights.GetValueOrDefault(item.Planned.CaseKey) + item.Member.Weight;
+                    }
+                }
+                matching += filtered.Count;
+                omitted = filtered
+                    .Select(item => (-weights[item.Planned.CaseKey], item.Planned, item.Ordinal, item.Member))
+                    .OrderBy(item => item.Item1)
+                    .ThenBy(item => item.Planned.CaseKey, StringComparer.Ordinal)
+                    .ThenBy(item => item.Ordinal)
+                    .ToArray();
+            }
+        }
+        var omittedPos = 0;
+        if (lastCase is not null)
+        {
+            while (omittedPos < omitted.Length &&
+                CompareTokenOrder(omitted[omittedPos].NegWeight, omitted[omittedPos].Planned.CaseKey, omitted[omittedPos].Ordinal,
+                    lastWeight, lastCase, lastOrdinal) <= 0)
+                omittedPos++;
+        }
+        var prefetch = omitted.Skip(omittedPos).Take(request.Limit).Select(item => item.Planned.Word)
+            .ToHashSet(StringComparer.Ordinal);
+        var evidence = prefetch.Count == 0 ? null
+            : SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header, prefetch);
+
+        args.Add(("$weight", lastWeight));
+        args.Add(("$case", lastCase));
+        args.Add(("$ordinal", lastOrdinal));
         args.Add(("$limit", request.Limit + 1));
         using var command = PageCommand(connection, transaction, SampledPositionQuery(filter, request.Set is not null), args.ToArray());
         using var reader = command.ExecuteReader();
+        var dbHasRow = reader.Read();
         var items = new List<ReviewRow>();
         string? anchor = null;
         var more = false;
         var bytes = 16 * 1024;
         var partial = false;
-        while (reader.Read())
+        while (dbHasRow || omittedPos < omitted.Length)
         {
             if (items.Count == request.Limit) { more = true; break; }
-            var member = JsonSerializer.Deserialize<ReviewMembership>(reader.GetString(2), ReviewJson.Options) ?? throw new InvalidDataException("Invalid membership index.");
-            var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(4), ReviewJson.Options) ?? throw new InvalidDataException("Invalid case index.");
-            var key = reader.GetString(0);
-            var link = facts.ReadingsAvailable ? ChildLink(request.ProjectKey, request.ReportId, key, "readings") : null;
-            var (beforeReadings, afterReadings) = ReadingTotals(connection, transaction, request.ReportId.Value, key, facts.ReadingsAvailable);
-            var locator = member.SourceLocator ?? "";
-            ReviewRow row = new TokenRow(member.CaseId, reader.GetString(3), member.OccurrenceId ?? member.CaseId,
-                member.Weight, locator, SideFacts(facts.Before, link, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, link, afterReadings, facts.AfterCounts),
-                link is null ? [] : [link]);
+            bool takeDb;
+            if (!dbHasRow) takeDb = false;
+            else if (omittedPos >= omitted.Length) takeDb = true;
+            else takeDb = CompareTokenOrder(-reader.GetInt64(5), reader.GetString(0), reader.GetInt32(1),
+                omitted[omittedPos].NegWeight, omitted[omittedPos].Planned.CaseKey, omitted[omittedPos].Ordinal) <= 0;
+            ReviewRow row;
+            long nextNegWeight;
+            string nextKey;
+            int nextOrdinal;
+            if (takeDb)
+            {
+                var member = JsonSerializer.Deserialize<ReviewMembership>(reader.GetString(2), ReviewJson.Options) ?? throw new InvalidDataException("Invalid membership index.");
+                var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(4), ReviewJson.Options) ?? throw new InvalidDataException("Invalid case index.");
+                nextKey = reader.GetString(0);
+                nextOrdinal = reader.GetInt32(1);
+                nextNegWeight = -reader.GetInt64(5);
+                var link = facts.ReadingsAvailable ? ChildLink(request.ProjectKey, request.ReportId, nextKey, "readings") : null;
+                var (beforeReadings, afterReadings) = ReadingTotals(connection, transaction, request.ReportId.Value, nextKey, facts.ReadingsAvailable);
+                row = new TokenRow(member.CaseId, reader.GetString(3), member.OccurrenceId ?? member.CaseId,
+                    member.Weight, member.SourceLocator ?? "", SideFacts(facts.Before, link, beforeReadings, facts.BeforeCounts),
+                    SideFacts(facts.After, link, afterReadings, facts.AfterCounts), link is null ? [] : [link]);
+            }
+            else
+            {
+                var (negWeight, planned, memberOrdinal, member) = omitted[omittedPos];
+                nextNegWeight = negWeight;
+                nextKey = planned.CaseKey;
+                nextOrdinal = memberOrdinal;
+                evidence!.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
+                evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
+                var wordRow = SparseReportHydrator.BuildWordRow(request.ProjectKey, request.ReportId, planned, bw, aw);
+                var link = wordRow.Links.FirstOrDefault(l => l.Name == "readings");
+                row = new TokenRow(member.CaseId, planned.WordKey, member.OccurrenceId ?? member.CaseId,
+                    member.Weight, member.SourceLocator ?? "", wordRow.Before, wordRow.After, link is null ? [] : [link]);
+            }
             var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
             if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
             if (bytes + size > PageBytes)
@@ -843,7 +1080,9 @@ public sealed partial class ReviewReportRepository
             }
             bytes += size;
             items.Add(row);
-            anchor = JsonSerializer.Serialize(new[] { (-reader.GetInt64(5)).ToString(CultureInfo.InvariantCulture), reader.GetString(0), reader.GetInt32(1).ToString(CultureInfo.InvariantCulture) });
+            anchor = JsonSerializer.Serialize(new[] { nextNegWeight.ToString(CultureInfo.InvariantCulture), nextKey, nextOrdinal.ToString(CultureInfo.InvariantCulture) });
+            if (takeDb) dbHasRow = reader.Read();
+            else omittedPos++;
         }
         var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor!, null, null)) : null;
@@ -862,12 +1101,13 @@ public sealed partial class ReviewReportRepository
             " AND ($case IS NULL OR -w.Weight>$weight OR (-w.Weight=$weight AND (m.CaseKey,m.Ordinal)>($case,$ordinal))) ORDER BY -w.Weight,m.CaseKey,m.Ordinal LIMIT $limit;";
     }
 
-    private static ReviewPage ReadControlMemberships(SqliteConnection connection, SqliteTransaction transaction,
-        ReviewPageRequest request, string digest, string? last)
+    private ReviewPage ReadControlMemberships(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header, ReviewPageRequest request, string digest, string? last)
     {
         var args = FilterArguments(request).ToList();
         args.Add(("$report", request.ReportId.Value));
-        var roles = request.Section == "controls" ? "m.Role IN ('reference','regression')" : "m.Role='negative'";
+        var isControls = request.Section == "controls";
+        var roles = isControls ? "m.Role IN ('reference','regression')" : "m.Role='negative'";
         var source = " FROM ReviewReportMemberships m JOIN ReviewReportCases c ON c.ReportId=m.ReportId AND c.CaseKey=m.CaseKey " +
             "WHERE m.ReportId=$report AND " + roles;
         var filter = WordFilter(request);
@@ -877,32 +1117,136 @@ public sealed partial class ReviewReportRepository
         var tuple = last is null ? null : ReadTuple(last, 2);
         if (tuple is not null && (!int.TryParse(tuple[1], NumberStyles.None, CultureInfo.InvariantCulture, out var ordinal) || ordinal < 0))
             throw new ReviewCursorInvalidException();
-        args.Add(("$case", tuple?[0]));
-        args.Add(("$ordinal", tuple is null ? -1 : int.Parse(tuple[1], CultureInfo.InvariantCulture)));
+        var lastCase = tuple?[0];
+        var lastOrdinal = tuple is null ? -1 : int.Parse(tuple[1], CultureInfo.InvariantCulture);
+
+        var omitted = Array.Empty<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+        if (header.IsDeltaIndexed)
+        {
+            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException();
+            var materialKeys = SparseReportHydrator.ReadMaterialCaseKeys(connection, transaction, request.ReportId.Value);
+            var setFilter = SparseReportHydrator.ParseSetSelector(request.Set);
+            var allOmitted = new List<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+            foreach (var c in inputs.Cases)
+            {
+                if (materialKeys.Contains(c.CaseKey)) continue;
+                for (var i = 0; i < c.Memberships.Count; i++)
+                {
+                    var role = c.Memberships[i].Role;
+                    if (isControls ? role is "reference" or "regression" : role == "negative")
+                        allOmitted.Add((c, i, c.Memberships[i]));
+                }
+            }
+            total += allOmitted.Count;
+            if (SparseReportHydrator.CanUseOmittedMembershipPage(request) && allOmitted.Count > 0)
+            {
+                var (parsedMap, hasUnpartitioned) = SparseReportHydrator.NeedsParsedCheckForOmitted(request)
+                    ? SparseReportHydrator.LoadParsedMap(_database, connection, transaction, header)
+                    : (null, false);
+                if (SparseReportHydrator.NeedsParsedCheckForOmitted(request) && parsedMap is null)
+                    throw new ReviewDetailUnavailableException();
+                var filtered = new List<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>();
+                List<(ReviewPlannedCase Planned, int Ordinal, ReviewMembership Member)>? pendingAssertions = null;
+                foreach (var item in allOmitted)
+                {
+                    if (setFilter is not null && !setFilter.Contains(item.Member.SetId)) continue;
+                    if (parsedMap is not null)
+                    {
+                        var isParsed = SparseReportHydrator.TryLookupParsed(parsedMap, hasUnpartitioned, item.Planned.WritingSystemId, item.Planned.Word, out var found) && found;
+                        if (!SparseReportHydrator.MatchesOmittedCase(request, isParsed))
+                        {
+                            if (request.Filter == "review" && isParsed &&
+                                SparseReportHydrator.HasEligibleReadingAssertion(item.Planned) &&
+                                SparseReportHydrator.MatchesOmittedCase(request, isParsed: true, hasMissingExpectation: true))
+                                (pendingAssertions ??= []).Add(item);
+                            continue;
+                        }
+                    }
+                    filtered.Add(item);
+                }
+                if (pendingAssertions is { Count: > 0 })
+                {
+                    var missing = SparseReportHydrator.FindMissingExpectationCases(
+                        _database, connection, transaction, header, pendingAssertions.ConvertAll(p => p.Planned));
+                    foreach (var item in pendingAssertions)
+                        if (missing.Contains(item.Planned.CaseKey))
+                            filtered.Add(item);
+                }
+                filtered.Sort((a, b) => CompareCaseOrdinal(a.Planned.CaseKey, a.Ordinal, b.Planned.CaseKey, b.Ordinal));
+                omitted = filtered.ToArray();
+                matching += omitted.Length;
+            }
+        }
+        var omittedPos = 0;
+        if (lastCase is not null)
+        {
+            while (omittedPos < omitted.Length &&
+                CompareCaseOrdinal(omitted[omittedPos].Planned.CaseKey, omitted[omittedPos].Ordinal, lastCase, lastOrdinal) <= 0)
+                omittedPos++;
+        }
+        var prefetch = omitted.Skip(omittedPos).Take(request.Limit).Select(item => item.Planned.Word)
+            .ToHashSet(StringComparer.Ordinal);
+        var evidence = prefetch.Count == 0 ? null
+            : SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header, prefetch);
+
+        args.Add(("$case", lastCase));
+        args.Add(("$ordinal", lastOrdinal));
         args.Add(("$limit", request.Limit + 1));
         using var command = PageCommand(connection, transaction, "SELECT m.CaseKey,m.Ordinal,m.FactsJson,c.WordKey,c.Word,c.WritingSystemId,c.FactsJson" +
             source + filter + " AND ($case IS NULL OR (m.CaseKey,m.Ordinal)>($case,$ordinal)) ORDER BY m.CaseKey,m.Ordinal LIMIT $limit;", args.ToArray());
         using var reader = command.ExecuteReader();
+        var dbHasRow = reader.Read();
         var items = new List<ReviewRow>();
         string? anchor = null;
         var more = false;
         var bytes = 16 * 1024;
         var partial = false;
-        while (reader.Read())
+        while (dbHasRow || omittedPos < omitted.Length)
         {
             if (items.Count == request.Limit) { more = true; break; }
-            var key = reader.GetString(0);
-            var member = JsonSerializer.Deserialize<ReviewMembership>(reader.GetString(2), ReviewJson.Options) ?? throw new InvalidDataException("Invalid membership index.");
-            var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(6), ReviewJson.Options) ?? throw new InvalidDataException("Invalid case index.");
-            var readingLink = facts.ReadingsAvailable ? ChildLink(request.ProjectKey, request.ReportId, key, "readings") : null;
-            var memberLink = ChildLink(request.ProjectKey, request.ReportId, key, "memberships/" + reader.GetInt32(1).ToString(CultureInfo.InvariantCulture));
-            var (beforeReadings, afterReadings) = ReadingTotals(connection, transaction, request.ReportId.Value, key, facts.ReadingsAvailable);
-            var causes = CaseCauses(connection, transaction, request.ReportId.Value, key, facts);
-            ReviewRow row = new ReviewWordRow(key, reader.GetString(3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
-                SideFacts(facts.Before, readingLink, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, readingLink, afterReadings, facts.AfterCounts),
-                facts.Flags, causes, [member.SetId], 1, member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
-                new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
-                readingLink is null ? [memberLink] : [memberLink, readingLink]);
+            bool takeDb;
+            if (!dbHasRow) takeDb = false;
+            else if (omittedPos >= omitted.Length) takeDb = true;
+            else takeDb = CompareCaseOrdinal(reader.GetString(0), reader.GetInt32(1),
+                omitted[omittedPos].Planned.CaseKey, omitted[omittedPos].Ordinal) <= 0;
+            ReviewRow row;
+            string nextKey;
+            int nextOrdinal;
+            if (takeDb)
+            {
+                nextKey = reader.GetString(0);
+                nextOrdinal = reader.GetInt32(1);
+                var member = JsonSerializer.Deserialize<ReviewMembership>(reader.GetString(2), ReviewJson.Options) ?? throw new InvalidDataException("Invalid membership index.");
+                var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(6), ReviewJson.Options) ?? throw new InvalidDataException("Invalid case index.");
+                var readingLink = facts.ReadingsAvailable ? ChildLink(request.ProjectKey, request.ReportId, nextKey, "readings") : null;
+                var memberLink = ChildLink(request.ProjectKey, request.ReportId, nextKey, "memberships/" + nextOrdinal.ToString(CultureInfo.InvariantCulture));
+                var (beforeReadings, afterReadings) = ReadingTotals(connection, transaction, request.ReportId.Value, nextKey, facts.ReadingsAvailable);
+                var causes = CaseCauses(connection, transaction, request.ReportId.Value, nextKey, facts);
+                row = new ReviewWordRow(nextKey, reader.GetString(3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
+                    SideFacts(facts.Before, readingLink, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, readingLink, afterReadings, facts.AfterCounts),
+                    facts.Flags, causes, [member.SetId], 1, member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
+                    new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
+                    readingLink is null ? [memberLink] : [memberLink, readingLink]);
+            }
+            else
+            {
+                var (planned, memberOrdinal, member) = omitted[omittedPos];
+                nextKey = planned.CaseKey;
+                nextOrdinal = memberOrdinal;
+                evidence!.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
+                evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
+                var wordRow = SparseReportHydrator.BuildWordRow(request.ProjectKey, request.ReportId, planned, bw, aw);
+                var readingLink = wordRow.Links.FirstOrDefault(l => l.Name == "readings");
+                var memberLink = ChildLink(request.ProjectKey, request.ReportId, nextKey, "memberships/" + memberOrdinal.ToString(CultureInfo.InvariantCulture));
+                row = wordRow with
+                {
+                    SetIds = [member.SetId],
+                    MembershipsTotal = 1,
+                    ExpectationsTotal = member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
+                    Links = readingLink is null ? [memberLink] : [memberLink, readingLink],
+                };
+            }
             var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
             if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
             if (bytes + size > PageBytes)
@@ -914,7 +1258,9 @@ public sealed partial class ReviewReportRepository
             }
             bytes += size;
             items.Add(row);
-            anchor = JsonSerializer.Serialize(new[] { key, reader.GetInt32(1).ToString(CultureInfo.InvariantCulture) });
+            anchor = JsonSerializer.Serialize(new[] { nextKey, nextOrdinal.ToString(CultureInfo.InvariantCulture) });
+            if (takeDb) dbHasRow = reader.Read();
+            else omittedPos++;
         }
         var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor!, null, null)) : null;
@@ -922,9 +1268,21 @@ public sealed partial class ReviewReportRepository
             partial ? ListAvailability.Partial : ListAvailability.Complete, items);
     }
 
-    private static ReviewPage ReadCells(SqliteConnection connection, SqliteTransaction transaction, ReviewPageRequest request,
-        string digest, string? last)
+    private ReviewPage ReadCells(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header, ReviewPageRequest request, string digest, string? last)
     {
+        if (header.IsDeltaIndexed)
+        {
+            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException();
+            var materialKeys = SparseReportHydrator.ReadMaterialCaseKeys(connection, transaction, request.ReportId.Value);
+            var omittedVariants = inputs.Cases
+                .Where(c => !materialKeys.Contains(c.CaseKey))
+                .SelectMany(c => c.Memberships.Where(m => m.Role == "paradigm-cells" && m.CellId is not null).Select(m => (c, m)))
+                .ToArray();
+            if (omittedVariants.Length > 0)
+                return ReadMergedCells(connection, transaction, header, request, digest, last, omittedVariants);
+        }
         const string query = """
             WITH variants AS (
               SELECT m.SetId, m.CellId AS CellId, m.FactsJson,
@@ -1016,6 +1374,157 @@ public sealed partial class ReviewReportRepository
             request.Section, digest, 1, anchor!, null, null)) : null;
         return new ReviewPage(request.Section, digest, "cells", total, matching, items.Count, request.Limit, next,
             partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+    }
+
+    private ReviewPage ReadMergedCells(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header, ReviewPageRequest request, string digest, string? last,
+        (ReviewPlannedCase Planned, ReviewMembership Member)[] omittedVariants)
+    {
+        var cells = new Dictionary<(string SetId, string CellId), (ReviewMembership First, string FirstJson, long Count, bool FlagHit,
+            bool HasBeforeOne, bool AllBeforeKnown, bool HasAfterOne, bool AllAfterKnown)>();
+        void MergeVariant(string setId, string cellId, ReviewMembership member, string memberJson, bool flagHit, CellOutcome before, CellOutcome after)
+        {
+            var beforeOne = before == CellOutcome.Covered;
+            var beforeKnown = before != CellOutcome.Unknown;
+            var afterOne = after == CellOutcome.Covered;
+            var afterKnown = after != CellOutcome.Unknown;
+            var key = (setId, cellId);
+            if (!cells.TryGetValue(key, out var existing))
+                cells[key] = (member, memberJson, 1, flagHit, beforeOne, beforeKnown, afterOne, afterKnown);
+            else
+            {
+                var pickNew = StringComparer.Ordinal.Compare(memberJson, existing.FirstJson) < 0;
+                cells[key] = (pickNew ? member : existing.First, pickNew ? memberJson : existing.FirstJson,
+                    existing.Count + 1, existing.FlagHit || flagHit,
+                    existing.HasBeforeOne || beforeOne, existing.AllBeforeKnown && beforeKnown,
+                    existing.HasAfterOne || afterOne, existing.AllAfterKnown && afterKnown);
+            }
+        }
+        using (var stored = PageCommand(connection, transaction,
+            "SELECT m.SetId,m.CellId,m.FactsJson,c.FactsJson FROM ReviewReportMemberships m " +
+            "JOIN ReviewReportCases c ON c.ReportId=m.ReportId AND c.CaseKey=m.CaseKey " +
+            "WHERE m.ReportId=$report AND m.Role='paradigm-cells' AND m.CellId IS NOT NULL;",
+            ("$report", request.ReportId.Value)))
+        using (var reader = stored.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                var memberJson = reader.GetString(2);
+                var member = JsonSerializer.Deserialize<ReviewMembership>(memberJson, ReviewJson.Options)
+                    ?? throw new InvalidDataException("Invalid cell index.");
+                var facts = JsonSerializer.Deserialize<CaseIndexFacts>(reader.GetString(3), ReviewJson.Options)
+                    ?? throw new InvalidDataException("Invalid case index.");
+                var flagHit = request.Flag is null || facts.Flags.Contains(request.Flag.Value);
+                MergeVariant(reader.GetString(0), reader.GetString(1), member, memberJson, flagHit,
+                    VariantState(member.ExpectationIds, facts.Before), VariantState(member.ExpectationIds, facts.After));
+            }
+        }
+        var words = omittedVariants.Select(v => v.Planned.Word).ToHashSet(StringComparer.Ordinal);
+        var evidence = SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header, words);
+        var deltas = new Dictionary<string, ReviewCaseDelta?>(StringComparer.Ordinal);
+        foreach (var (planned, member) in omittedVariants)
+        {
+            if (!deltas.TryGetValue(planned.CaseKey, out var delta))
+            {
+                evidence.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
+                evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
+                delta = SparseReportHydrator.ClassifyCase(planned, bw, aw);
+                deltas[planned.CaseKey] = delta;
+            }
+            var before = delta is null ? CellOutcome.Unknown : VariantState(member.ExpectationIds, delta.Before);
+            var after = delta is null ? CellOutcome.Unknown : VariantState(member.ExpectationIds, delta.After);
+            var memberJson = JsonSerializer.Serialize(member, ReviewJson.Options);
+            MergeVariant(member.SetId, member.CellId!, member, memberJson, request.Flag is null, before, after);
+        }
+        var setFilter = SparseReportHydrator.ParseSetSelector(request.Set);
+        string[]? outcomeChoices = null;
+        if (request.Outcome is not null)
+        {
+            outcomeChoices = request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (outcomeChoices.Length == 0) throw new ArgumentException("Unknown cell outcome.");
+            foreach (var choice in outcomeChoices)
+                if (choice is not ("covered" or "uncovered" or "unknown" or "lost"))
+                    throw new ArgumentException("Unknown cell outcome.");
+        }
+        var ordered = cells.OrderBy(p => p.Key.SetId, StringComparer.Ordinal).ThenBy(p => p.Key.CellId, StringComparer.Ordinal).ToArray();
+        var total = (long)ordered.Length;
+        var matchingList = new List<(string SetId, string CellId, ReviewMembership First, long Count, CellOutcome Before, CellOutcome After)>();
+        foreach (var (key, value) in ordered)
+        {
+            var before = value.HasBeforeOne ? CellOutcome.Covered : value.AllBeforeKnown ? CellOutcome.Uncovered : CellOutcome.Unknown;
+            var after = value.HasAfterOne ? CellOutcome.Covered : value.AllAfterKnown ? CellOutcome.Uncovered : CellOutcome.Unknown;
+            if (setFilter is not null && !setFilter.Contains(key.SetId)) continue;
+            if (request.Flag is not null && !value.FlagHit) continue;
+            if (request.Filter == "changed" && !(before != CellOutcome.Unknown && after != CellOutcome.Unknown && before != after)) continue;
+            if (request.Filter == "unchanged" && !(before != CellOutcome.Unknown && after != CellOutcome.Unknown && before == after)) continue;
+            if (request.Filter == "review" && !(after is CellOutcome.Unknown or CellOutcome.Uncovered || (before != CellOutcome.Unknown && before != after))) continue;
+            if (request.Filter == "incomplete" && !(before == CellOutcome.Unknown || after == CellOutcome.Unknown)) continue;
+            if (outcomeChoices is not null && !outcomeChoices.Any(choice => choice switch
+                {
+                    "covered" => after == CellOutcome.Covered,
+                    "uncovered" => after == CellOutcome.Uncovered,
+                    "unknown" => after == CellOutcome.Unknown,
+                    "lost" => before == CellOutcome.Covered && after == CellOutcome.Uncovered,
+                    _ => false,
+                })) continue;
+            matchingList.Add((key.SetId, key.CellId, value.First, value.Count, before, after));
+        }
+        var tuple = last is null ? null : ReadTuple(last, 2);
+        var start = 0;
+        if (tuple is not null)
+        {
+            while (start < matchingList.Count &&
+                ComparePair(matchingList[start].SetId, matchingList[start].CellId, tuple[0], tuple[1]) <= 0)
+                start++;
+        }
+        var items = new List<ReviewRow>();
+        string? anchor = null;
+        var more = false;
+        var bytes = 16 * 1024;
+        var partial = false;
+        for (var i = start; i < matchingList.Count; i++)
+        {
+            if (items.Count == request.Limit) { more = true; break; }
+            var cell = matchingList[i];
+            var link = CellLink(request.ProjectKey, request.ReportId, cell.SetId, cell.CellId);
+            ReviewRow row = new CellRow(cell.SetId, cell.CellId, cell.First.LexemeId ?? "", cell.First.Features,
+                cell.Count, cell.Before, cell.After, [link]);
+            var size = JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(row, ReviewJson.Options).Length;
+            if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
+            if (bytes + size > PageBytes)
+            {
+                row = StubRow(row);
+                size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
+                if (bytes + size > PageBytes) throw new ReviewDetailUnavailableException("row-over-budget");
+                partial = true;
+            }
+            bytes += size;
+            items.Add(row);
+            anchor = JsonSerializer.Serialize(new[] { cell.SetId, cell.CellId });
+        }
+        var next = more ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
+            request.Section, digest, 1, anchor!, null, null)) : null;
+        return new ReviewPage(request.Section, digest, "cells", total, matchingList.Count, items.Count, request.Limit, next,
+            partial ? ListAvailability.Partial : ListAvailability.Complete, items);
+    }
+
+    private static int CompareCaseOrdinal(string caseA, int ordinalA, string caseB, int ordinalB)
+    {
+        var cmp = StringComparer.Ordinal.Compare(caseA, caseB);
+        return cmp != 0 ? cmp : ordinalA.CompareTo(ordinalB);
+    }
+
+    private static int CompareTokenOrder(long negWeightA, string caseA, int ordinalA, long negWeightB, string caseB, int ordinalB)
+    {
+        var cmp = negWeightA.CompareTo(negWeightB);
+        if (cmp != 0) return cmp;
+        return CompareCaseOrdinal(caseA, ordinalA, caseB, ordinalB);
+    }
+
+    private static int ComparePair(string a0, string a1, string b0, string b1)
+    {
+        var cmp = StringComparer.Ordinal.Compare(a0, b0);
+        return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a1, b1);
     }
 
     private static CellOutcome CellState(SqliteDataReader reader, int column) => reader.IsDBNull(column)

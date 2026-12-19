@@ -145,7 +145,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.True(job.Status == JobStatus.Completed, job.Status + ": " + job.ResultJson);
         var record = _assessments.Get(_assessments.ListByProposal(proposalId).First().AssessmentId);
         var invocation = Assert.IsType<BatchInvocationEvidence>(record.Invocation);
-        using (var candidate = new FwDataProjectLoader().LoadScratchCopy(invocation.SourcePath))
+        using (var candidate = new FwDataProjectLoader().LoadScratchCopy(invocation.SourcePath!))
             foreach (var target in targets)
                 Assert.False(candidate.ServiceLocator.GetInstance<IMoAdhocProhibRepository>().GetObject(target).Disabled);
         var candidateWords = record.Words!.ToDictionary(word => word.Word,
@@ -525,7 +525,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var header = Assert.Single(_assessments.ListByProposal(proposalId));
         var assessment = _assessments.Get(header.AssessmentId);
         var invocation = Assert.IsType<BatchInvocationEvidence>(assessment.Invocation);
-        var sourcePath = Path.GetFullPath(invocation.SourcePath);
+        var sourcePath = Path.GetFullPath(invocation.SourcePath!);
         var sharedSources = Path.Combine(_root, "assessment-sources");
         var sourceCopies = Directory.GetFiles(assessor.RunRoot, "source.fwdata", SearchOption.AllDirectories)
             .Concat(Directory.Exists(sharedSources)
@@ -3028,7 +3028,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             Invocation = evidence;
             InvocationDirectory = Path.GetDirectoryName(evidence.SourcePath)!;
             _projectPath = Directory.GetFiles(candidate, "*.fwdata", SearchOption.AllDirectories).Single();
-            SourceBytes = File.ReadAllBytes(evidence.SourcePath);
+            SourceBytes = File.ReadAllBytes(evidence.SourcePath!);
             return evidence;
         }
     }

@@ -145,9 +145,9 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(["before-0"], manifest.Provenance.BeforeAssessmentIds);
         Assert.Equal(["after-1"], manifest.Provenance.AfterAssessmentIds);
 
-        // Only gamma (changed), epsilon (set-member), and zeta (stopped) are stored.
+        // Only gamma (changed) and zeta (stopped) are stored; unchanged set-member epsilon is hydrated on read.
         var storedCases = ScalarList("SELECT CaseKey FROM ReviewReportCases WHERE ReportId=$r ORDER BY CaseKey;", ("$r", reportId.Value));
-        Assert.Equal(["case-02", "case-04", "case-05"], storedCases);
+        Assert.Equal(["case-02", "case-05"], storedCases);
 
         // Unchanged set-member (case-04) omits reading events; changed case-02 keeps them.
         Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId=$r AND CaseKey='case-04' AND json_extract(FactsJson,'$.kind')='reading';",
@@ -173,6 +173,10 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal("epsilon", setMemberWord.Row.Word);
         Assert.Equal(2, setMemberWord.Readings.Items.Count);
         Assert.Equal(1L, setMemberWord.Row.MembershipsTotal);
+        Assert.Single(setMemberWord.Memberships.Items);
+        var controlsPage = repo.ReadPage(new ReviewPageRequest("project", reportId, "controls", Limit: 50));
+        Assert.Equal(1L, controlsPage.TotalInSection);
+        Assert.Equal(["epsilon"], controlsPage.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
 
         // Full unfiltered wordforms paging merges stored and omitted cases in WordSort order across cursors.
         var allPaged = new List<ReviewWordRow>();

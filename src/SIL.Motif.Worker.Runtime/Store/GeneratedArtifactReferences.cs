@@ -412,8 +412,8 @@ internal static class GeneratedArtifactReferences
             "PerWordParserWorkLimit", "Threads", "ExecutableVersion", "ExecutablePath", "AnalysesPath",
             "AnalysesSha256", "StoppedWordRetry", "SecondPassScreen", "GrammarWarnings", "GrammarExportFormat", "ApprovedExpectationsSha256",
             "ImportedSnapshotPath", "ImportedSnapshotSha256"];
-        string[] required = ["InvocationId", "SourcePath", "SourceBytesSha256", "ExecutableBytesSha256", "WordsPath",
-            "WordsSha256", "TsvPath", "TsvSha256", "StandardErrorPath", "StandardErrorSha256", "PerWordTimeoutMs",
+        string[] required = ["InvocationId", "SourceBytesSha256", "ExecutableBytesSha256",
+            "WordsSha256", "TsvSha256", "StandardErrorSha256", "PerWordTimeoutMs",
             "PerWordParserWorkLimit", "Threads"];
         if (root.ValueKind != JsonValueKind.Object) return false;
         var valid = IsObjectShape(root, "invocation evidence", allowed, required);
@@ -426,6 +426,8 @@ internal static class GeneratedArtifactReferences
                  })
         {
             var values = Properties(root, property).ToArray();
+            if (values.Length == 0 || (values.Length == 1 && values[0].ValueKind == JsonValueKind.Null))
+                continue;
             if (values.Length != 1 || values[0].ValueKind != JsonValueKind.String ||
                 string.IsNullOrWhiteSpace(values[0].GetString()))
             {

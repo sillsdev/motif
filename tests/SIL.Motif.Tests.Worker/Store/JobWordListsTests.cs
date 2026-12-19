@@ -51,7 +51,7 @@ public sealed class JobWordListsTests : IDisposable
         var directory = database.FullPath + ".job-inputs";
         var old = DateTime.UtcNow - JobWordLists.UnreferencedGrace - TimeSpan.FromMinutes(1);
         foreach (var list in new[] { kept, orphan })
-            File.SetLastWriteTimeUtc(Path.Combine(directory, list.Sha256 + ".words.json"), old);
+            File.SetLastWriteTimeUtc(Path.Combine(directory, list.Sha256 + ".words.json.gz"), old);
 
         var removed = JobWordLists.RemoveUnreferenced(database,
             [System.Text.Json.JsonSerializer.Serialize(new { wordList = kept })], DateTime.UtcNow);

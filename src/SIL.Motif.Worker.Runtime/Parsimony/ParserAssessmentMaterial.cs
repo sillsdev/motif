@@ -21,29 +21,26 @@ internal static class ParserAssessmentMaterial
 
         var repository = new AssessmentRepository(database);
         ParserAssessmentSourceArtifact? artifact = null;
+        string? expectedDigest = null;
+        var anyMissingSource = false;
         foreach (var assessmentId in assessmentIds)
         {
-            AssessmentRecord assessment;
-            try
-            {
-                assessment = repository.Get(assessmentId);
-            }
-            catch (KeyNotFoundException exception)
-            {
-                throw new InvalidDataException($"Parser Assessment '{assessmentId}' was not found.", exception);
-            }
+            var assessment = repository.GetHeader(assessmentId)
+                ?? throw new InvalidDataException($"Parser Assessment '{assessmentId}' was not found.");
             var invocation = assessment.Invocation;
             if (invocation is null || string.IsNullOrWhiteSpace(invocation.SourcePath))
-                throw new InvalidDataException(
-                    $"Parser Assessment '{assessmentId}' has no retained candidate source; rerun its Trial.");
+            {
+                anyMissingSource = true;
+                continue;
+            }
+            if (expectedDigest is not null && expectedDigest != invocation.SourceBytesSha256)
+                throw new InvalidDataException("Parser Assessments do not share one retained candidate source.");
+            expectedDigest ??= invocation.SourceBytesSha256;
             using (AssessmentRunLock.AcquireForFile(invocation.SourcePath, cancellationToken))
                 AssessmentSourceArtifactStore.Verify(invocation.SourcePath, invocation.SourceBytesSha256);
-            var next = new ParserAssessmentSourceArtifact(invocation.SourcePath, invocation.SourceBytesSha256);
-            if (artifact is not null && artifact.SourceBytesSha256 != next.SourceBytesSha256)
-                throw new InvalidDataException("Parser Assessments do not share one retained candidate source.");
-            artifact ??= next;
+            artifact ??= new ParserAssessmentSourceArtifact(invocation.SourcePath, invocation.SourceBytesSha256);
         }
-        return artifact;
+        return anyMissingSource ? null : artifact;
     }
 
     public static IReadOnlyList<ParserAssessmentSource> Read(MotifDatabase database,
@@ -84,8 +81,12 @@ internal static class ParserAssessmentMaterial
                 assessment.ProposalId?.Value != proposalId || assessment.ProposalIntentDigest != proposalIntentDigest)
                 throw new InvalidDataException(
                     $"Parser Assessment '{assessmentId}' does not match the candidate Proposal.");
-            if (invocation is null || assessment.GrammarSourceSha256 != sourceSha256 ||
-                invocation.SourceBytesSha256 != sourceSha256)
+            // Unretained candidate Trials are bound by Baseline, Proposal intent, and parser digest.
+            var allowReconstructedCandidate = proposalId is not null && string.IsNullOrWhiteSpace(invocation?.SourcePath);
+            if (invocation is null ||
+                string.IsNullOrWhiteSpace(assessment.GrammarSourceSha256) ||
+                assessment.GrammarSourceSha256 != invocation.SourceBytesSha256 ||
+                (!allowReconstructedCandidate && assessment.GrammarSourceSha256 != sourceSha256))
                 throw new InvalidDataException(
                     $"Parser Assessment '{assessmentId}' does not match the candidate source bytes.");
             if (invocation.ExecutableBytesSha256 != "sha256:" + parserSha256)

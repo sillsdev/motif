@@ -2231,11 +2231,25 @@ public static partial class ProposalCommands
         var invocation = candidate.Invocation;
         if (invocation?.ApprovedExpectationsSha256 is null)
             return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
-        if (string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
-            return BeforeEvidenceReport.Unbound("the Trial's after-evidence names no grammar file");
-        if (!File.Exists(invocation.SourcePath) ||
-            BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
-            return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
+        var unretainedTrial = candidate.ProposalId is not null &&
+            invocation.SourcePath is null && invocation.WordsPath is null &&
+            invocation.TsvPath is null && invocation.StandardErrorPath is null &&
+            invocation.AnalysesPath is null && invocation.ImportedSnapshotPath is null &&
+            invocation.ImportedSnapshotSha256 is null;
+        if (unretainedTrial)
+        {
+            if (invocation.SourceBytesSha256 is null ||
+                !string.Equals(candidate.GrammarSourceSha256, invocation.SourceBytesSha256, StringComparison.Ordinal))
+                return BeforeEvidenceReport.Unbound("the Trial's after-evidence source digest does not match its Assessment");
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
+                return BeforeEvidenceReport.Unbound("the Trial's after-evidence names no grammar file");
+            if (!File.Exists(invocation.SourcePath) ||
+                BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
+                return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
+        }
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
         if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
             return BeforeEvidenceReport.Unbound("the evidence's baseline projection version is not current");

@@ -120,6 +120,13 @@ public sealed class JobRunnerLoop
         try
         {
             job = _claims.Wrap(claimed);
+            job.StopHeartbeatAsync = async () =>
+            {
+                try { beating.Cancel(); }
+                catch (ObjectDisposedException) { }
+                try { await heartbeat.ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
+            };
             if (JobClaims.TracksExecution(claimed.Kind))
             {
                 execution = JobClaims.ExecutionLock(job.Database.FullPath, claimed.JobId);
@@ -227,6 +234,9 @@ public sealed class JobRunnerLoop
             {
                 if (!_claims.Renew(claimed.JobId, claimed.ClaimToken!, Now(), _lease))
                 {
+                    if (stopping.IsCancellationRequested) return false;
+                    // A Trial commits completed inside its publication transaction before returning from the handler.
+                    if (_claims.IsCompletedByClaim(claimed.JobId, claimed.ClaimToken!)) return false;
                     claimLost();
                     ReportHeartbeatFailure(claimed, new InvalidOperationException("The job lease is no longer held."));
                     cancelIfRequested.Cancel();

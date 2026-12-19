@@ -139,6 +139,7 @@ public static class ProjectJobHandlers
         };
 
         var interruptedLedgers = new System.Collections.Concurrent.ConcurrentDictionary<string, TrialReviewLedger>(StringComparer.Ordinal);
+        var publishOomJobs = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
         if (TryBuildTrialHandler(database, baselines, proposals, lanes, project, options, invoker,
                 defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()) is { } trial)
         {
@@ -148,6 +149,10 @@ public static class ProjectJobHandlers
                 _ = ParsimonyAutoRun.Enqueue(database, claim.Job, baseline, retryFailed: true);
             };
             trial.AfterInterrupted = ledger => interruptedLedgers[ledger.JobId] = ledger;
+            trial.AfterPublishFailed = (jobId, exception) =>
+            {
+                if (exception is OutOfMemoryException) publishOomJobs[jobId] = 0;
+            };
             handlers[TrialJobHandler.TrialKind] = (job, token) => trial.RunAsync(job, project, token);
             if (!foreground && Reconciled.TryAdd(workspaceKey, 0)) _ = TryReconcile(database, baselines, workspaceKey);
         }
@@ -158,12 +163,17 @@ public static class ProjectJobHandlers
         {
             if (claimed.Kind != TrialJobHandler.TrialKind) return;
             interruptedLedgers.TryRemove(claimed.JobId, out var interruptedLedger);
+            if (publishOomJobs.TryRemove(claimed.JobId, out _)) return;
             var job = new JobRepository(database).Get(claimed.JobId);
             if (job is null || !JobStateMachine.IsTerminal(job.Status) || TrialJobInput.Parse(job.InputJson).ReviewInputs is null) return;
             if (new ReviewReportRepository(database).HasReportForJob(job.JobId)) return;
             await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job.JobId), interruptedLedger, CancellationToken.None).ConfigureAwait(false);
         };
-        loop.AfterExit = claimed => interruptedLedgers.TryRemove(claimed.JobId, out _);
+        loop.AfterExit = claimed =>
+        {
+            interruptedLedgers.TryRemove(claimed.JobId, out _);
+            publishOomJobs.TryRemove(claimed.JobId, out _);
+        };
         return loop;
     }
 
@@ -215,7 +225,7 @@ public static class ProjectJobHandlers
             var cleanupStore = new AssessmentRunStore(ownership, database.FullPath);
             catalog = new AssessorCatalog(new IAssessor[]
             {
-                new PanGlossAssessor(cleanupStore, invoker, cleanupStore.ReportCleanup),
+                new PanGlossAssessor(cleanupStore, invoker, cleanupStore.ReportCleanup, retainArtifacts: false),
             });
         }
         catch (ArgumentException)

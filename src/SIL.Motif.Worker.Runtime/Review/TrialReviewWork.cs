@@ -77,8 +77,11 @@ internal static class TrialReviewWork
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var partition in partitions.OrderBy(item => item.WritingSystemId, StringComparer.Ordinal))
         {
-            var records = partition.AssessmentIds.Select(repository.Get).Where(record => record.Kind == AssessmentKinds.Coverage).ToArray();
-            if (records.Length != 1 || records[0].Invocation is not { } invocation || records[0].Words is not { } words) return null;
+            var records = partition.AssessmentIds.Select(repository.GetHeader)
+                .Where(record => record is not null && record.Kind == AssessmentKinds.Coverage)
+                .Cast<AssessmentRecord>()
+                .ToArray();
+            if (records.Length != 1 || records[0].Invocation is not { } invocation) return null;
             var record = records[0];
             if (!new BeforeAssessmentBindingRepository(database).MatchesBaseline(record, baseline) ||
                 invocation.ExecutableBytesSha256 != inputs.ParserDigest) return null;
@@ -86,7 +89,9 @@ internal static class TrialReviewWork
             limits[limitKey] = invocation.PerWordTimeoutMs;
             // Before-evidence parsed under a smaller limit with no timed-out word compares as if under the current one.
             var timeout = currentLimits is not null && currentLimits.TryGetValue(limitKey, out var current) &&
-                ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs, current, words)
+                invocation.PerWordTimeoutMs != current &&
+                invocation.PerWordTimeoutMs is { } storedMs && current is { } currentMs && storedMs <= currentMs &&
+                !repository.HasTimedOutWord(record.AssessmentId)
                 ? current : invocation.PerWordTimeoutMs;
             assessors.Add(record.Assessor);
             parsers.Add(invocation.ExecutableBytesSha256);
@@ -95,14 +100,15 @@ internal static class TrialReviewWork
             settings.Add(new { partition.WritingSystemId, keys, PerWordTimeoutMs = timeout,
                 invocation.PerWordParserWorkLimit, invocation.Threads });
             tokenisers.Add(new { partition.WritingSystemId, record.TokeniserName, record.TokeniserVersion });
-            var byWord = words.GroupBy(item => item.Word, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.ToArray(), StringComparer.Ordinal);
+            var wordWork = repository.ReadWordWorkByPartition([(partition.WritingSystemId, [record.AssessmentId])]);
+            var selectionWords = record.Selection.Words.ToHashSet(StringComparer.Ordinal);
             foreach (var key in keys)
             {
                 if (!seen.Add(key) || !planned.TryGetValue(key, out var item) || item.WritingSystemId != partition.WritingSystemId ||
-                    !record.Selection.Words.Contains(item.Word, StringComparer.Ordinal)) return null;
-                if (!byWord.TryGetValue(item.Word, out var rows) || rows.Length != 1) return null;
-                var complete = observed.TryGetValue(key, out var observation) && observation.Completion == Completion.Complete && !rows[0].IsIncomplete;
-                cases.Add(new ReviewWorkCase(key, complete, rows[0].ParserWork));
+                    !selectionWords.Contains(item.Word)) return null;
+                if (!wordWork.TryGetValue((partition.WritingSystemId, item.Word), out var row)) return null;
+                var complete = observed.TryGetValue(key, out var observation) && observation.Completion == Completion.Complete && !row.IsIncomplete;
+                cases.Add(new ReviewWorkCase(key, complete, row.ParserWork));
             }
         }
         if (seen.Count != planned.Count || assessors.Count != 1 || parsers.Count != 1) return null;

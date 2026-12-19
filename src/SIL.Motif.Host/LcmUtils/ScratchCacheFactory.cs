@@ -137,7 +137,7 @@ public class ScratchCacheFactory
         // Preserves FieldWorks' {projectsFolder}/{projectName}/{projectName}.fwdata layout the loader expects.
         var projectName = System.IO.Path.GetFileNameWithoutExtension(sourceFwDataPath);
         var destFolder = System.IO.Path.Combine(destinationRoot, projectName);
-        CopyDirectory(sourceFolder, destFolder, projectName, coordinateProjectFile, cancellationToken);
+        CopyDirectory(sourceFolder, destFolder, MachineScope.FullPath(destFolder), projectName, coordinateProjectFile, cancellationToken);
 
         var destFwData = System.IO.Path.Combine(destFolder, System.IO.Path.GetFileName(sourceFwDataPath));
         if (!System.IO.File.Exists(destFwData))
@@ -164,7 +164,7 @@ public class ScratchCacheFactory
         }
     }
 
-    private static void CopyDirectory(string sourceDir, string destDir, string projectName, bool coordinateProjectFile,
+    private static void CopyDirectory(string sourceDir, string destDir, string destRoot, string projectName, bool coordinateProjectFile,
         CancellationToken cancellationToken)
     {
         System.IO.Directory.CreateDirectory(destDir);
@@ -177,6 +177,8 @@ public class ScratchCacheFactory
             if (ProjectApplyLease.IsLeaseFile(file)) continue;
             // The paired Motif store is owned separately; a scratch cache only needs FieldWorks files.
             if (IsMotifStoreFile(file, projectName)) continue;
+            // LibLCM backup files are stale copies that bloat scratch and cached after-grammars.
+            if (file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) continue;
             using var startup = coordinateProjectFile && file.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase)
                 ? ProjectStartupGate.Enter(file, cancellationToken, sourceIndex: true) : null;
             CopyFileWhenFree(file, System.IO.Path.Combine(destDir, System.IO.Path.GetFileName(file)), cancellationToken);
@@ -186,7 +188,12 @@ public class ScratchCacheFactory
         {
             // The Apply restore point holds a second copy of the project and changes while Apply runs.
             if (subDir.EndsWith(SIL.Motif.Host.Store.StoreBackups.RestorePointFolderSuffix, StringComparison.OrdinalIgnoreCase)) continue;
-            CopyDirectory(subDir, System.IO.Path.Combine(destDir, System.IO.Path.GetFileName(subDir)), projectName,
+            var fullSubDir = MachineScope.FullPath(subDir);
+            // Guard against copying the destination root into itself when scratch shares a parent with the source.
+            if (string.Equals(fullSubDir, destRoot, Platform.HostPaths.Comparison) ||
+                destRoot.StartsWith(fullSubDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, Platform.HostPaths.Comparison))
+                continue;
+            CopyDirectory(subDir, System.IO.Path.Combine(destDir, System.IO.Path.GetFileName(subDir)), destRoot, projectName,
                 coordinateProjectFile: false, cancellationToken: cancellationToken);
         }
     }
