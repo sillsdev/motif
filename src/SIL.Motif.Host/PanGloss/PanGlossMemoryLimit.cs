@@ -34,9 +34,9 @@ public static class PanGlossMemoryLimit
     public static ulong? FromEnvironment() =>
         Resolve(MotifSettings.Text(MotifSettings.ParserMemoryLimit), PhysicalMemoryBytes());
 
-    /// <summary>The memory the runtime reports as available to this process; total physical memory when unconfined.</summary>
+    /// <summary>The memory the runtime reports as available to this process before Motif sets its own GC heap limit; total physical memory when unconfined.</summary>
     public static ulong PhysicalMemoryBytes() =>
-        (ulong)Math.Max(1, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
+        (ulong)Math.Max(1, MemoryBudget.HostAvailableMemoryBytes ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes);
 
     /// <summary>Turns a setting into a ceiling in bytes, or null for none; an unset setting takes the default.</summary>
     public static ulong? Resolve(string? setting, ulong physicalMemoryBytes)

@@ -48,7 +48,7 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_MACHINE_SCOPE` | operators | Gives a process and its children their own lock files, PanGloss slots and update gate, so unrelated runs share none. It simulates a separate machine and is not for normal use. |
 | `MOTIF_MEMORY_BUDGET` | operators | Replaces the 1 GB budget for the managed memory of a Motif process, for diagnosis: a size such as 2G or a byte count. On macOS arm64 the .NET 10 runtime ignores the limit after it is set, so there the budget is not enforced and every invocation that sets this variable prints a warning saying so. |
 | `MOTIF_PANGLOSS_EXE` | operators | The pangloss executable to use in place of the one found beside Motif; set it when the parser lives somewhere unusual, or in CI. |
-| `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a percentage, or none. |
+| `MOTIF_PARSER_MEMORY_LIMIT` | operators | The memory ceiling for one parser process: a size such as 4GiB, a byte count, or none. |
 | `MOTIF_RECORD_STORE_WORKERS` | operators | Overrides how many threads the verified read and the history scan use: a positive integer, 1 meaning sequential. |
 | `MOTIF_RUNNER_IDLE_SECONDS` | operators | How long a runner stays alive with nothing to do, in seconds; a kicked runner inherits it from its caller. |
 | `MOTIF_RUNNER_MAX_JOBS` | operators | How many jobs one runner works at once; raise it only on a machine with room, lower it to 1 to run one at a time. |
