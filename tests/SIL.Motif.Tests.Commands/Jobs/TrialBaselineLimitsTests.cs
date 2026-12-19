@@ -144,6 +144,27 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     }
 
     [Fact]
+    public void AnExplicitFiniteCapWithoutATimeOverrideKeepsTheTrialTimeUnbounded()
+    {
+        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+        var supplied = new TrialLimits(null, new ParserWorkLimit(123));
+
+        var (before, trial) = RunPair(NewRequest() with { Limits = supplied });
+
+        AssertLimits(before, trial, new ParserWorkLimit(123), null);
+    }
+
+    [Fact]
+    public void AnExplicitUnboundedRequestOverridesTheFiniteSavedSelectionForBothSearches()
+    {
+        SaveDefault(SelectionLimitPolicy.Explicit(new ParserWorkLimit(5000), 2500));
+
+        var (before, trial) = RunPair(NewRequest() with { Limits = new TrialLimits(null, ParserWorkLimit.Unbounded) });
+
+        AssertLimits(before, trial, ParserWorkLimit.Unbounded, null);
+    }
+
+    [Fact]
     public void NamedWordsWithoutASavedSelectionUseTheSameConfiguredLimitsOnBothSides()
     {
         var (before, trial) = RunPair(NewRequest());

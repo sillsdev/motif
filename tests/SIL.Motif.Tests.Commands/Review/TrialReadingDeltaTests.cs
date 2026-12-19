@@ -48,7 +48,7 @@ public sealed partial class TrialReadingDeltaTests(
     [Fact]
     public void LostGainedChangedAndDoubledAreClassifiedFromTheRetainedEvidence()
     {
-        var fixture = sharedAcceptance.Inner;
+        using var fixture = new SqliteProjectFixture();
         var proposal = Publish(fixture.Project, Form("lost", [1], []), Form("gained", [], [2]), Form("changed", [3], [4]),
             Form("doubled", [5], [5, 6]), Form("partial", [7, 7], [7]), Form("same", [8], [8]));
 
