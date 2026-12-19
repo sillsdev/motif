@@ -21,9 +21,19 @@ internal static class SupersededTrials
         using (var command = connection.CreateCommand())
         {
             command.Transaction = transaction;
-            command.CommandText = "SELECT AssessmentId, Kind, ScopeJson FROM Assessments;";
+            command.CommandText = """
+                SELECT AssessmentId, Kind, ScopeJson,
+                       (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = Assessments.ScopePayload) AS ScopePayload
+                FROM Assessments;
+                """;
             using var reader = command.ExecuteReader();
-            while (reader.Read()) assessments[reader.GetString(0)] = (reader.GetString(1), reader.GetString(2));
+            while (reader.Read())
+            {
+                var scopeJson = reader.IsDBNull(3)
+                    ? reader.GetString(2)
+                    : Decompress((byte[])reader.GetValue(3));
+                assessments[reader.GetString(0)] = (reader.GetString(1), scopeJson);
+            }
         }
         var trials = new List<Trial>();
         using (var command = connection.CreateCommand())
@@ -83,5 +93,13 @@ internal static class SupersededTrials
         {
             return null;
         }
+    }
+
+    private static string Decompress(byte[] bytes)
+    {
+        using var input = new MemoryStream(bytes, writable: false);
+        using var decompressed = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
+        using var reader = new StreamReader(decompressed, System.Text.Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 }

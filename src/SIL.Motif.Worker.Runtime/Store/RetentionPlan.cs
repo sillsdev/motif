@@ -16,7 +16,7 @@ internal sealed class RetentionPlan : IDisposable
 {
     private const string Gone = "temp.PlanGone";
     private const string AssessmentKind = "a", InvocationKind = "i", BindingKind = "b", JobKind = "j",
-        ReviewReportKind = "rr", ReportKind = "r";
+        ReviewReportKind = "rr";
 
     // Each shadowed table with the rule that hides its removed rows.
     private static readonly (string Table, string Hidden)[] Views =
@@ -28,7 +28,6 @@ internal sealed class RetentionPlan : IDisposable
         ("Jobs", $"JobId IN (SELECT Id FROM {Gone} WHERE Kind = 'j')"),
         ("JobPayloads", $"JobId IN (SELECT Id FROM {Gone} WHERE Kind = 'j')"),
         ("ReviewReports", $"ReportId IN (SELECT Id FROM {Gone} WHERE Kind = 'rr')"),
-        ("Reports", $"ReportId IN (SELECT Id FROM {Gone} WHERE Kind = 'r')"),
         // A removal that deletes Assessments also drops every run no Assessment or retained run still names.
         ("AssessmentInvocations", $"""
             EXISTS (SELECT 1 FROM {Gone} WHERE Kind = 'a')
@@ -46,8 +45,7 @@ internal sealed class RetentionPlan : IDisposable
 
     private sealed record BindingsStep(IReadOnlyList<long> Ids) : Step;
 
-    private sealed record JobsStep(IReadOnlyList<string> JobIds, IReadOnlyList<string> ReviewReportIds,
-        IReadOnlyList<string> ReportIds) : Step;
+    private sealed record JobsStep(IReadOnlyList<string> JobIds, IReadOnlyList<string> ReviewReportIds) : Step;
 
     private sealed record DifferencesStep(IReadOnlyList<string> ProposalIds) : Step;
 
@@ -86,8 +84,7 @@ internal sealed class RetentionPlan : IDisposable
                         text.Append("b:").AppendJoin(',', bindings.Ids.Select(id => id.ToString(CultureInfo.InvariantCulture))).Append('\n');
                         break;
                     case JobsStep jobs:
-                        text.Append("j:").AppendJoin(',', jobs.JobIds).Append(";rr:").AppendJoin(',', jobs.ReviewReportIds)
-                            .Append(";r:").AppendJoin(',', jobs.ReportIds).Append('\n');
+                        text.Append("j:").AppendJoin(',', jobs.JobIds).Append(";rr:").AppendJoin(',', jobs.ReviewReportIds).Append('\n');
                         break;
                     case DifferencesStep differences:
                         text.Append("d:").AppendJoin(',', differences.ProposalIds).Append('\n');
@@ -124,16 +121,14 @@ internal sealed class RetentionPlan : IDisposable
         _steps.Add(new BindingsStep([.. ids.Order()]));
     }
 
-    /// <summary>Records the Trial Jobs, review reports and export bindings a closed Proposal's eviction would drop.</summary>
-    internal void RecordJobs(IEnumerable<string> jobIds, IEnumerable<string> reviewReportIds, IEnumerable<string> reportIds)
+    /// <summary>Records the Trial Jobs and review reports a closed Proposal's eviction would drop.</summary>
+    internal void RecordJobs(IEnumerable<string> jobIds, IEnumerable<string> reviewReportIds)
     {
         var jobs = jobIds.Order(StringComparer.Ordinal).ToArray();
         var reviews = reviewReportIds.Order(StringComparer.Ordinal).ToArray();
-        var reports = reportIds.Order(StringComparer.Ordinal).ToArray();
         MarkGone(JobKind, jobs);
         MarkGone(ReviewReportKind, reviews);
-        MarkGone(ReportKind, reports);
-        _steps.Add(new JobsStep(jobs, reviews, reports));
+        _steps.Add(new JobsStep(jobs, reviews));
     }
 
     /// <summary>Records the closed Proposals whose Difference word detail a prune would drop.</summary>
@@ -154,6 +149,9 @@ internal sealed class RetentionPlan : IDisposable
     private static readonly string[] HashColumns =
         ["MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "AnalysisComparisonJson", "MissedApprovedJson"];
 
+    private static readonly string[] AssessmentHashColumns =
+        ["SelectionWordsPayload", "ScopePayload", "WorkDeltaPayload"];
+
     /// <summary>
     /// An estimate of the store bytes the removed Assessments hold: the lengths of their rows, their words' rows and
     /// the payloads only those words name. Pages shared by b-tree layout are not counted, so a real prune can differ.
@@ -168,10 +166,11 @@ internal sealed class RetentionPlan : IDisposable
                      "PhonologyAssessmentRows", "PhonologyAssessmentBindings" })
             total += RowBytes(table, $"AssessmentId IN {gone}");
         total += RowBytes("ParsedAnalyses", $"AssessedWordId IN ({words})");
-        string Hashes(string condition) => string.Join(" UNION ", HashColumns.Select(column =>
-            $"SELECT {column} FROM main.AssessedWords WHERE {column} IS NOT NULL AND {condition}"));
+        string Hashes(string condition) => string.Join(" UNION ",
+            HashColumns.Select(column => $"SELECT {column} FROM main.AssessedWords WHERE {column} IS NOT NULL AND {condition}")
+                .Concat(AssessmentHashColumns.Select(column => $"SELECT {column} FROM main.Assessments WHERE {column} IS NOT NULL AND {condition}")));
         total += RowBytes("AssessmentWordPayloads",
-            $"Hash IN ({Hashes($"AssessmentId IN {gone}")}) AND Hash NOT IN ({Hashes($"AssessmentId NOT IN {gone}")})");
+            $"Hash IN ({Hashes($"AssessmentId IN {gone}")}) AND Hash NOT IN ({Hashes($"AssessmentId NOT IN {gone}")} UNION SELECT PayloadHash FROM main.ReviewReportEvents WHERE PayloadHash IS NOT NULL)");
         return total;
     }
 
@@ -222,8 +221,7 @@ internal sealed class RetentionPlan : IDisposable
                             id.ToString(CultureInfo.InvariantCulture));
                     break;
                 case JobsStep jobs:
-                    ClosedProposalEvidence.DeleteJobRows(_connection, _transaction!, jobs.ReportIds, jobs.ReviewReportIds,
-                        jobs.JobIds);
+                    ClosedProposalEvidence.DeleteJobRows(_connection, _transaction!, jobs.ReviewReportIds, jobs.JobIds);
                     break;
                 case DifferencesStep differences:
                     ProposalDifferenceRetention.DropForProposals(_connection, _transaction!, differences.ProposalIds);

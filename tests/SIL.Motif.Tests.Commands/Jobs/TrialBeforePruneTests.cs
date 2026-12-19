@@ -186,17 +186,23 @@ public sealed class TrialBeforePruneTests : IDisposable
                     SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped"));
         });
         Assert.True(job.Succeeded, job.Refusal?.Message);
-        var export = SIL.Motif.Tests.TestFixtures.ProposalCompareExports.ReadExport(_project.FwDataPath, job.Value!.JobId);
-        Assert.True(export.Succeeded, export.Refusal?.Message);
-        Assert.Equal(new SIL.Motif.Contract.Responses.TrialExportSideCounts(2, 1), export.Value!.Denominators.Before);
-        using var file = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(export.Value.Path));
-        var rows = file.RootElement.GetProperty("words").EnumerateArray().ToDictionary(
-            row => row.GetProperty("submittedForm").GetString()!,
-            row => row.GetProperty("expandedForms")[0].GetProperty("before"));
-        Assert.True(rows[observed].GetProperty("complete").GetBoolean());
-        Assert.True(rows[dispatchedOnly].GetProperty("dispatched").GetBoolean());
-        Assert.False(rows[dispatchedOnly].GetProperty("complete").GetBoolean());
-        Assert.False(rows[neverDispatched].GetProperty("dispatched").GetBoolean());
+        using var db = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var reportInfo = new SIL.Motif.Worker.Store.ReviewReportRepository(db).ReadLatestForTrial(job.Value!.JobId);
+        Assert.NotNull(reportInfo);
+        var manifest = new SIL.Motif.Worker.Store.ReviewReportRepository(db).ReadManifest(
+            new SIL.Motif.Contract.Review.ReviewReportId(reportInfo!.Value.ReportId))!;
+        Assert.Equal(2, manifest.Provenance!.BeforeDispatchedCount);
+        Assert.Equal(1, manifest.Provenance.BeforeFinishedCount);
+        var reader = SIL.Motif.Commands.Review.TrialWitnessReader.TryOpen(db, job.Value.JobId,
+            reportInfo.Value.ReportId, reportInfo.Value.ManifestDigest);
+        Assert.NotNull(reader);
+        var rows = reader!.ReadPage(0, 200).Words.ToDictionary(
+            row => row.SubmittedForm,
+            row => row.ExpandedForms[0].Before);
+        Assert.True(rows[observed].Complete);
+        Assert.True(rows[dispatchedOnly].Dispatched);
+        Assert.False(rows[dispatchedOnly].Complete);
+        Assert.False(rows[neverDispatched].Dispatched);
     }
 
     private string Refusal(IReadOnlyList<string> ids) =>

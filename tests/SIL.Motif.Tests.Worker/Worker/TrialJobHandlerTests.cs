@@ -1037,7 +1037,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             new("case-a", "word-a", UnanalysedWordform, null, null, [], []),
             new("case-b", "word-b", UnanalysedWordform, writingSystem, null, [], []),
         ];
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var inputs = new FrozenReviewInputs(ProjectWorkspaceKey.Compute(_project), proposalId.Value, "scope", "evidence", null, [], [], cases);
         var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
         var calls = new List<string[]>();
         using var lanes = new ProjectLaneRegistry(_ => _token);
@@ -1123,362 +1123,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Null(warnings.Unavailable);
     }
 
-    [Theory]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    public void ExportIsCompleteWhenReusedBeforeFormsAreMeasuredAndIncompleteWhenOneIsNot(bool leaveOneUnmeasured, bool expected)
-    {
-        var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "reuse complete");
-        string[] forms = ["fresh", "reused", "missing"];
-        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
-        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
-        var jobInput = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        {
-            ReviewBeforeDispatches = [new TrialBeforeDispatch(null, "sha256:" + new string('a', 64), JobWordLists.Store(_database, ["fresh"]))],
-        };
-        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference), jobInput);
-        AssessedWord Measured(string form) => new(form, "no-analysis", [])
-            { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, false, false, [], []) };
-        capture.Before(null, [Measured("fresh")], [], retained: true, fresh: true);
-        capture.Before(null, [Measured("reused")], [], retained: true, fresh: false);
-        if (!leaveOneUnmeasured) capture.Before(null, [Measured("missing")], [], retained: true, fresh: true);
-        capture.After(null, forms.Select(Measured), []);
-        var jobId = Guid.NewGuid().ToString("N");
-        capture.Publish(_database, jobId);
-
-        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
-        Assert.Equal(expected, export.ComparisonComplete);
-        Assert.Equal(leaveOneUnmeasured ? 2 : 3, export.Denominators.Before.Finished);
-    }
-
-    private TrialExportReceipt PublishBeforeExport(Action<TrialExportCapture, Func<string, bool, AssessedWord>> before)
-    {
-        var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "served row");
-        string[] forms = ["fresh", "reused", "missing"];
-        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
-        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
-        var jobInput = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        {
-            ReviewBeforeDispatches = [new TrialBeforeDispatch(null, "sha256:" + new string('a', 64), JobWordLists.Store(_database, ["fresh"]))],
-        };
-        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference), jobInput);
-        AssessedWord Measured(string form, bool timedOut) => new(form, "no-analysis", [])
-            { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, timedOut, false, [], []) };
-        before(capture, Measured);
-        capture.After(null, forms.Select(form => Measured(form, false)), []);
-        var jobId = Guid.NewGuid().ToString("N");
-        capture.Publish(_database, jobId);
-        return Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AReusedBeforeRowThatTimedOutIsDispatchedButNotFinished(bool flagOnMorphology)
-    {
-        var export = PublishBeforeExport((capture, measured) =>
-        {
-            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true, fresh: true);
-            var timedOut = flagOnMorphology ? measured("reused", true) : measured("reused", false) with { Outcome = "timed-out" };
-            capture.Before(null, [timedOut], [], retained: true, fresh: false);
-        });
-        Assert.False(export.ComparisonComplete);
-        Assert.Equal(3, export.Denominators.Before.Dispatched);
-        Assert.Equal(2, export.Denominators.Before.Finished);
-    }
-
     [Fact]
-    public void ABeforePartialRowStaysUnmarkedAsDispatched()
-    {
-        var export = PublishBeforeExport((capture, measured) =>
-        {
-            capture.Before(null, [measured("fresh", false), measured("missing", false)], [], retained: true, fresh: true);
-            capture.Before(null, [measured("reused", false)], [], retained: false, fresh: true);
-        });
-        Assert.False(export.ComparisonComplete);
-        Assert.Equal(2, export.Denominators.Before.Dispatched);
-        Assert.Equal(2, export.Denominators.Before.Finished);
-    }
-
-    [Fact]
-    public void AServedTimedOutRowDoesNotReplaceAFreshCompleteRowForTheSameWord()
-    {
-        var export = PublishBeforeExport((capture, measured) =>
-        {
-            capture.Before(null, [measured("fresh", false), measured("reused", false), measured("missing", false)], [], retained: true, fresh: true);
-            capture.Before(null, [measured("fresh", true)], [], retained: true, fresh: false);
-        });
-        Assert.True(export.ComparisonComplete);
-        Assert.Equal(3, export.Denominators.Before.Finished);
-    }
-
-    [Fact]
-    public void ServedAssessmentIdsOfAPartitionKeepAFreshCompleteRowOverAServedTimedOutOne()
-    {
-        var export = PublishBeforeExport((capture, measured) =>
-        {
-            AssessmentRecord Record(string id, params AssessedWord[] words) => new(id, null, null, "pangloss", "Correctness", "{}", "scope",
-                new AssessmentSubject.Words(Selection.Create("test", ["fresh"]), "none", "1"), "baseline", null, null,
-                "grammar", null, null, null, "2026-09-24T12:00:00Z", new AssessmentRecordDetails.Words(words));
-            var records = new Dictionary<string, AssessmentRecord>
-            {
-                ["supplied"] = Record("supplied", measured("fresh", false), measured("reused", false), measured("missing", false)),
-                ["served"] = Record("served", measured("fresh", true)),
-            };
-            capture.BeforePartition(new ReviewBaselinePartition(null, ["case-fresh"], ["supplied", "served"], ["served"]), id => records[id]);
-        });
-        Assert.True(export.ComparisonComplete);
-        Assert.Equal(3, export.Denominators.Before.Finished);
-    }
-
-    private static SIL.Motif.Host.PanGloss.BatchInvocationEvidence SecondPassInvocation(string id, string words, double seconds, string? failure = null) =>
-        new(id, "source.fwdata", "sha256:" + new string('1', 64), "sha256:" + new string('2', 64), "words.txt",
-            "sha256:" + new string('3', 64), "out.tsv", "sha256:" + new string('4', 64), "stderr.txt",
-            "sha256:" + new string('5', 64), 700, SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 1)
-        {
-            StoppedWordRetry = new SIL.Motif.Host.PanGloss.StoppedWordRetry(0, 2, 2, 1, 1, "retry", "", "", "", "", words)
-            {
-                SecondPassWorkLimit = SIL.Motif.Contract.Assess.ParserWorkLimit.Unbounded,
-                SecondPassSeconds = seconds,
-                Failure = failure,
-            },
-        };
-
-    private TrialExportReceipt PublishSecondPassExport(bool neverSettles, bool servedBefore, string? failure = null, TrialLimits? limits = null,
-        bool passRan = true)
-    {
-        var proposalId = CanonicalId.Mint("proposal/");
-        string[] forms = ["long", "never"];
-        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
-        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token, Limits = limits });
-        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
-            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass"), null, ReviewInputs: reference));
-        AssessedWord Row(string form, bool capped) => new(form, capped ? "capped" : "no-analysis", [])
-            { ParserWork = form == "long" ? 33_300_000 : 200_000_000,
-              Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, capped, false, false, [], []) };
-        var lines = failure is null
-            ? "0\tlong\t1\t1\trecovered\n1\tnever\t1\t1\t" + (neverSettles ? "recovered" : "still-stopped")
-            : "0\tlong\t1\t-\tretry-failed\n1\tnever\t1\t-\tretry-failed";
-        AssessedWord[] rows = [Row("long", false), Row("never", !neverSettles)];
-        capture.Before(null, rows, passRan ? [SecondPassInvocation("before", lines, 3, failure)] : [], retained: true, fresh: !servedBefore);
-        capture.After(null, rows, passRan ? [SecondPassInvocation("after", lines, 4.5, failure)] : []);
-        var jobId = Guid.NewGuid().ToString("N");
-        capture.Publish(_database, jobId);
-        return Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
-    }
-
-    [Fact]
-    public void TheReceiptReportsASecondPassThatSettledEveryWordAndTheTrialIsComplete()
-    {
-        var export = PublishSecondPassExport(neverSettles: true, servedBefore: false);
-
-        Assert.True(export.ComparisonComplete);
-        var pass = Assert.IsType<TrialExportSecondPass>(export.SecondPass);
-        Assert.Equal((2, 2, 0), (pass.Words, pass.Settled, pass.StillUnmeasured));
-        Assert.True(pass.WorkLimit!.IsUnbounded);
-        Assert.Equal(7.5, pass.Seconds);
-        Assert.Equal([new("long", true, 33_300_000, true, 33_300_000, true, null), new("never", true, 200_000_000, true, 200_000_000, true, null)], pass.Forms);
-    }
-
-    [Fact]
-    public void AWordStillUnfinishedAfterTheSecondPassStaysUnmeasuredWithItsReason()
-    {
-        var export = PublishSecondPassExport(neverSettles: false, servedBefore: false);
-
-        Assert.False(export.ComparisonComplete);
-        var pass = Assert.IsType<TrialExportSecondPass>(export.SecondPass);
-        Assert.Equal((2, 1, 1), (pass.Words, pass.Settled, pass.StillUnmeasured));
-        Assert.Equal(new TrialExportSecondPassForm("never", true, 200_000_000, true, 200_000_000, false, "before: work-limit; after: work-limit"),
-            pass.Forms.Single(form => !form.Settled));
-        var never = TrialExportArtifact.Read(_database, export.JobId, offset: 0)!.Page!.Words
-            .Single(word => word.GetProperty("submittedForm").GetString() == "never");
-        Assert.Equal("work-limit", never.GetProperty("expandedForms")[0].GetProperty("reasonCode").GetString());
-    }
-
-    [Fact]
-    public void TheReceiptSaysHowManyWordsTheScreenSettledAndHowManyTheReparseDid()
-    {
-        var proposalId = CanonicalId.Mint("proposal/");
-        string[] forms = ["long", "never"];
-        var cases = forms.Select(form => new ReviewPlannedCase("case-" + form, "word-" + form, form, null, null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
-        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
-        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
-            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass"), null, ReviewInputs: reference));
-        AssessedWord Row(string form) => new(form, "no-analysis", [])
-            { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, form, 1, false, false, false, [], []) };
-        SIL.Motif.Host.PanGloss.BatchInvocationEvidence Invocation(string id) => SecondPassInvocation(id, "0\tlong\t1\t1\trecovered\n1\tnever\t1\t-\tscreened", 1) with
-        {
-            SecondPassScreen = new SIL.Motif.Host.PanGloss.SecondPassScreen(2, 1, 1, 0, 0.5,
-                SIL.Motif.Contract.Assess.ParserWorkLimit.Unbounded, "1\tnever"),
-        };
-        AssessedWord[] rows = [Row("long"), Row("never")];
-        capture.Before(null, rows, [Invocation("before")], retained: true, fresh: true);
-        capture.After(null, rows, [Invocation("after")]);
-        var jobId = Guid.NewGuid().ToString("N");
-        capture.Publish(_database, jobId);
-        var pass = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId)).SecondPass!;
-
-        Assert.Equal((2, 2, 0), (pass.Words, pass.Settled, pass.StillUnmeasured));
-        Assert.Equal((4, 2, 2, 0), (pass.Screen!.Sent, pass.Screen.Settled, pass.Screen.Yes, pass.Screen.Undecided));
-        Assert.Equal(1.0, pass.Screen.Seconds);
-        Assert.Equal((2, 2), (pass.Reparsed, pass.ReparseSettled));
-        var never = pass.Forms.Single(form => form.Form == "never");
-        Assert.True(never.BeforeScreened && never.AfterScreened);
-        Assert.False(never.BeforeReparsed || never.AfterReparsed);
-    }
-
-    [Fact]
-    public void AFailedSecondPassIsRecordedInTheReceiptAndItsWordsStayUnmeasured()
-    {
-        var export = PublishSecondPassExport(neverSettles: false, servedBefore: false, failure: "the retry run did not complete");
-
-        Assert.False(export.ComparisonComplete);
-        var pass = Assert.IsType<TrialExportSecondPass>(export.SecondPass);
-        Assert.Equal("before: the retry run did not complete; after: the retry run did not complete", pass.Failed);
-        Assert.All(pass.Forms, form => Assert.False(form.BeforeReparsed || form.AfterReparsed));
-    }
-
-    [Fact]
-    public void ACallerWhoSuppliedExplicitLimitsGetsASkippedNoteInPlaceOfASecondPass()
-    {
-        var export = PublishSecondPassExport(neverSettles: true, servedBefore: false, limits: new TrialLimits(null, ParserWorkLimit.Default), passRan: false);
-
-        Assert.Equal("explicit-limits", export.SecondPass!.Skipped);
-        Assert.Empty(export.SecondPass.Forms);
-    }
-
-    [Fact]
-    public async Task AWordCappedOnBothSidesAndSettledInTheSecondPassMakesTheComparisonComplete()
-    {
-        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "second-pass-e2e-parser"));
-        FakeParser.BehaveBesideExecutable(parser, new
-        {
-            words = new object[] { new { word = "zzcompound", outcome = "capped", recoversAtWorkCap = 33_300_000 } },
-        });
-        var candidate = Path.Combine(_root, "second-pass-e2e-candidate");
-        Directory.CreateDirectory(candidate);
-        File.WriteAllText(Path.Combine(candidate, "project.fwdata"), "fake grammar bytes");
-        using var invoker = new PanGlossInvoker(parser,
-            new MachinePanGlossQueue(["Local\\MotifSecondPassE2e-" + Guid.NewGuid().ToString("N")]));
-        var assessor = new PanGlossAssessor(
-            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "second-pass-e2e-worker"))), invoker);
-        var scope = new AssessmentScope.Words(["zzcompound"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 20_000_000)
-            { SecondPass = new TrialLimits(TimeSpan.FromMilliseconds(7000), new ParserWorkLimit(200_000_000)) };
-        var before = (await assessor.ProduceAsync(scope, candidate, CancellationToken.None)).First();
-        var after = (await assessor.ProduceAsync(scope, candidate, CancellationToken.None)).First();
-        var proposalId = CanonicalId.Mint("proposal/");
-        var cases = new[] { new ReviewPlannedCase("case-compound", "word-compound", "zzcompound", null, null, [], []) };
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
-        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
-        var capture = new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
-            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "second pass e2e"), null, ReviewInputs: reference));
-        // The fake candidate has no grammar, so its "unavailable" notes are dropped.
-        static IEnumerable<AssessedWord> Rows(ProducedAssessment produced) => AssessmentMaterial.From(produced.Raw)
-            .Select(word => word with { Morphology = word.Morphology! with { Unavailable = [] } });
-        capture.Before(null, Rows(before), [before.Invocation], retained: false, fresh: true);
-        capture.After(null, Rows(after), [after.Invocation]);
-        var jobId = Guid.NewGuid().ToString("N");
-
-        capture.Publish(_database, jobId);
-
-        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
-        Assert.True(export.ComparisonComplete);
-        var form = Assert.Single(export.SecondPass!.Forms);
-        Assert.Equal(("zzcompound", true, true, true, null), (form.Form, form.BeforeReparsed, form.AfterReparsed, form.Settled, form.Unfinished));
-    }
-
-    [Fact]
-    public void SecondPassTimeCountsOnlyTheParsingThisTrialDid()
-    {
-        var export = PublishSecondPassExport(neverSettles: true, servedBefore: true);
-
-        Assert.Equal(4.5, export.SecondPass!.Seconds);
-    }
-
-    [Fact]
-    public void NoSecondPassIsReportedWhenNothingWasMeasuredTwice()
-    {
-        var export = PublishBeforeExport((capture, measured) =>
-            capture.Before(null, [measured("fresh", false), measured("reused", false), measured("missing", false)], [], retained: true, fresh: true));
-
-        Assert.True(export.ComparisonComplete);
-        Assert.Null(export.SecondPass);
-    }
-
-    private TrialExportCapture BareCapture()
-    {
-        var proposalId = CanonicalId.Mint("proposal/");
-        var cases = new[] { new ReviewPlannedCase("case-w", "word-w", "w", null, null, [], []) };
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
-        var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
-        return new TrialExportCapture(_database, ReviewInputArtifacts.Read(_database, reference),
-            new TrialJobInput(BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "precedence"), null, ReviewInputs: reference));
-    }
-
-    private static AssessedWord Row(int elapsed, bool timedOut) => new("w", "no-analysis", [])
-        { Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "w", elapsed, false, timedOut, false, [], []) };
-
-    // Rows arrive in order as (elapsed, timedOut, fresh); the kept row is named by its elapsed value.
-    [Theory]
-    [InlineData("1,c,f;2,c,s", 1)]
-    [InlineData("1,c,s;2,c,f", 2)]
-    [InlineData("1,c,f;2,c,f", 2)]
-    [InlineData("1,c,s;2,c,s", 2)]
-    [InlineData("1,t,f;2,t,s", 1)]
-    [InlineData("1,t,s;2,t,f", 2)]
-    [InlineData("1,t,f;2,t,f", 2)]
-    [InlineData("1,t,f;2,c,s", 2)]
-    [InlineData("1,c,f;2,t,f", 1)]
-    public void ABeforeRowIsKeptByCompletenessThenFreshnessThenArrival(string rows, int expected)
-    {
-        var capture = BareCapture();
-        foreach (var row in rows.Split(';').Select(item => item.Split(',')))
-            capture.Before(null, [Row(int.Parse(row[0]), row[1] == "t")], [], retained: true, fresh: row[2] == "f");
-        Assert.Equal(expected, capture.Morphology(true, null, "w")!.ElapsedMs);
-    }
-
-    [Theory]
-    [InlineData("1,c;2,c", 2)]
-    [InlineData("1,c;2,t", 1)]
-    [InlineData("1,t;2,t", 2)]
-    [InlineData("1,t;2,c", 2)]
-    public void AnAfterRowIsKeptByCompletenessThenArrival(string rows, int expected)
-    {
-        var capture = BareCapture();
-        foreach (var row in rows.Split(';').Select(item => item.Split(',')))
-            capture.After(null, [Row(int.Parse(row[0]), row[1] == "t")], []);
-        Assert.Equal(expected, capture.Morphology(false, null, "w")!.ElapsedMs);
-    }
-
-    [Fact]
-    public void AQueuedTrialWithoutReviewInputsRetainsItsExport()
-    {
-        using var lanes = new ProjectLaneRegistry(_ => _token);
-        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness], rawForScope: (_, _, _) =>
-        {
-            var morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, UnanalysedWordform, 1, false, false, false, [], []);
-            return new AssessmentRaw.WordMeasurements([new AssessedWord(UnanalysedWordform, "no-analysis", []) { Morphology = morphology }]);
-        });
-        var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "queued trial");
-        SaveCommittedProposal(proposalId, proposalJson);
-        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], exportRevision: "sha256:" + new string('b', 64));
-
-        var finished = RunAndFinish(BuildHandler(lanes, assessor), job);
-
-        Assert.True(finished.Status == JobStatus.Completed, finished.Status + ": " + finished.ResultJson);
-        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, job.JobId));
-        Assert.Equal(1, export.Denominators.Submitted);
-    }
-
-    [Fact]
-    public void ReviewKeepsAnEarlierPartitionWhenTheNextBatchRunsOutOfMemory()
+    public async Task ReviewKeepsAnEarlierPartitionWhenTheNextBatchRunsOutOfMemory()
     {
         using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
         var writingSystem = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
@@ -1490,7 +1136,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             new("case-a", "word-a", UnanalysedWordform, null, null, [], []),
             new("case-b", "word-b", UnanalysedWordform, writingSystem, null, [], []),
         ];
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var inputs = new FrozenReviewInputs(ProjectWorkspaceKey.Compute(_project), proposalId.Value, "scope", "evidence", null, [], [], cases);
         var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
         var calls = 0;
         using var lanes = new ProjectLaneRegistry(_ => _token);
@@ -1507,6 +1153,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         handler.AfterInterrupted = item => ledger = item;
 
         var finished = RunAndFinish(handler, job);
+        await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId), ledger);
 
         Assert.Equal(JobStatus.Failed, finished.Status);
         Assert.Equal(JobFailureCategory.OutOfMemory, finished.FailureCategory);
@@ -1516,17 +1163,21 @@ public sealed class TrialJobHandlerTests : IDisposable
         var interruption = Assert.Single(ledger.Interruptions);
         Assert.Equal("assess.out-of-memory", interruption.Code);
         Assert.Equal("case-b", Assert.Single(interruption.PendingCaseKeys));
-        var export = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, job.JobId));
-        Assert.Equal(new TrialExportDenominators(2, 2, 1, new(0, 0), new(1, 1)), export.Denominators);
-        using var evidence = JsonDocument.Parse(File.ReadAllBytes(export.Path));
-        var pending = Assert.Single(evidence.RootElement.GetProperty("words").EnumerateArray(),
-            item => item.GetProperty("caseKey").GetString() == "case-b");
-        Assert.Equal("skipped", pending.GetProperty("status").GetString());
-        Assert.Equal("not-measured", pending.GetProperty("reasonCode").GetString());
-        Assert.False(pending.GetProperty("expandedForms")[0].GetProperty("after").GetProperty("dispatched").GetBoolean());
-        var runCause = Assert.Single(evidence.RootElement.GetProperty("interruptions").EnumerateArray());
-        Assert.Equal("after", runCause.GetProperty("side").GetString());
-        Assert.Equal("assess.out-of-memory", runCause.GetProperty("cause").GetProperty("code").GetString());
+        var reports = new ReviewReportRepository(_database);
+        var latest = reports.ReadLatestForTrial(job.JobId);
+        Assert.NotNull(latest);
+        var manifest = reports.ReadManifest(new ReviewReportId(latest!.Value.ReportId))!;
+        Assert.Equal(2, manifest.Provenance!.TotalSubmitted);
+        Assert.Equal(2, manifest.Provenance.ExpandedCount);
+        Assert.Equal(1, manifest.Provenance.FinishedCount);
+        Assert.Equal(1, manifest.Provenance.AfterDispatchedCount);
+        Assert.Equal(1, manifest.Provenance.AfterFinishedCount);
+        Assert.False(manifest.Provenance.ComparisonComplete);
+        var runCause = Assert.Single(manifest.Summary.Summary.Incomplete.RunInterruptions);
+        Assert.Equal(Side.After, runCause.Side);
+        Assert.Equal("assess.out-of-memory", runCause.Code);
+        var pendingWord = reports.ReadWord(ProjectWorkspaceKey.Compute(_project), new ReviewReportId(latest.Value.ReportId), "case-b").Row;
+        Assert.Equal(Completion.NotMeasured, pendingWord.After.Completion);
     }
 
     [Fact]
@@ -1540,7 +1191,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             new("case-a", "word-a", UnanalysedWordform, null, null, [], []),
             new("case-b", "word-b", "another", null, null, [], []),
         ];
-        var inputs = new FrozenReviewInputs("project", proposalId.Value, "scope", "evidence", null, [], [], cases);
+        var inputs = new FrozenReviewInputs(ProjectWorkspaceKey.Compute(_project), proposalId.Value, "scope", "evidence", null, [], [], cases);
         var reference = ReviewInputArtifacts.Store(_database, new(inputs, new Dictionary<string, byte[]>()) { Baseline = _token });
         using var lanes = new ProjectLaneRegistry(_ => _token);
         using var budget = new CancellationTokenSource();
@@ -2112,7 +1763,7 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
-    public void TrialExportKeepsFiveThousandCasesAndTheSecondReadingAfterPruning()
+    public void TrialKeepsFiveThousandCasesAndTheSecondReadingAfterPruning()
     {
         string source = _baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath;
         string msa;
@@ -2220,96 +1871,73 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(featureValue.Role, frozenFeature.Role);
         Assert.Equal((IEnumerable<string>)featureValue.FeaturePath, frozenFeature.FeaturePath);
         Assert.Equal((IEnumerable<string>)featureValue.ValueIds, frozenFeature.ValueIds);
+
+        var reports = new ReviewReportRepository(_database);
+        var firstReportInfo = reports.ReadLatestForTrial(first.JobId);
+        Assert.NotNull(firstReportInfo);
+        var firstReportId = new ReviewReportId(firstReportInfo!.Value.ReportId);
+        var firstManifest = reports.ReadManifest(firstReportId)!;
+        var prov = firstManifest.Provenance!;
+        Assert.Equal(5001, prov.TotalSubmitted);
+        Assert.Equal(5002, prov.ExpandedCount);
+        Assert.Equal(5002, prov.FinishedCount);
+        Assert.Equal(5002, prov.AfterDispatchedCount);
+        Assert.Equal(5002, prov.AfterFinishedCount);
+        Assert.Equal(proposalId.Value, firstManifest.Summary.Pins.ProposalId);
+        var storedArtifact = ReviewInputArtifacts.Read(_database, reference);
+        Assert.Equal("gate-scope", storedArtifact.Inputs.DeclaredGate!.ScopeDigest);
+        Assert.Equal(sourceSha256, storedArtifact.BaselineFileDigest);
+        Assert.Equal(sidecarDigest, storedArtifact.BaselineSidecarDigest);
+
+        var firstAssessmentObj = _assessments.Get(Assert.Single(prov.AfterAssessmentIds));
+        Assert.Equal(5002, firstAssessmentObj.Words!.Count);
+        var motifaLower = Assert.Single(firstAssessmentObj.Words, w => w.Word == "motifa");
+        Assert.Equal(submitted, motifaLower.LowercaseOf);
+
+        var submittedReadings = reports.ReadChildren(new ReviewChildPageRequest(workspace, firstReportId, "readings", submitted, Limit: 20));
+        Assert.Equal(ListAvailability.Complete, submittedReadings.ListAvailability);
+        var readingItems = submittedReadings.Items.Cast<SIL.Motif.Contract.Review.ReadingRow>().ToArray();
+        var beforeReadingsList = readingItems.Where(r => r.Side == Side.Before).ToArray();
+        var afterReadingItem = Assert.Single(readingItems, r => r.Side == Side.After);
+        Assert.Equal(2, beforeReadingsList.Length);
+        Assert.Equal(frozenReading.Id, afterReadingItem.IdentityDigest);
+
+        var submittedLedger = TrialReviewEvidence.BuildFromStore(_database, first.JobId)!;
+        var afterEvidence = submittedLedger.After.Single(item => item.CaseKey == submitted).Morphology!;
+        var afterAnalysis = Assert.Single(afterEvidence.Analyses);
+        var readSignature = afterAnalysis.Signature!;
+        Assert.Equal(frozenReading, readSignature);
+        Assert.Equal(CanonicalJson.CanonicalizeToUtf8(JsonSerializer.Serialize(readSignature, new JsonSerializerOptions(JsonSerializerDefaults.Web))),
+            readSignature.GetCanonicalBytes());
+        Assert.Equal([ReadingAcceptance.LexiconBacked], afterAnalysis.MorphemeAcceptance);
+
+        var multisetRow = reports.ReadWord(workspace, firstReportId, duplicate).Row;
+        Assert.Equal(2, multisetRow.Before.ObservedReadingCount);
+        Assert.Equal(2, multisetRow.After.ObservedReadingCount);
+        var multisetReadings = reports.ReadChildren(new ReviewChildPageRequest(workspace, firstReportId, "readings", duplicate, Limit: 20))
+            .Items.Cast<SIL.Motif.Contract.Review.ReadingRow>().ToArray();
+        Assert.Equal([frozenReading.Id, frozenReading.Id], multisetReadings.Where(r => r.Side == Side.Before).Select(r => r.IdentityDigest));
+        Assert.Equal([frozenReading.Id, null], multisetReadings.Where(r => r.Side == Side.After).Select(r => r.IdentityDigest));
+        var controlRow = reports.ReadWord(workspace, firstReportId, rejected).Row;
+        Assert.Equal(Completion.Complete, controlRow.Before.Completion);
+        Assert.Equal(Completion.Stopped, controlRow.After.Completion);
+        Assert.Equal(["invalid-evidence"], controlRow.After.StopReasons);
+        Assert.Single(submittedLedger.Before.Single(item => item.CaseKey == rejected).Morphology!.Analyses);
+        Assert.True(submittedLedger.After.Single(item => item.CaseKey == rejected).Morphology!.InvalidShape);
+
+        foreach (var vector in vectors.Values)
+        {
+            var obsAfter = submittedLedger.After.Single(item => item.CaseKey == vector.Word).Morphology!;
+            var vecSig = Assert.Single(obsAfter.Analyses).Signature!;
+            Assert.Equal(vector.Expected.GetProperty("id").GetString(), vecSig.Id);
+            Assert.True(JsonElement.DeepEquals(vector.Expected.GetProperty("signature"),
+                JsonSerializer.SerializeToElement(vecSig, new JsonSerializerOptions(JsonSerializerDefaults.Web))));
+        }
+
         var second = RunAndFinish(handler, CreateTrialJob(proposalJson, words, reviewInputs: reference, beforePartial: partial,
             createdUtc: "2026-08-29T00:00:02Z"));
         Assert.Equal(JobStatus.Completed, second.Status);
         Assert.Throws<KeyNotFoundException>(() => _assessments.Get(firstAssessment));
-
-        var receipt = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, first.JobId));
-        Assert.Equal(new TrialExportDenominators(5001, 5002, 5002, new(3 + vectors.Count, 3 + vectors.Count),
-            new(5002, 5002)), receipt.Denominators);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(receipt.Path), receipt.Sha256);
-        using var document = JsonDocument.Parse(File.ReadAllBytes(receipt.Path));
-        var provenance = document.RootElement.GetProperty("provenance");
-        Assert.Equal(proposalId.Value, provenance.GetProperty("proposalId").GetString());
-        Assert.Equal(IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson)), provenance.GetProperty("intent").GetProperty("digest").GetString());
-        Assert.Equal("gate-scope", provenance.GetProperty("gateDeclaration").GetProperty("scopeDigest").GetString());
-        Assert.Equal(sourceSha256, provenance.GetProperty("baselineSourceSha256").GetString());
-        Assert.Equal("sha256:" + sidecarDigest.ToLowerInvariant(), provenance.GetProperty("baselineSidecarSha256").GetString());
-        var rows = document.RootElement.GetProperty("words");
-        Assert.Equal(5001, rows.GetArrayLength());
-        var input = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("submittedForm").GetString() == submitted);
-        var forms = input.GetProperty("expandedForms");
-        Assert.Equal(new[] { submitted, "motifa" }, forms.EnumerateArray().Select(form => form.GetProperty("form").GetString()));
-        Assert.Equal("lowercase", forms[1].GetProperty("expansionKind").GetString());
-        var exact = forms[0];
-        Assert.Equal("lost", exact.GetProperty("status").GetString());
-        var before = exact.GetProperty("before").GetProperty("readings");
-        Assert.Equal(2, before.GetArrayLength());
-        var after = Assert.Single(exact.GetProperty("after").GetProperty("readings").EnumerateArray());
-        Assert.True(JsonElement.DeepEquals(before[0], after));
-        Assert.Equal(before[1].GetProperty("id").GetString(), exact.GetProperty("lostReadingIds")[0].GetString());
-        var signatureJson = after.GetProperty("signature");
-        Assert.Equal("morphemes", Assert.Single(signatureJson.EnumerateObject()).Name);
-        var morpheme = Assert.Single(signatureJson.GetProperty("morphemes").EnumerateArray());
-        Assert.Equal(CanonicalId.FromGuid(_seed.FirstEntryId).Value, morpheme.GetProperty("entryId").GetString());
-        Assert.Equal(CanonicalId.FromGuid(_seed.FirstSenseId).Value, morpheme.GetProperty("senseId").GetString());
-        Assert.Empty(morpheme.GetProperty("senseCandidates").EnumerateArray());
-        Assert.Equal(frozenReading.Id, after.GetProperty("id").GetString());
-        var canonicalSignature = CanonicalJson.CanonicalizeToUtf8(signatureJson.GetRawText());
-        Assert.Equal(IntentDigest.Sha256Of(canonicalSignature), after.GetProperty("id").GetString());
-        var readSignature = signatureJson.Deserialize<ReadingSignature>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Equal(frozenReading, readSignature);
-        Assert.NotNull(readSignature);
-        Assert.Equal(frozenReading.Id, readSignature.Id);
-        Assert.Equal(canonicalSignature, readSignature.GetCanonicalBytes());
-        Assert.Equal("lexicon-backed", after.GetProperty("acceptance").GetString());
-        var multiset = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("caseKey").GetString() == duplicate)
-            .GetProperty("expandedForms")[0];
-        Assert.Equal(2, multiset.GetProperty("before").GetProperty("readings").GetArrayLength());
-        Assert.Equal(frozenReading.Id, Assert.Single(multiset.GetProperty("lostReadingIds").EnumerateArray()).GetString());
-        var control = Assert.Single(rows.EnumerateArray(), row => row.GetProperty("caseKey").GetString() == rejected);
-        Assert.Equal("regression", control.GetProperty("memberships")[0].GetProperty("role").GetString());
-        var rejectedForm = control.GetProperty("expandedForms")[0];
-        Assert.Equal("inventory-rejected", rejectedForm.GetProperty("after").GetProperty("reasonCode").GetString());
-        Assert.Equal(frozenReading.Id, Assert.Single(rejectedForm.GetProperty("lostReadingIds").EnumerateArray()).GetString());
-        var checkedRows = new JsonArray(JsonNode.Parse(input.GetRawText()));
-        foreach (var vector in vectors.Values)
-        {
-            var row = Assert.Single(rows.EnumerateArray(), item => item.GetProperty("caseKey").GetString() == vector.Word);
-            var form = row.GetProperty("expandedForms")[0];
-            foreach (var side in new[] { "before", "after" })
-            {
-                var reading = Assert.Single(form.GetProperty(side).GetProperty("readings").EnumerateArray());
-                Assert.Equal(vector.Expected.GetProperty("id").GetString(), reading.GetProperty("id").GetString());
-                Assert.True(JsonElement.DeepEquals(vector.Expected.GetProperty("signature"), reading.GetProperty("signature")));
-            }
-            checkedRows.Add(JsonNode.Parse(row.GetRawText()));
-        }
-        var example = new JsonObject
-        {
-            ["schemaVersion"] = 1,
-            ["jobId"] = receipt.JobId,
-            ["denominators"] = JsonNode.Parse(document.RootElement.GetProperty("denominators").GetRawText()),
-            ["provenance"] = JsonNode.Parse(document.RootElement.GetProperty("provenance").GetRawText()),
-            ["interruptions"] = new JsonArray(),
-            ["words"] = checkedRows,
-        };
-        using var schemaStream = typeof(ReadingSignature).Assembly.GetManifestResourceStream(
-            "SIL.Motif.Contract.Schemas.trial-export.schema.json")!;
-        using var schemaText = new StreamReader(schemaStream);
-        var schema = JsonSchema.FromText(schemaText.ReadToEnd());
-        Assert.True(schema.Evaluate(JsonSerializer.SerializeToElement(example)).IsValid);
-        var serializedReading = example["words"]![0]!["expandedForms"]![0]!["before"]!["readings"]![0]!["signature"]!;
-        serializedReading["entryId"] = CanonicalId.FromGuid(_seed.SecondEntryId).Value;
-        Assert.False(schema.Evaluate(JsonSerializer.SerializeToElement(example)).IsValid);
-        serializedReading.AsObject().Remove("entryId");
-        var serializedMorpheme = serializedReading["morphemes"]![0]!;
-        serializedMorpheme["senseStatus"] = "ambiguous";
-        Assert.False(schema.Evaluate(JsonSerializer.SerializeToElement(example)).IsValid);
-        serializedMorpheme["senseStatus"] = "resolved";
-        example["words"]![0]!["other"] = true;
-        Assert.False(schema.Evaluate(JsonSerializer.SerializeToElement(example)).IsValid);
 
         var applied = ProposalJsonParser.Parse(proposalJson);
         var liveRoot = Path.Combine(_root, "applied");
@@ -2338,11 +1966,12 @@ public sealed class TrialJobHandlerTests : IDisposable
         var later = RunAndFinish(handler, CreateTrialJob(laterJson, [submitted], reviewInputs: laterReference,
             beforePartial: laterBefore, createdUtc: "2026-08-29T00:00:04Z"));
         Assert.Equal(JobStatus.Completed, later.Status);
-        var laterReceipt = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, later.JobId));
-        using var laterDocument = JsonDocument.Parse(File.ReadAllBytes(laterReceipt.Path));
-        var laterExact = laterDocument.RootElement.GetProperty("words")[0].GetProperty("expandedForms")[0];
-        Assert.True(JsonElement.DeepEquals(after, laterExact.GetProperty("before").GetProperty("readings")[0]));
-        Assert.True(JsonElement.DeepEquals(after, laterExact.GetProperty("after").GetProperty("readings")[0]));
+        var laterInfo = reports.ReadLatestForTrial(later.JobId);
+        Assert.NotNull(laterInfo);
+        var laterReadings = reports.ReadChildren(new ReviewChildPageRequest(workspace, new ReviewReportId(laterInfo!.Value.ReportId), "readings", submitted, Limit: 20));
+        var laterRows = laterReadings.Items.Cast<SIL.Motif.Contract.Review.ReadingRow>().ToArray();
+        Assert.Equal(frozenReading.Id, Assert.Single(laterRows, r => r.Side == Side.Before).IdentityDigest);
+        Assert.Equal(frozenReading.Id, Assert.Single(laterRows, r => r.Side == Side.After).IdentityDigest);
     }
 
     [Fact]
@@ -3655,16 +3284,10 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private void AssertReviewReadingsFrozenOnBothSides(string jobId, ParseAnalysis unverifiable)
     {
-        var receipt = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(_database, jobId));
-        using var document = JsonDocument.Parse(File.ReadAllBytes(receipt.Path));
-        var beforeReadings = document.RootElement.GetProperty("words").EnumerateArray()
-            .SelectMany(row => row.GetProperty("expandedForms").EnumerateArray())
-            .SelectMany(form => form.GetProperty("before").GetProperty("readings").EnumerateArray())
-            .ToArray();
-        Assert.NotEmpty(beforeReadings);
-        Assert.All(beforeReadings, reading => Assert.True(reading.TryGetProperty("signature", out var sig) && sig.ValueKind == JsonValueKind.Object));
-
         var ledger = TrialReviewEvidence.BuildFromStore(_database, jobId)!;
+        var reports = new ReviewReportRepository(_database);
+        var reportInfo = reports.ReadLatestForTrial(jobId);
+        Assert.NotNull(reportInfo);
         var ledgerBeforeReadings = ledger.Before.SelectMany(row => row.Morphology?.Analyses ?? []).ToArray();
         Assert.NotEmpty(ledgerBeforeReadings);
         Assert.All(ledgerBeforeReadings, reading =>

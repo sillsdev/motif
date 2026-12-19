@@ -790,30 +790,6 @@ public static class CommandTextRenderer
         _ => item.Code + " " + item.Count,
     };
 
-    private static string RenderTrialExport(TrialExportReceipt receipt)
-    {
-        var counts = receipt.Denominators;
-        var location = receipt.PathIsStoreSuffix ? "Trial evidence next to the paired store" : "Trial evidence";
-        var comparison = (receipt.PerWordParserWorkLimit is { } limit
-            ? "Parser work limit: " + (limit.Work is { } work ? work.ToString("N0", CultureInfo.CurrentCulture) + " per word\n" : "none\n")
-            : string.Empty) + (receipt.SecondPass is { } pass
-                ? $"Second pass: {pass.Words:N0} words measured again, {pass.Settled:N0} settled, {pass.StillUnmeasured:N0} still unmeasured ({pass.Seconds:N1} s)\n" +
-                  (pass.Screen is { } screen
-                      ? $"  Screen: {screen.Sent:N0} sent, {screen.Settled:N0} settled as no parse, {screen.Yes:N0} yes, {screen.Undecided:N0} undecided ({screen.Seconds:N1} s)" +
-                        (screen.Failed is null ? string.Empty : "; failed: " + screen.Failed) + "\n"
-                      : string.Empty) +
-                  $"  Re-parse: {pass.Reparsed:N0} sent, {pass.ReparseSettled:N0} settled\n" +
-                  string.Concat(pass.Forms.Select(form =>
-                      $"  {form.Form}: before {form.BeforeWork?.ToString("N0") ?? "-"}, after {form.AfterWork?.ToString("N0") ?? "-"} work, " +
-                      (form.Unfinished is null ? "settled" : "unfinished (" + form.Unfinished + ")") + "\n"))
-                : string.Empty) + (receipt.ComparisonComplete ? "Comparison complete" : "Comparison incomplete");
-        var summary = $"{location}: {receipt.Path} ({receipt.Bytes:N0} bytes, {receipt.PublishMilliseconds:N0} ms to write and hash)\n" +
-            $"Submitted: {counts.Submitted:N0}  Expanded: {counts.Expanded:N0}\n" +
-            $"Before: {counts.Before.Dispatched:N0} dispatched or reused, {counts.Before.Finished:N0} finished\n" +
-            $"After: {counts.After.Dispatched:N0} dispatched, {counts.After.Finished:N0} finished\n" + comparison;
-        return receipt.Page is null ? summary : summary + "\n" + ProjectionJson.Serialize(receipt.Page);
-    }
-
     private static string PopulationLine(WordPopulation population) =>
         $"{population.Name}, {population.Count:N0} word(s); source: {population.Source}";
 

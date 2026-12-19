@@ -115,21 +115,17 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
     }
 
     [Fact]
-    public void AnExportNoBindingNamesGoesOnceItIsAnHourOldAndABoundOneStays()
+    public void LegacyTrialExportsDirectoryIsRemovedOnSweep()
     {
-        var live = Seed("proposed");
-        var directory = MotifDatabase.TrialExportDirectory(_database.FullPath);
-        var old = Path.Combine(directory, new string('a', 64) + "." + new string('b', 64) + ".json");
-        var fresh = Path.Combine(directory, new string('c', 64) + "." + new string('d', 64) + ".json");
-        File.WriteAllText(old, "{}");
-        File.WriteAllText(fresh, "{}");
-        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddHours(-2));
+        var directory = SIL.Motif.Host.MotifDataPaths.TrialExports(_database.FullPath);
+        Directory.CreateDirectory(directory);
+        var legacy = Path.Combine(directory, "legacy-export.json");
+        File.WriteAllText(legacy, "{}");
 
         var sweep = ClosedProposalEvidence.SweepFiles(_database);
 
-        Assert.False(File.Exists(old));
-        Assert.True(File.Exists(fresh));
-        Assert.True(File.Exists(live.Export));
+        Assert.False(File.Exists(legacy));
+        Assert.False(Directory.Exists(directory));
         Assert.True(sweep.BytesRemoved >= 2);
     }
 
@@ -258,12 +254,10 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var live = Seed("proposed");
         Execute($"UPDATE ReviewReports SET DetailAvailable = 1 WHERE ProposalId = '{live.Proposal.Value}';");
 
-        var closedReadingsDir = ReviewRowArtifacts.DirectoryFor(_database, $"review-{closed.Job.Split('-')[1]}");
-        var liveReadingsDir = ReviewRowArtifacts.DirectoryFor(_database, $"review-{live.Job.Split('-')[1]}");
-        Directory.CreateDirectory(closedReadingsDir);
-        Directory.CreateDirectory(liveReadingsDir);
-        File.WriteAllBytes(Path.Combine(closedReadingsDir, new string('a', 64) + ".json"), new byte[120]);
-        File.WriteAllBytes(Path.Combine(liveReadingsDir, new string('b', 64) + ".json"), new byte[150]);
+        var legacyReadingsDir = Path.Combine(
+            SIL.Motif.Host.MotifDataPaths.ReviewReadings(_database.FullPath), "legacy-report");
+        Directory.CreateDirectory(legacyReadingsDir);
+        File.WriteAllBytes(Path.Combine(legacyReadingsDir, new string('a', 64) + ".json"), new byte[120]);
 
         var closedWordList = JobWordLists.Store(_database, ["closedword"]);
         var liveWordList = JobWordLists.Store(_database, ["liveword"]);
@@ -285,13 +279,12 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         }
 
         var sizeBefore = ClosedProposalEvidence.Size(_database);
-        Assert.True(sizeBefore >= 120 + 150 + new FileInfo(closedJobInputPath).Length + new FileInfo(liveJobInputPath).Length);
+        Assert.True(sizeBefore >= 120 + new FileInfo(closedJobInputPath).Length + new FileInfo(liveJobInputPath).Length);
 
         var eviction = Evict();
         var sweep = ClosedProposalEvidence.SweepFiles(_database, evictedReviewReportIds: eviction.EvictedReviewReportIds);
 
-        Assert.False(Directory.Exists(closedReadingsDir));
-        Assert.True(Directory.Exists(liveReadingsDir));
+        Assert.False(Directory.Exists(legacyReadingsDir));
         Assert.False(File.Exists(closedJobInputPath));
         Assert.True(File.Exists(liveJobInputPath));
         Assert.True(sweep.BytesRemoved > 0);
@@ -317,23 +310,18 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var after = $"after-{number}";
         Record(before, proposal, number);
         Record(after, proposal, number);
+        var wordList = JobWordLists.Store(_database, ["w1", "w2"]);
         var job = $"job-{number}";
         var proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = proposal.Value });
-        var input = System.Text.Json.JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { before } });
+        var input = System.Text.Json.JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { before }, wordList });
         new JobRepository(_database).Create(job, "project", "trial", input, "2026-01-01T00:00:00Z");
         Execute($"UPDATE Jobs SET Status = 'completed', ResultJson = '{{\"assessmentIds\":[\"{after}\"]}}' WHERE JobId = '{job}';");
-        var key = ClosedProposalEvidence.KeyOf(job);
-        Execute($"INSERT INTO Reports (ReportId, ReportJson, CreatedUtc, Kind) VALUES ('trial-export/{key}', " +
-            $"'{{\"proposalId\":\"{proposal.Value}\"}}', '2026-01-01T00:00:00Z', 'trial-export-binding');");
         Execute($"INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, " +
             $"SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) VALUES ('review-{number}', 'k', " +
             $"'{proposal.Value}', '{job}', 'm{number}', '{{}}', 's', '[]', 0, 0, '2026-01-01T00:00:00Z');");
-        var directory = MotifDatabase.TrialExportDirectory(_database.FullPath);
-        Directory.CreateDirectory(directory);
-        var export = Path.Combine(directory, key + "." + new string('e', 64) + ".json");
-        File.WriteAllText(export, "{}");
-        File.SetLastWriteTimeUtc(export, DateTime.UtcNow.AddDays(-2));
-        return new Seeded(proposal, job, before, after, key, export);
+        var wordListPath = Path.Combine(SIL.Motif.Host.MotifDataPaths.JobInputs(_database.FullPath), wordList.Sha256 + ".words.json");
+        File.SetLastWriteTimeUtc(wordListPath, DateTime.UtcNow.AddDays(-2));
+        return new Seeded(proposal, job, before, after, wordListPath);
     }
 
     private void Record(string id, CanonicalId proposal, int run)
@@ -351,17 +339,16 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
             SavedUtc: DateTimeOffset.UtcNow.AddMinutes(run - 30).ToString("O")));
     }
 
-    private sealed record Seeded(CanonicalId Proposal, string Job, string Before, string After, string Key, string Export)
+    private sealed record Seeded(CanonicalId Proposal, string Job, string Before, string After, string WordListPath)
     {
         internal bool Survives(ClosedProposalEvidenceTests test) =>
             test.Count("Jobs", "JobId", Job) == 1 && test.Count("Assessments", "AssessmentId", Before) == 1 &&
-            test.Count("Assessments", "AssessmentId", After) == 1 && test.Count("Reports", "ReportId", "trial-export/" + Key) == 1 &&
-            test.Count("ReviewReports", "ProposalId", Proposal.Value) == 1 && File.Exists(Export);
+            test.Count("Assessments", "AssessmentId", After) == 1 &&
+            test.Count("ReviewReports", "ProposalId", Proposal.Value) == 1 && File.Exists(WordListPath);
 
         internal bool Gone(ClosedProposalEvidenceTests test) =>
             test.Count("Jobs", "JobId", Job) == 0 && test.Count("Assessments", "ProposalId", Proposal.Value) == 0 &&
-            test.Count("Reports", "ReportId", "trial-export/" + Key) == 0 &&
-            test.Count("ReviewReports", "ProposalId", Proposal.Value) == 0 && !File.Exists(Export);
+            test.Count("ReviewReports", "ProposalId", Proposal.Value) == 0;
     }
 
     private int Count(string table, string column, string value) =>

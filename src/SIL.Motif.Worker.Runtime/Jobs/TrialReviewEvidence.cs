@@ -1,9 +1,11 @@
 using System.Text.Json;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Jobs;
@@ -50,6 +52,8 @@ public sealed record TrialReviewLedger(string JobId, ReviewInputReference Inputs
     public SIL.Motif.Contract.Responses.GdrCheckResponse? GdrSync { get; init; }
     /// <summary>The Guide's claims in the post-Proposal scratch project, which the Trial's changed words are tested against; null when none were read.</summary>
     public IReadOnlyList<SIL.Motif.Host.Gdr.GdrClaimScope>? GdrClaimScopes { get; init; }
+    /// <summary>Recorded entry/sense merge remappings from the Trial's dry run, in step order.</summary>
+    public IReadOnlyList<EntryMergeStep>? EntryMerges { get; init; }
 }
 
 /// <summary>Persists a Trial's attributed evidence independently of its terminal status.</summary>
@@ -111,24 +115,11 @@ public static class TrialReviewEvidence
                     .Select(group => group.Last()).ToArray(),
             };
         var repository = new AssessmentRepository(database);
-        foreach (var partition in input.ReviewBaselines ?? [])
-        {
-            var seenOwners = new HashSet<string>(StringComparer.Ordinal);
-            var words = partition.AssessmentIds
-                .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
-                .SelectMany(id => repository.Get(id).Words ?? []);
-            var observed = Observe(inputs, partition.CaseKeys, words);
-            ledger = ledger with
-            {
-                Before = ledger.Before.Count == 0
-                    ? observed
-                    : ledger.Before.Concat(observed)
-                        .GroupBy(item => item.CaseKey, StringComparer.Ordinal)
-                        .Select(group => group.Last()).ToArray(),
-            };
-        }
+        var beforeRows = ReadStoreSide(repository, inputs, ledger.Before,
+            (input.ReviewBaselines ?? []).Select(p => (p.WritingSystemId, (IReadOnlyList<string>?)p.CaseKeys, (IReadOnlyList<string>)p.AssessmentIds)));
+        ledger = ledger with { Before = beforeRows };
         if (artifact.BaselineFile is { } baselineFile && File.Exists(baselineFile))
-            ledger = ledger with { Before = TrialExportCapture.FreezeObservations(ledger.Before, baselineFile) };
+            ledger = ledger with { Before = FreezeObservations(ledger.Before, baselineFile) };
         if (input.ReviewBeforeStopCode is { } stop)
             ledger = Interrupt(ledger, inputs, "before", stop);
         if (!string.IsNullOrWhiteSpace(job.ResultJson) &&
@@ -136,19 +127,9 @@ public static class TrialReviewEvidence
         {
             if (completion.ReviewAfter is not null)
             {
-                var after = new List<TrialReviewObservation>();
-                foreach (var partition in completion.ReviewAfter)
-                {
-                    var seenOwners = new HashSet<string>(StringComparer.Ordinal);
-                    var words = partition.AssessmentIds
-                        .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
-                        .SelectMany(id => repository.Get(id).Words ?? []);
-                    after.AddRange(Observe(inputs, partition.CaseKeys, words));
-                }
-                ledger = ledger with
-                {
-                    After = after.DistinctBy(item => item.CaseKey, StringComparer.Ordinal).ToArray(),
-                };
+                var afterRows = ReadStoreSide(repository, inputs, [],
+                    completion.ReviewAfter.Select(p => (p.WritingSystemId, (IReadOnlyList<string>?)p.CaseKeys, (IReadOnlyList<string>)p.AssessmentIds)));
+                ledger = ledger with { After = afterRows };
             }
             ledger = ledger with
             {
@@ -158,9 +139,35 @@ public static class TrialReviewEvidence
                 ShadowedAlternates = completion.ReviewShadowedAlternates,
                 GdrSync = completion.ReviewGdrSync,
                 GdrClaimScopes = completion.ReviewGdrClaimScopes,
+                EntryMerges = completion.ReviewEntryMerges,
             };
         }
         return ledger;
+    }
+
+    private static IReadOnlyList<TrialReviewObservation> ReadStoreSide(
+        AssessmentRepository repository,
+        FrozenReviewInputs inputs,
+        IReadOnlyList<TrialReviewObservation> initial,
+        IEnumerable<(string? WritingSystemId, IReadOnlyList<string>? CaseKeys, IReadOnlyList<string> AssessmentIds)> partitions)
+    {
+        var merged = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
+        foreach (var obs in initial) merged[obs.CaseKey] = obs;
+        foreach (var (ws, caseKeys, assessmentIds) in partitions)
+        {
+            var seenOwners = new HashSet<string>(StringComparer.Ordinal);
+            var words = assessmentIds
+                .Where(id => seenOwners.Add(repository.WordSetOwnerOf(id)))
+                .SelectMany(id => repository.GetForTrialBefore(id).Words ?? []);
+            var observed = Observe(inputs, ReviewInputPartitions.ResolveCaseKeys(inputs, ws, caseKeys), words);
+            foreach (var obs in observed)
+            {
+                if (!merged.TryGetValue(obs.CaseKey, out var held) ||
+                    (obs.Completion == Completion.Complete) || (held.Completion != Completion.Complete))
+                    merged[obs.CaseKey] = obs;
+            }
+        }
+        return merged.Values.ToArray();
     }
 
     /// <summary>Maps only producer-attributed word rows to the planned cases of one partition.</summary>
@@ -169,7 +176,9 @@ public static class TrialReviewEvidence
     {
         var selected = caseKeys.ToHashSet(StringComparer.Ordinal);
         var rows = new Dictionary<string, AssessedWord>(StringComparer.Ordinal);
-        foreach (var word in words) rows.TryAdd(word.Word, word);
+        foreach (var word in words)
+            if (!rows.TryGetValue(word.Word, out var held) || OutranksWord(word, held))
+                rows[word.Word] = word;
         var observed = new List<TrialReviewObservation>(Math.Min(selected.Count, rows.Count));
         foreach (var item in inputs.Cases)
         {
@@ -177,6 +186,190 @@ public static class TrialReviewEvidence
                 observed.Add(new TrialReviewObservation(item.CaseKey, item.Word, row.Outcome, row.Morphology));
         }
         return observed;
+    }
+
+    internal static (Dictionary<string, IReadOnlyList<string>> ByWs, List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> List)
+        ResolvePartitions<T>(IEnumerable<T>? partitions, Func<T, string?> wsOf, Func<T, IReadOnlyList<string>> idsOf, IReadOnlyList<string>? fallbackIds)
+    {
+        var byWs = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var list = new List<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)>();
+        if (partitions is not null)
+        {
+            foreach (var part in partitions)
+            {
+                var ws = wsOf(part);
+                var ids = idsOf(part);
+                byWs[ws ?? ""] = ids;
+                list.Add((ws, ids));
+            }
+        }
+        if (list.Count == 0 && fallbackIds is { Count: > 0 })
+        {
+            byWs[""] = fallbackIds;
+            list.Add((null, fallbackIds));
+        }
+        return (byWs, list);
+    }
+
+    internal static bool IsWordComplete(AssessedWord? row)
+    {
+        if (row?.Morphology is not { } morphology) return false;
+        if (ReviewCaseClassifier.InventoryRejected(morphology, row.Word)) return true;
+        return ReviewCaseClassifier.Observe(morphology, row.Word).Complete &&
+               row.Outcome is not ("timed-out" or "memory-capped" or "capped" or "killed" or "skipped" or "stopped");
+    }
+
+    internal static bool OutranksWord(AssessedWord candidate, AssessedWord? held) =>
+        held is null || IsWordComplete(candidate).CompareTo(IsWordComplete(held)) >= 0;
+
+    internal static bool TryReadLexiconReadings(ParseWordEvidence? morphology, out List<ReadingCopy> readings)
+    {
+        readings = [];
+        if (morphology?.Analyses is not { Count: > 0 } analyses) return true;
+        foreach (var analysis in analyses)
+        {
+            if (analysis?.Morphs is not { Count: > 0 } || !analysis.Morphs.All(morph => morph is not null)) continue;
+            var morphs = MorphemeAcceptance(analysis);
+            var acceptance = Acceptance(morphs);
+            if (acceptance == ReadingAcceptance.Guessed) continue;
+            if (acceptance != ReadingAcceptance.LexiconBacked) return false;
+            var signature = analysis.Signature ?? new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null).Read(analysis);
+            if (!ReadingManifestFormat.IsComplete(signature)) return false;
+            readings.Add(new ReadingCopy(signature.Id, signature));
+        }
+        return true;
+    }
+
+    internal static (HashSet<string> PartitionsWithDispatch, HashSet<(string? WritingSystem, string Form)> Dispatched)
+        ReadBeforeDispatches(MotifDatabase database, IReadOnlyList<TrialBeforeDispatch>? batches)
+    {
+        var partitions = new HashSet<string>(StringComparer.Ordinal);
+        var dispatched = new HashSet<(string? WritingSystem, string Form)>();
+        foreach (var batch in batches ?? [])
+        {
+            partitions.Add(batch.WritingSystemId ?? "");
+            if (batch.WordList is { } wordList)
+                foreach (var form in JobWordLists.Read(database, wordList))
+                    dispatched.Add((batch.WritingSystemId, form));
+        }
+        return (partitions, dispatched);
+    }
+
+    internal static Dictionary<string, TrialReviewObservation> ReadBeforePartialMap(
+        MotifDatabase database, string? digest, bool ignoreMissing = false)
+    {
+        var map = new Dictionary<string, TrialReviewObservation>(StringComparer.Ordinal);
+        if (digest is null) return map;
+        try
+        {
+            foreach (var obs in ReadBefore(database, digest))
+                map[obs.CaseKey] = obs;
+        }
+        catch (Exception exception) when (ignoreMissing && exception is IOException or InvalidDataException or JsonException) { }
+        return map;
+    }
+
+    internal static AssessedWord? ResolvePartialWord(TrialReviewObservation? partial, string form, string? lowercaseOf = null)
+    {
+        if (partial is null) return null;
+        if (string.Equals(form, partial.Word, StringComparison.Ordinal) && partial.Morphology is not null)
+            return PartialWord(partial.Morphology) with { Outcome = partial.Outcome };
+        if (partial.ExpandedForms?.FirstOrDefault(e => string.Equals(e.Word, form, StringComparison.Ordinal)) is { } exp)
+            return PartialWord(exp) with { LowercaseOf = lowercaseOf };
+        return null;
+    }
+
+    internal static bool LoadPartitionWords(
+        AssessmentRepository repository,
+        IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions,
+        Func<string?, IReadOnlySet<string>?> formsForWs,
+        Dictionary<(string? WritingSystemId, string Word), AssessedWord> target,
+        bool ignoreMissing = false)
+    {
+        var allLoaded = true;
+        foreach (var (ws, ids) in partitions)
+        {
+            if (formsForWs(ws) is not { Count: > 0 } words) continue;
+            foreach (var id in ids)
+            {
+                try
+                {
+                    foreach (var w in repository.ReadWords(id, words))
+                        if (!target.TryGetValue((ws, w.Word), out var held) || OutranksWord(w, held))
+                            target[(ws, w.Word)] = w;
+                }
+                catch (Exception exception) when (ignoreMissing && exception is KeyNotFoundException or AssessmentExpiredException or InvalidDataException)
+                {
+                    allLoaded = false;
+                }
+            }
+        }
+        return allLoaded;
+    }
+
+    /// <summary>Builds and enriches an interrupted Trial ledger from SQLite and retained before inputs.</summary>
+    internal static TrialReviewLedger? BuildInterruptedLedger(MotifDatabase database, JobRecord job, Side side, string code)
+    {
+        var input = TrialJobInput.Parse(job.InputJson);
+        if (input.ReviewInputs is not { } reference) return null;
+        var artifact = ReviewInputArtifacts.Read(database, reference);
+        var ledger = BuildFromStore(database, job.JobId)!;
+        if (side == Side.After && !ledger.Interruptions.Any(item => item.Side == "after" && item.Code == code))
+            ledger = Interrupt(ledger, artifact.Inputs, "after", code);
+        return FreezeLedgerReadings(ledger, artifact.Inputs, artifact.BaselineFile, null);
+    }
+
+    internal static TrialReviewLedger FreezeLedgerReadings(
+        TrialReviewLedger ledger, FrozenReviewInputs inputs, string? baselinePath, string? candidatePath) =>
+        ledger with
+        {
+            Before = FreezeObservations(ledger.Before, baselinePath),
+            After = FreezeObservations(ledger.After, candidatePath),
+        };
+
+    internal static IReadOnlyList<TrialReviewObservation> FreezeObservations(
+        IReadOnlyList<TrialReviewObservation> rows, string? path)
+    {
+        static bool NeedsCapture(ParseAnalysis analysis) =>
+            analysis.Morphs is { Count: > 0 } && analysis.Morphs.All(morph => morph is not null) &&
+            analysis.MorphemeAcceptance is null;
+
+        if (!rows.Any(r => r.Morphology?.Analyses?.Any(NeedsCapture) == true ||
+            r.ExpandedForms?.Any(e => e.Analyses?.Any(NeedsCapture) == true) == true))
+            return rows;
+        using var project = path is not null && File.Exists(path) ? SIL.Motif.Host.Baselines.BaselineReadCache.Open(path) : null;
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(project?.Cache);
+        ParseWordEvidence FreezeWord(ParseWordEvidence evidence) => evidence.Analyses.Any(NeedsCapture)
+            ? evidence with { Analyses = evidence.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray() }
+            : evidence;
+        return rows.Select(row => row with
+        {
+            Morphology = row.Morphology is null ? null : FreezeWord(row.Morphology),
+            ExpandedForms = row.ExpandedForms?.Select(FreezeWord).ToArray(),
+        }).ToArray();
+    }
+
+    internal static AssessedWord PartialWord(ParseWordEvidence row) =>
+        new(row.Word, row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
+            row.Analyses?.Count > 0 || row.Unavailable?.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row };
+
+    internal static IReadOnlyList<ReadingAcceptance> MorphemeAcceptance(ParseAnalysis reading) =>
+        reading.MorphemeAcceptance ?? reading.Morphs.Select(morph => morph.GuessedString is not null
+            ? ReadingAcceptance.Guessed : ReadingAcceptance.Unresolved).ToArray();
+
+    /// <summary>The Reading-level verdict: guessed if any morpheme was guessed, lexicon-backed only when all resolve.</summary>
+    internal static ReadingAcceptance Acceptance(IReadOnlyList<ReadingAcceptance> morphs) =>
+        morphs.Contains(ReadingAcceptance.Guessed) ? ReadingAcceptance.Guessed :
+        morphs.Count == 0 || morphs.Contains(ReadingAcceptance.Unresolved) ? ReadingAcceptance.Unresolved :
+        ReadingAcceptance.LexiconBacked;
+
+    internal static EntryMergeStep ToEntryMergeStep(JsonElement step)
+    {
+        Dictionary<string, string> Table(string name) => step.TryGetProperty(name, out var table) &&
+            table.ValueKind == JsonValueKind.Object
+            ? table.EnumerateObject().ToDictionary(item => item.Name, item => item.Value.GetString()!, StringComparer.Ordinal) : [];
+        return new EntryMergeStep(step.GetProperty("entry").GetString()!,
+            step.GetProperty("into").GetString()!, Table("msas"), Table("allomorphs"), Table("senses"));
     }
 
     /// <summary>Records an interruption without assigning it to undispatched or unattributed cases.</summary>

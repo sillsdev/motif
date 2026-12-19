@@ -120,11 +120,11 @@ public sealed class UserDataSweep
             "JobPayloads.InputJson IS NOT NULL AND Jobs.Status IN " + ActiveJobStatusSql),
         new("Jobs", "ResultJson", null, "ResultJson IS NOT NULL AND Status IN " + ActiveJobStatusSql),
         new("Reports", "ReportJson", null,
-            "ReportJson IS NOT NULL AND (Kind IS NULL OR Kind NOT IN ('parsimony', 'trial-export-binding')) " +
+            "ReportJson IS NOT NULL AND (Kind IS NULL OR Kind != 'parsimony') " +
             "AND (ProposalId IS NULL OR NOT EXISTS (SELECT 1 FROM Proposals p WHERE p.ProposalId = Reports.ProposalId " +
             "AND p.DraftName IS NULL AND p.Status IN " + ClosedProposalStatusSql + "))"),
         new("Reports", "EvidenceJson", null,
-            "EvidenceJson IS NOT NULL AND (Kind IS NULL OR Kind NOT IN ('parsimony', 'trial-export-binding')) " +
+            "EvidenceJson IS NOT NULL AND (Kind IS NULL OR Kind != 'parsimony') " +
             "AND (ProposalId IS NULL OR NOT EXISTS (SELECT 1 FROM Proposals p WHERE p.ProposalId = Reports.ProposalId " +
             "AND p.DraftName IS NULL AND p.Status IN " + ClosedProposalStatusSql + "))"),
         new("Proposals", "DraftJson", null, "DraftJson IS NOT NULL AND " + OpenProposalPredicateSql),

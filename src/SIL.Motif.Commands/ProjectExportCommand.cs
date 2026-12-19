@@ -39,7 +39,7 @@ public static class ProjectExportCommand
                 "--out must be a .fwbackup path, such as /backups/Koro.fwbackup, or an existing folder.", ("out", target));
         if (!intoFolder && OutFileGuard.Prepare(target, request.Force, source, actor).Refusal is { } early)
             return CommandOutcome<ProjectExportedResponse>.Refused(early);
-        if (intoFolder && OutFileGuard.CheckDirectory(target, source, actor) is { } confined)
+        if (intoFolder && OutFileGuard.CheckDirectory(target, actor) is { } confined)
             return CommandOutcome<ProjectExportedResponse>.Refused(confined);
 
         var staging = Directory.CreateTempSubdirectory("motif-fwbackup-").FullName;

@@ -47,7 +47,7 @@ public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, s
 /// <c>UserDataBytesKept</c> and <c>UserDataKept</c> describe the sweep of the per-user data folder that
 /// <c>store prune</c> runs afterwards (ADR 0023). <c>ClosedProposalsEvicted</c> and <c>TrialJobsRemoved</c> count the closed
 /// Proposals whose Trial evidence was dropped and the Trial Jobs that went with it; <c>SidecarBytesRemoved</c> and
-/// <c>SidecarBytesKept</c> are the export, review-evidence and review-input files beside the store, and
+/// <c>SidecarBytesKept</c> are the review-input, review-before and legacy sidecar files beside the store, and
 /// <c>SidecarOverBudget</c> says live evidence alone holds more than the sidecar target. <c>SchemaBackupsRemoved</c> counts
 /// the <c>.schemaN.bak</c> copies older upgrades left. A run with <c>Applied</c> false says in every removed count and byte total what would go; nothing was written, and
 /// <c>PlanId</c> names that set for the apply. <c>Files</c> lists every file and folder outside the store that the run removes or would remove. <c>AssessmentBytesRemoved</c> estimates the store bytes those Assessments hold from row and payload lengths,
@@ -227,9 +227,8 @@ public static class StorePruneCommand
         MachineDatabase machine, string root, IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken)
     {
         var paths = new List<string>();
-        paths.AddRange(ClosedProposalEvidence.UnboundExports(connection, transaction, database.FullPath));
         paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
-        paths.AddRange(ReviewRowArtifacts.Unretained(connection, transaction, database.FullPath));
+        paths.AddRange(ClosedProposalEvidence.LegacyDirectories(database.FullPath));
         paths.AddRange(JobWordLists.Unretained(connection, transaction, database.FullPath, DateTime.UtcNow));
         paths.AddRange(StoreBackupRetention.SchemaBackupsToRemove(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema));

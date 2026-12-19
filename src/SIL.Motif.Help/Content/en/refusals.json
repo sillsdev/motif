@@ -877,7 +877,7 @@
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "read.out-outside-allowed-roots": {
-    "why": "An agent may write --out only inside the worker root, the motif-out folder in the system temp directory, or the project's trial-exports folder. Choose a path inside one of the allowed roots named in the refusal.",
+    "why": "An agent may write --out only inside the worker root or the motif-out folder in the system temp directory. Choose a path inside one of the allowed roots named in the refusal.",
     "source": "Hand-written from Refusals.ReadOut.cs and OutFileGuard."
   },
   "read.out-reserved-name": {

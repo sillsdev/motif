@@ -157,6 +157,7 @@ public sealed class StoredRecordShapeCorpusTests
         new("ReviewReportCases.FactsJson", Named("ReviewReportRepository+CaseIndexFacts", ReviewJson.Options)),
         new("ReviewReportMemberships.FactsJson", J<ReviewMembership>(ReviewJson.Options)),
         new("ReviewReports.InputReferencesJson", J<string[]>(Plain)),
+        new("ReviewReports.ProvenanceJson", J<ReviewReportProvenance>(ReviewJson.Options)),
         new("ReviewReports.SummaryJson", J<ReportView>(ReviewJson.Options)),
         new("SourceIndexState.IdentityJson", Named("SourceIndexIdentity", Plain)),
         new("query_forms.RowJson", J<QueryForm>(Plain)),
@@ -213,6 +214,7 @@ public sealed class StoredRecordShapeCorpusTests
         "PendingChangeFits.FitSummaryJson", "PhonologyAssessmentBindings.HeaderJson", "PhonologyAssessmentRows.EvidenceJson",
         "PhonologyAssessmentRows.SummaryJson", "PhonologyExamples.ExpectedJson", "PhonologyExamples.ContextJson",
         "PhonologyExamples.CitationJson",
+        "ReviewReports.ProvenanceJson",
         "Corpora.ProvenanceJson", "CorpusDocuments.CapabilitiesJson", "CorpusDocuments.AttributesJson",
         "CorpusScreenSummaries.SummaryJson", "IndexedCorpusGenerations.BindingJson", "IndexedCorpusGenerations.InventoryJson",
     ];

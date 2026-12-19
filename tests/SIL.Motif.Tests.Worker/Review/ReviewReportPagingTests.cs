@@ -459,8 +459,13 @@ public sealed class ReviewReportPagingTests : IDisposable
     {
         var reading = new ReadingRow("identity", Side.Before, IdentityState.Exact, [], true, [], []);
         var id = await Publish("damaged", Sample(0, 0) with { Readings = [reading] });
-        var artifact = Assert.Single(Directory.EnumerateFiles(Path.Combine(_root, "project.motif.db.review-readings"), "*.json", SearchOption.AllDirectories));
-        File.WriteAllText(artifact, "damaged");
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE AssessmentWordPayloads SET Payload = X'00010203' WHERE Hash IN (SELECT PayloadHash FROM ReviewReportEvents WHERE ReportId = $id AND PayloadHash IS NOT NULL);";
+            command.Parameters.AddWithValue("$id", id.Value);
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
         Assert.Throws<InvalidDataException>(() => _repository.ReadChildren(new ReviewChildPageRequest("project", id, "readings", "case-0000")));
     }
 
@@ -469,10 +474,9 @@ public sealed class ReviewReportPagingTests : IDisposable
     {
         var reading = new ReadingRow("identity", Side.Before, IdentityState.Exact, [], true, [], []);
         var id = await Publish("release", Sample(0, 0) with { Readings = [reading] });
-        var root = Path.Combine(_root, "project.motif.db.review-readings");
-        Assert.Single(Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories));
+        Assert.Equal(1L, ScalarCount("SELECT COUNT(*) FROM AssessmentWordPayloads;"));
         new ProposalRepository(_database).SetStatus(_proposal, "deferred", null);
-        Assert.Empty(Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories));
+        Assert.Equal(0L, ScalarCount("SELECT COUNT(*) FROM AssessmentWordPayloads;"));
         Assert.Throws<ReviewDetailUnavailableException>(() => _repository.ReadPage(Request(id)));
     }
 
@@ -481,7 +485,6 @@ public sealed class ReviewReportPagingTests : IDisposable
     {
         var reading = new ReadingRow("identity", Side.Before, IdentityState.Exact, [], true, [], []);
         var id = await Publish("finalize-release", Sample(0, 0) with { Readings = [reading] });
-        var root = Path.Combine(_root, "project.motif.db.review-readings");
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -494,13 +497,13 @@ public sealed class ReviewReportPagingTests : IDisposable
         var refused = proposals.Finalize("working", "sha256:new", json, "label",
             null, new FinalizeMove(["applied"], "rejected", "Not wanted."));
         Assert.Equal(DraftFinalizationResult.MoveRefused, refused);
-        Assert.Single(Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories));
+        Assert.Equal(1L, ScalarCount("SELECT COUNT(*) FROM AssessmentWordPayloads;"));
         Assert.Single(_repository.ReadPage(Request(id)).Items);
 
         var moved = proposals.Finalize("working", "sha256:new", json, "label",
             null, new FinalizeMove(["proposed"], "rejected", "Not wanted."));
         Assert.Equal(DraftFinalizationResult.Amended, moved);
-        Assert.Empty(Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories));
+        Assert.Equal(0L, ScalarCount("SELECT COUNT(*) FROM AssessmentWordPayloads;"));
         Assert.Throws<ReviewDetailUnavailableException>(() => _repository.ReadPage(Request(id)));
     }
 
@@ -525,6 +528,76 @@ public sealed class ReviewReportPagingTests : IDisposable
             transaction.Commit();
         }
         Assert.Throws<ReviewDetailUnavailableException>(() => _repository.ReadPage(Request(id) with { Cursor = cursor }));
+    }
+
+    [Fact]
+    public async Task PackedReadingsWriteOneCompressedFilePerReportRoundTripAllCasesAndDeleteCleanly()
+    {
+        var signature = new ReadingSignature([new ReadingMorpheme(ReadingSignatureFixture.StemEntryId, null, [],
+            ReadingSenseStatus.Unresolved, ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
+        var cases = Enumerable.Range(0, 300).Select(i =>
+        {
+            var readingBefore = new ReadingRow(signature.Id, Side.Before, IdentityState.Exact,
+                [new Morph("stem" + i, "msa", [], "gloss" + i, "")], true, ["e-" + i], ["src-" + i]) { Signature = signature };
+            var readingAfter = new ReadingRow(signature.Id, Side.After, IdentityState.Exact,
+                [new Morph("stem" + i, "msa", [], "gloss" + i, "")], i % 4 != 0, [], []) { Signature = signature };
+            var assertion = new ReviewAssertion("e-" + i, signature.Id, null, ReferenceAuthority.Human,
+                "actor", "rev", true, false, i % 3 == 0, ["src-" + i]);
+            var source = new SourceRow("src-" + i, "citation-" + i, "line-" + i, null, false, "actor");
+            return Sample(i, 1) with
+            {
+                Changed = i % 2 == 0,
+                NewNoParse = i % 5 == 0,
+                Flags = i % 5 == 0 ? [ReviewFlagId.NewWordFailures] : [],
+                Before = new ReviewCaseSideFacts(Completion.Complete, true, [], ["e-" + i], [], []),
+                After = new ReviewCaseSideFacts(i % 7 == 0 ? Completion.Stopped : Completion.Complete, i % 5 != 0,
+                    i % 7 == 0 ? ["time-limit"] : [], [], ["e-" + i], []),
+                Readings = [readingBefore, readingAfter],
+                Assertions = [assertion],
+                Sources = [source],
+            };
+        }).ToArray();
+        var effect = new EffectRow("op-1", "effect summary", new ReadTarget(TargetKind.Resource, "detail", "motif://detail", null, null));
+        var publication = Publication("packed") with
+        {
+            AvailableSections = ["effects", "evidence"],
+            SectionItems = SectionRows(new ReviewSectionItem("effects", effect))
+        };
+
+        var id = await _repository.PublishAsync(publication, Cases(cases), CancellationToken.None);
+
+        var readingsRoot = Path.Combine(_root, "project.motif.db.review-readings");
+        Assert.False(Directory.Exists(readingsRoot));
+        var payloadBytes = ScalarCount("SELECT COALESCE(SUM(LENGTH(Payload)), 0) FROM AssessmentWordPayloads;");
+        Assert.True(payloadBytes > 0);
+
+        foreach (var index in new[] { 0, 7, 15, 299 })
+        {
+            var word = _repository.ReadWord("project", id, "case-" + index.ToString("D4"), 10);
+            var readings = word.Readings.Items.Cast<ReadingRow>().ToArray();
+            Assert.Equal(2, readings.Length);
+            Assert.Equal("stem" + index, readings[0].Morphs[0].FormId);
+            Assert.NotNull(readings[0].Signature);
+            var expectations = Assert.IsType<ExpectationRow>(Assert.Single(word.Expectations.Items));
+            Assert.Equal("e-" + index, expectations.Id);
+            var sources = Assert.IsType<SourceRow>(Assert.Single(word.SourceReferences.Items));
+            Assert.Equal("citation-" + index, sources.Citation);
+        }
+        var allRawEstimate = cases.Sum(c => c.Readings!.Sum(r =>
+            JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(r, ReviewJson.Options).Length));
+        Assert.True(payloadBytes < allRawEstimate, "Expected compressed SQLite payloads to be smaller than raw reading JSON.");
+        Assert.Equal("op-1", Assert.IsType<EffectRow>(Assert.Single(_repository.ReadPage(Request(id) with { Section = "effects" }).Items)).OperationId);
+
+        new ProposalRepository(_database).SetStatus(_proposal, "deferred", null);
+        Assert.Equal(0L, ScalarCount("SELECT COUNT(*) FROM AssessmentWordPayloads;"));
+    }
+
+    private long ScalarCount(string sql)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return Convert.ToInt64(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private Task<ReviewReportId> Publish(string digest, params ReviewCaseDelta[] cases) =>

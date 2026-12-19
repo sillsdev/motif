@@ -41,28 +41,72 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
         foreach (var assessment in assessments)
         {
             if (remaining.Count == 0) break;
-            using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT aw.Word, aw.Outcome, pa.MorphemeGuidsJson
-                FROM AssessedWords aw
-                LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
-                WHERE aw.AssessmentId = COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings
-                    WHERE AssessmentId = $id), $id)
-                  AND aw.Word IN (SELECT value FROM json_each($forms))
-                ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
-                """;
-            command.Parameters.AddWithValue("$id", assessment);
-            command.Parameters.AddWithValue("$forms", JsonSerializer.Serialize(remaining));
             var rows = new Dictionary<string, (string Outcome, List<IReadOnlyList<Guid>> Analyses)>(StringComparer.Ordinal);
-            using (var reader = command.ExecuteReader())
-                while (reader.Read())
+            var pending = new HashSet<string>(remaining, StringComparer.Ordinal);
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            string? currentId = assessment;
+            while (currentId is not null && pending.Count > 0)
+            {
+                string? ownerId;
+                string? baseId;
+                byte[]? workDeltaBytes;
+                using (var hop = connection.CreateCommand())
                 {
-                    var word = reader.GetString(0);
-                    if (!rows.TryGetValue(word, out var row)) rows[word] = row = (reader.GetString(1), []);
-                    if (!reader.IsDBNull(2))
-                        row.Analyses.Add(JsonSerializer.Deserialize<string[]>(reader.GetString(2))!
-                            .Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty).ToArray());
+                    hop.CommandText = """
+                        SELECT a.AssessmentId, a.BaseAssessmentId,
+                               (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = a.WorkDeltaPayload) AS WorkDeltaPayload
+                        FROM Assessments a
+                        WHERE a.AssessmentId = COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings
+                            WHERE AssessmentId = $id), $id);
+                        """;
+                    hop.Parameters.AddWithValue("$id", currentId);
+                    using var hopReader = hop.ExecuteReader();
+                    if (!hopReader.Read()) break;
+                    ownerId = hopReader.GetString(0);
+                    if (!visited.Add(ownerId)) break;
+                    baseId = hopReader.IsDBNull(1) ? null : hopReader.GetString(1);
+                    workDeltaBytes = hopReader.IsDBNull(2) ? null : (byte[])hopReader.GetValue(2);
                 }
+
+                using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = """
+                        SELECT aw.Word, aw.Outcome, pa.MorphemeGuidsJson
+                        FROM AssessedWords aw
+                        LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
+                        WHERE aw.AssessmentId = $owner
+                          AND aw.Word IN (SELECT value FROM json_each($forms))
+                        ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
+                        """;
+                    command.Parameters.AddWithValue("$owner", ownerId);
+                    command.Parameters.AddWithValue("$forms", JsonSerializer.Serialize(pending));
+                    using var reader = command.ExecuteReader();
+                    while (reader.Read())
+                    {
+                        var word = reader.GetString(0);
+                        if (!rows.TryGetValue(word, out var row))
+                        {
+                            rows[word] = row = (reader.GetString(1), []);
+                            pending.Remove(word);
+                        }
+                        if (!reader.IsDBNull(2))
+                            row.Analyses.Add(JsonSerializer.Deserialize<string[]>(reader.GetString(2))!
+                                .Select(id => Guid.TryParse(id, out var guid) ? guid : Guid.Empty).ToArray());
+                    }
+                }
+
+                if (pending.Count > 0 && workDeltaBytes is not null)
+                {
+                    using var input = new MemoryStream(workDeltaBytes, writable: false);
+                    using var decompressed = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
+                    using var doc = JsonDocument.Parse(decompressed);
+                    if (doc.RootElement.TryGetProperty("RemovedWords", out var removed) && removed.ValueKind == JsonValueKind.Array)
+                        foreach (var item in removed.EnumerateArray())
+                            if (item.GetString() is { } removedWord) pending.Remove(removedWord);
+                }
+
+                currentId = baseId;
+            }
             foreach (var (word, row) in rows)
             {
                 var parsed = row.Outcome == "analysed";

@@ -538,7 +538,7 @@ internal static class GeneratedArtifactReferences
                     builder.Incomplete(ArtifactReferenceFamily.Reports, store.StoreIdentity,
                         "report-direct-assessment-missing", recordId);
             }
-            else if (kind != TrialExportArtifact.BindingKind)
+            else
                 builder.Incomplete(ArtifactReferenceFamily.Reports, store.StoreIdentity,
                     "report-kind-unrecognized", recordId);
         }

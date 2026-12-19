@@ -98,7 +98,8 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         var correctnessId = CanonicalId.Mint("assessment/").Value;
         var jobId = CanonicalId.Mint("job/").Value;
         string? baselineFwPath = baseline.Value!.FwDataPath;
-        TrialExportCapture? export = null;
+        TrialReviewLedger? ledger = null;
+        ReviewReportId? reportId = null;
         ReviewInputReference? reference = null;
 
         GC.Collect();
@@ -180,11 +181,30 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
                     },
                 },
             });
-            export = new TrialExportCapture(database, ReviewInputArtifacts.Read(database, reference),
-                new TrialJobInput(proposalJson, null));
-            export.Before(null, coverageRecord.Words!, [coverageRecord.Invocation], retained: true, fresh: false);
-            export.After(null, coverageRecord.Words!, [coverageRecord.Invocation]);
-            export.Publish(database, jobId);
+            var resultJson = JsonSerializer.Serialize(new
+            {
+                assessmentIds = new[] { coverageId },
+                reviewAfter = new[] { new ReviewAfterPartition(null, cases.Select(c => c.CaseKey).ToArray(), [coverageId]) },
+            }, MotifJson.CreateOptions());
+            var revision = FrozenProposalRevision.Create(proposalJson);
+            new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(
+                proposalId, revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), "test");
+            new JobRepository(database).Create(jobId, "project", "trial",
+                JsonSerializer.Serialize(new TrialJobInput(proposalJson, null, ReviewInputs: reference,
+                    ReviewBaselines: [new ReviewBaselinePartition(null, cases.Select(c => c.CaseKey).ToArray(), [coverageId])]), MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            using (var conn = database.OpenConnection())
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc=UpdatedUtc, ResultJson=$res, TrialProposalId=$pid WHERE JobId=$id;";
+                cmd.Parameters.AddWithValue("$res", resultJson);
+                cmd.Parameters.AddWithValue("$pid", proposalId.Value);
+                cmd.Parameters.AddWithValue("$id", jobId);
+                cmd.ExecuteNonQuery();
+            }
+            var caseKeys = cases.Select(c => c.CaseKey).ToArray();
+            var observations = TrialReviewEvidence.Observe(frozen, caseKeys, coverageRecord.Words!);
+            var rawLedger = new TrialReviewLedger(jobId, reference, observations, observations, []);
+            ledger = TrialReviewEvidence.FreezeLedgerReadings(rawLedger, frozen, baselineFwPath, null);
         }
         finally
         {
@@ -192,9 +212,10 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
             output.WriteLine($"WordCount={WordCount}, StartHeapMB={startHeap >> 20}, PeakHeapMB={peakBytes >> 20}, DeltaMB={(peakBytes - startHeap) >> 20}");
         }
 
+        reportId = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(jobId), ledger);
+
         Assert.True(peakBytes - startHeap < HeadroomBytes,
             $"Peak heap growth {(peakBytes - startHeap) >> 20} MB exceeded {HeadroomBytes >> 20} MB budget.");
-        Assert.False(export!.FrozeAfterReadings);
         Assert.Equal(coverageId, assessments.WordSetOwnerOf(correctnessId));
 
         var loadedCoverage = assessments.Get(coverageId);
@@ -205,10 +226,13 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         Assert.Equal(loadedCoverage.Words[^1].Word, loadedCorrectness.Words[^1].Word);
         Assert.NotNull(loadedCoverage.Words[0].Morphology?.Analyses[0].Signature);
         Assert.NotNull(loadedCoverage.Words[0].Morphology?.Analyses[0].MorphemeAcceptance);
+        Assert.Equal(ledger!.After[0].Morphology!.Analyses[0].Signature!.Id,
+            loadedCoverage.Words[0].Morphology!.Analyses[0].Signature!.Id);
 
-        var receipt = Assert.IsType<TrialExportReceipt>(TrialExportArtifact.Read(database, jobId));
-        Assert.Equal(WordCount, receipt.Denominators.Submitted);
-        Assert.Equal(BatchInvocationEvidence.DigestFile(receipt.Path), receipt.Sha256);
+        var manifest = new ReviewReportRepository(database).ReadManifest(reportId!.Value);
+        Assert.NotNull(manifest);
+        Assert.Equal(WordCount, manifest!.Provenance!.TotalSubmitted);
+        Assert.False(Directory.Exists(MotifDataPaths.TrialExports(database.FullPath)));
     }
 
     [Fact]
@@ -322,14 +346,8 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         var afterObs = TrialReviewEvidence.Observe(frozenInputs, ["c/0"], [row]);
         var ledger = new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []);
 
-        var export = new TrialExportCapture(database, ReviewInputArtifacts.Read(database, reference),
-            new TrialJobInput(proposalJson, null));
-        export.Before(null, [row], [], retained: true, fresh: false);
-        export.After(null, [row], []);
-        var frozenLedger = export.FreezeLedgerReadings(ledger, null);
-        export.Publish(database, jobId);
+        var frozenLedger = TrialReviewEvidence.FreezeLedgerReadings(ledger, frozenInputs, null, null);
 
-        Assert.False(export.FrozeAfterReadings);
         Assert.Null(frozenLedger.After[0].Morphology!.Analyses[0].Signature);
         Assert.Equal([ReadingAcceptance.LexiconBacked, ReadingAcceptance.Guessed],
             frozenLedger.Before[0].Morphology!.Analyses[0].MorphemeAcceptance!);

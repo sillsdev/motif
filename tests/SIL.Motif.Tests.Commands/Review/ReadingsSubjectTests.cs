@@ -383,7 +383,7 @@ public sealed class ReadingsSubjectTests
         {
             using var connection = database.OpenConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM Reports WHERE Kind='trial-export-binding';";
+            command.CommandText = "DELETE FROM ReviewReports WHERE TrialJobId IS NOT NULL;";
             Assert.True(command.ExecuteNonQuery() > 0);
             return CommandOutcome<string>.Success("");
         });

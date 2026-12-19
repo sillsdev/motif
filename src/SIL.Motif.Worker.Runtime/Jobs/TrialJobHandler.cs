@@ -257,20 +257,18 @@ internal sealed class TrialJobHandler
         {
             var artifact = ReviewInputArtifacts.Read(claim.Database, reference);
             var frozen = artifact.Inputs;
-            var export = new TrialExportCapture(claim.Database, artifact, input);
             var ledger = new TrialReviewLedger(claim.JobId, reference, [], [], []);
             if (input.ReviewBeforePartial is { } partial)
             {
                 var observations = TrialReviewEvidence.ReadBefore(claim.Database, partial);
                 ledger = ledger with { Before = observations };
-                export.BeforePartial(observations);
             }
             foreach (var partition in input.ReviewBaselines ?? [])
             {
                 var records = LoadDistinctWordSetRecords(partition.AssessmentIds);
                 var words = DistinctWords(records);
-                export.BeforePartition(partition, id => records.First(item => item.AssessmentId == id));
-                var observed = TrialReviewEvidence.Observe(frozen, partition.CaseKeys, words);
+                var observed = TrialReviewEvidence.Observe(frozen,
+                    ReviewInputPartitions.ResolveCaseKeys(frozen, partition.WritingSystemId, partition.CaseKeys), words);
                 ledger = ledger with
                 {
                     Before = ledger.Before.Count == 0
@@ -280,11 +278,8 @@ internal sealed class TrialJobHandler
                 };
             }
             if (input.ReviewBeforeStopCode is { } beforeStop)
-            {
                 ledger = TrialReviewEvidence.Interrupt(ledger, frozen, "before", beforeStop);
-                export.BeforeInterrupted(beforeStop);
-            }
-            review = new ReviewEvidenceState(claim.Database, claim.CapturedClaimToken, frozen, ledger, export);
+            review = new ReviewEvidenceState(frozen, ledger);
         }
         var seconds = new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
         var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
@@ -303,8 +298,8 @@ internal sealed class TrialJobHandler
             if (review is not null)
             {
                 review.Interrupt(CancellationCode());
-                review.PublishExport();
-                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+                review.FreezeReadings();
+                AfterInterrupted?.Invoke(review.Ledger);
             }
             if (!budget.IsCancellationRequested || cancellationToken.IsCancellationRequested)
                 return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
@@ -322,34 +317,27 @@ internal sealed class TrialJobHandler
 
     private sealed class BudgetProgress { public int Done; public int Total; }
 
-    private sealed class ReviewEvidenceState(MotifDatabase database, string? claimToken, Contract.Review.FrozenReviewInputs inputs,
-        TrialReviewLedger ledger, TrialExportCapture export)
+    private sealed class ReviewEvidenceState(Contract.Review.FrozenReviewInputs inputs, TrialReviewLedger ledger)
     {
         public Contract.Review.FrozenReviewInputs Inputs { get; } = inputs;
         public TrialReviewLedger Ledger { get; private set; } = ledger;
-        public TrialExportCapture Export { get; } = export;
         public string? BaselinePath { get; set; }
-        public bool ClaimLost { get; private set; }
-        private bool _exportPublished;
+        public string? CandidatePath { get; private set; }
+        public IReadOnlyDictionary<(string? WritingSystemId, string Word), ParseWordEvidence>? FrozenAfterByWord { get; private set; }
         private bool _interrupted;
 
-        public void PublishExport(bool releaseAfter = true)
+        public void FreezeReadings()
         {
-            if (_exportPublished || ClaimLost || string.IsNullOrWhiteSpace(claimToken)) return;
-            try
+            var after = Ledger.After;
+            Ledger = TrialReviewEvidence.FreezeLedgerReadings(Ledger, Inputs, BaselinePath, CandidatePath);
+            if (!ReferenceEquals(Ledger.After, after))
             {
-                Ledger = Export.FreezeLedgerReadings(Ledger, BaselinePath);
-                Export.Publish(database, Ledger.JobId, claimToken, releaseAfter);
-                _exportPublished = true;
-            }
-            catch (OperationCanceledException)
-            {
-                ClaimLost = true;
-                throw;
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                ReportTrialMaintenanceFailure(Ledger.JobId, "publish Trial evidence export", exception);
+                var wsByCase = Inputs.Cases.ToDictionary(c => c.CaseKey, c => c.WritingSystemId, StringComparer.Ordinal);
+                var updated = new Dictionary<(string? WritingSystemId, string Word), ParseWordEvidence>();
+                foreach (var obs in Ledger.After)
+                    if (obs.Morphology is not null)
+                        updated[(wsByCase.GetValueOrDefault(obs.CaseKey), obs.Word)] = obs.Morphology;
+                FrozenAfterByWord = updated;
             }
         }
 
@@ -374,15 +362,25 @@ internal sealed class TrialJobHandler
         }
         public void BindCandidate(string path)
         {
+            CandidatePath = path;
             if (!File.Exists(path)) return;
             using var stream = File.OpenRead(path);
             Ledger = Ledger with { CandidateFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream)) };
+        }
+        public void BindEntryMerges(IEnumerable<SIL.Motif.Model.Effects.ExpectedEffect> effects)
+        {
+            var merges = effects
+                .Where(effect => effect.Recorded is { } recorded && recorded.ValueKind == JsonValueKind.Object &&
+                    recorded.TryGetProperty("entry", out _))
+                .Select(effect => TrialReviewEvidence.ToEntryMergeStep(effect.Recorded!.Value))
+                .ToArray();
+            if (merges.Length > 0)
+                Ledger = Ledger with { EntryMerges = merges };
         }
         public void Interrupt(string code, string? detail = null)
         {
             if (_interrupted) return;
             _interrupted = true;
-            if (!_exportPublished) Export.AfterInterrupted(code, detail);
             Ledger = TrialReviewEvidence.Interrupt(Ledger, Inputs, "after", code);
         }
     }
@@ -435,19 +433,6 @@ internal sealed class TrialJobHandler
         claim.Transition(JobStatus.WaitingForBaseline);
 
         var scratchRoot = TrialScratchPath.ForJob(claim.Job.JobId);
-        var export = review?.Export;
-        void PublishEvidence(bool releaseAfter = true)
-        {
-            if (review is not null) review.PublishExport(releaseAfter);
-            else if (export is not null)
-            {
-                try { export.Publish(claim.Database, claim.JobId, claim.CapturedClaimToken, releaseAfter); }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    ReportTrialMaintenanceFailure(claim.JobId, "publish Trial evidence export", exception);
-                }
-            }
-        }
         using var scratchLease = TrialScratchRetention.Lock(scratchRoot);
         while (!scratchLease.TryAcquire())
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
@@ -460,33 +445,19 @@ internal sealed class TrialJobHandler
                 scopeConfiguration, words, input.AllWords, input.Limits, baseline.FwDataPath,
                 scratchRoot, reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
                 cancellationToken).ConfigureAwait(false);
-            if (export is null && input.ExportRevision is not null)
-            {
-                export = TrialExportCapture.Unpartitioned(claim.Database, input, workspaceKey, proposal.ProposalId.Value, baseline.Token,
-                    baseline.FwDataPath, candidate.Scope.WordForms);
-                var records = LoadDistinctWordSetRecords(input.BaselineAssessmentIds ?? []);
-                // Only the Trial's own words count; a complete row wins.
-                var measured = candidate.Scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
-                var beforeRows = DistinctWords(records)
-                    .Where(word => measured.Contains(word.Word)).GroupBy(word => word.Word, StringComparer.Ordinal)
-                    .Select(group => group.FirstOrDefault(word => !word.IsIncomplete) ?? group.First()).ToArray();
-                export.Before(null, beforeRows, records.Select(item => item.Invocation), retained: true, fresh: false);
-            }
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
-            export?.BindCandidate(candidate.GrammarPath);
-            export?.BindEntryMerges(candidate.DryRun.ExpectedEffects);
             review?.BindCandidate(candidate.GrammarPath);
+            review?.BindEntryMerges(candidate.DryRun.ExpectedEffects);
             review?.SetGdrSync(candidate.GdrSync, candidate.GdrClaimScopes);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             var code = JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable;
-            if (review is not null) review.Interrupt(code, exception.Message);
-            else export?.AfterInterrupted(code, exception.Message);
-            PublishEvidence();
             if (review is not null)
             {
-                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+                review.Interrupt(code, exception.Message);
+                review.FreezeReadings();
+                AfterInterrupted?.Invoke(review.Ledger);
             }
             TryDeleteDirectory(scratchRoot);
             var detail = JobFailureDetail.Serialize(exception);
@@ -600,22 +571,18 @@ internal sealed class TrialJobHandler
                         Interlocked.Exchange(ref progress.Done, completed);
                         claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
                     }
-                    if (assessor is PanGlossAssessor)
-                        export?.PlanAfter(partition.WritingSystemId, partition.Scope.WordForms, partition.Scope.Casing);
                     var produceStarted = Stopwatch.GetTimestamp();
                     long? parserStarted = null;
                     var produced = assessor is PanGlossAssessor panGloss
                         ? await panGloss.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
                             batchWait.Observe, cancellationToken, importedSnapshot, rows =>
                             {
-                                if (export is null) return;
-                                var partial = rows.Select(TrialExportCapture.PartialWord).ToArray();
-                                export.After(partition.WritingSystemId, partial, []);
-                                review?.Add(partition.CaseKeys, partial);
+                                if (review is null) return;
+                                var partial = rows.Select(TrialReviewEvidence.PartialWord).ToArray();
+                                review.Add(partition.CaseKeys, partial);
                             }, (forms, executable) =>
                             {
                                 parserStarted ??= Stopwatch.GetTimestamp();
-                                export?.AfterDispatched(partition.WritingSystemId, forms, executable);
                             })
                             .ConfigureAwait(false)
                         : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,
@@ -631,11 +598,10 @@ internal sealed class TrialJobHandler
                     var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
                         scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
                     groups.Add((partition, measured));
-                    if (export is not null)
+                    if (review is not null)
                     {
                         var measuredWords = DistinctWords(measured);
-                        export.After(partition.WritingSystemId, measuredWords, produced.Select(item => item.Invocation));
-                        review?.Add(partition.CaseKeys, measuredWords);
+                        review.Add(partition.CaseKeys, measuredWords);
                     }
                     completedEarlier += partition.Scope.ParsedWords.Count;
                     phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
@@ -648,32 +614,36 @@ internal sealed class TrialJobHandler
                 }
                 cancellationToken.ThrowIfCancellationRequested();
                 var finishStarted = Stopwatch.GetTimestamp();
-                PublishEvidence(releaseAfter: false);
+                review?.FreezeReadings();
                 var records = new List<NewAssessmentRecord>();
                 var reviewAfter = new List<ReviewAfterPartition>();
-                var updateAfterMorphology = export is not null && export.FrozeAfterReadings;
+                var frozenAfter = review?.FrozenAfterByWord;
                 foreach (var group in groups)
                 {
-                    var part = !updateAfterMorphology ? group.Records : group.Records.Select(record =>
+                    var baseHeaders = BaselineHeadersForPartition(input, group.Partition);
+                    var part = group.Records.Select(record =>
                     {
-                        var material = record.RequireWordMaterial();
-                        return record with
+                        var updated = record;
+                        if (frozenAfter is { Count: > 0 })
                         {
-                            Material = material with
+                            var material = updated.RequireWordMaterial();
+                            updated = updated with
                             {
-                                Rows = material.Rows.Select(word => word with
+                                Material = material with
                                 {
-                                    Morphology = export!.Morphology(false, group.Partition.WritingSystemId, word.Word)
-                                        ?? word.Morphology,
-                                }).ToArray(),
-                            },
-                        };
+                                    Rows = material.Rows.Select(word =>
+                                        frozenAfter.TryGetValue((group.Partition.WritingSystemId, word.Word), out var frozenMorph)
+                                            ? word with { Morphology = frozenMorph } : word).ToArray(),
+                                },
+                            };
+                        }
+                        var matchingBases = baseHeaders.Where(h => string.Equals(h.Kind, updated.Kind, StringComparison.Ordinal)).ToArray();
+                        return matchingBases.Length == 1 ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId } : updated;
                     }).ToArray();
                     records.AddRange(part);
-                    reviewAfter.Add(new(group.Partition.WritingSystemId, group.Partition.CaseKeys,
+                    reviewAfter.Add(new(group.Partition.WritingSystemId, [],
                         part.Select(record => record.AssessmentId).ToArray()));
                 }
-                export?.ReleaseAfterObservations();
                 groups.Clear();
                 candidate = null!;
                 var hasReview = reviewArtifact is not null;
@@ -692,6 +662,7 @@ internal sealed class TrialJobHandler
                             ReviewShadowedAlternates = review?.Ledger.ShadowedAlternates,
                             ReviewGdrSync = review?.Ledger.GdrSync,
                             ReviewGdrClaimScopes = review?.Ledger.GdrClaimScopes,
+                            ReviewEntryMerges = review?.Ledger.EntryMerges,
                         },
                     MotifJson.CreateOptions());
                 try
@@ -712,7 +683,7 @@ internal sealed class TrialJobHandler
                     if (review is not null)
                     {
                         review.Interrupt(RefusalCodes.AssessUnavailable, exception.Message);
-                        if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+                        AfterInterrupted?.Invoke(review.Ledger);
                     }
                     ReportTrialMaintenanceFailure(claim.JobId, "confirm publication", exception);
                     ReleaseSettledTrialParseLease(parseLease, claim.JobId);
@@ -776,20 +747,21 @@ internal sealed class TrialJobHandler
         }
         catch (OperationCanceledException)
         {
-            if (review is not null) review.Interrupt(cancellationCode());
-            else export?.AfterInterrupted(cancellationCode());
-            PublishEvidence();
+            if (review is not null)
+            {
+                review.Interrupt(cancellationCode());
+                review.FreezeReadings();
+            }
             throw;
         }
         catch (Exception exception)
         {
             var code = JobFailureDetail.Code(exception) ?? RefusalCodes.AssessUnavailable;
-            if (review is not null) review.Interrupt(code, exception.Message);
-            else export?.AfterInterrupted(code, exception.Message);
-            PublishEvidence();
             if (review is not null)
             {
-                if (!review.ClaimLost) AfterInterrupted?.Invoke(review.Ledger);
+                review.Interrupt(code, exception.Message);
+                review.FreezeReadings();
+                AfterInterrupted?.Invoke(review.Ledger);
             }
             var detail = JobFailureDetail.Serialize(exception);
             if (JobFailureDetail.Category(exception) is { } category)
@@ -965,6 +937,27 @@ internal sealed class TrialJobHandler
         return records;
     }
 
+    private IReadOnlyList<AssessmentRecord> BaselineHeadersForPartition(TrialJobInput input, CandidatePartition partition)
+    {
+        if (_assessments is not AssessmentRepository repo) return [];
+        IReadOnlyList<string>? ids = null;
+        if (input.ReviewBaselines is { Count: > 0 } baselines)
+        {
+            var match = baselines.FirstOrDefault(b => string.Equals(b.WritingSystemId, partition.WritingSystemId, StringComparison.Ordinal));
+            if (match is not null) ids = match.AssessmentIds;
+            else if (partition.WritingSystemId is null && baselines.Count == 1) ids = baselines[0].AssessmentIds;
+        }
+        ids ??= input.BaselineAssessmentIds;
+        if (ids is null || ids.Count == 0) return [];
+        var headers = new List<AssessmentRecord>(ids.Count);
+        foreach (var id in ids)
+        {
+            if (repo.GetHeader(id) is { Subject: AssessmentSubject.Words } header)
+                headers.Add(header);
+        }
+        return headers;
+    }
+
     private AssessmentRecord[] LoadDistinctWordSetRecords(IReadOnlyList<string> assessmentIds)
     {
         if (assessmentIds.Count == 0) return [];
@@ -1131,5 +1124,7 @@ internal sealed class TrialJobHandler
         public GdrCheckResponse? ReviewGdrSync { get; init; }
         [JsonPropertyName("reviewGdrClaimScopes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<GdrClaimScope>? ReviewGdrClaimScopes { get; init; }
+        [JsonPropertyName("reviewEntryMerges"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<Contract.Review.EntryMergeStep>? ReviewEntryMerges { get; init; }
     }
 }

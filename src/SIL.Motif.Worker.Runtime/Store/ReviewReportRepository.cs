@@ -9,6 +9,42 @@ using SIL.Motif.Worker.Runtime.Review;
 
 namespace SIL.Motif.Worker.Store;
 
+/// <summary>Trial-level assessment and count provenance stored alongside a sparse review report.</summary>
+public sealed record ReviewReportProvenance(
+    string BaselineSemantic,
+    IReadOnlyDictionary<string, string>? ParserVersions,
+    IReadOnlyList<EntryMergeStep>? EntryMerges,
+    IReadOnlyList<string> BeforeAssessmentIds,
+    IReadOnlyList<string> AfterAssessmentIds,
+    int TotalSubmitted,
+    int MeasuredCount,
+    int ParsedBeforeCount,
+    int GoldParsedBeforeCount)
+{
+    /// <summary>Expanded word forms submitted (including lowercase expansions when recorded).</summary>
+    public int ExpandedCount { get; init; }
+    /// <summary>Expanded forms measured completely on the after side.</summary>
+    public int FinishedCount { get; init; }
+    /// <summary>Before-side forms dispatched or reused.</summary>
+    public int BeforeDispatchedCount { get; init; }
+    /// <summary>Before-side forms measured completely.</summary>
+    public int BeforeFinishedCount { get; init; }
+    /// <summary>After-side forms dispatched.</summary>
+    public int AfterDispatchedCount { get; init; }
+    /// <summary>After-side forms measured completely.</summary>
+    public int AfterFinishedCount { get; init; }
+    /// <summary>Whether every expanded form was measured on both sides without interruption.</summary>
+    public bool ComparisonComplete { get; init; }
+    /// <summary>Frozen Proposal revision captured with the Trial.</summary>
+    public string? ProposalRevision { get; init; }
+    /// <summary>Frozen Baseline bundle digest captured with the Trial.</summary>
+    public string? BaselineBundle { get; init; }
+    /// <summary>Distinct expanded forms completely measured on both sides (for delta-fast ReadingDeltaCounts).</summary>
+    public int? MeasuredFormsCount { get; init; }
+    /// <summary>Of those, distinct expanded forms with at least one lexicon-backed Reading before the Trial.</summary>
+    public int? ParsedBeforeFormsCount { get; init; }
+}
+
 /// <summary>The frozen manifest, summary and estimated index cost for one report publication.</summary>
 public sealed record ReviewReportPublication(string ProjectKey, string ProposalId, string TrialJobId,
     string ManifestDigest, ReportView Summary, IReadOnlyList<string> InputReferences, long EstimatedDetailBytes)
@@ -18,6 +54,15 @@ public sealed record ReviewReportPublication(string ProjectKey, string ProposalI
 
     /// <summary>Rows from retained report evidence in their deterministic section order.</summary>
     public IAsyncEnumerable<ReviewSectionItem>? SectionItems { get; init; }
+
+    /// <summary>Whether unchanged ordinary cases and unchanged work rows are omitted from SQLite index tables.</summary>
+    public bool IsDeltaIndexed { get; init; }
+
+    /// <summary>Case keys that must stay indexed even when unchanged and without memberships.</summary>
+    public IReadOnlyCollection<string>? ExplicitCaseKeys { get; init; }
+
+    /// <summary>Compact assessment and denominator provenance persisted on the report header.</summary>
+    public ReviewReportProvenance? Provenance { get; init; }
 }
 
 /// <summary>One retained section row and the scalar selectors used to find it.</summary>
@@ -25,7 +70,11 @@ public sealed record ReviewSectionItem(string Section, ReviewRow Row, string? Se
     IReadOnlyList<ReviewFlagId>? Flags = null, bool Changed = false, bool Incomplete = false, string? Group = null);
 
 /// <summary>The stored summary and retained input references for a report.</summary>
-public sealed record StoredReviewReport(ReportView Summary, bool DetailAvailable, IReadOnlyList<string> InputReferences);
+public sealed record StoredReviewReport(ReportView Summary, bool DetailAvailable, IReadOnlyList<string> InputReferences)
+{
+    /// <summary>Compact assessment and denominator provenance when captured.</summary>
+    public ReviewReportProvenance? Provenance { get; init; }
+}
 
 /// <summary>Publishes immutable review summaries and complete detail indexes in one transaction.</summary>
 public sealed partial class ReviewReportRepository(MotifDatabase database, long detailBudget = ReviewReportRepository.DefaultDetailBudget)
@@ -77,6 +126,20 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         return command.ExecuteScalar() is not null;
     }
 
+    internal (string ReportId, string ManifestDigest)? ReadLatestForTrial(string jobId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        using var command = Command(connection, transaction,
+            $"""
+            SELECT ReportId, ManifestDigest FROM ReviewReports
+            WHERE TrialJobId=$job
+            ORDER BY {JudgedAtSql()} DESC, ReportId DESC LIMIT 1;
+            """, ("$job", jobId));
+        using var row = command.ExecuteReader();
+        return row.Read() ? (row.GetString(0), row.GetString(1)) : null;
+    }
+
     /// <summary>Stores a complete streamed index or an explicitly unavailable detail summary.</summary>
     public async Task<ReviewReportId> PublishAsync(ReviewReportPublication publication,
         IAsyncEnumerable<ReviewCaseDelta> cases, CancellationToken cancellationToken = default)
@@ -110,9 +173,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             status = proposal.ExecuteScalar() as string ?? throw new InvalidOperationException("Proposal does not exist.");
         var released = !ProposalDifferenceRetention.KeepsWordDetail(status);
         var reportId = new ReviewReportId("review-report/" + Guid.NewGuid().ToString("N"));
-        var committed = false;
         var superseded = false;
-        try
         {
             var evictedProposals = new HashSet<string>(StringComparer.Ordinal);
             var overBudget = false;
@@ -130,24 +191,46 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
             if (overBudget)
                 summary = summary with { Limitations = summary.Limitations.Concat([OverBudgetLimitation(publication.EstimatedDetailBytes, superseded || evictedProposals.Count > 0)]).ToArray() };
             var summaryJson = JsonSerializer.Serialize(summary, ReviewJson.Options);
-            Execute(connection, transaction, "INSERT INTO ReviewReports (ReportId,ProjectKey,ProposalId,TrialJobId,ManifestDigest,SummaryJson,SummaryDigest,InputReferencesJson,DetailAvailable,DetailBytes,CreatedUtc) VALUES ($id,$project,$proposal,$job,$manifest,$summary,$hash,$refs,$available,0,$created);",
+            var provenanceJson = publication.Provenance is null ? null : JsonSerializer.Serialize(publication.Provenance, ReviewJson.Options);
+            Execute(connection, transaction,
+                "INSERT INTO ReviewReports (ReportId,ProjectKey,ProposalId,TrialJobId,ManifestDigest,SummaryJson,SummaryDigest,InputReferencesJson,DetailAvailable,DetailBytes,CreatedUtc,IsDeltaIndexed,ProvenanceJson) " +
+                "VALUES ($id,$project,$proposal,$job,$manifest,$summary,$hash,$refs,$available,0,$created,$delta,$provenance);",
                 ("$id", reportId.Value), ("$project", publication.ProjectKey), ("$proposal", publication.ProposalId),
                 ("$job", publication.TrialJobId), ("$manifest", publication.ManifestDigest), ("$summary", summaryJson),
                 ("$hash", Hash(summaryJson)), ("$refs", JsonSerializer.Serialize(released ? [] : publication.InputReferences)),
-                ("$available", available ? 1 : 0), ("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)));
+                ("$available", available ? 1 : 0), ("$created", DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)),
+                ("$delta", publication.IsDeltaIndexed ? 1 : 0), ("$provenance", provenanceJson));
             long detailBytes = 0;
+            var explicitCaseKeys = publication.ExplicitCaseKeys is { Count: > 0 } explicitList
+                ? new HashSet<string>(explicitList, StringComparer.Ordinal) : null;
+            (byte[] Hash, string Digest) WriteRowPayload(ReviewRow row)
+            {
+                var bytes = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options);
+                var (hash, payload, digest) = StoredPayload.CompressWithDigest(bytes);
+                detailBytes = checked(detailBytes + payload.Length);
+                Execute(connection, transaction,
+                    "INSERT INTO AssessmentWordPayloads (Hash, Payload) VALUES ($hash, $payload) ON CONFLICT(Hash) DO UPDATE SET Payload = CASE WHEN Payload = excluded.Payload THEN Payload ELSE NULL END;",
+                    ("$hash", hash), ("$payload", payload));
+                return (hash, digest);
+            }
             if (available)
             {
                 await foreach (var item in cases.WithCancellation(cancellationToken))
                 {
                     if (item.CaseKey.StartsWith("\u001f", StringComparison.Ordinal))
                         throw new InvalidDataException("The review case key uses a reserved prefix.");
+                    if (publication.IsDeltaIndexed && !IsMaterialCase(item, explicitCaseKeys))
+                        continue;
                     var referenceIds = item.Memberships.Where(member => member.Role is "reference" or "regression")
                         .SelectMany(member => member.ExpectationIds).ToHashSet(StringComparer.Ordinal);
                     var beforeCounts = CountSide(item, item.Before, referenceIds);
                     var afterCounts = CountSide(item, item.After, referenceIds);
+                    var beforeReadings = item.Readings?.Count(r => r.Side == Side.Before);
+                    var afterReadings = item.Readings?.Count(r => r.Side == Side.After);
                     var facts = JsonSerializer.Serialize(new { item.NewNoParse, item.NewApprovedLoss, item.NewlyAcceptedNegative,
                         item.Flags, item.Limitations, item.Before, item.After, BeforeCounts = beforeCounts, AfterCounts = afterCounts,
+                        BeforeReadings = publication.IsDeltaIndexed ? beforeReadings : null,
+                        AfterReadings = publication.IsDeltaIndexed ? afterReadings : null,
                         ReadingsAvailable = item.Readings is not null,
                         ExpectationsAvailable = item.AssertionsCaptured || item.Assertions.Count > 0,
                         SourcesAvailable = item.Sources is not null,
@@ -177,19 +260,21 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         cancellationToken.ThrowIfCancellationRequested();
                         var json = JsonSerializer.Serialize(reading, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
+                        Execute(connection, transaction,
+                            "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,NULL);",
                             ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
                     }
                     void AddArtifact(string kind, ReviewRow row)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        var digest = ReviewRowArtifacts.Write(_database, reportId, row);
+                        var (hash, digest) = WriteRowPayload(row);
                         var id = row switch { ExpectationRow expectation => expectation.Id, SourceRow source => source.Id, _ => null };
                         var side = row is ReadingRow observed ? observed.Side : (Side?)null;
                         var json = JsonSerializer.Serialize(new { kind, digest, id, side }, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
-                            ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json));
+                        Execute(connection, transaction,
+                            "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
+                            ("$id", reportId.Value), ("$case", item.CaseKey), ("$ordinal", ordinal++), ("$facts", json), ("$hash", hash));
                     }
                     foreach (var assertion in item.Assertions)
                     {
@@ -204,7 +289,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                     if (item.Sources is not null)
                         foreach (var source in item.Sources)
                             AddArtifact("source", source);
-                    if (item.Readings is not null)
+                    if (item.Readings is not null && (!publication.IsDeltaIndexed || ShouldPersistReadingEvents(item)))
                         foreach (var reading in item.Readings)
                             AddArtifact("reading", reading);
                 }
@@ -218,7 +303,8 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                         throw new ArgumentException("Unknown or duplicate retained review section.", nameof(publication));
                     var key = ReviewReportPages.SectionKey(section);
                     detailBytes = checked(detailBytes + Cost(key));
-                    Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,-1,$facts);",
+                    Execute(connection, transaction,
+                        "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,-1,$facts,NULL);",
                         ("$id", reportId.Value), ("$case", key), ("$facts", "{}"));
                 }
                 if (available && publication.SectionItems is not null)
@@ -226,15 +312,19 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                     {
                         if (!sectionOrdinals.TryGetValue(item.Section, out var ordinal) || !ReviewReportPages.IsSectionRow(item.Section, item.Row))
                             throw new InvalidDataException("A section row does not match its captured section.");
-                        var digest = ReviewRowArtifacts.Write(_database, reportId, item.Row);
-                        var json = JsonSerializer.Serialize(new { kind = "section-row", digest, item.Set, item.Outcome,
+                        if (publication.IsDeltaIndexed && item.Section == "parser-work" && item.Outcome == "work-unchanged")
+                            continue;
+                        var (hash, digest) = WriteRowPayload(item.Row);
+                        var json = JsonSerializer.Serialize(new { kind = "section-row", caseKey = (item.Row as WordRow)?.CaseKey,
+                            digest, item.Set, item.Outcome,
                             Flags = item.Flags ?? [], item.Changed, item.Incomplete, item.Group,
                             Sets = item.Row is WordRow word ? word.SetIds : [],
                             WorkPercent = item.Row is WordRow workWord ? workWord.Work.PercentChange : null }, ReviewJson.Options);
                         detailBytes = checked(detailBytes + Cost(json));
-                        Execute(connection, transaction, "INSERT INTO ReviewReportEvents VALUES ($id,$case,$ordinal,$facts);",
+                        Execute(connection, transaction,
+                            "INSERT INTO ReviewReportEvents (ReportId,CaseKey,Ordinal,FactsJson,PayloadHash) VALUES ($id,$case,$ordinal,$facts,$hash);",
                             ("$id", reportId.Value), ("$case", ReviewReportPages.SectionKey(item.Section)),
-                            ("$ordinal", ordinal), ("$facts", json));
+                            ("$ordinal", ordinal), ("$facts", json), ("$hash", hash));
                         sectionOrdinals[item.Section] = checked(ordinal + 1);
                     }
             }
@@ -281,17 +371,44 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
                     ("$bytes", detailBytes), ("$id", reportId.Value));
             }
             cancellationToken.ThrowIfCancellationRequested();
+            if (!available || superseded || evictedProposals.Count > 0)
+                AssessmentRetention.RemoveUnusedPayloads(connection, transaction);
             transaction.Commit();
-            committed = true;
-            if (superseded) ReviewRowArtifacts.DeleteReleased(_database, publication.ProposalId);
-            foreach (var proposal in evictedProposals) ReviewRowArtifacts.DeleteReleased(_database, proposal);
-            if (!available) ReviewRowArtifacts.Delete(_database, reportId.Value);
             return reportId;
         }
-        finally
-        {
-            if (!committed) ReviewRowArtifacts.Delete(_database, reportId.Value);
-        }
+    }
+
+    private static bool IsMaterialCase(ReviewCaseDelta item, HashSet<string>? explicitCaseKeys) =>
+        item.Changed != false
+        || item.ReadingLosses.Count > 0
+        || item.Flags.Count > 0
+        || item.Before.Completion != Completion.Complete
+        || item.After.Completion != Completion.Complete
+        || item.NewNoParse
+        || item.NewApprovedLoss
+        || item.NewlyAcceptedNegative
+        || item.Limitations.Count > 0
+        || item.Memberships.Count > 0
+        || item.Assertions.Count > 0
+        || (item.Sources?.Count ?? 0) > 0
+        || (explicitCaseKeys is not null && explicitCaseKeys.Contains(item.CaseKey));
+
+    private static bool ShouldPersistReadingEvents(ReviewCaseDelta item) =>
+        item.Changed != false
+        || item.ReadingLosses.Count > 0
+        || item.Flags.Count > 0
+        || item.Before.Completion != Completion.Complete
+        || item.After.Completion != Completion.Complete;
+
+    internal static ReviewRow ReadStoredRow(byte[]? compressedPayload, string? expectedDigestHex)
+    {
+        if (compressedPayload is null) throw new InvalidDataException("A retained review row payload is missing.");
+        var jsonBytes = StoredPayload.DecompressBytes(compressedPayload);
+        if (expectedDigestHex is not null &&
+            !string.Equals(Convert.ToHexStringLower(SHA256.HashData(jsonBytes)), expectedDigestHex, StringComparison.Ordinal))
+            throw new InvalidDataException("A retained review row payload digest does not match.");
+        return JsonSerializer.Deserialize<ReviewRow>(jsonBytes, ReviewJson.Options)
+            ?? throw new InvalidDataException("Invalid retained review row.");
     }
 
     // Detail is budgeted by the review detail it holds, not by the whole store, which review detail cannot shrink.
@@ -306,14 +423,15 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT SummaryJson,SummaryDigest,DetailAvailable,InputReferencesJson FROM ReviewReports WHERE ReportId=$id;";
+        command.CommandText = "SELECT SummaryJson,SummaryDigest,DetailAvailable,InputReferencesJson,ProvenanceJson FROM ReviewReports WHERE ReportId=$id;";
         command.Parameters.AddWithValue("$id", id.Value);
         using var reader = command.ExecuteReader();
         if (!reader.Read()) return null;
         var json = reader.GetString(0);
         if (Hash(json) != reader.GetString(1)) throw new InvalidDataException("Review summary digest does not match.");
+        var provenance = reader.IsDBNull(4) ? null : JsonSerializer.Deserialize<ReviewReportProvenance>(reader.GetString(4), ReviewJson.Options);
         return new StoredReviewReport(JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!, reader.GetInt64(2) != 0,
-            JsonSerializer.Deserialize<string[]>(reader.GetString(3))!);
+            JsonSerializer.Deserialize<string[]>(reader.GetString(3))!) { Provenance = provenance };
     }
 
     /// <summary>Reads only a report's pins, so a caller that needs no summary does not load or parse it.</summary>

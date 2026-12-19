@@ -25,8 +25,10 @@ internal static class TrialReviewWork
                 !document.RootElement.TryGetProperty("reviewAfter", out var json) || json.ValueKind != JsonValueKind.Array) return null;
             var afterPartitions = json.Deserialize<ReviewAfterPartition[]>(MotifJson.CreateOptions());
             if (afterPartitions is null) return null;
-            var beforeParts = input.ReviewBaselines.Select(part => (part.WritingSystemId, part.CaseKeys, part.AssessmentIds)).ToArray();
-            var afterParts = afterPartitions.Select(part => (part.WritingSystemId, part.CaseKeys, part.AssessmentIds)).ToArray();
+            var beforeParts = input.ReviewBaselines.Select(part => (part.WritingSystemId,
+                ReviewInputPartitions.ResolveCaseKeys(inputs, part.WritingSystemId, part.CaseKeys), part.AssessmentIds)).ToArray();
+            var afterParts = afterPartitions.Select(part => (part.WritingSystemId,
+                ReviewInputPartitions.ResolveCaseKeys(inputs, part.WritingSystemId, part.CaseKeys), part.AssessmentIds)).ToArray();
             var after = Side(database, afterParts, inputs, ledger.After, baseline, input.ReviewCounterSemantics.Value, null);
             if (after is null) return null;
             var before = Side(database, beforeParts, inputs, ledger.Before, baseline, input.ReviewCounterSemantics.Value,

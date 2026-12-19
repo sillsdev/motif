@@ -34,7 +34,7 @@ internal static class SupersededTrialRetention
             closed = ClosedProposalEvidence.Evict(connection, transaction, lease, []);
             transaction.Commit();
         }
-        if (closed.ExportKeys.Count > 0 || (closed.EvictedReviewReportIds?.Count ?? 0) > 0)
+        if ((closed.EvictedReviewReportIds?.Count ?? 0) > 0)
             ClosedProposalEvidence.SweepFiles(database, cancellationToken, evictedReviewReportIds: closed.EvictedReviewReportIds);
         removed += closed.Assessments;
         if (removed == 0)

@@ -144,7 +144,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                     SelectionTimeLimitMode.Estimated, null), null);
             AddWordChange(new ProposalRepository(database), "unrelated");
 
-            (TrialExportReceipt Receipt, JsonElement[] Rows, string InputDigest) Run(string list)
+            (string? ReportDigest, JsonElement[] Rows, string InputDigest) Run(string list)
             {
                 var wordsPath = Path.Combine(root, "words.txt");
                 File.WriteAllText(wordsPath, list);
@@ -156,16 +156,23 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
                         SIL.Motif.Contract.Commands.RefusalCodes.AssessmentStoppedByBudget,
                         SIL.Motif.Contract.Responses.FailureReason.StoppedByBudget, "Stopped")));
                 Assert.True(job.Succeeded, job.Refusal?.Message);
-                var outcome = SIL.Motif.Tests.TestFixtures.ProposalCompareExports.ReadExport(path, job.Value!.JobId);
-                Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-                var receipt = outcome.Value!;
-                Assert.NotNull(receipt.ReportDigest);
-                using var document = JsonDocument.Parse(File.ReadAllBytes(receipt.Path));
+                var rowsPath = Path.Combine(root, "rows-" + Guid.NewGuid().ToString("N")[..8] + ".jsonl");
+                var exported = SIL.Motif.Commands.Review.TrialReportRowsExport.Write(
+                    path,
+                    new ReviewReadRequest("project", draft.Value.ProposalId, job.Value!.JobId),
+                    rowsPath,
+                    TestActors.Person);
+                Assert.True(exported.Succeeded, exported.Refusal?.Message);
+                Assert.NotNull(exported.Value!.ReportDigest);
+                var witnessRows = File.ReadAllLines(rowsPath)
+                    .Select(line => JsonDocument.Parse(line).RootElement)
+                    .Where(item => item.GetProperty("kind").GetString() == "witness")
+                    .Select(item => item.GetProperty("row").Clone())
+                    .ToArray();
                 var saved = new JobRepository(database).Get(job.Value.JobId)!;
                 var input = TrialJobInput.Parse(saved.InputJson);
                 var evidence = ReviewInputArtifacts.Read(database, input.ReviewInputs!);
-                return (receipt, document.RootElement.GetProperty("words").EnumerateArray()
-                    .Select(row => row.Clone()).ToArray(), evidence.Inputs.EvidenceManifestDigest);
+                return (exported.Value.ReportDigest, witnessRows, evidence.Inputs.EvidenceManifestDigest);
             }
 
             var first = Run("  " + alpha + "\n\n" + alpha.Normalize(System.Text.NormalizationForm.FormD) + "\n");
@@ -173,7 +180,7 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             Assert.Equal(first.Rows.Select(row => row.GetProperty("caseKey").GetString()),
                 second.Rows.Select(row => row.GetProperty("caseKey").GetString()));
             Assert.NotEqual(first.InputDigest, second.InputDigest);
-            Assert.NotEqual(first.Receipt.ReportDigest, second.Receipt.ReportDigest);
+            Assert.NotEqual(first.ReportDigest, second.ReportDigest);
             foreach (var (run, explicitForm) in new[] { (first, alpha), (second, beta) })
             {
                 var marked = Assert.Single(run.Rows, row => row.GetProperty("explicitInput").ValueKind != JsonValueKind.Null);

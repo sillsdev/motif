@@ -1,6 +1,7 @@
 using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
@@ -96,6 +97,7 @@ public static class ReviewInputArtifacts
         if (Directory.Exists(directory) && (File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return [];
         var doomed = new List<string>();
         var retained = new HashSet<string>(StringComparer.Ordinal);
+        var hasInvalidReference = false;
         var protectedJobs = new HashSet<string>(StringComparer.Ordinal);
         var publishedJobs = new HashSet<string>(StringComparer.Ordinal);
         var before = new HashSet<string>(StringComparer.Ordinal);
@@ -117,8 +119,20 @@ public static class ReviewInputArtifacts
                     foreach (var reference in JsonSerializer.Deserialize<string[]>(reader.GetString(1)) ?? [])
                     {
                         if (reference is null) throw new InvalidDataException("A retained report input reference is invalid.");
-                        if (reference.StartsWith("review-before:", StringComparison.Ordinal)) before.Add(reference[14..]);
-                        else retained.Add(reference.StartsWith("sha256:", StringComparison.Ordinal) ? reference[7..] : reference);
+                        if (reference.StartsWith("review-before:", StringComparison.Ordinal))
+                        {
+                            before.Add(reference[14..]);
+                        }
+                        else if (reference.StartsWith("sha256:", StringComparison.Ordinal))
+                        {
+                            var digest = reference[7..];
+                            if (ReviewInputCatalog.IsHexDigest(digest)) retained.Add(digest);
+                            else hasInvalidReference = true;
+                        }
+                        else if (ReviewInputCatalog.IsHexDigest(reference))
+                        {
+                            retained.Add(reference);
+                        }
                     }
                 }
             }
@@ -146,7 +160,8 @@ public static class ReviewInputArtifacts
                 if (active || !publishedJobs.Contains(reader.GetString(0)) || protectedJobs.Contains(reader.GetString(0)) ||
                     statuses.TryGetValue(proposalId, out var status) && ProposalDifferenceRetention.KeepsWordDetail(status))
                 {
-                    retained.Add(reference.Sha256);
+                    if (ReviewInputCatalog.IsHexDigest(reference.Sha256)) retained.Add(reference.Sha256);
+                    else hasInvalidReference = true;
                     if (input.ReviewBeforePartial is { } partial) before.Add(partial);
                 }
             }
@@ -157,13 +172,30 @@ public static class ReviewInputArtifacts
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
             var digest = Path.GetFileNameWithoutExtension(path);
-            if (digest.Length == 64 && digest.All(Uri.IsHexDigit) && !retained.Contains(digest)) doomed.Add(path);
+            if (ReviewInputCatalog.IsHexDigest(digest) && !retained.Contains(digest)) doomed.Add(path);
         }
         foreach (var path in Directory.EnumerateFiles(directory, "*.tmp"))
         {
             var parts = Path.GetFileName(path).Split('.');
-            if (parts.Length == 3 && parts[0].Length == 64 && parts[0].All(Uri.IsHexDigit) &&
+            if (parts.Length == 3 && ReviewInputCatalog.IsHexDigest(parts[0]) &&
                 Guid.TryParseExact(parts[1], "N", out _)) doomed.Add(path);
+        }
+        var catalogDirectory = ReviewInputCatalog.DirectoryFor(directory);
+        if (!hasInvalidReference && Directory.Exists(catalogDirectory) &&
+            (File.GetAttributes(catalogDirectory) & FileAttributes.ReparsePoint) == 0 &&
+            TryCollectReferencedCatalogs(directory, retained, out var retainedCatalogs))
+        {
+            foreach (var path in Directory.EnumerateFiles(catalogDirectory, "*" + ReviewInputCatalog.FileExtension))
+            {
+                var digest = Path.GetFileNameWithoutExtension(path);
+                if (ReviewInputCatalog.IsHexDigest(digest) && !retainedCatalogs.Contains(digest)) doomed.Add(path);
+            }
+            foreach (var path in Directory.EnumerateFiles(catalogDirectory, "*.tmp"))
+            {
+                var parts = Path.GetFileName(path).Split('.');
+                if (parts.Length == 3 && ReviewInputCatalog.IsHexDigest(parts[0]) &&
+                    Guid.TryParseExact(parts[1], "N", out _)) doomed.Add(path);
+            }
         }
         return doomed;
     }
@@ -178,29 +210,34 @@ public static class ReviewInputArtifacts
         }
     }
 
-    /// <summary>Atomically stores the captured inputs and returns their digest.</summary>
+    /// <summary>Atomically stores the captured inputs and returns their compressed-byte digest.</summary>
+    /// <remarks>Call under <see cref="Acquire"/> (<see cref="LockKind.ReviewInputs"/>) to serialize with sweeps.</remarks>
     public static ReviewInputReference Store(MotifDatabase database, ReviewInputArtifact artifact)
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(artifact);
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(artifact, MotifJson.CreateOptions());
-        var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var directory = MotifDataPaths.ReviewInputs(database.FullPath);
         Directory.CreateDirectory(directory);
+        var compact = Pack(directory, artifact);
+        var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(compact, MotifJson.CreateOptions());
+        var bytes = ReviewInputCatalog.CompressGZip(jsonBytes);
+        var digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
         var path = Path.Combine(directory, digest + ".json");
         if (!File.Exists(path))
         {
             var temporary = Path.Combine(directory, $"{digest}.{Guid.NewGuid():N}.tmp");
-            try
-            {
-                File.WriteAllBytes(temporary, bytes);
-                try { File.Move(temporary, path, overwrite: false); }
-                catch (IOException) when (File.Exists(path)) { }
-            }
+            try { ReviewInputCatalog.WriteAtomicFile(path, temporary, bytes); }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
         }
-        if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes))
-            throw new InvalidOperationException("The stored review input artifact does not match its digest.");
+        try
+        {
+            if (!ReviewInputCatalog.ReadBoundedFile(path, ReviewInputCatalog.MaxCompressedFileBytes).AsSpan().SequenceEqual(bytes))
+                throw new InvalidOperationException("The stored review input artifact does not match its digest.");
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new InvalidOperationException("The stored review input artifact does not match its digest.", exception);
+        }
         return new ReviewInputReference(digest);
     }
 
@@ -209,13 +246,339 @@ public static class ReviewInputArtifacts
     {
         ArgumentNullException.ThrowIfNull(database);
         ArgumentNullException.ThrowIfNull(reference);
-        if (reference.Sha256.Length != 64 || reference.Sha256.Any(c => !Uri.IsHexDigit(c)))
+        if (!ReviewInputCatalog.IsHexDigest(reference.Sha256))
             throw new InvalidOperationException("The review input reference is invalid.");
-        var path = Path.Combine(MotifDataPaths.ReviewInputs(database.FullPath), reference.Sha256 + ".json");
-        var bytes = File.ReadAllBytes(path);
-        if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), reference.Sha256, StringComparison.Ordinal))
-            throw new InvalidOperationException("The review input artifact no longer matches its digest.");
-        return JsonSerializer.Deserialize<ReviewInputArtifact>(bytes, MotifJson.CreateOptions())
-            ?? throw new InvalidOperationException("The review input artifact is invalid.");
+        var directory = MotifDataPaths.ReviewInputs(database.FullPath);
+        var path = Path.Combine(directory, reference.Sha256 + ".json");
+        try
+        {
+            var bytes = ReviewInputCatalog.ReadBoundedFile(path, ReviewInputCatalog.MaxCompressedFileBytes);
+            if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), reference.Sha256, StringComparison.Ordinal))
+                throw new InvalidOperationException("The review input artifact no longer matches its digest.");
+            var jsonBytes = ReviewInputCatalog.DecompressGZip(bytes, ReviewInputCatalog.MaxDecompressedBytes);
+            var manifest = JsonSerializer.Deserialize<CompactReviewInputArtifact>(jsonBytes, MotifJson.CreateOptions())
+                ?? throw new InvalidOperationException("The review input artifact is invalid.");
+            return Unpack(directory, manifest);
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new InvalidOperationException("The review input artifact is invalid.", exception);
+        }
+    }
+
+    private sealed record CompactReviewInputArtifact(
+        string ProjectKey,
+        string ProposalId,
+        string ScopeDigest,
+        string EvidenceManifestDigest,
+        string? ParserDigest,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CatalogSha256,
+        int CatalogCount,
+        IReadOnlyList<ReviewSetBinding> Sets,
+        IReadOnlyList<string> OmittedSetIds,
+        IReadOnlyDictionary<string, byte[]> Sources,
+        IReadOnlyList<ReviewPlannedCase> ExtraCases)
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialGateDeclaration? DeclaredGate { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public GainGatePolicy? GainGate { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public bool RecordImport { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyList<string>? ParsimonyBlockOn { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, string>? VariantForms { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public byte[]? AttestedBits { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SparseEntry<IReadOnlyList<ReviewMembership>>[]? Memberships { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SparseEntry<IReadOnlyList<ReviewAssertion>>[]? Assertions { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SparseEntry<ExplicitTrialInput>[]? ExplicitInputs { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SparseEntry<string>[]? SubmittedForms { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public SparseEntry<string>[]? BeforeExpansionForms { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, string>? ExtraSubmittedForms { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public IReadOnlyDictionary<string, string>? ExtraBeforeExpansionForms { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public BaselineToken? Baseline { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BaselineSidecarDigest { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public AssessmentScopeConfiguration? Scope { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialLimits? Limits { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BaselineFile { get; init; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? BaselineFileDigest { get; init; }
+    }
+
+    private readonly record struct SparseEntry<T>(int D, T V);
+
+    private sealed record CatalogRef(string? CatalogSha256);
+
+    private static CompactReviewInputArtifact Pack(string directory, ReviewInputArtifact artifact)
+    {
+        var inputs = artifact.Inputs;
+        var catalogCases = new List<(ReviewPlannedCase Case, ReviewInputCatalog.Entry Entry)>();
+        var extraCases = new List<ReviewPlannedCase>();
+        if (ReviewInputCatalog.IsStrictlySortedByCaseKey(inputs.Cases))
+        {
+            var seenIdentities = new HashSet<(string Ws, string Word, string WordformId)>();
+            foreach (var item in inputs.Cases)
+            {
+                if (ReviewInputCatalog.IsCatalogEligible(item))
+                {
+                    var entry = new ReviewInputCatalog.Entry(item.WritingSystemId!, item.Word, item.WordformId!);
+                    if (seenIdentities.Add((entry.WritingSystemId, entry.Word, entry.WordformId)))
+                    {
+                        catalogCases.Add((item, entry));
+                        continue;
+                    }
+                }
+                extraCases.Add(item);
+            }
+        }
+        else
+        {
+            extraCases.AddRange(inputs.Cases);
+        }
+
+        string? catalogSha256 = null;
+        byte[]? attestedBits = null;
+        var memberships = new List<(int Index, IReadOnlyList<ReviewMembership> Value)>();
+        var assertions = new List<(int Index, IReadOnlyList<ReviewAssertion> Value)>();
+        var explicits = new List<(int Index, ExplicitTrialInput Value)>();
+        var caseKeyToIndex = new Dictionary<string, int>(catalogCases.Count, StringComparer.Ordinal);
+        if (catalogCases.Count > 0)
+        {
+            catalogCases.Sort(static (a, b) =>
+            {
+                var cmp = StringComparer.Ordinal.Compare(a.Entry.WordformId, b.Entry.WordformId);
+                if (cmp != 0) return cmp;
+                cmp = StringComparer.Ordinal.Compare(a.Entry.WritingSystemId, b.Entry.WritingSystemId);
+                return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Entry.Word, b.Entry.Word);
+            });
+            var entries = new ReviewInputCatalog.Entry[catalogCases.Count];
+            var anyAttested = false;
+            var bits = new byte[(catalogCases.Count + 7) / 8];
+            for (var i = 0; i < catalogCases.Count; i++)
+            {
+                var (item, entry) = catalogCases[i];
+                entries[i] = entry;
+                caseKeyToIndex[item.CaseKey] = i;
+                if (item.Attested) { bits[i >> 3] |= (byte)(1 << (i & 7)); anyAttested = true; }
+                if (item.Memberships.Count > 0) memberships.Add((i, item.Memberships));
+                if (item.Assertions.Count > 0) assertions.Add((i, item.Assertions));
+                if (item.ExplicitInput is not null) explicits.Add((i, item.ExplicitInput));
+            }
+            if (anyAttested) attestedBits = bits;
+            catalogSha256 = ReviewInputCatalog.EnsureStored(directory, entries);
+        }
+
+        var (submittedSparse, extraSubmitted) = PackCaseMap(artifact.SubmittedForms, caseKeyToIndex);
+        var (expansionSparse, extraExpansions) = PackCaseMap(artifact.BeforeExpansionForms, caseKeyToIndex);
+        return new CompactReviewInputArtifact(inputs.ProjectKey, inputs.ProposalId,
+            inputs.ScopeDigest, inputs.EvidenceManifestDigest, inputs.ParserDigest, catalogSha256,
+            catalogCases.Count, inputs.Sets, inputs.OmittedSetIds, artifact.Sources, extraCases)
+        {
+            DeclaredGate = inputs.DeclaredGate,
+            GainGate = inputs.GainGate,
+            RecordImport = inputs.RecordImport,
+            ParsimonyBlockOn = inputs.ParsimonyBlockOn,
+            VariantForms = inputs.VariantForms,
+            AttestedBits = attestedBits,
+            Memberships = EncodeSparse(memberships),
+            Assertions = EncodeSparse(assertions),
+            ExplicitInputs = EncodeSparse(explicits),
+            SubmittedForms = submittedSparse,
+            BeforeExpansionForms = expansionSparse,
+            ExtraSubmittedForms = extraSubmitted,
+            ExtraBeforeExpansionForms = extraExpansions,
+            Baseline = artifact.Baseline,
+            BaselineSidecarDigest = artifact.BaselineSidecarDigest,
+            Scope = artifact.Scope,
+            Limits = artifact.Limits,
+            BaselineFile = artifact.BaselineFile,
+            BaselineFileDigest = artifact.BaselineFileDigest,
+        };
+    }
+
+    private static ReviewInputArtifact Unpack(string directory, CompactReviewInputArtifact compact)
+    {
+        var entries = compact.CatalogSha256 is not null
+            ? ReviewInputCatalog.Read(directory, compact.CatalogSha256)
+            : compact.CatalogCount == 0 ? [] : throw new InvalidOperationException("The review input artifact lacks its catalog reference.");
+        if (compact.CatalogSha256 is not null && entries.Length != compact.CatalogCount)
+            throw new InvalidOperationException("The shared review input catalog size does not match the artifact.");
+        if (compact.AttestedBits is not null && compact.AttestedBits.Length < (entries.Length + 7) / 8)
+            throw new InvalidOperationException("The review input artifact attested bitmask is truncated.");
+
+        var membershipsByIndex = DecodeSparse(compact.Memberships, entries.Length);
+        var assertionsByIndex = DecodeSparse(compact.Assertions, entries.Length);
+        var explicitsByIndex = DecodeSparse(compact.ExplicitInputs, entries.Length);
+        var submittedSparse = DecodeSparse(compact.SubmittedForms, entries.Length);
+        var expansionSparse = DecodeSparse(compact.BeforeExpansionForms, entries.Length);
+
+        var catalogCaseKeys = new string[entries.Length];
+        var cases = new ReviewPlannedCase[entries.Length + compact.ExtraCases.Count];
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            var memberships = membershipsByIndex?.GetValueOrDefault(i) is { } m ? Array.AsReadOnly(m.ToArray()) : (IReadOnlyList<ReviewMembership>)[];
+            var assertions = assertionsByIndex?.GetValueOrDefault(i) is { } a ? Array.AsReadOnly(a.ToArray()) : (IReadOnlyList<ReviewAssertion>)[];
+            var explicitInput = explicitsByIndex?.GetValueOrDefault(i);
+            var attested = compact.AttestedBits is not null && (compact.AttestedBits[i >> 3] & (1 << (i & 7))) != 0;
+            var wordKey = ReviewInputCatalog.IdentityWordKey(entry.WritingSystemId, entry.WordformId);
+            var caseKey = memberships.Count > 0
+                ? ReviewInputCatalog.MembershipCaseKey(wordKey, memberships[0].CaseId)
+                : ReviewInputCatalog.OrdinaryCaseKey(wordKey);
+            catalogCaseKeys[i] = caseKey;
+            cases[i] = new ReviewPlannedCase(caseKey, wordKey, entry.Word, entry.WritingSystemId, entry.WordformId,
+                memberships, assertions) { ExplicitInput = explicitInput, Attested = attested };
+        }
+        for (var i = 0; i < compact.ExtraCases.Count; i++) cases[entries.Length + i] = compact.ExtraCases[i];
+        if (compact.CatalogSha256 is not null)
+            Array.Sort(cases, static (a, b) => StringComparer.Ordinal.Compare(a.CaseKey, b.CaseKey));
+
+        var frozen = new FrozenReviewInputs(compact.ProjectKey, compact.ProposalId, compact.ScopeDigest,
+            compact.EvidenceManifestDigest, compact.ParserDigest, Array.AsReadOnly(compact.Sets.ToArray()),
+            Array.AsReadOnly(compact.OmittedSetIds.ToArray()), Array.AsReadOnly(cases))
+        {
+            DeclaredGate = compact.DeclaredGate,
+            GainGate = compact.GainGate,
+            RecordImport = compact.RecordImport,
+            ParsimonyBlockOn = compact.ParsimonyBlockOn,
+            VariantForms = compact.VariantForms,
+        };
+        return new ReviewInputArtifact(frozen, new Dictionary<string, byte[]>(compact.Sources, StringComparer.Ordinal))
+        {
+            SubmittedForms = UnpackCaseMap(compact.ExtraSubmittedForms, submittedSparse, catalogCaseKeys),
+            BeforeExpansionForms = UnpackCaseMap(compact.ExtraBeforeExpansionForms, expansionSparse, catalogCaseKeys),
+            Baseline = compact.Baseline,
+            BaselineSidecarDigest = compact.BaselineSidecarDigest,
+            Scope = compact.Scope,
+            Limits = compact.Limits,
+            BaselineFile = compact.BaselineFile,
+            BaselineFileDigest = compact.BaselineFileDigest,
+        };
+    }
+
+    private static SparseEntry<T>[]? EncodeSparse<T>(List<(int Index, T Value)> items)
+    {
+        if (items.Count == 0) return null;
+        var result = new SparseEntry<T>[items.Count];
+        var prev = 0;
+        for (var i = 0; i < items.Count; i++)
+        {
+            result[i] = new SparseEntry<T>(items[i].Index - prev, items[i].Value);
+            prev = items[i].Index;
+        }
+        return result;
+    }
+
+    private static Dictionary<int, T>? DecodeSparse<T>(SparseEntry<T>[]? entries, int catalogCount)
+    {
+        if (entries is null || entries.Length == 0) return null;
+        var map = new Dictionary<int, T>(entries.Length);
+        var current = 0;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var delta = entries[i].D;
+            if (delta < 0 || (i > 0 && delta == 0))
+                throw new InvalidOperationException("The review input artifact is invalid.");
+            current += delta;
+            if ((uint)current >= (uint)catalogCount)
+                throw new InvalidOperationException("The review input artifact is invalid.");
+            map[current] = entries[i].V;
+        }
+        return map;
+    }
+
+    private static (SparseEntry<string>[]? Sparse, Dictionary<string, string>? Extra) PackCaseMap(
+        IReadOnlyDictionary<string, string>? map, Dictionary<string, int> caseKeyToIndex)
+    {
+        if (map is null) return (null, null);
+        var catalogItems = new List<(int Index, string Value)>();
+        var extra = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in map)
+        {
+            if (caseKeyToIndex.TryGetValue(pair.Key, out var index)) catalogItems.Add((index, pair.Value));
+            else extra[pair.Key] = pair.Value;
+        }
+        catalogItems.Sort(static (a, b) => a.Index.CompareTo(b.Index));
+        return (EncodeSparse(catalogItems), extra);
+    }
+
+    private static IReadOnlyDictionary<string, string>? UnpackCaseMap(
+        IReadOnlyDictionary<string, string>? extra, Dictionary<int, string>? sparse, string[] catalogCaseKeys)
+    {
+        if (extra is null && sparse is null) return null;
+        var result = extra is null ? new Dictionary<string, string>(sparse!.Count, StringComparer.Ordinal)
+            : new Dictionary<string, string>(extra, StringComparer.Ordinal);
+        if (sparse is not null)
+            foreach (var (index, value) in sparse) result[catalogCaseKeys[index]] = value;
+        return result;
+    }
+
+    private static bool TryCollectReferencedCatalogs(string directory, HashSet<string> retained,
+        out HashSet<string> catalogs)
+    {
+        catalogs = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var digest in retained)
+        {
+            if (!ReviewInputCatalog.IsHexDigest(digest)) return false;
+            var path = Path.Combine(directory, digest + ".json");
+            if (!File.Exists(path)) continue;
+            if (!TryReadCatalogReference(path, digest, out var catalogSha256)) return false;
+            if (catalogSha256 is not null) catalogs.Add(catalogSha256);
+        }
+        return true;
+    }
+
+    private static bool TryReadCatalogReference(string artifactPath, string expectedDigest, out string? catalogSha256)
+    {
+        catalogSha256 = null;
+        try
+        {
+            var bytes = ReviewInputCatalog.ReadBoundedFile(artifactPath, ReviewInputCatalog.MaxCompressedFileBytes);
+            if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), expectedDigest, StringComparison.Ordinal))
+                return false;
+            var jsonBytes = ReviewInputCatalog.DecompressGZip(bytes, ReviewInputCatalog.MaxDecompressedBytes);
+            var decoded = JsonSerializer.Deserialize<CatalogRef>(jsonBytes, ReviewInputCatalog.CaptureJsonOptions);
+            if (decoded?.CatalogSha256 is null) return decoded is not null;
+            if (!ReviewInputCatalog.IsHexDigest(decoded.CatalogSha256)) return false;
+            catalogSha256 = decoded.CatalogSha256;
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or JsonException)
+        {
+            return false;
+        }
     }
 }

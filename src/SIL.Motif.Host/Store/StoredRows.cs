@@ -31,6 +31,35 @@ internal sealed class StoredPayload
         Hash = SHA256.HashData(bytes);
     }
 
+    private StoredPayload(byte[] hash, bool _)
+    {
+        Bytes = [];
+        Hash = hash;
+    }
+
+    /// <summary>Wraps an existing 32-byte payload hash for compaction without re-inserting or decompressing bytes.</summary>
+    public static StoredPayload FromExistingHash(byte[] hash) => new(hash, true);
+
+    public static (byte[] Hash, byte[] Payload, string Digest) CompressWithDigest(byte[] rawBytes)
+    {
+        var rawDigest = Convert.ToHexStringLower(SHA256.HashData(rawBytes));
+        using var buffer = new MemoryStream();
+        using (var compressed = new System.IO.Compression.BrotliStream(
+            buffer, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            compressed.Write(rawBytes);
+        var payload = buffer.ToArray();
+        return (SHA256.HashData(payload), payload, rawDigest);
+    }
+
+    public static byte[] DecompressBytes(byte[] compressedBytes)
+    {
+        using var input = new MemoryStream(compressedBytes, writable: false);
+        using var decompressed = new System.IO.Compression.BrotliStream(input, System.IO.Compression.CompressionMode.Decompress);
+        using var output = new MemoryStream();
+        decompressed.CopyTo(output);
+        return output.ToArray();
+    }
+
     public byte[] Bytes { get; }
 
     public byte[] Hash { get; }

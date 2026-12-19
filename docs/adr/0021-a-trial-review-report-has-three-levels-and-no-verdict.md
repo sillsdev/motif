@@ -44,7 +44,7 @@ diagnostic work against the recorded candidate, labelled separately from the sav
   denominators, scope, freshness and links.
 - **failures** shows Wordforms to review, grouped by observed cause, with before/after evidence and omitted
   counts. A row need not be a failure merely because of the level's name.
-- **full** offers complete paged/filterable lists, including unchanged cases, exact identities and an explicit
+- **full** offers complete paged/filterable lists from sparse `ReviewReports` (material cases indexed in SQLite and unchanged ordinary cases hydrated on demand from the retained `Assessments` delta-overlay and shared input catalog while available), exact identities and an explicit
   one-word parse trace while its inputs remain available.
 
 Counts never vary with disclosure level, filters or page size. Missing evidence is not zero. A cause is an
@@ -87,13 +87,16 @@ a reference form alone does not prove its expected reading. Capture exact word/w
 identities where missing. Membership is separate from human judgement; candidate Opinion edits cannot
 improve their own frozen comparison. General comparisons annotate different contexts under ADR 0020.
 
-### D7. The complete report index is disposable and separate from a Difference
+### D7. The sparse SQLite report index is disposable and separate from a Difference
 
-Stream/index all requested frozen cases without changing the saved Difference's bounded shape or the older
-Trial-summary Assessment. Do not duplicate full trace trees or create an external durable judgement store.
+Discard unchanged ordinary cases in memory before writing, and index only material cases (changed, flagged,
+stopped, set-member, source/expectation-annotated, or non-unchanged parser work) sparsely in SQLite without
+creating external per-report `*.review-readings/` or `*.trial-exports/` sidecars or an external judgement store.
+Unchanged ordinary cases needed for unfiltered full paging or witness rows are hydrated on demand from
+delta-overlay `Assessments` and the shared content-addressed `*.review-inputs/` catalog while retained.
 The index follows [ADR 0023](0023-one-store-beside-each-project-inside-a-byte-budget.md). Written summaries
-and bounded examples survive raw-data release and upgrades; missing full lists say unavailable. Explicit
-rebuild requires exact retained inputs, never today's Opinions substituted during a read.
+and bounded examples survive raw-data release and upgrades; missing detail says unavailable. Cached Trial
+data is never migrated—when inputs or older cached tables are absent, rerun the fast Trial instead of rebuilding from legacy sidecars.
 
 ### D8. A Difference is one frozen comparison per Proposal, Text and reference
 
@@ -257,5 +260,5 @@ The same switch (`MOTIF_AUTONOMOUS=1` or `--autonomous`) that opens the Autonomo
 ## Consequences
 
 Frozen identities prevent candidate edits or live Opinions from improving their own historical comparison.
-Bounded saved rows and a disposable complete index make different size promises explicit. A reference form's
+Bounded saved rows and a sparse SQLite report index make different size promises explicit. A reference form's
 parse, an empty flag list, or an incomplete search never becomes evidence of approval.

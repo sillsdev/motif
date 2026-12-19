@@ -275,6 +275,9 @@ public static class AssessmentEvidenceProjector
                         .SequenceEqual(parserCase.Unavailable, StringComparer.Ordinal) ||
                     JsonSerializer.Serialize(parserCase with
                     {
+                        // AssessmentRepository canonicalizes volatile ElapsedMs (>= 0) and Index to 0 on write.
+                        Index = storedCase.Index == 0 ? 0 : parserCase.Index,
+                        ElapsedMs = storedCase.ElapsedMs == 0 && parserCase.ElapsedMs >= 0 ? 0 : parserCase.ElapsedMs,
                         Attempts = storedCase.Attempts,
                         Unavailable = storedCase.Unavailable,
                     },

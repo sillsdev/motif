@@ -45,7 +45,7 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
             Limit("reading-signature-unavailable");
             return;
         }
-        var remaining = current.Count(reading => TrialExportCapture.Acceptance(TrialExportCapture.MorphemeAcceptance(reading)) ==
+        var remaining = current.Count(reading => TrialReviewEvidence.Acceptance(TrialReviewEvidence.MorphemeAcceptance(reading)) ==
             ReadingAcceptance.LexiconBacked);
         var left = current.GroupBy(reading => reading.Signature!.Id, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);

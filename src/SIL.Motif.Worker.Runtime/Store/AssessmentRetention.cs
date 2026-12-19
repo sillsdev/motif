@@ -68,15 +68,21 @@ internal static class AssessmentRetention
             ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;")));
         var all = ReadIds(connection, transaction, "SELECT AssessmentId FROM Assessments;");
         removable.ExceptWith(ReadJsonReferences(connection, transaction,
+            "SELECT ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL;", all));
+        removable.ExceptWith(ReadJsonReferences(connection, transaction,
             "SELECT InputJson FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind IN ('trial', 'parsimony-report', 'parsimony-candidate') " +
             "AND Status IN ('queued', 'running', 'waiting-for-baseline', 'waiting-for-project-host');", all));
         var replacements = ReadPairs(connection, transaction,
             "SELECT AssessmentId, ReplacesAssessmentId FROM Assessments WHERE ReplacesAssessmentId IS NOT NULL;");
+        var bases = ReadPairs(connection, transaction,
+            "SELECT AssessmentId, BaseAssessmentId FROM Assessments WHERE BaseAssessmentId IS NOT NULL;");
         for (var kept = true; kept;)
         {
             kept = false;
             foreach (var (replacement, root) in replacements)
                 if (!removable.Contains(replacement) && removable.Remove(root)) kept = true;
+            foreach (var (delta, root) in bases)
+                if (!removable.Contains(delta) && removable.Remove(root)) kept = true;
         }
         if (removable.Count == 0) return 0;
 
@@ -293,6 +299,8 @@ internal static class AssessmentRetention
         reports.UnionWith(ReadFrozenReportAssessmentIds(connection, transaction));
         reports.UnionWith(ReadJsonReferences(connection, transaction,
             $"SELECT InputReferencesJson FROM ReviewReports WHERE InputReferencesJson != '[]' AND TrialJobId NOT IN ({supersededSql});", all));
+        reports.UnionWith(ReadJsonReferences(connection, transaction,
+            $"SELECT ProvenanceJson FROM ReviewReports WHERE ProvenanceJson IS NOT NULL AND TrialJobId NOT IN ({supersededSql});", all));
         var record = new HashSet<string>(StringComparer.Ordinal);
         foreach (var sql in new[]
         {
@@ -326,6 +334,8 @@ internal static class AssessmentRetention
     {
         var replacements = ReadPairs(connection, transaction,
             "SELECT AssessmentId, ReplacesAssessmentId FROM Assessments WHERE ReplacesAssessmentId IS NOT NULL;");
+        var bases = ReadPairs(connection, transaction,
+            "SELECT AssessmentId, BaseAssessmentId FROM Assessments WHERE BaseAssessmentId IS NOT NULL;");
         var invocationMembers = ReadPairs(connection, transaction,
             "SELECT InvocationId, AssessmentId FROM RetainedInvocationMembers;")
             .GroupBy(pair => pair.Replacement, StringComparer.Ordinal)
@@ -346,6 +356,8 @@ internal static class AssessmentRetention
             changed = false;
             foreach (var (replacement, root) in replacements)
                 if (!removable.Contains(replacement) && removable.Remove(root)) changed = true;
+            foreach (var (delta, root) in bases)
+                if (!removable.Contains(delta) && removable.Remove(root)) changed = true;
             foreach (var (assessment, references) in assessmentReferences)
                 if (!removable.Contains(assessment))
                     foreach (var reference in references) if (removable.Remove(reference)) changed = true;
@@ -458,7 +470,7 @@ internal static class AssessmentRetention
             Execute(connection, transaction, "DELETE FROM temp.RemovedInvocations;");
         }
         var number = 0;
-        foreach (var id in removable.Order(StringComparer.Ordinal))
+        foreach (var id in OrderTipsFirst(connection, transaction, removable))
         {
             if (cancellationToken.IsCancellationRequested) break;
             Execute(connection, transaction, "INSERT INTO temp.RemovedAssessments (AssessmentId) VALUES ($id);", ("$id", id));
@@ -505,14 +517,47 @@ internal static class AssessmentRetention
         return deleted;
     }
 
-    private static void RemoveUnusedPayloads(SqliteConnection connection, SqliteTransaction transaction) =>
+    private static IReadOnlyList<string> OrderTipsFirst(
+        SqliteConnection connection, SqliteTransaction transaction, HashSet<string> removable)
+    {
+        if (removable.Count <= 1) return removable.ToArray();
+        var baseOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var childCount = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var id in removable) childCount[id] = 0;
+        foreach (var (delta, root) in ReadPairs(connection, transaction,
+            "SELECT AssessmentId, BaseAssessmentId FROM Assessments WHERE BaseAssessmentId IS NOT NULL;"))
+        {
+            if (!removable.Contains(delta) || !removable.Contains(root)) continue;
+            baseOf[delta] = root;
+            childCount[root]++;
+        }
+        var queue = new Queue<string>(removable.Where(id => childCount[id] == 0).Order(StringComparer.Ordinal));
+        var ordered = new List<string>(removable.Count);
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
+        while (queue.Count > 0)
+        {
+            var id = queue.Dequeue();
+            if (!emitted.Add(id)) continue;
+            ordered.Add(id);
+            if (baseOf.TryGetValue(id, out var parent) && --childCount[parent] == 0) queue.Enqueue(parent);
+        }
+        foreach (var id in removable.Order(StringComparer.Ordinal))
+            if (emitted.Add(id)) ordered.Add(id);
+        return ordered;
+    }
+
+    internal static void RemoveUnusedPayloads(SqliteConnection connection, SqliteTransaction transaction) =>
             Execute(connection, transaction, """
                 DELETE FROM AssessmentWordPayloads WHERE Hash NOT IN (
                     SELECT MorphologyJson FROM AssessedWords WHERE MorphologyJson IS NOT NULL
                     UNION SELECT CorrectnessJson FROM AssessedWords WHERE CorrectnessJson IS NOT NULL
                     UNION SELECT ReadingGradesJson FROM AssessedWords WHERE ReadingGradesJson IS NOT NULL
                     UNION SELECT AnalysisComparisonJson FROM AssessedWords WHERE AnalysisComparisonJson IS NOT NULL
-                    UNION SELECT MissedApprovedJson FROM AssessedWords WHERE MissedApprovedJson IS NOT NULL);
+                    UNION SELECT MissedApprovedJson FROM AssessedWords WHERE MissedApprovedJson IS NOT NULL
+                    UNION SELECT SelectionWordsPayload FROM Assessments WHERE SelectionWordsPayload IS NOT NULL
+                    UNION SELECT ScopePayload FROM Assessments WHERE ScopePayload IS NOT NULL
+                    UNION SELECT WorkDeltaPayload FROM Assessments WHERE WorkDeltaPayload IS NOT NULL
+                    UNION SELECT PayloadHash FROM ReviewReportEvents WHERE PayloadHash IS NOT NULL);
                 """);
 
     private static HashSet<string> ReadFrozenReportAssessmentIds(SqliteConnection connection,
@@ -548,8 +593,6 @@ internal static class AssessmentRetention
                     if (assessmentId is null)
                         throw new InvalidDataException(
                             $"Report '{reportId}' has no direct Assessment citation for kind '{kind}'.");
-                    break;
-                case TrialExportArtifact.BindingKind:
                     break;
                 case null:
                     if (assessmentId is null && (!reader.IsDBNull(3) || !reader.IsDBNull(4)))

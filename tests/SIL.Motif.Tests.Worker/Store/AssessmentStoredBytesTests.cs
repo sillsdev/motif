@@ -20,10 +20,10 @@ public sealed class AssessmentStoredBytesTests(ITestOutputHelper output) : IDisp
 {
     private readonly string _root = MachineScope.UniqueScratch("motif-stored-bytes-");
 
-    // Taken from the positional writer (c1d7703931), so a typed row that stores one byte differently fails here.
-    private const string GoldenLargeDigest = "7A5A1E5E6191D8182729836FF4D96B124584CB92A7C241C6DC3B880CF4109852";
+    // Canonicalized MorphologyJson strips volatile ElapsedMs and Index, so payload hashes deduplicate across runs.
+    private const string GoldenLargeDigest = "C5919CF56A113E3B666E992154439C6A38E03616145947C618B1CD84EEF64064";
 
-    private const string GoldenDigest = "472E7080A9B8FD538FDE701711233C0E38DBBD5232655447BE296B48EAF75D69";
+    private const string GoldenDigest = "B3C7E522F47922D5AC2470E14744D411FD7E874C1615B7220E249357370A5F55";
 
     [Fact]
     public void RecordedWordRowsAreTheBytesThePositionalWriterStored()

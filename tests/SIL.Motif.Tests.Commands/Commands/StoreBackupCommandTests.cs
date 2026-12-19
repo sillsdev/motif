@@ -263,20 +263,18 @@ public sealed class StoreBackupCommandTests : IDisposable
     [RequiresNonWindowsFact]
     public void ABackupThatFailsPartwayLeavesAnExistingEmptyFolderEmptyAndARetrySucceeds()
     {
-        var trial = Path.Combine(MotifDatabase.TrialExportDirectory(Store), "job", "evidence.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(trial)!);
-        File.WriteAllText(trial, "{}");
-        File.SetUnixFileMode(trial, UnixFileMode.None);
+        File.WriteAllText(Config, "collect = []");
+        File.SetUnixFileMode(Config, UnixFileMode.None);
         try
         {
-            if (CanRead(trial)) return; // a superuser reads anything, so no failure can be provoked
+            if (CanRead(Config)) return; // a superuser reads anything, so no failure can be provoked
             Directory.CreateDirectory(Folder("empty-dest"));
             var failed = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")), TestActors.Person);
             Assert.False(failed.Succeeded);
             Assert.True(Directory.Exists(Folder("empty-dest")));
             Assert.Empty(Directory.EnumerateFileSystemEntries(Folder("empty-dest")));
         }
-        finally { File.SetUnixFileMode(trial, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+        finally { File.SetUnixFileMode(Config, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
 
         var retry = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("empty-dest")), TestActors.Person);
         Assert.True(retry.Succeeded, retry.Refusal?.Message);
@@ -303,29 +301,16 @@ public sealed class StoreBackupCommandTests : IDisposable
     private const string GuidA = "11111111-1111-1111-1111-111111111111";
     private const string GuidB = "22222222-2222-2222-2222-222222222222";
 
-    private string TrialRoot => Store + ".trial-exports";
-
     private string Config => Path.Combine(_root, "Koro.motif.toml");
-
-    private void WriteTrial(string name, string text)
-    {
-        var path = Path.Combine(TrialRoot, name);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, text);
-    }
 
     private static string Backed(StoreRestoreResponse response, string relative) =>
         Path.Combine(response.PreRestoreDirectory!, "moved", relative.Replace('/', Path.DirectorySeparatorChar));
 
     [Fact]
-    public void ARestoreMovesTrialExportsConfigAndReportsTheBackupLacksIntoThePreRestoreFolderAndListsThem()
+    public void ARestoreMovesConfigAndReportsTheBackupLacksIntoThePreRestoreFolderAndListsThem()
     {
         AddMarker(Store, "kept");
-        WriteTrial("a.json", "A1");
         var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
-        Assert.Contains(backup.Files, file => file.Role == "trial-export" && file.Name == "trial-exports/a.json");
-        WriteTrial("a.json", "A2");
-        WriteTrial("sub/c.json", "C");
         File.WriteAllText(Config, "collect = []");
         File.WriteAllText(Store + ".upgrade.json", "{}");
 
@@ -333,17 +318,11 @@ public sealed class StoreBackupCommandTests : IDisposable
 
         Assert.True(result.Succeeded, result.Refusal?.Message);
         var response = result.Value!;
-        Assert.Equal("A1", File.ReadAllText(Path.Combine(TrialRoot, "a.json")));
-        Assert.False(File.Exists(Path.Combine(TrialRoot, "sub", "c.json")));
         Assert.False(File.Exists(Config));
         Assert.False(File.Exists(Store + ".upgrade.json"));
-        Assert.Equal("A2", File.ReadAllText(Backed(response, "trial-exports/a.json")));
-        Assert.Equal("C", File.ReadAllText(Backed(response, "trial-exports/sub/c.json")));
         Assert.Equal("collect = []", File.ReadAllText(Backed(response, "Config.motif.toml")));
         Assert.Equal("{}", File.ReadAllText(Backed(response, "store.upgrade.json")));
         var reasons = response.Quarantined.ToDictionary(file => Path.GetFileName(file.OriginalPath), file => file.Reason);
-        Assert.Equal("replaced", reasons["a.json"]);
-        Assert.Equal("not-in-backup", reasons["c.json"]);
         Assert.Equal("not-in-backup", reasons["Koro.motif.toml"]);
         Assert.Equal("not-in-backup", reasons["Koro.motif.db.upgrade.json"]);
         Assert.Equal(["kept"], Markers(Backed(response, "store.sqlite")));
@@ -422,27 +401,23 @@ public sealed class StoreBackupCommandTests : IDisposable
     [RequiresSymbolicLinkFact]
     public void ABackupToAFolderReachedThroughASymlinkIntoAnOwnedFolderIsRefusedAndWritesNothing()
     {
-        Directory.CreateDirectory(TrialRoot);
         var backups = Path.Combine(_root, "Koro.motif-backups");
         Directory.CreateDirectory(backups);
-        var toTrial = Path.Combine(Made("links"), "to-trial");
         var toBackups = Path.Combine(Made("links"), "to-backups");
         var toStoreFolder = Path.Combine(Made("links"), "to-root");
-        Directory.CreateSymbolicLink(toTrial, TrialRoot);
         Directory.CreateSymbolicLink(toBackups, backups);
         Directory.CreateSymbolicLink(toStoreFolder, _root);
         // A link to a link, and a link at the end of a --to that does not exist yet.
         var chained = Path.Combine(Made("links"), "chained");
-        Directory.CreateSymbolicLink(chained, toTrial);
+        Directory.CreateSymbolicLink(chained, toBackups);
 
         foreach (var destination in new[]
-            { Path.Combine(toTrial, "x"), toTrial, Path.Combine(toBackups, "mine"), Path.Combine(chained, "deep", "y"),
-              Path.Combine(toStoreFolder, "Koro.motif.db.trial-exports", "z") })
+            { toBackups, Path.Combine(toBackups, "mine"), Path.Combine(chained, "deep", "y"),
+              Path.Combine(toStoreFolder, "Koro.motif-backups", "z") })
         {
             var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, destination), TestActors.Person);
             Assert.Equal(RefusalCodes.StoreBackupDestinationOwned, result.Refusal?.Code);
         }
-        Assert.Empty(Directory.GetFileSystemEntries(TrialRoot));
         Assert.Empty(Directory.GetFileSystemEntries(backups));
     }
 
@@ -460,16 +435,14 @@ public sealed class StoreBackupCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("trial")]
     [InlineData("backups")]
-    [InlineData("trial-nested")]
+    [InlineData("backups-nested")]
     public void ABackupToAFolderInsideAnOwnedFolderIsRefusedAndWritesNothing(string where)
     {
         var destination = where switch
         {
-            "trial" => TrialRoot,
-            "backups" => Path.Combine(_root, "Koro.motif-backups", "mine"),
-            _ => Path.Combine(TrialRoot, "deep", "x"),
+            "backups" => Path.Combine(_root, "Koro.motif-backups"),
+            _ => Path.Combine(_root, "Koro.motif-backups", "mine"),
         };
 
         var result = StoreBackupCommand.Backup(new StoreBackupRequest(Project, destination), TestActors.Person);
@@ -481,7 +454,7 @@ public sealed class StoreBackupCommandTests : IDisposable
     [Fact]
     public void ABackupBesideTheOwnedFoldersAndALaterBackupNeverContainAnEarlierOne()
     {
-        WriteTrial("a.json", "A");
+        File.WriteAllText(Config, "collect = []");
         var first = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person);
         var second = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b2")), TestActors.Person);
 
@@ -491,24 +464,24 @@ public sealed class StoreBackupCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"D:\Projects\Koro.motif.db.trial-exports", @"D:\Projects\Koro.motif.db.trial-exports\x", true, true)]
-    [InlineData(@"D:\Projects\Koro.motif.db.trial-exports", @"d:\projects\KORO.motif.db.TRIAL-EXPORTS\x\y", true, true)]
-    [InlineData(@"D:\Projects\Koro.motif.db.trial-exports", @"D:\Projects\Koro.motif.db.trial-exports-other", true, false)]
-    [InlineData("/p/Koro.motif.db.trial-exports", "/p/koro.motif.db.trial-exports/x", false, false)]
-    [InlineData("/p/Koro.motif.db.trial-exports", "/p/Koro.motif.db.trial-exports/x", false, true)]
+    [InlineData(@"D:\Projects\Koro.motif-backups", @"D:\Projects\Koro.motif-backups\x", true, true)]
+    [InlineData(@"D:\Projects\Koro.motif-backups", @"d:\projects\KORO.MOTIF-BACKUPS\x\y", true, true)]
+    [InlineData(@"D:\Projects\Koro.motif-backups", @"D:\Projects\Koro.motif-backups-other", true, false)]
+    [InlineData("/p/Koro.motif-backups", "/p/koro.motif-backups/x", false, false)]
+    [InlineData("/p/Koro.motif-backups", "/p/Koro.motif-backups/x", false, true)]
     public void TheOwnedFolderCheckIsBySegmentAndFollowsTheFileSystemCaseRule(string owned, string path, bool windows, bool inside) =>
         Assert.Equal(inside, StoreBackupCommand.IsInside(path, owned, windows, ignoreCase: windows));
 
     [Theory]
     [InlineData("store.sqlite", true)]
-    [InlineData("trial-exports/sub/a.json", true)]
+    [InlineData("folder/sub/a.json", true)]
     [InlineData("../evil", false)]
-    [InlineData("trial-exports/../../evil", false)]
+    [InlineData("folder/../../evil", false)]
     [InlineData("/etc/passwd", false)]
     [InlineData("C:evil.txt", false)]
     [InlineData(@"C:\evil.txt", false)]
     [InlineData(@"\\server\share\x", false)]
-    [InlineData(@"trial-exports\..\x", false)]
+    [InlineData(@"folder\..\x", false)]
     [InlineData("CON:", false)]
     [InlineData("a//b", false)]
     [InlineData("name.", false)]
@@ -520,11 +493,11 @@ public sealed class StoreBackupCommandTests : IDisposable
     [InlineData("../evil")]
     [InlineData("C:evil.txt")]
     [InlineData(@"\\server\share\x")]
-    [InlineData("trial-exports/a/../../../x")]
+    [InlineData("folder/a/../../../x")]
     public void AReceiptNamingAFileOutsideTheBackupIsInvalid(string name)
     {
         var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
-        var tampered = backup with { Files = [.. backup.Files, new StoreBackupFile("trial-export", name, "", 1, "00")] };
+        var tampered = backup with { Files = [.. backup.Files, new StoreBackupFile("config", name, "", 1, "00")] };
         File.WriteAllText(backup.ReceiptPath, JsonSerializer.Serialize(tampered, ReceiptOptions));
 
         var result = StoreBackupCommand.Restore(new StoreRestoreRequest(Project, backup.BackupDirectory));
@@ -681,11 +654,8 @@ public sealed class StoreBackupCommandTests : IDisposable
     {
         AddMarker(Store, "kept");
         File.WriteAllText(Config, "old-config");
-        WriteTrial("a.json", "A1");
         var backup = StoreBackupCommand.Backup(new StoreBackupRequest(Project, Folder("b1")), TestActors.Person).Value!;
         File.WriteAllText(Config, "new-config");
-        WriteTrial("a.json", "A2");
-        WriteTrial("c.json", "C");
         CommitOnlyToTheWal("later");
         return backup;
     }
@@ -747,10 +717,7 @@ public sealed class StoreBackupCommandTests : IDisposable
         Assert.Equal(folders[0], rerun.Value!.PreRestoreDirectory);
         Assert.Equal(["kept"], Markers(Store));
         Assert.Equal("old-config", File.ReadAllText(Config));
-        Assert.Equal("A1", File.ReadAllText(Path.Combine(TrialRoot, "a.json")));
-        Assert.False(File.Exists(Path.Combine(TrialRoot, "c.json")));
         Assert.Empty(Directory.GetFiles(_root, "*.restore-*"));
-        Assert.Empty(Directory.GetFiles(TrialRoot, "*.restore-*"));
         Assert.True(ProjectStoreCommand.Run(Project, MotifProductVersion.CurrentText,
             (_, _) => CommandOutcome<string>.Success("opened")).Succeeded);
     }
@@ -768,8 +735,6 @@ public sealed class StoreBackupCommandTests : IDisposable
         Assert.Equal(["kept", "later"], Markers(Store));
         Assert.Equal(["ok"], Scalars(Store, "PRAGMA integrity_check;"));
         Assert.Equal("new-config", File.ReadAllText(Config));
-        Assert.Equal("A2", File.ReadAllText(Path.Combine(TrialRoot, "a.json")));
-        Assert.Equal("C", File.ReadAllText(Path.Combine(TrialRoot, "c.json")));
         Assert.True(File.Exists(Store + "-wal"));
         Assert.Empty(Directory.GetFiles(_root, "*.restore-*"));
         if (step is not ("staged" or "checkpointed")) Assert.Contains("pre-restore-", result.Refusal!.Message, StringComparison.Ordinal);

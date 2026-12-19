@@ -18,7 +18,7 @@ namespace SIL.Motif.Commands;
 /// <remarks>
 /// <para>
 /// A backup is a folder: the store copied with SQLite's online backup while readers and writers carry on, the
-/// project's <c>.motif.toml</c>, the store's upgrade report and its Trial evidence folder when they exist, and
+/// project's <c>.motif.toml</c> and the store's upgrade report when they exist, and
 /// <c>motif-backup.json</c>, the receipt with each file's size and sha256. The FieldWorks project file is not
 /// copied: FieldWorks backs that up itself, and the receipt says so.
 /// </para>
@@ -26,7 +26,7 @@ namespace SIL.Motif.Commands;
 /// A restore checks the receipt, the schema and the project (by LibLCM project GUID, else by project identity;
 /// <c>--force</c> overrides), then, under the store's exclusive lease, stages every file beside its target and checks
 /// the staged copy's sha256, then checkpoints the live store's WAL into its main file (refusing, with nothing changed, when that cannot finish). Nothing is deleted: the store, its <c>-wal</c>, <c>-shm</c> and <c>-journal</c> and every
-/// other owned file the restore replaces or the backup lacks (a trial export, a config, an upgrade report) are
+/// other owned file the restore replaces or the backup lacks (a config, an upgrade report) are
 /// moved into <c>&lt;stem&gt;.motif-backups/pre-restore-&lt;time&gt;/moved</c>, and the response lists each one. That
 /// move is the one copy of the old store: the raw files, which together reproduce it exactly, so no online backup
 /// doubles the bytes. Every
@@ -35,7 +35,7 @@ namespace SIL.Motif.Commands;
 /// <para>
 /// Crash states, in order. (1) Before any move: the old project is untouched; leftover <c>*.restore-*</c> staged files
 /// are deleted by the next restore. (2) Other owned files moved and swapped, store not yet moved: the old store is live
-/// beside the new config and trial files, a mixed state a rerun of the same restore repairs. (3) The sidecars moved first, the
+/// beside the new config and upgrade report, a mixed state a rerun of the same restore repairs. (3) The sidecars moved first, the
 /// store not yet: the old store is live and holds every committed transaction, because the restore checkpointed its WAL
 /// before any move; no orphan <c>-wal</c> is at the path, and a rerun completes the restore into the same pre-restore
 /// folder (marked <c>restore-incomplete</c> until it finishes). (3b) The store moved too, the staged store not yet renamed: no store and no
@@ -53,7 +53,6 @@ public static partial class StoreBackupCommand
     private const string StoreName = StoreBackups.StoreName;
     private const string ConfigName = StoreBackups.ConfigName;
     private const string UpgradeReportName = StoreBackups.UpgradeReportName;
-    private const string TrialExportsPrefix = StoreBackups.TrialExportsPrefix;
 
     private static readonly JsonSerializerOptions ReceiptJson = StoreBackups.ReceiptOptions;
 
@@ -77,7 +76,7 @@ public static partial class StoreBackupCommand
             ? Path.Combine(Path.GetDirectoryName(storePath)!,
                 Path.GetFileNameWithoutExtension(project.FullFwDataPath) + ".motif-backup-" + Stamp(now))
             : MachineScope.FullPath(request.To);
-        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, request.ProjectPath, actor) is { } backupConfined)
+        if (!string.IsNullOrWhiteSpace(request.To) && OutFileGuard.CheckDirectory(request.To, actor) is { } backupConfined)
             return CommandOutcome<StoreBackupResponse>.Refused(backupConfined);
         if (File.Exists(destination))
             return Refuse<StoreBackupResponse>(RefusalCodes.StoreBackupDestinationIsFile, FailureReason.InvalidArgument,
@@ -240,11 +239,6 @@ public static partial class StoreBackupCommand
                 (Path.ChangeExtension(project.FullFwDataPath, ".motif.toml"), ConfigName),
                 (storePath + ".upgrade.json", UpgradeReportName),
             };
-            var trialRoot = MotifDatabase.TrialExportDirectory(storePath);
-            if (Directory.Exists(trialRoot))
-                foreach (var source in Directory.EnumerateFiles(trialRoot, "*", SearchOption.AllDirectories)
-                    .Where(path => !IsStagedName(path)).Order(StringComparer.Ordinal))
-                    others.Add((source, TrialExportsPrefix + Path.GetRelativePath(trialRoot, source).Replace('\\', '/')));
             foreach (var (original, relative) in others)
                 if (File.Exists(original))
                     MoveAside(original, Path.Combine(movedRoot, relative.Replace('/', Path.DirectorySeparatorChar)),
@@ -360,10 +354,10 @@ public static partial class StoreBackupCommand
         return current;
     }
 
-    /// <summary>The store file, the folders Motif owns beside it, and the folder pre-restore copies go in.</summary>
+    /// <summary>The store file and the folder pre-restore copies go in.</summary>
     internal static IEnumerable<string> OwnedPaths(string storePath, string parent, string stem) =>
     [
-        storePath, MotifDatabase.TrialExportDirectory(storePath), MotifDataPaths.Backups(parent, stem),
+        storePath, MotifDataPaths.Backups(parent, stem),
     ];
 
     /// <summary>Whether <paramref name="path"/> is <paramref name="root"/> or lies under it, by whole path segments.</summary>
@@ -392,9 +386,6 @@ public static partial class StoreBackupCommand
         var leftovers = new List<string>();
         if (Directory.Exists(parent))
             leftovers.AddRange(Directory.EnumerateFiles(parent, stem + ".motif*.restore-*"));
-        var trialRoot = MotifDatabase.TrialExportDirectory(storePath);
-        if (Directory.Exists(trialRoot))
-            leftovers.AddRange(Directory.EnumerateFiles(trialRoot, "*.restore-*", SearchOption.AllDirectories));
         foreach (var path in leftovers.Where(IsStagedName))
             try { File.Delete(path); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
@@ -454,9 +445,6 @@ public static partial class StoreBackupCommand
                 "store" when entry.Name == StoreName => storePath,
                 "config" when entry.Name == ConfigName => Path.ChangeExtension(project.FullFwDataPath, ".motif.toml"),
                 "upgrade-report" when entry.Name == UpgradeReportName => storePath + ".upgrade.json",
-                "trial-export" when entry.Name.StartsWith(TrialExportsPrefix, StringComparison.Ordinal) =>
-                    Path.Combine(MotifDatabase.TrialExportDirectory(storePath),
-                        entry.Name[TrialExportsPrefix.Length..].Replace('/', Path.DirectorySeparatorChar)),
                 _ => null,
             };
             if (destination is null) return Invalid($"The receipt lists '{entry.Name}' with the unknown role '{entry.Role}'.");

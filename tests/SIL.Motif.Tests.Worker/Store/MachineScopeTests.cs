@@ -23,8 +23,6 @@ public sealed class MachineScopeTests
             MachineScope.LockName(LockKind.ParseLease, "/data/p/store.db"));
         Assert.Equal("Global\\Motif.ReviewInputs.21a3a02f62b05e95de2180cfcbade79329bc128f160989c17125aab3c1b0125b",
             MachineScope.LockName(LockKind.ReviewInputs, "/data/p/store.db"));
-        Assert.Equal("Global\\Motif.ReviewReading.93ada537f93df63e5bf337d72e1a8cf930e79f8ae647372c36f5f85d0cb69e1a",
-            MachineScope.LockName(LockKind.ReviewReading, "/data/p/store.db", "report-1"));
         Assert.Equal("Global\\Motif.JobExecution.d9ddd932e3aa645226cc26f6230764e4f4150d5e3f0b672bb46b160a0a59f261",
             MachineScope.LockName(LockKind.JobExecution, "/data/p/store.db", "job-1"));
         Assert.Equal("Global\\Motif.TrialScratch.ab", MachineScope.LockName(LockKind.TrialScratch, "/data/trial/ab12cd"));
