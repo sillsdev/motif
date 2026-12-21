@@ -8,6 +8,7 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -35,6 +36,7 @@ internal static class StoredTrialJob
             allWords = false,
             baselineAssessmentIds = (IReadOnlyList<string>?)null,
             limits = (object?)null,
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
         }, MotifJson.CreateOptions());
         var key = ProjectWorkspaceKey.Compute(project);
         var jobs = new JobRepository(database);

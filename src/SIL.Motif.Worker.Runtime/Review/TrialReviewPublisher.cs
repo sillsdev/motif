@@ -245,7 +245,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             GainTargets = named.GainTargetRows,
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
             Sample = input.Sample, SampleWords = input.SampleWords, WordListDigest = input.WordListDigest,
-            Affected = input.Affected, Canary = input.Canary,
+            Affected = input.Affected, Canary = input.Canary, Build = input.Build,
             LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
                 startLosses.Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
                 judged.Refused.Order(StringComparer.Ordinal).ToArray(),

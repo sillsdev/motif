@@ -92,6 +92,7 @@ public static class TrialReviewTextRenderer
             ? change.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture) + "%" : "not comparable"));
         AppendParseCost(text, report.Summary.ParseCost);
         text.AppendLine($"Trial {report.Pins.TrialJobId}; report {report.ReportId}; {report.Freshness.Relation}");
+        text.AppendLine("Made by: " + (report.Build?.Describe() ?? "no build recorded; Apply refuses it, so run the Trial again") + ".");
         if (report.Freshness.Reasons.Count > 0)
             text.AppendLine("Freshness: " + string.Join(", ", report.Freshness.Reasons) +
                 (report.Freshness.Detail is { } detail ? " \u2014 " + detail.ReplaceLineEndings(" ") : ""));

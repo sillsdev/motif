@@ -47,6 +47,8 @@ public static partial class RefusalCodes
     public const string ApplyTrialStale = "apply.trial-stale";
     /// <summary>The newest Trial left words with no saved Baseline parse, so they were never measured.</summary>
     public const string ApplyUnmeasuredWords = "apply.unmeasured-words";
+    /// <summary>The Trial was made by another Motif source or PanGloss version than the build Apply runs on, or records no build; run the Trial again.</summary>
+    public const string ApplyTrialBuildDiffers = "apply.trial-build-differs";
     /// <summary>The Trial receipt Apply was asked to honour is missing, unreadable, altered or not a passing receipt.</summary>
     public const string ApplyReceiptInvalid = "apply.receipt-invalid";
     /// <summary>The Trial receipt names another Proposal revision, Baseline, Trial or gate code than the ones Apply would use now.</summary>
@@ -97,6 +99,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyTrialMissing, FailureReason.Refused),
         Spec(RefusalCodes.ApplyTrialStale, FailureReason.Refused),
         Spec(RefusalCodes.ApplyUnmeasuredWords, FailureReason.Refused),
+        Spec(RefusalCodes.ApplyTrialBuildDiffers, FailureReason.Refused),
         Spec(RefusalCodes.ApplyReceiptInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ApplyReceiptStale, FailureReason.Refused),
     ];

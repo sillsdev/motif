@@ -1517,6 +1517,28 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ARunnerOfAnotherBuildFailsATrialInsteadOfMakingItUnderTheQueuingBuildsName()
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "other build");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var queued = new TrialBuild(new string('a', 40), "0.0.1", "0.0.1");
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], build: queued);
+        var assessorCalled = false;
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Correctness])
+        {
+            EmitProgress = _ => assessorCalled = true,
+        };
+
+        var outcome = await BuildHandler(lanes, assessor).RunAsync(new ClaimedJob(_jobs, job), _project, CancellationToken.None);
+
+        Assert.Equal(JobStatus.Failed, outcome!.Status);
+        Assert.Contains("motif worker stop", outcome.ResultJson, StringComparison.Ordinal);
+        Assert.False(assessorCalled);
+    }
+
+    [Fact]
     public async Task ATrialDoesNotInvokeItsAssessorWhenAnotherOwnerHoldsTheProjectLease()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
@@ -2760,10 +2782,10 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
         string? createdUtc = null, bool startRunning = true, JobWordList? wordList = null,
-        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null)
+        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null)
     {
         var inputJson = JsonSerializer.Serialize(new
-            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision },
+            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build },
             SIL.Motif.Contract.MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
             TrialJobHandler.TrialKind, inputJson, createdUtc ?? "2026-08-29T00:00:00Z");

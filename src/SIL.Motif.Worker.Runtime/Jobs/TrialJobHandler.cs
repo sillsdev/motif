@@ -128,6 +128,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("canary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialCanary? Canary { get; init; }
 
+    /// <summary>The Motif and PanGloss builds that queued this Trial, which its runner must share; null on a Trial that recorded none.</summary>
+    [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialBuild? Build { get; init; }
+
     /// <summary>The canary's words, stored beside the project's store; null when it drew none.</summary>
     [JsonPropertyName("canaryList"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JobWordList? CanaryList { get; init; }
@@ -255,6 +259,13 @@ internal sealed class TrialJobHandler
     internal async Task<JobOutcome?> RunAsync(ClaimedJob claim, ProjectLocator project, CancellationToken cancellationToken)
     {
         var input = TrialJobInput.Parse(claim.Job.InputJson);
+        // A runner left over from another build would otherwise make a Trial that records the queuing build.
+        if (input.Build is { } queued && !queued.IsSameMotifAs(TrialBuildIdentity.Running(null)))
+            return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, JsonSerializer.Serialize(new
+            {
+                detail = $"This runner is {TrialBuildIdentity.Running(null).Describe()}, and the Trial was queued by " +
+                    $"{queued.Describe()}. Stop it with `motif worker stop`, then run the Trial again.",
+            }));
         ReviewEvidenceState? review = null;
         if (input.ReviewInputs is { } reference)
         {

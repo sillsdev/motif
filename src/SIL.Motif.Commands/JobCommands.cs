@@ -327,6 +327,7 @@ public static class JobCommands
                     Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
                     Affected = request.Affected,
                     Canary = request.Canary,
+                    Build = TrialBuildCheck.Running(parserPath),
                     CanaryList = canaryList,
                     ExportRevision = record.DraftName is null ? record.IntentDigest : DraftRevision.Compute(record.ProposalJson),
                     ReviewBeforeDispatches = request.ReviewBeforeDispatches?.Select(batch => batch with

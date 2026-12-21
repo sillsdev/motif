@@ -121,6 +121,35 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         }
     }
 
+    [Fact]
+    public void APersonsApplyIsRefusedEvidenceAnotherBuildsTrialMadeUnlessForced()
+    {
+        var proposalId = FinalizeAndTrial("other-build-evidence", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        StampStoredTrialsWithAnotherSource();
+        var request = new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person,
+            new ApplyAttribution("Review confirmed"), NoTrial: true);
+
+        var refused = PendingChangesWorkflow.Apply(request);
+
+        Assert.Equal("apply.trial-build-differs", refused.Refusal?.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+        var forced = PendingChangesWorkflow.Apply(request with { Force = true });
+        Assert.True(forced.Succeeded, forced.Refusal?.Message);
+    }
+
+    private void StampStoredTrialsWithAnotherSource()
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.build.motifSourceSha', $sha) " +
+            "WHERE json_extract(InputJson, '$.build') IS NOT NULL";
+        command.Parameters.AddWithValue("$sha", new string('a', 40));
+        Assert.True(command.ExecuteNonQuery() > 0);
+    }
+
     [Theory]
     [InlineData("missing", "missing")]
     [InlineData("not-executable", "not executable")]

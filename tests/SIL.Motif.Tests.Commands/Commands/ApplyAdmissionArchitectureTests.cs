@@ -18,9 +18,10 @@ public sealed class ApplyAdmissionArchitectureTests
         (nameof(RefusalCodes.GuidePatternApprovedPersonOnly), ["ProposalCommands.GuidePattern.cs"]),
         (nameof(RefusalCodes.ApplyTrialGate), ["TrialReviewCommands.cs"]),
         (nameof(RefusalCodes.ApplyGateUndeclared), []),
+        (nameof(RefusalCodes.ApplyTrialBuildDiffers), []),
     ];
 
-    private static readonly string[] ModuleFiles = ["ApplyAdmission.cs", "AutonomousTrialGate.cs"];
+    private static readonly string[] ModuleFiles = ["ApplyAdmission.cs", "AutonomousTrialGate.cs", "TrialBuildCheck.cs"];
 
     private static string Source(string project) => Path.Combine(RepoPaths.FindRepoRoot(), "src", project);
 
@@ -54,6 +55,21 @@ public sealed class ApplyAdmissionArchitectureTests
         var text = File.ReadAllText(path);
         Assert.Equal(count, text.Split(needle).Length - 1);
         Assert.Equal(file == "ApplyAuthorization.cs" ? 1 : 2, text.Split("ApplyAdmission.Check(").Length - 1);
+    }
+
+    // One write path, and every file where a Trial can authorise it asks the one build check.
+    [Fact]
+    public void OnlyOneFileAppliesAProposalAndEveryTrialAuthorityAsksTheBuildCheck()
+    {
+        var sources = Directory.EnumerateFiles(Path.Combine(RepoPaths.FindRepoRoot(), "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .ToDictionary(file => Path.GetFileName(file) + "|" + file, File.ReadAllText);
+        string[] Naming(string needle) => sources.Where(item => item.Value.Contains(needle, StringComparison.Ordinal))
+            .Select(item => item.Key.Split('|')[0]).Order(StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(["ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
+        Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs", "TrialReceiptFile.cs"],
+            Naming("TrialBuildCheck.Refuse"));
     }
 
     [Fact]

@@ -90,6 +90,36 @@ public sealed class AutonomousApplyGateMatrixTests
         }
     }
 
+    [Theory]
+    [InlineData("current", null)]
+    [InlineData("other-sha", "apply.trial-build-differs")]
+    [InlineData("other-pangloss", "apply.trial-build-differs")]
+    [InlineData("none", "apply.trial-build-differs")]
+    public void AutonomousApplyIsRefusedATrialAnotherBuildMade(string build, string? code)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var fwDataPath = fixture.Project;
+        using var parser = StandInParserWhenAbsent(fwDataPath);
+        WriteGateConfiguration(fwDataPath);
+        var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
+        var key = ProjectWorkspaceKey.Compute(project);
+        var proposalId = SeedProposalAndBaseline(fwDataPath, project, key);
+        RecordGate(fwDataPath, project, key, proposalId, "green", build);
+
+        using var database = ProjectMotifDatabase.Open(fwDataPath);
+        var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+        // The rule autonomous Apply meets in ApplyAdmission, as the CLI and MCP doors run it.
+        var refusal = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, proposal.ProposalId, () => [],
+            TestActors.Agent, Record: proposal, Attribution: new SIL.Motif.Contract.Requests.ApplyAttribution()),
+            ApplyAdmissionPhase.Attributed);
+
+        Assert.Equal(code, refusal?.Code);
+        if (code is null) return;
+        Assert.Contains("Run the Trial again on this build: motif trial --project", refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains(proposalId, refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("this build is " + TrialBuildCheck.Running(null).Describe(), refusal.Message, StringComparison.Ordinal);
+    }
+
     private static string SeedProposalAndBaseline(string fwDataPath, ProjectLocator project, string key)
     {
         var proposalId = CanonicalId.Mint();
@@ -144,7 +174,7 @@ public sealed class AutonomousApplyGateMatrixTests
             new[] { "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}" }.Concat(rows));
     }
 
-    private static void RecordGate(string fwDataPath, ProjectLocator project, string key, string proposalId, string scenario)
+    private static void RecordGate(string fwDataPath, ProjectLocator project, string key, string proposalId, string scenario, string build = "current")
     {
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
@@ -180,6 +210,13 @@ public sealed class AutonomousApplyGateMatrixTests
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
         {
             ExpectedLosses = scenario == "partial-expected" ? ["alpha"] : [],
+            Build = build switch
+            {
+                "none" => null,
+                "other-sha" => TrialBuildCheck.Running(null) with { MotifSourceSha = new string('a', 40) },
+                "other-pangloss" => TrialBuildCheck.Running(null) with { PanglossVersion = "0.0.1-other" },
+                _ => TrialBuildCheck.Running(null),
+            },
         };
         ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "33333333-3333-3333-3333-333333333333", null, null)]);

@@ -115,6 +115,10 @@ public sealed record TrialRecord(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialCanary? Canary { get; init; }
 
+    /// <summary>The Motif and PanGloss builds that made this Trial; null for a Trial recorded before builds were.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialBuild? Build { get; init; }
+
     /// <summary>The distinct words of a working-set Trial's list; null for any other Trial.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? SampleWords { get; init; }

@@ -2395,6 +2395,8 @@ public static partial class ProposalCommands
             var authorization = ApplyAuthorization.Evaluate(database, project, record, envelope, manifest, actor);
             if (authorization.PendingRefusal is { } authorizationRefusal)
                 return CommandOutcome<ApplyProjection>.Refused(authorizationRefusal);
+            if (!force && authorization.BuildRefusal is { } buildRefusal)
+                return CommandOutcome<ApplyProjection>.Refused(buildRefusal);
             var candidate = authorization.Candidate;
             var readiness = authorization.Readiness;
             // An applied Proposal's evidence is released at Apply; its repeat records nothing new, so it needs none.
