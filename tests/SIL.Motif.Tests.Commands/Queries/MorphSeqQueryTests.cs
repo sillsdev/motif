@@ -575,4 +575,134 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Equal(["plai/at0 + n/at1"], Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").MorphSeq);
         Assert.DoesNotContain(outcome.Value.Rows, row => row.MorphSeq?.Any(seq => seq.Contains("vs") || seq.Contains("live")) == true);
     }
+
+    // Stem allomorphs: "kal" before SM, "kali" before CAUS and RECP; kalikali has a reading of each.
+    private static string StemRecording() => string.Join("\n", new[]
+    {
+        Line("kala", false, [M(Root, "kal"), M(Sm, "a")]),
+        Line("kalaa", false, [M(Root, "kal"), M(Sm, "aa")]),
+        Line("kaliish", false, [M(Root, "kali"), M(Caus, "ish")]),
+        Line("kalian", false, [M(Root, "kali"), M(Recp, "an")]),
+        Line("kalikali", false, [M(Root, "kal"), M(Sm, "ikali")], [M(Root, "kali"), M(Sm, "kali")]),
+    }) + "\n";
+
+    private static IReadOnlyList<(string Key, int Types, long Tokens)> GroupsOf(CommandOutcome<CorpusFormsResponse> outcome) =>
+        [.. (outcome.Refusal is null ? outcome.Value!.Groups! : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message)).Groups.Select(group => (group.Key, group.Types, group.Tokens))];
+
+    private CommandOutcome<CorpusFormsResponse> RunStemGroup(string groupBy)
+    {
+        var words = new[] { "kala", "kalaa", "kaliish", "kalian", "kalikali" };
+        File.WriteAllText(Path.Combine(_folder, "words.tsv"), string.Concat(words.Select((word, at) => word + "\t" + (at + 1) * 10 + "\n")));
+        var grammarPath = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammarPath, "grammar");
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Path.Combine(_folder, "words.tsv"), null, GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy),
+            TestActors.Person, null, default, new Recorded(StemRecording(), false), Path.Combine(_folder, "cache-stem"), catalog: Catalog());
+    }
+
+    [Fact]
+    public void GroupingByStemAllomorphCountsEachWordOncePerAllomorphItsReadingsUse()
+    {
+        // Entry guids stand in for headwords here; kalikali counts under both allomorphs.
+        var entry = Entries[0];
+        (string, int, long)[] allomorphs = [($"{entry}/do:~kali", 3, 30L + 40 + 50), ($"{entry}/do:~kal", 3, 10L + 20 + 50)];
+        Assert.Equal(allomorphs, GroupsOf(RunStemGroup("stem-allomorph")));
+        (string, int, long)[] stems = [($"{entry}/do", 5, 150L)];
+        Assert.Equal(stems, GroupsOf(RunStemGroup("stem")));
+    }
+
+    [Fact]
+    public void GroupingByStemNextCountsEachStemAllomorphPerFollowingMorph()
+    {
+        var entry = Entries[0];
+        (string, int, long)[] expected =
+        [
+            ($"{entry}/do:~kal + ikali/SM", 1, 50L), ($"{entry}/do:~kali + kali/SM", 1, 50L), ($"{entry}/do:~kali + an/RECP", 1, 40L), ($"{entry}/do:~kali + ish/CAUS", 1, 30L),
+            ($"{entry}/do:~kal + aa/SM", 1, 20L), ($"{entry}/do:~kal + a/SM", 1, 10L),
+        ];
+        Assert.Equal(expected, GroupsOf(RunStemGroup("stem-next")));
+    }
+
+    [Fact]
+    public void AStemAllomorphTheProjectListsNoFormForShowsTheSurfaceTextMarked()
+    {
+        var outcome = RunStemGroup("stem-allomorph");
+        Assert.All(GroupsOf(outcome), group => Assert.Contains(":~", group.Key));
+    }
+
+    private static readonly string Root2 = Id(5);
+
+    // Two homograph stems whose headwords carry their numbers, and a project that lists the allomorph forms.
+    private static MorphCatalog HomographCatalog()
+    {
+        LexiconAnalysis Row(string msa, string entry, string kind, string headword, string gloss) =>
+            new(msa, entry, kind, headword, null, [new LexiconSense(msa + "-sense", new Dictionary<string, string?> { ["en"] = gloss })]);
+        return MorphCatalog.From(new[]
+        {
+            Row(Root, Entries[0], MorphKinds.Stem, "kal1", "do"), Row(Root2, Entries[1], MorphKinds.Stem, "kal2", "cut"), Row(Caus, Entries[2], MorphKinds.Derivational, "-ish", "CAUS"),
+            Row(Sm, Entries[3], MorphKinds.Inflectional, "-a", "SM"),
+        }, "en").WithListedForms(new Dictionary<string, string?> { [Form(Root)] = "kal", [Form(Root2)] = "kal", [Form(Caus)] = "ish", [Form(Sm)] = "a" });
+    }
+
+    private static string HomographRecording() => string.Join("\n", new[]
+    {
+        Line("kala", false, [M(Root, "kal"), M(Sm, "a")]),
+        Line("kalab", false, [M(Root2, "kal"), M(Sm, "ab")]),
+        Line("kalkal", false, [M(Root, "kal"), M(Root2, "kal")]),
+        Line("ishkal", false, [M(Caus, "ish"), M(Root, "kal")]),
+        Line("ishab", false, [M(Caus, "ish"), M(Sm, "ab")]),
+    }) + "\n";
+
+    private CommandOutcome<CorpusFormsResponse> RunHomograph(string? groupBy, string? where = null, string? project = "p.fwdata", bool catalog = true)
+    {
+        var words = new[] { "kala", "kalab", "kalkal", "ishkal", "ishab" };
+        var path = Path.Combine(_folder, "homograph.tsv");
+        File.WriteAllText(path, string.Concat(words.Select((word, at) => word + "\t" + (at + 1) * 10 + "\n")));
+        var grammarPath = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammarPath, "grammar");
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(path, where, GrammarPath: grammarPath, ProjectPath: project, GroupBy: groupBy),
+            TestActors.Person, null, default, new Recorded(HomographRecording(), false), Path.Combine(_folder, "cache-homograph"), catalog: catalog ? HomographCatalog() : null);
+    }
+
+    [Fact]
+    public void TwoHomographStemsAreToldApartByTheirHeadwordNumbers()
+    {
+        // kal1: kala, ishkal, kalkal; kal2: kalab, kalkal (a compound); ishab has no stem.
+        (string, int, long)[] expected = [("kal1/do", 3, 80L), ("(none)", 1, 50L), ("kal2/cut", 2, 50L)];
+        Assert.Equal(expected, GroupsOf(RunHomograph("stem")));
+        (string, int, long)[] allomorphs = [("kal1/do:kal", 3, 80L), ("(none)", 1, 50L), ("kal2/cut:kal", 2, 50L)];
+        Assert.Equal(allomorphs, GroupsOf(RunHomograph("stem-allomorph")));
+    }
+
+    [Fact]
+    public void ACompoundHasTwoStemValuesAndTheFirstStemIsFollowedByTheSecond()
+    {
+        var next = GroupsOf(RunHomograph("stem-next")).ToDictionary(group => group.Key, group => group.Tokens);
+        Assert.Equal(30L, next["kal1/do:kal + kal/cut"]);
+        Assert.Equal(30L, next["kal2/cut:kal + (end)"]);
+        Assert.Equal(40L, next["kal1/do:kal + (end)"]);
+        Assert.Equal(10L, next["kal1/do:kal + a/SM"]);
+    }
+
+    [Fact]
+    public void StemPrevNamesThePrefixBeforeTheStemAndStartWhenThereIsNone()
+    {
+        var prev = GroupsOf(RunHomograph("stem-prev")).ToDictionary(group => group.Key, group => group.Tokens);
+        Assert.Equal(40L, prev["ish/CAUS + kal1/do:kal"]);
+        Assert.Equal(40L, prev["(start) + kal1/do:kal"]);
+        Assert.Equal(30L, prev["kal/do + kal2/cut:kal"]);
+    }
+
+    [Fact]
+    public void AWhereOnTheStemAllomorphKeepsTheWordsWhoseReadingsUseIt()
+    {
+        Assert.Equal(["kalab", "kalkal"], Matched(RunHomograph(null, "stem-allomorph = \"kal2/cut:kal\"")));
+        Assert.Equal(["ishkal", "kala", "kalkal"], Matched(RunHomograph(null, "stem = \"kal1/do\"")));
+    }
+
+    [Fact]
+    public void AStemColumnWithoutAProjectIsRefusedNotAnsweredAsNone()
+    {
+        var refused = RunHomograph("stem-allomorph", project: null, catalog: false).Refusal!;
+        Assert.Equal(RefusalCodes.QueryReadingsNeedsProject, refused.Code);
+    }
 }
