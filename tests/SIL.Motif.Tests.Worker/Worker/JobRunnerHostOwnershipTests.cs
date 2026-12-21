@@ -256,8 +256,11 @@ public sealed class JobRunnerHostOwnershipTests
                 retrying = WorkerRuntime.TryAcquireOwnershipWithRetryAsync(kicked, clock,
                     wakeProjectPath: path);
                 await clock.WaitForTimersAsync(1);
-                clock.Advance(TimeSpan.FromSeconds(3));
-                await clock.WaitForTimersAsync(2);
+                var pastWindow = clock.GetUtcNow() + TimeSpan.FromSeconds(3);
+                // Whole-second steps keep the queue reads few, so the held disposal is released within its bound.
+                await SteppedClock.StepUntilAsync([clock], TimeSpan.FromSeconds(1),
+                    () => retrying.IsCompleted || (clock.GetUtcNow() >= pastWindow && clock.PendingTimers > 0),
+                    "the kicked runner polled past the retry window");
 
                 Assert.False(retrying.IsCompleted);
                 Assert.False(kicked.IsOwner);
@@ -266,7 +269,8 @@ public sealed class JobRunnerHostOwnershipTests
 
                 releaseDisposal.TrySetResult();
                 await Wait.Bound(disposing, "the retiring owner finished disposing");
-                clock.Advance(TimeSpan.FromMilliseconds(50));
+                await SteppedClock.StepUntilAsync([clock], TimeSpan.FromMilliseconds(50), () => retrying.IsCompleted,
+                    "the kicked runner took ownership once the owner was gone");
                 Assert.True(await Wait.Bound(retrying, "the kicked runner took ownership once the owner was gone"));
                 Assert.True(kicked.IsOwner);
                 using var reopened = catalog.OpenOwned(project, TimeSpan.FromSeconds(10));
@@ -275,14 +279,18 @@ public sealed class JobRunnerHostOwnershipTests
             finally
             {
                 releaseDisposal.TrySetResult();
-                clock.Advance(TimeSpan.FromSeconds(3));
                 try
                 {
                     if (disposing is not null) await Wait.Bound(disposing, "the retiring owner finished disposing");
                 }
                 finally
                 {
-                    if (retrying is not null) await Wait.Bound(retrying, "the kicked runner finished retrying");
+                    if (retrying is not null)
+                    {
+                        await SteppedClock.StepUntilAsync([clock], TimeSpan.FromMilliseconds(50),
+                            () => retrying.IsCompleted, "the kicked runner finished retrying");
+                        await Wait.Bound(retrying, "the kicked runner finished retrying");
+                    }
                 }
             }
         }
@@ -323,7 +331,7 @@ public sealed class JobRunnerHostOwnershipTests
                 await Task.WhenAll(clocks.Select(clock => clock.WaitForTimersAsync(1)));
 
                 // One poll per step, only while a timer is armed: a single big advance outruns the re-arm.
-                await StepUntilAsync(clocks, TimeSpan.FromMilliseconds(50),
+                await SteppedClock.StepUntilAsync(clocks, TimeSpan.FromMilliseconds(50),
                     () => attempts.Count(attempt => attempt.IsCompleted) >= 2, "two of the kicked runners gave up");
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompleted));
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompletedSuccessfully && !attempt.Result));
@@ -331,7 +339,7 @@ public sealed class JobRunnerHostOwnershipTests
 
                 owner.Dispose();
                 var waiter = Array.FindIndex(attempts, attempt => !attempt.IsCompleted);
-                await StepUntilAsync([clocks[waiter]], TimeSpan.FromMilliseconds(50),
+                await SteppedClock.StepUntilAsync([clocks[waiter]], TimeSpan.FromMilliseconds(50),
                     () => attempts[waiter].IsCompleted, "the last kicked runner took ownership");
                 Assert.True(await Wait.Bound(attempts[waiter], "the last kicked runner took ownership"));
             }
@@ -357,40 +365,26 @@ public sealed class JobRunnerHostOwnershipTests
         var clock = new SteppedClock(DateTimeOffset.UtcNow);
         var warnings = new List<string>();
         var attempts = 0;
-        var probeObserved = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = clock.GetUtcNow();
         var retrying = WorkerRuntime.TryAcquireOwnershipWithRetryAsync(kicked, clock,
             wakeProjectPath: "unreadable.fwdata", extraWaitLimit: TimeSpan.FromSeconds(4),
             reportWarning: warnings.Add,
             queuedWorkProbe: _ =>
             {
                 Interlocked.Increment(ref attempts);
-                probeObserved.TrySetResult(clock.TimersCreated);
                 throw new MotifStoreLockException("persistent lock", new IOException("locked"));
             });
 
         await clock.WaitForTimersAsync(1);
-        // Stop at the exact 2 s retry window so the post-probe timer (at 2.05 s) stays armed for Advance(4 s).
-        clock.Advance(TimeSpan.FromSeconds(2));
-        var timersAtProbe = await Wait.Bound(probeObserved.Task, "the wake probe ran");
-        await clock.WaitForTimersAsync(timersAtProbe + 1);
-        Assert.False(retrying.IsCompleted);
-        clock.Advance(TimeSpan.FromSeconds(4));
+        await SteppedClock.StepUntilAsync([clock], TimeSpan.FromMilliseconds(50), () => retrying.IsCompleted,
+            "the probe gave up at the extra wait bound");
 
         Assert.False(await Wait.Bound(retrying, "the probe gave up at the extra wait bound"));
+        // The two-second retry window, then the four-second extra wait.
+        Assert.Equal(TimeSpan.FromSeconds(6), clock.GetUtcNow() - started);
         Assert.True(Volatile.Read(ref attempts) > 0);
         Assert.Single(warnings);
         Assert.Contains("queued work", warnings[0], StringComparison.OrdinalIgnoreCase);
-    }
-
-    // Advances each clock by one step whenever its code under test has a timer armed, until the condition holds.
-    private static async Task StepUntilAsync(SteppedClock[] clocks, TimeSpan step, Func<bool> done, string why)
-    {
-        while (!done())
-        {
-            await Wait.UntilAsync(() => done() || clocks.Any(clock => clock.PendingTimers > 0), why);
-            foreach (var clock in clocks)
-                if (!done() && clock.PendingTimers > 0) clock.Advance(step);
-        }
     }
 
     private static string FindRepositoryRoot()
