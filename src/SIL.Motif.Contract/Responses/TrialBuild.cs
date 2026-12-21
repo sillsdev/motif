@@ -11,15 +11,15 @@ namespace SIL.Motif.Contract.Responses;
 /// <param name="MotifVersion">The Motif product version.</param>
 /// <param name="PanglossVersion">The PanGloss version the Trial's parser reported, or null when it could not be read.</param>
 public sealed record TrialBuild(
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? MotifSourceSha,
-    string MotifVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? PanglossVersion)
+    [property: JsonPropertyName("motifSourceSha"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? MotifSourceSha,
+    [property: JsonPropertyName("motifVersion")] string MotifVersion,
+    [property: JsonPropertyName("panglossVersion"), JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? PanglossVersion)
 {
     /// <summary>
     /// The identity of the compiled Motif assemblies, recorded only when there is no source SHA to compare, so that two
     /// unstamped builds of different source never pass for one another.
     /// </summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    [JsonPropertyName("unstampedBuildId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? UnstampedBuildId { get; init; }
 
     /// <summary>

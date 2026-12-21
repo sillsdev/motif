@@ -375,7 +375,10 @@ public static class PendingChangesWorkflow
     {
         if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing(projectPath, proposalId);
         if (Trials.WorkingSetRefusal(trial, "apply this Proposal") is { } workingSet) return workingSet;
-        if (TrialBuildCheck.Refuse(trial.Build, projectPath, proposalId, trial.JobId, parserPath) is { } differs) return differs;
+        // An unreadable parser is left to freshness, whose refusal says which path failed.
+        if (trial.FreshnessReasons?.Contains("parser-unavailable") != true &&
+            TrialBuildCheck.Refuse(trial.Build, projectPath, proposalId, trial.JobId, parserPath) is { } differs)
+            return differs;
         return trial.Freshness == TrialFreshness.Current ? null : TrialStale();
     }
 

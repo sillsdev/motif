@@ -91,11 +91,11 @@ public sealed class AutonomousApplyGateMatrixTests
     }
 
     [Theory]
-    [InlineData("current", null)]
+    [InlineData("current", "apply.trial-gate")]
     [InlineData("other-sha", "apply.trial-build-differs")]
     [InlineData("other-pangloss", "apply.trial-build-differs")]
     [InlineData("none", "apply.trial-build-differs")]
-    public void AutonomousApplyIsRefusedATrialAnotherBuildMade(string build, string? code)
+    public void AutonomousApplyIsRefusedATrialAnotherBuildMade(string build, string code)
     {
         using var fixture = new SqliteProjectFixture();
         var fwDataPath = fixture.Project;
@@ -114,7 +114,8 @@ public sealed class AutonomousApplyGateMatrixTests
             ApplyAdmissionPhase.Attributed);
 
         Assert.Equal(code, refusal?.Code);
-        if (code is null) return;
+        // This fixture's digests are stand-ins, so its own build's Trial is refused by the gate, past the build check.
+        if (build == "current") return;
         Assert.Contains("Run the Trial again on this build: motif trial --project", refusal!.Message, StringComparison.Ordinal);
         Assert.Contains(proposalId, refusal.Message, StringComparison.Ordinal);
         Assert.Contains("this build is " + TrialBuildCheck.Running(null).Describe(), refusal.Message, StringComparison.Ordinal);

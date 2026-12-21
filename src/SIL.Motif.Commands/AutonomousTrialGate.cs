@@ -165,12 +165,14 @@ internal static class AutonomousTrialGate
                 jobId = job.JobId;
                 if (job.Status != JobStatus.Completed)
                     return Refuse("The newest Trial is " + JobStatusJson.ToWire(job.Status) + ".");
-                if (TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, proposal.ProposalId.Value, job.JobId) is { } differs)
-                    return differs;
                 var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, proposal.ProposalId.Value, JobId: job.JobId));
                 if (!read.Succeeded || read.Value is not AvailableTrialResult { Gate: { } gate } available)
                     return Refuse("The newest Trial has no retained gate verdict; older evidence cannot authorize this Apply.");
                 declaredSets = available.Report.DeclaredGate?.DeclaredSets.Summary();
+                // An unreadable parser is left to freshness below, whose refusal says which path failed.
+                if (!available.Report.Freshness.Reasons.Contains("parser-unavailable") &&
+                    TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, proposal.ProposalId.Value, job.JobId) is { } differs)
+                    return differs;
                 if (available.Report.Pins.IntentDigest != proposal.IntentDigest ||
                     available.Report.Freshness.Relation != FreshnessRelation.Current)
                     return Refuse(NotCurrentReason(job, available.Report.Pins.IntentDigest != proposal.IntentDigest,
