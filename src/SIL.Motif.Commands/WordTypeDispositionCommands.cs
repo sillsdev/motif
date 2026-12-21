@@ -10,7 +10,7 @@ namespace SIL.Motif.Commands;
 /// <summary>
 /// Gives a corpus word type a disposition, such as proper name or misspelling, in Motif's store. It is word-wide: one
 /// type has one disposition for every occurrence. A write is direct and needs no Proposal because it changes only
-/// Motif's own authored record, never the FieldWorks project (ADR 0046 D11).
+/// Motif's own authored record, never the FieldWorks project (ADR 0046).
 /// </summary>
 public static class WordTypeDispositionCommands
 {

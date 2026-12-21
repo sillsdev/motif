@@ -69,7 +69,7 @@ internal static class ProposalDeletion
         RefuseIfRetainedByExampleSet(connection, transaction, proposalId);
         ProposalDiscussionRepository.RemoveAll(connection, transaction, proposalId);
         foreach (var sql in new[] { "DELETE FROM GrammarChecks WHERE ProposalId = $id;",
-            // The labels and links a Proposal carries are Backlog rows keyed by its id (ADR 0047 D7 to D12); they go with it.
+            // The labels and links a Proposal carries are Backlog rows keyed by its id (ADR 0047); they go with it.
             "DELETE FROM BacklogOwnerLabels WHERE OwnerId = $id;",
             "DELETE FROM BacklogLinks WHERE OwnerId = $id;",
             "DELETE FROM ProposalRevisions WHERE ProposalId = $id;" })

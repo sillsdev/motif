@@ -128,7 +128,7 @@ public sealed record ProposalCard(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<AppliedComposerView>? AppliedComposers { get; init; }
 
-    /// <summary>The labels on the Proposal (Backlog labels, ADR 0047 D7 to D12); null when it has none.</summary>
+    /// <summary>The labels on the Proposal (Backlog labels, ADR 0047); null when it has none.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Labels { get; init; }
 

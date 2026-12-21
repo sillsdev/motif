@@ -15,7 +15,7 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// The Backlog: planned changes and open questions kept in one project's Motif store (ADR 0047 D7 to D12). An item is never
+/// The Backlog: planned changes and open questions kept in one project's Motif store (ADR 0047). An item is never
 /// applied and carries no operations; whether it is Done is read from the Proposals that resolve it, so Apply writes
 /// nothing here and no edit to the Backlog can move a grammar digest. Nothing here writes the FieldWorks project.
 /// </summary>

@@ -1203,7 +1203,7 @@ public static class MotifSchema
         CREATE INDEX IX_WordTypeDispositions_Category ON WordTypeDispositions(Category, FormKey) WHERE EndedUtc IS NULL;
         """;
 
-    // Backlog items are workflow data of one grammar's store (ADR 0047 D7 to D12); they never enter the FieldWorks project.
+    // Backlog items are workflow data of one grammar's store (ADR 0047); they never enter the FieldWorks project.
     internal const string BacklogDdl = """
         CREATE TABLE BacklogItems (
             ItemId TEXT PRIMARY KEY,
