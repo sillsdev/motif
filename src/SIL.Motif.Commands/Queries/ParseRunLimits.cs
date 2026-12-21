@@ -79,6 +79,22 @@ public static class ParseRunLimits
     /// <summary>The second pass's per-word time net when no estimate sizes one: one hour.</summary>
     public static readonly TimeSpan SecondPassFallbackNet = TimeSpan.FromHours(1);
 
+    /// <summary>The least silence that stops a <c>pangloss batch</c> as hung: grammar load, a stalled disk or a starved machine can pause output this long.</summary>
+    public static readonly TimeSpan BatchStallFloor = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// How long a <c>pangloss batch</c> may write nothing before it is stopped as hung. PanGloss writes (and flushes) each result row as soon as every
+    /// earlier row is written, so silence lasts at most as long as the slowest word in flight, and a word cannot run past its own wall-clock net
+    /// (<c>--word-timeout-ms</c>; <see cref="SecondPassFallbackNet"/> when none is set, the one a word without an estimate is given). Twice that net,
+    /// at least <see cref="BatchStallFloor"/>, leaves room for a word that ends at its net on a loaded machine. The batch's total time is never limited.
+    /// </summary>
+    public static TimeSpan BatchStallWindow(int? wordTimeoutMs)
+    {
+        var net = wordTimeoutMs is { } ms and > 0 ? TimeSpan.FromMilliseconds(ms) : SecondPassFallbackNet;
+        var window = net * 2;
+        return window < BatchStallFloor ? BatchStallFloor : window;
+    }
+
     /// <summary>How many times the first pass's work limit the second pass allows when the project declares none.</summary>
     public const long SecondPassFactor = 10;
 
