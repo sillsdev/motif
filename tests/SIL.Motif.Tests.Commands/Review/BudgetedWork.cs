@@ -17,6 +17,13 @@ public sealed class BudgetedWorkCollection
 public sealed class BudgetedWork : IDisposable
 {
     private readonly long _before;
+    private static volatile bool _enforced = true;
+
+    /// <summary>
+    /// False while a hard limit is set that the runtime did not apply (macOS: <c>GC.RefreshMemoryLimit</c> leaves the available figure alone),
+    /// so the GC is not forced to collect and a sampled heap includes garbage nobody has collected yet.
+    /// </summary>
+    public static bool RuntimeEnforcesLimit => _enforced;
 
     public BudgetedWork(long headroomBytes)
     {
@@ -24,12 +31,15 @@ public sealed class BudgetedWork : IDisposable
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        MemoryBudget.SetHardLimitForTest(Math.Max(GC.GetTotalMemory(true), GC.GetGCMemoryInfo().TotalCommittedBytes) + headroomBytes);
+        var limit = Math.Max(GC.GetTotalMemory(true), GC.GetGCMemoryInfo().TotalCommittedBytes) + headroomBytes;
+        MemoryBudget.SetHardLimitForTest(limit);
+        _enforced = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes <= limit;
     }
 
     public void Dispose()
     {
         GC.Collect();
         MemoryBudget.SetHardLimitForTest(_before);
+        _enforced = true;
     }
 }

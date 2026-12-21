@@ -93,7 +93,10 @@ public sealed class ReviewScaleBudgetTests : IDisposable
     }
 }
 
-/// <summary>The highest managed heap seen while it is alive, sampled often.</summary>
+/// <summary>
+/// The highest managed heap seen while it is alive, sampled often. While <see cref="BudgetedWork.RuntimeEnforcesLimit"/> is false
+/// each sample follows a collection, so it measures live data rather than garbage a limit would have forced out.
+/// </summary>
 public sealed class HeapPeak : IDisposable
 {
     private readonly CancellationTokenSource _stop = new();
@@ -106,6 +109,7 @@ public sealed class HeapPeak : IDisposable
         {
             while (!_stop.IsCancellationRequested)
             {
+                if (!BudgetedWork.RuntimeEnforcesLimit) GC.Collect();
                 var now = GC.GetTotalMemory(false);
                 if (now > Interlocked.Read(ref _peak)) Interlocked.Exchange(ref _peak, now);
                 Thread.Sleep(2);

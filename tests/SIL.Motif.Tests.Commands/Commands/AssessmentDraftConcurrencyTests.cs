@@ -29,8 +29,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
         Assert.True(created.Succeeded, created.Refusal?.Message);
 
         await using var assessment = new PausedAssessment(projectPath, words);
-        Assert.True(assessment.WaitForParser(TimeSpan.FromSeconds(30)),
-            "The Assessment did not reach parser work.");
+        await assessment.WaitForParserAsync();
 
         var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(projectPath, version, draftName,
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, gloss), TestActors.Person);
@@ -60,8 +59,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
         {
             await using (assessment)
             {
-                Assert.True(assessment.WaitForParser(TimeSpan.FromSeconds(30)),
-                    "The Assessment did not reach parser work.");
+                await assessment.WaitForParserAsync();
                 Assert.False(completion.IsCompleted);
                 throw new InvalidOperationException("forced early test-body failure");
             }
@@ -82,7 +80,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
 
     private sealed class PausedAssessment : IAsyncDisposable
     {
-        private readonly ManualResetEventSlim _parserStarted = new();
+        private readonly TaskCompletionSource _parserStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly ManualResetEventSlim _resumeParser = new();
         private readonly CancellationTokenSource _cancellation = new();
 
@@ -103,7 +101,7 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
                 CaptureEvidence = (scope, candidate) => FakeAssessmentEvidence.Capture(Root, scope, candidate),
                 EmitProgress = _ =>
                 {
-                    _parserStarted.Set();
+                    _parserStarted.TrySetResult();
                     if (!_resumeParser.Wait(TimeSpan.FromMinutes(2), _cancellation.Token))
                         throw new TimeoutException("The parser hold was not released.");
                 },
@@ -118,7 +116,18 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
 
         public Task<CommandOutcome<AssessCommandResponse>> Completion { get; }
 
-        public bool WaitForParser(TimeSpan timeout) => _parserStarted.Wait(timeout);
+        /// <summary>
+        /// Returns once the Assessment reaches parser work. If the Assessment ends first, the test fails with its outcome
+        /// instead of waiting out the clock; if neither happens within the scaled deadline, it fails saying so.
+        /// </summary>
+        public async Task WaitForParserAsync()
+        {
+            await Wait.Bound(Task.WhenAny(_parserStarted.Task, Completion), "the Assessment to reach parser work or end");
+            if (_parserStarted.Task.IsCompleted) return;
+            var ended = await Completion.ConfigureAwait(true);
+            Assert.Fail("The Assessment ended before reaching parser work: " +
+                (ended.Refusal?.Message ?? "it succeeded without parsing."));
+        }
 
         public void ReleaseParser() => _resumeParser.Set();
 
@@ -141,7 +150,6 @@ public sealed class AssessmentDraftConcurrencyTests(PristineProjectFixture prist
                     try { Directory.Delete(Root, recursive: true); }
                     finally
                     {
-                        _parserStarted.Dispose();
                         _resumeParser.Dispose();
                         _cancellation.Dispose();
                     }
