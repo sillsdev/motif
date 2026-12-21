@@ -126,6 +126,27 @@ public sealed class AssessmentSweepIndexTests : IDisposable
         Assert.Equal(Runs, Scalar(connection, "SELECT COUNT(*) FROM Assessments;"));
     }
 
+    [Fact]
+    public void ARunThatRepairedMissingBaselineRowsSurvivesNewerAndWiderRuns()
+    {
+        // Older than every other run and no wider, so only its name can keep it.
+        var repair = NewRun("repair", Runs, DateTimeOffset.UtcNow.AddDays(-2));
+        var subject = (AssessmentSubject.Words)repair.Subject;
+        new AssessmentRepository(_database).Record(repair with
+        {
+            Subject = subject with { Selection = subject.Selection with { Name = AssessmentRetention.BaselineRowRepairSelection } },
+        });
+        using var lease = ProjectParseLease.TryAcquire(_database)!;
+        using var connection = _database.OpenConnection();
+        using (var transaction = connection.BeginTransaction())
+        {
+            AssessmentRetention.SweepStandalone(connection, transaction, lease, Keep, [], out _);
+            transaction.Commit();
+        }
+
+        Assert.Contains("repair", Strings(connection, "SELECT AssessmentId FROM Assessments;"));
+    }
+
     private static NewAssessmentRecord NewRun(string id, int run, DateTimeOffset saved)
     {
         var words = Enumerable.Range(0, WordsPerRun)

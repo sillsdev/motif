@@ -45,6 +45,8 @@ public static partial class RefusalCodes
     public const string ApplyTrialMissing = "apply.trial-missing";
     /// <summary>The Proposal or the project changed since it was tried.</summary>
     public const string ApplyTrialStale = "apply.trial-stale";
+    /// <summary>The newest Trial left words with no saved Baseline parse, so they were never measured.</summary>
+    public const string ApplyUnmeasuredWords = "apply.unmeasured-words";
     /// <summary>The Trial receipt Apply was asked to honour is missing, unreadable, altered or not a passing receipt.</summary>
     public const string ApplyReceiptInvalid = "apply.receipt-invalid";
     /// <summary>The Trial receipt names another Proposal revision, Baseline, Trial or gate code than the ones Apply would use now.</summary>
@@ -94,6 +96,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ApplyInProgress, FailureReason.Busy),
         Spec(RefusalCodes.ApplyTrialMissing, FailureReason.Refused),
         Spec(RefusalCodes.ApplyTrialStale, FailureReason.Refused),
+        Spec(RefusalCodes.ApplyUnmeasuredWords, FailureReason.Refused),
         Spec(RefusalCodes.ApplyReceiptInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ApplyReceiptStale, FailureReason.Refused),
     ];

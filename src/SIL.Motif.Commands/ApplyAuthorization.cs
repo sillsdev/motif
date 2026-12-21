@@ -5,6 +5,7 @@ using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
@@ -94,6 +95,22 @@ internal static class ApplyAuthorization
             "Remove them too, or record the Answer again.");
     }
 
+    // A Trial that left words without a Baseline parse vouched for nothing about them.
+    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
+    {
+        var job = Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId.Value);
+        if (job is not { Status: JobStatus.Completed }) return null;
+        var input = new JobRepository(database).GetWithoutDryRun(job.JobId)?.InputJson;
+        if (input is null || TrialJobInput.Parse(input).Affected is not { NoBaselineRow: > 0 } affected) return null;
+        return new Refusal(RefusalCodes.ApplyUnmeasuredWords, FailureReason.Refused,
+            $"The newest Trial left {affected.NoBaselineRow} word(s) unmeasured: they have no saved Baseline parse. " +
+            "Parse every corpus word on the current Baseline, then rerun the Trial. Run: motif assess " +
+            Queries.TrialAdvice.ProjectArg(project.FullFwDataPath) + " --words <corpus-words-file> --all-wordforms --no-background" +
+            " (the file lists the words of the project's Sources, one per line; leave --words out when it has none). Then run: " +
+            Queries.TrialAdvice.Command(project.FullFwDataPath, proposalId.Value),
+            new Dictionary<string, string> { ["proposalId"] = proposalId.Value, ["jobId"] = job.JobId });
+    }
+
     /// <summary>Weighs the Proposal's evidence the way Apply does, without refusing or changing anything.</summary>
     public static ApplyAuthorizationDecision Evaluate(MotifDatabase database, ProjectLocator project,
         ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, ManifestDocument manifest, Actor actor,
@@ -112,7 +129,8 @@ internal static class ApplyAuthorization
         var admitted = ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
             () => content.Operations, actor, record.IsPendingChanges,
             record.Status == ManifestStatus.Applied, Envelope: content, Saved: saved), admission);
-        var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content);
+        var pendingRefusal = admitted ?? PendingCorrectionsRefusal(content) ?? OrphanedAnswersRefusal(content) ??
+            (record.Status == ManifestStatus.Applied ? null : UnmeasuredWordsRefusal(database, project, record.ProposalId));
         if (manifest.Anchor is null)
             return new ApplyAuthorizationDecision(new Readiness.Decision([], false), null, null, false, PendingRefusal: pendingRefusal);
 

@@ -41,8 +41,10 @@ internal sealed record OperationSummary(string Operation, string Kind, string Di
 /// <param name="StoppedWords">Words a screen no left out that are in the set because their last Baseline parse was capped, timed out or out of memory.</param>
 /// <param name="MarginWords">Words a screen no left out that are in the set only because their last Baseline parse used at least <see cref="BaselineBudget.Margin"/> of a limit.</param>
 /// <param name="NoRowWords">Words a screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</param>
+/// <param name="NoRowForms">The words <paramref name="NoRowWords"/> counts.</param>
 internal sealed record AffectedSetResult(IReadOnlyList<AffectedRow> Rows, string? WholeCorpusReason,
-    IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations, int StoppedWords = 0, int MarginWords = 0, int NoRowWords = 0);
+    IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations, int StoppedWords = 0, int MarginWords = 0, int NoRowWords = 0,
+    IReadOnlyList<string>? NoRowForms = null);
 
 /// <summary>Builds the universe of words and the Affected Set the marks and a screen make of it.</summary>
 internal static class AffectedSet
@@ -97,7 +99,7 @@ internal static class AffectedSet
     {
         var stoppedWords = 0;
         var marginWords = 0;
-        var noRowWords = 0;
+        var noRowForms = new List<string>();
         var direct = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         foreach (var operation in marks.Operations)
             foreach (var word in operation.Words.Select(Normalize).Where(word => word.Length > 0))
@@ -128,7 +130,7 @@ internal static class AffectedSet
                     if (baseline is not null && !direct.ContainsKey(word.Form))
                     {
                         var budget = BudgetOf(baseline, word.Form, lowercaseOf);
-                        if (budget is null) noRowWords++;
+                        if (budget is null) noRowForms.Add(word.Form);
                         else if (budget.Reason is { } why)
                         {
                             rows[word.Form] = new AffectedRow(word.Form, word.Sources, [], why, word.SourceIds);
@@ -164,7 +166,7 @@ internal static class AffectedSet
                 objectCounts[name] = objectCounts.GetValueOrDefault(name) + 1;
 
         return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, objectCounts, whole, fallbacks))],
-            stoppedWords, marginWords, noRowWords);
+            stoppedWords, marginWords, noRowForms.Count, noRowForms);
     }
 
     private static BaselineWordBudget? BudgetOf(IReadOnlyDictionary<string, BaselineWordBudget> baseline, string form, Func<string, string?>? lowercaseOf)

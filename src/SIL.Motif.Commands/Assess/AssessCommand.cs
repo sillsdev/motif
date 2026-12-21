@@ -103,7 +103,7 @@ public static class AssessCommand
         ProjectParseLease? admission = null, bool reuseBefore = false, string? writingSystemId = null,
         Action<IReadOnlyList<ParseWordEvidence>>? onPartial = null, IReadOnlyCollection<string>? alsoProtect = null,
         Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, bool includeWordRows = true)
+        bool requireExplicitRefresh = false, bool includeWordRows = true, string? selectionName = null)
     {
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
@@ -114,7 +114,7 @@ public static class AssessCommand
             onPartial, onDispatched);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission, limits, recordBudgetStop,
             reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath,
-            includeWordRows);
+            includeWordRows, selectionName);
     }
 
     /// <summary>
@@ -144,14 +144,14 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits = null, bool recordBudgetStop = true, string? reuseParserPath = null, string? writingSystemId = null,
         IReadOnlyCollection<string>? alsoProtect = null, Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true)
+        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true, string? selectionName = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
         {
             return RunMeasured(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
                 frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh,
-                limitParserPath, includeWordRows);
+                limitParserPath, includeWordRows, selectionName);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
         catch (OutOfMemoryException exception)
@@ -166,7 +166,7 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits, bool recordBudgetStop, string? reuseParserPath, string? writingSystemId,
         IReadOnlyCollection<string>? alsoProtect, Action<IReadOnlyList<string>, string?>? onDispatched,
-        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows)
+        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows, string? selectionName)
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
@@ -321,8 +321,8 @@ public static class AssessCommand
                 if (!composed.Succeeded)
                     return CommandOutcome<AssessCommandResponse>.Refused(composed.Refusal!);
                 composition = composed.Value!;
-                if (namedSelection is not null)
-                    composition = composition with { Selection = composition.Selection with { Name = namedSelection } };
+                if ((selectionName ?? namedSelection) is { } name)
+                    composition = composition with { Selection = composition.Selection with { Name = name } };
             }
 
             var population = WordPopulation.ForAssess(
