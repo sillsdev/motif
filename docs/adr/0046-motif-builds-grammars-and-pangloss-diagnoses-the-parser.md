@@ -1,6 +1,6 @@
 # ADR 0046 — Motif builds grammars; PanGloss diagnoses the parser
 
-**Status:** Accepted, 2026-12-15 (owner grill, epic below).
+**Status:** Accepted, 2026-12-15 (owner grill, epic below). D2 and D3 are one case of the boundary in [ADR 0049](0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md).
 
 ## Context
 
