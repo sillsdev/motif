@@ -525,7 +525,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     /// <summary>Runs one contained child to its exit; any other ending is thrown once the record notes it.</summary>
     private static ProcessOutcome.Exited RunToExit(string command, ProcessSpec spec, PanGlossContainmentJob job, PanGlossSpawnRecord record,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Func<bool>? stalled = null)
     {
         switch (new ChildProcesses(job).RunAsync(spec, cancellationToken).GetAwaiter().GetResult())
         {
@@ -536,7 +536,9 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                 record.NotStarted(failed.Message);
                 throw new RealizesIndexException($"pangloss {command} did not start: {failed.Message}");
             case ProcessOutcome.Cancelled:
-                record.Cancelled();
+                // A stall stop reaches the child as a cancellation; the record says the parser ran out of time.
+                if (stalled?.Invoke() == true) record.TimedOut();
+                else record.Cancelled();
                 throw new OperationCanceledException(cancellationToken);
             case ProcessOutcome.MemoryKilled killed:
                 record.Ended(killed.ExitCode);
@@ -552,14 +554,14 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
         RequireMorphSpans(Describe(cancellationToken));
-        var analyses = RunBatch(grammarPath, words, PassOptions(limits), progress, cancellationToken);
+        var analyses = RunBatch(grammarPath, words, PassOptions(limits), limits.TimeoutMs, progress, cancellationToken);
         if (limits.SecondPass is not { } second) return analyses;
         // As a Trial does, the stopped words are parsed again under the second pass's limits.
         try
         {
             var stopped = StoppedWords(analyses);
             if (stopped.Count == 0) return analyses;
-            var again = RunBatch(grammarPath, stopped, PassOptions(new ParseLimitsUsed(second.Work, second.TimeoutMs, limits.Source)), null, cancellationToken);
+            var again = RunBatch(grammarPath, stopped, PassOptions(new ParseLimitsUsed(second.Work, second.TimeoutMs, limits.Source)), second.TimeoutMs, null, cancellationToken);
             try { ReplaceAnswers(analyses, again); }
             finally { try { Directory.Delete(Path.GetDirectoryName(again)!, true); } catch (IOException) { } }
             return analyses;
@@ -607,7 +609,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         File.WriteAllLines(analysesPath, merged);
     }
 
-    private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, Action<int, int>? progress, CancellationToken cancellationToken)
+    private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, int? wordTimeoutMs, Action<int, int>? progress,
+        CancellationToken cancellationToken)
     {
         SweepAbandoned(MachineScope.TempRoot);
         var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
@@ -621,15 +624,20 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             .. options,
         ];
         using var watching = new CancellationTokenSource();
-        Task? watcher = null;
+        // Stopped only when silent, never for taking long.
+        using var stalling = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var lane = TimingLanes.Current;
+        var outPath = Path.Combine(folder, "out.tsv");
+        var stall = new BatchStallWatch(lane.Clock, ParseRunLimits.BatchStallWindow(wordTimeoutMs), outPath, analyses, words, stalling);
+        Task? watcher = null, stallWatcher = null;
         var spec = new ProcessSpec(executable, arguments)
         {
             EnvironmentSet = ParseSettings(),
-            Deadline = ParseRunLimits.SecondPassFallbackNet,
             Started = _ =>
             {
+                stallWatcher = lane.Watch("batchstall", BatchStallWatch.CheckEvery, stall.Check, watching.Token);
                 if (progress is not null)
-                    watcher = ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token);
+                    watcher = ReportProgress(outPath, words, progress, watching.Token);
             },
         };
         using var record = PanGlossSpawnRecord.Begin("realizes-batch", "batch", spec.ToStartInfo());
@@ -642,11 +650,17 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
             using var containment = job;
             ProcessOutcome.Exited exited;
-            try { exited = RunToExit("batch", spec, job, record, cancellationToken); }
+            try { exited = RunToExit("batch", spec, job, record, stalling.Token, () => stall.Stalled is not null); }
+            catch (OperationCanceledException) when (stall.Stalled is { } silence && !cancellationToken.IsCancellationRequested)
+            {
+                throw new RealizesIndexException($"pangloss batch produced no output for {silence.Silent.TotalSeconds:0} s after {silence.Completed} of {words.Count} words, " +
+                    "so it was stopped as hung and wrote no result.");
+            }
             finally
             {
                 watching.Cancel();
                 watcher?.GetAwaiter().GetResult();
+                stallWatcher?.GetAwaiter().GetResult();
             }
             if (exited.ExitCode != 0 || !File.Exists(analyses))
                 throw new RealizesIndexException($"pangloss batch exited {exited.ExitCode} and wrote no analyses. " + Tail(exited.StandardError));
