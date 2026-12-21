@@ -3,7 +3,7 @@
 A person can start with a short account of a grammar change and inspect the words behind it. Motif shows
 observed concerns and limitations without recommending acceptance or assigning a quality score.
 
-**Status:** Accepted, 2026-11-14. D6 is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) (D4: declared word lists go); it stays in force until the switch.
+**Status:** Accepted, 2026-11-14. D6 is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) D4. D13 is superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11 (the window is removed). D2 to D5 (the Trial review report) are superseded by ADR 0046 D4 (one `proposal report`); they describe the code until the slice that removes the report lands. D16 is still live, and amended ADR the gate rule that ADR 0044 D12 relies on.
 
 ## Context
 
@@ -78,14 +78,9 @@ returned remains a counterexample. Distinguish observed loss, observed presence,
 unmeasured input. Run-level memory refusals do not become invented per-word outcomes. Missing warning/
 Parsimony comparisons, incompatible work and unavailable expectations remain visible limitations.
 
-### D6. Project-named controls define questions, not acceptance policy
+### D6. Project-named controls define questions, not acceptance policy (superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) D4)
 
-Named sampled-token, paradigm-cell, reference, regression and negative sets are project configuration;
-Motif supplies no language-specific oracle or coverage target. Freeze names, roles, source references and
-resolved members with the Trial, preserving token positions/weights and declared cell denominators. Parsing
-a reference form alone does not prove its expected reading. Capture exact word/writing-system and reading
-identities where missing. Membership is separate from human judgement; candidate Opinion edits cannot
-improve their own frozen comparison. General comparisons annotate different contexts under ADR 0020.
+Named sampled-token, paradigm-cell, reference, regression and negative sets are gone; the Affected Set replaces them. Kept from this decision: Motif supplies no language-specific oracle or coverage target, and membership is separate from human judgement.
 
 ### D7. The sparse SQLite report index is disposable and separate from a Difference
 
@@ -188,18 +183,9 @@ Unreadable summaries are individually named by Text/reference/time and omitted f
 the window's note is `SavedDamaged`. Without an id choose the newest readable one. If none is readable,
 `difference.unreadable` names all.
 
-### D13. The window reads the same Difference query
+### D13. The window reads the same Difference query (superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11)
 
-Every selected non-Draft Proposal's inspector shows its saved comparisons or a truthful not-tried/decided
-note. **Make Difference** explicitly chooses a Text, reports progress, supports cancellation with no saved
-partial result, and becomes **Make Difference Again** for an existing human comparison. Deferred results
-show their surviving summary and can regain detail. The action always uses human decisions and cannot
-replace an agent's source-validated comparison. While producing, hide the stale intro/reference note.
-
-Saved Differences lists at most 50 and counts the rest; each names Text and reference. CLI/MCP take `text`
-and `reference` or read newest. Chips send query-owned state/category/limitation/could-be-bad filters.
-Word/place pages stop at 100 each and ask for narrower filters. Summary-only chips count without filtering.
-The window never reclassifies words; the older Trial summary retains its own Texts-page presentation.
+The window is removed. The query's own rules stand for the CLI and MCP: saved Differences list at most 50 and count the rest, each naming Text and reference; `text` and `reference` select one or the newest is read; chips send query-owned state, category, limitation and could-be-bad filters; word and place pages stop at 100 each and ask for narrower filters; summary-only chips count without filtering; and no front end reclassifies words.
 
 ### D14. Attested and generated gains are reported separately
 

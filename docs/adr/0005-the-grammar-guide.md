@@ -92,39 +92,14 @@ limit: 10
 
 #### The saved table
 
-A `motif-query` block may carry a **saved table**, so a linguist who opens the project in FieldWorks without Motif sees the
-block's result. It is stored straight after the block's closing fence as plain paragraphs: a caption paragraph, then a pipe
-table in the **Table Header** and **Table Row** styles of [ADR 0006](0006-rich-text-is-fieldworks-markdown-in-the-shared-textediting-field.md)
-(cells joined by tabs; form columns in the vernacular writing system). The caption is exactly
-"Saved &lt;date&gt; from Baseline &lt;id&gt;; &lt;N&gt; rows in all; Motif recomputes this when shown." with the date as `yyyy-MM-dd`, the id
-the first twelve hex digits of the Baseline's bundle digest, and "at least N" when the parse behind the rows was incomplete.
-The table holds the first ten rows of the query's own columns and sort; N counts them all.
+A `motif-query` block may carry a **saved table**, so a linguist who opens the project in FieldWorks without Motif sees the block's result. It is stored straight after the block's closing fence as plain paragraphs: a caption paragraph, then a pipe table in the **Table Header** and **Table Row** styles of [ADR 0006](0006-rich-text-is-fieldworks-markdown-in-the-shared-textediting-field.md) (cells joined by tabs; form columns in the vernacular writing system). The caption is exactly "Saved &lt;date&gt; from Baseline &lt;id&gt;; &lt;N&gt; rows in all; Motif recomputes this when shown." with the date as `yyyy-MM-dd`, the id the first twelve hex digits of the Baseline's bundle digest, and "at least N" when the parse behind the rows was incomplete. The table holds the first ten rows of the query's own columns and sort; N counts them all.
 
-**The marker.** A saved table belongs to a block when a paragraph that reads as the caption follows the block's closing
-fence, and a paragraph in the Table Header style follows it. Position and the caption's fixed wording are the whole marker:
-both are paragraph text and a paragraph style, which FieldWorks keeps through any edit, and nothing else is needed, so no
-hidden run, object link or new style can be lost. Text that does not read as the caption is ordinary authored text; a table
-whose block is deleted becomes ordinary text when FieldWorks removes the block, and `guide edit` removes it with the block.
+- **The marker.** Position and the caption's fixed wording are the whole marker: a paragraph reading as the caption, followed by a Table Header paragraph, after the block's closing fence. Both survive any FieldWorks edit, so no hidden run, object link or new style can be lost. Other text is ordinary authored text; a table whose block FieldWorks removes becomes ordinary text, and `guide edit` removes it with the block.
+- **Only an explicit action writes it.** `guide refresh-tables [GDR-n] [--query id] [--draft name]` (assistant-eligible, like `guide edit`) runs each block's corpus line through the read-only evaluator and stages the caption and rows in the Draft Proposal as a Discussion edit (ADR 0007). A block whose line is another kind, is refused, or has no built parse index keeps its table and is named in the answer. Unchanged rows are not restaged. Viewing, opening, `guide show` and `guide check` never write.
+- **Not authored text.** `guide edit` keeps each block's stored table whatever the Markdown says: a change to a table is dropped with a warning, and a block the edit removes takes its table. A hand edit in FieldWorks stays until the next refresh. The D8 example check skips saved-table paragraphs.
+- **Out of date is advice.** `guide check` reports `guide.saved-table-out-of-date` (advice as in D9) for a table whose rows differ from the run its block already had in the check (no query runs twice; `--no-run` skips the comparison, `--timeout` bounds it). A table saved from another Baseline is reported only when no live run can settle it (a cold parse index, a refused line), because saving a table changes the project and so the next Baseline always has another id.
 
-**Only an explicit action writes it.** `guide refresh-tables [GDR-n] [--query id] [--draft name]` (an assistant-eligible command, like `guide edit`)
-and the window's **Save table** button run each block's corpus line (a `motif query corpus forms` line, until that verb was retired) through the read-only evaluator and stage the
-caption and rows in the Draft Proposal as a Discussion edit (ADR 0007: a Proposal, then Apply). A block whose line is another kind,
-is refused, or has no built parse index keeps the table it has and is named in the answer. Rows that equal the saved ones are not
-restaged. Viewing, opening, `guide show` and `guide check` never write.
-
-**Not authored text.** `guide edit` keeps each block's stored table whatever the Markdown says: a change to a table is dropped
-with a warning, and a block the edit removes takes its table. A hand edit made in FieldWorks stays until the next refresh overwrites it.
-The D8 example check skips saved-table paragraphs, so a word in a table is no example claim.
-
-**Out of date is advice.** `guide check` reports (`guide.saved-table-out-of-date`, advice as in D9) a table whose rows differ from the
-run its block already had in the check (no query runs twice; `--no-run` skips the comparison and `--timeout` bounds it). A table saved from another Baseline is reported only when no live run can settle it (a cold parse index,
-a refused line): saving a table changes the project, so the next Baseline always has another id, and the id alone would call
-every table stale straight after its own refresh.
-
-A Proposal's before and after run each query with `--as-of <base revision>` and with `--as-of <result revision>`, so a
-verb used in a query must accept `--as-of`. `--as-of` names a project revision and is distinct from `query stems --at`. Reading the Guide never executes a query; the renderer and
-`guide check` do. Export carries the definitions and directives only: it never runs a query, and the only table it carries is the
-saved table already stored after a block.
+A Proposal's before and after run each query with `--as-of <base revision>` and `--as-of <result revision>`, so a verb used in a query must accept `--as-of` (a project revision, distinct from `query stems --at`). Reading the Guide never executes a query; the renderer and `guide check` do. Export carries the definitions and directives only, plus the saved table already stored after a block.
 
 `guide check` runs each `motif-query` block read-only, through the evaluator the window uses, and reports a query that does
 not parse, uses a verb that is not read-only, is refused (with its code), needs a parse index that is not built (it names
