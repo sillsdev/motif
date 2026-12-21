@@ -43,7 +43,7 @@ public sealed class ComposeAuthorFeatureStructureTests
 
     private CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>
-        ProposalCommands.Finalize(new FinalizeRequest(fwDataPath, productVersion, draftName));
+        DraftRationale.Finalize(new FinalizeRequest(fwDataPath, productVersion, draftName));
 
     private CommandOutcome<ComposedOperationsResponse> ComposeAuthorFeatureStructure(
         string fwDataPath, string productVersion, string draftName, string intentJson) =>

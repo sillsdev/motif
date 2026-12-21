@@ -58,6 +58,7 @@ public sealed class ComposerOnEffectsCliTests : IDisposable
         Assert.True(composed.ExitCode == 0, composed.Error + composed.Output);
         Assert.Equal(0, Run("label", "--project", _project, "--draft", draft, "Two verbs").ExitCode);
         Assert.Equal(0, Run("proposal", "rationale", draftId, "--project", _project, "--text", "Two verbs made these.").ExitCode);
+        DraftRationale.EnsureBlack(_project, "1.0", draft);
         var finalized = Run("finalize", "--project", _project, "--draft", draft);
         Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
         var id = draftId;

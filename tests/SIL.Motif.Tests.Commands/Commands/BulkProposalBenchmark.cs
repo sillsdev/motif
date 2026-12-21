@@ -67,7 +67,7 @@ public sealed class BulkProposalBenchmark(PristineProjectFixture pristine, ITest
             Assert.True(composed.Succeeded, composed.Refusal?.Message);
         }
         DraftRationale.Author(path, "bulk", "Bulk lexicon", "Measure a large Proposal.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "bulk"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, "bulk"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         using (var database = ProjectMotifDatabase.Open(path))

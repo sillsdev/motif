@@ -111,7 +111,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         });
         Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, Version, draft, "A text that adds a wordform.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
 
@@ -389,7 +389,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         });
         Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, Version, draft, "A prerequisite text.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return finalized.Value!.ProposalId;
     }

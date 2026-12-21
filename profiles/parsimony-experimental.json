@@ -11,6 +11,7 @@
     { "tool": "motif_parsimony_status" },
     { "tool": "motif_retirement_review" },
     { "tool": "motif_parsimony_view" },
+    { "tool": "motif_proposal_black" },
     { "tool": "motif_parsimony_record_types" },
     { "tool": "motif_dispose_parsimony_finding" },
     { "tool": "motif_revise_parsimony_disposition" },

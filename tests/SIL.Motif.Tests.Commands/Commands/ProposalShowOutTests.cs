@@ -26,7 +26,7 @@ public sealed class ProposalShowOutTests(PristineProjectFixture pristine)
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, "big", "{\"intents\":[" + intents + "]}"), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(path, "big", "big", "Many phonemes.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, "big"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, "big"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return (path, finalized.Value!.ProposalId);
     }

@@ -100,7 +100,7 @@ public sealed class CreatedAffixRetargetDraftTests(PristineProjectFixture pristi
             RetireAllomorphCodec.ToJson(new(intent, [survivor]))), TestActors.Person);
         Assert.True(retirement.Succeeded, retirement.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Replace the duplicate form and retain its uses.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

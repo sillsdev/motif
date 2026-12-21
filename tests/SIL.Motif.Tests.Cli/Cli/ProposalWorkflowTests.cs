@@ -127,6 +127,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var trial = Run("trial", "--project", _fwDataPath, proposalId, "--json");
         Assert.True(trial.ExitCode == 0, trial.Error + trial.Output);
 
+        DraftRationale.EnsureBlack(_fwDataPath, "1.0", draft);
         var finalized = Run("finalize", "--project", _fwDataPath, "--draft", draft, "--json");
         Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
     }
@@ -140,7 +141,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
                 CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
-            return ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
+            return DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
         }
         var open = Finalized("open-one");
         var declined = Finalized("declined-one");
@@ -175,7 +176,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "rendered gloss"), TestActors.Person)
             .Succeeded);
         DraftRationale.Author(_fwDataPath, draft, "Rendered proposal", "Why this Proposal is right.");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draft)).Succeeded);
 
         var typed = ProposalStandingsCommand.Read(new ProposalStandingsRequest(_fwDataPath));
         Assert.True(typed.Succeeded, typed.Refusal?.Message);
@@ -227,7 +228,7 @@ public sealed class ProposalWorkflowTests : IDisposable
                 new AddSetGlossRequest(_fwDataPath, ProductVersion, name, target, ws, "cited gloss"), TestActors.Person, second);
             Assert.True(rewritten.Value!.ReplacedPriorValue);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
-            return ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
+            return DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
         }
 
         var cited = Authored("cited", OperationCitation.Create("Ashton 1944"),
@@ -257,7 +258,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var digest = GetRecord(cited).IntentDigest;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "cited-again", target,
             ws, "cited gloss"), TestActors.Person, OperationCitation.Create("Ashton 1944", "§ 12")).Value!.ReplacedPriorValue);
-        var refinalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "cited-again"));
+        var refinalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "cited-again"));
         Assert.True(refinalized.Succeeded, refinalized.Refusal?.Code + ": " + refinalized.Refusal?.Message);
         Assert.Equal(digest, GetRecord(cited).IntentDigest);
         var recited = ProposalCommands.Show(new ShowProposalRequest(_fwDataPath, ProductVersion, cited), TestActors.Person).Value!;
@@ -296,7 +297,7 @@ public sealed class ProposalWorkflowTests : IDisposable
                 .Select(operation => operation.EntityId));
         Assert.Equal(beforeShow, ReadDraftJson(draftName));
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var finalizedShow = ProposalCommands.Show(new ShowProposalRequest(
             _fwDataPath, ProductVersion, finalized.Value!.ProposalId), TestActors.Person);
@@ -378,7 +379,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         var uncited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second,
             ws, "uncited gloss"), TestActors.Person).Value!.OperationId;
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
-        var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
+        var id = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
         Assert.Empty(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion), TestActors.Person).Value!.Rows);
         Assert.True(RunDryRun(id).Succeeded);
         var apply = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true));
@@ -410,7 +411,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             OperationCitation.Create("Steere 1870")).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "glosses", second, ws, "two"), TestActors.Person).Succeeded);
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
-        var id = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
+        var id = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
         Assert.True(RunDryRun(id).Succeeded);
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true)).Succeeded);
 
@@ -591,7 +592,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         DraftRationale.Author(_fwDataPath, draftName, shortDescription, extendedExplanation);
 
         // --- finalize ---
-        var finalizeResult = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        var finalizeResult = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalizeResult.Succeeded);
         Assert.False(DraftExists(draftName)); // draft cleared on finalize
 
@@ -710,7 +711,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             _fwDataPath, ProductVersion, draftName, canonicalId.Value, wsTag, newGloss), TestActors.Person).Succeeded);
         DraftRationale.Author(
             _fwDataPath, draftName, "Clarify the first sense gloss", "Record the intended analysis before applying the proposal.");
-        var finalizeResult = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        var finalizeResult = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalizeResult.Succeeded);
         var proposalId = finalizeResult.Value!.ProposalId;
 
@@ -765,7 +766,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         DraftRationale.Author(
             _fwDataPath, "bad-target-draft", "Test an empty proposal", "Keep the no-operations refusal independently observable.");
 
-        var emptyFinalize = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "bad-target-draft"));
+        var emptyFinalize = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "bad-target-draft"));
         Assert.False(emptyFinalize.Succeeded);
         Assert.Equal("draft.invalid", emptyFinalize.Refusal!.Code);
         Assert.Contains("no operations", emptyFinalize.Refusal.Message, StringComparison.Ordinal);
@@ -940,7 +941,7 @@ public sealed class ProposalWorkflowTests : IDisposable
 
         DraftRationale.Author(
             _fwDataPath, draftName, "Prepare a dependent gloss", "Establish the lexical state required by later proposals.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalized.Succeeded);
         return finalized.Value!.ProposalId;
     }
@@ -1011,7 +1012,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             repository.SaveDraft(draftName, draft.ToJsonString());
         }
         DraftRationale.Author(_fwDataPath, draftName, "Mark spelling incorrect", "The word is misspelled.");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName)).Succeeded);
         Assert.True(RunDryRun(created.Value!.ProposalId).Succeeded);
 
         var preflight = ProposalCommands.Preflight(new PreflightRequest(
@@ -1073,7 +1074,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             repository.SaveDraft(draftName, draft.ToJsonString());
         }
         DraftRationale.Author(_fwDataPath, draftName, "Mark spelling incorrect", "The selected word is misspelled.");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName)).Succeeded);
         Assert.True(RunDryRun(created.Value!.ProposalId).Succeeded);
 
         using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)

@@ -70,6 +70,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
             project, SIL.Motif.Host.MotifProductVersion.CurrentText, draft), TestActors.Person).Value!.ProposalId;
         Assert.Equal(0, (await run("proposal", "rationale", draftId, "--project", project, "--text",
             "The change is needed by this disposable grammar.")).ExitCode);
+        DraftRationale.EnsureBlack(project, "1.0", draft);
         var finalized = await run("finalize", "--project", project, "--draft", draft, "--json");
         Assert.Equal(0, finalized.ExitCode);
         const string marker = "-> Proposal ";

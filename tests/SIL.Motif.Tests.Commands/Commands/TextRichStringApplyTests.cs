@@ -258,7 +258,7 @@ public sealed class TextRichStringApplyTests(PristineProjectFixture pristine)
             [Edit("CmPossibility.Name", title, "mine"), Edit("CmPossibility.Description", description, "other")], null), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         var version = MotifProductVersion.CurrentText;
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         if (changedOutside)
         {

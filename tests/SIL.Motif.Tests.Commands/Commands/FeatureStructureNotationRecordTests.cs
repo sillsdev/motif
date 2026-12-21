@@ -106,7 +106,7 @@ public sealed class FeatureStructureNotationRecordTests(PristineProjectFixture p
     private static void FinalizeAndApply(string path)
     {
         DraftRationale.Author(path, DraftName, "Imported record", "The record file was edited and imported.");
-        var finalized = ProposalCommands.Finalize(new(path, Version, DraftName));
+        var finalized = DraftRationale.Finalize(new(path, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

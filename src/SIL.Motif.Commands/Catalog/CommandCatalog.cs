@@ -594,6 +594,8 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "proposal", new[] { "proposal link <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <BI-n|ref> | --found-during <BI-n|proposal|ref> | --follow-up-of <BI-n> | --guide <section-id> | --needs-decision <role> --ask <question>) [--json]" }) },
         new CommandDescriptor("proposal unlink", typeof(UnlinkProposalRequest), typeof(ProposalMetaResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "proposal", new[] { "proposal unlink <proposalId|draftName> --project <fwdata> (--resolves <BI-n> | --blocked-by <ref> | --found-during <ref> | --follow-up-of <BI-n> | --guide <section-id> | --needs-decision [<role>] [--answer <text>]) [--json]" }) },
+        new CommandDescriptor("proposal black", typeof(SetBlackRecordRequest), typeof(BlackRecordResponse),
+            CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "proposal", new[] { "proposal black <proposalId|draftName> --project <fwdata> (--rung <1-6> --section <Black section> [--tried <rung>:<why it failed>]... | --not-applicable <bug-fix|cleanup|lexicon|senses|glosses|guide> --reason <line> [--corrects <appliedProposalId>]) [--json]" }) },
         // RequestCommands
         new CommandDescriptor("list requests", typeof(ListRequestsRequest), typeof(RequestListResponse),
             CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "list", new[] { "list requests --project <fwdata> [--status open|answered] [--cursor <c>] [--limit <n>] [--json]" }) },

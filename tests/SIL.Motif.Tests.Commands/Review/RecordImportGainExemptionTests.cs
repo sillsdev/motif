@@ -168,7 +168,7 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
                 .Select(operation => operation!["operationId"]!.GetValue<string>()).ToArray();
             Assert.True(repository.SetRationale(record.ProposalId, "Updates one imported gloss."));
         }
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(project, Version, "imported"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, Version, "imported"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         var split = ProposalCommands.Split(new SplitRequest(project, Version, id, [new SplitGroup("part", operations)], Force: false), TestActors.Person);

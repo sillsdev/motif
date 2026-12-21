@@ -101,6 +101,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
         Assert.True(DraftRationale.Write(_fwDataPath, SIL.Motif.Host.MotifProductVersion.CurrentText, "d",
             "an extended explanation").Succeeded);
 
+        DraftRationale.EnsureBlack(_fwDataPath, SIL.Motif.Host.MotifProductVersion.CurrentText, "d");
         var finalize = RunCli(_cwdA, $"finalize --project \"{_fwDataPath}\" --draft d");
         Assert.Equal(0, finalize.ExitCode);
         var proposalId = ExtractProposalId(finalize.Output);

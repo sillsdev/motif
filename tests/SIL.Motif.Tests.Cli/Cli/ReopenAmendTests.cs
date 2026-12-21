@@ -48,7 +48,7 @@ public sealed class ReopenAmendTests
                 originalGloss + " v1"), TestActors.Person).Succeeded);
         DraftRationale.Author(
             _fwDataPath, "v1", "Clarify the first sense gloss", "Replace the ambiguous gloss with the intended analysis.");
-        var firstFinalize = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "v1"));
+        var firstFinalize = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "v1"));
         Assert.True(firstFinalize.Succeeded);
 
         var proposalId = firstFinalize.Value!.ProposalId;
@@ -74,7 +74,7 @@ public sealed class ReopenAmendTests
             originalGloss + " v2 (amended)"), TestActors.Person).Succeeded);
 
         // --- finalize the reopened draft: an amend, not a fresh commit ---
-        var amendFinalize = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "v2"));
+        var amendFinalize = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "v2"));
         Assert.True(amendFinalize.Succeeded);
         Assert.True(amendFinalize.Value!.IsAmend);
         Assert.False(DraftExists("v2")); // draft consumed, same as a normal finalize
@@ -118,7 +118,7 @@ public sealed class ReopenAmendTests
             initialDraftName, target, "en", "original gloss"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_fwDataPath, ProductVersion,
             initialDraftName, "Keep the original proposal as review history.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, initialDraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, initialDraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         var committedDigest = finalized.Value.IntentDigest;
@@ -167,7 +167,7 @@ public sealed class ReopenAmendTests
             "applied-source", target, "en", "applied gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(_fwDataPath, "applied-source", "Clarify gloss",
             "Apply a new gloss to this sense.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion,
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion,
             "applied-source"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         SetStatusRaw(finalized.Value!.ProposalId, "applied");
@@ -196,7 +196,7 @@ public sealed class ReopenAmendTests
         DraftRationale.Author(_fwDataPath, "replace-gloss", "Clarify gloss",
             "Keep the last authored gloss for this sense and writing system.");
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion,
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion,
             "replace-gloss"));
 
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -216,7 +216,7 @@ public sealed class ReopenAmendTests
             new AddSetGlossRequest(_fwDataPath, ProductVersion, "legacy", target, "en", "a legacy gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(
             _fwDataPath, "legacy", "Clarify a legacy gloss", "Create a manifest that can model an older stored record.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "legacy"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "legacy"));
         Assert.True(finalized.Succeeded);
         var proposalId = finalized.Value!.ProposalId;
         ClearLabelAndRationale(proposalId);

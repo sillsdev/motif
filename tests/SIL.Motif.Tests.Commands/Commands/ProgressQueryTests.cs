@@ -166,7 +166,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var measured = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
@@ -308,7 +308,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var measured = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
         Assert.True(measured.Succeeded, measured.Refusal?.Message);
@@ -408,7 +408,7 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
                 StoredAnalysisId: CanonicalId.FromGuid(text.ApprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, PendingChanges.DraftName, "Approve a reading", "The reading is supported.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposal = finalized.Value!.ProposalId;
         var measured = DryRunJobRunner.Run(path, "1.0", proposal);

@@ -333,6 +333,10 @@ public sealed class CommandsRefusalsTests : IDisposable
         Assert.Equal(
             0,
             RunCli($"proposal rationale {proposalId} --text \"Explain why this analysis is intended\"").ExitCode);
+        var needsBlack = RunCli($"finalize --draft {draftName}");
+        Assert.NotEqual(0, needsBlack.ExitCode);
+        Assert.Contains($"proposal black {proposalId}", needsBlack.Error);
+        Assert.Equal(0, RunCli($"proposal black {proposalId} --rung 1 --section \"2.1\"").ExitCode);
         Assert.Equal(0, RunCli($"finalize --draft {draftName}").ExitCode);
     }
 
@@ -789,7 +793,7 @@ public sealed class CommandsRefusalsTests : IDisposable
             new AddDeleteLexemeFormRequest(_fwDataPath, ProductVersion, draftName, target), TestActors.Person);
 
     private CommandOutcome<ProposalFinalizedResponse> Finalize(string draftName) =>
-        ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
 
     private CommandOutcome<ReopenedResponse> Reopen(string draftName, string proposalId) =>
         ProposalCommands.Reopen(new ReopenRequest(_fwDataPath, ProductVersion, draftName, proposalId), TestActors.Person);

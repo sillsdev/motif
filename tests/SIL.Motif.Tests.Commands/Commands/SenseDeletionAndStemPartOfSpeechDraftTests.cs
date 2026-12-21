@@ -67,12 +67,12 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
         Assert.Equal(Id(seeds[0].MsaId), deletion.After!.Value.GetProperty("msa").GetString());
         Assert.Equal("D-CEB-001", OperationCitation.FromProvenance(deletion.Provenance)!.Source);
 
-        var unfinished = ProposalCommands.Finalize(new(path, Version, draft));
+        var unfinished = DraftRationale.Finalize(new(path, Version, draft));
         Assert.False(unfinished.Succeeded);
         Assert.Equal("proposal.rationale-empty", unfinished.Refusal!.Code);
         Assert.True(DraftRationale.Write(path, Version, draft,
             "Remove each variant's empty sense and its POS-less stem analysis so it takes its main entry's path.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         var loaded = ProjectStoreCommand.Run(path, Version, (database, _) =>
@@ -213,7 +213,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             Json(new { target = Id(referenceId), component = created.EntityId, variantType = Id(typeId) })), TestActors.Person);
         Assert.True(linked.Succeeded, linked.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Create an entry and link its variant.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -248,7 +248,7 @@ public sealed class SenseDeletionAndStemPartOfSpeechDraftTests(PristineProjectFi
             Json(new { target = Id(seed.MsaId), expectedPartOfSpeech = (string?)null, partOfSpeech = created.EntityId })), TestActors.Person);
         Assert.True(set.Succeeded, set.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "Create a category and assign it.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

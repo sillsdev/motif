@@ -170,7 +170,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(ProposalTexts.SetRationale(new(path, Version, id, "Revise the entry.")).Succeeded);
         var added = ProposalCommands.AddSetGloss(new(path, Version, "reopened", CanonicalId.Mint().Value, "en", "gloss"), TestActors.Person);
         Assert.True(added.Succeeded);
-        Assert.True(ProposalCommands.Finalize(new(path, Version, "reopened")).Succeeded);
+        Assert.True(DraftRationale.Finalize(new(path, Version, "reopened")).Succeeded);
         Assert.True(ProposalCommands.Withdraw(new(path, Version, id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.Reopen(new(path, Version, "reopened", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.RemoveOperations(new(path, Version, "reopened", [added.Value!.OperationId], false)).Succeeded);

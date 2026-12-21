@@ -202,7 +202,7 @@ public sealed class EvidenceCommandsTests : IDisposable
         }
 
         Save(withEvidence: false);
-        var accepted = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, Version, "evidence-draft", null));
+        var accepted = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, Version, "evidence-draft", null));
         Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
     }
 

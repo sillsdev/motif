@@ -59,7 +59,7 @@ public sealed class ProgressTrialCostTests(PristineProjectFixture pristine, ITes
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
             SeededProject.FirstGloss + " comparison"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, draft, "Compare a reading", "Measure the same Trial with each index state.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", draft));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return (path, finalized.Value!.ProposalId);
     }

@@ -31,7 +31,7 @@ public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
         string? priorDigest = null;
         if (reopened)
         {
-            var first = ProposalCommands.Finalize(new FinalizeRequest(path, version, name));
+            var first = DraftRationale.Finalize(new FinalizeRequest(path, version, name));
             Assert.True(first.Succeeded, first.Refusal?.Message);
             priorDigest = first.Value!.IntentDigest;
             Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, version, name, created.Value!.ProposalId), TestActors.Person).Succeeded);
@@ -44,7 +44,7 @@ public sealed class ShowFinalizeRaceTests(PristineProjectFixture pristine)
         controlled.Repository = repository;
         controlled.Finalize = () =>
         {
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, name));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, name));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         };
 

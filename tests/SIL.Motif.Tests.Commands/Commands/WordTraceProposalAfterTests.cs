@@ -80,7 +80,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         var staged = ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, draft, "A text that adds a wordform.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return (path, finalized.Value!.ProposalId);
     }
@@ -318,7 +318,7 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
         });
         Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, Version, draft, "Another text.").Succeeded);
-        var second = ProposalCommands.Finalize(new(path, Version, draft));
+        var second = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(second.Succeeded, second.Refusal?.Message);
 
         using var one = Cached(path, proposalId, facts, Caching).Value!;
@@ -442,7 +442,7 @@ public sealed class WordTraceProposalAfterParserTests(PristineProjectFixture pri
         ]), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, "0.1.0", "alt-form", "A second form of the stem.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, "0.1.0", "alt-form"));
+        var finalized = DraftRationale.Finalize(new(path, "0.1.0", "alt-form"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         using var invoker = new PanGlossInvoker();
         var tracer = new PanGlossTracer(invoker);

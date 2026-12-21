@@ -282,7 +282,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
             "Parsimony condition repair acceptance")).Succeeded);
         Assert.True(DraftRationale.Write(projectPath, ProductVersion, draftName,
             "Exact Approved readings, held-out positives, and reviewed negatives are checked against paired Assessments.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion, draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var loaded = ProjectStoreCommand.Run<Proposal>(projectPath, ProductVersion, (database, _) =>
             CommandOutcome<Proposal>.Success(new ProposalRepository(database)

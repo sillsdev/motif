@@ -27,7 +27,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "second", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "second",
             CanonicalId.Mint().Value, "en", "another"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, "second")).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, "second")).Succeeded);
 
         var rationale = Show(path, id).Rationale!;
         Assert.True(rationale.OutOfDate);
@@ -50,7 +50,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "edit-again", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "edit-again",
             draftId, "en", "a different gloss"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, "edit-again")).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, "edit-again")).Succeeded);
 
         var rationale = Show(path, id).Rationale!;
         Assert.True(rationale.OutOfDate);
@@ -306,7 +306,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
             CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
         DraftRationale.Author(path, name, name, "Why " + name + " is right.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return (path, created.Value!.ProposalId);
     }

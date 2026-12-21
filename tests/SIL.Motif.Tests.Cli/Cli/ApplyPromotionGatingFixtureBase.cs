@@ -91,7 +91,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         compose(draftName);
         DraftRationale.Author(_fwDataPath, draftName, "Clarify the first sense gloss", "Exercise apply's promotion and sweep.");
 
-        var finalizeResult = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        var finalizeResult = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalizeResult.Succeeded);
         var proposalId = finalizeResult.Value!.ProposalId;
 

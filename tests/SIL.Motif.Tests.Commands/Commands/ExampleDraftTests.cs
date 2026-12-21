@@ -108,7 +108,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         Assert.False(extra.Succeeded);
 
         Assert.True(DraftRationale.Write(path, Version, draft, "tuig gets the examples kept from the duplicate.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -175,7 +175,7 @@ public sealed class ExampleDraftTests(PristineProjectFixture pristine)
         Assert.True(deleted.Succeeded, deleted.Refusal?.Message);
 
         Assert.True(DraftRationale.Write(path, Version, draft, "The folded sense keeps nothing but its example.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

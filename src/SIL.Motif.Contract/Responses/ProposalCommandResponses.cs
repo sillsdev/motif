@@ -321,8 +321,17 @@ public sealed record TextFinding(string Id, int Line, int Column, string Message
 public sealed record DraftFieldChangedResponse(string DraftName, string Field, string Value);
 
 /// <summary>A Draft committed as a Proposal revision, either its first (Finalized) or a later one (Amended).</summary>
+/// <param name="DraftName">The Draft that was finalized.</param>
+/// <param name="ProposalId">The Proposal it became.</param>
+/// <param name="IntentDigest">The digest of the finalized content.</param>
+/// <param name="OperationCount">How many operations the Proposal holds.</param>
+/// <param name="IsAmend">Whether this replaced an earlier revision.</param>
+/// <param name="TrackedBy">The Backlog item the Proposal resolves, filed or already linked; null for the person's own pending changes.</param>
+/// <param name="ItemFiled">Whether finalize filed <paramref name="TrackedBy"/> because the Proposal resolved none.</param>
+/// <param name="TrackingProblem">Why the finalized Proposal could not be tracked, and what to run; null when it was.</param>
 public sealed record ProposalFinalizedResponse(
-    string DraftName, string ProposalId, string IntentDigest, int OperationCount, bool IsAmend);
+    string DraftName, string ProposalId, string IntentDigest, int OperationCount, bool IsAmend,
+    string? TrackedBy = null, bool ItemFiled = false, string? TrackingProblem = null);
 
 /// <summary>A Draft removed from the store, never committed.</summary>
 public sealed record DraftDiscardedResponse(string DraftName, bool WasReopened);

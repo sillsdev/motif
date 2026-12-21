@@ -175,6 +175,7 @@ public sealed class RunnerSpineTests : IDisposable
         Assert.Equal(0, Cli($"label --project \"{project}\" --draft d \"a label\"").ExitCode);
         Assert.True(DraftRationale.Write(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d", "a rationale")
             .Succeeded);
+        DraftRationale.EnsureBlack(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d");
         var finalized = Cli($"finalize --project \"{project}\" --draft d");
         Assert.Equal(0, finalized.ExitCode);
         var proposalId = ExtractProposalId(finalized.Output);

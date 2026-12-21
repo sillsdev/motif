@@ -86,6 +86,7 @@ public sealed class ReadOutputBudgetTests(
             Assert.Equal(0, Run("compose-batch", "--project", path, "--draft", name, "--intents", intents).ExitCode);
             var rationale = Run("proposal", "rationale", id, "--project", path, "--text", "A rationale for " + name);
             Assert.True(rationale.ExitCode == 0, rationale.Output + rationale.Error);
+            DraftRationale.EnsureBlack(path, "1.0", name);
             var finalized = Run("finalize", "--project", path, "--draft", name);
             Assert.True(finalized.ExitCode == 0, finalized.Output + finalized.Error);
         }

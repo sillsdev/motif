@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Host;
 using System.Globalization;
 using SIL.Motif.Contract.Requests;
@@ -628,6 +629,12 @@ public static partial class ProposalCommands
                         ("draftName", request.DraftName)));
                 }
 
+                // Pending changes, declined and withdrawn Drafts reach no reviewer.
+                var needsBlack = reachesReviewer && !draftRecord.IsPendingChanges;
+                BlackRecordView? black = null;
+                if (needsBlack && BlackRefusal(database, project, repository, draftRecord, draft, out black) is { } blackRefusal)
+                    return CommandOutcome<ProposalFinalizedResponse>.Refused(blackRefusal);
+
                 var proposalJson = BuildProposalJson(draft);
                 SIL.Motif.Host.LcmUtils.FwDataProjectLoader.EnsureSldr();
 
@@ -662,9 +669,21 @@ public static partial class ProposalCommands
                         $"Proposal {draft.ProposalId} could not be moved, so the Draft was left as it was.",
                         Fact(("proposalId", draft.ProposalId), ("draftName", request.DraftName))));
 
+                // The Proposal is committed by now, so a failure to track it must not read as a refused finalize.
+                (string ItemId, bool Filed)? tracked = null;
+                string? trackingProblem = null;
+                if (black is not null)
+                {
+                    try { tracked = TrackInBacklog(database, repository, draftRecord, draft, black); }
+                    catch (SqliteException ex)
+                    {
+                        trackingProblem = $"The Proposal is finalized but no Backlog item tracks it ({ex.Message}). Add one with " +
+                            $"'backlog add' and link it with 'proposal link {draft.ProposalId} --resolves <BI-n>'.";
+                    }
+                }
                 return CommandOutcome<ProposalFinalizedResponse>.Success(new ProposalFinalizedResponse(
                     request.DraftName, draft.ProposalId, intentDigest, envelope.Operations.Count,
-                    finalization == DraftFinalizationResult.Amended));
+                    finalization == DraftFinalizationResult.Amended, tracked?.ItemId, tracked?.Filed ?? false, trackingProblem));
             }
             catch (Exception ex) when (SqliteConnections.IsBusy(ex))
             {

@@ -251,7 +251,7 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         var root = Path.Combine(Path.GetDirectoryName(project)!, "guide-affected-root");
         Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, SeededGdrs.LinksRecord, "dry run body"), TestActors.Person).Succeeded);
         var version = MotifProductVersion.CurrentText;
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(project, version, PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, version, PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposal = finalized.Value!.ProposalId;
         var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(project, version, proposal));

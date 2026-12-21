@@ -34,7 +34,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
             """), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(project, "d", "d", "Two verbs made these.");
-        return (project, ProposalCommands.Finalize(new FinalizeRequest(project, version, "d")).Value!.ProposalId);
+        return (project, DraftRationale.Finalize(new FinalizeRequest(project, version, "d")).Value!.ProposalId);
     }
 
     private static void Matches(string golden, string actual)

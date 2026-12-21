@@ -293,7 +293,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, draft,
             "Record the exact Parsimony finding and retain its evidence with the applied Notebook decision.").Succeeded);
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposal = ProjectStoreCommand.Run<Proposal>(_projectPath, ProductVersion, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -373,7 +373,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.Equal(7 + 2 * reasonLines, composed.Operations.Count);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, draft,
             "Retain the exact recipe finding and its evidence in the Notebook judgment.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposal = ProjectStoreCommand.Run<Proposal>(_projectPath, ProductVersion, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -517,7 +517,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-first", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "applied-first",
             "Record the exact Parsimony finding.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-first"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-first"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, finalized.Value!.ProposalId).Succeeded);
         var applied = ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
@@ -544,7 +544,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(reportId, "applied-stale", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "applied-stale",
             "Record the exact Parsimony finding.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-stale"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "applied-stale"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, finalized.Value!.ProposalId).Succeeded);
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
@@ -578,7 +578,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         Assert.True(ParsimonyCommands.RecordDisposition(DispositionRequest(earlierReportId, "earlier-report", "keep"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, "earlier-report",
             "Record the exact Parsimony finding.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "earlier-report"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, "earlier-report"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(_projectPath, ProductVersion, finalized.Value!.ProposalId).Succeeded);
         var applied = ProposalCommands.Apply(new ApplyRequest(_projectPath, ProductVersion,
@@ -949,7 +949,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         }
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, draft,
             "Retain the exact finding evidence with the Notebook decision.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var parsed = ProjectStoreCommand.Run<Proposal>(_projectPath, ProductVersion, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

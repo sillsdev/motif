@@ -259,7 +259,7 @@ public sealed class ApplyRestorePointTests(PristineProjectFixture pristine) : Ap
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "restore-point-later",
             CanonicalId.FromGuid(_seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "later gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(_fwDataPath, "restore-point-later", "Later gloss", "Written after the restore.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "restore-point-later"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "restore-point-later"));
         Assert.True(finalized.Succeeded);
         var later = finalized.Value!.ProposalId;
 

@@ -21,6 +21,19 @@ before writing a script. No Python in lanes; a question the table lacks goes to 
 in `rule-hypothesis-test`. A speaker sees words and parses only; linguists read the Grammar Guide. The evidence is
 the New Testament (discovery, held-out, dev), the live grammar and speakers.
 
+## Start with the Backlog
+
+Every Proposal is tracked by a Backlog item, and `finalize` refuses a Proposal with no Black record. Before step 0:
+1. **Read the next item:** `motif_backlog_list(project: "<p>.fwdata", open: true)` (full), then `motif_backlog_show(item_id: "<BI-n>")` (full) for the one you take; the command line has `backlog list` and `backlog show`.
+2. **Write the rung record on it:** `motif_backlog_edit(item_id: "<BI-n>", rung: <n>)` (full) with the intent and the Black section it rests on.
+3. **Link the Draft:** `motif_proposal_link(proposal_id: "<proposal id>", resolves: "<BI-n>")` (full).
+4. **Before finalize, set the Black record:** `motif_proposal_black(proposal_id: "<proposal id>", rung: <n>, section: "<Black section>", tried: ["<lower rung>:<why it failed>", ...])`.
+   Every lower rung needs a line. A change that is not a mechanism choice states an exemption instead:
+   `not_applicable: bug-fix | cleanup | lexicon | senses | glosses | guide` with a `reason`. `bug-fix` also names the applied Proposal it corrects (`corrects`) and may not create a rule, template, slot, class or feature.
+   Finalize checks the exemption against the operations: lexicon, senses, glosses and guide may not edit a rule, template,
+   slot, allomorph, alternate form, prohibition, inflection class, stem name or exception feature; cleanup may only remove or merge.
+   Finalize files a tracking item when none is linked, and copies the record onto the item.
+
 ## Steps
 
 Each step names its MCP tool; the tool's description gives the arguments. Project tools take `project: "<p>.fwdata"`.

@@ -68,7 +68,7 @@ public sealed class PromoteGlossTests : IDisposable
 
     private CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>
-        ProposalCommands.Finalize(new FinalizeRequest(fwDataPath, productVersion, draftName));
+        DraftRationale.Finalize(new FinalizeRequest(fwDataPath, productVersion, draftName));
 
     private CommandOutcome<ProposalDetailProjection> ShowProposal(
         string fwDataPath, string productVersion, string proposalId) =>

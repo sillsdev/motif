@@ -90,7 +90,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
                 "First phonemes")).Succeeded);
             Assert.True(DraftRationale.Write(projectPath, ProductVersion, draft,
                 "A blank project's first sound system.").Succeeded);
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposalId = finalized.Value!.ProposalId;
 

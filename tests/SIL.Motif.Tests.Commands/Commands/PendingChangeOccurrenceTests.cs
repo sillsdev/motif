@@ -100,7 +100,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         Assert.True(reconfirmed.Succeeded, reconfirmed.Refusal?.Message);
         Assert.Equal("fits", Assert.Single(reconfirmed.Value!.FitSummary).Status);
         Assert.Equal(intentDigest, PendingIntentDigest(project.Path));
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(
             project.Path, ProductVersion, PendingChanges.DraftName, reconfirmed.Value.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var runner = IsolatedRunner.Process(project.Root);
@@ -439,7 +439,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             project.Path, ProductVersion, pending.Revision));
         Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
         Assert.Equal("uncertain", Assert.Single(checkedChanges.Value!.FitSummary).Status);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(
             project.Path, ProductVersion, PendingChanges.DraftName, checkedChanges.Value.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         using (var database = ProjectMotifDatabase.Open(project.Path))

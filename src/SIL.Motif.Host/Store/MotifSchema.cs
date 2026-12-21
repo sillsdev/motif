@@ -20,7 +20,7 @@ public static class MotifSchema
     public const int ApplicationId = 0x4D4F5446;
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 95;
+    public const int CurrentSchema = 96;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -860,7 +860,8 @@ public static class MotifSchema
             C("Label", "TEXT"), C("Rationale", "TEXT"), C("RationaleIntentDigest", "TEXT"),
             C("RationaleUpdatedUtc", "TEXT"),
             C("SupersededBy", "TEXT"), C("AnchorJson", "TEXT"),
-            C("ArchivedUtc", "TEXT"), C("DraftName", "TEXT"), C("DraftJson", "TEXT"), C("Role", "TEXT"), C("RequestId", "TEXT"), C("CreatedBy", "TEXT")],
+            C("ArchivedUtc", "TEXT"), C("DraftName", "TEXT"), C("DraftJson", "TEXT"), C("Role", "TEXT"), C("RequestId", "TEXT"), C("CreatedBy", "TEXT"),
+            C("BlackJson", "TEXT")],
         "Requests" =>
         [C("RequestId", "TEXT", false, 1), C("TargetKind", "TEXT", true), C("TargetId", "TEXT", true),
             C("TargetLabel", "TEXT", true), C("Note", "TEXT"), C("Status", "TEXT", true, defaultValue: "'open'"),
@@ -1322,7 +1323,8 @@ public static class MotifSchema
             DraftJson TEXT NULL,
             Role TEXT NULL CHECK (Role IS NULL OR Role = 'pending-changes'),
             RequestId TEXT NULL,
-            CreatedBy TEXT NULL
+            CreatedBy TEXT NULL,
+            BlackJson TEXT NULL
         );
         CREATE UNIQUE INDEX IX_Proposals_DraftName ON Proposals(DraftName);
         CREATE UNIQUE INDEX IX_Proposals_OpenRole ON Proposals(Role) WHERE DraftName IS NOT NULL;

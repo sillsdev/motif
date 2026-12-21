@@ -1,0 +1,327 @@
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Projection.Store;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Cli;
+
+/// <summary>
+/// A Proposal is not finalized without a Black record, a stated exemption is
+/// checked against its operations, and every finalized Proposal is tracked by a Backlog item.
+/// </summary>
+public sealed class BlackRecordFinalizeTests : IDisposable
+{
+    private const string V = "1.0";
+    private readonly string _root = MachineScope.UniqueScratch("motif-black-record-");
+
+    public BlackRecordFinalizeTests()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Project, string.Empty);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); } catch (IOException) { }
+    }
+
+    private string Project => Path.Combine(_root, "project.fwdata");
+
+    // A Draft with a label, a Rationale and one gloss change; no Black record yet.
+    private string GlossDraft(string name)
+    {
+        Assert.True(ProposalCommands.New(new NewDraftRequest(Project, V, name, "Gloss " + name), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(
+            new AddSetGlossRequest(Project, V, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
+        var shown = ProposalCommands.Show(new ShowProposalRequest(Project, V, name), TestActors.Person).Value!;
+        Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(Project, V, shown.ProposalId, "Changes a gloss.")).Succeeded);
+        return shown.ProposalId;
+    }
+
+    private CommandOutcome<BlackRecordResponse> Black(string draft, int? rung = null, string? section = null, string[]? tried = null,
+        string? notApplicable = null, string? reason = null, string? corrects = null) =>
+        ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(Project, V, draft, rung, section, tried, notApplicable, reason, corrects),
+            TestActors.Person);
+
+    private CommandOutcome<ProposalFinalizedResponse> Finalize(string draft) =>
+        ProposalCommands.Finalize(new FinalizeRequest(Project, V, draft));
+
+    // Adds an operation of any kind straight to the Draft, as an older composer or a hand edit could have left it.
+    private void InjectOperation(string draftName, string kind)
+    {
+        using var database = ProjectMotifDatabase.Open(Project);
+        var repository = new ProposalRepository(database);
+        var draft = ProposalCommands.DeserializeDraft(repository.GetDraft(draftName).ProposalJson!);
+        draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+        {
+            OperationId = CanonicalId.Mint().Value, Kind = kind, Target = CanonicalId.Mint().Value,
+        });
+        repository.SaveDraft(draftName, ProposalCommands.SerializeDraft(draft));
+    }
+
+    private void SetStatus(string proposalId, string status)
+    {
+        using var database = ProjectMotifDatabase.Open(Project);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Proposals SET Status = $status WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$status", status);
+        command.Parameters.AddWithValue("$id", proposalId);
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    private BacklogItemView Item(string id) =>
+        BacklogCommands.Show(new ShowBacklogItemRequest(Project, V, id)).Value!.Item;
+
+    [Fact]
+    public void FinalizeRefusesAProposalWithNoBlackRecordAndSaysWhatToAdd()
+    {
+        var id = GlossDraft("no-record");
+
+        var refused = Finalize("no-record");
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal("proposal.black-record-missing", refused.Refusal!.Code);
+        Assert.Contains($"proposal black {id}", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("--not-applicable", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(id, refused.Refusal.Facts!["proposalId"]);
+    }
+
+    [Fact]
+    public void AMechanismRecordMustCiteASectionAndEveryLowerRungWithWhyItFailed()
+    {
+        GlossDraft("m");
+
+        Assert.Equal("proposal.black-record-invalid", Black("m", rung: 7, section: "3.1").Refusal!.Code);
+        Assert.Equal("proposal.black-record-invalid", Black("m", rung: 3, section: " ", tried: ["1:a", "2:b"]).Refusal!.Code);
+        var skipped = Black("m", rung: 3, section: "3.1", tried: ["1:attaches to every verb"]);
+        Assert.Equal("proposal.black-record-invalid", skipped.Refusal!.Code);
+        Assert.Contains("missing: 2", skipped.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("proposal.black-record-invalid", Black("m", rung: 2, section: "3.1", tried: ["2:itself"]).Refusal!.Code);
+        Assert.Equal("proposal.black-record-invalid", Black("m", rung: 2, section: "3.1", tried: ["1:"]).Refusal!.Code);
+        Assert.Equal("proposal.black-record-invalid", Black("m", rung: 1, section: "3.1", notApplicable: "lexicon", reason: "x").Refusal!.Code);
+
+        var ok = Black("m", rung: 3, section: "3.1", tried: ["2:no phonological context separates them", "1:attaches to every verb"]);
+
+        Assert.True(ok.Succeeded);
+        Assert.Equal([1, 2], ok.Value!.Record.Tried.Select(entry => entry.Rung));
+    }
+
+    [Fact]
+    public void AnExemptionAnOperationBreaksIsRefusedWithACodeNamingTheOperation()
+    {
+        var id = GlossDraft("lex");
+        Assert.True(Black("lex", notApplicable: "lexicon", reason: "Adds stems only").Succeeded);
+        InjectOperation("lex", "grammar/phPhonData/createPhonRules");
+        var rule = ProposalCommands.DeserializeDraft(new ProposalRepository(ProjectMotifDatabase.Open(Project)).GetDraft("lex").ProposalJson!)
+            .Operations.Last();
+
+        var refused = Finalize("lex");
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", refused.Refusal!.Code);
+        Assert.Equal(rule.OperationId, refused.Refusal.Facts!["operationId"]);
+        Assert.Equal("grammar/phPhonData/createPhonRules", refused.Refusal.Facts["operationKind"]);
+        Assert.Equal("lexicon", refused.Refusal.Facts["category"]);
+        Assert.Contains($"proposal black {id} --rung", refused.Refusal.Message, StringComparison.Ordinal);
+
+        // The Mechanism record clears the exemption refusal; the invented operation then fails on its own account.
+        Assert.True(Black("lex", rung: 2, section: "6.1", tried: ["1:no category separates them"]).Succeeded);
+        Assert.NotEqual("proposal.black-exemption-violated", Finalize("lex").Refusal?.Code);
+    }
+
+    [Fact]
+    public void ACleanupMayOnlyRemoveOrMergeSoAGlossEditIsRefusedAtOnce()
+    {
+        GlossDraft("tidy");
+
+        var refused = Black("tidy", notApplicable: "cleanup", reason: "Tidies glosses");
+
+        Assert.False(refused.Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", refused.Refusal!.Code);
+        Assert.Equal("lexical/lexSense/setGloss", refused.Refusal.Facts!["operationKind"]);
+
+        // The same edit under a Mechanism record is fine, and a later cleanup record is refused again.
+        Assert.True(Black("tidy", rung: 1, section: "2").Succeeded);
+        Assert.Equal("proposal.black-exemption-violated", Black("tidy", notApplicable: "cleanup", reason: "x").Refusal!.Code);
+    }
+
+    [Fact]
+    public void ABugFixMustNameAnAppliedProposalItCorrects()
+    {
+        var own = GlossDraft("fix");
+        GlossDraft("earlier");
+
+        Assert.Equal("proposal.black-record-invalid", Black("fix", notApplicable: "bug-fix", reason: "Wrong slot").Refusal!.Code);
+        Assert.Equal("proposal.black-bug-fix-target", Black("fix", notApplicable: "bug-fix", reason: "Wrong slot", corrects: "BI-99").Refusal!.Code);
+        Assert.Equal("proposal.black-bug-fix-target", Black("fix", notApplicable: "bug-fix", reason: "Wrong slot", corrects: "nothing-here").Refusal!.Code);
+        Assert.Equal("proposal.black-bug-fix-target", Black("fix", notApplicable: "bug-fix", reason: "Wrong slot", corrects: own).Refusal!.Code);
+        Assert.Equal("proposal.black-record-invalid", Black("fix", notApplicable: "lexicon", reason: "Stems", corrects: "BI-1").Refusal!.Code);
+        Assert.False(Finalize("fix").Succeeded);
+
+        var earlier = ProposalCommands.Show(new ShowProposalRequest(Project, V, "earlier"), TestActors.Person).Value!.ProposalId;
+        Assert.Equal("proposal.black-bug-fix-target", Black("fix", notApplicable: "bug-fix", reason: "Wrong slot", corrects: "earlier").Refusal!.Code);
+        SetStatus(earlier, ManifestStatus.Proposed);
+        Assert.Equal("proposal.black-bug-fix-target", Black("fix", notApplicable: "bug-fix", reason: "Wrong slot", corrects: earlier).Refusal!.Code);
+        SetStatus(earlier, ManifestStatus.Applied);
+        var named = Black("fix", notApplicable: "bug-fix", reason: "Wrong slot", corrects: "earlier");
+
+        Assert.True(named.Succeeded);
+        Assert.Equal(earlier, named.Value!.Record.Corrects);
+    }
+
+    [Fact]
+    public void AFinalizeThatPassesFilesATrackingItemCarryingTheRungsAndLinksItWithResolves()
+    {
+        var id = GlossDraft("track");
+        Assert.True(Black("track", rung: 3, section: "3.1", tried: ["1:attaches to every verb", "2:no sound conditions it"]).Succeeded);
+
+        var finalized = Finalize("track");
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.True(finalized.Value!.ItemFiled);
+        var item = Item(finalized.Value.TrackedBy!);
+        Assert.Equal("Gloss track", item.Title);
+        Assert.Equal(3, item.Rung);
+        Assert.Equal([1, 2], item.RungTried);
+        Assert.Equal(["Black 3.1"], item.Cites);
+        Assert.Contains("rung 3", item.Intent, StringComparison.Ordinal);
+        Assert.Contains(item.Links, link => link.Kind == "resolves" && link.Ref == id);
+        var listed = BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items.Single();
+        Assert.Equal([1, 2], listed.RungTried);
+    }
+
+    [Fact]
+    public void AnExemptionIsTrackedToo_WithNoRungOnItsItem()
+    {
+        GlossDraft("gl");
+        Assert.True(Black("gl", notApplicable: "glosses", reason: "Fixes one gloss").Succeeded);
+
+        var finalized = Finalize("gl");
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var item = Item(finalized.Value!.TrackedBy!);
+        Assert.Null(item.Rung);
+        Assert.Empty(item.RungTried);
+        Assert.Contains("not applicable (glosses): Fixes one gloss", item.Intent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProposalThatResolvesAPlannedItemFilesNothingAndWritesTheRecordOntoThatItem()
+    {
+        var id = GlossDraft("planned");
+        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Plan", Rung: 5), TestActors.Person).Succeeded);
+        Assert.True(BacklogCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"), TestActors.Person).Succeeded);
+        Assert.True(Black("planned", rung: 2, section: "3.1", tried: ["1:no category separates them"]).Succeeded);
+
+        var finalized = Finalize("planned");
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.False(finalized.Value!.ItemFiled);
+        Assert.Equal("BI-1", finalized.Value.TrackedBy);
+        var item = Item("BI-1");
+        Assert.Equal(2, item.Rung);
+        Assert.Equal([1], item.RungTried);
+        Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+    }
+
+    [Fact]
+    public void AmendingAProposalKeepsItsRecordAndFilesNoSecondItem()
+    {
+        var id = GlossDraft("amend");
+        Assert.True(Black("amend", rung: 1, section: "2").Succeeded);
+        Assert.True(Finalize("amend").Succeeded);
+        Assert.True(ProposalCommands.Reopen(new ReopenRequest(Project, V, "amend-again", id), TestActors.Person).Succeeded);
+
+        var again = Finalize("amend-again");
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        Assert.False(again.Value!.ItemFiled);
+        Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+    }
+
+    [Fact]
+    public void ADraftMovedStraightToDeclinedOrWithdrawnReachesNoReviewerAndNeedsNoRecord()
+    {
+        GlossDraft("declined");
+
+        var withdrawn = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "declined", null,
+            new FinalizeMove([ManifestStatus.Proposed], ManifestStatus.Withdrawn)));
+
+        Assert.True(withdrawn.Succeeded, withdrawn.Refusal?.Message);
+        Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+    }
+
+    [Fact]
+    public void ABugFixMayNotCreateGrammarButMayEditAndDeleteWhatExists()
+    {
+        GlossDraft("older");
+        var older = ProposalCommands.Show(new ShowProposalRequest(Project, V, "older"), TestActors.Person).Value!.ProposalId;
+        SetStatus(older, ManifestStatus.Applied);
+        GlossDraft("fixes");
+        InjectOperation("fixes", "grammar/phPhonData/createPhonRules");
+
+        var refused = Black("fixes", notApplicable: "bug-fix", reason: "Fixes a rule", corrects: older);
+
+        Assert.Equal("proposal.black-bug-fix-creates", refused.Refusal!.Code);
+        GlossDraft("edits");
+        InjectOperation("edits", "grammar/moInflAffixSlot/setName");
+        InjectOperation("edits", "grammar/phRegularRule/deleteRightHandSides");
+        Assert.True(Black("edits", notApplicable: "bug-fix", reason: "Renames and drops", corrects: older).Succeeded);
+    }
+
+    [Fact]
+    public void AnExemptionLeavesTheRungALaneSetOnAPlannedItem()
+    {
+        var id = GlossDraft("keeps");
+        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Plan", Rung: 5), TestActors.Person).Succeeded);
+        Assert.True(BacklogCommands.LinkProposal(new LinkProposalRequest(Project, V, id, Resolves: "BI-1"), TestActors.Person).Succeeded);
+        Assert.True(Black("keeps", notApplicable: "glosses", reason: "One gloss").Succeeded);
+
+        Assert.True(Finalize("keeps").Succeeded);
+
+        Assert.Equal(5, Item("BI-1").Rung);
+    }
+
+    [Fact]
+    public void AFinalizeThatCannotFileItsItemStillSucceedsAndSaysHowToTrackTheProposal()
+    {
+        var id = GlossDraft("untracked");
+        Assert.True(Black("untracked", rung: 1, section: "2").Succeeded);
+        // The next item's id is already taken, so filing it breaks a key constraint.
+        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(Project, V, "Taken"), TestActors.Person).Succeeded);
+        using (var database = ProjectMotifDatabase.Open(Project))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE BacklogItems SET Seq = 0;";
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+
+        var finalized = Finalize("untracked");
+
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        Assert.Null(finalized.Value!.TrackedBy);
+        Assert.Contains($"proposal link {id} --resolves", finalized.Value.TrackingProblem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFinalizeRefusedOnAStaleRevisionFilesNoItemAndNoLink()
+    {
+        GlossDraft("stale");
+        Assert.True(Black("stale", rung: 1, section: "2").Succeeded);
+
+        var refused = ProposalCommands.Finalize(new FinalizeRequest(Project, V, "stale", "not-the-revision"));
+
+        Assert.False(refused.Succeeded);
+        Assert.Empty(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+        Assert.True(Finalize("stale").Succeeded);
+        Assert.Single(BacklogCommands.List(new ListBacklogRequest(Project, V)).Value!.Items);
+    }
+}

@@ -49,6 +49,7 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
                 path, SIL.Motif.Host.MotifProductVersion.CurrentText, draft), TestActors.Person).Value!.ProposalId;
             Assert.Equal(0, (await Run("proposal", "rationale", draftId, "--project", path, "--text",
                 "The authored phoneme is needed by this disposable grammar.")).ExitCode);
+            DraftRationale.EnsureBlack(path, "1.0", draft);
             var finalized = await Run("finalize", "--project", path, "--draft", draft, "--json");
             Assert.True(finalized.ExitCode == 0, finalized.Error);
             const string marker = "-> Proposal ";

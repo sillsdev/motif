@@ -28,7 +28,7 @@ public sealed class ProposalShowAppliedTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
             CanonicalId.FromGuid(sense).Value, "en", "after gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, name, name, "Why " + name + " is right.");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
         return (path, created.Value!.ProposalId, sense);
     }
 

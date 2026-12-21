@@ -116,7 +116,7 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
             "Add cited NC feature values to synthetic noun controls and existing adjective concord MSAs; " +
             "keep zuri unclassified and include one synthetic feature clash control.").Succeeded);
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion, draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = CanonicalId.Parse(finalized.Value!.ProposalId);
         var loaded = ProjectStoreCommand.Run<ProposalRecord>(projectPath, ProductVersion, (database, _) =>

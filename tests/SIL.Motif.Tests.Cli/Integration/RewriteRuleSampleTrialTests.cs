@@ -202,7 +202,7 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
 
             DraftRationale.Author(projectPath, PendingChanges.DraftName,
                 "Create an enabled sample rule", "Verify rewrite-rule Preflight after Apply.");
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(
                 projectPath, MotifProductVersion.CurrentText, PendingChanges.DraftName));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var preflight = ProposalCommands.Preflight(new PreflightRequest(

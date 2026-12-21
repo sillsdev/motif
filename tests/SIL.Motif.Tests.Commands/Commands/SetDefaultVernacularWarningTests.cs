@@ -298,7 +298,7 @@ public sealed class AddVernacularFinalizeTests(PristineProjectFixture pristine) 
         Sldr.Cleanup();
         try
         {
-            var finalized = ProposalCommands.Finalize(new(path, Version, "addws"));
+            var finalized = DraftRationale.Finalize(new(path, Version, "addws"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         }
         finally

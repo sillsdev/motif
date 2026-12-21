@@ -52,7 +52,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var (name, id) = Draft(path, "finalize-findings");
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink)).Succeeded);
 
-        var refused = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var refused = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
 
         Assert.Equal(RefusalCodes.ProposalRationaleFindings, refused.Refusal?.Code);
         Assert.Equal("1", refused.Refusal!.Facts["findingCount"]);
@@ -61,7 +61,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.Equal(id, refused.Refusal.Facts["proposalId"]);
 
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Clean)).Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
     }
 
@@ -90,7 +90,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.Equal(Raw, Show(path, id).Rationale!.Markdown);
         var before = Show(path, id).Rationale!;
         var revisionsBefore = Revisions(path, id).Count;
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Code + ": " + finalized.Refusal?.Message);
         var after = Show(path, id).Rationale!;
         Assert.Equal(expected, after.Markdown);
@@ -258,7 +258,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.NotEmpty(edited.Value!.Findings);
         Assert.All(edited.Value.Findings, finding => Assert.Equal("fwmd.link.not-found", finding.Id));
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
 
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.Equal(MissingLink.Replace("entry-9", "entry-8", StringComparison.Ordinal), Assert.Single(Show(path, id).Comments!).Markdown);
@@ -365,7 +365,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.Equal("fwmd.link.not-found", Assert.Single(link.Value!.Findings).Id);
         Assert.Empty(plain.Value!.Findings);
         Assert.Equal("Why it is right.", Show(path, id).Rationale!.Markdown);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
     }
 
     [Fact]
@@ -381,7 +381,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var stored = Show(path, id).Rationale!.Markdown;
         Assert.Contains("| form-1 | gloss-1 |", stored);
         Assert.Contains("| form-2 | gloss-2 |", stored);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
     }
 
@@ -407,7 +407,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var written = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Table));
 
         Assert.Empty(written.Value!.Findings);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
     }
 
     [Theory]
@@ -434,7 +434,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var (name, id) = Draft(path, "finalize-blank-line");
         ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, "Why:\n- a\n- b"));
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
 
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.Equal("Why:\n\n- a\n- b", Show(path, id).Rationale!.Markdown);
@@ -485,7 +485,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var refused = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink), (database, project, text) =>
         {
             var checkedText = ProposalTexts.Check(database, project, text);
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             return checkedText;
         });
@@ -503,6 +503,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var (name, id) = Draft(path, "race-finalize");
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Clean)).Succeeded);
 
+        DraftRationale.EnsureBlack(path, Version, name);
         var refused = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name), (database, project, text) =>
         {
             var checkedText = ProposalTexts.Check(database, project, text);
@@ -513,7 +514,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         Assert.Equal(RefusalCodes.ProposalRationaleStale, refused.Refusal?.Code);
         Assert.Equal(name, Show(path, id).DraftName);
         Assert.Equal(RefusalCodes.ProposalRationaleFindings,
-            ProposalCommands.Finalize(new FinalizeRequest(path, Version, name)).Refusal?.Code);
+            DraftRationale.Finalize(new FinalizeRequest(path, Version, name)).Refusal?.Code);
     }
 
     [Fact]
@@ -531,7 +532,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         }
         Captured(path);
 
-        var refused = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var refused = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
 
         Assert.Equal(RefusalCodes.ProposalRationaleFindings, refused.Refusal?.Code);
         Assert.Contains("fwmd.link.broken", refused.Refusal!.Facts["findings"]);
@@ -566,7 +567,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
 
         foreach (var copy in new[] { "copied-duplicate", "copied-split" })
             Assert.Equal(RefusalCodes.ProposalRationaleFindings,
-                ProposalCommands.Finalize(new FinalizeRequest(path, Version, copy)).Refusal?.Code);
+                DraftRationale.Finalize(new FinalizeRequest(path, Version, copy)).Refusal?.Code);
     }
 
     [Fact]
@@ -580,7 +581,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
             new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!.FwDataPath)).Value!);
 
         var revision = ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, ready, Clean));
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         var comment = ProposalComments.Add(new AddCommentRequest(path, Version, ready, Clean, "person-1"));
 
         Assert.Equal(RefusalCodes.ProposalRationaleUnchecked, revision.Refusal?.Code);
@@ -595,7 +596,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
         var (name, id) = Draft(path, "finalize-then-defer");
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, MissingLink)).Succeeded);
 
-        var refused = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name, null,
+        var refused = DraftRationale.Finalize(new FinalizeRequest(path, Version, name, null,
             new FinalizeMove([ManifestStatus.Proposed], ManifestStatus.Deferred)));
 
         Assert.Equal(RefusalCodes.ProposalRationaleFindings, refused.Refusal?.Code);
@@ -646,7 +647,7 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
     {
         var (_, id) = Draft(path, name);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(path, Version, id, Clean)).Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, name));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return id;
     }

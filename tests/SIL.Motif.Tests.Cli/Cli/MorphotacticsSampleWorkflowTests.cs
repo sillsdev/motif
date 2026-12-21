@@ -98,7 +98,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 projectPath, "--draft", "morphotactics-sample", "--intent", templateIntent);
             Assert.True(templateEdit.ExitCode == 0, templateEdit.Error + Environment.NewLine + templateEdit.Output);
 
-            var finalizedDraft = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion,
+            var finalizedDraft = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion,
                 "morphotactics-sample"));
             Assert.True(finalizedDraft.Succeeded, finalizedDraft.Refusal?.Message);
             var proposalId = finalizedDraft.Value!.ProposalId;
@@ -235,7 +235,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.True(DraftRationale.Write(projectPath, ProductVersion,
                 draft, "The existing affix belongs to this category and needs a dedicated slot.").Succeeded);
 
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposalId = finalized.Value!.ProposalId;
             var proposal = ProposalCommands.Show(new ShowProposalRequest(projectPath, ProductVersion, proposalId), TestActors.Person);
@@ -384,7 +384,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 "--project", projectPath, "--draft", draft, "--intent", intent);
             Assert.True(composed.ExitCode == 0, composed.Error + Environment.NewLine + composed.Output);
 
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var proposalId = finalized.Value!.ProposalId;
             var proposal = ProposalCommands.Show(new ShowProposalRequest(projectPath, ProductVersion, proposalId), TestActors.Person);

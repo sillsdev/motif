@@ -85,7 +85,7 @@ public sealed class RealParserStemAnalysisSplitTests(PristineProjectFixture pris
         Assert.Contains(add.Value!.Operations, item => item.Kind == MoStemMsaProdRestrictOperationKinds.AddRefProdRestrict);
 
         DraftRationale.Author(path, draft, "Split hagad", "hagad surfaces both as hagdun and as hagarun.");
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

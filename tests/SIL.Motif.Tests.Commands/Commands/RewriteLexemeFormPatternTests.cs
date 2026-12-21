@@ -48,7 +48,7 @@ public sealed class RewriteLexemeFormPatternTests(PristineProjectFixture pristin
     private static Proposal Final(World world, string draft)
     {
         Assert.True(DraftRationale.Write(world.Path, Version, draft, "Remove the legacy marker.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(world.Path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(world.Path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return ProjectStoreCommand.Run<Proposal>(world.Path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

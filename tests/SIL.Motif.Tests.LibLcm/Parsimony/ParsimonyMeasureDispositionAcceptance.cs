@@ -146,7 +146,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.Equal(expectedEffects.Length, composed.Value!.Operations.Count);
         Assert.True(DraftRationale.Write(projectPath, ProductVersion,
             draft, "Keep the exact measure finding and its evidence in the Notebook decision.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, ProductVersion,
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, ProductVersion,
             draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var loaded = ProjectStoreCommand.Run<Proposal>(projectPath, ProductVersion, (database, _) =>

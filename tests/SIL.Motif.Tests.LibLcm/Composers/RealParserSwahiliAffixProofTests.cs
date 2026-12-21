@@ -129,7 +129,7 @@ public sealed class RealParserSwahiliAffixProofTests(PristineProjectFixture pris
             "Add Swahili m- and mw- forms.")).Succeeded);
         Assert.True(DraftRationale.Write(projectPath, productVersion, draftName,
             "The forms share one G1/2 entry and use complementary environments.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, productVersion, draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, productVersion, draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         var loaded = ProjectStoreCommand.Run<Proposal>(projectPath, productVersion, (database, _) =>

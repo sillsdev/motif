@@ -2,7 +2,7 @@
 
 Fix an incorrect parse with the tightest principled mechanism that works. Climb only when the lower rung fails
 its test. Every hypothesis and decide record names the rung used and the rungs tried, with the result of
-each. Guidance and its sources: [black-guidance.md](black-guidance.md).
+each; the Proposal's Black record (`motif_proposal_black`) carries the same, and finalize refuses without it. Guidance and its sources: [black-guidance.md](black-guidance.md).
 
 1. Categories and co-occurrence (what attaches to what).
 2. Phonological variation: a phonological rule over natural classes, or allomorph environments. Black offers

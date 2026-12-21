@@ -25,7 +25,7 @@ Every command takes `--project <p>.fwdata`; there is no current project.
    [references/trial-and-gate.md](references/trial-and-gate.md)
 4. **Revise.** `motif remove-operations`, the replacement `compose-*`, then Dry Run and Trial again.
    [references/revise.md](references/revise.md)
-5. **Hand to the person.** `motif finalize --draft <name>`. Never run `motif apply --proposal` yourself.
+5. **Hand to the person.** Set the Black record (`motif proposal black <id> --rung <n> --section <s> --tried <rung>:<why>`, or `--not-applicable <category> --reason <text>`), then `motif finalize --draft <name>`. Never run `motif apply --proposal` yourself.
    [references/apply.md](references/apply.md)
 
 ## Rules

@@ -594,7 +594,7 @@ public sealed class StructuralWhatIfTests(PristineProjectFixture pristine) : IDi
 
         Assert.True(ProposalCommands.Label(new LabelRequest(path, "0.1.0", "retire-alt", "Retire an alternate form")).Succeeded);
         Assert.True(DraftRationale.Write(path, "0.1.0", "retire-alt", "The alternate form is a misspelling that no text uses, so retiring it loses no word.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "0.1.0", "retire-alt"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "0.1.0", "retire-alt"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var asProposal = DraftSteps.Read(path, finalized.Value!.ProposalId);
         Assert.True(asProposal.Succeeded, asProposal.Refusal?.Message);

@@ -48,7 +48,7 @@ public sealed class DiscardDraftTests : IDisposable
 
     private CommandOutcome<ProposalFinalizedResponse> FinalizeDraft(
         string fwDataPath, string productVersion, string draftName) =>
-        ProposalCommands.Finalize(new FinalizeRequest(fwDataPath, productVersion, draftName));
+        DraftRationale.Finalize(new FinalizeRequest(fwDataPath, productVersion, draftName));
 
     private CommandOutcome<ReopenedResponse> ReopenDraft(
         string fwDataPath, string productVersion, string draftName, string proposalId) =>

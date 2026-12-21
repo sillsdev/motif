@@ -185,7 +185,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             Assert.True(SIL.Motif.Commands.ProposalCommands.AddDeleteLexemeForm(new SIL.Motif.Commands.Requests.AddDeleteLexemeFormRequest(
                 projectPath, version, "slow", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
             DraftRationale.Author(projectPath, "slow", "slow", "Why slow is right.");
-            var finalized = SIL.Motif.Commands.ProposalCommands.Finalize(new SIL.Motif.Commands.Requests.FinalizeRequest(projectPath, version, "slow"));
+            var finalized = SIL.Motif.Tests.TestFixtures.DraftRationale.Finalize(new SIL.Motif.Commands.Requests.FinalizeRequest(projectPath, version, "slow"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             using var _hook1 = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => new HangingSource());
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -255,7 +255,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
                 repository.SaveDraft("empty", draft.ToJsonString());
             }
             DraftRationale.Author(projectPath, "empty", "empty", "Why empty is right.");
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, version, "empty"));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "empty"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var source = new CountingSource(() => new MarkedScreenRun([], [], "screen-unavailable:before-refused", MarkedScreenSource.Name, 0.1));
             using var hook = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => source);
@@ -298,7 +298,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
                 projectPath, version, "detail", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
             DraftRationale.Author(projectPath, "detail", "detail", "Why detail is right.");
-            var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, version, "detail"));
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "detail"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
             using (SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => new CountingSource(() =>

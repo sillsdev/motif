@@ -3034,6 +3034,11 @@
     "description": "Chooses the tag Motif stores for this project on this machine. The tag must start with a lowercase letter, use lowercase letters, digits and '-', be at most 10 characters, and be unused by every other Known project.",
     "source": "Hand-written from the machine-local project-tag behavior."
   },
+  "proposal black": {
+    "title": "Set a Proposal's Black record",
+    "description": "Records which rung of Andy Black's mechanism ladder a Draft or Proposal uses, with his section and each lower rung tried, or one exemption category and why the ladder does not apply. Finalize refuses a Proposal without it.",
+    "source": "Hand-written from the owner rule of 2026-12-21 and ADR 0046."
+  },
   "proposal comment add": {
     "title": "Add a Proposal Comment",
     "description": "Adds a Comment to an open Proposal, in Markdown. A person or an assistant may add one; an assistant says what it calls itself, and the Comment shows as author for person.",

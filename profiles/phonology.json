@@ -39,6 +39,9 @@
       "tool": "motif_explain"
     },
     {
+      "tool": "motif_proposal_black"
+    },
+    {
       "tool": "motif_finalize_proposal"
     },
     {

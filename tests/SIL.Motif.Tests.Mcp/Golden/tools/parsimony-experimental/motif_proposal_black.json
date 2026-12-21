@@ -1,0 +1,52 @@
+{
+  "name": "motif_proposal_black",
+  "description": "Set a Proposal\u0027s Black record. Records which rung of Andy Black\u0027s mechanism ladder a Draft or Proposal uses, with his section and each lower rung tried, or one exemption category and why the ladder does not apply. Finalize refuses a Proposal without it.\nCommand: proposal black. Agent class: Draft.\nProposalId: A Draft name or the exact canonical identity of a Draft or finalized Proposal.\nRung: Mechanism record: the rung of Black\u0027s mechanism ladder the Proposal uses, 1 to 6.\nSection: Mechanism record: the section of Black\u0027s text that supports the rung, such as 3.1.\nTried: Mechanism record: each lower rung tried and why it failed, one rung:why text per rung.\nNotApplicable: Exemption record: bug-fix, cleanup, lexicon, senses, glosses or guide.\nReason: Exemption record: one line saying why the ladder does not apply.\nCorrects: Exemption record for a bug-fix: the applied Proposal it corrects, by id.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "proposal_id": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "rung": {
+        "type": "integer"
+      },
+      "section": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "tried": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "Value for the request field."
+        },
+        "description": "Declared items."
+      },
+      "not_applicable": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "reason": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "corrects": {
+        "type": "string",
+        "description": "Value for the request field."
+      },
+      "project": {
+        "type": "string",
+        "description": "Known project name or recorded .fwdata path."
+      }
+    },
+    "required": [
+      "proposal_id",
+      "project"
+    ],
+    "additionalProperties": false
+  },
+  "readOnlyHint": false,
+  "destructiveHint": false,
+  "idempotentHint": false
+}

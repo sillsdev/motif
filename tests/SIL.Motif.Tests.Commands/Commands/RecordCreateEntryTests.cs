@@ -131,7 +131,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         var staged = RecordImportCommand.Run(new(project, file, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(project, DraftName, "Create an entry", "The record file describes a new entry.");
-        var finalized = ProposalCommands.Finalize(new(project, Version, DraftName));
+        var finalized = DraftRationale.Finalize(new(project, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(project, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -294,7 +294,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         var file = NewFile(seed, seed.Main);
         Assert.True(RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person).Succeeded);
         DraftRationale.Author(seed.Project, DraftName, "Create an entry", "The record file describes a new entry.");
-        var finalized = ProposalCommands.Finalize(new(seed.Project, Version, DraftName));
+        var finalized = DraftRationale.Finalize(new(seed.Project, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);

@@ -58,7 +58,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
         Assert.True(before.Succeeded, before.Refusal?.Message);
         await Settled("assess before");
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, PendingChanges.DraftName, pending.Revision));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, PendingChanges.DraftName, pending.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         await Settled("finalize");
@@ -150,7 +150,7 @@ public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
     {
         const string word = "gate-apply-fail";
         var (path, pending) = NewPendingChange(word);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, PendingChanges.DraftName, pending.Revision));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, PendingChanges.DraftName, pending.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var root = RootFor(path);
         var parser = FakeParser.ExecutablePath;
