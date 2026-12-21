@@ -938,6 +938,20 @@ annotation anchors and audit. The Machine store holds what belongs to the instal
 project. When Motif opens a store of another schema it builds a fresh one and carries everything a person or agent wrote
 (Proposals with Drafts, Receipts, the Backlog, Hypotheses, word opinions, review marks, selections and more); only what
 Motif recomputes (Trials, Assessments, Baselines, jobs, caches, indexes) is dropped. The old store is moved aside, the last three kept, for `motif store restore`. There are no per-version upgrade steps.
+
+**Corpus analysis**:
+What Motif keeps about a linguist's own corpus while a grammar is built: each Occurrence's analysis, bound to its
+project, Document and the grammar, parser and packs that produced it, with summaries and history a linguist reads.
+It belongs to one project and lives in the Motif store
+([ADR 0024](docs/adr/0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) D10).
+_Avoid_: cache, parse cache
+
+**Deployable cache**:
+A reusable result keyed by word form and the grammar, pack or parser that produced it, with no project or corpus
+behind it, that any app (Vern, Paratext, a web app) can reuse. PanGloss owns every one
+([ADR 0049](docs/adr/0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md) D1); Motif may read
+one but never keeps its own.
+_Avoid_: corpus analysis, store
 _Avoid_: proposal store, change store, database, repository, queue
 
 **Store relocation**:
