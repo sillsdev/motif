@@ -966,7 +966,7 @@ public sealed class UserDataSweepTests : IDisposable
         var orphanDir = Run(orphanRun, ageDays: 10);
 
         var store = AddLiveProject("boundary", "ignored-run-0000");
-        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = store }.ToString()))
+        using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = store, Pooling = false }.ToString()))
         {
             connection.Open();
             // Place referencedRun straddling the 64 KiB read chunk boundary with long non-candidate words and UTF-8 text.
