@@ -1,12 +1,12 @@
 # ADR 0047 — Issues and epics are Notebook records, recognised by their own fields
 
-**Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes the retired ADR 0043 (the Backlog in the Motif store); the Backlog rules that still hold in code until the rename in #1699 are D7 to D12 below.
+**Status:** Accepted, 2026-12-15 (owner decision, #1699). Supersedes the deleted earlier decision that kept the Backlog in the Motif store; the Backlog rules that still hold in code until the rename in #1699 are D7 to D12 below.
 
 Issues and epics are kept inside the FieldWorks project as ordinary Notebook records, so they travel with the project and are never mistaken for linguistic data.
 
 ## Context
 
-ADR 0043 kept the Backlog in the Motif store so that a lane's working list would not appear in the project, change its digests, or travel to colleagues. The store sits beside one project on one machine, so the list does not follow Send/Receive and is lost with the machine. The owner decided that issues travel with the project.
+That decision kept the Backlog in the Motif store so that a lane's working list would not appear in the project, change its digests, or travel to colleagues. The store sits beside one project on one machine, so the list does not follow Send/Receive and is lost with the machine. The owner decided that issues travel with the project.
 
 Two merges were run with the real Chorus and FLEx Bridge on a synthetic project. With issues as sub-records, moving an issue to another epic while the other side edited it made a copy without the edit. With every issue a top-level record whose parent and position are plain fields, no record was copied or lost, and each conflict was reported.
 
@@ -46,9 +46,9 @@ The merge can produce, without a conflict report, a parent loop, a deleted paren
 - A conflict between two people's edits of one field shows in FieldWorks under View Project Messages; Motif does not read those notes.
 - Each save in FieldWorks rewrites the project file, so issue changes are written together.
 
-## The Backlog until the rename (carried from the retired ADR 0043)
+## The Backlog until the rename (carried from the deleted earlier decision)
 
-Until #1699 moves them into FieldWorks, the Backlog's items live in the Motif store (four tables: items, defined labels, the labels on items and Proposals, and links), and nothing in it writes the FieldWorks project. The store keeps and carries them through upgrades (ADR 0046 D6). ADR 0043's reasons for the store, that a lane's list would otherwise appear in the project and move its digests, are what D1 to D6 reverse.
+Until #1699 moves them into FieldWorks, the Backlog's items live in the Motif store (four tables: items, defined labels, the labels on items and Proposals, and links), and nothing in it writes the FieldWorks project. The store keeps and carries them through upgrades (ADR 0046 D6). Its reasons for the store, that a lane's list would otherwise appear in the project and move its digests, are what D1 to D6 reverse.
 
 ### D7. An item is separate from a Proposal
 

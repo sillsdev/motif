@@ -1,6 +1,6 @@
 # 0044. An ambiguity pattern is a Guide item with one child item per concurrent form
 
-**Status:** Accepted, 2026-12-09. First slice of issue #1455; the decisions are the owner's on #1275 (2026-12-09), and it also carries the still-live decisions of the retired ADR 0041 (D11 to D14).
+**Status:** Accepted, 2026-12-09. First slice of issue #1455; the decisions are the owner's on #1275 (2026-12-09), and it also carries the still-live decisions of the earlier expected-ambiguity evidence design (D11 to D14).
 
 A doubled word is accepted mainly through an approved ambiguity pattern: the difference between its readings once the shared morphs are stripped, such as `X + -ttt.1SG.POSS | X + -tt.GEN + -t.PL`, matched by morpheme identity so a new word that reduces to the pattern is covered. This ADR fixes where a pattern is kept and what may write it. Matching a word to a pattern (it needs the signature of #1453), the gate, coverage, staleness, Apply refusal and person approval are later slices.
 
@@ -78,9 +78,9 @@ Staleness never lands through a Proposal. Just before Apply commits, the pattern
 
 `guide pattern approve <pattern-id>` stages one `guide/pattern/approve` operation: it sets the block to `version: 3` and inserts `approved: <by> <time>` before the closing fence, in place, so Send/Receive merges it like a retirement. A pattern counts once applied whoever stated it (D4, #1466), so approval is a record that a person looked, never a condition: an agent's applied pattern excuses the same words before and after it. `query guide` shows `approved` and `tier` (`approved`, or the class that stated it). A reaffirm keeps version 3. The command is human-only: it is not an agent tool, an agent that runs it with `--autonomous` is refused (`compose.approve-person-only`), and the operation kind is in the approval list that no agent may stage or copy and that makes an agent's Apply refuse a Proposal holding it. Only a readable, current pattern that is neither retired nor approved is approved; a stale one is reaffirmed first. An approval is not undone by Motif; a person may delete the line in FieldWorks, and a retired pattern keeps its line.
 
-## ADR 0041 is retired; what it left standing
+## The earlier evidence design is retired; what it left standing
 
-ADR 0041 kept per-word "expected ambiguity" rows as evidence items in the Guide. Patterns cover what those rows said (#1464), so the rows are removed with no reader kept: `wordform expect stage|clear|list|show`, `guide/evidence/create|removeWords`, the `motif-evidence` parser and the `+evidence` column of `query guide` are deleted. A leftover `Evidence: ...` item is an ordinary Guide child. A word expected to be ambiguous is stated as a pattern over its morphemes; the Trial gate and report read it through the pattern cover. ADR 0041's file is deleted; its decisions that still hold are D11 to D14.
+The earlier design kept per-word "expected ambiguity" rows as evidence items in the Guide. Patterns cover what those rows said (#1464), so the rows are removed with no reader kept: `wordform expect stage|clear|list|show`, `guide/evidence/create|removeWords`, the `motif-evidence` parser and the `+evidence` column of `query guide` are deleted. A leftover `Evidence: ...` item is an ordinary Guide child. A word expected to be ambiguous is stated as a pattern over its morphemes; the Trial gate and report read it through the pattern cover. Its file is deleted; its decisions that still hold are D11 to D14.
 
 ### D11. Agents stage, people promote; attribution is not proof
 

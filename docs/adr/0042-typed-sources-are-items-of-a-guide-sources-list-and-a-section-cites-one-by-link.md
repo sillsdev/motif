@@ -1,6 +1,6 @@
 # 0042. Typed sources are items of a Guide Sources list, and a section cites one by link
 
-**Status:** Accepted, 2026-12-05. Second slice of the Guide work in #1275 (issue #1280); the shape follows the plan on #1275 and the retired ADR 0041, whose evidence commands required a typed source.
+**Status:** Accepted, 2026-12-05. Second slice of the Guide work in #1275 (issue #1280); the shape follows the plan on #1275 and the earlier expected-ambiguity evidence design, whose commands required a typed source.
 
 A Guide section should name what it rests on: a published grammar, a dictionary, a corpus, an outside analyser, an article or a person. FieldWorks has no bibliography type, and a custom field cannot be added to a possibility item from the FLEx interface (ADR 0003 D1), so the source is data the project can already hold.
 

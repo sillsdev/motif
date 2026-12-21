@@ -93,13 +93,13 @@ test is never kept alive by recreating the removed thing in test code. Fixtures 
 
 ### D11. Also removed
 
-`hypothesis` (the hypothesis ledger of the retired ADR 0011, once the grammar skills are rewritten), the GUI App (tagged `gui-paused-2026-12`), and help
+`hypothesis` (the hypothesis ledger, once the grammar skills are rewritten), the GUI App (tagged `gui-paused-2026-12`), and help
 pages that no call log ever reached, after triage. Motif bumps its PanGloss pin only when a grammar lane needs a fix
 or a contract change forces it; it does not track releases.
 
 ## Consequences
 
-- ADR 0011 (hypothesis ledger) and ADR 0043 (Backlog) are retired as files; the Backlog rules live on in ADR 0047 D7 to D12. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
+- The hypothesis-ledger and Backlog ADRs are deleted; the Backlog rules live on in ADR 0047 D7 to D12. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
   what they decide.
 - Agents lose Motif's timing views; `pangloss stats` and `ruleCosts` answer the same questions from PanGloss.
 - An upgrade loses Trials and Baselines but keeps everything a person or agent wrote; the first Trial after an upgrade rebuilds a Baseline.
