@@ -36,6 +36,217 @@ public sealed class StoreHolderTests : IDisposable
         Assert.False(File.Exists(StoreHolder.PathFor(store, deadPid)));
     }
 
+    private const string Here = "host-a|linux|ns1";
+    private const string Old = "2026-01-01T00:00:00.0000000+00:00";
+
+    private string Holder(string store, int pid, string started, string? host = Here, string token = "t")
+    {
+        var path = StoreHolder.PathFor(store, pid);
+        var lines = new List<string> { pid.ToString(), "build", "/root", started, token };
+        if (host is not null) lines.Add(host);
+        File.WriteAllText(path, string.Join("\n", lines));
+        return path;
+    }
+
+    private static StoreHolder.HolderProbe Probe(Func<int, bool>? alive = null, bool local = true) =>
+        new(alive ?? (_ => true), Here, _ => local);
+
+    [Fact]
+    public void ADeadPidOnThisHostIsPlannedAndRemovedAndALiveOneIsNeverListed()
+    {
+        var store = Path.Combine(_directory, "stale.motif.db");
+        var dead = Holder(store, DeadPid(), Old);
+        var live = Holder(store, Environment.ProcessId, RunnerProcess.SelfStartText);
+        var probe = new StoreHolder.HolderProbe(HostId: Here);
+
+        var scan = StoreHolder.Scan(store, probe);
+
+        Assert.Equal([dead], scan.Dead);
+        var removed = StoreHolder.RemoveStale(store, new HashSet<string>(scan.Dead, StringComparer.Ordinal), probe);
+        Assert.Equal([dead], removed.Removed);
+        Assert.True(removed.Bytes > 0);
+        Assert.False(File.Exists(dead));
+        Assert.True(File.Exists(live));
+    }
+
+    [Theory]
+    [InlineData("not a time")]
+    [InlineData("")]
+    [InlineData("2020-01-01T00:00:00.0000000+00:00")]
+    public void ARunningPidIsKeptWhateverStartTimeTheFileRecords(string started)
+    {
+        var store = Path.Combine(_directory, "running.motif.db");
+        var file = Holder(store, 4242, started);
+
+        Assert.Empty(StoreHolder.Scan(store, Probe()).Dead);
+        Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void AFileWhoseContentNamesAnotherPidThanItsFileNameIsKept()
+    {
+        var store = Path.Combine(_directory, "mismatch.motif.db");
+        var path = StoreHolder.PathFor(store, 4242);
+        File.WriteAllText(path, string.Join("\n", 4243, "build", "/root", Old, "t", Here));
+
+        Assert.Empty(StoreHolder.Scan(store, Probe(alive: _ => false)).Dead);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void AShortFileIsKeptEvenWhenItsPidIsGone()
+    {
+        var store = Path.Combine(_directory, "short.motif.db");
+        var path = StoreHolder.PathFor(store, 4242);
+        File.WriteAllText(path, "4242\nbuild");
+
+        Assert.Empty(StoreHolder.Scan(store, Probe(alive: _ => false)).Dead);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void AnUnreadableFileIsKept()
+    {
+        var store = Path.Combine(_directory, "unreadable.motif.db");
+        var path = StoreHolder.PathFor(store, 4242);
+        Directory.CreateDirectory(path);
+
+        Assert.Empty(StoreHolder.Scan(store, Probe(alive: _ => false)).Dead);
+        Assert.True(Directory.Exists(path));
+    }
+
+    [Fact]
+    public void AFileWhoseSuffixIsNotAPidIsIgnored()
+    {
+        var store = Path.Combine(_directory, "suffix.motif.db");
+        var odd = StoreHolder.PathFor(store, 1) + "x";
+        File.WriteAllText(odd, "garbage");
+
+        var scan = StoreHolder.Scan(store, Probe(alive: _ => false));
+
+        Assert.Empty(scan.Dead);
+        Assert.Empty(scan.KeptHostUnknown);
+        Assert.True(File.Exists(odd));
+    }
+
+    [Fact]
+    public void AHolderOfAnotherHostIsNeverJudgedByALocalPid()
+    {
+        var store = Path.Combine(_directory, "foreign.motif.db");
+        var foreign = Holder(store, DeadPid(), Old, host: "other|windows|");
+
+        var scan = StoreHolder.Scan(store, new StoreHolder.HolderProbe(HostId: Here));
+
+        Assert.Empty(scan.Dead);
+        Assert.True(File.Exists(foreign));
+    }
+
+    [LinuxFact]
+    public void ASymlinkIntoASharedMountIsNotLocalWhateverTheLinkItselfSitsOn()
+    {
+        var real = Path.Combine(_directory, "real");
+        Directory.CreateDirectory(real);
+        var link = Path.Combine(_directory, "link");
+        Directory.CreateSymbolicLink(link, real);
+        string[] mounts =
+        [
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw",
+            $"2 1 0:50 / {real} rw - 9p drvfs rw",
+        ];
+
+        Assert.False(RunnerProcess.IsLocalFilesystem(link, mounts));
+        Assert.False(RunnerProcess.IsLocalFilesystem(real, mounts));
+        Assert.True(RunnerProcess.IsLocalFilesystem(link, mounts[..1]));
+    }
+
+    [Fact]
+    public void OnWindowsNoFolderIsLocalSoALegacyDeadHolderIsKeptAsHostUnknown()
+    {
+        Assert.False(RunnerProcess.IsLocalFilesystem(_directory, windows: true));
+        var store = Path.Combine(_directory, "winlegacy.motif.db");
+        var legacy = Holder(store, DeadPid(), Old, host: null);
+
+        var scan = StoreHolder.Scan(store, new StoreHolder.HolderProbe(HostId: Here,
+            IsLocalFilesystem: path => RunnerProcess.IsLocalFilesystem(path, windows: true)));
+
+        Assert.Empty(scan.Dead);
+        Assert.Equal([legacy], scan.KeptHostUnknown);
+        Assert.True(File.Exists(legacy));
+    }
+
+    [LinuxFact]
+    public void ARelativeSymlinkWithDotDotIntoASharedMountIsNotLocal()
+    {
+        var shared = Path.Combine(_directory, "shared");
+        Directory.CreateDirectory(shared);
+        Directory.CreateDirectory(Path.Combine(_directory, "sub"));
+        var near = Path.Combine(_directory, "sub", "near");
+        Directory.CreateSymbolicLink(near, Path.Combine("..", "shared"));
+        var far = Path.Combine(_directory, "sub", "far");
+        Directory.CreateSymbolicLink(far, string.Concat(Enumerable.Repeat("../", 40)) + "mnt/c/proj");
+        string[] mounts =
+        [
+            "1 0 8:1 / / rw - ext4 /dev/sda1 rw",
+            $"2 1 0:50 / {shared} rw - 9p drvfs rw",
+            "3 1 0:51 / /mnt/c rw - 9p drvfs rw",
+        ];
+
+        Assert.False(RunnerProcess.IsLocalFilesystem(near, mounts));
+        Assert.False(RunnerProcess.IsLocalFilesystem(far, mounts));
+        Assert.True(RunnerProcess.IsLocalFilesystem(Path.Combine(_directory, "sub"), mounts[..1]));
+    }
+
+    [LinuxFact]
+    public void ABindMountOrAnUnknownTypeIsNotLocal()
+    {
+        var dir = Path.Combine(_directory, "bound");
+        Directory.CreateDirectory(dir);
+
+        Assert.False(RunnerProcess.IsLocalFilesystem(dir, ["1 0 8:1 / / rw - ext4 /dev/sda1 rw", $"2 1 8:1 /data {dir} rw - ext4 /dev/sda1 rw"]));
+        Assert.False(RunnerProcess.IsLocalFilesystem(dir, ["1 0 8:1 / / rw - fuseblk /dev/sda1 rw"]));
+    }
+
+    [Fact]
+    public void AHolderOfTheCurrentProcessAndOfAnotherLiveProcessAreKept()
+    {
+        var store = Path.Combine(_directory, "livekept.motif.db");
+        var start = HostPlatform.IsWindows
+            ? new ProcessStartInfo("ping", "-n 60 127.0.0.1")
+            : new ProcessStartInfo("sleep", "60");
+        start.UseShellExecute = false;
+        using var other = TestChildren.Start(start);
+        var self = Holder(store, Environment.ProcessId, RunnerProcess.SelfStartText, RunnerProcess.HostId);
+        var child = Holder(store, other.Id, RunnerProcess.Format(RunnerProcess.StartOf(other.Id)), RunnerProcess.HostId);
+
+        var scan = StoreHolder.Scan(store);
+
+        Assert.Empty(scan.Dead);
+        Assert.True(File.Exists(self));
+        Assert.True(File.Exists(child));
+    }
+
+    [Fact]
+    public void AFileFromBeforeTheHostFieldIsRemovedOnlyOnALocalFilesystemAndOtherwiseListedAsHostUnknown()
+    {
+        var store = Path.Combine(_directory, "legacy.motif.db");
+        var legacy = Holder(store, DeadPid(), Old, host: null);
+
+        Assert.Equal([legacy], StoreHolder.Scan(store, new StoreHolder.HolderProbe(HostId: Here, IsLocalFilesystem: _ => true)).Dead);
+        var shared = StoreHolder.Scan(store, new StoreHolder.HolderProbe(HostId: Here, IsLocalFilesystem: _ => false));
+        Assert.Empty(shared.Dead);
+        Assert.Equal([legacy], shared.KeptHostUnknown);
+        Assert.True(File.Exists(legacy));
+    }
+
+    [Fact]
+    public void APublishedHolderRecordsTheHost()
+    {
+        var store = Path.Combine(_directory, "host.motif.db");
+        using var mark = StoreHolder.Publish(store, "/the/root");
+
+        Assert.Equal(RunnerProcess.HostId, Assert.Single(StoreHolder.ReadLive(store)).Host);
+    }
+
     [Fact]
     public void DisposingTheMarkRemovesTheRecord()
     {
@@ -173,4 +384,13 @@ public sealed class StoreHolderTests : IDisposable
     }
 
     public void Dispose() => Directory.Delete(_directory, true);
+}
+
+/// <summary>A fact that runs on Linux only, where the mount table and symlinks these tests use exist for everyone.</summary>
+public sealed class LinuxFactAttribute : FactAttribute
+{
+    public LinuxFactAttribute()
+    {
+        if (!HostPlatform.IsLinux) Skip = "Linux only";
+    }
 }

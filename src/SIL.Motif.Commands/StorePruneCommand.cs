@@ -53,7 +53,9 @@ public sealed record StorePruneRequest(string ProjectPath, bool Apply = false, s
 /// <c>PlanId</c> names that set for the apply. <c>Files</c> lists every file and folder outside the store that the run removes or would remove. <c>AssessmentBytesRemoved</c> estimates the store bytes those Assessments hold from row and payload lengths,
 /// <c>UserDataGroups</c> counts the per-user runs, sources and Baselines by family, disposition and reason with bytes, and
 /// <c>Retained</c> names, for the largest kept entries, the stores and records that keep them. A Plan does not cover
-/// the sidecar files or schema backups; <c>MissingProjects</c> lists each Known project whose folder is gone, which keeps every unowned run, source and Baseline until it is forgotten; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does.
+/// the sidecar files or schema backups; <c>HolderFilesRemoved</c> and <c>HolderBytesRemoved</c> count the stale
+/// <c>.holder-&lt;pid&gt;</c> files of dead processes beside the store that the run removes or, in a Plan, would remove, and
+/// <c>Files</c> names them, and <c>HolderFilesKeptHostUnknown</c> lists holder files of an older format whose host cannot be told and whose folder may be shared, which stay; <c>MissingProjects</c> lists each Known project whose folder is gone, which keeps every unowned run, source and Baseline until it is forgotten; it keeps a run or source a live parse is reading as <c>inUse</c>, as an Apply does.
 /// </summary>
 public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore, long BytesAfter, bool CheckpointComplete,
     int InvocationDirectoriesRemoved = 0, int UnownedDirectoriesKept = 0, long UnownedBytesKept = 0,
@@ -66,7 +68,8 @@ public sealed record StorePruneResponse(int AssessmentsRemoved, long BytesBefore
     bool SidecarOverBudget = false, int SchemaBackupsRemoved = 0, long SchemaBackupBytesRemoved = 0,
     bool Applied = false, string? PlanId = null, long AssessmentBytesRemoved = 0, IReadOnlyList<SweepGroup>? UserDataGroups = null,
     IReadOnlyList<SweepRetained>? Retained = null, IReadOnlyList<string>? Files = null,
-    IReadOnlyList<MissingProject>? MissingProjects = null)
+    IReadOnlyList<MissingProject>? MissingProjects = null, int HolderFilesRemoved = 0, long HolderBytesRemoved = 0,
+    IReadOnlyList<string>? HolderFilesKeptHostUnknown = null)
 {
     /// <summary>The bytes the worker root's runs, sources and Baselines should hold together: 5 GiB.</summary>
     public const long UserDataBudgetBytes = 5L * 1024 * 1024 * 1024;
@@ -217,16 +220,20 @@ public static class StorePruneCommand
             UserDataKept: preview.Kept, InvocationDirectoriesRemoved: preview.RunsRemoved,
             ClosedProposalsEvicted: walk.Closed.Proposals, TrialJobsRemoved: walk.Closed.Jobs, PlanId: plan.Id,
             AssessmentBytesRemoved: estimate, UserDataGroups: preview.Groups, Retained: preview.Retained, MissingProjects: preview.MissingProjects,
-            Files: plan.Files));
+            Files: plan.Files, HolderFilesRemoved: files.HolderFiles.Dead.Count, HolderBytesRemoved: StoreHolder.BytesOf(files.HolderFiles.Dead),
+            HolderFilesKeptHostUnknown: files.HolderFiles.KeptHostUnknown));
     }
 
-    private sealed record PlannedFiles(IReadOnlyList<string> Paths, UserDataSweepResult UserData);
+    private sealed record PlannedFiles(IReadOnlyList<string> Paths, UserDataSweepResult UserData,
+        StoreHolder.HolderScan HolderFiles);
 
     // Read through the plan's views so a Plan and an Apply name the same files.
     private static PlannedFiles PlanFiles(MotifDatabase database, ProjectLocator project, SqliteConnection connection, SqliteTransaction transaction,
         MachineDatabase machine, string root, IReadOnlyList<string> removedInvocations, CancellationToken cancellationToken)
     {
         var paths = new List<string>();
+        var holderFiles = StoreHolder.Scan(database.FullPath);
+        paths.AddRange(holderFiles.Dead);
         paths.AddRange(ReviewInputArtifacts.Unretained(connection, transaction, database.FullPath));
         paths.AddRange(ClosedProposalEvidence.LegacyDirectories(database.FullPath));
         paths.AddRange(JobWordLists.Unretained(connection, transaction, database.FullPath, DateTime.UtcNow));
@@ -242,7 +249,7 @@ public static class StorePruneCommand
         var userData = UserDataSweep.PreviewAfterRelease(machine, root, database.FullPath, UnreferencedRunAge,
             cancellationToken, new HeldStore(database.FullPath, connection, transaction), Forget.Value);
         paths.AddRange(userData.Paths ?? []);
-        return new PlannedFiles(paths, userData);
+        return new PlannedFiles(paths, userData, holderFiles);
     }
 
     private sealed record RetentionWalk(Refusal? Refusal, int Removed, IReadOnlyList<string> RemovedInvocations,
@@ -278,7 +285,7 @@ public static class StorePruneCommand
         IReadOnlyDictionary<string, int> Kept, ClosedEvidenceEviction Closed,
         IReadOnlyList<string>? SourceCandidates = null, IReadOnlyList<string>? Files = null);
 
-    private sealed record ReleasedFiles(SidecarSweep Sidecars, (IReadOnlyList<string> Removed, long Bytes) SchemaBackups,
+    private sealed record ReleasedFiles(SidecarSweep Sidecars, (IReadOnlyList<string> Removed, long Bytes) Holders, (IReadOnlyList<string> Removed, long Bytes) SchemaBackups,
         (int Pruned, int UnownedCount, long UnownedBytes, bool SizeComplete, string Parent,
             IReadOnlyDictionary<string, int> Kept) Reclaimed, UserDataSweepResult? Swept, bool Stopped);
 
@@ -338,6 +345,8 @@ public static class StorePruneCommand
         IReadOnlySet<string>? allowed = null, IReadOnlyCollection<string>? evictedReviewReportIds = null)
     {
         var sidecars = ClosedProposalEvidence.SweepFiles(database, default, allowed, evictedReviewReportIds);
+        // Only an Apply of a Plan removes holder files; a release after a saved Apply leaves them to the next prune.
+        var holders = allowed is null ? ([], 0L) : StoreHolder.RemoveStale(database.FullPath, allowed);
         var schemaBackups = StoreBackupRetention.RemoveSchemaBackups(database.FullPath,
             StoreBackups.BackupsRoot(database.FullPath, project), StoreBackups.PreUpgrade, MotifSchema.CurrentSchema, allowed);
         // A stopped sweep committed whole removals; the rest wait for the next release, so skip the slow compaction.
@@ -348,7 +357,7 @@ public static class StorePruneCommand
         // The held parse lease means no run of this project is unrecorded, so an hour covers clock and publish skew.
         var reclaimed = cache.Reclaim(database, lease, removedInvocations, sweepUserData ? UnreferencedRunAge : null, allowed);
         var swept = sweepUserData && !stopped ? SweepUserData(root, database.FullPath, cancellationToken, allowed) : null;
-        return new ReleasedFiles(sidecars, schemaBackups, reclaimed, swept, stopped);
+        return new ReleasedFiles(sidecars, holders, schemaBackups, reclaimed, swept, stopped);
     }
 
     /// <summary>What <see cref="ReleaseSuperseded"/> removed.</summary>
@@ -427,7 +436,8 @@ public static class StorePruneCommand
             return CommandOutcome<StorePruneResponse>.Success(new StorePruneResponse(removed, before,
                 new FileInfo(database.FullPath).Length, false, reclaimed.Pruned, reclaimed.UnownedCount,
                 reclaimed.UnownedBytes, reclaimed.SizeComplete, reclaimed.Parent,
-                AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
+                AssessmentsKept: kept, RunDirectoriesKept: reclaimed.Kept, Applied: true, PlanId: expectedPlanId, Files: rows.Files,
+                HolderFilesRemoved: files.Holders.Removed.Count, HolderBytesRemoved: files.Holders.Bytes));
         bool first;
         var vacuumed = true;
         bool rewritten;
@@ -456,7 +466,8 @@ public static class StorePruneCommand
             inUse, kept, reclaimed.Kept, swept?.SourcesRemoved ?? releasedSources, swept?.BaselinesRemoved ?? 0,
             swept?.BytesRemoved ?? 0, swept?.BytesKept ?? 0, swept?.Kept, closedEvicted.Proposals, closedEvicted.Jobs,
             sidecars.BytesRemoved, sidecars.BytesKept, sidecars.OverBudget, schemaBackups.Removed.Count,
-            schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files));
+            schemaBackups.Bytes, Applied: true, PlanId: expectedPlanId, Files: rows.Files,
+            HolderFilesRemoved: files.Holders.Removed.Count, HolderBytesRemoved: files.Holders.Bytes));
     }
 
     /// <summary>How old an unreferenced run or source must be before <c>store prune</c> removes it.</summary>

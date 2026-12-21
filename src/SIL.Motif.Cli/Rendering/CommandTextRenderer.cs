@@ -1052,6 +1052,9 @@ public static class CommandTextRenderer
             r.TrialJobsRemoved, r.SidecarBytesRemoved, r.SidecarBytesKept,
             r.SidecarOverBudget ? CliStrings.StorePruneSidecarOverBudget : "", r.SchemaBackupsRemoved,
             r.SchemaBackupBytesRemoved);
+        if (r.HolderFilesRemoved > 0)
+            text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneHolderFormat, r.HolderFilesRemoved,
+                r.HolderBytesRemoved);
         if (r.UserDataKept is not null)
             text += string.Format(CultureInfo.CurrentCulture, CliStrings.StorePruneUserDataFormat, r.SourcesRemoved,
                 r.BaselinesRemoved, r.UserDataBytesRemoved, r.UserDataBytesKept) +
@@ -1089,6 +1092,11 @@ public static class CommandTextRenderer
             lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanMissing, project.Path,
                 project.FirstMissingUtc?.ToString("u", CultureInfo.InvariantCulture) ?? "not yet recorded",
                 project.Forgotten ? "forgotten" : "kept"));
+        if (r.HolderFilesRemoved > 0)
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanHolders, r.HolderFilesRemoved,
+                r.HolderBytesRemoved));
+        foreach (var file in r.HolderFilesKeptHostUnknown ?? [])
+            lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanHolderKept, file));
         foreach (var file in r.Files ?? [])
             lines.Add(string.Format(CultureInfo.CurrentCulture, CliStrings.StorePrunePlanFile, file));
         return string.Join(Environment.NewLine, lines) + Environment.NewLine;
