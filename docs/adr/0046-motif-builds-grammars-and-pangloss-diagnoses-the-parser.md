@@ -1,6 +1,6 @@
 # ADR 0046 — Motif builds grammars; PanGloss diagnoses the parser
 
-**Status:** Accepted, 2026-12-15 (owner grill, epic below).
+**Status:** Accepted, 2026-12-15 (owner grill, epic below). D2 and D3 are one case of the boundary in [ADR 0049](0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md).
 
 ## Context
 
@@ -99,7 +99,7 @@ or a contract change forces it; it does not track releases.
 
 ## Consequences
 
-- ADR 0011 is superseded; ADR 0043 stays accepted. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
+- ADR 0011 is superseded when `hypothesis` goes (#1684); the Backlog ADR is deleted and its Backlog rules live on in ADR 0047 D7 to D12. ADRs 0001, 0019, 0020, 0022, 0023 and 0034 are edited by the slice that changes
   what they decide.
 - Agents lose Motif's timing views; `pangloss stats` and `ruleCosts` answer the same questions from PanGloss.
 - An upgrade loses Trials and Baselines but keeps everything a person or agent wrote; the first Trial after an upgrade rebuilds a Baseline.

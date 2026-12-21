@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>The Backlog (ADR 0043): what may be recorded, how state is read off linked Proposals, and what survives an export.</summary>
+/// <summary>The Backlog (ADR 0047): what may be recorded, how state is read off linked Proposals, and what survives an export.</summary>
 public sealed class BacklogCommandsTests : IDisposable
 {
     private const string V = "1.0";

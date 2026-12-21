@@ -84,88 +84,28 @@ its measurement results do not belong in the language project.
 
 ### D7. Upgrades carry authored data and written summaries
 
-Construct the current schema in a separate file under ownership and exclusive-use locks; copy every table on the
-carried list (the Proposal tables with their Drafts, Receipts, Backlog, Hypotheses, opinions, marks, dispositions,
-Requests, selections, phonology example sets, relocations, store id) by column name, verify, and only then replace the old store. A column the
-old store lacks takes its default. Unparseable Proposal revisions are copied as they are. Source/output inspection leaves the source untouched. Refuse newer schemas. No blanket refusal/recreation of
-older project stores is permitted in place of preserving authored work. The 2026-11-25 amendment below
-replaces the earlier rules that MCP cannot initiate an upgrade and that the machine store has a separate policy. `store relocate` points a copied store at its project's new
-path after confirmation and a project-identity check, and records the old path, new path, time and basis in the
-store's `StoreRelocations` history, which an upgrade does not carry: it carries.
+Construct the current schema in a separate file under ownership and exclusive-use locks; copy every table on the carried list (the Proposal tables with their Drafts, Receipts, Backlog, Hypotheses, opinions, marks, dispositions, Requests, selections, phonology example sets, relocations, store id) by column name, verify, and only then replace the old store. A column the old store lacks takes its default. Unparseable Proposal revisions are copied as they are. Source/output inspection leaves the source untouched. Refuse newer schemas: upgrade is not offered for them, install the newer Motif. Refusing or recreating an older project store in place of preserving authored work is not permitted. MCP can initiate an upgrade, and the machine store has no separate policy. `store relocate` points a copied store at its project's new path after confirmation and a project-identity check, and records old path, new path, time and basis in `StoreRelocations`, which an upgrade carries.
 
-A project store of an older schema is not migrated step by step: parsing is fast enough that dropping and rerunning cached Trial data on a schema change beats migrating or persisting full-corpus sidecar copies on SSD. Trials, Assessments, Baselines, Jobs, review
-reports, sidecar inputs and indexes are dropped and rebuilt when a command needs them; Proposal Differences (summaries, Cases, occurrences and
-buckets) are carried, because once a Proposal is applied or declined nothing can rebuild them (amended 2026-12-15). An upgrade
-cannot erase an unreadable Proposal revision just because the current operation registry cannot parse it.
+A project store of an older schema is not migrated step by step: parsing is fast enough that dropping and rerunning cached Trial data beats migrating or persisting full-corpus sidecar copies. Trials, Assessments, Baselines, Jobs, review reports, sidecar inputs and indexes are dropped and rebuilt when a command needs them. Proposal Differences (summaries, Cases, occurrences and buckets) are carried, because once a Proposal is applied or declined nothing can rebuild them (amended 2026-12-15). There is no step table and no per-schema fixture: a schema bump changes nothing about the upgrade.
 
-**A project store is replaced, not migrated (amended 2026-12-15).** Zero migration applies to all disposable cached Trial data; there is no step table and no per-schema fixture:
-a schema bump changes nothing about the upgrade.
-
-- Open builds the fresh store beside the old one (`<store>.rebuilding`), copies the Proposal tables and Receipts, and
-  swaps. A crash before the swap leaves the old store usable; a crash after the old file is removed is finished by the
-  next open. Another process opening meanwhile waits on the store owner lock or refuses cleanly.
-- The notice is one line naming what was kept (Proposals, Receipts and each other carried table with rows) and what was
-  dropped with its row counts. A Proposal whose Trial is gone reports "no Trial yet". Every table of the schema is on the
-  carried list or the recomputable list in `StoreCarry`; a test fails for a table on neither.
-- A row that cannot be carried (a constraint, a dangling reference) refuses the upgrade, names the table and why, and
-  leaves the old store untouched. The old main file is removed before its write-ahead log, so a crash never leaves an
-  older main file without the log's committed rows.
-- A newer store is refused. Upgrade is not offered for it: install the newer Motif. An upgrade always keeps the old store: once the
-  new one is complete the old main file, with its write-ahead log folded in, is moved (not copied) into
-  `<stem>.motif-backups/pre-upgrade-schema<N>-<time>` with a receipt, the folder `motif store restore` already takes. The
-  last three such folders are kept under the existing caps, the newest is never deleted automatically, and old ones go
-  only after the new store has been reopened and read; manual and pre-restore folders are never touched. They count toward
-  the store's budget and prune's report. If the old store cannot be kept the upgrade is refused and the old store stays where it was. The upgrade's one line
-  names the folder.
-- The machine store is rebuilt after a backup, taken to `motif.db-backups` beside `motif.db` under the same caps.
-  `KnownProjects` (its `ProjectTag` is chosen by a person) is carried across; `Usage` is recomputable and dropped. A
-  newer machine store is refused and left alone.
-- MCP upgrades too, so installing a newer Motif does not stop an open MCP client. Its first tool result carries the
-  same notice. A failed upgrade changes nothing.
+- Open builds the fresh store beside the old one (`<store>.rebuilding`), copies the Proposal tables and Receipts, and swaps. A crash before the swap leaves the old store usable; a crash after the old file is removed is finished by the next open. Another process opening meanwhile waits on the store owner lock or refuses cleanly.
+- The notice is one line naming what was kept (each carried table with rows) and what was dropped with its row counts. A Proposal whose Trial is gone reports "no Trial yet". Every table is on the carried list or the recomputable list in `StoreCarry`; a test fails for a table on neither.
+- A row that cannot be carried (a constraint, a dangling reference) refuses the upgrade, names the table and why, and leaves the old store untouched. The old main file is removed before its write-ahead log, so a crash never leaves an older main file without the log's committed rows.
+- An upgrade always keeps the old store: once the new one is complete, the old main file (write-ahead log folded in) is moved, not copied, into `<stem>.motif-backups/pre-upgrade-schema<N>-<time>` with a receipt, the folder `motif store restore` already takes. The last three such folders are kept under the existing caps, the newest is never deleted automatically, old ones go only after the new store has been reopened and read, and manual and pre-restore folders are never touched. They count toward the store's budget and prune's report. If the old store cannot be kept, the upgrade is refused. The upgrade's one line names the folder.
+- The machine store is rebuilt after a backup to `motif.db-backups` beside `motif.db` under the same caps. `KnownProjects` (its `ProjectTag` is chosen by a person) is carried; `Usage` is recomputable and dropped. A newer machine store is refused and left alone.
+- MCP upgrades too, so installing a newer Motif does not stop an open MCP client; its first tool result carries the same notice. A failed upgrade changes nothing.
 
 ### D8. Project and per-user byte budgets are housekeeping targets
 
-The project target is 100 MB of used pages, excluding SQLite free pages. Trial `Assessments` are stored as `BaseAssessmentId` delta-overlays with content-hashed Brotli payloads (`AssessmentWordPayloads`, comparing parser-produced columns only for Trial overlays, using `RestrictToSelection` instead of listing removed words when fewer words are kept than dropped, and compacting back to a snapshot at depth 8 or >25% delta on promotion). `RetainedInvocations` compresses large selection descriptors and scopes in `AssessmentWordPayloads` (v95), and `JobWordLists` compresses `.job-inputs/*.words.json.gz`. `ReviewReports` store only material cases (changed, flagged, stopped, incomplete, limitation, explicit, or non-unchanged parser work), omitting unchanged set members from `ReviewReportCases` and hydrating them on demand from `FrozenReviewInputs` and SQLite `Assessments`. Candidate Proposal Trials keep imported snapshots ephemeral in Trial scratch, skip `AfterGrammarCache` persistence during `TrialAffectedFreeze` (and drop `.bak` files written by LibLCM `Save`), pass `--cache-dir` only for the shared Baseline side of `pangloss screen`, stop writing unused `first-pass.*`/`retry.*` copies during stopped-word retries, and discard candidate run and source folders from `wr/` once SQLite commits (Parsimony reconstructs candidates from Baseline plus Dry Run and verifies `GrammarSourceSha256`, reading stored cases directly from SQLite).
+The project target is 100 MB of used pages, excluding SQLite free pages. Trial `Assessments` are stored as `BaseAssessmentId` delta-overlays with content-hashed Brotli payloads (`AssessmentWordPayloads`; Trial overlays compare parser-produced columns only, use `RestrictToSelection` when fewer words are kept than dropped, and compact back to a snapshot at depth 8 or over 25% delta on promotion). `RetainedInvocations` and `JobWordLists` compress selection descriptors, scopes and `.job-inputs/*.words.json.gz`. `ReviewReports` store only material cases (changed, flagged, stopped, incomplete, limitation, explicit, or non-unchanged parser work), omitting unchanged set members from `ReviewReportCases` and hydrating them on demand from `FrozenReviewInputs` and SQLite `Assessments`. Candidate Proposal Trials keep imported snapshots ephemeral in Trial scratch, skip `AfterGrammarCache` persistence during `TrialAffectedFreeze` (and drop LibLCM `.bak` files), pass `--cache-dir` only for the shared Baseline side of `pangloss screen`, stop writing unused `first-pass.*`/`retry.*` copies during stopped-word retries, and discard candidate run and source folders from `wr/` once SQLite commits (Parsimony reconstructs candidates from Baseline plus Dry Run and verifies `GrammarSourceSha256`).
 
-**Closed Proposals release their Trial evidence.** Prune, and each completed Trial, remove the
-Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the three with the latest
-Receipts, three matching the pre-upgrade backup count): its completed Trial Jobs and review reports,
-its removable Assessments, unreferenced `.review-before` snapshots, and unreferenced entries in the shared content-addressed `.review-inputs` catalog (plus any leftover legacy `.trial-exports`, `.review-readings`, or `.review-evidence` folders from earlier versions; active Trials write none of those three legacy sidecars, keeping review ledgers in memory until sparse SQLite publish). Source copies and runs the removed Jobs and Assessments named then
-fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last
-three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is
-derived, so a Trial is rerun, never migrated. Prune reports `sidecarOverBudget` if remaining sidecars exceed 1 GiB instead of trading live evidence away. Prune also deletes a `<store>.schemaN.bak` once a
-verified pre-upgrade backup folder of the same or a newer schema exists, so a `.bak` that is the only pre-upgrade copy stays.
+**Closed Proposals release their Trial evidence.** Prune, and each completed Trial, remove the Trial evidence of every closed Proposal (rejected, withdrawn, superseded, or applied beyond the three with the latest Receipts, matching the pre-upgrade backup count): its completed Trial Jobs and review reports, removable Assessments, unreferenced `.review-before` snapshots and unreferenced entries in the shared content-addressed `.review-inputs` catalog (plus leftover legacy `.trial-exports`, `.review-readings` or `.review-evidence` folders; active Trials write none of them). Source copies and runs those Jobs and Assessments named then fall to the worker-root sweep. Never touched: a Proposal that is proposed, deferred or has a Draft, an active job, the last three applied, a Receipt or Report citation, a pin, or a Proposal an Example Set revision cites. Evicted evidence is derived, so a Trial is rerun, never migrated. Prune reports `sidecarOverBudget` if remaining sidecars exceed 1 GiB instead of trading live evidence away, and deletes a `<store>.schemaN.bak` once a verified pre-upgrade backup folder of the same or a newer schema exists, so a `.bak` that is the only pre-upgrade copy stays.
 
-The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily.
-In `assessment-sources`, `UserDataSweep.Sweep()` prunes unreferenced regular files as well as directories under the same
-ownership and age rules, while `SweepOrphans()` removes transient `.tmp-` staging entries immediately under the
-exclusive source lock.
-Referenced entries remain protected for actual use. Otherwise ordinary unreferenced runs age out at seven
-days; unreferenced sources/Baselines are budget-evicted oldest first after at least a day, not by age alone.
-Sources also have their own 3 GB budget and runs 1 GB, enforced when a new one is retained, least recently
-used first (a reuse refreshes last use), keeping the three newest of each family; see docs/configuration.md.
-An applied store prune also removes this project's unreferenced run directories after an hour under its
-parse lease and invokes the per-user sweep without a byte threshold and with a one-hour minimum age.
-Close/inactivity release below need not wait for these ages. Bare `store prune` is a read-only Plan that
-lists every row set and every file and folder an apply would remove and names them with a plan id;
-`store prune --apply --plan <planId>` re-plans under the parse lease and refuses, removing nothing, when the id differs.
+The worker-root assessment-runs, assessment-sources and Baselines target 5 GB, swept at startup and daily. In `assessment-sources`, `UserDataSweep.Sweep()` prunes unreferenced regular files and directories under the same ownership and age rules, and `SweepOrphans()` removes transient `.tmp-` staging entries immediately under the exclusive source lock. Referenced entries stay protected for actual use. Unreferenced runs age out at seven days; unreferenced sources and Baselines are budget-evicted oldest first after at least a day. Sources also have a 3 GB budget and runs 1 GB, enforced when a new one is retained, least recently used first (a reuse refreshes last use), keeping the three newest of each family (docs/configuration.md). An applied store prune also removes this project's unreferenced run directories after an hour under its parse lease and invokes the per-user sweep with no byte threshold and a one-hour minimum age. Close and inactivity release (D9, D10) need not wait for these ages. Bare `store prune` is a read-only Plan listing every row set, file and folder an apply would remove, with a plan id; `store prune --apply --plan <planId>` re-plans under the parse lease and removes nothing if the id differs.
 
-Account for every Known project/store and run owner marker before removing unowned/shared material.
-Unreadable stores/markers and missing project folders protect uncertain entries. Missing-folder age begins
-at the first observed absence, not last use; clear the marker if it returns. After 30 days missing the
-registry entry may be dropped. A missing owner-store run can go only after 30 days with all projects
-accounted for. An unregistered store without any run marker is undiscoverable and its Baselines are at risk
-only under the byte budget. A removed Baseline requires explicit capture; reads do not recapture it.
+Account for every Known project, store and run owner marker before removing unowned or shared material. Unreadable stores or markers and missing project folders protect uncertain entries. Missing-folder age begins at the first observed absence, not last use; clear the marker if it returns. After 30 days missing, the registry entry may be dropped. A missing owner-store run can go only after 30 days with all projects accounted for. An unregistered store without any run marker is undiscoverable, and its Baselines are at risk only under the byte budget. A removed Baseline requires explicit capture; reads do not recapture it. A Known project whose folder is gone protects every unowned run, source and Baseline for the 30-day grace, because its store cannot be read to say what it needs (amended 2026-12-16: a lane that deletes scratch project copies held 4 GB this way). A Plan lists each missing project with when a sweep first saw it missing, and `store prune --forget-missing [<fwdata>]` drops one or all at once, only when asked. A Plan and an Apply report the bytes kept and set `userDataOverBudget` above the 5 GB target; that is a warning, never a refusal.
 
-A Known project whose folder is gone protects every unowned run, source and Baseline for the 30-day grace, because its store
-cannot be read to say what it needs (amended 2026-12-16: a lane that deletes scratch project copies held 4 GB this way). A Plan
-lists each missing project with when a sweep first saw it missing, and `store prune --forget-missing [<fwdata>]` drops one or all
-of them at once, only when asked. A Plan and an Apply report the bytes kept and set `userDataOverBudget` above the 5 GB target; that is a warning, never a refusal.
-
-Budgets are not physical ceilings or admission quotas. Add no project cap, working-space reservation or
-storage-based refusal. Primary corpus files/metadata are uncapped and never evicted. Approximately 10 MB of
-retained evidence per ordinary closed Proposal is a design target, never a reason to trim authored content.
-Report primary assets, retained computation and temporary high-water space separately.
+Budgets are not physical ceilings or admission quotas. Add no project cap, working-space reservation or storage-based refusal. Primary corpus files and metadata are uncapped and never evicted. About 10 MB of retained evidence per ordinary closed Proposal is a design target, never a reason to trim authored content. Report primary assets, retained computation and temporary high-water space separately.
 
 ### D9. Committed closure releases computed ownership immediately
 

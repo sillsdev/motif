@@ -60,5 +60,5 @@ real-window tests are not exceptions. Headless rendering can still expose render
 Screenshots let people judge appearance, readability and agreement with the FieldWorks guide. The automated gate
 cannot catch a visual problem it has no invariant for; fixing such a problem includes adding that invariant.
 Walkthrough media follows [ADR 0029](0029-help-walkthroughs-and-the-docs-site-come-from-one-source.md), and
-installed-package replay follows [ADR 0031](0031-motif-ships-as-one-velopack-payload-per-runtime.md) under the same
+installed-package replay is covered by [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md) under the same
 headless restriction.

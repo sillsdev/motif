@@ -65,8 +65,7 @@ such as `[Apply](cmd:apply)` and `[Proposal](term:proposal)`, with multi-word co
 limited to Released ones. Each reader resolves these into its own links. Screenshots, clips and richer media are
 online only; window and CLI present text and a page URL.
 
-The window's labels, tooltips, messages, accessible names and shortcut labels use .resx under
-[ADR 0027](0027-the-window-follows-fieldworks.md). The site reads neutral .resx for control Titles. Shared Help
+The window's labels, tooltips, messages, accessible names and shortcut labels use .resx (the window is removed, ADR 0046 D11). The site reads neutral .resx for control Titles. Shared Help
 content remains JSON/Markdown because the CLI and site consume it; it is not extracted into window resources.
 
 ### D5. Publish one public Starlight site for users and developers
@@ -107,5 +106,5 @@ primary shared source because they complicate translation, accessibility, reprod
 
 Control and Walkthrough tests assert behavior. Headless layout, contrast, reachability and automation-id checks
 validate the UI. A person requests captures to judge appearance; generating or comparing a picture does not
-decide readiness. Installed-product replay and its real-parser twins are defined by
-[ADR 0031](0031-motif-ships-as-one-velopack-payload-per-runtime.md).
+decide readiness. Installed-product replay and its real-parser twins went with the Velopack payload
+(retired, [ADR 0045](0045-motif-ships-as-a-cli-only-package-and-for-people-as-a-vs-code-extension.md)).

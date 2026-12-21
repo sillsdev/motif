@@ -62,7 +62,7 @@ public sealed record BacklogLinkRow(
     string? Answer);
 
 /// <summary>
-/// The Backlog of one store: items, labels and links. It is authored workflow data, so a store upgrade keeps it (ADR 0043).
+/// The Backlog of one store: items, labels and links. It is authored workflow data, so a store upgrade keeps it (ADR 0047).
 /// This class only reads and writes rows; the rules about what may be recorded when live in <c>BacklogCommands</c>.
 /// </summary>
 public sealed class BacklogRepository

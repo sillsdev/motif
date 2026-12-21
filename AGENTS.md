@@ -1,5 +1,7 @@
 # AGENTS.md
 
+**Boundary rule:** anything a deployed app (Vern, Paratext, a web app) would need, such as text intake, normalization, tokenizing, classification, parsing or spell checking, belongs in PanGloss and Motif calls it; Motif builds grammars. See [ADR 0049](docs/adr/0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md).
+
 ## Build and test with these, not with `dotnet` directly
 
 ```

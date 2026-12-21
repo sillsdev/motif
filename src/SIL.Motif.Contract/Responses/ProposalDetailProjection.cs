@@ -203,7 +203,7 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideReaffirmations? Reaffirmations { get; init; }
 
-    /// <summary>The labels on the Proposal (Backlog labels, ADR 0043); null when it has none.</summary>
+    /// <summary>The labels on the Proposal (Backlog labels, ADR 0047); null when it has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? Labels { get; init; }
 

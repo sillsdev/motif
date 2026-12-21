@@ -25,8 +25,7 @@
       ],
       "sources": [
         "Subset Principle",
-        "ADR 0020",
-        "ADR 0027"
+        "ADR 0020"
       ]
     },
     {
@@ -39,7 +38,6 @@
       ],
       "sources": [
         "ADR 0020",
-        "ADR 0027",
         "Black §3.1.3"
       ]
     },

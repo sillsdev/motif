@@ -585,7 +585,7 @@ public static class CommandCatalog
                 "proposal looked-at --project <fwdata> --proposal <id> --entry <key> [--content-digest <digest> " +
                 "--evidence-digest <digest>] [--clear] [--json]",
             }) },
-        // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0043).
+        // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0047).
         new CommandDescriptor("proposal label add", typeof(AddProposalLabelRequest), typeof(ProposalMetaResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "proposal", new[] { "proposal label add <proposalId|draftName> <label>[,<label>...] --project <fwdata> [--json]" }) },
         new CommandDescriptor("proposal label remove", typeof(RemoveProposalLabelRequest), typeof(ProposalMetaResponse),
