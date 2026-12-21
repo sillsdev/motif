@@ -1162,10 +1162,46 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("capped", CappedEvidence)]), ["word"]);
         Assert.Equal(TrialGateState.Green, result.Gate!.State);
         Assert.Empty(result.Gate.StoppedWords);
-        Assert.Equal(["word\tparsed before"], result.Report.ExpectedCappedWords);
+        Assert.Equal(["word\twork-limit; parsed before"], result.Report.ExpectedCappedWords);
         Assert.Null(result.Report.DeclaredCappedButParsed);
         Assert.Contains("expected-capped", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
-        Assert.Contains("word (parsed before)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+        Assert.Contains("word (work-limit; parsed before)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+    }
+
+    [Fact]
+    public void ADeclaredWordCappedByMemoryIsExcusedAndNamesTheMemoryLimit()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("memory-capped", CappedEvidence)]), ["word"]);
+        Assert.Equal(TrialGateState.Green, result.Gate!.State);
+        Assert.Empty(result.Gate.StoppedWords);
+        Assert.Equal(["word\tmemory-limit; parsed before"], result.Report.ExpectedCappedWords);
+        var text = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result);
+        Assert.Contains("word (memory-limit; parsed before)", text);
+        Assert.DoesNotContain("work limit", text);
+        var stopped = Assert.Single(result.Report.StoppedWords!);
+        Assert.Equal(["The parser reached the word's memory limit."], stopped.Details);
+    }
+
+    [Fact]
+    public void AMemoryCapAndAWorkCapAreBothExcusedAndEachNamesItsOwnLimit()
+    {
+        var memory = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("memory-capped", CappedEvidence)]), ["word"]);
+        var work = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("capped", CappedEvidence)]), ["word"]);
+        Assert.Equal(TrialGateState.Green, memory.Gate!.State);
+        Assert.Equal(TrialGateState.Green, work.Gate!.State);
+        Assert.Contains("memory-limit", Assert.Single(memory.Report.ExpectedCappedWords!));
+        Assert.Contains("work-limit", Assert.Single(work.Report.ExpectedCappedWords!));
+        Assert.DoesNotContain("work-limit", memory.Report.ExpectedCappedWords![0]);
+        Assert.DoesNotContain("memory-limit", work.Report.ExpectedCappedWords![0]);
+    }
+
+    [Fact]
+    public void AnUndeclaredMemoryCappedWordStillFailsTheGate()
+    {
+        var result = ReadCapped(_ => ([Case("analysed", Analysed("word"))], [Case("memory-capped", CappedEvidence)]), null);
+        Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+        Assert.Equal(["word"], result.Gate.StoppedWords);
+        Assert.Null(result.Report.ExpectedCappedWords);
     }
 
     [Fact]
@@ -1173,8 +1209,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     {
         var result = ReadCapped(_ => ([Case("capped", CappedEvidence)], [Case("capped", CappedEvidence)]), ["word"]);
         Assert.Equal(TrialGateState.Green, result.Gate!.State);
-        Assert.Equal(["word\tcapped before too"], result.Report.ExpectedCappedWords);
-        Assert.Contains("word (capped before too)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
+        Assert.Equal(["word\twork-limit; capped before too"], result.Report.ExpectedCappedWords);
+        Assert.Contains("word (work-limit; capped before too)", SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result));
     }
 
     [Fact]
@@ -1382,12 +1418,12 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     public void TheDeclaredSetsEchoAndDigestCarryExpectedCappedWords()
     {
         var without = new SIL.Motif.Model.Receipts.TrialGateWaiver("report/1", "sha256:abc", []);
-        var with = without with { ExpectedCapped = ["word\tparsed before"] };
+        var with = without with { ExpectedCapped = ["word\twork-limit; parsed before"] };
         var plain = AutonomousTrialGate.EchoOf(without with { GoldDoubled = [] })!;
         var echo = AutonomousTrialGate.EchoOf(with)!;
-        Assert.Equal(["word\tparsed before"], echo.ExpectedCapped);
+        Assert.Equal(["word\twork-limit; parsed before"], echo.ExpectedCapped);
         Assert.NotEqual(plain.Digest, echo.Digest);
-        Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], [], ["word\tparsed before"]), echo.Digest);
+        Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], [], ["word\twork-limit; parsed before"]), echo.Digest);
         Assert.Equal(AutonomousTrialGate.DeclaredSetsDigest("sha256:abc", [], []), plain.Digest);
     }
 

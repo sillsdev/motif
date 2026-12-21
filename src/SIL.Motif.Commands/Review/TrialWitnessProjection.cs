@@ -320,7 +320,7 @@ internal sealed class TrialWitnessReader
                 (TrialWitnessStatus.Stopped, "parser-stopped") :
             row.Outcome == "skipped" ? (TrialWitnessStatus.Skipped, "not-measured") :
             (TrialWitnessStatus.InvalidEvidence, "invalid-evidence");
-        var causes = new List<TrialWitnessCause> { new(reason, ReviewCaseClassifier.InvalidDetails(morphology)) };
+        var causes = new List<TrialWitnessCause> { new(reason, ReviewCaseClassifier.InvalidDetails(morphology, row.Outcome)) };
         if (morphology is { InvalidShape: true }) causes.Add(new("invalid-shape", ["The parser could not segment the word with the phoneme inventory."]));
         if (morphology?.Refusal is { } refusal && refusal.Code != reason)
             causes.Add(new(refusal.Code, [refusal.Reason]));

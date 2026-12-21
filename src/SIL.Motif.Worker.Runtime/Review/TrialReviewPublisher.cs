@@ -547,7 +547,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private static ReviewCaseSideFacts SideState(ReviewCaseSideFacts side, TrialReviewObservation? observation) =>
         observation?.Completion is Completion.Stopped or Completion.Unavailable
             ? side with { Completion = observation.Completion, StopReasons = observation.StopReasons, Outcome = observation.Outcome,
-                StopDetails = ReviewCaseClassifier.InvalidDetails(observation.Morphology) }
+                StopDetails = ReviewCaseClassifier.InvalidDetails(observation.Morphology, observation.Outcome) }
             : side;
 
     internal static IEnumerable<ReadingRow> Readings(IReadOnlyList<ReviewAssertion> assertions,
