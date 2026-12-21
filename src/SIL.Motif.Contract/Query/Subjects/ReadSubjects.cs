@@ -125,6 +125,7 @@ public static class ReadSubjects
         Count("adjacency", "An ad hoc prohibition's adjacency, the integer FieldWorks stores: 0 anywhere, 1 somewhere-to-right, 2 somewhere-to-left, 3 adjacent-to-right, 4 adjacent-to-left (the names compose-author-adhoc-prohibition takes); null for any other object."),
         Text("member-ids", "An ad hoc prohibition's members in order, first then rest, as canonical ids separated by ', ': allomorph ids for an allomorph prohibition, morpheme (MSA) ids for a morpheme prohibition; null for any other object."),
         Text("member-labels", "The same members as readable names, separated by ', ': a form's text with its entry's headword, or an analysis's entry headword and kind."),
+        Many("slots", "An affix template's slots in word order, one name each: the prefix slots outermost first, then [stem], then the suffix slots; test with has, such as --where 'slots has Tense'. Null for any other object."),
         Count("uses", "How many objects refer to it."),
         Text("kind", "A compound rule's kind: endo (endocentric, MoEndoCompound) or exo (exocentric, MoExoCompound); null for any other object."),
         Text("left-category", "A compound rule's left member: the category it requires."),
@@ -142,7 +143,7 @@ public static class ReadSubjects
         Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
         Preset("guid", "The object's guid.", SubjectColumnKind.Text),
-    ], ["id", "class", "label", "graphemes", "abbreviation", "uses"], "label", "motif query objects --project <fwdata>");
+    ], ["id", "class", "label", "graphemes", "abbreviation", "slots", "uses"], "label", "motif query objects --project <fwdata>");
 
     /// <summary>Uses: one row per object that refers to a grammar object.</summary>
     public static readonly SubjectDescriptor Uses = new("uses", "ICmObject", "One row per object that refers to a grammar object, with the role the reference plays.",

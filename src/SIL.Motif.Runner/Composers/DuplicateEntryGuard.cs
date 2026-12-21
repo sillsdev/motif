@@ -23,8 +23,9 @@ namespace SIL.Motif.Runner.Composers;
 /// <param name="Gloss">The sense's gloss.</param>
 /// <param name="Detail">The slots, classes, features and environments, in <see cref="DuplicateEntryGuard.DetailNames"/> order.</param>
 /// <param name="Origin">Where the entry comes from, such as "Draft 'a'".</param>
+/// <param name="ProposalId">The id of the stored Proposal or Draft that would add the entry, or null when it comes from elsewhere.</param>
 public sealed record PendingEntry(Guid Entry, string Form, Guid MorphType, Guid Category, Guid? ToCategory, string Gloss,
-    IReadOnlyList<string> Detail, string Origin);
+    IReadOnlyList<string> Detail, string Origin, string? ProposalId = null);
 
 /// <summary>An existing entry that shares a new entry's form, morph type, category and gloss.</summary>
 /// <param name="Entry">The existing entry's id.</param>
@@ -32,7 +33,8 @@ public sealed record PendingEntry(Guid Entry, string Form, Guid MorphType, Guid 
 /// <param name="Form">The shared form.</param>
 /// <param name="Gloss">The shared gloss.</param>
 /// <param name="Differs">What differs, empty when the whole analysis is the same.</param>
-public sealed record EntryMatch(Guid Entry, string Origin, string Form, string Gloss, IReadOnlyList<string> Differs)
+/// <param name="ProposalId">The id of the stored Proposal or Draft that holds the entry, or null when the project does.</param>
+public sealed record EntryMatch(Guid Entry, string Origin, string Form, string Gloss, IReadOnlyList<string> Differs, string? ProposalId = null)
 {
     /// <summary>True when nothing differs, so the parser would read the entry's words twice.</summary>
     public bool Identical => Differs.Count == 0;
@@ -176,13 +178,13 @@ public static class DuplicateEntryGuard
             if (other.Entry != creating && other.Form.Normalize(NormalizationForm.FormC) == form &&
                 other.Gloss.Normalize(NormalizationForm.FormC).Trim() == gloss &&
                 other.MorphType == morph && other.Category == category && other.ToCategory == to)
-                found.Add(new EntryMatch(other.Entry, other.Origin, form, gloss, Differences(other.Detail, detail)));
+                found.Add(new EntryMatch(other.Entry, other.Origin, form, gloss, Differences(other.Detail, detail), other.ProposalId));
         // An entry with two matching senses is one finding, and an identical one outranks a near one.
         return found.GroupBy(match => match.Entry).Select(group => group.OrderBy(match => match.Differs.Count).First()).ToArray();
     }
 
     /// <summary>The entries a Draft's operations create, with the facts the duplicate test reads.</summary>
-    public static IReadOnlyList<PendingEntry> PendingFrom(IReadOnlyList<OperationEnvelope> operations, string origin)
+    public static IReadOnlyList<PendingEntry> PendingFrom(IReadOnlyList<OperationEnvelope> operations, string origin, string? proposalId = null)
     {
         var senseOwner = new Dictionary<string, string>(StringComparer.Ordinal);
         var senseMsa = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -293,7 +295,7 @@ public static class DuplicateEntryGuard
                 Ids(formEnvironments.GetValueOrDefault(formKey)),
                 kinds.GetValueOrDefault(msaId) ?? "",
             ];
-            found.Add(new PendingEntry(entryId.ToGuid(), form.Text, morphId.ToGuid(), fromId.ToGuid(), to, gloss, detail, origin));
+            found.Add(new PendingEntry(entryId.ToGuid(), form.Text, morphId.ToGuid(), fromId.ToGuid(), to, gloss, detail, origin, proposalId));
         }
         return found;
     }
@@ -324,9 +326,12 @@ public static class DuplicateEntryGuard
     private static void Refuse(IReadOnlyList<EntryMatch> duplicates)
     {
         var first = duplicates[0];
+        var held = duplicates.FirstOrDefault(match => match.ProposalId is not null);
+        var withdraw = held is null ? null : $"withdraw --proposal {held.ProposalId} --project <fwdata>";
         throw new DuplicateEntryRefusal(
             $"'AuthorLexicalEntry': {Describe(duplicates)} already has the form '{first.Form}', this category, the gloss '{first.Gloss}' and the same slots, classes, features and environments; " +
-            "a second entry would make the parser read each of its words twice. Add a sense to the existing entry, or change the gloss, a slot, a class, a feature or an environment if this is a different morpheme.",
+            "a second entry would make the parser read each of its words twice. Add a sense to the existing entry, or change the gloss, a slot, a class, a feature or an environment if this is a different morpheme." +
+            (held is null ? "" : $" Proposal {held.ProposalId} has not been applied and adds that entry; to compose this again, withdraw it first with '{withdraw}'."),
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["existingEntry"] = CanonicalId.FromGuid(first.Entry).Value,
@@ -334,6 +339,13 @@ public static class DuplicateEntryGuard
                 ["origin"] = first.Origin,
                 ["form"] = first.Form,
                 ["gloss"] = first.Gloss,
-            });
+            }.WithPending(held?.ProposalId, withdraw));
+    }
+
+    private static Dictionary<string, string> WithPending(this Dictionary<string, string> facts, string? proposal, string? withdraw)
+    {
+        if (proposal is not null) facts["pendingProposal"] = proposal;
+        if (withdraw is not null) facts["withdrawCommand"] = withdraw;
+        return facts;
     }
 }

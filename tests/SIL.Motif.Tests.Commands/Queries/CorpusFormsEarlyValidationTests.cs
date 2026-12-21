@@ -1,5 +1,6 @@
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Query.Corpus;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
@@ -92,6 +93,20 @@ public sealed class CorpusFormsEarlyValidationTests : IDisposable
         Assert.False(late.Succeeded, name);
         Assert.Equal(late.Refusal!.Code, early.Refusal!.Code);
         Assert.Equal(late.Refusal.Message, early.Refusal.Message);
+    }
+
+    [Fact]
+    public void An_unknown_where_column_names_change_kind_only_when_there_is_no_vs()
+    {
+        Refusal Refuse(bool withVs) => CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "nosuchcolumn is x", GrammarPath: File("g.fwdata"),
+            BaselineGrammarPath: withVs ? File("b.fwdata") : null), TestActors.Person, null, default, new CountingBuilder(), Path.Combine(_folder, "cache")).Refusal!;
+
+        var without = Refuse(withVs: false).Message;
+        var with = Refuse(withVs: true).Message;
+
+        Assert.Contains("and change.kind with --vs", without, StringComparison.Ordinal);
+        Assert.Contains("change.kind", with, StringComparison.Ordinal);
+        Assert.DoesNotContain("and change.kind with --vs", with, StringComparison.Ordinal);
     }
 
     [Fact]
