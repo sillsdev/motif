@@ -575,4 +575,50 @@ public sealed class MorphSeqQueryTests : IDisposable
         Assert.Equal(["plai/at0 + n/at1"], Assert.Single(outcome.Value!.Rows, row => row.Form == "plain").MorphSeq);
         Assert.DoesNotContain(outcome.Value.Rows, row => row.MorphSeq?.Any(seq => seq.Contains("vs") || seq.Contains("live")) == true);
     }
+
+    // Stem allomorphs: "kal" before SM, "kali" before CAUS and RECP; kalikali has a reading of each.
+    private static string StemRecording() => string.Join("\n", new[]
+    {
+        Line("kala", false, [M(Root, "kal"), M(Sm, "a")]),
+        Line("kalaa", false, [M(Root, "kal"), M(Sm, "aa")]),
+        Line("kaliish", false, [M(Root, "kali"), M(Caus, "ish")]),
+        Line("kalian", false, [M(Root, "kali"), M(Recp, "an")]),
+        Line("kalikali", false, [M(Root, "kal"), M(Sm, "ikali")], [M(Root, "kali"), M(Sm, "kali")]),
+    }) + "\n";
+
+    private static IReadOnlyList<(string Key, int Types, long Tokens)> GroupsOf(CommandOutcome<CorpusFormsResponse> outcome) =>
+        [.. (outcome.Refusal is null ? outcome.Value!.Groups! : throw new Xunit.Sdk.XunitException(outcome.Refusal.Code + ": " + outcome.Refusal.Message)).Groups.Select(group => (group.Key, group.Types, group.Tokens))];
+
+    private CommandOutcome<CorpusFormsResponse> RunStemGroup(string groupBy)
+    {
+        var words = new[] { "kala", "kalaa", "kaliish", "kalian", "kalikali" };
+        File.WriteAllText(Path.Combine(_folder, "words.tsv"), string.Concat(words.Select((word, at) => word + "\t" + (at + 1) * 10 + "\n")));
+        var grammarPath = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammarPath, "grammar");
+        return CorpusQueryCommand.Forms(new CorpusFormsRequest(Path.Combine(_folder, "words.tsv"), null, GrammarPath: grammarPath, ProjectPath: "p.fwdata", GroupBy: groupBy),
+            TestActors.Person, null, default, new Recorded(StemRecording(), false), Path.Combine(_folder, "cache-stem"), catalog: Catalog());
+    }
+
+    [Fact]
+    public void GroupingByStemAllomorphCountsEachWordOncePerAllomorphItsReadingsUse()
+    {
+        // Entry guids stand in for headwords here; kalikali counts under both allomorphs.
+        var entry = Entries[0];
+        (string, int, long)[] allomorphs = [($"{entry}/do:kali", 3, 30L + 40 + 50), ($"{entry}/do:kal", 3, 10L + 20 + 50)];
+        Assert.Equal(allomorphs, GroupsOf(RunStemGroup("stem.allomorph")));
+        (string, int, long)[] stems = [($"{entry}/do", 5, 150L)];
+        Assert.Equal(stems, GroupsOf(RunStemGroup("stem")));
+    }
+
+    [Fact]
+    public void GroupingByStemNextCountsEachStemAllomorphPerFollowingMorph()
+    {
+        var entry = Entries[0];
+        (string, int, long)[] expected =
+        [
+            ($"{entry}/do:kal + ikali/SM", 1, 50L), ($"{entry}/do:kali + kali/SM", 1, 50L), ($"{entry}/do:kali + an/RECP", 1, 40L), ($"{entry}/do:kali + ish/CAUS", 1, 30L),
+            ($"{entry}/do:kal + aa/SM", 1, 20L), ($"{entry}/do:kal + a/SM", 1, 10L),
+        ];
+        Assert.Equal(expected, GroupsOf(RunStemGroup("stem.next")));
+    }
 }
