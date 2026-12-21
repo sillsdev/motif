@@ -24,10 +24,13 @@ public static class ReadingColumns
     public const string Stem = "stem";
 
     /// <summary>A where and group column: the allomorph of the stem each reading used, as headword/gloss:form, the form as the project lists the allomorph; the stem's other allomorphs are other values, so a group counts the words per allomorph.</summary>
-    public const string StemAllomorph = "stem.allomorph";
+    public const string StemAllomorph = "stem-allomorph";
+
+    /// <summary>A where and group column: the morph before the stem and the stem allomorph, as text/gloss + headword/gloss:form, or <c>(start)</c> when the stem is first.</summary>
+    public const string StemPrev = "stem-prev";
 
     /// <summary>A where and group column: the stem allomorph and the morph after it, as headword/gloss:form + next, or <c>(end)</c> when the stem is last.</summary>
-    public const string StemNext = "stem.next";
+    public const string StemNext = "stem-next";
 
     /// <summary>A group column only: the morphemes of the query's <c>realizes</c> predicates that the word carries.</summary>
     public const string Realizes = "realizes";
@@ -36,7 +39,7 @@ public static class ReadingColumns
     public const string MorphSeparator = " + ";
 
     /// <summary>Whether a name is one of these columns.</summary>
-    public static bool IsColumn(string column) => column is Cause or CauseDetail or MorphSeq or Ambiguity or AmbiguityIds or Stem or StemAllomorph or StemNext;
+    public static bool IsColumn(string column) => column is Cause or CauseDetail or MorphSeq or Ambiguity or AmbiguityIds or Stem or StemAllomorph or StemNext or StemPrev;
 
 
     /// <summary>Whether a word can have several values in the column, so a grouping counts it under each.</summary>
@@ -53,7 +56,7 @@ public static class ReadingColumns
         if (word is null) return [];
         if (column == MorphSeq)
             return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).Select(reading => string.Join(MorphSeparator, reading.Morphs.Select(Label))).Distinct(StringComparer.Ordinal)];
-        if (column is Stem or StemAllomorph or StemNext)
+        if (column is Stem or StemAllomorph or StemNext or StemPrev)
             return [.. word.Readings.Where(reading => keepReading?.Invoke(reading) ?? true).SelectMany(reading => StemValues(reading, column)).Distinct(StringComparer.Ordinal)];
         if (word.Readings.Count < 2) return [];
         if (column == Ambiguity) return ReadingAmbiguity.Of(word.Readings) is { Count: > 0 } found ? [string.Join(ReadingAmbiguity.AlternativeSeparator, found.Select(alternative => alternative.Text))] : [];
@@ -62,7 +65,7 @@ public static class ReadingColumns
         return column == Cause ? [cause] : detail is null ? [] : [detail];
     }
 
-    // One value per stem morph of the reading; empty when the lexicon was not read or names no stem.
+    // One value per stem morph; an unlisted allomorph form shows as ~ and the surface text.
     private static IEnumerable<string> StemValues(WordReading reading, string column)
     {
         for (var at = 0; at < reading.Morphs.Count; at++)
@@ -71,8 +74,13 @@ public static class ReadingColumns
             if (morph.KindId != MorphKinds.Stem) continue;
             var stem = (morph.Lexicon?.Headword is { Length: > 0 } headword ? headword : morph.EntryId ?? Label(morph)) + (morph.Lexicon is { GlossLabel: { Length: > 0 } label } ? "/" + label : "");
             if (column == Stem) { yield return stem; continue; }
-            var allomorph = stem + ":" + (morph.ListedForm is { Length: > 0 } listed ? listed : morph.Text);
-            yield return column == StemAllomorph ? allomorph : allomorph + MorphSeparator + (at + 1 < reading.Morphs.Count ? Label(reading.Morphs[at + 1]) : "(end)");
+            var allomorph = stem + ":" + (morph.ListedForm is { Length: > 0 } listed ? listed : "~" + (morph.Text.Length > 0 ? morph.Text : morph.Form));
+            yield return column switch
+            {
+                StemAllomorph => allomorph,
+                StemPrev => (at > 0 ? Label(reading.Morphs[at - 1]) : "(start)") + MorphSeparator + allomorph,
+                _ => allomorph + MorphSeparator + (at + 1 < reading.Morphs.Count ? Label(reading.Morphs[at + 1]) : "(end)"),
+            };
         }
     }
 }
