@@ -321,21 +321,18 @@ public sealed class JobRunnerHostOwnershipTests
                 var attempts = kicked.Select((host, index) => WorkerRuntime.TryAcquireOwnershipWithRetryAsync(
                     host, clocks[index], path, extraWaitLimit: TimeSpan.FromSeconds(10))).ToArray();
                 await Task.WhenAll(clocks.Select(clock => clock.WaitForTimersAsync(1)));
-                foreach (var clock in clocks) clock.Advance(TimeSpan.FromSeconds(3));
 
-                // Wait for the two losers to return; a fixed delay raced thread-pool scheduling under load.
-                while (attempts.Count(attempt => attempt.IsCompleted) < 2)
-                    await Wait.Bound(Task.WhenAny(attempts.Where(attempt => !attempt.IsCompleted)),
-                        "two of the kicked runners gave up");
+                // One poll per step, only while a timer is armed: a single big advance outruns the re-arm.
+                await StepUntilAsync(clocks, TimeSpan.FromMilliseconds(50),
+                    () => attempts.Count(attempt => attempt.IsCompleted) >= 2, "two of the kicked runners gave up");
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompleted));
                 Assert.Equal(2, attempts.Count(attempt => attempt.IsCompletedSuccessfully && !attempt.Result));
                 Assert.Equal(1, attempts.Count(attempt => !attempt.IsCompleted));
 
                 owner.Dispose();
                 var waiter = Array.FindIndex(attempts, attempt => !attempt.IsCompleted);
-                // An advance before the waiter re-arms its poll timer finds none due and is lost.
-                await clocks[waiter].WaitForTimersAsync(2);
-                clocks[waiter].Advance(TimeSpan.FromMilliseconds(50));
+                await StepUntilAsync([clocks[waiter]], TimeSpan.FromMilliseconds(50),
+                    () => attempts[waiter].IsCompleted, "the last kicked runner took ownership");
                 Assert.True(await Wait.Bound(attempts[waiter], "the last kicked runner took ownership"));
             }
             finally
@@ -383,6 +380,17 @@ public sealed class JobRunnerHostOwnershipTests
         Assert.True(Volatile.Read(ref attempts) > 0);
         Assert.Single(warnings);
         Assert.Contains("queued work", warnings[0], StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Advances each clock by one step whenever its code under test has a timer armed, until the condition holds.
+    private static async Task StepUntilAsync(SteppedClock[] clocks, TimeSpan step, Func<bool> done, string why)
+    {
+        while (!done())
+        {
+            await Wait.UntilAsync(() => done() || clocks.Any(clock => clock.PendingTimers > 0), why);
+            foreach (var clock in clocks)
+                if (!done() && clock.PendingTimers > 0) clock.Advance(step);
+        }
     }
 
     private static string FindRepositoryRoot()
