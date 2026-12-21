@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Host.Config;
@@ -80,19 +81,22 @@ internal static class AutonomousTrialGate
             : $"The newest gating Trial {job.JobId} is not current: " + string.Join("; ", reasons) + ".";
     }
 
+    /// <summary>The keys of the words a declaration excused: NFD, as the gate's expected losses are keyed, whatever spelling the report wrote.</summary>
+    internal static HashSet<string> ExcusedKeys(IEnumerable<string> excused) => excused.Select(WordTypeKey.Of).ToHashSet(StringComparer.Ordinal);
+
     private static TrialGateWaiver WaiverOf(ReportView report, TrialGate gate)
     {
         var declarations = report.LossDeclarations;
-        var after = declarations?.AfterTrialExcused.ToHashSet(StringComparer.Ordinal) ?? [];
-        var lines = declarations?.AfterTrial.Select(line => line.Split('\t', 2)).ToArray() ?? [];
+        var after = ExcusedKeys(declarations?.AfterTrialExcused ?? []);
+        var lines = declarations?.AfterTrial.Select(line => line.Split('\t', 2)).Select(parts => (Word: WordTypeKey.Of(parts[0]), Parts: parts)).ToArray() ?? [];
         var losses = gate.ExpectedLosses.Order(StringComparer.Ordinal).Select(word =>
         {
-            var key = word.Normalize(System.Text.NormalizationForm.FormC);
+            var key = WordTypeKey.Of(word);
             var afterTrial = after.Contains(key);
             return new WaivedLoss(word, afterTrial ? "after-trial" : "start-time", afterTrial ? declarations!.DeclaredUtc : null,
-                afterTrial ? lines.Where(parts => parts[0] == key && parts.Length > 1).Select(parts => parts[1]).Order(StringComparer.Ordinal).ToArray() : [],
+                afterTrial ? lines.Where(line => line.Word == key && line.Parts.Length > 1).Select(line => line.Parts[1]).Order(StringComparer.Ordinal).ToArray() : [],
                 (report.Losses?.NewlyLostReadings ?? []).Where(row => row.Signature is not null &&
-                    row.Word.Normalize(System.Text.NormalizationForm.FormC) == key).Select(row => row.ReadingIdentity)
+                    WordTypeKey.Of(row.Word) == key).Select(row => row.ReadingIdentity)
                     .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray());
         }).ToArray();
         var goldDoubled = (report.HeldWaivedWords ?? []).Order(StringComparer.Ordinal).ToArray();

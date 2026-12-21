@@ -232,6 +232,21 @@ public sealed class GrammarProgressCommandTests : IDisposable
     }
 
     [Fact]
+    public void AWordStoredNfdIsListedNfcWhateverSpellingTheGateSetUses()
+    {
+        const string nfc = "\u010d\u00e1hci", nfd = "c\u030ca\u0301hci";
+        var parse = new StoredParse("S", "sha", [nfd], null,
+            new Dictionary<string, AssessedWord> { [nfd] = NoAnalysis(nfd), ["ok"] = NoAnalysis("ok") }, null, null);
+        GateWords[] sets = [new("gold", "reference", [nfc]), new("bad", "negative", [nfc])];
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+        var gold = JsonSerializer.SerializeToElement(GrammarProgressMeasures.GoldAcceptance(parse, sets, null).Value!, options);
+
+        Assert.Equal([nfc], gold.GetProperty("lost").EnumerateArray().Select(w => w.GetString()));
+        Assert.Equal(1, gold.GetProperty("measured").GetInt32());
+    }
+
+    [Fact]
     public void AProjectWithNoStoreIsRefusedAsHavingNoBaseline()
     {
         var path = Path.Combine(_root, "none.fwdata");

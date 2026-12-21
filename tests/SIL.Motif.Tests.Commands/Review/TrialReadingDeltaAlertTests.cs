@@ -458,13 +458,13 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
-    public void TheAffectedSetsNfcFormJoinsTheAlertOfTheSameWordWhateverItsSpelling()
+    public void TheAffectedSetsNfdFormJoinsTheAlertOfTheSameWordWhateverItsSpelling()
     {
         var universe = SIL.Motif.Commands.Affected.AffectedSet.Universe(["ka\u0301ta"], []);
         var result = Alerts([Input("k\u00e1ta", [1], [])], 1);
 
         var alert = Assert.Single(result.Alerts.Rows);
-        Assert.Equal("k\u00e1ta", universe.Single().Form);
+        Assert.Equal("ka\u0301ta", universe.Single().Form);
         Assert.Equal(ReadingChangeIds.Of(universe.Single().Form, "retired", Sig(1)), alert.ChangeId);
     }
 

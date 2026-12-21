@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Host;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
@@ -74,8 +75,9 @@ internal static class CoverageParse
             $"coverage could not parse the corpus with the live grammar, so no word type is measured: {detail} " +
             "Next: fix the parser (install the PanGloss release Motif pins, or set MOTIF_PANGLOSS_EXE), then run coverage again."));
 
+    /// <summary>One NFD form per corpus type: what the parser is sent and the index keys on.</summary>
     private static List<string> Words(string corpusPath) =>
-        [.. CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(), out _).Words.Select(word => word.Form)];
+        [.. CorpusWordList.LoadMany(CorpusWordList.SplitSources(corpusPath), new CorpusOptions(), out _).Words.Select(word => WordTypeKey.Of(word.Form)).Distinct(StringComparer.Ordinal)];
 
     /// <summary>How many words stopped at a work limit or timeout with no analysis, and how many the batch never answered.</summary>
     internal static (long Stopped, long Failed) Marked(RealizesParseIndex index)
