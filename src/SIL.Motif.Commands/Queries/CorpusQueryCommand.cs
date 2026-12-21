@@ -699,7 +699,7 @@ public static class CorpusQueryCommand
         foreach (var leaf in QueryExprTools.Leaves(where))
         {
             if (!CorpusFormsQuery.IsWhereColumn(leaf.Field))
-                return SubjectEngine.RefusalFor(ReadSubjects.Words, $"'{leaf.Field}' is not a column of the words. --where reads: {string.Join(", ", columns)}.", "where", columns, next);
+                return SubjectEngine.RefusalFor(ReadSubjects.Words, $"'{leaf.Field}' is not a column of the words. --where reads: {string.Join(", ", columns)}{(withVs ? "" : $", and {BaselineSet.ChangeKindColumn} with --vs")}.", "where", columns, next);
             if (leaf.Field != BaselineSet.ChangeKindColumn) continue;
             var values = leaf.Value switch { string one => [one], IEnumerable<string> many => many.ToArray(), _ => [] };
             if (leaf.Op is QueryOps.Eq or QueryOps.Ne or QueryOps.In or QueryOps.Nin or QueryOps.Has && values.FirstOrDefault(value => !BaselineSet.Kinds.Contains(value)) is { } unknownKind)

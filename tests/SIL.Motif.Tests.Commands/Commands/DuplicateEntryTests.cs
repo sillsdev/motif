@@ -300,6 +300,10 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
 
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, again.Refusal!.Code);
         Assert.Equal("Proposal " + finalized.Value!.ProposalId, again.Refusal.Facts["origin"]);
+        var withdraw = $"withdraw --proposal {finalized.Value.ProposalId} --project <fwdata>";
+        Assert.Equal(finalized.Value.ProposalId, again.Refusal.Facts["pendingProposal"]);
+        Assert.Equal(withdraw, again.Refusal.Facts["withdrawCommand"]);
+        Assert.Contains(withdraw, again.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -313,5 +317,8 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
 
         Assert.Equal(RefusalCodes.AuthorLexicalEntryDuplicate, refused.Refusal!.Code);
         Assert.Contains(refused.Refusal.Facts["existingEntry"], refused.Refusal.Facts["existingEntries"]);
+        Assert.False(refused.Refusal.Facts.ContainsKey("pendingProposal"));
+        Assert.False(refused.Refusal.Facts.ContainsKey("withdrawCommand"));
+        Assert.DoesNotContain("withdraw", refused.Refusal.Message, StringComparison.Ordinal);
     }
 }

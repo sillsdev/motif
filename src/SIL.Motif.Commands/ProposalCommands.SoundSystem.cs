@@ -511,7 +511,7 @@ public static partial class ProposalCommands
         try
         {
             return DuplicateEntryGuard.PendingFrom(ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(other)).Operations,
-                other.DraftName is { } name ? $"Draft '{name}'" : $"Proposal {other.ProposalId.Value}");
+                other.DraftName is { } name ? $"Draft '{name}'" : $"Proposal {other.ProposalId.Value}", other.ProposalId.Value);
         }
         catch (ContractParseException)
         {

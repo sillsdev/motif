@@ -238,6 +238,57 @@ public sealed class RichSubjectQueryTests(PristineProjectFixture pristine) : IDi
         Assert.True(detail.Count > 1);
     }
 
+    [Fact]
+    public void ATemplateRowShowsItsSlotsInWordOrderWithoutDetail()
+    {
+        var template = Read("objects", "class is affix_template")["rows"]!.AsArray().Single()!.AsObject();
+        var slots = template["slots"]!.AsArray().Select(slot => slot!.GetValue<string>()).ToArray();
+        Assert.Contains("[stem]", slots);
+        Assert.Contains("SeededSlot", slots);
+        Assert.Null(template["detail"]);
+        Assert.Null(Read("objects", "class is affix_slot")["rows"]!.AsArray().Single()!["slots"]);
+        Assert.Single(Read("objects", "slots has SeededSlot")["rows"]!.AsArray());
+    }
+
+    [Fact]
+    public void ATemplateWithSeveralSlotsListsThemOutermostPrefixFirstThenTheStemThenTheSuffixes()
+    {
+        _ = Rich;
+        using (var lease = ProjectApplyLease.TryAcquire(_file)!)
+        {
+            var loader = new FwDataProjectLoader();
+            using var cache = loader.LoadCacheForWrite(_file, lease);
+            var services = cache.ServiceLocator;
+            var anal = cache.DefaultAnalWs;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var noun = services.GetInstance<IPartOfSpeechRepository>().AllInstances().Single(pos => pos.Name.get_String(anal).Text == "SeededNoun");
+                IMoInflAffixSlot Slot(string name)
+                {
+                    var slot = services.GetInstance<IMoInflAffixSlotFactory>().Create();
+                    noun.AffixSlotsOC.Add(slot);
+                    slot.Name.set_String(anal, name);
+                    return slot;
+                }
+                var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create();
+                noun.AffixTemplatesOS.Add(template);
+                template.Name.set_String(anal, "OrderedTemplate");
+                // FieldWorks stores prefix slots innermost first.
+                template.PrefixSlotsRS.Add(Slot("PrefixInner"));
+                template.PrefixSlotsRS.Add(Slot("PrefixOuter"));
+                template.SuffixSlotsRS.Add(Slot("SuffixFirst"));
+                template.SuffixSlotsRS.Add(Slot("SuffixSecond"));
+            });
+            loader.Save(cache);
+        }
+
+        var rows = Read("objects", "label is OrderedTemplate")["rows"]!.AsArray();
+        var slots = rows.Single()!["slots"]!.AsArray().Select(slot => slot!.GetValue<string>()).ToArray();
+        Assert.Equal(["PrefixOuter", "PrefixInner", "[stem]", "SuffixFirst", "SuffixSecond"], slots);
+        Assert.Equal(["OrderedTemplate"], Read("objects", "slots has PrefixInner")["rows"]!.AsArray()
+            .Select(row => row!["label"]!.GetValue<string>()).ToArray());
+    }
+
     [Theory]
     [InlineData("affix_slot")]
     [InlineData("stem_name")]

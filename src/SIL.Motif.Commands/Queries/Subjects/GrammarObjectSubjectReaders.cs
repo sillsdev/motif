@@ -61,6 +61,8 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
                 values["member-ids"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(member => Id(member)));
             if (needed.Contains("member-labels"))
                 values["member-labels"] = prohibitionMembers is null ? null : string.Join(", ", prohibitionMembers.Select(MemberLabel));
+            if (needed.Contains("slots"))
+                values["slots"] = found.Object is IMoInflAffixTemplate template ? SlotsInOrder(template) : null;
             if (needed.Contains("uses")) values["uses"] = Users(found.Object, found.Class).Count;
             var compound = found.Object as IMoCompoundRule;
             if (needed.Contains("kind")) values["kind"] = compound is null ? null : compound is IMoEndoCompound ? "endo" : "exo";
@@ -85,6 +87,14 @@ public sealed class GrammarObjectSubjectReaders(LcmCache cache, string? projectN
             if (needed.Contains("detail")) values["detail"] = details!.TryGetValue(id, out var detail) ? detail.DeepClone() : null;
             yield return new SubjectRow(id, values);
         }
+    }
+
+    // Word order: outermost prefix slot first, the stem, then the suffix slots.
+    private JsonArray SlotsInOrder(IMoInflAffixTemplate template)
+    {
+        string Slot(IMoInflAffixSlot slot) => Label(slot.Name) ?? Id(slot);
+        return new JsonArray([.. template.PrefixSlotsRS.Reverse().Select(Slot).Append("[stem]").Concat(template.SuffixSlotsRS.Select(Slot))
+            .Select(name => (JsonNode?)name)]);
     }
 
     // Each feature spec as name:value in name order; a blank value reads *, a complex one [...], any other ?.
