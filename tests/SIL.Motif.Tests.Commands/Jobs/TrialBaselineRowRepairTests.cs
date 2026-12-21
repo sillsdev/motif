@@ -79,11 +79,15 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         AssessWords([universe[0]]);
 
         var firstProposal = NewProposal("first");
+        Assert.Equal(universe.Count - 1, QueriedNoBaselineRow(firstProposal));
+
         var first = Enqueue(firstProposal);
 
+        Assert.Equal(0, QueriedNoBaselineRow(firstProposal));
 
         Assert.Equal(0, first.NoBaselineRow);
-        Assert.Equal(universe.Count - 1, first.RepairedBaselineRows);
+        // The wider repair run pushes the one-word run out of retention, so its word is parsed too.
+        Assert.Equal(universe.Count, first.RepairedBaselineRows);
 
         // A later standalone run must not evict the repaired rows.
         AssessWords([universe[0]]);
@@ -151,6 +155,14 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Contains("motif assess ", applied.Refusal!.Message);
         Assert.Contains("--all-wordforms --no-background", applied.Refusal.Message);
         Assert.Contains("motif trial --project", applied.Refusal.Message);
+    }
+
+    private int QueriedNoBaselineRow(string proposalId)
+    {
+        var answer = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(
+            new SubjectQueryRequest(_fwDataPath, "affected", At: proposalId), TestActors.Person);
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        return (int)answer.Value!["affected"]!["noBaselineRow"]!;
     }
 
     private string NewProposal(string name)

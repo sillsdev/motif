@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
@@ -87,6 +88,9 @@ internal static class AffectedSubject
                 var result = SubjectEngine.Run(plan.Value, rows);
                 if (!result.Succeeded) return CommandOutcome<JsonObject>.Refused(result.Refusal!);
                 var header = Header(set, universe, screen, computed.Value.TracedAgainst, computed.Value.BuiltFrom, Estimate(database, set.Rows.Count), budget);
+                // Counted as a Trial counts it, without words only the default Selection's excluded Texts hold.
+                var kept = TrialAffectedFreeze.ExcludeDefaultSelection(database, project, universe, set);
+                header["affected"]!["noBaselineRow"] = (kept.Succeeded ? kept.Value!.Set : set).NoRowWords;
                 header["trial"] = FrozenBy(database, project, state.Value, AffectedSet.Digest(set.Rows.Select(row => row.Form)));
                 return output is null
                     ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan.Value, result.Value!, header))
