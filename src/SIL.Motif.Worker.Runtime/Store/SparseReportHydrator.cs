@@ -315,7 +315,7 @@ internal static class SparseReportHydrator
             return new ReviewWordRow(planned.CaseKey, planned.WordKey, planned.Word, planned.WritingSystemId,
                 beforeSide, afterSide, [], [], [], 0, 0,
                 new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
-                link is null ? [] : [link]);
+                OrdinaryLinks(project, report, planned, link));
         }
 
         var delta = ClassifyCase(planned, beforeWord, afterWord);
@@ -338,6 +338,17 @@ internal static class SparseReportHydrator
                 aTotals?.ReferenceMatched, aTotals?.ReferenceMissing, aTotals?.ReferenceUnknown, null, link),
             delta?.Flags ?? [], [], setIds, planned.Memberships.Count, expectationsTotal,
             new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed, links);
+    }
+
+    // A case with no writing system also offers its empty expectations, as its stored row does.
+    private static List<ReadTarget> OrdinaryLinks(string project, ReviewReportId report, ReviewPlannedCase planned,
+        ReadTarget? readings)
+    {
+        var links = new List<ReadTarget>();
+        if (readings is not null) links.Add(readings);
+        if (string.IsNullOrWhiteSpace(planned.WritingSystemId))
+            links.Add(ChildTarget(project, report, planned.CaseKey, "expectations"));
+        return links;
     }
 
     internal static ReadTarget ChildTarget(string project, ReviewReportId report, string caseKey, string kind) =>

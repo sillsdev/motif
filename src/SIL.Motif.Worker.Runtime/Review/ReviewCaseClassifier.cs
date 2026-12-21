@@ -10,6 +10,7 @@ namespace SIL.Motif.Worker.Runtime.Review;
 public static class ReviewCaseClassifier
 {
     internal const string ReadingIdentityUnavailable = "reading-identity-unavailable";
+    internal const string AssertionIdentityUnavailable = "assertion-identity-unavailable";
 
     /// <summary>Returns only observed losses; an unfinished search cannot prove an absence.</summary>
     public static ReviewCaseDelta Compare(ReviewCaseFacts facts)
@@ -26,7 +27,7 @@ public static class ReviewCaseClassifier
         var inventoryRejected = InventoryRejected(facts.After, facts.Word);
         var absenceKnown = after.Complete || inventoryRejected;
         var limitations = new List<string>();
-        if (!facts.IdentityAvailable) limitations.Add("assertion-identity-unavailable");
+        if (!facts.IdentityAvailable) limitations.Add(AssertionIdentityUnavailable);
         if (!before.Complete) limitations.Add("before-incomplete");
         if (!after.Complete) limitations.Add("after-incomplete");
         var readingIdentityAvailable = before.Readings.Concat(after.Readings).All(reading => reading.Signature is not null);

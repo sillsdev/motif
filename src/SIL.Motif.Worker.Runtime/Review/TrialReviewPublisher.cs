@@ -87,6 +87,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .Concat(declaredAfter.Select(item => item.Word)),
             StringComparer.Ordinal);
         var explicitCaseKeys = new List<string>();
+        // The classifier drops these assertions, so only the inputs say that the case has them.
+        var unmatchableAssertionKeys = inputs.Cases
+            .Where(item => item.Assertions.Count > 0 && string.IsNullOrWhiteSpace(item.WritingSystemId))
+            .Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
         var parsedBeforeCount = 0;
@@ -96,12 +100,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
-            var isExplicit = explicitWords.Contains(item.Word);
+            var isExplicit = explicitWords.Contains(item.Word) || unmatchableAssertionKeys.Contains(item.CaseKey);
             if (isExplicit) explicitCaseKeys.Add(item.CaseKey);
-            if (item.Changed != false || item.ReadingLosses.Count > 0 || item.Flags.Count > 0 ||
-                item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete ||
-                item.NewNoParse || item.NewApprovedLoss || item.NewlyAcceptedNegative ||
-                item.Limitations.Count > 0 || isExplicit)
+            if (isExplicit || ReviewReportRepository.IsMaterialCase(item, null))
             {
                 var readingsCount = !isDeltaIndexed || ReviewReportRepository.ShouldPersistReadingEvents(item)
                     ? item.Readings?.Count ?? 0 : 0;

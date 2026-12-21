@@ -330,6 +330,7 @@ public static class TrialReadingDelta
         var negativeByWsWord = new HashSet<(string? WritingSystem, string Word)>();
         var negativeWords = new HashSet<string>(StringComparer.Ordinal);
         var caseRowsFound = false;
+        var storedCaseKeys = new HashSet<string>(StringComparer.Ordinal);
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -348,6 +349,7 @@ public static class TrialReadingDelta
                 var word = reader.GetString(1);
                 var ws = reader.IsDBNull(2) ? null : reader.GetString(2);
                 var isNegative = reader.GetInt64(3) != 0;
+                storedCaseKeys.Add(caseKey);
                 caseKeysByWsWord.TryAdd((ws, word), caseKey);
                 if (isNegative)
                 {
@@ -360,11 +362,26 @@ public static class TrialReadingDelta
 
         // Load ReviewInputArtifact when detail is absent, After lacks a base, or screened lowercase needs origins.
         ReviewInputArtifact? artifact = null;
+        // Unchanged cases of words with no writing system are not stored, yet this read still covers each word.
+        if (HoldsSparseDetail(database, handle.ReportId) && input?.ReviewInputs is { } frozen)
+        {
+            artifact = ReviewInputArtifacts.Read(database, frozen);
+            foreach (var item in artifact.Inputs.Cases)
+            {
+                if (!string.IsNullOrWhiteSpace(item.WritingSystemId) || storedCaseKeys.Contains(item.CaseKey)) continue;
+                var key = (item.WritingSystemId, item.Word);
+                // One spelling keeps its lowest case key, as it does when every case is read from the report.
+                if (!caseKeysByWsWord.TryGetValue(key, out var held) || string.CompareOrdinal(item.CaseKey, held) < 0)
+                    caseKeysByWsWord[key] = item.CaseKey;
+                caseRowsFound = true;
+                AddTarget(item.WritingSystemId, item.Word);
+            }
+        }
         var loadForScreenedLowercase = caseRowsFound && allAfterHaveBase && input?.Affected is not null && beforeLowercase.Count > 0;
         if ((!caseRowsFound || !allAfterHaveBase || loadForScreenedLowercase || extraWords is { Count: > 0 }) &&
             input?.ReviewInputs is { } reference)
         {
-            artifact = ReviewInputArtifacts.Read(database, reference);
+            artifact ??= ReviewInputArtifacts.Read(database, reference);
             foreach (var item in artifact.Inputs.Cases)
             {
                 caseKeysByWsWord.TryAdd((item.WritingSystemId, item.Word), item.CaseKey);
@@ -537,6 +554,15 @@ public static class TrialReadingDelta
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
         { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
         return new Measured(unmeasured, limitations, measuredWords, declaredSets, declaredProblem, jobFacts, forms, counts);
+    }
+
+    private static bool HoldsSparseDetail(MotifDatabase database, string reportId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM ReviewReports WHERE ReportId=$id AND DetailAvailable=1 AND IsDeltaIndexed=1;";
+        command.Parameters.AddWithValue("$id", reportId);
+        return command.ExecuteScalar() is not null;
     }
 
     private static IEnumerable<string> ReadIncompleteWords(MotifDatabase database, string assessmentId)

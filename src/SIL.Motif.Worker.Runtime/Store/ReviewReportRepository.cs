@@ -378,7 +378,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         }
     }
 
-    private static bool IsMaterialCase(ReviewCaseDelta item, HashSet<string>? explicitCaseKeys) =>
+    internal static bool IsMaterialCase(ReviewCaseDelta item, HashSet<string>? explicitCaseKeys) =>
         item.Changed != false
         || item.ReadingLosses.Count > 0
         || item.Flags.Count > 0
@@ -387,8 +387,14 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         || item.NewNoParse
         || item.NewApprovedLoss
         || item.NewlyAcceptedNegative
-        || item.Limitations.Count > 0
+        || item.Limitations.Count > 0 && !HasOnlyMissingWritingSystem(item)
         || (explicitCaseKeys is not null && explicitCaseKeys.Contains(item.CaseKey));
+
+    // A word with no writing system carries this limitation alone; a read rebuilds such a case from the inputs.
+    private static bool HasOnlyMissingWritingSystem(ReviewCaseDelta item) =>
+        item.Limitations is [ReviewCaseClassifier.AssertionIdentityUnavailable]
+        && item.Memberships.Count == 0
+        && item.Assertions.Count == 0;
 
     internal static bool ShouldPersistReadingEvents(ReviewCaseDelta item) =>
         item.Changed != false
