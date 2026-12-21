@@ -245,8 +245,10 @@ public static class MarkRules
         if (rule.Family == MarkFamily.DirectWords)
         {
             var words = sides.SelectMany(side => side.Found.Words).ToArray();
-            return words.Length > 0
-                ? Done(OperationDisposition.DirectWords, null, words: words)
+            if (words.Length > 0) return Done(OperationDisposition.DirectWords, null, words: words);
+            // Only a Guide section's prose is inert; any other no-word case stays unbounded (#1757).
+            return sides.Any(side => side.Found.NonCorpusText) && sides.SelectMany(side => side.Found.Inert).FirstOrDefault() is { } inert
+                ? Done(OperationDisposition.Inert, inert)
                 : Done(OperationDisposition.Unmarkable, "the operation names no word either grammar holds");
         }
         if (sides.All(side => side.Found.Resolved == 0))

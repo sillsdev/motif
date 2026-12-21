@@ -5,6 +5,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
@@ -256,6 +257,152 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
 
         Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
         Assert.Equal(["mbwa", "sita"], marks.Words);
+    }
+
+    [Fact]
+    public void AGuideSectionEditNamesNoWordsFromItsProseOrFences()
+    {
+        using var cache = pristine.NewScratch();
+        ICmPossibility section = null!;
+        IStTxtPara prose = null!, fence = null!;
+        Edit(cache, () =>
+        {
+            var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            cache.LangProject.CheckListsOC.Add(list);
+            list.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(GdrSectionSupport.ListName, cache.DefaultAnalWs));
+            section = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(section);
+            section.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            prose = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(prose);
+            prose.Contents = TsStringUtils.MakeString("The dative DAT follows the verb, after Black.", cache.DefaultVernWs);
+            fence = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(fence);
+            fence.Contents = TsStringUtils.MakeString("```motif\nDAT\n```", cache.DefaultVernWs);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setParagraphs", section.Guid,
+            after: new { field = "CmPossibility.Discussion", order = new[] { Id(prose.Guid), Id(fence.Guid) } })], cache, cache));
+
+        Assert.Empty(marks.Words);
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+    }
+
+    private (ICmPossibility Section, IStTxtPara Prose) GuideSection(LcmCache cache, Guid? paragraphGuid = null)
+    {
+        ICmPossibility section = null!;
+        IStTxtPara prose = null!;
+        Edit(cache, () =>
+        {
+            var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            cache.LangProject.CheckListsOC.Add(list);
+            list.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(GdrSectionSupport.ListName, cache.DefaultAnalWs));
+            section = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(section);
+            section.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            prose = paragraphGuid is { } guid ? cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(guid)
+                : cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(prose);
+            prose.Contents = TsStringUtils.MakeString("sita mbwa", cache.DefaultVernWs);
+        });
+        return (section, prose);
+    }
+
+    private IStTxtPara TextParagraph(LcmCache cache, string words, Guid? paragraphGuid = null)
+    {
+        IStTxtPara paragraph = null!;
+        Edit(cache, () =>
+        {
+            var text = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            cache.ServiceLocator.GetInstance<ITextFactory>().Create().ContentsOA = text;
+            paragraph = paragraphGuid is { } guid ? cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create(guid)
+                : cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            text.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString(words, cache.DefaultVernWs);
+        });
+        return paragraph;
+    }
+
+    [Fact]
+    public void ANoWordDirectOperationThatWalksAnUnrelatedInertObjectStaysUnmarkable()
+    {
+        using var cache = pristine.NewScratch();
+        ILexSense bare = null!;
+        Edit(cache, () =>
+        {
+            bare = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).SensesOS.Add(bare);
+            bare.MorphoSyntaxAnalysisRA = null;
+        });
+        var marks = Single(AffectedMarks.Compute([Op("analysis/wfiWordform/setSomething", Guid.NewGuid(),
+            after: new { sense = Id(bare.Guid) })], cache, cache));
+
+        Assert.Empty(marks.Words);
+        Assert.Equal(OperationDisposition.Unmarkable, marks.Disposition);
+    }
+
+    [Fact]
+    public void AnOtherwiseOwnedStTextIsNeitherAGuideSectionNorInert()
+    {
+        using var cache = pristine.NewScratch();
+        IStTxtPara paragraph = null!;
+        Edit(cache, () =>
+        {
+            var appendix = cache.ServiceLocator.GetInstance<ILexAppendixFactory>().Create();
+            cache.LangProject.LexDbOA.AppendixesOC.Add(appendix);
+            appendix.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            appendix.ContentsOA.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("sita", cache.DefaultVernWs);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setParagraphs", Guid.NewGuid(),
+            after: new { order = new[] { Id(paragraph.Guid) } })], cache, cache));
+
+        Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
+        Assert.Equal(["sita"], marks.Words);
+    }
+
+    [Fact]
+    public void AParagraphEditOfARealTextStillNamesItsWords()
+    {
+        using var cache = pristine.NewScratch();
+        var paragraph = TextParagraph(cache, "sita mbwa");
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setParagraphs", Guid.NewGuid(),
+            after: new { order = new[] { Id(paragraph.Guid) } })], cache, cache));
+
+        Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
+        Assert.Equal(["mbwa", "sita"], marks.Words);
+    }
+
+    [Fact]
+    public void AParagraphMovedFromATextIntoAGuideSectionStillNamesItsWordsFromTheBaselineSide()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var paragraph = TextParagraph(before, "sita mbwa");
+        var (section, _) = GuideSection(after, paragraph.Guid);
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setParagraphs", section.Guid,
+            after: new { order = new[] { Id(paragraph.Guid) } })], before, after));
+
+        Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
+        Assert.Equal(["mbwa", "sita"], marks.Words);
+    }
+
+    [Fact]
+    public void AnOperationTouchingAGuideSectionAndATextNamesOnlyTheTextsWords()
+    {
+        using var cache = pristine.NewScratch();
+        var (section, prose) = GuideSection(cache);
+        var paragraph = TextParagraph(cache, "kuku");
+
+        var marks = Single(AffectedMarks.Compute([Op("text/setParagraphs", section.Guid,
+            after: new { order = new[] { Id(prose.Guid), Id(paragraph.Guid) } })], cache, cache));
+
+        Assert.Equal(OperationDisposition.DirectWords, marks.Disposition);
+        Assert.Equal(["kuku"], marks.Words);
     }
 
     [Fact]

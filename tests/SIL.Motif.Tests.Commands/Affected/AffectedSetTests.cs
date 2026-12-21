@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
@@ -101,6 +102,34 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
 
         Assert.Contains("orphanword", forms);
         Assert.Equal(["texts"], universe.Single(word => word.Form == "orphanword").Sources);
+    }
+
+    [Fact]
+    public void AGuideSectionEditAddsNoWordToTheSetAndForcesNoWholeCorpus()
+    {
+        using var cache = pristine.NewScratch();
+        ICmPossibility section = null!;
+        IStTxtPara prose = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var list = cache.ServiceLocator.GetInstance<ICmPossibilityListFactory>().Create();
+            cache.LangProject.CheckListsOC.Add(list);
+            list.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(GdrSectionSupport.ListName, cache.DefaultAnalWs));
+            section = cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(section);
+            section.DiscussionOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            prose = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(prose);
+            prose.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString("The DAT follows the verb.", cache.DefaultVernWs);
+        });
+        var marks = AffectedMarks.Compute([new OperationEnvelope(CanonicalId.Mint("op/"), "text/setParagraphs",
+            target: CanonicalId.FromGuid(section.Guid),
+            after: System.Text.Json.JsonSerializer.SerializeToElement(new { order = new[] { CanonicalId.FromGuid(prose.Guid).Value } }))], cache, cache);
+
+        var set = AffectedSet.Compute(Words("sita", "mbwa", "The", "DAT"), marks, null);
+
+        Assert.Empty(set.Rows);
+        Assert.Null(set.WholeCorpusReason);
     }
 
     [Fact]
