@@ -91,7 +91,7 @@ _Avoid_: PR, change set, change group, patch, branch
 
 **Backlog item** (BI-n):
 A planned change or an open question about one project's grammar, kept in the project's Motif store beside its Proposals
-([ADR 0043](docs/adr/0043-the-backlog-is-kept-in-the-motif-store-and-an-item-is-never-applied.md)). It is separate from a
+([ADR 0047](docs/adr/0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md)). It is separate from a
 Proposal as an issue is from a pull request: it carries no operations and is never applied. An item is Open or Closed. A Closed
 item is Done, Answered (a question, with its answer) or Dropped (with a reason). Done is never set by hand: an item is Done when a
 Proposal that resolves it is applied. A Proposal may resolve several items, and an item may have several Proposals. While Open it shows Draft or Proposed when a linked Proposal is. An item may be part of one parent, may carry
@@ -144,7 +144,7 @@ _Avoid_: chat log, separate discussion record
 
 **Grammar Guide**:
 The readable story of a language's grammar, organised into Guide parts and Guide sections. It belongs to the
-FieldWorks project and is Motif's grammar sketch. An agent's grammar change cites at least one Grammar Guide section (`--guide`, MCP `guide`; a compose row's `guides` replaces it). Staging refuses an uncited agent change as `guide.cite-required`, and each operation records the cited sections as `guideRefs` provenance. After Send/Receive a project can hold a duplicate Grammar Guide list (FixFwData renames it "Grammar Guide1"). Motif reads both lists and warns, and leaves merging them to a person; it never deletes or merges the duplicate itself, because a duplication mess is better than lost data. A person may cite but need not ([ADR 0041](docs/adr/0041-expected-ambiguity-is-evidence-kept-in-fieldworks-beside-the-guide-section-that-says-so.md) D7).
+FieldWorks project and is Motif's grammar sketch. An agent's grammar change cites at least one Grammar Guide section (`--guide`, MCP `guide`; a compose row's `guides` replaces it). Staging refuses an uncited agent change as `guide.cite-required`, and each operation records the cited sections as `guideRefs` provenance. After Send/Receive a project can hold a duplicate Grammar Guide list (FixFwData renames it "Grammar Guide1"). Motif reads both lists and warns, and leaves merging them to a person; it never deletes or merges the duplicate itself, because a duplication mess is better than lost data. A person may cite but need not ([ADR 0044](docs/adr/0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md) D13).
 _Avoid_: GDR, Grammar Design Record, ADR
 
 **Guide Sources list**:

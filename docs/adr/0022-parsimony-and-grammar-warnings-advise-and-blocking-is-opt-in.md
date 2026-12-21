@@ -139,7 +139,7 @@ shape require a nonblank rule, prediction-test result and reason for failure. A 
 without that complete attempt; opted-in autonomous policy reports `ruleAttempts.hold`. Shapes beyond this
 string-correspondence variant contract are undesigned.
 
-The read-only `IRuleAttemptLedger.Find` uses ADR 0011's CLI-written hypothesis ledger, never another store.
+The read-only `IRuleAttemptLedger.Find` uses the CLI-written hypothesis ledger (retired by ADR 0046 D11), never another store.
 A tested passed/failed hypothesis clears a group if its change is the full shape key, or its correspondence
 with a blank or matching environment. Proposed/superseded hypotheses do not clear it. Lookup is one indexed
 seek per group. Freeze Baseline lexeme forms named by `createVariantRef` (one lookup per link) and policy in

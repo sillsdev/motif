@@ -24,7 +24,7 @@ public interface IGdrExampleEvidence
     IReadOnlyDictionary<string, GdrExampleReading> Read(IReadOnlyCollection<string> words);
 }
 
-/// <summary>A passed hypothesis's link to a Guide section, from the ledger (ADR 0011).</summary>
+/// <summary>A passed hypothesis's link to a Guide section, from the ledger (ADR 0046 D11).</summary>
 public sealed record GdrLedgerLink(string HypothesisId, string GdrId, string? Section);
 
 /// <summary>One <c>motif-query</c> block of the Guide, with the section it sits in and the problems the block parser found in it.</summary>

@@ -585,7 +585,7 @@ public static class CommandCatalog
                 "proposal looked-at --project <fwdata> --proposal <id> --entry <key> [--content-digest <digest> " +
                 "--evidence-digest <digest>] [--clear] [--json]",
             }) },
-        // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0043).
+        // Labels and links on Proposals themselves: the Backlog's shared tables (ADR 0047 D7 to D12).
         new CommandDescriptor("proposal label add", typeof(AddProposalLabelRequest), typeof(ProposalMetaResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "proposal", new[] { "proposal label add <proposalId|draftName> <label>[,<label>...] --project <fwdata> [--json]" }) },
         new CommandDescriptor("proposal label remove", typeof(RemoveProposalLabelRequest), typeof(ProposalMetaResponse),
@@ -607,7 +607,7 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[] { "request withdraw <requestId> --project <fwdata> [--json]" }) },
         new CommandDescriptor("request ask-again", typeof(AskAgainRequest), typeof(RequestCreatedResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[] { "request ask-again <proposalId> --project <fwdata> [--json]" }) },
-        // HypothesisCommands: the ledger is CLI-only (ADR 0011); nothing here is an MCP tool.
+        // HypothesisCommands: the ledger is CLI-only (ADR 0046 D11); nothing here is an MCP tool.
         new CommandDescriptor("hypothesis add", typeof(AddHypothesisRequest), typeof(HypothesisResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "hypothesis", new[] { "hypothesis add --project <fwdata> --file <hypothesis.json> [--json]" }) },
         new CommandDescriptor("hypothesis test", typeof(RecordHypothesisTestRequest), typeof(HypothesisResponse),
