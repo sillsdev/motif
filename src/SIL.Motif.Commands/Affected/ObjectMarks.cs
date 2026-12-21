@@ -45,6 +45,9 @@ internal sealed class Collector
 
     public HashSet<string> Words { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>True when the walk reached a Grammar Guide section's StText: its prose names no corpus word.</summary>
+    public bool NonCorpusText { get; set; }
+
     /// <summary>How many objects of the operation this side's grammar holds.</summary>
     public int Resolved { get; set; }
 
@@ -474,8 +477,20 @@ internal static class ObjectMarks
         if (!string.IsNullOrEmpty(text)) found.Words.Add(text.Normalize(NormalizationForm.FormC));
     }
 
+    // A Guide section's body is the Discussion of an item in a Guide list.
+    private static bool IsGuideText(IStText text) =>
+        text.Owner is ICmPossibility item && GdrSectionSupport.ListHolding(item) is { } list &&
+        GdrSectionSupport.AllGuideLists(text.Cache).Contains(list);
+
     private static void Words(LcmCache cache, IStText text, Collector found)
     {
+        // Guide prose and fences name no corpus word (#1757); any other StText, Scripture too, keeps its words.
+        if (IsGuideText(text))
+        {
+            found.NonCorpusText = true;
+            found.Inert.Add("a Grammar Guide section's prose is read by no parse");
+            return;
+        }
         // The same word breaker the corpus universe uses: the writing system's word-forming characters.
         var tokeniser = new WritingSystemWordTokeniser(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
         foreach (var paragraph in text.ParagraphsOS.OfType<IStTxtPara>())
