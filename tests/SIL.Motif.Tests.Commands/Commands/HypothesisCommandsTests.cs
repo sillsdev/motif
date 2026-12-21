@@ -14,7 +14,7 @@ using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
-/// <summary>The hypothesis ledger (ADR 0046): rules about what may be recorded, and the cost of every lookup.</summary>
+/// <summary>The hypothesis ledger (ADR 0011): rules about what may be recorded, and the cost of every lookup.</summary>
 public sealed class HypothesisCommandsTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("motif-hypothesis", Guid.NewGuid().ToString("N"));

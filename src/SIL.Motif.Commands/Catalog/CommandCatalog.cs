@@ -607,7 +607,7 @@ public static class CommandCatalog
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[] { "request withdraw <requestId> --project <fwdata> [--json]" }) },
         new CommandDescriptor("request ask-again", typeof(AskAgainRequest), typeof(RequestCreatedResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "request", new[] { "request ask-again <proposalId> --project <fwdata> [--json]" }) },
-        // HypothesisCommands: the ledger is CLI-only (ADR 0046); nothing here is an MCP tool.
+        // HypothesisCommands: the ledger is CLI-only (ADR 0011); nothing here is an MCP tool.
         new CommandDescriptor("hypothesis add", typeof(AddHypothesisRequest), typeof(HypothesisResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "hypothesis", new[] { "hypothesis add --project <fwdata> --file <hypothesis.json> [--json]" }) },
         new CommandDescriptor("hypothesis test", typeof(RecordHypothesisTestRequest), typeof(HypothesisResponse),

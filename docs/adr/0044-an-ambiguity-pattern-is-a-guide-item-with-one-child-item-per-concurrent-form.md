@@ -80,7 +80,7 @@ Staleness never lands through a Proposal. Just before Apply commits, the pattern
 
 ## The earlier evidence design is retired; what it left standing
 
-The earlier design kept per-word "expected ambiguity" rows as evidence items in the Guide. Patterns cover what those rows said (#1464), so the rows are removed with no reader kept: `wordform expect stage|clear|list|show`, `guide/evidence/create|removeWords`, the `motif-evidence` parser and the `+evidence` column of `query guide` are deleted. A leftover `Evidence: ...` item is an ordinary Guide child. A word expected to be ambiguous is stated as a pattern over its morphemes; the Trial gate and report read it through the pattern cover. Its file is deleted; its decisions that still hold are D11 to D14.
+The earlier design kept per-word "expected ambiguity" rows as evidence items in the Guide. Patterns cover what those rows said (#1464), so the rows are removed with no reader kept: `wordform expect stage|clear|list|show`, `guide/evidence/create|removeWords`, the `motif-evidence` parser and the `+evidence` column of `query guide` are deleted. A leftover `Evidence: ...` item is an ordinary Guide child. The typed-source idea stays: `guide source link` still cites a source, but `guide pattern add` does not require one. A word expected to be ambiguous is stated as a pattern over its morphemes; the Trial gate and report read it through the pattern cover. Its file is deleted; its decisions that still hold are D11 to D14.
 
 ### D11. Agents stage, people promote; attribution is not proof
 
@@ -96,7 +96,7 @@ Staging a pattern, source or reaffirmation is Draft-class: an agent may call it 
 
 ### D14. Structure test, write guard and merge rule for owned Guide items
 
-A Guide child item (pattern or form) is recognised by structure: it is owned by another item, and its Discussion opens with its fence (D2). Motif never deletes or recreates one and never replaces one under Send/Receive, which merges by guid; edits are in place. A person's hand edit against another clone's removal of the same item keeps the edit (Chorus `EditedVsRemovedElementConflict`), the rule FLEx applies to its own edit-versus-remove, seen in the two-clone run on #1418. This is accepted. D6 is the write guard, and each route has a test.
+A Guide child item (pattern or form) is recognised by structure: it is owned by another item, and its Discussion opens with its fence (D2). Motif never deletes or recreates one and never replaces one under Send/Receive, which merges by guid; edits are in place. A person's hand edit against another clone's removal of the same item keeps the edit (Chorus `EditedVsRemovedElementConflict`), the rule FLEx applies to its own edit-versus-remove, seen in the two-clone run on #1418. This is accepted. D6 is the write guard, and each route has a test. No Guide export reader exists today; when one is written it must use the same structure test.
 
 ## Consequences
 

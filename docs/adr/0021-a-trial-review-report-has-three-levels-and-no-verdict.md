@@ -3,7 +3,7 @@
 A person can start with a short account of a grammar change and inspect the words behind it. Motif shows
 observed concerns and limitations without recommending acceptance or assigning a quality score.
 
-**Status:** Accepted, 2026-11-14. D6 is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) D4. D13 is superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11 (the window is removed). D2 to D5 (the Trial review report) are superseded by ADR 0046 D4 (one `proposal report`); they describe the code until the slice that removes the report lands. D16 is still live, and amended ADR the gate rule that ADR 0044 D12 relies on.
+**Status:** Accepted, 2026-11-14. D6 is superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) D4. D13 is superseded by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11 (the window is removed). D2 to D5 (the Trial review report) are superseded by ADR 0046 D4 (one `proposal report`); they describe the code until the slice that removes the report lands. D16 is still live; [ADR 0044](0044-an-ambiguity-pattern-is-a-guide-item-with-one-child-item-per-concurrent-form.md) D12 relies on its gate rule.
 
 ## Context
 
@@ -80,7 +80,7 @@ Parsimony comparisons, incompatible work and unavailable expectations remain vis
 
 ### D6. Project-named controls define questions, not acceptance policy (superseded by [ADR 0040](0040-a-trial-measures-the-affected-set.md) D4)
 
-Named sampled-token, paradigm-cell, reference, regression and negative sets are gone; the Affected Set replaces them. Kept from this decision: Motif supplies no language-specific oracle or coverage target, and membership is separate from human judgement.
+Named sampled-token, paradigm-cell, reference, regression and negative sets are gone; the Affected Set replaces them. Still in force from this decision, whatever evidence a Trial uses: Motif supplies no language-specific oracle or coverage target; membership is separate from human judgement; parsing a reference form alone does not prove its expected reading; candidate Opinion edits cannot improve their own frozen comparison; exact word, writing-system and reading identities are captured where missing; and general comparisons annotate different contexts under ADR 0020.
 
 ### D7. The sparse SQLite report index is disposable and separate from a Difference
 

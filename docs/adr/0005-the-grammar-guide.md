@@ -189,7 +189,7 @@ are not read as example words.
 
 ### D9. Hypothesis links and Trial review share the advisory check
 
-A passed hypothesis in the hypothesis ledger (retired by [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) D11)
+A passed hypothesis in [ADR 0011](0011-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md)
 that names a Guide section must find its stable `GDR-n` ID and named heading, title or summary (`Abstract`
 in the stored checker contract). Missing targets are reported.
 

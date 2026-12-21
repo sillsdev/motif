@@ -1,12 +1,11 @@
 # 0049. Deployable tech lives in PanGloss; grammar building lives in Motif
 
-**Status:** Accepted, 2026-12-21 (owner). ADR 0046's parser-diagnosis rule is one case of this boundary.
+**Status:** Accepted, 2026-12-21 (owner). PanGloss states the same rule in `docs/adr/0027-deployable-tech-lives-in-pangloss.md` in sillsdev/PanGloss (landed 1bfcf288a). ADR 0046's parser-diagnosis rule is one case of this boundary.
 
 ## Context
 
 PanGloss now does full spelling correction. The owner wants the technology a deployed app needs to sit in
-PanGloss, and the technology for building a grammar to sit in Motif. PanGloss's own
-ADR 0024 (text intake, normalization and prefiltering) puts text intake, normalization and prefiltering in one pipeline there. Motif has started to grow overlapping
+PanGloss, and the technology for building a grammar to sit in Motif. PanGloss's own ADR 0024 (text intake, normalization and prefiltering) puts text intake, normalization and prefiltering in one pipeline there. Motif has started to grow overlapping
 pieces (normalization beyond Unicode form, non-word detection), which would give an app two answers.
 
 ## Decisions
@@ -18,6 +17,7 @@ pieces (normalization beyond Unicode form, non-word detection), which would give
 - script, language and non-word classification (`classify`, `pangloss-text-policy`);
 - parsing;
 - spell checking and suggestions;
+- run-time statistical or phonetic text tools (for example phonetic distance and loanword matching, PanGloss#1530);
 - caches;
 - the user-word format.
 
@@ -43,6 +43,10 @@ becomes "use PanGloss `classify`".
 Would Vern, Paratext or a web app need it? Then it goes in PanGloss. Is it needed only while authoring a
 grammar? Then it goes in Motif.
 
+### D5. Transitional: Motif's word splitter stays until #1782
+
+Motif's `WritingSystemWordTokeniser` ([ADR 0024](0024-sources-are-read-in-place-and-scripture-stays-in-paratext.md) D5, D19) stays as Motif's word splitter until #1782 moves splitting to the PanGloss `serve` operation `segment` (mode `words`). Until then it is not a defect under this ADR; D3 applies once PanGloss offers the call.
+
 ## Consequences
 
 - A feature that fails D4 in Motif is moved to PanGloss, not kept in both.
@@ -50,4 +54,4 @@ grammar? Then it goes in Motif.
   belongs to PanGloss; explaining a failed parse stays in Motif) are the same line drawn for one case. A
   word-level explanation a linguist reads while building a grammar is grammar building; timing and process
   are PanGloss's.
-- Motif code that does intake, tokenizing or classification other than NFD is a defect to file against this ADR.
+- Motif code that does intake, tokenizing or classification other than NFD is a defect to file against this ADR, except the transitional splitter of D5.

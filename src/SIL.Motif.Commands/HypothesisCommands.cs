@@ -13,7 +13,7 @@ using SIL.Motif.Worker.Store;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// The hypothesis ledger: one record per rule, with its prediction, test and decision, in Motif's store (ADR 0046).
+/// The hypothesis ledger: one record per rule, with its prediction, test and decision, in Motif's store (ADR 0011).
 /// These commands are the whole API. A control-count verb, when one exists, calls <see cref="RecordTest"/> and a rule-attempt
 /// gate (#171) calls <see cref="Neighbours"/>; neither needs to know the tables. Nothing here writes the FieldWorks project.
 /// </summary>

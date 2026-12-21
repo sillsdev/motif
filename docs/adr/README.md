@@ -1,6 +1,6 @@
 # Architecture decisions
 
-One line per ADR, with its status, then the crosswalk from earlier file numbers. Decisions in force are edited in place; a new topic takes a new number. A number that is absent was retired and its file deleted, and git history keeps the text: 0011 (hypothesis ledger, retired by 0046 D11), 0027, 0028 and 0031 (the window and its installer, retired by 0046 D11 and 0045), 0041 (folded into 0044), 0043 (folded into 0047).
+One line per ADR, with its status, then the crosswalk from earlier file numbers. Decisions in force are edited in place; a new topic takes a new number. A number that is absent was retired and its file deleted, and git history keeps the text: 0027, 0028 and 0031 (the window and its installer, retired by 0046 D11 and 0045), 0041 (folded into 0044), 0043 (folded into 0047).
 
 - [0001](0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md) People work through five things; Diagnostics are behind a switch. Accepted, 2026-11-14.
 - [0002](0002-grammar-data-never-belongs-in-motif.md) Grammar data never belongs in Motif. Accepted, 2026-11-14.
@@ -12,6 +12,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0008](0008-requests-how-a-person-asks-claude-for-a-proposal.md) Requests: how a person asks Claude for a Proposal. Accepted, 2026-11-14.
 - [0009](0009-assistants-reach-motif-through-one-agent-api.md) Assistants reach Motif through one agent API. Accepted, 2026-11-14.
 - [0010](0010-measuring-agents-fairly.md) Measuring agents fairly. Accepted, 2026-11-14.
+- [0011](0011-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md) The hypothesis ledger lives in the Motif store; the CLI writes it. To be retired with #1684.
 - [0012](0012-a-proposal-is-an-ordered-list-of-operations-with-a-canonical-digest.md) A Proposal is an ordered list of operations with a canonical digest. Accepted, 2026-11-14.
 - [0013](0013-the-operation-catalog-is-generated-from-the-liblcm-model.md) The operation catalog is generated from the LibLCM model. Accepted, 2026-11-14.
 - [0014](0014-text-analysis-and-writing-system-changes-are-proposal-operations.md) Text, analysis and writing-system changes are Proposal operations. Accepted, 2026-11-14.
@@ -46,6 +47,8 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0049](0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md) Deployable tech lives in PanGloss; grammar building lives in Motif. Accepted.
 
 ## Historical crosswalk
+
+The left column lists file names from an earlier numbering; those numbers (including the old `0049-...` files) have nothing to do with the current ADRs of the same number.
 
 | Former file | Current ADR |
 | --- | --- |
@@ -168,7 +171,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 | `0114-trial-reports-split-attested-from-generated-gains-and-record-grammar-size.md` | [ADR 0021](0021-a-trial-review-report-has-three-levels-and-no-verdict.md) |
 | `0115-tag-by-query-picks-the-cheaper-polarity-and-a-replacement-proves-readings-identical-from-the-trial.md` | [ADR 0015](0015-phonology-and-allomorphy-are-authored-as-fieldworks-authors-them.md) |
 | `0116-same-shape-additions-need-a-rule-attempt-and-parsimony-runs-weekly.md` | [ADR 0022](0022-parsimony-and-grammar-warnings-advise-and-blocking-is-opt-in.md) |
-| `0117-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md` | [ADR 0046](0046-motif-builds-grammars-and-pangloss-diagnoses-the-parser.md) |
+| `0117-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md` | [ADR 0011](0011-the-hypothesis-ledger-lives-in-the-motif-store-and-the-cli-writes-it.md) |
 | `0118-remove-exception-feature-edits-stems-and-rule-branches-in-one-pass.md` | [ADR 0015](0015-phonology-and-allomorphy-are-authored-as-fieldworks-authors-them.md) |
 | `0119-the-gdr-sync-check-reads-links-headings-and-stored-trial-rows.md` | [ADR 0005](0005-the-grammar-guide.md) |
 | `0120-people-work-through-five-things-diagnostics-are-behind-a-switch.md` | [ADR 0001](0001-people-work-through-five-things-diagnostics-are-behind-a-switch.md) |
