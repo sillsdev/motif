@@ -6,10 +6,13 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.QueryScale;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker;
 using SIL.Motif.Worker.Store;
 using Xunit;
 
@@ -521,6 +524,43 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.True(Directory.Exists(run));
         Assert.True(File.Exists(source));
         Assert.Contains(response.UserDataGroups!, g => g is { Family: "assessment-runs", Disposition: "kept", Reason: "inUse" });
+    }
+
+    [Fact]
+    public async Task ApplyRemovesAPlannedDeadHolderFileAndKeepsALiveOne()
+    {
+        var (project, data) = SeedStores("holders");
+        var store = Path.ChangeExtension(project, ".motif.db");
+        var start = HostPlatform.IsWindows
+            ? new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c exit 0")
+            : new System.Diagnostics.ProcessStartInfo("true");
+        start.UseShellExecute = false;
+        using var child = TestChildren.Start(start);
+        await child.WaitForExitAsync();
+        var dead = StoreHolder.PathFor(store, child.Id);
+        File.WriteAllText(dead, string.Join("\n", child.Id, "old", "/root", "2026-01-01T00:00:00.0000000+00:00", "t",
+            RunnerProcess.HostId));
+        var live = StoreHolder.PathFor(store, Environment.ProcessId);
+        File.WriteAllText(live, string.Join("\n", Environment.ProcessId, "b", "/root",
+            RunnerProcess.SelfStartText, "t", RunnerProcess.HostId));
+
+        var plan = StorePruneCommand.RunPlan(new StorePruneRequest(project), data).Value!;
+
+        Assert.Contains(dead, plan.Files!);
+        Assert.DoesNotContain(live, plan.Files!);
+        Assert.Equal(1, plan.HolderFilesRemoved);
+        Assert.True(plan.HolderBytesRemoved > 0);
+        Assert.True(File.Exists(dead));
+        var applied = ProjectStoreCommand.Run<StorePruneResponse>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            return StorePruneCommand.RunHeld(database, locator, lease, AssessmentRetention.StandaloneRetainedPerKind,
+                data, compact: true, sweepUserData: true, expectedPlanId: plan.PlanId);
+        });
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.Equal(1, applied.Value!.HolderFilesRemoved);
+        Assert.False(File.Exists(dead));
+        Assert.True(File.Exists(live));
     }
 
     [Fact]

@@ -32,6 +32,9 @@ internal static class CliStrings
     internal static string StorePruneOverBudget => Resources.GetString(nameof(StorePruneOverBudget))!;
     internal static string StorePrunePlanMissing => Resources.GetString(nameof(StorePrunePlanMissing))!;
     internal static string StorePrunePlanFile => Resources.GetString(nameof(StorePrunePlanFile))!;
+    internal static string StorePrunePlanHolderKept => Resources.GetString(nameof(StorePrunePlanHolderKept))!;
+    internal static string StorePrunePlanHolders => Resources.GetString(nameof(StorePrunePlanHolders))!;
+    internal static string StorePruneHolderFormat => Resources.GetString(nameof(StorePruneHolderFormat))!;
     internal static string StorePrunePlanMore => Resources.GetString(nameof(StorePrunePlanMore))!;
     internal static string StorePrunePlanNoRetainer => Resources.GetString(nameof(StorePrunePlanNoRetainer))!;
 }
