@@ -85,6 +85,23 @@ public sealed class SteppedClock(DateTimeOffset now, TimeZoneInfo? localTimeZone
         return timer;
     }
 
+    /// <summary>Steps the clocks one poll at a time, each while it has a timer armed, until the condition holds; fails naming what was awaited.</summary>
+    /// <remarks>
+    /// One large <see cref="Advance"/> over re-armed timers can end before the code re-arms the next, which then lands past the clock.
+    /// </remarks>
+    public static async Task StepUntilAsync(IReadOnlyCollection<SteppedClock> clocks, TimeSpan step, Func<bool> done,
+        string awaited, int maxSteps = 2000)
+    {
+        for (var round = 0; !done(); round++)
+        {
+            if (round >= maxSteps)
+                Xunit.Assert.Fail($"The clocks were stepped {maxSteps} times by {step} and still did not reach: {awaited}.");
+            await Wait.UntilAsync(() => done() || clocks.Any(clock => clock.PendingTimers > 0), awaited);
+            foreach (var clock in clocks)
+                if (!done() && clock.PendingTimers > 0) clock.Advance(step);
+        }
+    }
+
     /// <summary>How many timers this clock has created in all.</summary>
     public int TimersCreated { get { lock (_gate) return _timersCreated; } }
 
