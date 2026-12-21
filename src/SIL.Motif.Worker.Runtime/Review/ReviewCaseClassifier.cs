@@ -117,7 +117,7 @@ public static class ReviewCaseClassifier
         { StopDetails = observed.Complete ? null : InvalidDetails(evidence) };
     }
 
-    internal static IReadOnlyList<string> InvalidDetails(ParseWordEvidence? evidence)
+    internal static IReadOnlyList<string> InvalidDetails(ParseWordEvidence? evidence, string? outcome = null)
     {
         if (evidence is null) return ["No word evidence was recorded."];
         var details = new List<string>();
@@ -128,7 +128,8 @@ public static class ReviewCaseClassifier
             details.Add($"Unrecognized morphology schema: {evidence.Schema} {evidence.SchemaVersion}");
         if (evidence.ElapsedMs < 0) details.Add("Negative elapsed milliseconds.");
         if (evidence.Attempts < 0) details.Add("Negative attempt count.");
-        if (evidence.Capped) details.Add("The parser reached the word's work limit.");
+        if (evidence.Capped)
+            details.Add(outcome == "memory-capped" ? "The parser reached the word's memory limit." : "The parser reached the word's work limit.");
         if (evidence.TimedOut) details.Add("The parser reached the word's time limit.");
         details.AddRange(evidence.Unavailable ?? ["Missing unavailable-projection list."]);
         if (evidence.Analyses is null) details.Add("Missing morphology analyses.");

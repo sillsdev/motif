@@ -20,13 +20,17 @@ internal sealed class TrialGateEvidence
     private readonly HashSet<string> _blockingStopped = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredCapped;
     private readonly Dictionary<string, string> _expectedCapped = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SortedSet<string>> _expectedCappedReasons = new(StringComparer.Ordinal);
     private readonly HashSet<string> _declaredSeen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (string Word, string Status)> _gainTargets;
 
     /// <summary>The stop reason a word that hit the parser work limit carries.</summary>
     internal const string WorkLimitReason = "work-limit";
 
-    /// <param name="declaredCapped">The words the author declared as expected to stop at the parser work limit.</param>
+    /// <summary>The stop reason a word that hit the parser memory limit carries.</summary>
+    internal const string MemoryLimitReason = "memory-limit";
+
+    /// <param name="declaredCapped">The words the author declared as expected to stop on a parser budget (work or memory limit).</param>
     /// <param name="declaredGain">The words the author declared as expected to be gained.</param>
     internal TrialGateEvidence(IEnumerable<string>? declaredCapped = null, IEnumerable<string>? declaredGain = null)
     {
@@ -38,9 +42,9 @@ internal sealed class TrialGateEvidence
     private static string Key(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
 
     private static bool CappedOnly(ReviewCaseSideFacts facts) =>
-        facts.Completion == Completion.Stopped && facts.StopReasons.Count > 0 && facts.StopReasons.All(reason => reason == WorkLimitReason);
+        facts.Completion == Completion.Stopped && facts.StopReasons.Count > 0 && facts.StopReasons.All(reason => reason is WorkLimitReason or MemoryLimitReason);
 
-    /// <summary>True when the word was declared expected-capped and every side that did not finish stopped at the work limit alone.</summary>
+    /// <summary>True when the word was declared expected-capped and every side that did not finish stopped on a parser budget (work or memory limit) alone.</summary>
     internal bool ExcusesIncomplete(ReviewCaseDelta item) =>
         _declaredCapped.Contains(Key(item.Word)) &&
         new[] { item.Before, item.After }.All(side => side.Completion == Completion.Complete || CappedOnly(side));
@@ -94,6 +98,9 @@ internal sealed class TrialGateEvidence
     {
         var state = CappedOnly(item.Before) ? CappedBeforeToo : item.Before.Parsed == true ? ParsedBefore : NoParseBefore;
         var rank = new[] { NoParseBefore, ParsedBefore, CappedBeforeToo };
+        if (!_expectedCappedReasons.TryGetValue(item.Word, out var reasons))
+            _expectedCappedReasons[item.Word] = reasons = new SortedSet<string>(StringComparer.Ordinal);
+        reasons.UnionWith(item.After.StopReasons);
         if (!_expectedCapped.TryGetValue(item.Word, out var held) || Array.IndexOf(rank, state) > Array.IndexOf(rank, held))
             _expectedCapped[item.Word] = state;
     }
@@ -187,11 +194,11 @@ internal sealed class TrialGateEvidence
         _readings.OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal).ToArray());
     internal IReadOnlyList<TrialStoppedWord> StoppedWords => _stopped.ToArray();
     internal long StoppedTotal => _stoppedTotal;
-    /// <summary>Declared words that stopped at the parser work limit; they do not fail the gate.</summary>
+    /// <summary>Declared words that stopped at the parser work limit or memory limit, each with the limit it hit; they do not fail the gate.</summary>
     internal IReadOnlyList<string> ExpectedCappedWords =>
-        _expectedCapped.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "\t" + pair.Value).ToArray();
+        _expectedCapped.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Key + "\t" + string.Join('+', _expectedCappedReasons[pair.Key]) + "; " + pair.Value).ToArray();
 
-    /// <summary>Declared words that were measured and did not hit the parser work limit; reported, never a failure.</summary>
+    /// <summary>Declared words that were measured and did not stop on a parser budget; reported, never a failure.</summary>
     internal IReadOnlyList<string> DeclaredCappedButParsed =>
         _declaredSeen.Where(key => !_expectedCapped.Keys.Any(word => Key(word) == key)).Order(StringComparer.Ordinal).ToArray();
 

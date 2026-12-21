@@ -35,7 +35,7 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Gold words the author allows to gain a Reading, each as the word, a tab and the reason.</summary>
     public IReadOnlyList<string>? ExpectedGoldDoubled { get; init; }
 
-    /// <summary>Words the author expects to stop at the parser work limit; each is always measured.</summary>
+    /// <summary>Words the author expects to stop on a parser budget (work or memory limit); each is always measured.</summary>
     public IReadOnlyList<string>? ExpectedCapped { get; init; }
 
     /// <summary>Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.</summary>
