@@ -64,6 +64,10 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` | operators | Selects the shared writing-system repository folder in place of the one FieldWorks keeps. |
 <!-- motif-settings:end -->
 
+### The `.motif-scratch` folder
+
+On Linux, Motif may make a hidden folder named `.motif-scratch` beside a project's folder. It holds temporary copies of the project while a command runs, and is used only when a copy there costs no extra disk space and neither the temporary folder nor Motif's data folder can do that. Motif removes it afterwards; after a crash, a later command may remove what was left. You can delete it when Motif is not running. Do not edit the files in it: they are copies, and your changes are lost. Setting `MOTIF_TEMP_ROOT` stops Motif making it.
+
 ## The corpus is a Source
 
 A project's corpus is its Sources of kind corpus or word-list (the "Motif Sources" list in the project, ADR 0024 D3), registered with `motif source add <id> --kind corpus --path <folder|file> [--origin <text>] [--licence <text>]` and applied. `grammar progress` measures them, and `query words` (also with `--pair`) and the `trial` siblings read them when `--in` (`--corpus-types` for siblings) is left out; `--in corpus:<path>` or `--in file:<words>` reads an unregistered file. A Source's path is relative to the project's `corpora` folder. With no Source and no flag, the refusal is `corpus.no-source` and its next step is `source add`. A `[corpus]` table in `<project>.motif.toml` is refused as unknown, with the same advice. Progress reads the parse index that `query corpus forms` stored for the current grammar and builds none. Its gold and negatives are the review word sets of `[gate] word-sets`, below.
