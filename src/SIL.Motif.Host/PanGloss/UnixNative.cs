@@ -294,7 +294,7 @@ internal sealed class UnixFileLock : IDisposable
     private static int OpenFile(string path, bool machineWide, string description)
     {
         if (HostPlatform.IsWindows) throw new PlatformNotSupportedException();
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        MachineScope.PrepareLockFolder(Path.GetDirectoryName(path)!);
         var mode = machineWide ? (UnixFileMode)0x1b6 : (UnixFileMode)0x180;
         CreateIfMissing(path, mode);
         var nativePath = UnixNative.Utf8(path);

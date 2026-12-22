@@ -27,6 +27,7 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
     private const int AtEmptyPath = 0x1000;
     private const int AtCurrentWorkingDirectory = -100;
     private const uint StatxLinkCount = 0x4;
+    private const uint StatxOwner = 0x8;
     private const uint StatxInode = 0x100;
     private const uint StatxBirthTime = 0x800;
 
@@ -62,6 +63,29 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
         {
             if (added) handle.DangerousRelease();
         }
+    }
+
+    /// <summary>The user id that owns the entry at a Unix path: a link's own owner, not its target's.</summary>
+    [UnsupportedOSPlatform("windows")]
+    internal static uint ReadUnixOwner(string path)
+    {
+        uint owner;
+        int status;
+        if (HostPlatform.IsMacOS)
+        {
+            MacStatBuffer result;
+            status = RuntimeInformation.ProcessArchitecture == Architecture.Arm64
+                ? MacLstatArm64(path, out result) : MacLstatIntel(path, out result);
+            owner = result.Owner;
+        }
+        else
+        {
+            status = LinuxStatx(AtCurrentWorkingDirectory, path, AtSymlinkNoFollow, StatxOwner, out var result);
+            owner = result.Owner;
+        }
+        if (status == 0) return owner;
+        throw new IOException($"Motif could not read the owner of '{path}'. " +
+            new Win32Exception(Marshal.GetLastPInvokeError()).Message);
     }
 
     /// <summary>The reading of a Windows file from the three ways to name it, in the order they are tried, so a test supplies each.</summary>
@@ -221,6 +245,7 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
     {
         [FieldOffset(0)] public uint Mask;
         [FieldOffset(16)] public uint LinkCount;
+        [FieldOffset(20)] public uint Owner;
         [FieldOffset(32)] public ulong Inode;
         [FieldOffset(80)] public long BirthSeconds;
         [FieldOffset(88)] public uint BirthNanoseconds;
@@ -234,6 +259,7 @@ public readonly partial record struct FileIdentity(ulong Volume, ulong Index, ul
         [FieldOffset(0)] public int Device;
         [FieldOffset(6)] public ushort LinkCount;
         [FieldOffset(8)] public ulong Inode;
+        [FieldOffset(16)] public uint Owner;
     }
 
     [StructLayout(LayoutKind.Sequential)]
