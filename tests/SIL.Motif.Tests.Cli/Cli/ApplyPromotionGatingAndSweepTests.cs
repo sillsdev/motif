@@ -173,7 +173,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         StoredTrialJob.Record(_fwDataPath, proposalId);
         var corpus = StoredTrialJob.RecordAs(_fwDataPath, proposalId, allWords: true, JobStatus.Completed);
-        ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2090-01-01T00:00:00Z', UpdatedUtc = '2090-01-01T00:00:00Z', " +
+        ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2090-01-01T00:00:00.0000000Z', UpdatedUtc = '2090-01-01T00:00:00.0000000Z', " +
+            "ArchivedUtc = '2090-01-01T00:00:00.0000000Z', " +
             $"ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) WHERE JobId = '{corpus}'");
         if (later != "nothing")
         {
@@ -184,12 +185,14 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
                 "cancelled" => JobStatus.Cancelled,
                 _ => JobStatus.Completed,
             });
-            ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2099-01-01T00:00:00Z', " +
-                $"UpdatedUtc = '2099-01-01T00:00:00Z' WHERE JobId = '{after}' AND $sha IS NOT NULL");
+            ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2099-01-01T00:00:00.0000000Z', " +
+                $"UpdatedUtc = '2099-01-01T00:00:00.0000000Z', " +
+                "ArchivedUtc = CASE WHEN ArchivedUtc IS NULL THEN NULL ELSE '2099-01-01T00:00:00.0000000Z' END " +
+                $"WHERE JobId = '{after}' AND $sha IS NOT NULL");
         }
 
         var refused = PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
+            new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person, NoTrial: true));
 
         Assert.True("apply.trial-build-differs" == refused.Refusal?.Code, refused.Refusal?.Message);
         Assert.Contains(corpus, refused.Refusal!.Message);

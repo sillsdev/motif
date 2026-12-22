@@ -56,7 +56,9 @@ internal static class StoredTrialJob
             assessmentIds, allWords,
             droppedGrammar = new DroppedGrammar([], 0),
             build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()) }, MotifJson.CreateOptions());
-        jobs.Transition(running.JobId, status, completion);
+        // A cancelled job that published a Dry Run accepts only this result.
+        jobs.Transition(running.JobId, status, status == SIL.Motif.Contract.Jobs.JobStatus.Cancelled
+            ? "{\"assessmentDisposition\":\"cancelled\"}" : completion);
         return created.JobId;
     }
 
