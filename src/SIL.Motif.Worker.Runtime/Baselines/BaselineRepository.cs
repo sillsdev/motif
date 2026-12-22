@@ -605,6 +605,18 @@ public sealed class BaselineRepository
             """;
         AddParameters(command, projectKey, publication, publishedUtc, sourceLastWriteUtc);
         command.ExecuteNonQuery();
+        // Another worker root writes the same bytes to another folder; the row must name the one just written.
+        using (var relocate = connection.CreateCommand())
+        {
+            relocate.Transaction = transaction;
+            relocate.CommandText = "UPDATE Baselines SET RootDirectory = $root, FwDataPath = $fwdata " +
+                "WHERE ProjectKey = $project AND BundleDigest = $bundle;";
+            relocate.Parameters.AddWithValue("$root", MachineScope.FullPath(publication.RootDirectory));
+            relocate.Parameters.AddWithValue("$fwdata", MachineScope.FullPath(publication.FwDataPath));
+            relocate.Parameters.AddWithValue("$project", projectKey);
+            relocate.Parameters.AddWithValue("$bundle", publication.Token.BundleDigest);
+            relocate.ExecuteNonQuery();
+        }
         // Identical bytes saved again take the newer save time, or Dry Run stays refused; an older time never wins.
         using (var restamp = connection.CreateCommand())
         {

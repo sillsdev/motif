@@ -32,6 +32,9 @@ internal sealed class DryRunJobHandler
     private readonly Func<string, CancellationToken, Task<(IReadOnlyCollection<Guid> AppliedProposalIds, DryRunScratch? Scratch)>> _openScratch;
     private readonly Func<DryRunScratch?, PrerequisiteExecutionPlan, CancellationToken, Task<DryRunModel>> _runDryRun;
 
+    /// <summary>The token of the Baseline the job now running measures, set before its scratch is opened.</summary>
+    internal BaselineToken? MeasuredToken { get; private set; }
+
     /// <param name="baselines">This project's published-Baseline store.</param>
     /// <param name="proposals">
     /// This project's Proposal store, used only to resolve the requested Proposal's prerequisite
@@ -123,6 +126,7 @@ internal sealed class DryRunJobHandler
             await lane.EnqueueAsync(ProjectWorkItem.DryRun(async (_, laneToken) =>
             {
                 claim.Transition(JobStatus.Running);
+                MeasuredToken = token;
                 var (appliedProposalIds, scratch) = await _openScratch(fwDataPath, laneToken)
                     .ConfigureAwait(false);
                 try

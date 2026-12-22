@@ -786,13 +786,10 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT REPLACE(BundleDigest, 'sha256:', ''), RootDirectory " +
-            "FROM Baselines WHERE ProjectKey=$project;";
+        // A bundle is bound to the Baseline's bytes; a relocated project names the same bytes in another folder.
+        command.CommandText = "SELECT REPLACE(BundleDigest, 'sha256:', '') FROM Baselines WHERE ProjectKey=$project;";
         command.Parameters.AddWithValue("$project", bundle.ProjectKey);
-        using var reader = command.ExecuteReader();
-        if (!reader.Read() || !StringComparer.Ordinal.Equals(reader.GetString(0), bundle.BaselineDigest) ||
-            !StringComparer.Ordinal.Equals(MachineScope.FullPath(reader.GetString(1)),
-                MachineScope.FullPath(bundle.BaselineRootDirectory)))
+        if (!StringComparer.Ordinal.Equals(command.ExecuteScalar() as string, bundle.BaselineDigest))
             throw new InvalidOperationException("The Baseline changed before the Parsimony bundle could be published.");
     }
 

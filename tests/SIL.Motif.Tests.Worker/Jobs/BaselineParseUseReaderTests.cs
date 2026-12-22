@@ -1,6 +1,12 @@
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using Xunit;
 
@@ -55,5 +61,32 @@ public sealed class BaselineParseUseReaderTests
         var nothing = BaselineParseUseReader.From([new AssessedWord("none", "Failed", [])]);
         Assert.Null(nothing.Words);
         Assert.Contains("carries stored readings", nothing.Unavailable, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADryRunFrozenAtAnotherFolderOfTheSameBaselineStillReadsItsParse()
+    {
+        var root = MachineScope.Scratch("SIL.Motif.BaselineParseUseReaderTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var database = MotifDatabase.OpenOwned(Path.Combine(root, "motif.db"),
+                new ProjectLocator(Path.Combine(root, "project.fwdata"), "project-id"),
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            var baselines = new BaselineRepository(database);
+            var token = new BaselineToken("project-id", "sha256:" + new string('1', 64), "projection-v1",
+                "2026-08-23T00:00:00Z", "sha256:" + new string('a', 64));
+            var now = DateTimeOffset.Parse("2026-08-23T12:00:00Z");
+            baselines.Record("workspace", new BaselinePublication(root, Path.Combine(root, "moved.fwdata"), token),
+                now, now, TestTextWords.Empty);
+
+            var parse = BaselineParseUseReader.Read(database, baselines, "workspace", token);
+
+            Assert.StartsWith("The project has no Baseline parse yet", parse.Unavailable, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 }

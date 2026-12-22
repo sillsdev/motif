@@ -347,6 +347,106 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         AssertMissingPublishedCopyPreservedHistory(project);
     }
 
+    [Fact]
+    public void ARelocatedCopyNamesTheFolderItsOwnCaptureWrote()
+    {
+        var original = CaptureSeededProject();
+        var copyFolder = Path.Combine(_managedRootsParent, "copy");
+        CopyDirectory(Path.GetDirectoryName(original.Path)!, copyFolder);
+        var copy = Path.Combine(copyFolder, Path.GetFileName(original.Path));
+        var copyRoot = Path.Combine(_managedRootsParent, "copy-root");
+        var relocated = StoreRelocateCommand.Run(
+            new StoreRelocateRequest(copy, StoreRelocateCommand.ConfirmationPhrase), copyRoot);
+        Assert.True(relocated.Succeeded, relocated.Refusal?.Message);
+
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(copy), copyRoot);
+
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        Assert.Equal(original.Baseline.Token.BundleDigest, captured.Value!.Token.BundleDigest);
+        Assert.Equal(Path.GetFullPath(copyRoot), ManagedRootOf(captured.Value.FwDataPath));
+        var row = CurrentBaseline(copy);
+        Assert.Equal(captured.Value.FwDataPath, row.FwDataPath);
+        Assert.Equal(Path.GetDirectoryName(captured.Value.FwDataPath), row.RootDirectory);
+        Directory.Delete(Path.Combine(ManagedRootOf(original.Baseline.FwDataPath), "baselines"), recursive: true);
+        using var root = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = copyRoot,
+        });
+        var guide = GdrQuery.List(new GdrListRequest(copy), TestActors.Person);
+        Assert.True(guide.Succeeded, guide.Refusal?.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParsimonyRunsOnARelocatedCopyAfterItsOwnCapture(bool originalFilesRemoved)
+    {
+        var original = CaptureSeededProject();
+        var originalRoot = ManagedRootOf(original.Baseline.FwDataPath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRootsParent, "parser"));
+        var first = await RunParsimony(original.Path, originalRoot, parser);
+
+        var copyFolder = Path.Combine(_managedRootsParent, "copy");
+        CopyDirectory(Path.GetDirectoryName(original.Path)!, copyFolder);
+        var copy = Path.Combine(copyFolder, Path.GetFileName(original.Path));
+        var copyRoot = Path.Combine(_managedRootsParent, "copy-root");
+        var relocated = StoreRelocateCommand.Run(
+            new StoreRelocateRequest(copy, StoreRelocateCommand.ConfirmationPhrase), copyRoot);
+        Assert.True(relocated.Succeeded, relocated.Refusal?.Message);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(copy), copyRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        if (originalFilesRemoved) Directory.Delete(originalRoot, recursive: true);
+
+        var second = await RunParsimony(copy, copyRoot, parser);
+
+        if (originalFilesRemoved) Assert.NotEqual(first.Inputs.BundleId, second.Inputs.BundleId);
+        else Assert.Equal(first.Inputs.BundleId, second.Inputs.BundleId);
+    }
+
+    private static async Task<ParsimonyReportResponse> RunParsimony(string projectPath, string workerRoot,
+        string parserPath)
+    {
+        using var root = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = workerRoot,
+        });
+        var queued = ParsimonyCommands.Enqueue(new EnqueueParsimonyReportRequest(
+            projectPath, MotifProductVersion.CurrentText, "P-adhoc-duplicate"), parserPath);
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parserPath));
+        runner.Start(projectPath);
+        await runner.WhenIdleAsync();
+        var report = ParsimonyCommands.Wait(new WaitForParsimonyReportRequest(
+            projectPath, MotifProductVersion.CurrentText, queued.Value!.JobId, TimeSpan.FromSeconds(30)));
+        Assert.True(report.Succeeded, report.Refusal?.Message);
+        return report.Value!;
+    }
+
+    [Fact]
+    public void CapturingAProjectInPlaceAgainKeepsItsBaselineAndFolder()
+    {
+        var project = CaptureSeededProject();
+        var before = CurrentBaseline(project.Path);
+
+        var again = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.Path),
+            ManagedRootOf(project.Baseline.FwDataPath));
+
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        var after = CurrentBaseline(project.Path);
+        Assert.Equal(before.Token, after.Token);
+        Assert.Equal(before.RootDirectory, after.RootDirectory);
+        Assert.Equal(before.FwDataPath, after.FwDataPath);
+    }
+
+    private static BaselineRecord CurrentBaseline(string projectPath)
+    {
+        var read = ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, locator) =>
+            CommandOutcome<BaselineRecord>.Success(
+                new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(locator))!));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return read.Value!;
+    }
+
     private static IDisposable UseRoot(CapturedProject project) =>
         AmbientEnvironment.Push(new Dictionary<string, string?>
         {
