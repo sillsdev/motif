@@ -382,6 +382,13 @@ function Write-PhaseDuration {
     Write-Host ('  {0,-34} {1,6:N1} s' -f $Name, $phase.Elapsed.TotalSeconds)
 }
 
+# Before the build, so a run that cannot pass for want of pinned inputs stops in seconds.
+if (-not $PlanShards) {
+    Import-Module (Join-Path $repoRoot 'tools/MotifPinnedInputs.psm1') -Force
+    Assert-MotifPinnedInputs -RepoRoot $repoRoot -Project $Project -Filter $Filter -Quarantined:$Quarantined `
+        -SelectedOnly:$changedClasses -ClassSelection $(if ($changedClasses) { $changedPlan.SelectionEntries })
+}
+
 $phaseClocks['build gate'] = [Diagnostics.Stopwatch]::StartNew()
 $buildExitCode = 0
 if ($SkipBuild) {
@@ -441,6 +448,7 @@ if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $
         @{ Name = 'failure classifier regression'; Title = 'failed-test classification regression'; Script = 'MotifFailureClassifier.Tests.ps1' }
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
         @{ Name = 'build seed regression'; Title = 'build seed file handling regression'; Script = 'MotifBuildSeed.Tests.ps1' }
+        @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }
     )
 }
 

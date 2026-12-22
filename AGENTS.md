@@ -44,8 +44,9 @@ runner. The list, what each proves and how to run it by hand are in
 **Landers run `./test.ps1 -All`.** Rebase onto the current `origin/main`, then run
 `pwsh -NoProfile -File ./test.ps1 -All` with no `-SkipBuild`, so the build is fresh and the counts come from the final SHA.
 It runs every test project plus the tooling regressions and process hygiene, so no lander has to work out which
-projects a change reaches; a hand-picked list of projects let breaks through to `main`. Before the gate, a lander provisions the pinned test inputs: `./evals/Get-SyntheticSamples.ps1 -Download` and `./evals/Get-ConformanceFixture.ps1`.
-The second downloads six pinned files from public `sillsdev/machine` and checks each one's sha256; `test.ps1` stays offline and does not run either. A lander's report lists the
+projects a change reaches; a hand-picked list of projects let breaks through to `main`. The pinned test inputs (the synthetic samples and the conformance
+fixture) are copied into each new worktree from one checksum-verified cache per user, and `test.ps1` provisions any that are
+missing before it builds; `pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand. A lander's report lists the
 passed, failed and skipped counts for each project.
 
 **A clean rebase can land without a new gate.** A rebase with no file overlap with the new base, on a branch whose

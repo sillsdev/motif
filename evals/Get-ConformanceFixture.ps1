@@ -174,94 +174,26 @@ function Assert-VerifiedCache([string] $Path) {
     return $root
 }
 
-function Receive-PinnedFile([string] $Url, [string] $Path, [int] $ExpectedBytes, [string] $ExpectedHash) {
-    $handler = [Net.Http.HttpClientHandler]::new()
-    $handler.AllowAutoRedirect = $false
-    $client = [Net.Http.HttpClient]::new($handler)
-    $cancellation = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(30))
-    $response = $null
-    $source = $null
-    $destination = $null
-    try {
-        $response = $client.GetAsync(
-            $Url, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $cancellation.Token
-        ).GetAwaiter().GetResult()
-        if (-not $response.IsSuccessStatusCode) {
-            throw "Pinned conformance request returned HTTP $([int]$response.StatusCode): $Url"
-        }
-        if ($null -ne $response.Content.Headers.ContentLength -and
-            $response.Content.Headers.ContentLength -ne $ExpectedBytes) {
-            throw "Pinned conformance response has an unexpected content length: $Url"
-        }
-
-        $source = $response.Content.ReadAsStreamAsync($cancellation.Token).GetAwaiter().GetResult()
-        $destination = [IO.FileStream]::new($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-        $buffer = [byte[]]::new(8192)
-        $total = 0
-        while (($read = $source.ReadAsync($buffer, 0, $buffer.Length, $cancellation.Token).GetAwaiter().GetResult()) -gt 0) {
-            $total += $read
-            if ($total -gt $ExpectedBytes) { throw "Pinned conformance response exceeded its byte limit: $Url" }
-            $destination.Write($buffer, 0, $read)
-        }
-        $destination.Flush($true)
-        $destination.Dispose()
-        $destination = $null
-
-        if ($total -ne $ExpectedBytes) { throw "Pinned conformance response ended at $total bytes: $Url" }
-        $actualHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actualHash -ne $ExpectedHash) { throw "Pinned conformance response SHA-256 mismatch: $Url" }
-    }
-    finally {
-        if ($destination) { $destination.Dispose() }
-        if ($source) { $source.Dispose() }
-        if ($response) { $response.Dispose() }
-        $cancellation.Dispose()
-        $client.Dispose()
-        $handler.Dispose()
-    }
-}
-
 if (-not [string]::IsNullOrWhiteSpace($env:MOTIF_TEST_CONFORMANCE)) {
     $configuredPath = [IO.Path]::GetFullPath($env:MOTIF_TEST_CONFORMANCE)
     Write-Output (Assert-VerifiedCache $configuredPath)
     return
 }
 
-$cacheParent = Join-Path $repositoryRoot 'bin/.cache/conformance-oracle-v2'
-$cachePath = Join-Path $cacheParent $commit
 Assert-NoLinks $repositoryRoot 'bin/.cache/conformance-oracle-v2'
-if (Test-Path -LiteralPath $cachePath) {
-    Write-Output (Assert-VerifiedCache $cachePath)
-    return
-}
-
-New-Item -ItemType Directory -Path $cacheParent -Force | Out-Null
-$temporaryPath = Join-Path $cacheParent ('.fetch-' + [Guid]::NewGuid().ToString('N'))
-try {
-    [IO.Directory]::CreateDirectory($temporaryPath) | Out-Null
-    foreach ($file in $files) {
-        $relativePath = [string]$file.cachePath
-        Assert-CachePath $relativePath
-        $destination = Join-Path $temporaryPath $relativePath
-        $destinationDirectory = Split-Path -Parent $destination
-        New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
-        $uri = "https://raw.githubusercontent.com/sillsdev/machine/$commit/$([string]$file.sourcePath)"
-        Receive-PinnedFile $uri $destination ([int]$file.bytes) ([string]$file.sha256)
+Import-Module (Join-Path $repositoryRoot 'tools/MotifPinnedInputs.psm1')
+$target = Join-Path $repositoryRoot "bin/.cache/conformance-oracle-v2/$commit"
+$null = Install-MotifPinnedInput -Set 'conformance' -Key $commit -Target $target `
+    -Verify { param($root) Assert-VerifiedCache $root } `
+    -Fill {
+        param($root)
+        foreach ($file in $files) {
+            $relativePath = [string]$file.cachePath
+            Assert-CachePath $relativePath
+            $destination = Join-Path $root $relativePath
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            $uri = "https://raw.githubusercontent.com/sillsdev/machine/$commit/$([string]$file.sourcePath)"
+            Receive-MotifPinnedDownload -Url $uri -Path $destination -ExpectedBytes ([int]$file.bytes) -ExpectedHash ([string]$file.sha256)
+        }
     }
-
-    [void](Assert-VerifiedCache $temporaryPath)
-    try {
-        [IO.Directory]::Move($temporaryPath, $cachePath)
-    }
-    catch {
-        if (-not (Test-Path -LiteralPath $cachePath -PathType Container)) { throw }
-        [void](Assert-VerifiedCache $cachePath)
-    }
-}
-finally {
-    if (Test-Path -LiteralPath $temporaryPath -PathType Container) {
-        Remove-Item -LiteralPath $temporaryPath -Recurse -Force
-    }
-}
-
-Write-Output (Assert-VerifiedCache $cachePath)
+Write-Output (Assert-VerifiedCache $target)
