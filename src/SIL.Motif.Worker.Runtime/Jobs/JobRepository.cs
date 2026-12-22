@@ -793,7 +793,7 @@ public sealed class JobRepository
         {
             return ExhaustInterruptedInfrastructureCore(jobId, expectedVersion, now, out finalized);
         }
-        catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
         {
             var observed = ReadAfterBusy(jobId);
             if (observed is not null && IsExhaustedInfrastructure(observed)) return observed;
@@ -811,7 +811,7 @@ public sealed class JobRepository
             {
                 observed = Get(jobId);
             }
-            catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
+            catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
             {
                 if (attempt == maxObservations - 1) throw;
                 Thread.Sleep(25);

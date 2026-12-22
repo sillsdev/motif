@@ -40,6 +40,7 @@ public static partial class RefusalCatalog
     /// <summary>Selects outcome-specific Help for a wait that stopped or could not confirm cleanup.</summary>
     public static string? WaitOutcomeHelp(Refusal refusal)
     {
+        if (refusal.Code == RefusalCodes.JobWaitFailed) return "job-wait-failed";
         if (refusal.Code is not (RefusalCodes.JobWaitTimeout or RefusalCodes.JobWaitCancelled or
             RefusalCodes.JobWaitCleanupUnconfirmed)) return null;
         var status = refusal.Facts.GetValueOrDefault("status") ?? refusal.Facts.GetValueOrDefault("jobStatus");

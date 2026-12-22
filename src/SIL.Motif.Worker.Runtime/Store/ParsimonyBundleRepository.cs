@@ -597,7 +597,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
             using var connection = _database.OpenConnection();
             ReleaseClosedProposalPins(connection, null);
         }
-        catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6) { }
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception)) { }
     }
 
     /// <summary>Lists bundle descriptors newest first with exact pin reasons and current-material state.</summary>

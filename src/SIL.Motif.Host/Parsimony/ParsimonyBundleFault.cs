@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -36,7 +37,8 @@ public static class ParsimonyBundleFaults
             SqliteException { SqliteErrorCode: 11 or 26 } => ParsimonyBundleFault.Corrupt,
             IOException => ParsimonyBundleFault.Busy,
             UnauthorizedAccessException => ParsimonyBundleFault.Busy,
-            SqliteException { SqliteErrorCode: 5 or 6 or 10 or 14 } => ParsimonyBundleFault.Busy,
+            SqliteException { SqliteErrorCode: 10 or 14 } => ParsimonyBundleFault.Busy,
+            SqliteException when SqliteConnections.IsBusy(exception) => ParsimonyBundleFault.Busy,
             _ => null,
         };
     }

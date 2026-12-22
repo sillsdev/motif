@@ -11,6 +11,8 @@ public static partial class RefusalCodes
     public const string JobWaitKindUnsupported = "job.wait-kind-unsupported";
     public const string JobWaitCleanupUnconfirmed = "job.wait-cleanup-unconfirmed";
     public const string JobWaitTimeout = "job.wait-timeout";
+    /// <summary>The wait could not read the project store; the job itself was not ended.</summary>
+    public const string JobWaitFailed = "job.wait-failed";
     /// <summary>The job already finished, so there is nothing to cancel.</summary>
     public const string JobAlreadyFinished = "job.already-finished";
     /// <summary>A job recorded an Assessment that is missing from the project store.</summary>
@@ -52,6 +54,7 @@ public static partial class RefusalCatalog
             NextStep.Repeat(("job", NextArg.Fact("jobId")))),
         Spec(RefusalCodes.JobWaitTimeout, FailureReason.Busy,
             NextStep.Repeat(("job", NextArg.Fact("jobId")))),
+        Spec(RefusalCodes.JobWaitFailed, FailureReason.Busy),
         Spec(RefusalCodes.JobAlreadyFinished, FailureReason.Refused),
         Spec(RefusalCodes.JobAssessmentsInconsistent, FailureReason.StoreInconsistent),
         Spec(RefusalCodes.JobDryRunIncomplete, FailureReason.Refused,

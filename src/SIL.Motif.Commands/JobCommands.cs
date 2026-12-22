@@ -647,8 +647,11 @@ public static class JobCommands
         ReadStatus(request, validateOwner: false, expectedKind: null, expectedProposal: null, trackExecution: false);
 
     internal static CommandOutcome<JobStatusResponse> ShowForWait(ShowJobRequest request, string? expectedKind,
-        string? expectedProposal, bool trackExecution) =>
-        ReadStatus(request, validateOwner: true, expectedKind, expectedProposal, trackExecution);
+        string? expectedProposal, bool trackExecution)
+    {
+        TestPoints.JobWaitRead.Value?.Invoke();
+        return ReadStatus(request, validateOwner: true, expectedKind, expectedProposal, trackExecution);
+    }
 
     private static CommandOutcome<JobStatusResponse> ReadStatus(ShowJobRequest request, bool validateOwner,
         string? expectedKind, string? expectedProposal, bool trackExecution)

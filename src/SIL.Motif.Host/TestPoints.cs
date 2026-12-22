@@ -9,6 +9,9 @@ internal static class TestPoints
     /// <summary>The project whose parser-refusal clear fails as a locked database does; a real lock cannot be timed to that one step.</summary>
     internal static readonly TestHook<string> ParserRefusalClearBusy = new();
 
+    /// <summary>Runs before each status read of a job wait, so a test can fail one as SQLite would.</summary>
+    internal static readonly TestHook<Action> JobWaitRead = new();
+
     /// <summary>The store whose metadata read fails as a storage outage does.</summary>
     internal static readonly TestHook<string> StorageUnavailable = new();
 

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
@@ -66,8 +67,8 @@ public static class JobWait
 
         var version = productVersion ?? MotifProductVersion.CurrentText;
         var request = new ShowJobRequest(projectPath, jobId, version);
-        CommandOutcome<JobStatusResponse> Read() =>
-            JobCommands.ShowForWait(request, expectedKind, expectedProposal, waitForTerminal);
+        CommandOutcome<JobStatusResponse> Read() => ReadOrNameTheJob(
+            () => JobCommands.ShowForWait(request, expectedKind, expectedProposal, waitForTerminal), request);
         if (waitForTerminal)
             return await WaitTerminalAsync(request, Read, progress, cancellationToken,
                 timeout ?? JobCommands.DefaultWaitTimeout, wakeRunner, rewakeAfter ?? DefaultRewakeAfter,
@@ -83,7 +84,7 @@ public static class JobWait
         while (true)
         {
             var status = await RunStoreAsync(Read, CancellationToken.None).ConfigureAwait(false);
-            if (!status.Succeeded && status.Refusal?.Reason != FailureReason.Busy) return status;
+            if (!status.Succeeded && !IsStoreBusy(status.Refusal!)) return status;
             if (!status.Succeeded)
             {
                 // A busy store says nothing about the job: wait on until the lock clears or the wait limit.
@@ -91,8 +92,8 @@ public static class JobWait
                     return await CancelAndRefuseAsync(projectPath, jobId, version, progress).ConfigureAwait(false);
                 if (timeout is { } busyLimit && elapsed.Elapsed >= busyLimit)
                     return lastObserved is { } seen
-                        ? await WaitTimeoutAsync(projectPath, jobId, version, seen, busyLimit, cancelOnTimeout, progress)
-                            .ConfigureAwait(false)
+                        ? await WaitTimeoutAsync(projectPath, jobId, version, seen, busyLimit, cancelOnTimeout, progress,
+                            storeBusy: true).ConfigureAwait(false)
                         : StoreBusyTimeout(jobId, busyLimit);
                 try { await Task.Delay(PollInterval, cancellationToken).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -179,7 +180,7 @@ public static class JobWait
                         var observed = await RunStoreAsync(read, phase).ConfigureAwait(false);
                         if (!observed.Succeeded)
                         {
-                            if (observed.Refusal?.Reason != FailureReason.Busy) return observed;
+                            if (!IsStoreBusy(observed.Refusal!)) return observed;
                             await Task.Delay(PollInterval, phase).ConfigureAwait(false);
                             continue;
                         }
@@ -252,6 +253,75 @@ public static class JobWait
             return TerminalRefusal(request.JobId, timeout, caller.IsCancellationRequested, last,
                 cancellationRecorded, cleanupComplete: false);
         }
+    }
+
+    // A failed read is retryable by the caller, but the wait itself ends on it.
+    private static bool IsStoreBusy(Refusal refusal) =>
+        refusal.Reason == FailureReason.Busy && refusal.Code != RefusalCodes.JobWaitFailed;
+
+    // A read that fails for anything but a busy store or damage must not end the wait as damaged data.
+    private static CommandOutcome<JobStatusResponse> ReadOrNameTheJob(
+        Func<CommandOutcome<JobStatusResponse>> read, ShowJobRequest request)
+    {
+        try
+        {
+            var outcome = read();
+            if (outcome.Refusal is not { Code: "project.operation-io" } refusal || refusal.Reason == FailureReason.Busy)
+                return outcome;
+            return WaitFailed(request) ?? outcome;
+        }
+        catch (Exception exception) when (IsStorageFailure(exception))
+        {
+            if (WaitFailed(request) is { } failed) return failed;
+            throw;
+        }
+    }
+
+    // Busy is left to the wait's own retry, and damage stays damage.
+    private static bool IsStorageFailure(Exception exception)
+    {
+        var storage = false;
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is InvalidDataException || SqliteConnections.IsBusy(current) ||
+                current is SqliteException sqlite && SqliteConnections.IsCorruption(sqlite))
+                return false;
+            storage |= current is SqliteException or IOException;
+        }
+        return storage;
+    }
+
+    // Null when the job is gone or finished, so that the original failure stands.
+    private static CommandOutcome<JobStatusResponse>? WaitFailed(ShowJobRequest request)
+    {
+        JobStatusResponse? job = null;
+        try
+        {
+            var shown = JobCommands.Show(request);
+            if (shown.Refusal?.Code == RefusalCodes.JobNotFound) return null;
+            if (shown.Refusal?.Reason == FailureReason.StoreInconsistent)
+                return CommandOutcome<JobStatusResponse>.Refused(shown.Refusal);
+            job = shown.Value;
+        }
+        catch (Exception exception) when (exception is IOException or SqliteException)
+        {
+            // The state stays unknown.
+        }
+        if (job?.Status is { } ended && JobStateMachine.IsTerminal(ended)) return null;
+        var facts = new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = request.JobId };
+        var state = "Whether the job is still running is unknown.";
+        if (job?.Status is { } status)
+        {
+            facts["status"] = JobStatusJson.ToWire(status);
+            state = status == JobStatus.Running
+                ? "The job is still running."
+                : "The job has not finished; its status is " + facts["status"] + ".";
+        }
+        return CommandOutcome<JobStatusResponse>.Refused(new Refusal(
+            RefusalCodes.JobWaitFailed, FailureReason.Busy,
+            "The wait for job '" + request.JobId + "' could not read the project store. " + state +
+            " Check with 'jobs show " + request.JobId + " --project <fwdata>', or wait again with 'jobs wait " +
+            request.JobId + " --project <fwdata>'.", facts));
     }
 
     private static bool ShouldWake(JobStatusResponse job, bool immediately, TimeSpan sinceWake, TimeSpan rewake) =>
@@ -327,8 +397,8 @@ public static class JobWait
     private static CommandOutcome<JobStatusResponse> StoreBusyTimeout(string jobId, TimeSpan timeout) =>
         CommandOutcome<JobStatusResponse>.Refused(new Refusal(RefusalCodes.JobWaitTimeout, FailureReason.Busy,
             "Timed out after " + timeout + " waiting for job '" + jobId + "': the project store stayed busy. " +
-            "This is a wait timeout, not a failed job: it keeps running. Resume the wait with " +
-            "'jobs wait " + jobId + " --project <fwdata> --wait-timeout-ms <ms>'.",
+            "This is a wait timeout, not a failed job, and whether the job is still running is unknown. Resume " +
+            "the wait with 'jobs wait " + jobId + " --project <fwdata> --wait-timeout-ms <ms>'.",
             new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId, ["storeBusy"] = "true" }));
 
     private static CommandOutcome<JobStatusResponse> CancelJob(string projectPath, string jobId, string productVersion,
@@ -388,7 +458,7 @@ public static class JobWait
 
     private static async Task<CommandOutcome<JobStatusResponse>> WaitTimeoutAsync(string projectPath,
         string jobId, string productVersion, JobStatusResponse status, TimeSpan timeout, bool cancelOnTimeout,
-        IProgress<JobStatusResponse>? progress)
+        IProgress<JobStatusResponse>? progress, bool storeBusy = false)
     {
         var statusText = status.Status is { } currentStatus
             ? JobStatusJson.ToWire(currentStatus)
@@ -405,7 +475,14 @@ public static class JobWait
         AddObservedStage(status, facts);
         var unclaimed = false;
         if (status.ClaimLost) facts["claimLost"] = "true";
-        if (!cancelOnTimeout)
+        if (!cancelOnTimeout && storeBusy)
+        {
+            facts["storeBusy"] = "true";
+            message += "the project store stayed busy, so the job's state now is unknown; it was last seen " +
+                statusText + ". " + checkAgain + " Resume the wait with 'jobs wait " + jobId +
+                " --project <fwdata> --wait-timeout-ms <ms>'.";
+        }
+        else if (!cancelOnTimeout)
         {
             // A runner may claim the job between the last poll and now, so the verdict reads the store again.
             var latest = status.Status == JobStatus.Queued
@@ -444,7 +521,7 @@ public static class JobWait
             blocker = await Task.Run(() => QueueBlocker.Find(jobId, productVersion)).ConfigureAwait(false);
             blocker?.AddFacts(facts);
         }
-        if (status.ClaimLost)
+        if (status.ClaimLost && !storeBusy)
             message += " The runner that claimed it stopped, so nothing is working on it. Run any Motif command that " +
                 "queues work, or start `SIL.Motif.Worker`, to restart one; it takes the job back.";
         if (unclaimed)

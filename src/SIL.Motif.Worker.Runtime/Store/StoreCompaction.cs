@@ -49,7 +49,7 @@ public static class StoreCompaction
             vacuum.ExecuteNonQuery();
             return true;
         }
-        catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6 or 13)
+        catch (SqliteException exception) when (IsBusyOrFull(exception))
         {
             return false;
         }
@@ -124,7 +124,7 @@ public static class StoreCompaction
         }
     }
 
-    private static bool IsBusyOrFull(SqliteException exception) => exception.SqliteErrorCode is 5 or 6 or 13;
+    private static bool IsBusyOrFull(SqliteException exception) => SqliteConnections.IsBusy(exception) || exception.SqliteErrorCode == 13;
 
     private static bool IsIncrementalVacuum(SqliteConnection connection) => PragmaInt(connection, "auto_vacuum") == 2;
     private static long FreelistCount(SqliteConnection connection) => PragmaInt(connection, "freelist_count");
