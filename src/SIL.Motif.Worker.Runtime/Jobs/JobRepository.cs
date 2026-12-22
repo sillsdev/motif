@@ -425,6 +425,20 @@ public sealed class JobRepository
         return reader.Read() ? Read(reader, dryRunOmitted: true) : null;
     }
 
+    /// <summary>
+    /// Reads one job with an empty input and no result or Dry Run, for a caller that has what it needs of them.
+    /// </summary>
+    internal JobRecord? GetWithoutPayload(SqliteConnection connection, SqliteTransaction transaction, string jobId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectSql.Replace(" InputJson,", " '{}',").Replace(" ResultJson,", " NULL,")
+            .Replace(" DryRunJson,", " NULL,") + " WHERE JobId = $id;";
+        command.Parameters.AddWithValue("$id", jobId);
+        using var reader = command.ExecuteReader();
+        return reader.Read() ? Read(reader, dryRunOmitted: true) : null;
+    }
+
     public IReadOnlyList<JobRecord> ListAttemptsReady(DateTimeOffset now)
     {
         using var connection = _database.OpenConnection();

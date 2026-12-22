@@ -413,7 +413,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
     internal Freshness EvidenceFreshness(JobRecord job, string proposal, TrialJobListing? newest = null,
         Func<string, string?>? currentIntent = null, Func<BaselineToken?>? currentBaseline = null,
         Func<string, AssessmentRecord>? readBefore = null,
-        (TrialJobInput Input, Contract.Model.Proposal Proposal, string IntentDigest)? parsed = null)
+        (TrialJobInput Input, string ProposalId, string IntentDigest)? parsed = null)
     {
         if (LatestReport(job.ProjectKey, proposal, job.JobId) is { } identity)
         {
@@ -422,7 +422,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         }
         var pins = TrialJobPins.ReadPins(job, parsed?.Input ?? TrialJobInput.Parse(job.InputJson),
             new AssessmentRepository(_database), readBefore,
-            parsed is { } given ? (given.Proposal.ProposalId.Value, given.IntentDigest) : null);
+            parsed is { } given ? (given.ProposalId, given.IntentDigest) : null);
         return pins is null ? new Freshness(FreshnessRelation.Unknown, ["freshness-unavailable"])
             : Freshness(pins, newest, currentIntent, currentBaseline);
     }

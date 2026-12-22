@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Assess;
+using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
@@ -115,9 +116,13 @@ public static class Trials
     /// </summary>
     internal static IReadOnlyDictionary<string, TrialRead> LatestStandingsFor(MotifDatabase database,
         ProjectLocator project, string? parserPath, Func<string, bool> wanted,
-        IReadOnlyDictionary<string, (string? IntentDigest, string? Label)> known) =>
-        ReadLatestForAll(CreateReadContext(database, project, parserPath, standingOnly: true, known: known), wanted,
-            includeDryRun: false);
+        IReadOnlyDictionary<string, (string? IntentDigest, string? Label)> known, ProposalSummaries summaries)
+    {
+        var context = CreateReadContext(database, project, parserPath, standingOnly: true, known: known,
+            summaries: summaries);
+        summaries.Keep(ProposalSummaries.Trials, context.Jobs.Select(job => job.JobId).ToHashSet(StringComparer.Ordinal));
+        return ReadLatestForAll(context, wanted, includeDryRun: false);
+    }
 
     /// <summary>
     /// A record from <see cref="LatestStandingsFor"/> with its measured work, or null when its Assessment words cannot
@@ -318,8 +323,9 @@ public static class Trials
     private static TrialRead? ReadSelected(IdentifiedTrial selected, TrialReadContext context, bool includeWordResults,
         bool includeDryRun = true)
     {
-        var job = ReadFull(context.Database, selected.Listing.JobId, includeDryRun);
-        var candidate = job is null ? null : ReadCandidate(job);
+        var candidate = context.Summaries is { } summaries
+            ? ReadSummarized(context.Database, selected.Listing.JobId, summaries)
+            : ReadFull(context.Database, selected.Listing.JobId, includeDryRun) is { } job ? ReadCandidate(job) : null;
         var read = candidate is null ? null : TryBuildRecord(candidate, context, includeWordResults, selected.Listing);
         if (read is null)
             System.Diagnostics.Trace.TraceWarning("The newest Trial '{0}' of a Proposal could not be read; it reads as not tried.",
@@ -329,7 +335,8 @@ public static class Trials
 
     private static TrialReadContext CreateReadContext(MotifDatabase database, ProjectLocator project, string? parserPath = null,
         SharedAssessmentReads? shared = null, bool standingOnly = false,
-        IReadOnlyDictionary<string, (string? IntentDigest, string? Label)>? known = null)
+        IReadOnlyDictionary<string, (string? IntentDigest, string? Label)>? known = null,
+        ProposalSummaries? summaries = null)
     {
         OperationRegistryBootstrap.Initialize();
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
@@ -337,7 +344,7 @@ public static class Trials
         return new TrialReadContext(database,
             () => new BaselineRepository(database).GetCurrentEvidence(workspaceKey), proposals,
             new AssessmentRepository(database), OrderedListings(database, workspaceKey), parserPath, shared,
-            standingOnly, known);
+            standingOnly, known) { Summaries = summaries };
     }
 
     // The listing selects no payload column.
@@ -436,7 +443,12 @@ public static class Trials
         try
         {
             var input = TrialJobInput.Parse(job.InputJson);
-            return new TrialCandidate(job, input, ProposalJsonParser.Parse(input.ProposalJson));
+            var proposal = ProposalJsonParser.Parse(input.ProposalJson);
+            var facts = new TrialProposal(proposal.ProposalId, IntentDigest.Compute(proposal),
+                SIL.Motif.Contract.Model.AnswerOperations.Records(proposal).Count > 0
+                    ? SIL.Motif.Contract.Model.AnswerOperations.Digest(proposal) : null,
+                ComposesFeatureRemoval(proposal));
+            return new TrialCandidate(job, input, facts, proposal);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException or ContractParseException)
         {
@@ -444,14 +456,77 @@ public static class Trials
         }
     }
 
+    // Input and result are summarized, keyed by their hashes; status and all that decides freshness are read now.
+    private static TrialCandidate? ReadSummarized(MotifDatabase database, string jobId, ProposalSummaries summaries)
+    {
+        var jobs = new JobRepository(database);
+        using (var connection = database.OpenConnection())
+        using (var snapshot = connection.BeginTransaction(deferred: true))
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = snapshot;
+            command.CommandText = "SELECT p.rowid, CASE WHEN j.ResultJson IS NOT NULL THEN j.rowid END " +
+                "FROM Jobs j JOIN JobPayloads p USING (JobId) WHERE JobId = $id " +
+                "AND typeof(p.InputJson) = 'text' AND typeof(j.ResultJson) IN ('text', 'null');";
+            command.Parameters.AddWithValue("$id", jobId);
+            (long Input, long? Result)? rows = null;
+            using (var reader = command.ExecuteReader())
+                if (reader.Read()) rows = (reader.GetInt64(0), reader.IsDBNull(1) ? null : reader.GetInt64(1));
+            if (rows is { } at && summaries.Find<TrialSummaryRow>(ProposalSummaries.Trials, jobId,
+                    [.. ProposalSummaries.Hash(connection, "JobPayloads", "InputJson", at.Input),
+                        .. at.Result is { } result
+                            ? ProposalSummaries.Hash(connection, "Jobs", "ResultJson", result) : []]) is { } kept)
+            {
+                if (kept.Input is null || jobs.GetWithoutPayload(connection, snapshot, jobId) is not { } header)
+                    return null;
+                return new TrialCandidate(header with { InputJson = kept.Input, ResultJson = kept.Result },
+                    TrialJobInput.Parse(kept.Input), new TrialProposal(CanonicalId.Parse(kept.ProposalId!),
+                        kept.IntentDigest!, kept.AnswersDigest, kept.ComposesFeatureRemoval), null);
+            }
+        }
+        if (jobs.GetWithoutDryRun(jobId) is not { } job) return null;
+        var candidate = ReadCandidate(job);
+        summaries.Put(ProposalSummaries.Trials, jobId,
+            [.. ProposalSummaries.Hash(job.InputJson),
+                .. job.ResultJson is null ? [] : ProposalSummaries.Hash(job.ResultJson)],
+            Summarize(candidate));
+        return candidate;
+    }
+
+    // Without the Proposal document, the review case keys and the Trial's after-side cases, which no list reads.
+    private static TrialSummaryRow Summarize(TrialCandidate? candidate)
+    {
+        var none = new TrialSummaryRow(null, null, null, null, null, false);
+        if (candidate is null) return none;
+        var (job, input, facts, _) = candidate;
+        string? result = null;
+        if (job.ResultJson is not null)
+        {
+            try
+            {
+                result = ReadCompletion(job.ResultJson) is { } completion
+                    ? JsonSerializer.Serialize(completion with { ReviewAfter = null }, MotifJson.CreateOptions()) : "{}";
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidDataException) { return none; }
+        }
+        var slim = input with
+        {
+            ProposalJson = "",
+            ReviewBaselines = input.ReviewBaselines?
+                .Select(part => new ReviewBaselinePartition(part.WritingSystemId, [], part.AssessmentIds)).ToArray(),
+        };
+        return new TrialSummaryRow(JsonSerializer.Serialize(slim, MotifJson.CreateOptions()), result,
+            facts.Id.Value, facts.IntentDigest, facts.AnswersDigest, facts.ComposesFeatureRemoval);
+    }
+
     private static TrialRead? TryBuildRecord(TrialCandidate candidate, TrialReadContext context,
         bool includeWordResults, TrialJobListing newest)
     {
         // Outside the catch below: a damaged stored Draft must not read as a Proposal never tried.
-        var currentIntentDigest = context.CurrentIntentDigest(candidate.Proposal.ProposalId);
+        var currentIntentDigest = context.CurrentIntentDigest(candidate.Facts.Id);
         try
         {
-            return BuildRecord(candidate.Job, candidate.Input, candidate.Proposal, context,
+            return BuildRecord(candidate, context,
                 currentIntentDigest, includeWordResults, newest);
         }
         catch (Exception exception) when (exception is JsonException or InvalidDataException or KeyNotFoundException)
@@ -460,9 +535,10 @@ public static class Trials
         }
     }
 
-    private static TrialRead? BuildRecord(JobRecord job, TrialJobInput input, Contract.Model.Proposal proposal,
-        TrialReadContext context, string? currentIntentDigest, bool includeWordResults, TrialJobListing newest)
+    private static TrialRead? BuildRecord(TrialCandidate candidate, TrialReadContext context,
+        string? currentIntentDigest, bool includeWordResults, TrialJobListing newest)
     {
+        var (job, input, facts, proposal) = candidate;
         var current = context.Current;
         var database = context.Database;
         var assessments = context.Assessments;
@@ -471,12 +547,12 @@ public static class Trials
         if (sourceBaseline is null) return null;
 
         var completed = job.Status == JobStatus.Completed && completion is not null;
-        var proposalId = proposal.ProposalId.Value;
-        var intentDigest = IntentDigest.Compute(proposal);
+        var proposalId = facts.Id.Value;
+        var intentDigest = facts.IntentDigest;
 
         var rows = completion is null
             ? []
-            : assessments.ListByProposalAndDigest(proposal.ProposalId, intentDigest)
+            : assessments.ListByProposalAndDigest(facts.Id, intentDigest)
                 .Where(record => completion.AssessmentIds.Contains(record.AssessmentId, StringComparer.Ordinal))
                 .ToArray();
         if (completion is not null &&
@@ -494,7 +570,8 @@ public static class Trials
                 .Distinct(StringComparer.Ordinal).ToArray()
             ?? rows.SelectMany(record => record.Selection.Words).Distinct(StringComparer.Ordinal).ToArray();
         var dryRunResult = job.DryRunJson is null ? null : JobCommands.ParsePublishedDryRun(job.DryRunJson);
-        var dryRun = dryRunResult is null ? null : DryRunProjectionBuilder.Build(proposalId, dryRunResult, proposal, ComposerVerbNames.Of)
+        var dryRun = dryRunResult is null ? null : DryRunProjectionBuilder.Build(proposalId, dryRunResult,
+            proposal ?? throw new InvalidOperationException("A summarized Trial holds no Dry Run."), ComposerVerbNames.Of)
             with
             {
                 EvidenceCurrent = completion is not null && JobCommands.IsDryRunEvidenceCurrent(database,
@@ -503,7 +580,7 @@ public static class Trials
         var evidenceFreshness = !completed
             ? null
             : context.Review.EvidenceFreshness(job, proposalId, newest, context.ReadIntentDigest,
-                () => current?.Baseline.Token, context.GetSharedAssessmentHeader, (input, proposal, intentDigest));
+                () => current?.Baseline.Token, context.GetSharedAssessmentHeader, (input, proposalId, intentDigest));
         var freshness = evidenceFreshness is null ? TrialFreshness.Incomplete : ToTrialFreshness(evidenceFreshness);
         DateTimeOffset? completedUtc = JobStateMachine.IsTerminal(job.Status)
             ? DateTimeOffset.Parse(job.UpdatedUtc, System.Globalization.CultureInfo.InvariantCulture)
@@ -511,7 +588,7 @@ public static class Trials
 
         var tokenJson = JsonSerializer.Serialize(sourceBaseline, MotifJson.CreateOptions());
         var rootAssessmentId = assessmentIds.GetValueOrDefault(AssessmentKinds.Coverage);
-        var needsFull = includeWordResults || (completed && ComposesFeatureRemoval(proposal));
+        var needsFull = includeWordResults || (completed && facts.ComposesFeatureRemoval);
         var trialAssessment = rootAssessmentId is null || context.StandingOnly ? null
             : needsFull ? assessments.GetSelected(rootAssessmentId) : assessments.GetForTrialBefore(rootAssessmentId);
         var baselineAssessment = trialAssessment is null ? null
@@ -531,14 +608,14 @@ public static class Trials
                     ? row with { BaselineWorkUnits = before } : row).ToArray() ?? [];
         var work = trialAssessment is not null
             ? TrialWorkComparison.Compare(baselineAssessment, trialAssessment, baselineAssessment is not null) : null;
-        var readingIdentity = completed && trialAssessment is not null && ComposesFeatureRemoval(proposal)
+        var readingIdentity = completed && trialAssessment is not null && facts.ComposesFeatureRemoval
             ? ProveFeatureRemoval(baselineAssessment, trialAssessment) : null;
         var grammarCheckId = context.StandingOnly ||
             new GrammarCheckRepository(database).GetLatest(tokenJson, proposalId, intentDigest) is null
             ? null
             : "trial:" + proposalId + ":" + intentDigest;
 
-        var label = context.GetLabel(proposal.ProposalId);
+        var label = context.GetLabel(facts.Id);
 
         var allWords = completion?.AllWords ?? input.AllWords;
         var wordScope = allWords ? TrialWordScope.AllWords
@@ -555,7 +632,7 @@ public static class Trials
                 TrialDeclaredWords.Of(input.ExpectedLosses, input.ExpectedGoldDoubled, input.ExpectedCapped, input.ExpectedGain).Count,
                 input.DefaultSelection?.ExcludedTextIds),
             Label = label,
-            AnswersDigest = SIL.Motif.Contract.Model.AnswerOperations.Records(proposal).Count > 0 ? SIL.Motif.Contract.Model.AnswerOperations.Digest(proposal) : null,
+            AnswersDigest = facts.AnswersDigest,
             FreshnessReasons = evidenceFreshness is { Reasons.Count: > 0 } ? evidenceFreshness.Reasons : null,
             Sample = TrialSampleKind.IsWorkingSet(input.Sample) ? TrialSampleKind.WorkingSet
                 : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
@@ -632,7 +709,15 @@ public static class Trials
 
     private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 
-    private sealed record TrialCandidate(JobRecord Job, TrialJobInput Input, Contract.Model.Proposal Proposal);
+    // Proposal is null when the facts came from a summary.
+    private sealed record TrialCandidate(JobRecord Job, TrialJobInput Input, TrialProposal Facts,
+        Contract.Model.Proposal? Proposal);
+
+    private sealed record TrialProposal(CanonicalId Id, string IntentDigest, string? AnswersDigest,
+        bool ComposesFeatureRemoval);
+
+    private sealed record TrialSummaryRow(string? Input, string? Result, string? ProposalId, string? IntentDigest,
+        string? AnswersDigest, bool ComposesFeatureRemoval);
 
     // Each Proposal's current content is digested at most once per read, and only one content is held at a time.
     private sealed class TrialReadContext(MotifDatabase database, Func<CurrentBaselineEvidence?> current,
@@ -643,6 +728,8 @@ public static class Trials
         public SharedAssessmentReads Shared { get; } = shared ?? new SharedAssessmentReads(database);
         private (CanonicalId Id, ProposalRecord? Record)? _loaded;
         public bool StandingOnly { get; } = standingOnly;
+        /// <summary>Set only for the Proposal list; no gate, Review or Apply read has one.</summary>
+        public ProposalSummaries? Summaries { get; init; }
         private readonly Dictionary<CanonicalId, string?> _digests = [];
 
         public MotifDatabase Database { get; } = database;
