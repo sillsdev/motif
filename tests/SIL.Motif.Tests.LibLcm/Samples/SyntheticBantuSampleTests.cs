@@ -377,7 +377,7 @@ public sealed class SyntheticBantuSampleTests(ITestOutputHelper output)
     }
 
     private static string NewRoot() => Path.Combine(
-        BuildOutput.ProductDirectory, "SB", Guid.NewGuid().ToString("N"));
+        TestTempDirectory.RunRoot, "SB", Guid.NewGuid().ToString("N"));
 
     private static string RepositoryRoot() =>
         Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));

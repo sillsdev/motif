@@ -70,7 +70,7 @@ public sealed class SampleProjectBuildTests
     [Fact]
     public async Task GenesisBuildReopensWithFieldWorksBoundariesAndOneFirstRule()
     {
-        var root = Path.Combine(BuildOutput.ProductDirectory, "SampleGenesis", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(TestTempDirectory.RunRoot, "SampleGenesis", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
@@ -186,7 +186,7 @@ public sealed class SampleProjectBuildTests
             foreach (var bug in bugs.RootElement.EnumerateArray())
                 Assert.Equal(disclaimer, bug.GetProperty("disclaimer").GetString());
 
-            var root = Path.Combine(BuildOutput.ProductDirectory, "SampleBuilds", Guid.NewGuid().ToString("N"), sampleId);
+            var root = Path.Combine(TestTempDirectory.RunRoot, "SampleBuilds", Guid.NewGuid().ToString("N"), sampleId);
             Directory.CreateDirectory(root);
             try
             {
