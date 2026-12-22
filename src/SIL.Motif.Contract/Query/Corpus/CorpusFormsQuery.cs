@@ -46,6 +46,13 @@ public sealed record CorpusFormsRequest(string? CorpusPath, string? Where = null
     [JsonIgnore]
     public IReadOnlyDictionary<string, IReadOnlyList<string>>? ApprovedAnalyses { get; init; }
 
+    /// <summary>
+    /// Parses every word of the corpus even when only an approved comparison reads the parse, for a caller whose other queries share that parse.
+    /// Never sent by a person: it has no flag and is not in a request's JSON.
+    /// </summary>
+    [JsonIgnore]
+    public bool ParseAllWords { get; init; }
+
     /// <summary>Whether <see cref="Vs"/> may be <c>approved:&lt;file&gt;</c>; only the words subject sets it, and it is not in a request's JSON.</summary>
     [JsonIgnore]
     public bool ApprovedVs { get; init; }

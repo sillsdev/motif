@@ -163,7 +163,8 @@ public static partial class GuideClaimCheck
         var approvals = approved is not null ? "file" : held is not null ? "project" : "none";
         request = request with { Limit = WordLimit, Sum = "tokens" };
 
-        var all = Run(request with { Approved = approved, ApprovedAnalyses = held }, timeout, actor, parserPath, buildIndex, seams, claim.Words, out var allFailure);
+        // The fitting query below reads the same parse of every word, so one index serves both.
+        var all = Run(request with { Approved = approved, ApprovedAnalyses = held, ParseAllWords = true }, timeout, actor, parserPath, buildIndex, seams, claim.Words, out var allFailure);
         if (all is null) return Failed(allFailure!.Status, allFailure.Code, allFailure.Message);
         var fitting = Run(request with { Where = $"({wordsWhere}) and ({claim.Expect})" }, timeout, actor, parserPath, buildIndex, seams, claim.Words + " + expect", out var fitFailure);
         var noneFit = fitting is null && fitFailure!.Code == RefusalCodes.QuerySeqItemUnknown && Positive(claim.Expect);

@@ -317,7 +317,11 @@ public static class CorpusQueryCommand
         var twinParse = twins is not null && !string.IsNullOrWhiteSpace(request.GrammarPath);
         var comparing = request.BaselineGrammarPath is not null || request.BaselineExportPath is not null;
         var readingColumns = NamedReadingColumns(where, groupsColumns, request);
-        var usesReadings = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || approvedWords is not null || request.WithExport || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
+        var readsForMore = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || request.WithExport || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
+        var usesReadings = readsForMore || approvedWords is not null;
+        // An approved comparison reads no other word's parse, so it parses no other word unless something else does.
+        var approvedOnly = approvedWords is not null && !readsForMore && !request.ParseAllWords && !request.WithParse && request.Out is null && realizes is null
+            && !QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains(CorpusFormsQuery.SignatureColumn);
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
         MorphCatalog? draftCatalog = null;
@@ -376,7 +380,9 @@ public static class CorpusQueryCommand
                 // A bare id is an entry when the project says so, else an analysis or a form id: both are exact.
                 for (var at = 0; at < retire.Count; at++)
                     if (retire[at].Kind == "id" && catalogUsed is not null && catalogUsed.HasEntry(retire[at].Id)) retire[at] = retire[at] with { Kind = "entry" };
-                var words = corpus.Words.Select(word => word.Form).ToList();
+                var words = approvedOnly
+                    ? [.. approvedWords!.Words.Keys.Select(word => corpus.TryGet(word, out var held) ? held!.Form : null).OfType<string>().Distinct(StringComparer.Ordinal)]
+                    : corpus.Words.Select(word => word.Form).ToList();
                 WordformPairing? pairing = null;
                 if (request.BaselineGrammarPath is not null) (pairing, pairingInfo) = PairWords(request.GrammarPath!, request.BaselineGrammarPath, corpus, wordforms ?? WordformInventory.Read);
                 else if (comparing) pairingInfo = new CorpusPairing(PairingKinds.Form, "an export holds each word under the spelling it was parsed as", words.Count, 0, 0);
@@ -385,12 +391,14 @@ public static class CorpusQueryCommand
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
-                    built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
+                    // PanGloss is not started for an empty word list.
+                    built = approvedOnly && atWords.Count == 0 ? new ParseIndexAt(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false, 0, "")
+                        : RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
                         indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
                         waiting: Waiting(request));
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
-                Phase(built.Built ? "index-build" : "index-load", indexStart);
+                if (atWords.Count > 0) Phase(built.Built ? "index-build" : "index-load", indexStart);
                 targetIdentity = comparing || request.WithExport ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
                 IReadingIdentity? activeIdentity = targetIdentity is null ? null
                     : ReadingIdentities.Freeze(targetIdentity, built.Index, needEntries: signatureForm == SignatureForm.Morphs || request.WithExport);
@@ -482,7 +490,9 @@ public static class CorpusQueryCommand
         {
             var lowered = OnlyViaLowering.Lower(realizes is null ? where : realizes.Lowered);
             if (seqPlan is not null) lowered = OnlyViaLowering.Lower(seqPlan.Lowered);
-            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, readings, seqPlan?.Tests, twins, baseline, request.WithParse, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
+            // Rows of a narrowed parse would call every other word absent, so they carry no readings.
+            var rowReadings = approvedOnly ? null : readings;
+            var selected = CorpusFormsQuery.Run(corpus, lowered, phon, rowReadings, seqPlan?.Tests, twins, baseline, request.WithParse, request.WithCause, request.WithMorphSeq, request.WithAmbiguity);
             // Rows are built as they are read, so these stay lazy and no list of every row exists.
             if (realizes is not null) selected = selected.Map(row => row with { Realizes = realizes.HitsFor(row.Form) });
             if (request.PatternOf is { } patternOf && readings is not null)
@@ -492,7 +502,7 @@ public static class CorpusQueryCommand
                 phon is { Ran: true } ? "grammar" : corpus.SegmentationLabel, request.FoldCase, sources.Count > 1 ? sources : null, resolved.Value.Origin);
             var matched = rows.Count;
             var matchedRows = rows;
-            ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, readings, twins, baseline,
+            ValueGroups? groups = groupsColumns is null ? null : CorpusFormsQuery.Group(corpus, rows, groupsColumns, rowReadings, twins, baseline,
                 seqPlan is null ? null : seqPlan.Tests.ReadingFilter(seqPlan.Lowered));
             if (groups is not null && realizes is not null && groupsColumns is [ReadingColumns.Realizes])
                 groups = groups with { Groups = [.. groups.Groups, .. realizes.Sets.Select(set => set.Morpheme).Distinct(StringComparer.Ordinal)
