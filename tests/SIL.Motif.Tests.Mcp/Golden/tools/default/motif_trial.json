@@ -14,8 +14,9 @@
       },
       "scope": {
         "type": "string",
-        "description": "What to parse: \u0027affected\u0027 (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it; \u0027all\u0027 is every word of the Texts and the corpus. Not with job.",
+        "description": "What to parse: \u0027auto\u0027 (default) is the words the Proposal can change, which Motif computes and freezes, plus a seeded canary from outside it, unless finding them would cost half as much as parsing everything or more, then every word; \u0027affected\u0027 always finds them; \u0027all\u0027 is every word of the Texts and the corpus. Not with job.",
         "enum": [
+          "auto",
           "affected",
           "all"
         ]

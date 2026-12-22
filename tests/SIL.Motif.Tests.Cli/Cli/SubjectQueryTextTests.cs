@@ -71,4 +71,19 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
 
         Assert.Contains("# noBaselineRow: 7\n", text);
     }
+
+    [Fact]
+    public void AffectedPrintsWhyTheScreenDidNotRun()
+    {
+        var answer = new System.Text.Json.Nodes.JsonObject
+        {
+            ["subject"] = "affected", ["at"] = "proposal-1", ["total"] = 0, ["rows"] = new System.Text.Json.Nodes.JsonArray(),
+            ["screenCost"] = new System.Text.Json.Nodes.JsonObject
+                { ["line"] = "No screen: it would cost about 95 s, parsing everything about 36 s." },
+        };
+
+        var text = SubjectQueryCli.RenderText(answer, new Dictionary<string, string>(), ["affected"]);
+
+        Assert.Contains("# No screen: it would cost about 95 s, parsing everything about 36 s.\n", text);
+    }
 }

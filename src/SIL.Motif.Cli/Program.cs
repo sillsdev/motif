@@ -1373,14 +1373,15 @@ try
                         cancellationToken, pendingWaitTimeout, waitForTerminal: waitForTerminal).GetAwaiter().GetResult()));
                 break;
             }
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope affected|all] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var trialProject))
                 return Usage(TrialUsage, asJson);
             if (flags.ContainsKey("words"))
                 return Usage("motif trial has no flag --words outside --pending: a Trial measures the Affected Set and a canary. " +
                     "Use --scope all to parse every word of the Texts and the corpus, or `motif assess --words` to measure named words. " + TrialUsage, asJson);
             if (flags.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
-                return Usage("--scope takes 'affected' (the default: the words the Proposal can change, plus a canary) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
+                return Usage("--scope takes 'auto' (the default: screen for the words the Proposal can change when that pays), " +
+                    "'affected' (always screen) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
             if (!TrialCostCli.TryRead(flags, out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
             IReadOnlyList<string>? expectedLosses = null;
@@ -1436,7 +1437,7 @@ try
                     "returns only once it has ended.", asJson);
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
-                "Usage: motif trial --project <fwdata> <proposalId> [--scope affected|all] " +
+                "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] " +
                 "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var trialResultExit = 0;

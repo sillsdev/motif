@@ -249,7 +249,7 @@ public sealed class JobVerbArgvTests : IDisposable
         Assert.True(defaultRun.ExitCode == 0, $"Expected exit code 0; got {defaultRun.ExitCode}.{Environment.NewLine}{defaultRun.Error}");
         Assert.True(allRun.ExitCode == 0, $"Expected exit code 0; got {allRun.ExitCode}.{Environment.NewLine}{allRun.Error}");
         Assert.NotEqual(0, badRun.ExitCode);
-        Assert.Contains("--scope takes 'affected'", badRun.Error, StringComparison.Ordinal);
+        Assert.Contains("--scope takes 'auto'", badRun.Error, StringComparison.Ordinal);
     }
 
     [Fact]

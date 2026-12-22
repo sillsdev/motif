@@ -53,7 +53,8 @@ internal static class SubjectQueryCli
             flags.TryGetValue("twin", out var twin) ? twin.Split('\n', StringSplitOptions.RemoveEmptyEntries) : null, flags.ContainsKey("no-wait"), flags.GetValueOrDefault("sample"), flags.GetValueOrDefault("signature"),
             flags.GetValueOrDefault("pair"), flags.GetValueOrDefault("x"), flags.GetValueOrDefault("with"), flags.ContainsKey("max-x") ? maxX : null,
             flags.GetValueOrDefault("segments"), flags.ContainsKey("split-hyphens"), flags.ContainsKey("affected"), budgetMs,
-            flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"));
+            flags.GetValueOrDefault("expect-loss"), flags.GetValueOrDefault("expect-changed"), flags.GetValueOrDefault("expect-gold-doubled"),
+            flags.GetValueOrDefault("scope"));
         var outcome = SubjectQueryCommand.Run(request, actor, cancellationToken);
         return Finish(outcome, asJson, flags, positionals);
     }
@@ -95,6 +96,8 @@ internal static class SubjectQueryCli
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
         if ((answer["affected"] as JsonObject)?["noBaselineRow"] is { } noRow)
             text.Append(CultureInfo.InvariantCulture, $"# noBaselineRow: {noRow}\n");
+        if ((answer["screenCost"] as JsonObject)?["line"] is { } screenLine)
+            text.Append("# ").Append(screenLine.GetValue<string>()).Append('\n');
         if (answer["out"] is JsonObject receipt)
             text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} of {answer["total"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
         if (answer["expectations"] is JsonObject expectations)

@@ -106,7 +106,7 @@ public static class CommandCatalog
             "[--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
             "query <subject> --project <fwdata> --batch <file|-> [--at baseline|<proposalId>|file:<fwdata>]",
             "<subject> is " + ReadSubjects.NameList() + "; --schema lists a subject's columns and presets.",
-            "query affected --project <fwdata> --at <proposalId> [--budget-ms <ms>] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
+            "query affected --project <fwdata> --at <proposalId> [--scope auto|affected|all] [--budget-ms <ms>] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
             "query guide --project <fwdata> --at <proposalId> --affected [--vs baseline] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
             "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>] [--out <dir> --format manifests[:keep-case]]",
             "query words --in corpus:<paths>|file:<words>|texts|examples [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--expect-loss <file>] [--expect-changed <file>] [--expect-gold-doubled <file>] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--pair suffix|prefix [--x <regex>] [--with <x1,x2>] [--max-x <1-12>] [--segments <file>] [--split-hyphens] [--examples <n>]] [--fold-case] [--no-wait] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
@@ -522,7 +522,7 @@ public static class CommandCatalog
         new CommandDescriptor("trial", typeof(EnqueueTrialRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Commands", "trial", new[] { "trial --project <fwdata> <proposalId> [--scope affected|all] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose]] [--json]" }) },
         new CommandDescriptor("trial --wait", typeof(WaitForJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Commands", "trial", new[]
             {
-                "trial --project <fwdata> <proposalId> [--scope affected|all] --wait " +
+                "trial --project <fwdata> <proposalId> [--scope auto|affected|all] --wait " +
                 "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]",
             }) },
         new CommandDescriptor("trial --pending", typeof(MeasurePendingRequest),

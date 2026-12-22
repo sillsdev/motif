@@ -11,8 +11,39 @@ public static class TrialUniverse
     /// <summary>Every word of the Texts and the corpus.</summary>
     public const string WholeCorpus = "whole-corpus";
 
-    /// <summary>The <c>--scope</c> values: <c>affected</c> (the default) and <c>all</c>.</summary>
-    public static readonly IReadOnlyList<string> Scopes = ["affected", "all"];
+    /// <summary>The <c>--scope</c> that screens only when the screen costs less than half of parsing the words; the default.</summary>
+    public const string ScopeAuto = "auto";
+
+    /// <summary>The <c>--scope</c> that screens whatever the screen costs.</summary>
+    public const string ScopeAffected = "affected";
+
+    /// <summary>The <c>--scope</c> that never screens.</summary>
+    public const string ScopeAll = "all";
+
+    /// <summary>The <c>--scope</c> values, the default first.</summary>
+    public static readonly IReadOnlyList<string> Scopes = [ScopeAuto, ScopeAffected, ScopeAll];
+}
+
+/// <summary>What <c>--scope auto</c> decided about the screen, and the estimates it decided on.</summary>
+/// <param name="Decision"><c>screened</c>, <c>skipped</c> (no screen ran) or <c>stopped</c> (the screen ran past half the parse cost).</param>
+/// <param name="Line">The decision and both estimates in one sentence.</param>
+/// <param name="ParseSeconds">The estimated time to parse the words without a screen, both sides, less the rows a Trial reuses.</param>
+/// <param name="ScreenSeconds">The estimated time of both screen sides; null when the screen test gave no answer to estimate from.</param>
+/// <param name="ParseBasis"><c>stored-times</c> or <c>sample-parse</c>.</param>
+/// <param name="ParseSampleWords">The words a sample parse finished; 0 with stored times.</param>
+/// <param name="ScreenSampleWords">The words the screen test was asked about; 0 when it did not run.</param>
+/// <param name="Seed">The seed that chose both samples.</param>
+public sealed record TrialScreenCost(string Decision, string Line, double ParseSeconds, double? ScreenSeconds, string ParseBasis,
+    int ParseSampleWords, int ScreenSampleWords, long Seed)
+{
+    /// <summary>The screen was worth its cost and ran.</summary>
+    public const string Screened = "screened";
+
+    /// <summary>No screen ran.</summary>
+    public const string Skipped = "skipped";
+
+    /// <summary>The screen ran past half the parse cost and was stopped.</summary>
+    public const string Stopped = "stopped";
 }
 
 /// <summary>A marked query a screen refused on one side, which made the whole corpus the set.</summary>
@@ -35,7 +66,7 @@ public sealed record TrialAffectedScreen(string Backend, double Seconds);
 /// <summary>
 /// The Affected Set a Trial froze before it measured, and the universe it parsed. A Trial never parses fewer words than this says.
 /// </summary>
-/// <param name="Scope">The <c>--scope</c> asked for: <c>affected</c> or <c>all</c>.</param>
+/// <param name="Scope">The <c>--scope</c> asked for: <c>auto</c>, <c>affected</c> or <c>all</c>.</param>
 /// <param name="Universe">Which universe the Trial parsed: <see cref="TrialUniverse.Affected"/> or <see cref="TrialUniverse.WholeCorpus"/>.</param>
 /// <param name="Count">The words of the set the Trial measured.</param>
 /// <param name="UniverseWords">The words of the Texts and the corpus.</param>
@@ -71,6 +102,10 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// so the gate is measured. Counted apart from <see cref="Count"/> and the canary.
     /// </summary>
     public int GateWords { get; init; }
+
+    /// <summary>What <c>--scope auto</c> decided about the screen; null when it did not have to decide.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialScreenCost? ScreenCost { get; init; }
 
     /// <summary>What the parser said when a side's screen ended without an answer; null when no screen failed.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
