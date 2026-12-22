@@ -262,6 +262,71 @@ public sealed partial class AutonomousApplyGateMatrixTests
         Assert.NotNull(trial.Check().Refusal);
     }
 
+    [Theory]
+    [InlineData("doubled", "gold")]
+    [InlineData("capped", "capped")]
+    [InlineData("lost", "loss")]
+    [InlineData("doubled+capped+lost", "loss+gold+capped")]
+    public void ANewlyParsingNegativeStaysHeldAfterLaterDeclarations(string scenario, string kinds)
+    {
+        foreach (var parses in new[] { false, true })
+        {
+            using var trial = DeclarableTrial.Record(scenario, shape:
+                [new("alpha", "pp"), new("beta", "pp"), new("gamma", "pp"), new("zzz", parses ? "np" : "nn", Negative: true)]);
+
+            var report = trial.Declare("cli:first",
+                losses: kinds.Contains("loss") ? ["gamma", "zzz"] : null,
+                gold: kinds.Contains("gold") ? ["alpha\tintended", "zzz\tintended"] : null,
+                capped: kinds.Contains("capped") ? ["beta", "zzz"] : null);
+
+            // Without the new parse the same declarations clear the gate, so only the negative word holds it.
+            if (!parses)
+            {
+                Assert.Equal(TrialGateState.Green, report.Gate!.State);
+                trial.Green();
+                continue;
+            }
+            Assert.Equal(TrialGateState.Unmeasured, report.Gate!.State);
+            Assert.Contains("never (1 word(s): zzz)", report.Gate.Reason, StringComparison.Ordinal);
+            Assert.Contains("never (1 word(s): zzz)", trial.Check().Refusal, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("Alpha", "loss")]
+    [InlineData("alpha", "loss")]
+    [InlineData("Alpha", "loss+gold+capped")]
+    [InlineData("alpha", "loss+gold+capped")]
+    public void ALostLowercaseFormStaysALossAfterLaterDeclarations(string spelling, string kinds)
+    {
+        using var trial = DeclarableTrial.Record("green", shape: [new("Alpha", "rr", "pn"), new("beta", "pp")]);
+
+        var report = trial.Declare("cli:first", losses: [spelling],
+            gold: kinds.Contains("gold") ? [spelling + "\tintended"] : null,
+            capped: kinds.Contains("capped") ? [spelling] : null);
+
+        Assert.Equal(TrialGateState.Loss, report.Gate!.State);
+        Assert.Equal(["alpha"], report.Gate.UnexpectedLosses);
+        Assert.NotNull(trial.Check().Refusal);
+    }
+
+    [Theory]
+    [InlineData("loss")]
+    [InlineData("loss+gold+capped")]
+    public void AnUnmeasuredLowercaseFormStaysHeldAfterLaterDeclarations(string kinds)
+    {
+        using var trial = DeclarableTrial.Record("lost", shape: [new("Alpha", "rr", "r-"), new("beta", "pp")]);
+        string[] named = ["beta", "Alpha", "alpha"];
+
+        var report = trial.Declare("cli:first", losses: named,
+            gold: kinds.Contains("gold") ? named.Select(word => word + "\tintended").ToArray() : null,
+            capped: kinds.Contains("capped") ? named : null);
+
+        Assert.Equal(TrialGateState.Unmeasured, report.Gate!.State);
+        Assert.Contains("lowercase form", report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("lowercase form", trial.Check().Refusal, StringComparison.Ordinal);
+    }
+
     private sealed class DeclarableTrial : IDisposable
     {
         private readonly SqliteProjectFixture _fixture = new();
@@ -270,17 +335,18 @@ public sealed partial class AutonomousApplyGateMatrixTests
         private readonly string _key, _proposalId;
         private int _files;
 
-        private DeclarableTrial(string scenario, string build)
+        private DeclarableTrial(string scenario, string build, GateWord[]? shape)
         {
             _parser = StandInParserWhenAbsent(_fixture.Project);
-            WriteGateConfiguration(_fixture.Project);
+            WriteGateConfiguration(_fixture.Project, shape, declareNegative: true);
             _project = new ProjectLocator(_fixture.Project, Path.GetFileNameWithoutExtension(_fixture.Project));
             _key = ProjectWorkspaceKey.Compute(_project);
             _proposalId = SeedProposalAndBaseline(_fixture.Project, _project, _key, realIntent: true);
-            RecordGate(_fixture.Project, _project, _key, _proposalId, scenario, build);
+            RecordGate(_fixture.Project, _project, _key, _proposalId, scenario, build, shape);
         }
 
-        internal static DeclarableTrial Record(string scenario, string build = "current") => new(scenario, build);
+        internal static DeclarableTrial Record(string scenario, string build = "current", GateWord[]? shape = null) =>
+            new(scenario, build, shape);
 
         private string Folder => Path.GetDirectoryName(_fixture.Project)!;
 
