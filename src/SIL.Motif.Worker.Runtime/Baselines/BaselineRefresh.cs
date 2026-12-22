@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Runtime.CompilerServices;
@@ -49,8 +50,7 @@ public sealed class BaselineRefresh
     private readonly ConditionalWeakTable<LcmCache, CopiedSource> _copies = new();
 
     // The copy folder and what was seen of its source before the copy.
-    private sealed record CopiedSource(string Directory, ProgressFileStamp[] Metadata, DateTimeOffset SavedUtc,
-        SIL.Motif.Host.PanGloss.WorkerMutexOwner? CaptureLease);
+    private sealed record CopiedSource(ScratchFolder Folder, ProgressFileStamp[] Metadata, DateTimeOffset SavedUtc);
 
     /// <summary>Creates a refresh that publishes into one runner-owned Baseline root.</summary>
     internal BaselineRefresh(BaselineRepository baselines, string root, TimeProvider? clock = null)
@@ -67,24 +67,19 @@ public sealed class BaselineRefresh
     {
         var sidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
         var metadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
-        var staging = SIL.Motif.Host.MotifDataPaths.Captures(_root);
-        Directory.CreateDirectory(staging);
-        var copyDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
-        var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(copyDirectory);
+        var scratch = ScratchCopies.Lend("baseline-refresh", project.FullFwDataPath, _root);
         try
         {
-            _ = captureLease.TryAcquire();
             var copy = new SavedProjectFileCopier()
-                .CopyAsync(project.FullFwDataPath, copyDirectory, CancellationToken.None).GetAwaiter().GetResult();
+                .CopyAsync(project.FullFwDataPath, scratch.Path, CancellationToken.None).GetAwaiter().GetResult();
             var cache = new FwDataProjectLoader().LoadScratchCache(copy.Copy);
-            _copies.Add(cache, new CopiedSource(copyDirectory, metadata, copy.SourceLastWriteUtc, captureLease));
+            _copies.Add(cache, new CopiedSource(scratch, metadata, copy.SourceLastWriteUtc));
             if (sidecars?.Current(project.FullFwDataPath) == true) _loadedSidecars.Add(cache, sidecars);
             return cache;
         }
         catch
         {
-            captureLease.Dispose();
-            DeleteQuietly(copyDirectory);
+            scratch.Dispose();
             throw;
         }
     }
@@ -92,18 +87,7 @@ public sealed class BaselineRefresh
     // Called after the cache from LoadProject is disposed, so the copy's files can go.
     internal void Release(LcmCache cache)
     {
-        if (_copies.TryGetValue(cache, out var copied))
-        {
-            copied.CaptureLease?.Dispose();
-            DeleteQuietly(copied.Directory);
-        }
-    }
-
-    private static void DeleteQuietly(string directory)
-    {
-        try { Directory.Delete(directory, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        if (_copies.TryGetValue(cache, out var copied)) copied.Folder.Dispose();
     }
 
     /// <summary>Captures the open project and publishes the result, returning what was published.</summary>

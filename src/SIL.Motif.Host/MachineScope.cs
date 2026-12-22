@@ -100,10 +100,10 @@ public static class MachineScope
 
     /// <summary>Creates <paramref name="folder"/> for <paramref name="user"/> alone, so a test can name another user.</summary>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    internal static void SecurePrivateFolder(string folder, uint user)
+    internal static void SecurePrivateFolder(string folder, uint user, string kind = "lock")
     {
         const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-        var refusal = $"Motif cannot use the lock folder '{folder}': it must be a folder this user owns. " +
+        var refusal = $"Motif cannot use the {kind} folder '{folder}': it must be a folder this user owns. " +
             "Ask its owner or an administrator to remove it.";
         Directory.CreateDirectory(folder, ownerOnly);
         // A link could redirect this user's files into ones someone else chose.

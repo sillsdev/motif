@@ -10,7 +10,7 @@ namespace SIL.Motif.Commands;
 /// <summary>One private scratch copy of a saved project, opened on first read and shared by every read until disposed, so a command loads the project once.</summary>
 internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
 {
-    private string? _directory;
+    private ScratchFolder? _scratch;
     private SavedProjectFilesCopy? _copy;
     private LcmCache? _cache;
     private ExceptionDispatchInfo? _failure;
@@ -26,13 +26,12 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
 
     private void Open()
     {
-        _directory = Path.Combine(ProjectReadCache.ScratchRoot ?? MachineScope.Scratch("SIL.Motif.ProjectRead"),
-            Guid.NewGuid().ToString("N"));
         try
         {
+            _scratch = ScratchCopies.Lend("project-read", project.FullFwDataPath);
             try
             {
-                _copy = new SavedProjectFileCopier().CopyAsync(project.FullFwDataPath, _directory,
+                _copy = new SavedProjectFileCopier().CopyAsync(project.FullFwDataPath, _scratch.Path,
                     CancellationToken.None).GetAwaiter().GetResult();
             }
             catch (SavedProjectChangedException)
@@ -60,9 +59,6 @@ internal sealed class SavedProjectRead(ProjectLocator project) : IDisposable
     {
         _cache?.Dispose();
         _cache = null;
-        if (_directory is null) return;
-        try { if (Directory.Exists(_directory)) Directory.Delete(_directory, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        _scratch?.Dispose();
     }
 }

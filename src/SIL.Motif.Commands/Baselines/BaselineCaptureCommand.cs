@@ -74,18 +74,19 @@ public static class BaselineCaptureCommand
     {
         var staging = MotifDataPaths.Captures(managedRoot);
         Directory.CreateDirectory(staging);
-        var captureDirectory = Path.Combine(staging, Guid.NewGuid().ToString("N"));
-        var bundlePath = captureDirectory + ".zip";
-        using var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(captureDirectory);
+        var bundleBase = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        var bundlePath = bundleBase + ".zip";
+        using var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(bundleBase);
         _ = captureLease.TryAcquire();
         try
         {
+            using var scratch = ScratchCopies.Lend("baseline-capture", project.FullFwDataPath, managedRoot);
             var sourceMetadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
             SavedProjectFilesCopy copy;
             try
             {
                 copy = new SavedProjectFileCopier()
-                    .CopyAsync(project.FullFwDataPath, captureDirectory, CancellationToken.None)
+                    .CopyAsync(project.FullFwDataPath, scratch.Path, CancellationToken.None)
                     .GetAwaiter().GetResult();
             }
             catch (SavedProjectChangedException ex)
@@ -182,7 +183,6 @@ public static class BaselineCaptureCommand
         }
         finally
         {
-            DeleteDirectory(captureDirectory);
             DeleteFile(bundlePath);
         }
     }
@@ -196,12 +196,6 @@ public static class BaselineCaptureCommand
             : new KnownProjectRegistrationFailure(
                 "The capture succeeded and was published, but machine-store registration failed for '" +
                 MotifDataPaths.MachineDatabase(MachineScope.FullPath(managedRoot)) + "': " + failure.Message);
-    }
-
-    private static void DeleteDirectory(string path)
-    {
-        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
-        catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     private static void DeleteFile(string path)
