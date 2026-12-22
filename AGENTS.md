@@ -177,10 +177,11 @@ yourself is kept. Three things stay outside, by design:
   two to three times as long there as in a checkout excluded from scanning.
   On Linux `test.ps1` puts the run's TMPDIR (and a per-run XDG_CACHE_HOME) under `/dev/shm/motif-run-<pid>`, chosen
   after the build. One run needs its test processes x 0.25 GB, at least 1.5 GB (measured: 1.01 GB over 6 processes),
-  plus 1 GB and what other live runs claim and have not yet written; MemAvailable must also cover that plus 6 GB.
-  Short of room it waits up to three minutes (not on CI, holding no test slot), then runs the test processes that fit,
-  and keeps /tmp when one run's 1.5 GB does not fit, the claim lock stays taken for 5 s, or /dev/shm cannot be
-  written. The run receipt records the folder and the reason under
+  plus 0.75 GB for results and the prepared package, 1 GB and what other live runs claim and have not yet written;
+  MemAvailable must also cover that plus 6 GB. Short of room it waits up to three minutes (holding no test slot),
+  then runs the test processes that fit, and fails with the figures when not even one fits, the claim lock stays
+  taken, or /dev/shm is missing or cannot be written. It never moves scratch to the disk; `MOTIF_TEST_NO_TMPFS=1`
+  asks for that. The run receipt records the folder and the reason under
   `scratch`. A run holds a lock in its folder, so the sweep never removes a live run.
 
 `tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu jobs: linux-build runs the build, and
