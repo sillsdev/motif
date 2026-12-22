@@ -259,7 +259,6 @@ internal sealed class TrialJobHandler
     internal async Task<JobOutcome?> RunAsync(ClaimedJob claim, ProjectLocator project, CancellationToken cancellationToken)
     {
         var input = TrialJobInput.Parse(claim.Job.InputJson);
-        var runner = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate());
         // A runner left over from another build stops here rather than spend a whole Trial.
         if (input.Build is { } queued && !queued.IsSameMotifAs(runner))
             return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, JsonSerializer.Serialize(new
@@ -304,9 +303,11 @@ internal sealed class TrialJobHandler
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         var progress = new BudgetProgress { Total = review?.Inputs.Cases.Count ?? 0 };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;
+        // Read before the Trial runs, so a parser replaced while it runs is not recorded as its maker.
+        var runner = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate());
         try
         {
-            return await RunBudgetedAsync(claim, project, progress, review, CancellationCode, linked.Token).ConfigureAwait(false);
+            return await RunBudgetedAsync(claim, project, runner, progress, review, CancellationCode, linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -400,7 +401,7 @@ internal sealed class TrialJobHandler
         }
     }
 
-    private async Task<JobOutcome?> RunBudgetedAsync(ClaimedJob claim, ProjectLocator project,
+    private async Task<JobOutcome?> RunBudgetedAsync(ClaimedJob claim, ProjectLocator project, TrialBuild runner,
         BudgetProgress progress, ReviewEvidenceState? review, Func<string> cancellationCode,
         CancellationToken cancellationToken)
     {
