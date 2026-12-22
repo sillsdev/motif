@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
+using Microsoft.Win32.SafeHandles;
 using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host.Platform;
 
@@ -15,9 +16,10 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// in the test process, and in the CLI and runner processes it starts with their environment, lands under that root
 /// without mutating <c>TMPDIR</c>, <c>TMP</c> or <c>TEMP</c> (except during a coverage-map build, where coverlet's
 /// child tracker reads <c>Path.GetTempPath()</c>). On Linux, when <see cref="OriginalTempPath"/> is not already under
-/// <c>/dev/shm</c>, <c>MOTIF_TEST_NO_TMPFS</c> is not <c>1</c>, <c>/dev/shm</c> is writable with at least 2 GiB free,
-/// and <c>MemAvailable</c> is at least 10 GiB, <see cref="ScratchBase"/> resolves to <c>/dev/shm</c> so test scratch
-/// stays off SSD without risking swap; otherwise it falls back to <see cref="OriginalTempPath"/>. A process exit hook
+/// <c>/dev/shm</c>, <see cref="ScratchBase"/> is <c>/dev/shm</c> so test scratch stays off SSD: the process waits
+/// up to <see cref="ScratchWaitLimit"/> for it to be writable with at least 512 MiB free and <c>MemAvailable</c> at
+/// least 4 GiB, then ends the process with the figures, which the test console shows as the reason. Only
+/// <c>MOTIF_TEST_NO_TMPFS=1</c> keeps it on <see cref="OriginalTempPath"/>. A process exit hook
 /// deletes the root, so a run that forgets a directory still leaves nothing behind. A run that is killed skips that
 /// hook, so the next process to start sweeps the roots of dead owners that have also sat untouched for
 /// <see cref="MinimumAge"/> (or <see cref="TmpfsMinimumAge"/> under <c>/dev/shm</c>; see <see cref="ShouldDeleteRoot"/>).
@@ -37,17 +39,20 @@ public sealed class TestTempDirectory : IDisposable
         "parsimony-measure-baseline-", "motif-lock-",
     ];
 
-    /// <summary>The Linux tmpfs mount used for test scratch when tmpfs free space and available RAM allow.</summary>
+    /// <summary>The Linux tmpfs mount test scratch goes to.</summary>
     public const string LinuxTmpfsRoot = "/dev/shm";
 
-    /// <summary>Environment variable that opts out of routing <see cref="RunRoot"/> to <see cref="LinuxTmpfsRoot"/>.</summary>
+    /// <summary>Environment variable that asks for test scratch on the disk instead of <see cref="LinuxTmpfsRoot"/>.</summary>
     public const string NoTmpfsVariable = "MOTIF_TEST_NO_TMPFS";
 
     /// <summary>Minimum available space on <see cref="LinuxTmpfsRoot"/> required to place <see cref="RunRoot"/> there.</summary>
-    public const long MinimumTmpfsFreeBytes = 2L << 30;
+    public const long MinimumTmpfsFreeBytes = 512L << 20;
 
     /// <summary>Minimum <c>MemAvailable</c> from <c>/proc/meminfo</c> required to place <see cref="RunRoot"/> on tmpfs.</summary>
-    public const long MinimumMemAvailableBytes = 10L << 30;
+    public const long MinimumMemAvailableBytes = 4L << 30;
+
+    /// <summary>How long a test process waits for room on <see cref="LinuxTmpfsRoot"/> before it fails.</summary>
+    public static readonly TimeSpan ScratchWaitLimit = TimeSpan.FromSeconds(30);
 
     private static readonly ConcurrentDictionary<string, byte> Live = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, byte> Stuck = new(StringComparer.Ordinal);
@@ -61,28 +66,34 @@ public sealed class TestTempDirectory : IDisposable
         PreexistingOutside = EnumerateGuardedEntries(OriginalTempPath).ToHashSet(StringComparer.Ordinal);
         var isLinux = HostPlatform.IsLinux;
         var noTmpfs = Environment.GetEnvironmentVariable(NoTmpfsVariable);
-        var shouldProbeTmpfs = isLinux &&
-            !string.Equals(noTmpfs, "1", StringComparison.Ordinal) &&
-            !IsUnderDirectory(OriginalTempPath, LinuxTmpfsRoot);
-        ScratchBase = shouldProbeTmpfs
-            ? ChooseScratchBase(
-                OriginalTempPath,
-                isLinux: true,
-                noTmpfs,
-                LinuxTmpfsRoot,
-                IsDirectoryWritable(LinuxTmpfsRoot),
-                TryGetAvailableBytes(LinuxTmpfsRoot),
-                TryReadMemAvailableBytes("/proc/meminfo"))
-            : OriginalTempPath;
+        long? free = null, memory = null;
+        // Before the wait, because the roots of killed runs may be what fills the memory folder.
+        if (isLinux) SweepDeadRoots(LinuxTmpfsRoot, "", StartTicksOfProcess, DateTime.UtcNow, TmpfsMinimumAge);
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            ScratchBase = WaitForScratchBase(
+                () => ChooseScratchBase(OriginalTempPath, isLinux, noTmpfs, LinuxTmpfsRoot,
+                    isLinux && IsDirectoryWritable(LinuxTmpfsRoot),
+                    free = isLinux ? TryGetAvailableBytes(LinuxTmpfsRoot) : null,
+                    memory = isLinux ? TryReadMemAvailableBytes("/proc/meminfo") : null),
+                () => $"{LinuxTmpfsRoot} needs {MinimumTmpfsFreeBytes >> 20} MB free (has {(free >> 20)?.ToString() ?? "none"}) " +
+                    $"and {MinimumMemAvailableBytes >> 20} MB of RAM available (has {(memory >> 20)?.ToString() ?? "unknown"})",
+                ScratchWaitLimit, () => waited.Elapsed, Thread.Sleep, WriteToProcessError);
+        }
+        catch (InvalidOperationException refusal)
+        {
+            // A thrown refusal reaches the console under several type initializer errors; a host's last words lead it.
+            WriteToProcessError(refusal.Message);
+            Environment.Exit(1);
+            throw;
+        }
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         RunRoot = Path.Combine(ScratchBase, "motif-tests-" + Environment.ProcessId + "-" +
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
         var nowUtc = DateTime.UtcNow;
         SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, nowUtc, MinimumAge);
-        if (!string.Equals(Path.TrimEndingDirectorySeparator(ScratchBase),
-                Path.TrimEndingDirectorySeparator(OriginalTempPath), StringComparison.Ordinal))
-            SweepDeadRoots(ScratchBase, RunRoot, StartTicksOfProcess, nowUtc, TmpfsMinimumAge);
         // Redirect OS temp only during a coverage-map build so coverlet child hits land inside RunRoot.
         string[] variables = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable))
             ? [MotifSettings.TempRoot]
@@ -94,6 +105,13 @@ public sealed class TestTempDirectory : IDisposable
     }
 
     private TestTempDirectory(string fullName) => FullName = fullName;
+
+    // Written to the descriptor itself: this runs before any invocation scope exists, where a notice would throw.
+    private static void WriteToProcessError(string line)
+    {
+        using var error = new StreamWriter(new FileStream(new SafeFileHandle(2, ownsHandle: false), FileAccess.Write));
+        error.WriteLine(line);
+    }
 
     /// <summary>
     /// Whether a new guarded entry in <see cref="OriginalTempPath"/> fails the run. Another process on a shared
@@ -188,12 +206,12 @@ public sealed class TestTempDirectory : IDisposable
     public static readonly TimeSpan TmpfsMinimumAge = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Selects the parent directory for <see cref="RunRoot"/>. On Linux, returns <paramref name="tmpfsRoot"/> when
-    /// <paramref name="originalTempPath"/> is not already under it, <paramref name="noTmpfs"/> is not <c>"1"</c>,
-    /// <paramref name="tmpfsIsWritable"/> is true, available tmpfs space is at least <see cref="MinimumTmpfsFreeBytes"/>,
-    /// and available RAM is at least <see cref="MinimumMemAvailableBytes"/>; otherwise returns <paramref name="originalTempPath"/>.
+    /// Selects the parent directory for <see cref="RunRoot"/>. Returns <paramref name="originalTempPath"/> off Linux,
+    /// when <paramref name="noTmpfs"/> is <c>"1"</c> or when the path is already under <paramref name="tmpfsRoot"/>;
+    /// returns <paramref name="tmpfsRoot"/> when it is writable with at least <see cref="MinimumTmpfsFreeBytes"/> free
+    /// and at least <see cref="MinimumMemAvailableBytes"/> of RAM available, and null when it does not fit.
     /// </summary>
-    public static string ChooseScratchBase(
+    public static string? ChooseScratchBase(
         string originalTempPath,
         bool isLinux,
         string? noTmpfs,
@@ -205,10 +223,31 @@ public sealed class TestTempDirectory : IDisposable
         if (!isLinux) return originalTempPath;
         if (string.Equals(noTmpfs, "1", StringComparison.Ordinal)) return originalTempPath;
         if (IsUnderDirectory(originalTempPath, tmpfsRoot)) return originalTempPath;
-        if (!tmpfsIsWritable) return originalTempPath;
-        if (tmpfsFreeBytes is not { } free || free < MinimumTmpfsFreeBytes) return originalTempPath;
-        if (memAvailableBytes is not { } mem || mem < MinimumMemAvailableBytes) return originalTempPath;
+        if (!tmpfsIsWritable) return null;
+        if (tmpfsFreeBytes is not { } free || free < MinimumTmpfsFreeBytes) return null;
+        if (memAvailableBytes is not { } mem || mem < MinimumMemAvailableBytes) return null;
         return Path.GetFullPath(tmpfsRoot);
+    }
+
+    /// <summary>
+    /// Asks <paramref name="choose"/> until it names a folder, saying once what it waits for, and throws with
+    /// <paramref name="figures"/> when <paramref name="limit"/> passes first.
+    /// </summary>
+    public static string WaitForScratchBase(Func<string?> choose, Func<string> figures, TimeSpan limit,
+        Func<TimeSpan> elapsed, Action<TimeSpan> sleep, Action<string> say)
+    {
+        var announced = false;
+        while (true)
+        {
+            if (choose() is { } place) return place;
+            if (elapsed() >= limit)
+                throw new InvalidOperationException($"No room in memory for test scratch after {limit.TotalSeconds:0} s: " +
+                    $"{figures()}. Free memory, or set {NoTmpfsVariable}=1 to put test scratch on the disk.");
+            if (!announced)
+                say($"Test scratch: waiting up to {limit.TotalSeconds:0} s for room in memory: {figures()}.");
+            announced = true;
+            sleep(TimeSpan.FromSeconds(5));
+        }
     }
 
     /// <summary>Parses <c>MemAvailable</c> in bytes from the contents of Linux <c>/proc/meminfo</c>, or null if absent or malformed.</summary>

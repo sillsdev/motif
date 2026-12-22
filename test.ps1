@@ -63,8 +63,9 @@
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
   policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
 
-  Order of waits: on Linux, room in memory for the test scratch (at most three minutes, not on CI, no slot held),
-  then the test slot, then the test processes start. Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./test.ps1 ...`.
+  Order of waits: on Linux, room in memory for the test scratch (at most three minutes, on CI too, no slot held),
+  then the test slot, then the test processes start. Short of room the run takes fewer test processes, and it fails
+  when not even one fits; only MOTIF_TEST_NO_TMPFS=1 puts the scratch on the disk. Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./test.ps1 ...`.
 
   A filtered run waits for a machine-wide test slot too. MOTIF_TEST_SLOTS=0 skips the wait when an outside
   scheduler already admits runs.
@@ -639,8 +640,15 @@ if ($runShardLabels) {
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
 # Linux takes the slot while choosing the scratch folder, so no slot is held while it waits for memory.
 if ($IsLinux) {
-    $scratch = Initialize-MotifLinuxScratchRoot -Processes $projectConcurrency `
-        -EnterSlot { Enter-MotifTestSlot -Directory $testSlotDirectory }
+    try {
+        $scratch = Initialize-MotifLinuxScratchRoot -Processes $projectConcurrency `
+            -EnterSlot { Enter-MotifTestSlot -Directory $testSlotDirectory }
+    }
+    catch {
+        # A refused run still records its figures in the receipt.
+        $scratch = [pscustomobject]@{ Record = $_.Exception.Data['scratch'] }
+        throw
+    }
     $testSlot = $scratch.Slot
     $testTemporaryDirectory = $scratch.Directory
     if ($scratch.Record.reason -eq 'fewer-processes') { $projectConcurrency = $scratch.Processes }

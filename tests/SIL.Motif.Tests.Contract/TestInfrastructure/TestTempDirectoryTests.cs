@@ -189,25 +189,55 @@ public sealed class TestTempDirectoryTests
     }
 
     [Fact]
-    public void ChooseScratchBaseFallsBackWhenAnyGuardrailFails()
+    public void ChooseScratchBaseHasNoPlaceWhenTmpfsDoesNotFit()
     {
         var original = Path.GetFullPath("/tmp");
         var shm = TestTempDirectory.LinuxTmpfsRoot;
         var enoughShm = TestTempDirectory.MinimumTmpfsFreeBytes;
         var enoughRam = TestTempDirectory.MinimumMemAvailableBytes;
 
-        // MemAvailable strictly below 10 GiB -> fallback to OriginalTempPath.
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm, enoughRam - 1));
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm, null));
+        Assert.Null(TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm, enoughRam - 1));
+        Assert.Null(TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm, null));
+        Assert.Null(TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm - 1, enoughRam));
+        Assert.Null(TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, null, enoughRam));
+        Assert.Null(TestTempDirectory.ChooseScratchBase(original, true, null, shm, false, enoughShm, enoughRam));
+    }
 
-        // /dev/shm free space strictly below 2 GiB -> fallback.
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, enoughShm - 1, enoughRam));
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, true, null, enoughRam));
+    [Fact]
+    public void ChooseScratchBaseUsesTheDiskOnlyWhenAskedOrOffLinux()
+    {
+        var original = Path.GetFullPath("/tmp");
+        var shm = TestTempDirectory.LinuxTmpfsRoot;
 
-        // Not writable, opt-out env var, or non-Linux -> fallback.
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, null, shm, false, enoughShm, enoughRam));
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, "1", shm, true, enoughShm, enoughRam));
-        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, false, null, shm, true, enoughShm, enoughRam));
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, true, "1", shm, false, null, null));
+        Assert.Equal(original, TestTempDirectory.ChooseScratchBase(original, false, null, shm, false, null, null));
+    }
+
+    [Fact]
+    public void WaitingForScratchRoomReturnsThePlaceOnceItFits()
+    {
+        var slept = TimeSpan.Zero;
+        var said = new List<string>();
+
+        var place = TestTempDirectory.WaitForScratchBase(
+            () => slept < TimeSpan.FromSeconds(10) ? null : "/dev/shm", () => "figures",
+            TimeSpan.FromSeconds(60), () => slept, step => slept += step, said.Add);
+
+        Assert.Equal("/dev/shm", place);
+        Assert.Contains("waiting up to 60 s", Assert.Single(said), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WaitingForScratchRoomFailsWithTheFiguresAtTheLimit()
+    {
+        var slept = TimeSpan.Zero;
+
+        var refusal = Assert.Throws<InvalidOperationException>(() => TestTempDirectory.WaitForScratchBase(
+            () => null, () => "figures", TimeSpan.FromSeconds(60), () => slept, step => slept += step, _ => { }));
+
+        Assert.Equal(TimeSpan.FromSeconds(60), slept);
+        Assert.Contains("figures", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains(TestTempDirectory.NoTmpfsVariable + "=1", refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,4 +271,12 @@ public sealed class TestTempDirectoryTests
     [InlineData(null, null)]
     public void ParseMemAvailableBytesHandlesLinuxMemInfoFormats(string? content, long? expected) =>
         Assert.Equal(expected, TestTempDirectory.ParseMemAvailableBytes(content));
+
+    [Fact]
+    public void ABareTestHostNeedsLittleAndFailsSoon()
+    {
+        Assert.Equal(512L << 20, TestTempDirectory.MinimumTmpfsFreeBytes);
+        Assert.Equal(4L << 30, TestTempDirectory.MinimumMemAvailableBytes);
+        Assert.Equal(TimeSpan.FromSeconds(30), TestTempDirectory.ScratchWaitLimit);
+    }
 }
