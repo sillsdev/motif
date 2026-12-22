@@ -32,7 +32,7 @@ if (-not (Test-Path -LiteralPath $pinnedPath -PathType Leaf)) {
     throw "Staged pinned PanGloss is missing; run ./build.ps1 first: $pinnedPath"
 }
 
-$testRoot = Join-Path $repoRoot "bin/.cache/pangloss-interface-test-$([guid]::NewGuid().ToString('N'))"
+$testRoot = Join-Path ([IO.Path]::GetTempPath()) "motif-pangloss-interface-test-$([guid]::NewGuid().ToString('N'))"
 [System.IO.Directory]::CreateDirectory($testRoot) | Out-Null
 $behaviorPath = Join-Path $testRoot 'fake-behavior.json'
 $previousBehavior = $env:FAKE_PANGLOSS_BEHAVIOUR_PATH
