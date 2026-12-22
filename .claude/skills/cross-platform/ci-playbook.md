@@ -35,7 +35,8 @@ the targeted one, so it doesn't hold macOS runners. The merge queue runs Linux o
 
 ## Local verification
 
-- Verify with `./test.ps1 -All -Configuration Release`, matching CI.
+- Verify the changed and closest test classes with `-Filter` in Release, matching CI, plus `./build.ps1 -HygieneOnly`,
+  then push a draft PR. It lands through the merge queue once reviewed and every check that ran on the head is green.
 - Other work on the same machine (other sessions' test runs, builds) can slow a run several times over and
   turn waits into timeouts. When every project runs far slower than usual, the machine was loaded; rerun it
   or let CI decide.

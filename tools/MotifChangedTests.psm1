@@ -29,6 +29,236 @@ $script:FullRunSourcePatterns = @(
 # Changes no test reads, unless a test names the file in a string literal.
 $script:InertPatterns = @('^docs/', '^site/', '^plugin/', '^licenses/', '\.md$', '^LICENSE$', '^\.github/', '^\.gitignore$', '^\.gitattributes$')
 
+# What a developer machine may run in one go, in recorded test-seconds, and what a class nobody has timed counts for.
+$script:LocalCapSeconds = 1000.0
+$script:UnrecordedClassSeconds = 10.0
+
+# GitHub Actions sets CI=true; the same test test.ps1 uses to exempt CI from its stale-binary refusal.
+function Test-MotifCiRun { return [string] $env:CI -match '^(?i:true|1|yes)$' }
+
+<#
+  .SYNOPSIS
+  Why test.ps1 must not start this run on a developer machine; empty when it may.
+
+  .DESCRIPTION
+  -All, -BuildMap, -Coverage, -RunShard and -Project are refused when what they select is recorded above the cap.
+  CI, a stated -AllHere reason, a -Filter run, -Quarantined and -PlanShards (which runs nothing) are allowed.
+#>
+function Get-MotifFullRunRefusal {
+    [CmdletBinding()]
+    param(
+        [switch] $All,
+        [switch] $BuildMap,
+        [switch] $Coverage,
+        [string] $RunShard,
+        [switch] $Quarantined,
+        [int] $PlanShards,
+        [string[]] $Project,
+        [string] $Filter,
+        [string] $AllHere,
+        [Parameter(Mandatory)][bool] $CI,
+        [string] $ProjectSecondsPath,
+        [double] $CapSeconds = $script:LocalCapSeconds
+    )
+    if ($CI -or "$AllHere".Trim() -or $Quarantined -or $PlanShards -gt 0 -or $Filter) { return '' }
+    if (-not ($All -or $BuildMap -or $Coverage -or $RunShard -or $Project)) { return '' }
+    $switches = @(
+        if ($BuildMap) { '-BuildMap' }
+        if ($All) { '-All' }
+        if ($Coverage) { '-Coverage' }
+        if ($RunShard) { "-RunShard $RunShard" }
+        if ($Project) { "-Project $($Project -join ',')" }
+    ) -join ' '
+    $measured = ''
+    if ($Project -and -not $BuildMap) {
+        # Project names match whatever their case, as test.ps1's own selection does.
+        $recorded = @{}
+        if ($ProjectSecondsPath -and (Test-Path -LiteralPath $ProjectSecondsPath)) {
+            $file = Get-Content -LiteralPath $ProjectSecondsPath -Raw | ConvertFrom-Json -AsHashtable
+            foreach ($key in $file.Keys) { $recorded[$key] = [double] $file[$key] }
+        }
+        $seconds = 0.0
+        foreach ($name in $Project) { $seconds += if ($recorded.ContainsKey($name)) { $recorded[$name] } else { $script:UnrecordedClassSeconds } }
+        if ($seconds -le $CapSeconds) { return '' }
+        $measured = ' (about {0:F0} recorded test-seconds, limit {1:F0})' -f $seconds, $CapSeconds
+    }
+    return (@(
+        "test.ps1 $switches$measured does not run on a developer machine: CI runs the full suite on every PR push, drafts included."
+        'Instead: run the affected tests (./test.ps1, or -All -Project <name> -Filter <expression>), push a draft PR and read CI.'
+        "To run it here anyway, say why: ./test.ps1 $switches -AllHere `"<reason>`""
+    ) -join [Environment]::NewLine)
+}
+
+# Prints why a run is refused, or what let it through; false means stop. Takes Get-MotifFullRunRefusal's parameters.
+function Confirm-MotifFullRun {
+    [CmdletBinding()]
+    param(
+        [switch] $All,
+        [switch] $BuildMap,
+        [switch] $Coverage,
+        [string] $RunShard,
+        [switch] $Quarantined,
+        [int] $PlanShards,
+        [string[]] $Project,
+        [string] $Filter,
+        [string] $AllHere,
+        [Parameter(Mandatory)][bool] $CI,
+        [string] $ProjectSecondsPath
+    )
+    $run = @{} + $PSBoundParameters
+    $refusal = Get-MotifFullRunRefusal @run
+    if ($refusal) { Write-Host $refusal -ForegroundColor Red; return $false }
+    if ($AllHere) { Write-Host "Full run on this machine (-AllHere): $AllHere" -ForegroundColor Yellow }
+    $run.CI = $false
+    if ($CI -and (Get-MotifFullRunRefusal @run)) { Write-Host 'CI is set, so the developer-machine limit on full runs does not apply.' }
+    return $true
+}
+
+<#
+  .SYNOPSIS
+  Cuts a -Changed selection that is above the cap down to the changed test classes and the closest others.
+
+  .DESCRIPTION
+  Closest means the largest share of the files a class covers are files this diff changed; ties, including no share,
+  go to the classes the selection rules named, then to the cheapest. Changed test classes always run, with their
+  nested classes; a class with no test counts nothing. In that order
+  each further class is taken if it still fits under the cap. A full-suite selection is cut from every mapped and
+  unmapped test class. Returns the selection unchanged in CI or when nothing has to be left out; otherwise a copy
+  with Full false and a Capped property that names what was left out.
+#>
+function Limit-MotifChangedSelection {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)] $Selection,
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $MapPath,
+        [Parameter(Mandatory)][bool] $CI,
+        [string] $WeightsPath,
+        [string] $Head,
+        [double] $CapSeconds = $script:LocalCapSeconds
+    )
+    if ($CI) {
+        Write-Host '  CI is set, so the developer-machine cap on a -Changed selection does not apply.'
+        return $Selection
+    }
+    $map = Read-MotifCoverageMap -Path $MapPath
+    $weights = @{}
+    if ($WeightsPath -and (Test-Path -LiteralPath $WeightsPath)) {
+        $weights = Get-Content -LiteralPath $WeightsPath -Raw | ConvertFrom-Json -AsHashtable
+    }
+    $changedFiles = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($change in @($Selection.Changes)) { [void] $changedFiles.Add([string] $change.Path) }
+    $declared = @(if ($Selection.PSObject.Properties['DeclaredEntries']) { $Selection.DeclaredEntries })
+
+    $candidates = [System.Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    function Add-Candidate([string] $name, [string] $project) {
+        if ($candidates.ContainsKey($name)) { return $candidates[$name] }
+        $info = if ($map.classes.ContainsKey($name)) { $map.classes[$name] } else { $null }
+        $seconds = if ($weights.ContainsKey($name)) { [double] $weights[$name] }
+            elseif ($info) { [double] $info.s } else { $script:UnrecordedClassSeconds }
+        $share = 0.0
+        if ($info -and @($info.f).Count -gt 0) {
+            $hits = @($info.f | Where-Object { $changedFiles.Contains([string] $map.files[[int] $_]) }).Count
+            $share = $hits / @($info.f).Count
+        }
+        $candidates[$name] = [pscustomobject]@{
+            Name = $name; Project = $project; Seconds = $seconds; Share = $share; Named = $false; Changed = $false
+            Reasons = [System.Collections.Generic.List[string]]::new()
+        }
+        return $candidates[$name]
+    }
+    foreach ($name in $Selection.Classes.Keys) {
+        $info = $Selection.Classes[$name]
+        $candidate = Add-Candidate $name $info.Project
+        $candidate.Named = $true
+        foreach ($reason in $info.Reasons) { $candidate.Reasons.Add($reason) }
+    }
+    # Declared entries cover what the map has never seen: classes in changed test files, and unmapped classes. A
+    # changed file's entries also name its helpers and fakes, which hold no test and so are not candidates.
+    $testClasses = @(Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head)
+    $testNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($sourceClass in $testClasses) { [void] $testNames.Add($sourceClass.Name) }
+    $mapped = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($name in $map.classes.Keys) { [void] $mapped.Add(($name -split '\+')[0]) }
+    $inTestProject = @($declared | Where-Object { $_.Project -match '^SIL\.Motif\.Tests\.(?!Support$)' })
+    $changedEntries = @($inTestProject | Where-Object { -not $_.PSObject.Properties['Unmapped'] })
+    $changedNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($entry in $changedEntries) { if (-not $entry.Entry.EndsWith('+*')) { [void] $changedNames.Add($entry.Entry) } }
+    foreach ($entry in $inTestProject) {
+        if ($entry.Entry.EndsWith('+*')) { continue }
+        $unmapped = [bool] $entry.PSObject.Properties['Unmapped']
+        if (-not $unmapped -and ($mapped.Contains($entry.Entry) -or -not $testNames.Contains($entry.Entry))) { continue }
+        $candidate = Add-Candidate $entry.Entry $entry.Project
+        $candidate.Named = $true
+        if (-not $unmapped -and $candidate.Reasons.Count -eq 0) { $candidate.Reasons.Add('declared in a changed test file') }
+    }
+    foreach ($candidate in $candidates.Values) {
+        if ($changedNames.Contains(($candidate.Name -split '\+')[0])) { $candidate.Changed = $true }
+    }
+    if ($Selection.Full) {
+        foreach ($name in $map.classes.Keys) { [void] (Add-Candidate $name ([string] $map.classes[$name].p)) }
+        foreach ($sourceClass in $testClasses) {
+            if (-not $mapped.Contains($sourceClass.Name)) { [void] (Add-Candidate $sourceClass.Name $sourceClass.Project) }
+        }
+    }
+
+    $total = 0.0
+    foreach ($candidate in $candidates.Values) { $total += $candidate.Seconds }
+    if ($total -le $CapSeconds) { return $Selection }
+
+    $taken = [System.Collections.Generic.List[object]]::new()
+    $left = [System.Collections.Generic.List[object]]::new()
+    $seconds = 0.0
+    foreach ($candidate in @($candidates.Values | Where-Object Changed | Sort-Object Name)) {
+        $taken.Add($candidate); $seconds += $candidate.Seconds
+    }
+    $changedSeconds = $seconds
+    $others = @($candidates.Values | Where-Object { -not $_.Changed } | Sort-Object `
+        @{ Expression = 'Share'; Descending = $true }, @{ Expression = 'Named'; Descending = $true }, Seconds, Name)
+    foreach ($candidate in $others) {
+        if ($seconds + $candidate.Seconds -le $CapSeconds) { $taken.Add($candidate); $seconds += $candidate.Seconds }
+        else { $left.Add($candidate) }
+    }
+    if ($left.Count -eq 0) { return $Selection }
+
+    $classes = [ordered]@{}
+    # Every entry of a changed test file stays: its +* runs nested classes the map has never seen.
+    $entries = [System.Collections.Generic.List[object]]::new()
+    foreach ($entry in $changedEntries) { $entries.Add($entry) }
+    foreach ($candidate in $taken) {
+        if ($candidate.Reasons.Count -eq 0) { $candidate.Reasons.Add('closest to the change') }
+        $classes[$candidate.Name] = [pscustomobject]@{ Project = $candidate.Project; Seconds = $candidate.Seconds; Reasons = $candidate.Reasons }
+        if (-not $candidate.Changed -and -not $map.classes.ContainsKey($candidate.Name)) {
+            foreach ($entry in @($candidate.Name, "$($candidate.Name)+*")) {
+                $entries.Add([pscustomobject]@{ Entry = $entry; Project = $candidate.Project; Unmapped = $true })
+            }
+        }
+    }
+    $leftSeconds = 0.0
+    foreach ($candidate in $left) { $leftSeconds += $candidate.Seconds }
+    $limited = $Selection.PSObject.Copy()
+    $limited.Full = $false
+    $limited.Classes = $classes
+    $limited | Add-Member -NotePropertyName DeclaredEntries -NotePropertyValue @($entries) -Force
+    $limited | Add-Member -NotePropertyName UnmappedCount -NotePropertyValue 0 -Force
+    $limited | Add-Member -NotePropertyName Capped -NotePropertyValue ([pscustomobject]@{
+        CapSeconds = $CapSeconds; WasFull = [bool] $Selection.Full
+        RunClasses = $taken.Count; RunSeconds = [Math]::Round($seconds, 1); ChangedSeconds = [Math]::Round($changedSeconds, 1)
+        LeftOutClasses = $left.Count; LeftOutSeconds = [Math]::Round($leftSeconds, 1)
+        LeftOut = @($left | ForEach-Object Name | Sort-Object)
+    })
+    return $limited
+}
+
+# The lines that say a run was cut, printed with the selection and again with the result.
+function Get-MotifCapNotice {
+    param([Parameter(Mandatory)] $Capped)
+    'NOT A FULL CHECK: capped at {0:F0} recorded test-seconds (a class with no record counts {1:F0}).' -f $Capped.CapSeconds, $script:UnrecordedClassSeconds
+    '  runs {0} classes, {1:F0} test-seconds; LEFT OUT {2} classes, {3:F0} test-seconds.' -f $Capped.RunClasses, $Capped.RunSeconds, $Capped.LeftOutClasses, $Capped.LeftOutSeconds
+    if ($Capped.ChangedSeconds -gt $Capped.CapSeconds) { '  the changed test classes alone are {0:F0} test-seconds; they all run.' -f $Capped.ChangedSeconds }
+    '  Changed test classes run, then the classes with the largest share of covered files in the diff. CI runs the rest: push a draft PR and read CI.'
+}
+
 function Invoke-MotifGit {
     param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string[]] $Arguments)
     $output = & git -C $RepoRoot @Arguments 2>&1
@@ -384,7 +614,7 @@ function Select-MotifChangedTests {
     $map = Read-MotifCoverageMap -Path $MapPath
     if ($null -eq $map) {
         $selection.MapProblem = "no coverage map at $MapPath"
-        Add-Full "no coverage map at $MapPath (download the newest with ./tools/Get-TestMap.ps1, or build one with ./test.ps1 -BuildMap)"
+        Add-Full "no coverage map at $MapPath (download the newest with ./tools/Get-TestMap.ps1, or build one with ./test.ps1 -BuildMap -AllHere '<reason>')"
         return $selection
     }
     $selection.MapCommit = [string] $map.commit
@@ -410,7 +640,7 @@ function Select-MotifChangedTests {
             $selection.MapAge = [int] (@(Invoke-MotifGit $RepoRoot @('rev-list', '--count', "$($map.commit)..$target"))[0])
             if ($selection.MapAge -gt $MaxMapAge) {
                 $selection.MapProblem = "the map is $($selection.MapAge) commits old (limit $MaxMapAge)"
-                Add-Full "the map is $($selection.MapAge) commits old (limit $MaxMapAge); download a newer one with ./tools/Get-TestMap.ps1 or rebuild it with ./test.ps1 -BuildMap"
+                Add-Full "the map is $($selection.MapAge) commits old (limit $MaxMapAge); download a newer one with ./tools/Get-TestMap.ps1 or rebuild it with ./test.ps1 -BuildMap -AllHere <reason>"
             }
         }
     }
@@ -854,6 +1084,10 @@ function Write-MotifChangedSelection {
         foreach ($reason in $Selection.FullReasons) { Write-Host "  FULL SUITE: $reason" -ForegroundColor Yellow }
         return
     }
+    $capped = if ($Selection.PSObject.Properties['Capped']) { $Selection.Capped } else { $null }
+    if ($capped -and $capped.WasFull) {
+        foreach ($reason in $Selection.FullReasons) { Write-Host "  full suite wanted: $reason" -ForegroundColor Yellow }
+    }
     foreach ($name in ($Selection.Classes.Keys | Sort-Object)) {
         $info = $Selection.Classes[$name]
         Write-Host ('  {0,-8} {1}  [{2}]' -f ([string] [Math]::Round($info.Seconds, 1) + 's'), $name, ($info.Reasons -join '; '))
@@ -864,6 +1098,7 @@ function Write-MotifChangedSelection {
     if ($Selection.UnmappedCount -gt 0) { Write-Host ("  selected {0} classes the map doesn't cover" -f $Selection.UnmappedCount) -ForegroundColor Yellow }
     Write-Host ('  {0} classes, {1:N0} test-seconds, about {2:N0} s wall with {3} projects' -f
         $Selection.Classes.Count, $Plan.Seconds, $Plan.EstimatedSeconds, $Plan.Projects.Count)
+    if ($capped) { Get-MotifCapNotice -Capped $capped | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow } }
 }
 
-Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Test-MotifMapRunDirectory, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory
+Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Test-MotifMapRunDirectory, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory, Test-MotifCiRun, Get-MotifFullRunRefusal, Confirm-MotifFullRun, Limit-MotifChangedSelection, Get-MotifCapNotice

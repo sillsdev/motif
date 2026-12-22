@@ -356,6 +356,98 @@ $mapPath = Join-Path $outside 'map.json'
     Invoke-Git checkout -q -- .
     Invoke-Git reset -q --hard $commit
 
+    # Full runs: refused on a developer machine, allowed in CI, with a reason, or when narrow.
+    $projectSeconds = Join-Path $outside 'project-seconds.json'
+    Set-Content -LiteralPath $projectSeconds -Value '{ "P.Small": 300, "P.Other": 800, "P.Big": 2000 }'
+    function Get-Refusal([hashtable] $run) {
+        $arguments = @{ CI = $false; ProjectSecondsPath = $projectSeconds } + @{}
+        foreach ($key in $run.Keys) { $arguments[$key] = $run[$key] }
+        Get-MotifFullRunRefusal @arguments
+    }
+    $refusal = Get-Refusal @{ All = $true }
+    Assert-True ($refusal -match 'draft PR' -and $refusal -match 'CI' -and $refusal -match '-AllHere "<reason>"') "-All is refused and says what to do: $refusal"
+    Assert-True ((Get-Refusal @{ BuildMap = $true }) -match '-BuildMap -AllHere') '-BuildMap is a full run too'
+    Assert-True ((Get-Refusal @{ All = $true; Project = 'P.Big' }) -match '2000 recorded') 'a whole project over the cap is refused'
+    Assert-True ((Get-Refusal @{ All = $true; Project = 'P.Small', 'P.Other' }) -match '1100 recorded') 'listed projects add up'
+    Assert-True ([bool] (Get-Refusal @{ All = $true; AllHere = '  ' })) 'a blank reason is no reason'
+    foreach ($refused in @(@{ Project = 'P.Big' }, @{ Project = 'p.big' }, @{ Coverage = $true }, @{ RunShard = '0/1' })) {
+        Assert-True ((Get-Refusal $refused) -match '-AllHere "<reason>"') "refused: $($refused.Keys) $($refused.Values)"
+    }
+    Assert-True (((Confirm-MotifFullRun -All -CI $true 6>&1) | Out-String) -match 'CI is set') 'CI lifting the limit says so'
+    foreach ($allowed in @(
+        @{ All = $true; CI = $true }, @{ BuildMap = $true; CI = $true }, @{ All = $true; Project = 'P.Big'; CI = $true },
+        @{ All = $true; AllHere = 'CI is down' }, @{ All = $true; Project = 'P.Big'; Filter = 'FullyQualifiedName~X' },
+        @{ All = $true; Project = 'P.Small' }, @{ All = $true; Quarantined = $true }, @{ All = $true; PlanShards = 4 },
+        @{ Project = 'P.Small' }, @{ Project = 'P.Big'; Filter = 'FullyQualifiedName~X' }, @{ Coverage = $true; Project = 'P.Small' },
+        @{ RunShard = '0/2'; Project = 'P.Small' }, @{ Coverage = $true; CI = $true }, @{ RunShard = '0/2'; CI = $true },
+        @{ Project = 'P.Big'; AllHere = 'why' }, @{})) {
+        Assert-True (-not (Get-Refusal $allowed)) "allowed: $(($allowed.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')"
+    }
+    # Read rather than run, so this check never starts a second test.ps1 inside a gate.
+    $script = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'test.ps1') -Raw
+    $asks = $script.IndexOf('Confirm-MotifFullRun -All')
+    Assert-True ($asks -gt 0 -and $asks -lt $script.IndexOf('Enter-MotifWorktreeLock -RepoRoot')) 'test.ps1 asks before it locks'
+
+    # The local cap. Weights override the map's seconds; NewTests has no record and counts 10.
+    $capWeights = Join-Path $outside 'weights.json'
+    Set-Content -LiteralPath $capWeights -Value '{ "T.OneTests": 30, "T.TwoTests": 20, "T.ReadsData": 5, "T.Smoke": 1 }'
+    function Limit-Now($selection, [double] $cap, [bool] $ci = $false) {
+        Limit-MotifChangedSelection -Selection $selection -RepoRoot $root -MapPath $mapPath -WeightsPath $capWeights -CI $ci -CapSeconds $cap
+    }
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Two.cs') -Value '// edit'
+    $two = Select-Now
+    Assert-True (-not (Limit-Now $two 1000).PSObject.Properties['Capped']) 'a selection under the cap is left alone'
+    # T.TwoTests covers Two.cs (share 1/2); T.Smoke covers only Three.cs (share 0).
+    $cut = Limit-Now $two 20.5
+    Assert-True ((@($cut.Classes.Keys) -join ',') -eq 'T.TwoTests') "the closest class is taken first: $(@($cut.Classes.Keys) -join ',')"
+    Assert-True ($cut.Capped.LeftOutClasses -eq 1 -and $cut.Capped.LeftOutSeconds -eq 1 -and ($cut.Capped.LeftOut -join ',') -eq 'T.Smoke') 'what is left out is counted and named'
+    $notice = (Get-MotifCapNotice -Capped $cut.Capped) -join "`n"
+    Assert-True ($notice -match 'NOT A FULL CHECK' -and $notice -match 'LEFT OUT 1 classes, 1 test-seconds') "the notice says it plainly: $notice"
+    $shown = (Write-MotifChangedSelection -Selection $cut -Plan (Get-MotifChangedPlan -Selection $cut -WeightsPath $capWeights) 6>&1 | Out-String)
+    Assert-True ($shown -match 'NOT A FULL CHECK') 'the selection output carries the notice'
+    Assert-True ((Limit-Now $two 0.5 $true).Classes.Count -eq $two.Classes.Count -and -not (Limit-Now $two 0.5 $true).PSObject.Properties['Capped']) 'CI is never capped'
+    Invoke-Git checkout -q -- .
+
+    # A changed test class always runs, even above the cap, and an untimed one counts the default.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/NewTests.cs' "namespace T;`npublic sealed class NewTests { [Fact] public void A() {} }"
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Two.cs') -Value '// edit'
+    $changed = Limit-Now (Select-Now) 2
+    Assert-True ($changed.Classes.Contains('T.NewTests') -and $changed.Classes['T.NewTests'].Seconds -eq 10) "the changed class runs at the default 10 s: $(@($changed.Classes.Keys) -join ',')"
+    Assert-True ($changed.Capped.ChangedSeconds -eq 10 -and -not $changed.Classes.Contains('T.TwoTests')) 'nothing else fits past it'
+    Assert-True (((Get-MotifCapNotice -Capped $changed.Capped) -join ' ') -match 'changed test classes alone') 'the notice says the changed classes exceed the cap'
+    Assert-True ((Get-MotifChangedPlan -Selection $changed -WeightsPath $capWeights).SelectionEntries -contains 'T.NewTests+*') 'its nested classes run too'
+    Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/NewTests.cs')
+    Invoke-Git checkout -q -- .
+
+    # A new nested class of a changed test class runs even when the cap cuts.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/OneTests.cs' "namespace T;`nclass OneTests {`n    [Fact] public void A() {}`n    public sealed class NewNested { [Fact] public void B() {} }`n}"
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Two.cs') -Value '// edit'
+    $nested = Limit-Now (Select-Now) 2
+    Assert-True ($nested.PSObject.Properties['Capped'] -and (Get-MotifChangedPlan -Selection $nested -WeightsPath $capWeights).SelectionEntries -contains 'T.OneTests+*') 'nested classes of a changed class run'
+    Invoke-Git checkout -q -- .
+
+    # Helpers and fakes in a changed test file cost nothing.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/NewTests.cs' "namespace T;`npublic sealed class NewTests {`n    [Fact] public void A() {}`n    private sealed class Nested {}`n}`nsealed class FakeOne {}`nsealed class FakeTwo {}"
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Two.cs') -Value '// edit'
+    $fakes = Limit-Now (Select-Now) 30
+    Assert-True ($fakes.Capped.ChangedSeconds -eq 10 -and $fakes.Classes.Contains('T.TwoTests')) "only the test class counts: $($fakes.Capped.ChangedSeconds) $(@($fakes.Classes.Keys) -join ',')"
+    Assert-True (-not $fakes.Classes.Contains('T.FakeOne')) 'a helper is not a class that runs'
+    Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/NewTests.cs')
+    Invoke-Git checkout -q -- .
+
+    # A full-suite selection is cut from every class, so none vanishes from the count.
+    Write-RepoFile 'tools/Some.ps1' 'x'
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/One.cs') -Value '// edit'
+    $full = Select-Now
+    Assert-True $full.Full 'a tooling file asks for the full suite'
+    $cut = Limit-Now $full 31
+    Assert-True (-not $cut.Full -and $cut.Capped.WasFull) 'the full suite is capped'
+    Assert-True ($cut.Classes.Contains('T.OneTests') -and $cut.Capped.RunClasses + $cut.Capped.LeftOutClasses -eq 4) "closest first, all four counted: $(@($cut.Classes.Keys) -join ',')"
+    Assert-True (Limit-Now $full 1000).Full 'a full suite that fits stays full'
+    Assert-True (Limit-Now $full 1 $true).Full 'CI keeps the full suite'
+    Remove-Item (Join-Path $root 'tools/Some.ps1')
+    Invoke-Git checkout -q -- .
+
     Write-Host 'Changed-files selection checks passed.' -ForegroundColor Green
 }
 finally {

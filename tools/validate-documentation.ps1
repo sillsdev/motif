@@ -5,7 +5,10 @@ param(
 
     [switch] $ReleaseValidation,
 
-    [string] $ParserArtifact
+    [string] $ParserArtifact,
+
+    # Why the whole suite is to run on this machine; CI needs none.
+    [string] $AllHere
 )
 
 Set-StrictMode -Version Latest
@@ -19,6 +22,8 @@ if ($ReleaseValidation -and [string]::IsNullOrWhiteSpace($ParserArtifact)) {
     $ParserArtifact = $env:MOTIF_PANGLOSS_EXE
 }
 
+Import-Module (Join-Path $PSScriptRoot 'MotifChangedTests.psm1') -Force
+if (-not (Confirm-MotifFullRun -All -AllHere $AllHere -CI (Test-MotifCiRun))) { exit 1 }
 $env:MSBUILDDISABLENODEREUSE = '1'
 $env:UseSharedCompilation = 'false'
 $runRoot = Join-Path $repoRoot ('bin/Release/documentation-validation/' + [Guid]::NewGuid().ToString('N'))
@@ -49,7 +54,9 @@ try {
     }
     $env:MOTIF_SITE_CLI_EXE = $cliPath
 
-    & (Join-Path $repoRoot 'test.ps1') -Configuration $Configuration -SkipBuild -All
+    $testArguments = @{ Configuration = $Configuration; SkipBuild = $true; All = $true }
+    if (-not [string]::IsNullOrWhiteSpace($AllHere)) { $testArguments.AllHere = $AllHere }
+    & (Join-Path $repoRoot 'test.ps1') @testArguments
     if ($LASTEXITCODE -ne 0) { throw 'The repository test wrapper failed.' }
     if ($ReleaseValidation) {
         & (Join-Path $repoRoot 'tools/Assert-RequiredPanGloss.ps1') -ResultsDirectory (Join-Path $repoRoot "bin/$Configuration/test-results")

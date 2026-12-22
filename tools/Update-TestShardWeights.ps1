@@ -72,7 +72,7 @@ if ($Replace) {
     })
     $missing = @($testProjects | Where-Object { $_ -notin $covered } | Sort-Object)
     if ($missing.Count -gt 0) {
-        throw "-Replace would drop the timings of projects this run did not cover: $($missing -join ', '). Run the whole suite (./test.ps1 -All) first, or leave -Replace off to merge."
+        throw "-Replace would drop the timings of projects this run did not cover: $($missing -join ', '). Run the whole suite (./test.ps1 -AllHere '<reason>') first, or leave -Replace off to merge."
     }
 }
 

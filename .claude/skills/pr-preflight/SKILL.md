@@ -40,5 +40,5 @@ policy and provenance record. Read `CONTEXT.md`, `README.md`, and applicable `AG
    create, edit, assign, transition, merge, or delete without explicit authority for that action.
 
 `.review/` is scratch state. Keep durable decisions and evidence in the repository or the PR record.
-Use `./build.ps1` and `./test.ps1` (bare: the tests the diff can affect; `-All` where docs/testing-changed-files.md requires it) for applicable code validation; documentation-only work gets
+Use `./build.ps1` and `./test.ps1` (locally the changed and closest test classes plus `./build.ps1 -HygieneOnly`; push a draft PR, and land through the merge queue once it is reviewed and every check that ran on the head is green, per docs/testing-changed-files.md) for applicable code validation; documentation-only work gets
 proportional Markdown/link/whitespace validation and must state what was skipped.
