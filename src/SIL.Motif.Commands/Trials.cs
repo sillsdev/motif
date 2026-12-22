@@ -116,7 +116,7 @@ public static class Trials
     /// </summary>
     internal static IReadOnlyDictionary<string, TrialRead> LatestStandingsFor(MotifDatabase database,
         ProjectLocator project, string? parserPath, Func<string, bool> wanted,
-        IReadOnlyDictionary<string, (string? IntentDigest, string? Label)> known, ProposalSummaries summaries)
+        IReadOnlyDictionary<string, (string? IntentDigest, string? Label)> known, ISummaries summaries)
     {
         var context = CreateReadContext(database, project, parserPath, standingOnly: true, known: known,
             summaries: summaries);
@@ -336,7 +336,7 @@ public static class Trials
     private static TrialReadContext CreateReadContext(MotifDatabase database, ProjectLocator project, string? parserPath = null,
         SharedAssessmentReads? shared = null, bool standingOnly = false,
         IReadOnlyDictionary<string, (string? IntentDigest, string? Label)>? known = null,
-        ProposalSummaries? summaries = null)
+        ISummaries? summaries = null)
     {
         OperationRegistryBootstrap.Initialize();
         var workspaceKey = ProjectWorkspaceKey.Compute(project);
@@ -464,7 +464,7 @@ public static class Trials
     }
 
     // Input and result are summarized, keyed by their hashes; status and all that decides freshness are read now.
-    private static TrialCandidate? ReadSummarized(MotifDatabase database, string jobId, ProposalSummaries summaries)
+    private static TrialCandidate? ReadSummarized(MotifDatabase database, string jobId, ISummaries summaries)
     {
         var jobs = new JobRepository(database);
         using (var connection = database.OpenConnection())
@@ -738,7 +738,7 @@ public static class Trials
         private (CanonicalId Id, ProposalRecord? Record)? _loaded;
         public bool StandingOnly { get; } = standingOnly;
         /// <summary>Set only for the Proposal list; no gate, Review or Apply read has one.</summary>
-        public ProposalSummaries? Summaries { get; init; }
+        public ISummaries? Summaries { get; init; }
         private readonly Dictionary<CanonicalId, string?> _digests = [];
 
         public MotifDatabase Database { get; } = database;

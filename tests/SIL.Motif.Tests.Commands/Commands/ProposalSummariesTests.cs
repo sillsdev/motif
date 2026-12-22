@@ -4,6 +4,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
@@ -118,6 +119,50 @@ public sealed class ProposalSummariesTests : IDisposable
         Assert.Equal(first, Listing(fixture));
     }
 
+    [Fact]
+    public void AListThatDoesNotFinishLeavesWhatItSummarizedForTheNext()
+    {
+        using var fixture = Store();
+        var expected = Listing(fixture);
+        File.Delete(ProposalSummaries.PathFor(fixture.Database.FullPath));
+        var records = new ProposalRepository(fixture.Database);
+        var ids = records.ListIds().OrderBy(id => id.Value, StringComparer.Ordinal).ToArray();
+        var last = ids.Last(id => records.Get(id).DraftName is null);
+        var damaged = "UPDATE ProposalRevisions SET ProposalJson = CAST(ProposalJson AS {0}) WHERE ProposalId = '" +
+            last.Value + "';";
+        Execute(fixture, string.Format(damaged, "TEXT"));
+        Assert.ThrowsAny<Exception>(() => ProposalStandingsCommand.Read(fixture.Database, fixture.Project, true));
+        Execute(fixture, string.Format(damaged, "BLOB"));
+        using var reads = ScaleCountHarness.ObserveRepositoryReads();
+
+        ProposalStandingsCommand.Read(fixture.Database, fixture.Project, true);
+
+        // Only the Proposal that stopped the first list, and those after it, are read again.
+        Assert.Equal(ids.Length - Array.IndexOf(ids, last), reads.Snapshot().ProposalDocuments);
+        Assert.Equal(expected, Listing(fixture));
+    }
+
+    [Fact]
+    public async Task TwoStoreHandlesListingAtOnceBothAnswerInFull()
+    {
+        using var fixture = Store();
+        var expected = Listing(fixture);
+        var other = MotifDatabase.OpenExistingReadOnly(fixture.Database.FullPath, fixture.Project);
+
+        for (var round = 0; round < 5; round++)
+        {
+            File.Delete(ProposalSummaries.PathFor(fixture.Database.FullPath));
+            using var together = new Barrier(2);
+            var answers = await Task.WhenAll(new[] { fixture.Database, other }.Select(database => Task.Run(() =>
+            {
+                together.SignalAndWait();
+                return Listing(database, fixture.Project);
+            })));
+
+            Assert.All(answers, answer => Assert.Equal(expected, answer));
+        }
+    }
+
     public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } }
 
     private static string FullRead(TrialsTests.ProjectFixture fixture)
@@ -127,10 +172,12 @@ public sealed class ProposalSummariesTests : IDisposable
     }
 
     // Every filter, order and page the command takes, as the text a caller would get.
-    private static string Listing(TrialsTests.ProjectFixture fixture)
+    private static string Listing(TrialsTests.ProjectFixture fixture) => Listing(fixture.Database, fixture.Project);
+
+    private static string Listing(MotifDatabase database, ProjectLocator project)
     {
         ProposalStandings Read(bool setAside = true, string? status = null, bool applied = false, string? label = null) =>
-            ProposalStandingsCommand.Read(fixture.Database, fixture.Project, setAside, status: status,
+            ProposalStandingsCommand.Read(database, project, setAside, status: status,
                 attributed: applied, onlyLabel: label).Value!;
         var reads = new List<object> { Read(), Read(setAside: false), Read(applied: true, status: ManifestStatus.Applied),
             Read(label: "no such label") };

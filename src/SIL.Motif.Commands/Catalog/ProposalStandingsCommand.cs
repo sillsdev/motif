@@ -136,7 +136,6 @@ public static class ProposalStandingsCommand
                 .ToHashSet(StringComparer.Ordinal);
             if (ids.Count == 0) return standings;
             var trials = Trials.LatestStandingsFor(database, project, parserPath, ids.Contains, known, summaries);
-            summaries.Save();
             foreach (var id in ids) standings[id] = trials.GetValueOrDefault(id);
             return standings;
         }
@@ -146,8 +145,6 @@ public static class ProposalStandingsCommand
                 TrialStanding.Of(standings.GetValueOrDefault(match.Entry.Record.ProposalId.Value)?.Record)))
             .ThenBy(match => match.Entry.Label, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
-
-        summaries.Save();
 
         var open = entries.Where(entry => !entry.IsSetAside).ToArray();
         var cards = new CardReader(database, project, meta, ReadStandings, mine =>
@@ -164,7 +161,7 @@ public static class ProposalStandingsCommand
 
     // From a summary where the content still has its hash, else from the content, dropped once the entry is made.
     private static (List<Entry> Entries, List<UnreadableProposal> Unreadable) LoadEntries(MotifDatabase database,
-        ProposalRepository repository, ProposalSummaries summaries)
+        ProposalRepository repository, ISummaries summaries)
     {
         var found = new Dictionary<CanonicalId, (ProposalRecord Record, ProposalSummary Summary)>();
         var ids = new List<CanonicalId>();
@@ -189,7 +186,7 @@ public static class ProposalStandingsCommand
     internal static (List<Entry> Entries, List<UnreadableProposal> Unreadable) LoadEntries(
         ProposalRepository repository, IEnumerable<CanonicalId> ids,
         IReadOnlyDictionary<CanonicalId, (ProposalRecord Record, ProposalSummary Summary)>? summarized = null,
-        ProposalSummaries? summaries = null)
+        ISummaries? summaries = null)
     {
         var entries = new List<Entry>();
         var unreadable = new List<UnreadableProposal>();

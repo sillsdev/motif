@@ -11,6 +11,19 @@ using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Commands.Catalog;
 
+/// <summary>Where the list keeps what it made from a stored document, under a hash of that document.</summary>
+internal interface ISummaries
+{
+    /// <summary>The summary made from the text with this hash, or null when none can be trusted.</summary>
+    T? Find<T>(string table, string id, byte[] source) where T : class;
+
+    /// <summary>Keeps a summary; one that cannot be kept is made again by a later list.</summary>
+    void Put<T>(string table, string id, byte[] source, T summary);
+
+    /// <summary>Drops the summaries of what the store no longer holds.</summary>
+    void Keep(string table, IReadOnlySet<string> ids);
+}
+
 /// <summary>
 /// What <c>motif proposals</c> keeps about stored documents so that it need not read them again, in a file of its
 /// own beside the store. Everything in it can be made again from the store, and only the list reads it.
@@ -20,7 +33,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// a writer that knows nothing of this file cannot leave it wrong. The file is not part of the store: a build that
 /// predates it opens the store as before. A file that cannot be read or written costs time, never an answer.
 /// </remarks>
-internal sealed class ProposalSummaries
+internal sealed class ProposalSummaries : ISummaries
 {
     internal const string Proposals = "ProposalSummaries";
     internal const string Trials = "TrialSummaries";
@@ -58,7 +71,6 @@ internal sealed class ProposalSummaries
         finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
-    /// <summary>The summary made from the text with this hash, or null when none can be trusted.</summary>
     public T? Find<T>(string table, string id, byte[] source) where T : class
     {
         if (!Stored(table).TryGetValue(id, out var row) || row.Build != Build || !row.Source.SequenceEqual(source) ||
@@ -82,17 +94,18 @@ internal sealed class ProposalSummaries
             JsonSerializer.Serialize(brotli, summary);
         var payload = packed.ToArray();
         _changes[(table, id)] = new Row(source, Build, payload, CheckOf(id, source, payload));
+        Save();
     }
 
-    /// <summary>Drops the summaries of what the store no longer holds.</summary>
     public void Keep(string table, IReadOnlySet<string> ids)
     {
         foreach (var id in Stored(table).Keys)
             if (!ids.Contains(id)) _changes[(table, id)] = null;
+        Save();
     }
 
-    /// <summary>Writes what changed, in one transaction; a file that cannot be written is left as it is.</summary>
-    public void Save()
+    // Saved as each summary is made, so a list that does not finish leaves the next one less to do.
+    private void Save()
     {
         if (_changes.Count == 0) return;
         try
