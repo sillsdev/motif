@@ -518,8 +518,9 @@ public sealed class ParsimonyCandidateEvidenceBuilder
         string? dryRunEffectDigest, string outputDirectory, ClaimedJob claim, ParsimonyStages stages,
         string inputName, ParsimonyStageTimer timer, CancellationToken cancellationToken)
     {
-        var snapshotPath = Path.Combine(outputDirectory, "grammar-snapshot.json");
         Directory.CreateDirectory(outputDirectory);
+        using var snapshot = RamScratch.ForSnapshot(projectPath, Path.Combine(outputDirectory, "grammar-snapshot.json"));
+        var snapshotPath = snapshot.FilePath;
         var contextJson = JsonSerializer.Serialize(new
         {
             schema = PanGlossInterfaceVersions.FactsContextSchemaId,

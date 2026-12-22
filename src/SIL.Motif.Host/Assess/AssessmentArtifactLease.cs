@@ -24,6 +24,9 @@ public sealed class AssessmentArtifactLease : IDisposable
     /// <summary>Runs after unretained artifacts are deleted and the source lease is released, to let go of a published source.</summary>
     internal Action? OnDiscarded { get; set; }
 
+    /// <summary>A folder holding the artifacts that goes with them when they are discarded.</summary>
+    internal IDisposable? Folder { get; set; }
+
     /// <summary>Deletes unretained artifacts; repeated disposal and disposal after retention have no effect.</summary>
     public void Dispose()
     {
@@ -32,6 +35,7 @@ public sealed class AssessmentArtifactLease : IDisposable
         try { Directory.Delete(_directory, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        Folder?.Dispose();
         try { OnDiscarded?.Invoke(); }
         catch (Exception exception) when (exception is not OutOfMemoryException) { }
     }

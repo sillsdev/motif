@@ -132,7 +132,8 @@ public sealed class ParsimonyJobHandler
                 return Failure(JobFailureCategory.Semantic,
                     "The Baseline changed while the Parsimony evidence was being prepared; retry against the current Baseline.");
 
-            var snapshotPath = Path.Combine(working, "grammar-snapshot.json");
+            using var snapshot = RamScratch.ForSnapshot(privateProjectPath, Path.Combine(working, "grammar-snapshot.json"));
+            var snapshotPath = snapshot.FilePath;
             var parserIdentity = _pipeline.ParserIdentity();
             var tokenJson = EvidenceBundlePipeline.TokenJson(baseline.Token);
             var contextJson = JsonSerializer.Serialize(new

@@ -160,7 +160,7 @@ public sealed class PanGlossAssessor : IAssessor
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             var batch = new PanGlossRequest.Batch(
                 sources[0], requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
-                { CollectAnalyses = true, StreamOutputs = true, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
+                { CollectAnalyses = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot,
                     SharedArtifactDirectory = _retainArtifacts ? _paths.SharedArtifactDirectory : null,
@@ -194,7 +194,8 @@ public sealed class PanGlossAssessor : IAssessor
             var actualSource = MachineScope.FullPath(evidence.SourcePath!);
             var matchingArtifacts = evidence.InvocationId == invocationId &&
                 (string.Equals(actualSource, expectedSource, comparison) ||
-                 string.Equals(actualSource, Path.Combine(MachineScope.FullPath(directory), "source.fwdata"), comparison));
+                 string.Equals(actualSource, Path.Combine(MachineScope.FullPath(directory), "source.fwdata"), comparison) ||
+                 batch.Discarded && string.Equals(actualSource, MachineScope.FullPath(sources[0]), comparison));
             if (!matchingArtifacts || evidence.PerWordParserWorkLimit != wordsScope.PerWordParserWorkLimit ||
                 evidence.PerWordTimeoutMs != (wordsScope.PerWordLimit is { } timeLimit
                     ? (int)timeLimit.TotalMilliseconds : null) ||

@@ -517,6 +517,8 @@ internal sealed class TrialJobHandler
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
+        // Released by the last cleanup below too: a cancel or a failure can leave before the parse that releases it.
+        RamScratch.Snapshot? ramSnapshot = null;
         try
         {
             string? grammarCheckWarning = null;
@@ -534,7 +536,9 @@ internal sealed class TrialJobHandler
                     if (waiting) grammarWait = claim.ObserveParserWait(grammarPhase);
                     grammarWait?.Observe(waiting);
                 }
-                var snapshotPath = Path.Combine(scratchRoot, "grammar-snapshot.json");
+                ramSnapshot = RamScratch.ForSnapshot(candidate.GrammarPath,
+                    Path.Combine(scratchRoot, "grammar-snapshot.json"));
+                var snapshotPath = ramSnapshot.FilePath;
                 ephemeralSnapshotPath = snapshotPath;
                 GrammarCheckResponse? pairedBaseline = null;
                 async Task<GrammarCheckResponse?> Check(string path, string name, Action<bool>? wait, CancellationToken token)
@@ -657,6 +661,7 @@ internal sealed class TrialJobHandler
                 finally
                 {
                     if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
+                    ramSnapshot?.Dispose();
                     importedSnapshot = null;
                 }
                 foreach (var admission in admissions.Entries)
@@ -802,6 +807,7 @@ internal sealed class TrialJobHandler
             finally
             {
                 if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
+                ramSnapshot?.Dispose();
                 if (!published && !preserveArtifacts)
                 {
                     foreach (var lease in artifactLeases)
@@ -840,6 +846,7 @@ internal sealed class TrialJobHandler
         }
         finally
         {
+            ramSnapshot?.Dispose();
             if (TrialScratchRetention.IsMarkedForDeletion(scratchRoot)) TryDeleteDirectory(scratchRoot);
             scratchLease.Release();
             try { TrialScratchRetention.PruneProject(claim.Database, workspaceKey, claim.JobId); }
