@@ -79,7 +79,7 @@ try {
             @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(
                     @{ step = 'portable package preparation'; grossBytes = 500MB }, @{ step = 'the big one'; grossBytes = 4MB }) } |
                 ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
-            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitMiB 10
+            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitBytes 10000000
             return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $said -join "`n" }
         }
         Assert-Equal 0 (Test-Limit @() 509MB).Code 'Under the limit without the package step.'

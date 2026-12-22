@@ -1,6 +1,6 @@
 <#
   .SYNOPSIS
-  Fails when a CI run's shards together wrote more to disk than -LimitMiB, the portable package step apart.
+  Fails when a CI run's shards together wrote more to disk than -LimitBytes, the portable package step apart.
 
   .DESCRIPTION
   Reads each shard's disk-writes.json under -ResultsDirectory. The limit covers everything but the package
@@ -10,7 +10,7 @@
 param(
     [Parameter(Mandatory)][string] $ResultsDirectory,
     [Parameter(Mandatory)][int] $Shards,
-    [Parameter(Mandatory)][double] $LimitMiB
+    [Parameter(Mandatory)][long] $LimitBytes
 )
 
 Set-StrictMode -Version Latest
@@ -24,25 +24,25 @@ $records = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter 'disk-writes.j
 $problems = [Collections.Generic.List[string]]::new()
 if ($records.Count -ne $Shards) { $problems.Add("INCOMPLETE: $($records.Count) of $Shards shards recorded their disk writes") }
 
-$total = 0.0
+$total = [long] 0
 $rows = foreach ($record in $records) {
     foreach ($line in @($record.Writes.uncounted)) { $problems.Add("INCOMPLETE: $($record.Shard): $line") }
     $total += $record.Writes.grossBytes
     foreach ($row in @($record.Writes.steps)) {
         if ($row.step -match '^portable package preparation( \(incomplete\))?$') { $total -= $row.grossBytes }
-        else { [pscustomobject]@{ MiB = $row.grossBytes / 1MB; Step = $row.step; Shard = $record.Shard } }
+        else { [pscustomobject]@{ Bytes = [long] $row.grossBytes; Step = $row.step; Shard = $record.Shard } }
     }
 }
-$rows = @($rows | Sort-Object MiB -Descending)
+$rows = @($rows | Sort-Object Bytes -Descending)
 
-Write-Host ('Disk writes without the package step: {0:N1} MiB over {1} shard(s), limit {2:N1} MiB.' -f ($total / 1MB), $records.Count, $LimitMiB)
-if ($total / 1MB -gt $LimitMiB) {
-    $largest = if ($rows) { "; the largest writer is $($rows[0].Step) ($($rows[0].Shard), $('{0:N1}' -f $rows[0].MiB) MiB)" }
-    $problems.Add(("the run wrote {0:N1} MiB, over the limit of {1:N1} MiB{2}" -f ($total / 1MB), $LimitMiB, $largest))
+Write-Host ('Disk writes without the package step: {0:N0} bytes over {1} shard(s), limit {2:N0} bytes.' -f $total, $records.Count, $LimitBytes)
+if ($total -gt $LimitBytes) {
+    $largest = if ($rows) { "; the largest writer is $($rows[0].Step) ($($rows[0].Shard), $('{0:N0}' -f $rows[0].Bytes) bytes)" }
+    $problems.Add(("the run wrote {0:N0} bytes, over the limit of {1:N0} bytes{2}" -f $total, $LimitBytes, $largest))
 }
+Write-Host '      bytes  shard            step'
+foreach ($row in $rows | Where-Object Bytes -ge 50000) { Write-Host ('  {0,9:N0}  {1,-15}  {2}' -f $row.Bytes, $row.Shard, $row.Step) }
 if ($problems.Count -eq 0) { exit 0 }
 
-Write-Host '      MiB  shard            step'
-foreach ($row in $rows | Where-Object { $_.MiB -ge 0.05 }) { Write-Host ('  {0,7:N1}  {1,-15}  {2}' -f $row.MiB, $row.Shard, $row.Step) }
 foreach ($problem in $problems) { Write-Host "::error::$problem" }
 exit 1
