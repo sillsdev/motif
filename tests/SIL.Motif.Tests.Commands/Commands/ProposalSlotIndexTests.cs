@@ -141,4 +141,21 @@ public sealed class ProposalSlotIndexTests
         var (example, from, to, to2) = (CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint(), CanonicalId.Mint());
         AssertSlots(true, MoveExample(example, from, to), MoveExample(example, from, to2));
     }
+
+    [Fact]
+    public void DeletingATemplateAfterEditingItIsAllowedButNotEditingItAfterwards()
+    {
+        var (template, slot) = (CanonicalId.Mint(), CanonicalId.Mint());
+        OperationEnvelope Edit(string kind) => new(CanonicalId.Mint(), kind, target: template,
+            after: JsonSerializer.SerializeToElement(new { member = slot.Value }));
+        OperationEnvelope Retire() => new(CanonicalId.Mint(),
+            AffixTemplateDeleteOperationKinds.DeleteAffixTemplates, target: template);
+
+        AssertSlots(false, Edit(MoInflAffixTemplatePrefixSlotsOperationKinds.RemoveRefPrefixSlots), Retire());
+        AssertSlots(false, Edit(MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots), Retire());
+        AssertSlots(true, Retire(), Edit(MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots));
+        AssertSlots(true, Retire(), Retire());
+        AssertSlots(true, new OperationEnvelope(CanonicalId.Mint(), PartOfSpeechAffixTemplatesOperationKinds.Create,
+            entityId: template, target: CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { })), Retire());
+    }
 }

@@ -42,7 +42,7 @@ public static class TrialReportRowsExport
         {
             var key = ProjectWorkspaceKey.Compute(project);
             var commands = new TrialReviewCommands(database, parserPath);
-            var read = commands.Read(request with { ProjectKey = key });
+            var read = TrialReviewReads.ReadReport(database, parserPath, request with { ProjectKey = key });
             if (!read.Succeeded) return CommandOutcome<TrialReportRowsSummary>.Refused(read.Refusal!);
             if (read.Value is not AvailableTrialResult { Report: { } report })
                 return CommandOutcome<TrialReportRowsSummary>.Refused(NotFound(read));

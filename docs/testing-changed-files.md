@@ -222,6 +222,14 @@ added nothing measurable. `build.ps1` ends the server on that pipe in a `finally
 (`Stop-MotifSeedCompiler` kills only the `VBCSCompiler` whose command line names that pipe). Every other build keeps the sandbox policy:
 `Set-MotifBuildProcessPolicy` sets no compiler server and no node reuse. A caller-set `UseSharedCompilation` or `SharedCompilationId` wins in both; a caller-set `SharedCompilationId` names a server the caller owns, so `build.ps1` does not shut it down.
 
+## What a filtered build runs
+
+`build.ps1 -Project <names>` restores each named test project and `tools/SampleProjects`, then builds those that no compile stamp
+covers in one `dotnet build`, through a solution filter over `Motif.sln` (`bin/.cache/build-targets.slnf`; the per-worktree lock
+keeps two builds from writing it at once). If that build fails, none of its targets is stamped; the next build asks MSBuild about
+all of them again. On a developer machine it uses two MSBuild nodes (`MOTIF_BUILD_NODES` wins; CI has no cap). Every build runs
+with `DOTNET_TieredPGO=0` unless the caller set it.
+
 ## Waits and receipts
 
 Motif's scripts do no admission. Whoever runs them does: `stile run --class normal -- pwsh ./build.ps1` and

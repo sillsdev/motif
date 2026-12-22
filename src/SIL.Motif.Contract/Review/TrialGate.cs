@@ -5,13 +5,22 @@ using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Contract.Review;
 
-/// <summary>How a finished Trial reads to a script: nothing lost, a word lost, or not fully measured.</summary>
+/// <summary>How a finished Trial reads to a script: nothing lost, a word lost, not fully measured, or grammar left out.</summary>
 [JsonConverter(typeof(StrictStringEnumConverter<TrialGateState>))]
 public enum TrialGateState
 {
     [JsonStringEnumMemberName("green")] Green,
     [JsonStringEnumMemberName("loss")] Loss,
     [JsonStringEnumMemberName("unmeasured")] Unmeasured,
+    [JsonStringEnumMemberName("dropped-grammar")] DroppedGrammar,
+}
+
+/// <summary>The spelling a gate state has on the wire and in text.</summary>
+public static class TrialGateStateNames
+{
+    /// <summary>The state as <c>gate.state</c> writes it.</summary>
+    public static string Name(this TrialGateState state) =>
+        state == TrialGateState.DroppedGrammar ? "dropped-grammar" : state.ToString().ToLowerInvariant();
 }
 
 /// <summary>

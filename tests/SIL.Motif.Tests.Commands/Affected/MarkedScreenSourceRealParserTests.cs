@@ -6,6 +6,9 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -500,6 +503,73 @@ public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pri
         var refs = string.Concat(phoneEnv.Select(id => $"<objsur guid=\"{id}\" t=\"r\" />\n"));
         return ReplaceFirst(withObjects, "<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc",
             $"<IsAbstract val=\"False\" />\n<MorphType>\n<objsur guid=\"d7f713e8-e8cf-11d3-9764-00c04f186933\" t=\"r\" />\n</MorphType>\n<PhoneEnv>\n{refs}</PhoneEnv>\n</rt>\n<rt class=\"LexSense\" guid=\"db2caacc");
+    }
+
+    [RealParserFact]
+    public void TheRealScreenSelectsAWordThatParsedOnlyThroughARetiredTemplate()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "t", "u", "b", "a", "n", "o");
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        Proposal Apply(IReadOnlyList<OperationEnvelope> operations)
+        {
+            var proposal = new Proposal(new Dictionary<string, string> { ["lists"] = "1.0", ["lexical"] = "1.0", ["grammar"] = "1.0" },
+                CanonicalId.Mint(), null, operations);
+            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "screen", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+            return proposal;
+        }
+        CanonicalId Created(IReadOnlyList<OperationEnvelope> operations, string kind) =>
+            Apply(operations).Operations.Single(operation => operation.Kind == kind).EntityId!.Value;
+        CanonicalId Category(string name) => Created(AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent(name, ws, name[..1])), CmPossibilityListPossibilitiesOperationKinds.Create);
+        void Entry(string form, Guid morphType, LexicalEntryMsa msa) => Apply(AuthorLexicalEntryComposer.Build(cache,
+            new AuthorLexicalEntryIntent(form, vern, CanonicalId.FromGuid(morphType), form, ws, msa)));
+        var verb = Category("Verb");
+        var noun = Category("Noun");
+        var slot = Created(AuthorAffixSlotComposer.Build(cache, new AuthorAffixSlotIntent(verb, "PAST", ws, false)),
+            PartOfSpeechAffixSlotsOperationKinds.Create);
+        var template = Created(AuthorAffixTemplateComposer.Build(cache,
+            new AuthorAffixTemplateIntent(verb, "T", ws, [], [slot], true)), PartOfSpeechAffixTemplatesOperationKinds.Create);
+        Entry("tub", MoMorphTypeTags.kguidMorphStem, new LexicalEntryMsa(LexicalEntryMsaKind.Stem, verb));
+        Entry("ban", MoMorphTypeTags.kguidMorphStem, new LexicalEntryMsa(LexicalEntryMsaKind.Stem, noun));
+        Entry("o", MoMorphTypeTags.kguidMorphSuffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot]));
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        var root = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        var beforeCopy = root + "-before";
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, beforeCopy);
+            var baseline = Path.Combine(beforeCopy, Path.GetFileName(cache.ProjectId.Path));
+            var retire = RetireAffixTemplateComposer.Build(cache, new RetireAffixTemplateIntent(template));
+            Apply(retire);
+            new FwDataProjectLoader().SavePrivate(cache);
+            var after = cache.ProjectId.Path;
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            var marks = AffectedMarks.Compute(retire, before, cache);
+
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            string[] words = ["tubo", "ban"];
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, words, null), _ => { }, default);
+
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Empty(answered.Fallbacks);
+            Assert.Equal("maybe", answered.Words.Single(word => word.Form == "tubo").Verdict);
+            Assert.Equal("no", answered.Words.Single(word => word.Form == "ban").Verdict);
+            Assert.NotEmpty(Analyses(invoker, baseline, "tubo"));
+            Assert.Empty(Analyses(invoker, after, "tubo"));
+        }
+        finally
+        {
+            if (Directory.Exists(beforeCopy)) Directory.Delete(beforeCopy, recursive: true);
+        }
+    }
+
+    private static IReadOnlyList<object> Analyses(PanGlossInvoker invoker, string path, string word)
+    {
+        var outcome = new PanGlossTracer(invoker).TraceAsync(path, word, CancellationToken.None).GetAwaiter().GetResult();
+        return Assert.IsType<PanGlossTraceOutcome.Completed>(outcome).Document!.Analyses.Cast<object>().ToList();
     }
 
     private static string KeepEnvironmentsCompiled(string fwdata, string[] environments) => ReplaceFirst(fwdata,

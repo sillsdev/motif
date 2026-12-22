@@ -1046,6 +1046,26 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         });
     }
 
+    [Fact]
+    public void ARetiredActiveTemplateIsMarkedBeforeAndMayBeAbsentAfter()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (templateId, slotId, otherSlotId, affixId, otherAffixId) =
+            (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        foreach (var cache in new[] { before, after })
+            Edit(cache, () => SeedTemplateWithTwoPopulatedSlots(cache, pristine.Seed.PartOfSpeechId, pristine.Seed.SecondEntryId,
+                templateId, slotId, otherSlotId, affixId, otherAffixId, final: true, firstOptional: true,
+                attachFirst: true, attachSecond: true, prefix: false));
+        Edit(after, () => after.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(templateId).Delete());
+
+        var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/deleteAffixTemplates", templateId, after: new { })], before, after);
+
+        var query = Single(marks).Query!;
+        Assert.Equal(Sorted(("template", templateId.ToString("D"), true)), Flat(query.Before));
+        Assert.Equal(Sorted(("template", templateId.ToString("D"), true)), Flat(query.After));
+    }
+
     [Theory]
     [InlineData(false, "addRefSuffixSlots")]
     [InlineData(false, "removeRefSuffixSlots")]

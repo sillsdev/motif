@@ -552,6 +552,7 @@ CoveredNotLowered	LexEntry	allomorphs	LexEntry.AlternateForms	RemoveObject	lexic
 CoveredNotLowered	LexEntry	lexeme-form	LexEntry.LexemeForm	RemoveObject	lexical/lexEntry/deleteLexemeForm	delete-composer	-
 CoveredNotLowered	LexEntry	morpho-syntax-analyses	LexEntry.MorphoSyntaxAnalyses	RemoveObject	lexical/lexEntry/deleteMorphoSyntaxAnalyses	delete-composer	-
 CoveredNotLowered	PartOfSpeech	affix-slots	PartOfSpeech.AffixSlots	RemoveObject	grammar/partOfSpeech/deleteAffixSlots	delete-composer	-
+CoveredNotLowered	PartOfSpeech	affix-templates	PartOfSpeech.AffixTemplates	RemoveObject	grammar/partOfSpeech/deleteAffixTemplates	delete-composer	-
 CustomFields	LexEntry	custom-LexEntry-ExampleFlag	LexEntry.ExampleFlag	Set	none	CustomField	-
 CustomFields	LexEntry	custom-LexEntry-ExampleFlag	LexEntry.ExampleFlag	Clear	none	CustomField	-
 CustomFields	LexEntry	custom-LexEntry-ExampleTag	LexEntry.ExampleTag	SetRich	none	NoOperationKind	-
@@ -1208,7 +1209,6 @@ OtherFields	MoUnclassifiedAffixMsa	gloss-bundle	MoMorphSynAnalysis.GlossBundle	A
 OtherFields	MoUnclassifiedAffixMsa	gloss-bundle	MoMorphSynAnalysis.GlossBundle	InsertReference	none	NoOperationKind	-
 OtherFields	MoUnclassifiedAffixMsa	gloss-bundle	MoMorphSynAnalysis.GlossBundle	RemoveReference	none	NoOperationKind	-
 OtherFields	MoUnclassifiedAffixMsa	gloss-bundle	MoMorphSynAnalysis.GlossBundle	MoveReference	none	NoOperationKind	-
-OtherFields	PartOfSpeech	affix-templates	PartOfSpeech.AffixTemplates	RemoveObject	none	NoOperationKind	-
 OtherFields	PartOfSpeech	back-color	CmPossibility.BackColor	Set	none	NoOperationKind	-
 OtherFields	PartOfSpeech	back-color	CmPossibility.BackColor	Clear	none	NoOperationKind	-
 OtherFields	PartOfSpeech	bearable-features	PartOfSpeech.BearableFeatures	AddReference	none	NoOperationKind	-
@@ -1648,6 +1648,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	grammar/partOfSpeech/createInflectionClasses	PartOfSpeech	InflectionClasses	AddObject	Forbidden	-	MoInflClass	Unspecified	False
 # Handler	grammar/partOfSpeech/createStemNames	PartOfSpeech	StemNames	AddObject	Forbidden	-	MoStemName	Unspecified	False
 # Handler	grammar/partOfSpeech/deleteAffixSlots	PartOfSpeech	AffixSlots	RemoveObject	Forbidden	-	MoInflAffixSlot	Unspecified	False
+# Handler	grammar/partOfSpeech/deleteAffixTemplates	PartOfSpeech	AffixTemplates	RemoveObject	Forbidden	-	MoInflAffixTemplate	Unspecified	False
 # Handler	grammar/partOfSpeech/deleteInflectionClasses	(no direct field edit)
 # Handler	grammar/partOfSpeech/deleteStemNames	(no direct field edit)
 # Handler	grammar/partOfSpeech/moveAffixTemplates	PartOfSpeech	AffixTemplates	MoveObject	Required	-		Unspecified	False

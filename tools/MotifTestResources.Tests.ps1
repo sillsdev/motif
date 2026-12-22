@@ -25,7 +25,13 @@ try {
     Set-Environment @{}
     Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20) 5 'developer node cap on 20 processors'
     Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 4) 2 'developer node cap floor'
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -Filtered) 2 'a filtered developer build uses two nodes'
+    Set-Environment @{ MOTIF_IDLE_CLASS = '1' }
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -MemoryBytes 32GB -Filtered) 2 'a filtered idle-class build uses two nodes'
+    Set-Environment @{ CI = 'true' }
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -Filtered) 0 'a filtered CI build stays uncapped'
     Set-Environment @{ MOTIF_BUILD_NODES = '3' }
+    Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20 -Filtered) 3 'explicit nodes beat the filtered cap'
     Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20) 3 'explicit node count'
     Set-Environment @{ MOTIF_BUILD_NODES = '0' }
     Assert-Equal (Get-MotifBuildNodeLimit -ProcessorCount 20) 5 'zero node count falls back'

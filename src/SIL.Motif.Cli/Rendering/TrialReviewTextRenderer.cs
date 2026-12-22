@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Review;
 
@@ -33,6 +35,15 @@ public static class TrialReviewTextRenderer
     private static string RenderReport(ReportView report)
     {
         var text = new StringBuilder();
+        // Whatever the word gate says, dropped grammar stops Apply; skip only what the gate reason already says.
+        if (report.DroppedGrammar is { IsClean: false } dropped)
+        {
+            var (code, why) = dropped.Introduced.Count > 0
+                ? (RefusalCodes.ApplyDroppedGrammar, Readiness.DescribeDroppedGrammar(dropped))
+                : (RefusalCodes.ApplyNotReady, Readiness.DescribeUncheckedGrammar(dropped));
+            if (report.Gate?.Reason?.Contains(why, StringComparison.Ordinal) != true)
+                text.AppendLine($"Apply will refuse this Proposal ({code}): {why}");
+        }
         if (report.Summary.Flags.Count == 0) text.AppendLine("No red flags observed.");
         else
             foreach (var flag in report.Summary.Flags)
@@ -40,7 +51,7 @@ public static class TrialReviewTextRenderer
         text.AppendLine(report.Summary.Notice);
         if (report.Gate is { } gate)
         {
-            text.AppendLine("Gate: " + gate.State.ToString().ToLowerInvariant() + (gate.Reason is null ? "" : "; " + gate.Reason));
+            text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
         }
