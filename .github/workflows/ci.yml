@@ -587,10 +587,8 @@ jobs:
           ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -MinimumTotal $floor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # What the shards together wrote to disk, the package step apart, against the limit (#2014). Advisory until a run
-      # is under it: the limit is 10 MB. Removing continue-on-error makes it gate.
-      - name: Report the run against its disk-write limit
-        continue-on-error: true
+      # What the shards together wrote to disk, the package step apart, stays within 10 MB (#2014).
+      - name: Hold the run to its disk-write limit
         if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
         shell: pwsh
         env:
