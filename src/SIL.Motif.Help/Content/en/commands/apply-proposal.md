@@ -46,7 +46,7 @@ When the reason is "per-word correctness evidence is incomplete" because an appr
 
 ## `--force`
 
-`--force` applies the Dry Run already bound by `dryrun` instead of the latest Trial's, and skips the Readiness reasons. It does not create or change an Assessment, and it does not bypass checks that the proposed changes still fit the current project: changes that no longer fit, or whose fit is uncertain, remain refused. Without a bound Dry Run the Apply is refused with `apply.dry-run-missing`. Autonomous mode refuses `--force` with `apply.autonomous-force`. `--receipt <file>` is still checked with `--force`.
+`--force` applies the Dry Run already bound by `dryrun` instead of the latest Trial's, and skips the Readiness reasons and the Trial build check (`apply.trial-build-differs`). It does not create or change an Assessment, and it does not bypass checks that the proposed changes still fit the current project: changes that no longer fit, or whose fit is uncertain, remain refused. Without a bound Dry Run the Apply is refused with `apply.dry-run-missing`. Autonomous mode refuses `--force` with `apply.autonomous-force`. `--receipt <file>` is still checked with `--force`.
 
 ## Related commands
 
