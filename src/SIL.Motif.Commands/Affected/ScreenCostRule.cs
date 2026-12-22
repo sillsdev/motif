@@ -16,7 +16,7 @@ internal sealed record StoredParseTimes(TimeSpan Parse, IReadOnlySet<string> Ana
 
 /// <summary>
 /// The rule of <c>--scope auto</c>: a screen that costs half as much as parsing the words, or more, is not run, and one that is
-/// run gets no more than that. Estimates are wall time of the parser; slot waits are in neither.
+/// run gets no more than that, less what testing it already took. Estimates are wall time of the parser; slot waits are in neither.
 /// </summary>
 internal static class ScreenCostRule
 {
@@ -26,7 +26,10 @@ internal static class ScreenCostRule
     /// <summary>A parse this quick is not worth testing a screen against: start-up alone is seconds a side.</summary>
     internal static readonly TimeSpan ShortParse = TimeSpan.FromSeconds(60);
 
-    /// <summary>The longest the one-word test may take, load and query builds included.</summary>
+    /// <summary>The share of the words that stored times must cover before they speak for the rest.</summary>
+    internal const double StoredCoverage = 0.1;
+
+    /// <summary>The longest the one-word test may take, load and query builds included; never over half the cap.</summary>
     internal static readonly TimeSpan ProbeLimit = ShortParse * Share;
 
     /// <summary>The longer test gets the one-word test's time, this much over for a loaded machine, and <see cref="ProbeWindow"/>.</summary>
@@ -64,8 +67,12 @@ internal static class ScreenCostRule
     {
         var budget = input.Budget!;
         var started = budget.Elapsed;
+        var waitedBefore = budget.SlotWait;
+        TimeSpan Spent() => budget.Elapsed - started - (budget.SlotWait - waitedBefore);
         var ranked = input.Words.OrderBy(word => TrialAffectedFreeze.Rank(seed, word), StringComparer.Ordinal).ToArray();
         var sampled = 0;
+        MarkedScreenRun NoScreen(TrialScreenCost cost) => new([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)",
+            (budget.Elapsed - started).TotalSeconds) { Cost = cost };
         TimeSpan parse;
         if (stored is not null) parse = stored.Parse;
         else if (source.SampleParse(input with { Words = [.. ranked.Take(ParseSampleWords)] }, limits, ParseSampleWindow,
@@ -74,8 +81,10 @@ internal static class ScreenCostRule
             sampled = sample.Words;
             parse = sample.Parsing / sample.Words * input.Words.Count * Sides;
         }
-        // Nothing to compare the screen with: it runs under its budget alone.
-        else return source.Screen(input, _ => { }, cancellationToken);
+        // With nothing to compare the screen with, no cap would hold it to half.
+        else return NoScreen(new TrialScreenCost(TrialScreenCost.Skipped,
+            "No screen: the time to parse everything could not be estimated, so a screen's cost cannot be judged.",
+            null, null, "none", 0, 0, seed));
 
         var basis = stored is null ? "sample-parse" : "stored-times";
         var cap = parse * Share;
@@ -84,13 +93,16 @@ internal static class ScreenCostRule
 
         TrialScreenCost Cost(string decision, string line) => new(decision, line, Math.Round(parse.TotalSeconds, 1), estimate,
             basis, sampled, asked, seed);
-        MarkedScreenRun Skip(string line) => new([], [], AffectedFallbacks.ScreenSkippedCost, "none (cost)",
-            (budget.Elapsed - started).TotalSeconds) { Cost = Cost(TrialScreenCost.Skipped, line) };
+        MarkedScreenRun Skip(string line) => NoScreen(Cost(TrialScreenCost.Skipped, line));
+        TimeSpan Left() => cap - Spent();
 
         var parsing = $"parsing everything about {Seconds(parse.TotalSeconds)}";
+        MarkedScreenRun TestsSpentIt() => Skip($"No screen: testing it took the {Seconds(cap.TotalSeconds)} it may cost, {parsing}.");
         MarkedScreenRun Capped(string ran)
         {
-            var screen = source.Screen(input with { CostCap = cap }, _ => { }, cancellationToken);
+            var left = Left();
+            if (left <= TimeSpan.Zero) return TestsSpentIt();
+            var screen = source.Screen(input with { CostCap = left }, _ => { }, cancellationToken);
             return screen with
             {
                 Cost = screen.WholeCorpusReason == AffectedFallbacks.ScreenStoppedCost
@@ -104,23 +116,31 @@ internal static class ScreenCostRule
 
         // A word that parsed is no plain no, so the queries are built for it and its time holds their build.
         var first = ranked.FirstOrDefault(word => stored?.Analysed.Contains(AffectedSet.Normalize(word)) == true) ?? ranked[0];
+        // A word unanswered in half the cap proves both sides would take all of it.
+        var halfCap = cap / 2;
+        var firstLimit = Shorter(Shorter(ProbeLimit, halfCap), Left());
+        if (firstLimit <= TimeSpan.Zero) return TestsSpentIt();
         asked = 1;
-        var one = source.Probe(input with { Words = [first] }, ProbeLimit, cancellationToken);
+        var one = source.Probe(input with { Words = [first] }, firstLimit, cancellationToken);
         if (one.Failed is { } failed) return failed;
         if (!one.Answered)
-            return Capped($"Screened: its test had not answered after {Seconds((budget.Elapsed - started).TotalSeconds)}, {parsing}.");
+            return halfCap <= ProbeLimit
+                ? Skip($"No screen: one word on one side had not answered after {Seconds(firstLimit.TotalSeconds)}, {parsing}.")
+                : Capped($"Screened: its test had not answered after {Seconds(Spent().TotalSeconds)}, {parsing}.");
 
         var startUp = one.Elapsed.TotalSeconds;
-        if (Sides * startUp >= cap.TotalSeconds)
+        if (Sides * startUp >= Left().TotalSeconds)
         {
             estimate = Math.Round(Sides * startUp, 1);
             return Skip($"No screen: starting it on both sides takes about {Seconds(estimate.Value)}, {parsing}.");
         }
 
         var words = ranked.Where(word => word != first).Take(ProbeWords).Append(first).Order(StringComparer.Ordinal).ToArray();
+        var secondLimit = Shorter(one.Elapsed * ProbeNoise + ProbeWindow, Left());
+        if (secondLimit <= TimeSpan.Zero) return TestsSpentIt();
         asked = words.Length;
         var many = words.Length > 1
-            ? source.Probe(input with { Words = words }, one.Elapsed * ProbeNoise + ProbeWindow, cancellationToken)
+            ? source.Probe(input with { Words = words }, secondLimit, cancellationToken)
             : one;
         if (many.Failed is { } failedLater) return failedLater;
 
@@ -131,13 +151,13 @@ internal static class ScreenCostRule
             {
                 var perWord = Math.Max(0, (many.Elapsed - one.Elapsed).TotalSeconds) / (words.Length - 1);
                 var least = Math.Round(Sides * (startUp + perWord * input.Words.Count), 1);
-                if (least >= cap.TotalSeconds)
+                if (least >= Left().TotalSeconds)
                 {
                     estimate = least;
                     return Skip($"No screen: it would cost at least about {Seconds(least)}, {parsing}.");
                 }
             }
-            return Capped($"Screened: its test had not answered after {Seconds((budget.Elapsed - started).TotalSeconds)}, {parsing}.");
+            return Capped($"Screened: its test had not answered after {Seconds(Spent().TotalSeconds)}, {parsing}.");
         }
 
         if (many.BuildSeconds <= 0) return Capped($"Screened: its test could not measure the query build, {parsing}.");
@@ -146,13 +166,15 @@ internal static class ScreenCostRule
         var each = Math.Max(0, many.RunSeconds - many.BuildSeconds) / words.Length;
         var once = Math.Max(0, startUp - one.BuildSeconds) + many.BuildSeconds;
         estimate = Math.Round(Sides * (once + each * input.Words.Count), 1);
-        return estimate >= cap.TotalSeconds
+        return estimate >= Left().TotalSeconds
             ? Skip($"No screen: it would cost about {Seconds(estimate.Value)}, {parsing}.")
             : Capped($"Screened: it costs about {Seconds(estimate.Value)}, {parsing}.");
     }
 
+    private static TimeSpan Shorter(TimeSpan first, TimeSpan second) => first < second ? first : second;
+
     /// <summary>
-    /// The parse cost the stored Baseline times give under this parser and these limits; null when none match. A word saved against
+    /// The parse cost the stored Baseline times give under this parser and these limits; null when they cover too few words. A word saved against
     /// the current Baseline is not parsed again on the before side, and a word with no saved time takes the mean of those with one.
     /// </summary>
     internal static StoredParseTimes? StoredParse(AssessmentRepository repository, IReadOnlyList<string> words, TrialLimits? limits,
@@ -189,7 +211,7 @@ internal static class ScreenCostRule
                 timed += row.Ms;
                 known += row.Current ? row.Ms : row.Ms * Sides;
             }
-        if (found == 0) return null;
+        if (found == 0 || found < words.Count * StoredCoverage) return null;
         return new StoredParseTimes(TimeSpan.FromMilliseconds(known + timed / found * Sides * (words.Count - found)), analysed);
     }
 

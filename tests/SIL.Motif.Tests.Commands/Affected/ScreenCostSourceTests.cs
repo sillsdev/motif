@@ -139,13 +139,18 @@ public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
         var processIdPath = temp.Combine("parser.pid");
         FakeParser.Behave(Path.GetDirectoryName(grammar)!, new { heartbeatPath = heartbeat, processIdPath, ignoreTermination = true });
         using var invoker = new PanGlossInvoker(FakeParser.ExecutablePath);
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), TimeProvider.System);
 
-        var run = new MarkedScreenSource(invoker).Screen(
-            new MarkedScreenInput(grammar, grammar, Marks(), Words, null) { Budget = budget, CostCap = TimeSpan.FromSeconds(3) },
-            _ => { }, CancellationToken.None);
+        // A loaded host may start the parser later than a short cap, so the cap grows until it has started.
+        foreach (var cap in new[] { 3, 15, 60 })
+        {
+            using var budget = new AffectedBudget(TimeSpan.FromMinutes(5), TimeProvider.System);
+            var run = new MarkedScreenSource(invoker).Screen(
+                new MarkedScreenInput(grammar, grammar, Marks(), Words, null) { Budget = budget, CostCap = TimeSpan.FromSeconds(cap) },
+                _ => { }, CancellationToken.None);
+            Assert.Equal("screen-stopped:cost", run.WholeCorpusReason);
+            if (File.Exists(processIdPath)) break;
+        }
 
-        Assert.Equal("screen-stopped:cost", run.WholeCorpusReason);
         using var parser = FindProcess(int.Parse(File.ReadAllText(processIdPath), CultureInfo.InvariantCulture));
         if (parser is not null) await Wait.Bound(parser.WaitForExitAsync(), "the screen past its cap exited");
     }

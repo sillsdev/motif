@@ -27,13 +27,13 @@ public static class TrialUniverse
 /// <summary>What <c>--scope auto</c> decided about the screen, and the estimates it decided on.</summary>
 /// <param name="Decision"><c>screened</c>, <c>skipped</c> (no screen ran) or <c>stopped</c> (the screen ran past half the parse cost).</param>
 /// <param name="Line">The decision and both estimates in one sentence.</param>
-/// <param name="ParseSeconds">The estimated time to parse the words without a screen, both sides, less the rows a Trial reuses.</param>
+/// <param name="ParseSeconds">The estimated time to parse the words without a screen, both sides, less the rows a Trial reuses; null when it could not be estimated.</param>
 /// <param name="ScreenSeconds">The estimated time of both screen sides; null when the screen test gave no answer to estimate from.</param>
-/// <param name="ParseBasis"><c>stored-times</c> or <c>sample-parse</c>.</param>
+/// <param name="ParseBasis"><c>stored-times</c>, <c>sample-parse</c>, or <c>none</c> when neither gave an estimate.</param>
 /// <param name="ParseSampleWords">The words a sample parse finished; 0 with stored times.</param>
 /// <param name="ScreenSampleWords">The words the screen test was asked about; 0 when it did not run.</param>
 /// <param name="Seed">The seed that chose both samples.</param>
-public sealed record TrialScreenCost(string Decision, string Line, double ParseSeconds, double? ScreenSeconds, string ParseBasis,
+public sealed record TrialScreenCost(string Decision, string Line, double? ParseSeconds, double? ScreenSeconds, string ParseBasis,
     int ParseSampleWords, int ScreenSampleWords, long Seed)
 {
     /// <summary>The screen was worth its cost and ran.</summary>

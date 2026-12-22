@@ -38,6 +38,8 @@ public static class SubjectQueryCommand
             return Refuse(request.Subject, $"--vs is read by readings and words (and guide with --affected) only, not by {request.Subject}.", "vs");
         if (!isReadings && !isWords && !isEntries && request.In is not null)
             return Refuse(request.Subject, $"--in is read by readings, words and entries (a source whose parse counts each allomorph) only, not by {request.Subject}.", "in");
+        if (request.Scope is not null && request.Subject != ReadSubjects.Affected.Name)
+            return Refuse(request.Subject, $"--scope is read by affected only, not by {request.Subject}.", "scope");
         if (!isWords && (request.Twin is { Count: > 0 } || request.NoWait || request.Sample is not null))
             return Refuse(request.Subject, $"--twin, --no-wait and --sample are read by words only, not by {request.Subject}.", request.Twin is { Count: > 0 } ? "twin" : request.NoWait ? "no-wait" : "sample");
         if (request.Signature is not null && !isWords)

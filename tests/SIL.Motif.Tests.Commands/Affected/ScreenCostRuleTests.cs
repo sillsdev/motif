@@ -262,6 +262,114 @@ public sealed class ScreenCostRuleTests
         Assert.NotEqual(Drawn(11), Drawn(12));
     }
 
+    // A grammar whose probes take this long; the screen runs until it is stopped.
+    private sealed class TimedSource(SteppedClock clock, double one, double many, double sample, double slotWait) : IProbedScreenSource
+    {
+        public List<TimeSpan> Limits { get; } = [];
+        public int Screens { get; private set; }
+
+        /// <summary>The parsing the probes and the screen used, without slot waits.</summary>
+        public TimeSpan Charged { get; private set; }
+
+        public string? ParserSha256 => "sha256:fake";
+
+        public ScreenProbe Probe(MarkedScreenInput input, TimeSpan limit, CancellationToken cancellationToken)
+        {
+            Limits.Add(limit);
+            var needs = TimeSpan.FromSeconds(Limits.Count == 1 ? one : many);
+            var took = needs < limit ? needs : limit;
+            Charged += took;
+            var waited = TimeSpan.FromSeconds(slotWait);
+            clock.Advance(took + waited);
+            input.Budget!.AddSlotWait(waited);
+            return new ScreenProbe(needs <= limit, took, 0.1, 0.05);
+        }
+
+        public ParseSample? SampleParse(MarkedScreenInput input, TrialLimits? limits, TimeSpan window, CancellationToken cancellationToken)
+        {
+            clock.Advance(TimeSpan.FromSeconds(sample));
+            return null;
+        }
+
+        public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
+        {
+            Screens++;
+            Charged += input.CostCap!.Value;
+            return new MarkedScreenRun([], [], AffectedFallbacks.ScreenStoppedCost, "fake", 1);
+        }
+    }
+
+    public static TheoryData<double, double, double> Grammars()
+    {
+        var data = new TheoryData<double, double, double>();
+        foreach (var parse in new double[] { 61, 90, 115, 120, 135, 213, 500, 1600 })
+            foreach (var (one, many) in new (double, double)[] { (9999, 9999), (29, 9999), (20, 29), (3, 9999), (3, 3.2) })
+                data.Add(parse, one, many);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Grammars))]
+    public void ProbesAndScreenTogetherStayWithinHalfTheParse(double parse, double one, double many)
+    {
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
+        var source = new TimedSource(clock, one, many, 0, 0);
+        var input = new MarkedScreenInput("before", "after", AffectedMarks.None, Words, "project") { Budget = budget };
+
+        ScreenCostRule.Run(source, input, new StoredParseTimes(TimeSpan.FromSeconds(parse), new HashSet<string>()), null, 7,
+            CancellationToken.None);
+
+        Assert.InRange(source.Charged, TimeSpan.Zero, TimeSpan.FromSeconds(parse * ScreenCostRule.Share));
+        Assert.Equal(TimeSpan.FromSeconds(Math.Min(30, parse / 4)), source.Limits[0]);
+    }
+
+    [Theory]
+    [InlineData(61)]
+    [InlineData(120)]
+    public void AFirstProbeUnansweredAtHalfTheCapSkips(double parse)
+    {
+        var source = new FakeSource();
+        source.Probes.Enqueue(Unanswered(parse / 4));
+
+        var run = Run(source, parse);
+
+        Assert.Empty(source.Screens);
+        Assert.Equal("screen-skipped:cost", run.WholeCorpusReason);
+    }
+
+    [Fact]
+    public void SlotWaitsAreNotTakenOutOfTheCap()
+    {
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
+        var source = new TimedSource(clock, 3, 3.2, 0, 100);
+        var input = new MarkedScreenInput("before", "after", AffectedMarks.None, Words, "project") { Budget = budget };
+
+        ScreenCostRule.Run(source, input, new StoredParseTimes(TimeSpan.FromSeconds(500), new HashSet<string>()), null, 7,
+            CancellationToken.None);
+
+        // Two probes waited 100 s each; only their 6.2 s of parsing count against the 250 s.
+        Assert.Equal(1, source.Screens);
+        Assert.Equal(TimeSpan.FromSeconds(250), source.Charged);
+    }
+
+    [Fact]
+    public void AParseThatCannotBeEstimatedSkipsAndSaysSo()
+    {
+        var source = new FakeSource();
+
+        var run = Run(source, null);
+
+        Assert.Empty(source.Probed);
+        Assert.Empty(source.Screens);
+        Assert.Equal("screen-skipped:cost", run.WholeCorpusReason);
+        Assert.Equal((TrialScreenCost.Skipped, "none"), (run.Cost!.Decision, run.Cost.ParseBasis));
+        object? estimate = run.Cost.ParseSeconds;
+        Assert.Null(estimate);
+        Assert.Equal("No screen: the time to parse everything could not be estimated, so a screen's cost cannot be judged.", run.Cost.Line);
+    }
+
     [Fact]
     public void StoredTimesCountBothSidesLessTheRowsATrialReusesAndOnlyOfThisParserAndLimits()
     {
@@ -291,6 +399,10 @@ public sealed class ScreenCostRuleTests
             Assert.Equal(TimeSpan.FromSeconds(2 + 6 + 5), stored!.Parse);
             Assert.Equal(["kept", "stale"], stored.Analysed.Order(StringComparer.Ordinal));
             Assert.Null(ScreenCostRule.StoredParse(repository, ["kept"], null, "sha256:none", "current"));
+            // One timed word in ten is enough to go by; one in eleven is not.
+            string[] Listed(int count) => ["kept", .. Enumerable.Range(1, count - 1).Select(at => $"untimed{at}")];
+            Assert.NotNull(ScreenCostRule.StoredParse(repository, Listed(10), null, "sha256:this", "current"));
+            Assert.Null(ScreenCostRule.StoredParse(repository, Listed(11), null, "sha256:this", "current"));
         }
         finally { try { Directory.Delete(root, recursive: true); } catch (IOException) { } }
     }

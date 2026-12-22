@@ -60,7 +60,7 @@ PanGloss `screen --query` says which marked objects each word may use. Every mar
 
 ### D11. Surface
 
-`query affected --proposal P` gives rows `{form, source, objects[]}` and a per-object summary. The Trial receipt carries `affected {count, digest, fallbacks[]}`. `proposal trial P --scope all|affected` is the only knob; `all` is the manual run-everything.
+`query affected --proposal P` gives rows `{form, source, objects[]}` and a per-object summary. The Trial receipt carries `affected {count, digest, fallbacks[]}`. `proposal trial P --scope auto|affected|all` is the only knob; `auto`, the default, finds the set only when that costs under half of parsing everything, `affected` always finds it, and `all` is the manual run-everything.
 
 ### D12. Change dispositions replace manifests
 

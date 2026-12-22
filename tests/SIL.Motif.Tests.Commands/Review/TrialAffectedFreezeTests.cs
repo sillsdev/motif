@@ -398,4 +398,15 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             Directory.Delete(root, recursive: true);
         }
     }
+    [Fact]
+    public void AQuerySubjectThatDoesNotUseScopeRefusesIt()
+    {
+        var request = new SIL.Motif.Contract.Requests.SubjectQueryRequest("p.fwdata", SIL.Motif.Contract.Query.Subjects.ReadSubjects.Words.Name,
+            Scope: "all");
+
+        var outcome = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(request, SIL.Motif.Contract.Requests.Actor.Person("tester"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("--scope is read by affected only, not by words.", outcome.Refusal!.Message, StringComparison.Ordinal);
+    }
 }
