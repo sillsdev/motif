@@ -472,6 +472,12 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     request = batch with { ProjectFilePath = stagedSource, ImportedSnapshot = importedSnapshot };
                     sourceDigest = SourceDigest(stagedSource);
                     executableDigest = BatchInvocationEvidence.DigestFile(executable);
+                    if (batch.KeepStoppedRowsIn is not null)
+                        request = (PanGlossRequest.Batch)request with
+                        {
+                            ResumeKey = ParseResumeStore.Key(importedSnapshot?.SnapshotSha256 ?? sourceDigest,
+                                executableDigest, batch),
+                        };
                 }
                 if (retained && request is PanGlossRequest.Facts facts)
                     sourceDigest = BatchInvocationEvidence.DigestFile(facts.SnapshotPath);
@@ -735,11 +741,13 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
     internal static void PublishPartial(PanGlossRequest.Batch batch, string scratch)
     {
-        if (batch.OnPartial is null) return;
         var path = Path.Combine(scratch, "analyses.jsonl");
         if (!File.Exists(path)) return;
         // A batch whose parser ignored --max-words all must never leak partial rows before failing.
         if (BatchNotParsed.Count(Path.Combine(scratch, "out.tsv"), null) > 0) return;
+        if (batch is { KeepStoppedRowsIn: { } folder, ResumeKey: { } key })
+            ParseResumeStore.Keep(folder, key, scratch, batch.Words);
+        if (batch.OnPartial is null) return;
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();
         var duplicates = new HashSet<int>();
         var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);

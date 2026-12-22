@@ -432,6 +432,11 @@ internal static class Program
                     var rows = BatchTsv(behaviour, words, workColumns).Split('\n', StringSplitOptions.RemoveEmptyEntries);
                     using var stream = new FileStream(outPath, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
                     using var writer = new StreamWriter(stream) { AutoFlush = true };
+                    // The real parser writes each word's analysis as it goes, so a stopped batch has both files.
+                    var morphology = analysesPath is null ? [] : BatchMorphology(behaviour, words).Split('\n');
+                    using var analysesWriter = analysesPath is null ? null
+                        : new StreamWriter(new FileStream(analysesPath, FileMode.Create, FileAccess.Write,
+                            FileShare.ReadWrite)) { AutoFlush = true };
                     for (var index = 0; index < words.Length; index++)
                     {
                         writer.WriteLine($"{index}\t{words[index]}\tSTARTED");
@@ -441,11 +446,13 @@ internal static class Program
                             if (wordExit != 0) return wordExit;
                         }
                         else Thread.Sleep(behaviour.DelayMilliseconds);
+                        analysesWriter?.WriteLine(morphology[index]);
                         writer.WriteLine(rows[index]);
                     }
                 }
                 else File.WriteAllText(outPath, BatchTsv(behaviour, words, workColumns));
-                if (analysesPath is not null) File.WriteAllText(analysesPath, BatchMorphology(behaviour, words));
+                if (analysesPath is not null && !behaviour.StreamProgress)
+                    File.WriteAllText(analysesPath, BatchMorphology(behaviour, words));
                 if (recovered && behaviour.RetryStandardError is { } retryError) Console.Error.Write(retryError);
                 if (!recovered && behaviour.FirstPassStandardError is { } firstPassError) Console.Error.Write(firstPassError);
                 return behaviour.ExitCode;
