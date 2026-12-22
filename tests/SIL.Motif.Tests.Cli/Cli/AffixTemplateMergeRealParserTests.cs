@@ -79,7 +79,6 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
             Assert.Contains("grammar.template.no-slots", refused, StringComparison.Ordinal);
             Assert.Contains("PastOnly", refused, StringComparison.Ordinal);
             Assert.Contains("compose-retire-affix-template", refused, StringComparison.Ordinal);
-            Assert.Contains("\"droppedGrammar\":{\"introduced\":[{\"code\":\"grammar.template.no-slots\"", refused, StringComparison.Ordinal);
             var blocked = await RunAsync(runner, "apply", "--proposal", unretired, "--project", path, "--json");
             Assert.NotEqual(0, blocked.ExitCode);
             Assert.Contains("apply.dropped-grammar", blocked.Output + blocked.Error, StringComparison.Ordinal);
@@ -122,6 +121,10 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
         output.WriteLine($"== trial: exit {waited.ExitCode}\n{waited.Output}\n{waited.Error}\n== read: exit {read.ExitCode}\n{read.Output}\n{read.Error}");
         Assert.Equal(read.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal),
             waited.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal));
+        var dropped = JsonAssert.Parse(read.Output)["droppedGrammar"]!;
+        Assert.True(dropped["checked"]!.GetValue<bool>());
+        Assert.Equal(waited.ExitCode == 0 ? [] : new[] { "grammar.template.no-slots" },
+            dropped["introduced"]!.AsArray().Select(finding => finding!["code"]!.GetValue<string>()));
         return (proposal, waited.ExitCode, waited.Output + read.Output);
     }
 
