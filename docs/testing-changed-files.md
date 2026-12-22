@@ -98,17 +98,38 @@ the reason is printed:
 - a source file outside `src/` and `tests/` that the map does not know;
 - a non-code input no source names (see below).
 
-A new source file under `src/<Project>/`, or one that changed after the map was built, runs every class that covers
+A source file under `src/<Project>/` that changed after the map was built, or is not in it, runs every class that covers
 anything in that project instead. A project nothing covers runs everything.
+
+## New source files
+
+A new `.cs` file under `src/<Project>/` adds no class by its coverage: an unchanged test reaches it only through a changed
+file, which selects that test already. It runs the test files that look at the product as a whole (they reflect over an
+assembly, or walk files under `src/`), and, when product code discovers types in that project by reflection
+(`typeof(X).Assembly.GetTypes()`), the classes that cover the discovering file. It keeps the wide rule above, every class
+covering its project, when a changed line may not be needed to reach it:
+
+- it holds a module initializer, a global using or an assembly or module attribute;
+- it is a new part of a `partial` type that another file declares;
+- product code registers types by assembly scan anywhere (`WithToolsFromAssembly` and the like);
+- a reflection scan in the product names no `typeof(X)` to say which assembly it reads, or is not in the map;
+- the map covers nothing in its project (everything runs).
 
 ## Non-code inputs
 
-A changed `.resx` selects the classes that cover any C# file naming its stem. Any other changed file selects the classes that
-cover a C# file whose string literals name the file or its directory (`"samples/..."`, `"walkthroughs"`). Files
-under `docs/`, `site/`, `plugin/`, `licenses/`, and Markdown files that no literal names are ignored. A data file
-nothing names runs everything, except two cases: a non-`.cs` file under `src/<Project>/` (Help content, resx, json) selects the
-classes that cover that project and any project whose `.csproj` names `..\<Project>\`, and one under `tests/<Project>/` selects that
-test project's classes; neither can select zero.
+A changed `.resx` selects the classes that cover any C# file naming its stem.
+
+A content file under `src/<Project>/` (anything else but `.cs`; Markdown only under `Content/`) selects what reads it, found
+from the sources. Its loaders are the files that read embedded resources (`GetManifestResource...`) and name the file;
+failing that, the loaders of the project, or of a project that embeds it, that name one of its folders; failing that, all
+of those loaders. It runs the classes that cover the loaders, and the test files that name the file, a loader type or the
+project folder. Content no source file loads keeps the wide rule: the classes that cover a C# file whose literals name the
+file or its directory, else every class that covers the project or a project whose `.csproj` names `..\<Project>\`.
+
+Any other changed file selects the classes that cover a C# file whose string literals name the file or its directory
+(`"samples/..."`, `"walkthroughs"`). Files under `docs/`, `site/`, `plugin/`, `licenses/`, and Markdown files that no
+literal names are ignored. A data file under `tests/<Project>/` that nothing names selects that test project's classes.
+Anything else nothing names runs everything.
 
 ## How the map is built
 
