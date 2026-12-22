@@ -2,7 +2,10 @@ using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -55,6 +58,64 @@ public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pris
         var applied = Assert.ThrowsAny<Exception>(() => ApplyOps(cache, staged));
         Assert.Contains("WfiAnalysis", applied.ToString());
         Assert.True(Exists(cache, template));
+    }
+
+    [Theory]
+    [InlineData("name")]
+    [InlineData("description")]
+    [InlineData("slot added")]
+    [InlineData("slot order")]
+    [InlineData("final")]
+    [InlineData("disabled")]
+    public void ATemplateChangedAfterTheDryRunIsDriftAndStaysAsChanged(string change)
+    {
+        using var cache = pristine.NewScratch();
+        var (verb, slot) = VerbAndSlot(cache);
+        var other = Created(ApplyOps(cache, AuthorAffixSlotComposer.Build(cache,
+            new AuthorAffixSlotIntent(verb, "OTHER", Anal(cache), false))), PartOfSpeechAffixSlotsOperationKinds.Create);
+        var template = TemplateId(cache, verb, "CHANGED", slot);
+        if (change == "slot order")
+            ApplyOps(cache, EditAffixTemplateComposer.Build(cache,
+                new EditAffixTemplateIntent(template, [], [], [slot], [slot, other])));
+        var proposal = Proposal(RetireAffixTemplateComposer.Build(cache, new RetireAffixTemplateIntent(template)));
+        var anchor = ScratchDryRun.Of(cache, proposal).Anchor;
+
+        var live = Get<IMoInflAffixTemplate>(cache, template);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            switch (change)
+            {
+                case "name": live.Name.SetAnalysisDefaultWritingSystem("renamed"); break;
+                case "description": live.Description.SetAnalysisDefaultWritingSystem("described"); break;
+                case "slot added": live.PrefixSlotsRS.Add(Get<IMoInflAffixSlot>(cache, other)); break;
+                case "slot order":
+                    var first = live.SuffixSlotsRS[0];
+                    live.SuffixSlotsRS.RemoveAt(0);
+                    live.SuffixSlotsRS.Add(first);
+                    break;
+                case "final": live.Final = !live.Final; break;
+                case "disabled": live.Disabled = !live.Disabled; break;
+                default: throw new ArgumentOutOfRangeException(nameof(change));
+            }
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(
+            cache, proposal, anchor, "affix-tests", "", ApplyModes.Person));
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(Exists(cache, template));
+    }
+
+    [Fact]
+    public void ATemplateEditedAndRetiredInOneProposalApplies()
+    {
+        using var cache = pristine.NewScratch();
+        var (verb, slot) = VerbAndSlot(cache);
+        var template = TemplateId(cache, verb, "MERGED", slot);
+
+        ApplyOps(cache, [.. EditAffixTemplateComposer.Build(cache, new EditAffixTemplateIntent(template, [], [], [slot], [])),
+            .. RetireAffixTemplateComposer.Build(cache, new RetireAffixTemplateIntent(template))]);
+
+        Assert.False(Exists(cache, template));
     }
 
     [Fact]

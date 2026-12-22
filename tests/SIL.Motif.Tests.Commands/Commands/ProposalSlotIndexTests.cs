@@ -155,5 +155,7 @@ public sealed class ProposalSlotIndexTests
         AssertSlots(false, Edit(MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots), Retire());
         AssertSlots(true, Retire(), Edit(MoInflAffixTemplateSuffixSlotsOperationKinds.RemoveRefSuffixSlots));
         AssertSlots(true, Retire(), Retire());
+        AssertSlots(true, new OperationEnvelope(CanonicalId.Mint(), PartOfSpeechAffixTemplatesOperationKinds.Create,
+            entityId: template, target: CanonicalId.Mint(), after: JsonSerializer.SerializeToElement(new { })), Retire());
     }
 }

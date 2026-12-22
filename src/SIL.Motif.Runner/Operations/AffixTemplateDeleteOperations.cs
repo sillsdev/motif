@@ -14,6 +14,9 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>Names the operation that takes one affix template out of its part of speech.</summary>
 public static class AffixTemplateDeleteOperationKinds
 {
+    /// <summary>The footprint field holding the digest of the whole template.</summary>
+    public const string GraphField = "grammar/moInflAffixTemplate/ownedGraph";
+
     /// <summary>Deletes one affix template; the slots it listed stay.</summary>
     public const string DeleteAffixTemplates = "grammar/partOfSpeech/deleteAffixTemplates";
 
@@ -46,9 +49,13 @@ public static class AffixTemplateUse
 }
 
 /// <summary>Resolves, checks, deletes and re-reads one affix template.</summary>
-internal sealed class AffixTemplateDeleteHandler : IOperationHandler
+internal sealed class AffixTemplateDeleteHandler : ICompoundOperationHandler
 {
     private const string Kind = AffixTemplateDeleteOperationKinds.DeleteAffixTemplates;
+
+    public IReadOnlyList<ExpectedEffect> ApplyAndCaptureEffects(
+        LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets) =>
+        [ApplyAndCaptureEffect(cache, operation, touchedTargets)];
 
     public ExpectedEffect ApplyAndCaptureEffect(LcmCache cache, OperationEnvelope operation, List<CanonicalId> touchedTargets)
     {
@@ -62,11 +69,21 @@ internal sealed class AffixTemplateDeleteHandler : IOperationHandler
             ReferenceFieldAlternatives.ToAlternatives(null));
     }
 
-    public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
+    public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation) =>
+        ReadCurrentFootprintEffects(cache, operation)[0];
+
+    // The graph digest binds every field of the template, so a change after the Dry Run is drift.
+    public IReadOnlyList<ExpectedEffect> ReadCurrentFootprintEffects(LcmCache cache, OperationEnvelope operation)
     {
-        var (id, _) = Resolve(cache, operation);
+        var (id, template) = Resolve(cache, operation);
         var current = ReferenceFieldAlternatives.ToAlternatives(id);
-        return new ExpectedEffect(id, SnapshotFields.PartOfSpeechAffixTemplates, current, current);
+        var graph = new Dictionary<string, string>
+        {
+            ["digest"] = OwnedGraphGuard.Digest(cache, template),
+            ["references"] = OwnedGraphGuard.ReferenceDigest(cache, template),
+        };
+        return [new(id, SnapshotFields.PartOfSpeechAffixTemplates, current, current),
+            new(id, AffixTemplateDeleteOperationKinds.GraphField, graph, graph)];
     }
 
     private static (CanonicalId Id, IMoInflAffixTemplate Template) Resolve(LcmCache cache, OperationEnvelope operation)
