@@ -66,10 +66,44 @@ try {
 
     if ($IsLinux) {
         $steps = New-Item -ItemType Directory -Path (Join-Path $base 'step io')
-        & /bin/sh (Join-Path $PSScriptRoot 'motif-count-writes.sh') (Join-Path $steps 'a step.io') sh -c 'exit 7'
+        $counter = Join-Path $PSScriptRoot 'motif-count-writes.py'
+        & python3 -I -S $counter (Join-Path $steps 'a step.io') sh -c 'exit 7'
         Assert-Equal 7 $LASTEXITCODE 'A counted step keeps its exit code.'
         $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
         Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
+
+        # On disk on purpose: a write to tmpfs is not counted.
+        $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")
+        try {
+            $orphanIo = Join-Path $disk 'orphan.io'
+            & python3 -I -S $counter $orphanIo sh -c '(sleep 0.5; head -c 1048576 /dev/zero >"$1") >/dev/null 2>&1 &' sh (Join-Path $disk 'late')
+            if ((Get-MotifProcessIo -Path $orphanIo).WriteBytes -lt 1MB) { throw 'What an orphan wrote after its parent ended is not counted.' }
+            Assert-Equal 0 @(Get-MotifUncountedWrites -Directory $disk).Count 'A figure that waited for everything is complete.'
+
+            $whole = [ordered]@{ grossBytes = 2MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @() }
+            if ((Format-MotifDiskWrites -DiskWrites $whole) -match 'INCOMPLETE|at least') { throw 'A whole figure reads as partial.' }
+
+            $env:MOTIF_WRITE_COUNT_WAIT_SECONDS = '0.2'
+            $pidFile = Join-Path $disk 'survivor.pid'
+            & python3 -I -S $counter (Join-Path $disk 'survivor.io') sh -c 'sleep 30 >/dev/null 2>&1 & echo $! >"$1"' sh $pidFile
+            $survivor = [int] (Get-Content -LiteralPath $pidFile)
+            try {
+                if (-not (Get-Process -Id $survivor -ErrorAction SilentlyContinue)) { throw 'The counter ended a process it was only waiting for.' }
+                Assert-Equal "survivor: pid $survivor sleep 30" (@(Get-MotifUncountedWrites -Directory $disk) -join ';') 'What is still running is named.'
+                $whole.uncounted = @(Get-MotifUncountedWrites -Directory $disk)
+                $printed = @(Format-MotifDiskWrites -DiskWrites $whole)
+                if ($printed[0] -notmatch '^Disk writes: INCOMPLETE, at least ' -or $printed[1] -notmatch "not counted: survivor: pid $survivor ") {
+                    throw 'A partial figure reads as whole.'
+                }
+                $partial = Get-MotifStepWrites -Directory $disk -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 0; buildCancelledBytes = 0 })
+                if ($partial.step -notcontains 'survivor (incomplete)') { throw "The step's own row does not say it is partial." }
+            }
+            finally { Stop-Process -Id $survivor -ErrorAction SilentlyContinue }
+        }
+        finally {
+            $env:MOTIF_WRITE_COUNT_WAIT_SECONDS = $null
+            Remove-Item -LiteralPath $disk -Recurse -Force
+        }
     }
 
     # test.ps1's exit codes, on a throwaway checkout with a stub build gate, so no dotnet runs.
@@ -83,7 +117,7 @@ try {
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'tools') | Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'test.ps1') -Destination $checkout
-    Copy-Item -Path (Join-Path $source 'tools/*.psm1') -Destination (Join-Path $checkout 'tools')
+    Copy-Item -Path (Join-Path $source 'tools/*.psm1'), (Join-Path $source 'tools/motif-count-writes.py') -Destination (Join-Path $checkout 'tools')
     Write-CheckoutFile 'build.ps1' 'if ($env:STUB_BUILD_HANGS) { Set-Content -LiteralPath $env:STUB_BUILD_HANGS -Value up; Start-Sleep 120 }; exit 0'
     Write-CheckoutFile 'Motif.sln' 'Project("{X}") = "P.Tests", "tests\P.Tests\P.Tests.csproj", "{Y}"'
     Write-CheckoutFile 'tests/P.Tests/P.Tests.csproj' '<Project><PropertyGroup><IsTestProject>true</IsTestProject><MotifTestDefaultLevel>Unit</MotifTestDefaultLevel></PropertyGroup></Project>'

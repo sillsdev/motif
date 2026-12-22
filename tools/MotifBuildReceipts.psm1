@@ -72,8 +72,8 @@ function Get-MotifHeadSha {
 
   .DESCRIPTION
   Linux adds a child's counters to its parent when the parent reaps it, so the figures cover every descendant that
-  was waited for. A process that outlived its parent, one still running, and filesystem journal and metadata writes
-  are not counted. Writes to tmpfs do not count.
+  was waited for. A process that outlived its parent is counted only under motif-count-writes.py. One still running,
+  and filesystem journal and metadata writes, are not counted. Writes to tmpfs do not count.
 #>
 function Get-MotifProcessIo {
     param([string] $Path = '/proc/self/io')
@@ -110,7 +110,38 @@ function Get-MotifDiskWrites {
 
 <#
   .SYNOPSIS
-  One row per step of a run, largest first, from the counter files motif-count-writes.sh saved in -Directory.
+  What the step counters in -Directory could not count, one "step: reason" line each; nothing when the figure is whole.
+#>
+function Get-MotifUncountedWrites {
+    param([string] $Directory)
+
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -Filter '*.uncounted' -File -ErrorAction SilentlyContinue) {
+        $step = [IO.Path]::GetFileNameWithoutExtension($file.BaseName)
+        foreach ($line in [IO.File]::ReadAllLines($file.FullName)) { "${step}: $line" }
+    }
+}
+
+<#
+  .SYNOPSIS
+  The lines a run prints about its writes. A figure with anything in -DiskWrites.uncounted says it is a lower bound.
+#>
+function Format-MotifDiskWrites {
+    param($DiskWrites, [string] $Held, [switch] $Steps)
+
+    $missed = @(if ($DiskWrites.Contains('uncounted')) { $DiskWrites.uncounted })
+    $figure = if ($missed) { 'INCOMPLETE, at least {0:N1} MiB gross' } else { '{0:N1} MiB gross' }
+    "Disk writes: $figure, {1:N1} MiB cancelled, of which the build gate {2:N1} MiB gross{3}" -f
+        ($DiskWrites.grossBytes / 1MB), ($DiskWrites.cancelledBytes / 1MB), ($DiskWrites.buildGrossBytes / 1MB), $Held
+    foreach ($line in $missed) { "  not counted: $line" }
+    if ($Steps -and $DiskWrites.Contains('steps')) {
+        '  gross MiB  cancelled MiB  step'
+        foreach ($row in $DiskWrites.steps) { '  {0,9:N1}  {1,13:N1}  {2}' -f ($row.grossBytes / 1MB), ($row.cancelledBytes / 1MB), $row.step }
+    }
+}
+
+<#
+  .SYNOPSIS
+  One row per step of a run, largest first, from the counter files motif-count-writes.py saved in -Directory.
 
   .DESCRIPTION
   -DiskWrites is the run's total. The build gate has its own row, and what no counted step wrote is the last kind of
@@ -122,7 +153,9 @@ function Get-MotifStepWrites {
     $rows = @([pscustomobject]@{ step = 'build gate'; grossBytes = $DiskWrites.buildGrossBytes; cancelledBytes = $DiskWrites.buildCancelledBytes })
     $rows += foreach ($file in Get-ChildItem -LiteralPath $Directory -Filter '*.io' -File -ErrorAction SilentlyContinue) {
         $io = Get-MotifProcessIo -Path $file.FullName
-        if ($io) { [pscustomobject]@{ step = $file.BaseName; grossBytes = $io.WriteBytes; cancelledBytes = $io.CancelledBytes } }
+        if (-not $io) { continue }
+        $partial = if (Test-Path -LiteralPath "$($file.FullName).uncounted") { ' (incomplete)' }
+        [pscustomobject]@{ step = "$($file.BaseName)$partial"; grossBytes = $io.WriteBytes; cancelledBytes = $io.CancelledBytes }
     }
     $rows += [pscustomobject]@{
         step = 'test.ps1 and uncounted steps'
@@ -228,5 +261,5 @@ function Get-MotifDirectoryBytes {
     return [long] 0
 }
 
-Export-ModuleMember -Function Get-MotifReceiptDirectory, Add-MotifReceipt, Get-MotifHeadSha, Get-MotifProcessIo, Get-MotifDiskWrites, Get-MotifStepWrites,
+Export-ModuleMember -Function Get-MotifReceiptDirectory, Add-MotifReceipt, Get-MotifHeadSha, Get-MotifProcessIo, Get-MotifDiskWrites, Get-MotifStepWrites, Get-MotifUncountedWrites, Format-MotifDiskWrites,
     Get-MotifTestResultsDirectory, Write-MotifTestFailureReport, Get-MotifDirectoryBytes
