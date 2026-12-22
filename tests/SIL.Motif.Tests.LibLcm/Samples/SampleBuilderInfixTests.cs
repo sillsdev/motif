@@ -119,7 +119,7 @@ public sealed class SampleBuilderInfixTests
     private static Task<CliProcessResult> RunAsync(ProcessStartInfo start) =>
         TestChildren.RunAsync(start, TestChildren.CliDeadline);
 
-    private static string NewRoot() => Path.Combine(BuildOutput.ProductDirectory,
+    private static string NewRoot() => Path.Combine(TestTempDirectory.RunRoot,
         "SampleBuilderInfix", Guid.NewGuid().ToString("N"));
 
     private static string RepositoryRoot() => Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));

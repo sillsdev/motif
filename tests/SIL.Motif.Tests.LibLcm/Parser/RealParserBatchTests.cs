@@ -197,7 +197,7 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var cappedWord = tokens.NounForm + string.Concat(Enumerable.Repeat(tokens.SuffixForm, slots.Length));
         var nonParseWord = tokens.PrefixForm;
         Assert.Contains(nonParseWord, fixture.Sample.Phonemes);
-        var root = Path.Combine(BuildOutput.ProductDirectory, "RealParserBatch", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(TestTempDirectory.RunRoot, "RealParserBatch", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         var specPath = Path.Combine(root, "sample.json");
         await RuntimeSampleProjectFixture.WriteSampleAsync(specPath, fixture.Sample);

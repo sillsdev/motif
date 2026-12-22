@@ -292,7 +292,7 @@ public sealed class SampleBuilderExtensionTests
         return JsonDocument.Parse(run.Output);
     }
 
-    private static string NewRoot() => Path.Combine(BuildOutput.ProductDirectory,
+    private static string NewRoot() => Path.Combine(TestTempDirectory.RunRoot,
         "SampleBuilderExtensions", Guid.NewGuid().ToString("N"));
 
     private static Task<CliProcessResult> RunAsync(ProcessStartInfo start) =>

@@ -12,7 +12,7 @@ public sealed class SampleProjectCheckTests
     [RealParserFact]
     public async Task CheckPrintsGrammarFindingsAndWordOutcomesForEachVariant()
     {
-        var root = Path.Combine(BuildOutput.ProductDirectory, "SampleChecks", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(TestTempDirectory.RunRoot, "SampleChecks", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
 
         try

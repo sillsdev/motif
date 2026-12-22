@@ -418,7 +418,7 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
     }
 
     private static string NewRoot() => Path.Combine(
-        BuildOutput.ProductDirectory, "SampleSpikes", Guid.NewGuid().ToString("N"));
+        TestTempDirectory.RunRoot, "SampleSpikes", Guid.NewGuid().ToString("N"));
 
     private static string[] WordformGuids(string fwDataPath) => XDocument.Load(fwDataPath)
         .Descendants("rt")
@@ -439,7 +439,9 @@ public sealed class SampleProjectSpikeTests(ITestOutputHelper output)
             Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)))));
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             BuildOutput.ProductDirectory + "\nproject-copy-v1\n" + fingerprintText)));
-        var cacheParent = Path.Combine(BuildOutput.ProductDirectory, "SampleSpikes", "shared-turkic");
+        // The run's fixture cache, which its test processes share; a process run on its own keeps a private one.
+        var cacheParent = Path.Combine(Environment.GetEnvironmentVariable(FixtureDiskCache.Variable) is { Length: > 0 } shared
+            ? shared : TestTempDirectory.RunRoot, "SampleSpikes", "shared-turkic");
         Directory.CreateDirectory(cacheParent);
         var cacheRoot = Path.Combine(cacheParent, fingerprint);
         await using var cacheLock = await AcquireCacheLockAsync(cacheRoot + ".lock");

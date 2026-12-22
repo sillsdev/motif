@@ -34,7 +34,7 @@ public sealed class ProcessWritingSystemRepositoryTests
     [Fact]
     public void RepositoryLockNameMatchesFilesystemAliases()
     {
-        var root = Path.Combine(BuildOutput.ProductDirectory, "RepositoryLockIdentity",
+        var root = Path.Combine(TestTempDirectory.RunRoot, "RepositoryLockIdentity",
             Guid.NewGuid().ToString("N"));
         var repositoryPath = Path.Combine(root, "WritingSystems");
         var aliasPath = HostPlatform.IsWindows || HostPlatform.IsMacOS
@@ -251,7 +251,7 @@ public sealed class ProcessWritingSystemRepositoryTests
     {
         const int rounds = 3;
         const int buildersPerRound = 16;
-        var root = Path.Combine(BuildOutput.ProductDirectory, "ConcurrentSampleBuilders",
+        var root = Path.Combine(TestTempDirectory.RunRoot, "ConcurrentSampleBuilders",
             Guid.NewGuid().ToString("N"));
         var repositoryRoot = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
         var builderPath = Path.Combine(BuildOutput.ProductDirectory,
