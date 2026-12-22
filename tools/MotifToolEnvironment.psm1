@@ -71,6 +71,14 @@ function Get-MotifCheckoutId {
         [Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($RepoRoot)))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
 }
 
+# /dev/shm is writable by every user, and the grammar-data guard's program is run from a folder there.
+function Test-MotifOwnFolder {
+    param([Parameter(Mandatory)][string] $Path)
+
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    return $item -and $item.PSIsContainer -and -not $item.LinkTarget -and $item.User -ceq [Environment]::UserName
+}
+
 <#
   .SYNOPSIS
   Point this run's PowerShell caches at one RAM folder for this checkout, and return that folder.
@@ -78,7 +86,9 @@ function Get-MotifCheckoutId {
   .DESCRIPTION
   Every pwsh a test run starts rewrites its module analysis cache and startup profile; in RAM that costs the disk
   nothing, and the folder outlives the run so the next one finds it warm. Only the checkout's own defaults from
-  Initialize-MotifToolEnvironment move: a value the developer chose stays. $null where there is no shared memory.
+  Initialize-MotifToolEnvironment move: a value the developer chose stays. A folder that is a link or another
+  user's is refused. The folder records its checkout, and folders whose checkout is gone are removed.
+  $null where there is no usable shared memory.
 #>
 function Use-MotifRamToolCache {
     [CmdletBinding()]
@@ -93,11 +103,22 @@ function Use-MotifRamToolCache {
     if ($env:XDG_CACHE_HOME -and (Split-Path -Leaf $env:XDG_CACHE_HOME) -like 'motif-xdg-cache-*') {
         $moved.XDG_CACHE_HOME = Join-Path $folder 'xdg-cache'
     }
-    if ($moved.Count -gt 0) {
-        try {
-            [IO.Directory]::CreateDirectory($folder, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) | Out-Null
+    $private = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute
+    try { [IO.Directory]::CreateDirectory($folder, $private) | Out-Null }
+    catch { return $null }
+    if (-not (Test-MotifOwnFolder $folder)) {
+        Write-Warning "$folder is a link or another user's: tool caches stay on the disk."
+        return $null
+    }
+    [IO.File]::SetUnixFileMode($folder, $private)
+    [IO.File]::WriteAllText((Join-Path $folder '.checkout'), [IO.Path]::GetFullPath($RepoRoot))
+
+    foreach ($other in Get-ChildItem -LiteralPath $SharedMemoryRoot -Directory -Filter 'motif-tools-*' -ErrorAction SilentlyContinue) {
+        if (-not (Test-MotifOwnFolder $other.FullName)) { continue }
+        $checkout = Get-Content -LiteralPath (Join-Path $other.FullName '.checkout') -Raw -ErrorAction SilentlyContinue
+        if ($checkout -and -not (Test-Path -LiteralPath $checkout)) {
+            Remove-Item -LiteralPath $other.FullName -Recurse -Force -ErrorAction SilentlyContinue
         }
-        catch { return $null }
     }
     foreach ($entry in $moved.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value) }
     return $folder
