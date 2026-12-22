@@ -16,11 +16,18 @@ public static class ReadBudget
     /// measure is of the bytes the CLI writes: the indented JSON and its trailing line break.
     /// </summary>
     public static T Fit<T>(int limit, Func<int, T> page, Func<T, T>? finish = null, int reserve = 0,
-        Func<T, T>? cutRow = null) where T : class
+        Func<T, T>? cutRow = null, bool costlyRows = false) where T : class
     {
         var low = 1;
         var high = limit;
         var best = page(1);
+        // Costly rows are tried in doubling counts, so few beyond those returned are built.
+        for (var probe = 2; costlyRows && probe < high; probe *= 2)
+        {
+            var candidate = page(probe);
+            if (EmittedBytes(finish is null ? candidate : finish(candidate)) + reserve <= Bytes) (best, low) = (candidate, probe);
+            else high = probe - 1;
+        }
         while (low < high)
         {
             var middle = (low + high + 1) / 2;

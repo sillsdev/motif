@@ -178,6 +178,7 @@ public sealed class JobRepository
 
     public JobRecord? Get(string jobId)
     {
+        RepositoryReadCounters.JobPayloadRead();
         if (string.IsNullOrWhiteSpace(jobId)) throw new ArgumentException("A job id is required.", nameof(jobId));
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
@@ -415,6 +416,7 @@ public sealed class JobRepository
     /// <summary>Reads one job without its Dry Run text, which a caller that reads only the input and result never needs.</summary>
     public JobRecord? GetWithoutDryRun(string jobId)
     {
+        RepositoryReadCounters.JobPayloadRead();
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = SelectSql.Replace(" DryRunJson,", " NULL,") + " WHERE JobId = $id;";

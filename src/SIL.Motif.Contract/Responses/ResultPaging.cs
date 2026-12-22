@@ -98,7 +98,14 @@ public static class ResultPaging
 
     /// <summary>The rows from <paramref name="offset"/> on, at most <paramref name="limit"/> of them.</summary>
     public static IReadOnlyList<T> Window<T>(IReadOnlyList<T> all, int offset, int limit) =>
-        all.Skip(offset).Take(limit).ToArray();
+        all is IDeferredRows<T> deferred ? deferred.Slice(offset, limit) : all.Skip(offset).Take(limit).ToArray();
+}
+
+/// <summary>Rows that are built only when taken, so a page costs what its own rows do.</summary>
+public interface IDeferredRows<out T> : IReadOnlyList<T>
+{
+    /// <summary>The rows from <paramref name="offset"/>, at most <paramref name="limit"/>, building no other.</summary>
+    IReadOnlyList<T> Slice(int offset, int limit);
 }
 
 /// <summary>What a capped answer left out, under <c>truncated</c>: how many rows, and the cursor that reads them when the read pages.</summary>
