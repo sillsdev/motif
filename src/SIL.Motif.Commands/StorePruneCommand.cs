@@ -293,9 +293,10 @@ public static class StorePruneCommand
     internal static ReleasedRows ReleaseRows(SqliteConnection connection, MotifDatabase database, ProjectLocator project,
         ProjectParseLease lease, int keepPerKind, IReadOnlyCollection<string>? protectedAssessments,
         bool fullPass, CancellationToken cancellationToken, Action<string> progress, bool collectSources = false,
-        string? expectedPlanId = null, MachineDatabase? machine = null, string? root = null, bool explain = true)
+        string? expectedPlanId = null, MachineDatabase? machine = null, string? root = null, bool explain = true,
+        int largeRemovalWords = AssessmentRetention.LargeRemovalWords)
     {
-        using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection);
+        using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection, largeRemovalWords);
         using var transaction = connection.BeginTransaction();
         lease.EnsureHeld(connection);
         var sourcesOf = collectSources ? SourceDigestsByInvocation(connection, transaction) : null;

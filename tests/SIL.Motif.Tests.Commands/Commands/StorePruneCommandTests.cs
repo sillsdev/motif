@@ -129,7 +129,8 @@ public sealed class StorePruneCommandTests : IDisposable
             }
 
             var release = () => StorePruneCommand.ReleaseRows(connection, database, locator, lease,
-                AssessmentRetention.StandaloneRetainedPerKind, [], fullPass: false, default, Removing);
+                AssessmentRetention.StandaloneRetainedPerKind, [], fullPass: false, default, Removing,
+                largeRemovalWords: 10_000);
             if (fail) Assert.Throws<IOException>(() => release());
             else Assert.Equal(1, release().Removed);
 

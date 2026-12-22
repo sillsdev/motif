@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Cli;
 
-/// <summary>Reading a large stored Assessment keeps SQLite's temporary data off the disk; removing one may not.</summary>
+/// <summary>Reading a large stored Assessment keeps SQLite's temporary data off the disk, as does removing one.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class SqliteTemporaryFileTests(PristineProjectFixture pristine) : IDisposable
 {
@@ -43,7 +43,7 @@ public sealed class SqliteTemporaryFileTests(PristineProjectFixture pristine) : 
     }
 
     [Fact]
-    public async Task PruningALargeAssessmentUsesATemporaryFile()
+    public async Task PruningAnAssessmentBelowTheLimitCreatesNoTemporaryFile()
     {
         var project = SeedProject("assessment/older", "assessment/newer");
         var plan = await TemporaryFilesOf(["store", "prune", "--project", project, "--json"]);
@@ -54,7 +54,7 @@ public sealed class SqliteTemporaryFileTests(PristineProjectFixture pristine) : 
 
         using var response = JsonDocument.Parse(applied.Output);
         Assert.Equal(1, response.RootElement.GetProperty("assessmentsRemoved").GetInt32());
-        Assert.NotEmpty(applied.Files);
+        Assert.Empty(applied.Files);
     }
 
     private string SeedProject(params string[] assessments)
