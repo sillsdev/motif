@@ -138,12 +138,12 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Contains("default", limits.Source);
     }
 
-    // Lists batch --morph-spans, records each batch's arguments and caps the word at a --work-cap of 1000 or less.
+    // Records each batch's arguments and caps the word at a --work-cap of 1000 or less.
     private string LimitAwareParser()
     {
         var exe = Path.Combine(_folder, "limit-aware.sh");
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = \"--describe\" ]; then echo '{\"commands\":[{\"name\":\"batch\",\"flags\":[{\"name\":\"--morph-spans\"}]}]}'; exit 0; fi\n" +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
             "echo \"$@\" >> \"" + _folder + "/batch-args.txt\"\n" +
             "cap=''\ntime=''\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --work-cap) cap=\"$2\";; --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\ncapped=false\nif [ \"$cap\" != unbounded ] && [ \"$cap\" -le 1000 ]; then capped=true; fi\n" +
@@ -259,7 +259,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var exe = Path.Combine(_folder, "lost-word.sh");
         var words = _folder + "/words-seen.txt";
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = \"--describe\" ]; then echo '{\"commands\":[{\"name\":\"batch\",\"flags\":[{\"name\":\"--morph-spans\"}]}]}'; exit 0; fi\n" +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
             "time=''\nwordsfile=\"$3\"\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\n: > \"$out\"\n" +
             "while read -r w; do\n  if [ \"$w\" = lostword ] && [ ! -e \"" + _folder + "/first-done\" ]; then continue; fi\n" +

@@ -24,7 +24,7 @@ public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
     {
         var exe = Path.Combine(_folder, "fake-pangloss.sh");
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = --describe ]; then printf '%s' '{\"commands\":[{\"name\":\"batch\",\"flags\":[{\"name\":\"--morph-spans\"}]}]}'; exit 0; fi\n" +
+            "if [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
             // Renamed into place whole: the child's pid, then its word list's folder.
             $"printf '%s\\n%s\\n' $$ \"$(dirname -- \"$3\")\" > '{marker}.tmp'\nmv '{marker}.tmp' '{marker}'\nexec sleep 600\n");
         File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);

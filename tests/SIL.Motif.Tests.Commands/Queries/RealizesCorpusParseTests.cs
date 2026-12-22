@@ -1,3 +1,4 @@
+using SIL.Motif.Host.PanGloss;
 using System.Diagnostics;
 using SIL.Motif.Host.Platform;
 using System.Text.Json;
@@ -341,14 +342,17 @@ public sealed class RealizesCorpusParseTests : IDisposable
         Assert.DoesNotContain(notices, notice => notice.Contains("discarding"));
     }
 
-    [Fact]
-    public void AParserWithoutMorphSpansIsRefusedWithATypedNote()
+    [Theory]
+    [InlineData("0.40.0", true)]
+    [InlineData("0.39.32-dev+abc", true)]
+    [InlineData("0.41.0", false)]
+    [InlineData("0.49.0", false)]
+    [InlineData("unavailable", false)]
+    public void OnlyAParserOlderThanTheOneThatStreamsBatchRowsIsRefused(string version, bool refused)
     {
-        var refusal = Assert.Throws<RealizesIndexException>(() => PanGlossIndexBuilder.RequireMorphSpans(RecordedParse.DescribeBatchV033));
-        Assert.StartsWith("needs-pangloss-v0.34.0", refusal.Message);
-        PanGlossIndexBuilder.RequireMorphSpans(RecordedParse.DescribeBatchV034);
-        Assert.Throws<RealizesIndexException>(() => PanGlossIndexBuilder.RequireMorphSpans(null));
-        Assert.Throws<RealizesIndexException>(() => PanGlossIndexBuilder.RequireMorphSpans("not json"));
+        var refusal = PanGlossInterfaceVersions.BatchVersionRefusal(version);
+        Assert.Equal(refused, refusal is not null);
+        if (refused) Assert.StartsWith("needs-pangloss-v0.41.0", refusal);
     }
 
     [Fact]

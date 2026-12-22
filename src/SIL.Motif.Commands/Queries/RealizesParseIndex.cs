@@ -7,6 +7,7 @@ using System.Text.Json;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Processes;
 using SIL.Motif.Host.Timing;
@@ -553,7 +554,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
-        RequireMorphSpans(Describe(cancellationToken));
+        RequireBatchVersion();
         var analyses = RunBatch(grammarPath, words, PassOptions(limits), limits.TimeoutMs, progress, cancellationToken);
         if (limits.SecondPass is not { } second) return analyses;
         // As a Trial does, the stopped words are parsed again under the second pass's limits.
@@ -691,59 +692,13 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
-    /// <summary>The flag a parser's <c>batch</c> must list for the index to carry surface spans; PanGloss v0.34.0 added it.</summary>
-    internal const string MorphSpansFlag = "--morph-spans";
-
-    /// <summary>Throws the typed refusal when the <c>--describe</c> document does not list <c>batch --morph-spans</c>.</summary>
-    internal static void RequireMorphSpans(string? describeJson)
+    /// <summary>Throws the typed refusal when the parser is too old to run <c>batch</c>.</summary>
+    private void RequireBatchVersion()
     {
-        var listed = false;
-        try
-        {
-            if (describeJson is not null)
-            {
-                using var document = JsonDocument.Parse(describeJson);
-                if (document.RootElement.TryGetProperty("commands", out var commands) && commands.ValueKind == JsonValueKind.Array)
-                    foreach (var command in commands.EnumerateArray())
-                        if (command.TryGetProperty("name", out var name) && name.GetString() == "batch" && command.TryGetProperty("flags", out var flags) &&
-                            flags.ValueKind == JsonValueKind.Array)
-                            listed = flags.EnumerateArray().Any(flag => flag.TryGetProperty("name", out var flagName) && flagName.GetString() == MorphSpansFlag);
-            }
-        }
-        catch (JsonException) { }
-        if (!listed)
-            throw new RealizesIndexException("needs-pangloss-v0.34.0: this PanGloss does not list `batch --morph-spans`, which realizes needs to read each morpheme's " +
-                "surface piece from the corpus parse. Use the PanGloss release Motif pins (v0.34.0 or later).");
-    }
-
-    private string? Describe(CancellationToken cancellationToken)
-    {
-        var spec = new ProcessSpec(executable, ["--describe"]) { EnvironmentSet = ParseSettings(), Deadline = TimeSpan.FromSeconds(15) };
-        using var record = PanGlossSpawnRecord.Begin("realizes-describe", "--describe", spec.ToStartInfo());
-        PanGlossContainmentJob job;
-        try { job = PanGlossContainment.CreateJob(); }
-        catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
-        using var containment = job;
-        switch (new ChildProcesses(job).RunAsync(spec, cancellationToken).GetAwaiter().GetResult())
-        {
-            case ProcessOutcome.Exited exited:
-                record.Ended(exited.ExitCode);
-                return exited.ExitCode == 0 ? exited.StandardOutput : null;
-            case ProcessOutcome.FailedToStart failed:
-                record.NotStarted(failed.Message);
-                return null;
-            case ProcessOutcome.Cancelled:
-                record.Cancelled();
-                throw new OperationCanceledException(cancellationToken);
-            case ProcessOutcome.MemoryKilled killed:
-                record.Ended(killed.ExitCode);
-                return null;
-            case ProcessOutcome.TimedOut:
-                record.TimedOut();
-                return null;
-            default:
-                throw new RealizesIndexException("pangloss --describe was still running after it was stopped, so the cancel is not complete.");
-        }
+        string version;
+        try { version = ParserExecutableIdentity.CheckVersion(executable).Version; }
+        catch (AssessorUnavailableException exception) { throw new RealizesIndexException(exception.Message); }
+        if (PanGlossInterfaceVersions.BatchVersionRefusal(version) is { } tooOld) throw new RealizesIndexException(tooOld);
     }
 
     // Counts the finished rows once a second and republishes them as the heartbeat.

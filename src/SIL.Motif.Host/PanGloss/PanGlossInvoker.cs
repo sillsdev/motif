@@ -236,6 +236,13 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             if (!admission.IsValid)
                 return new PanGlossOutcome.Unavailable(admission.Message)
                     { Containment = containment.Report };
+            if (request is PanGlossRequest.Batch)
+            {
+                var version = await ParserExecutableIdentity.ReadVersionAsync(executable, containment, token).ConfigureAwait(false);
+                // A failed probe is left to the check after the run, which reports it.
+                if (PanGlossInterfaceVersions.BatchVersionRefusal(version.Version) is { } tooOld)
+                    return new PanGlossOutcome.Unavailable(tooOld) { Containment = containment.Report };
+            }
             var outcome = await LaunchAsync(executable, effectiveRequest, containment, cap, token, note: note).ConfigureAwait(false);
             return outcome with { Containment = containment.Report };
         }
