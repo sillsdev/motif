@@ -1814,7 +1814,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             FROM AssessedWords aw
             LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
             WHERE aw.AssessmentId = $id
-            ORDER BY aw.OrdinalIndex, pa.OrdinalIndex;
+            ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
             """;
         command.Parameters.AddWithValue("$id", ownerAssessmentId);
         using var reader = command.ExecuteReader();
@@ -1845,7 +1845,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             }
         }
         if (current is not null) result.Add((currentOrdinal, current));
-        return result;
+        return InOrdinalOrder(result);
     }
 
     private static byte[]? OptionalBlob(NamedColumns row, string column) =>
@@ -2371,7 +2371,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
               FROM AssessedWords aw
               WHERE aw.AssessmentId = $id
                 AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.OrdinalIndex;
+              ORDER BY aw.AssessedWordId;
               """,
             WordProjection.CorrectnessOnly => """
               SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
@@ -2383,7 +2383,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
               FROM AssessedWords aw
               WHERE aw.AssessmentId = $id
                 AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.OrdinalIndex;
+              ORDER BY aw.AssessedWordId;
               """,
             WordProjection.OverviewOnly => """
               SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
@@ -2398,7 +2398,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
               FROM AssessedWords aw
               WHERE aw.AssessmentId = $id
                 AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.OrdinalIndex;
+              ORDER BY aw.AssessedWordId;
               """,
             _ => """
               SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
@@ -2420,7 +2420,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
               LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
               WHERE aw.AssessmentId = $id
                 AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.OrdinalIndex, pa.OrdinalIndex;
+              ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
               """,
         };
         command.Parameters.AddWithValue("$id", ownerAssessmentId);
@@ -2467,11 +2467,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
                         Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf }));
                 }
-                var ordinal = row.Int("OrdinalIndex");
-                if (requireContiguous && ordinal != words.Count)
-                    throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
                 currentWordId = wordId;
-                currentOrdinal = ordinal;
+                currentOrdinal = row.Int("OrdinalIndex");
                 currentWord = row.String("Word");
                 currentOutcome = row.String("Outcome");
                 currentElapsedMs = row.OptionalInt("ElapsedMs");
@@ -2525,8 +2522,15 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
                 Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf }));
         }
+        words = InOrdinalOrder(words);
+        if (requireContiguous && words.Where((word, index) => word.OrdinalIndex != index).Any())
+            throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
         return words;
     }
+
+    // Ordering by ordinal in SQL would sort every payload as temporary data.
+    private static List<(int OrdinalIndex, T Item)> InOrdinalOrder<T>(List<(int OrdinalIndex, T Item)> rows) =>
+        rows.OrderBy(row => row.OrdinalIndex).ToList();
 
     internal sealed record OwnDeltaWords(
         string? BaseAssessmentId,
