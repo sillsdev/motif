@@ -219,7 +219,7 @@ while ($true) {
         Assert-True (@(Get-ChildItem -LiteralPath $folder -Directory).Count -eq 0) "no half-filled $name cache is left"
     }
 
-    # The samples from a local archive, then a linked cache entry: it is refused and rebuilt, and what it pointed at stays.
+    # From a local archive, then with a linked cache entry: it is rebuilt and the link's target stays.
     $env:MOTIF_TEST_CONFORMANCE = $null
     $provision = { @(& pwsh -NoProfile -File (Join-Path $checkout 'evals/Get-SyntheticSamples.ps1') -ArchivePath $archive 2>&1) -join "`n" }
     $output = & $provision
