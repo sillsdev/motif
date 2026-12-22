@@ -70,13 +70,44 @@ public static class MachineScope
     /// <summary>The <c>MOTIF_MACHINE_SCOPE</c> name that isolates this process's machine-wide locks, or null for the real machine.</summary>
     public static string? Name => MotifSettings.NonBlank(MotifSettings.MachineScope);
 
-    /// <summary>The lock file for a lock name: one file per name, shared across temp-folder overrides when machine-wide.</summary>
+    /// <summary>
+    /// The folder holding the current user's lock files. It ignores <c>TMPDIR</c> and the temp root, so two processes of
+    /// one user meet at one file whatever temporary folder each has.
+    /// </summary>
+    internal static string UserLockFolder => HostPlatform.IsWindows
+        ? Path.Combine(MotifDataPaths.UserRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), "Locks")
+        : "/tmp/motif-user-" + UnixNative.GetEffectiveUserId();
+
+    /// <summary>Creates a lock file's folder; a user's Unix folder is also made private, and refused when it is another's.</summary>
+    internal static void PrepareLockFolder(string folder)
+    {
+        if (!HostPlatform.IsWindows && folder == UserLockFolder) SecurePrivateFolder(folder);
+        else Directory.CreateDirectory(folder);
+    }
+
+    /// <summary>Creates <paramref name="folder"/> for this user alone.</summary>
+    /// <exception cref="IOException">The folder is a link or belongs to another user.</exception>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    internal static void SecurePrivateFolder(string folder)
+    {
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        var refusal = $"Motif cannot use the lock folder '{folder}': it must be a folder this user owns. " +
+            "Ask its owner or an administrator to remove it.";
+        Directory.CreateDirectory(folder, ownerOnly);
+        // A link could redirect this user's files into ones someone else chose.
+        if (new DirectoryInfo(folder).LinkTarget is not null) throw new IOException(refusal);
+        // Only the owner may change the mode, so this is also the ownership check.
+        try { File.SetUnixFileMode(folder, ownerOnly); }
+        catch (UnauthorizedAccessException exception) { throw new IOException(refusal, exception); }
+    }
+
+    /// <summary>The lock file for a lock name: one file per name for the machine, or for the current user.</summary>
     internal static string GetLockPath(string name, bool machineWide)
     {
         var identity = machineWide ? "machine:" + name :
             HostPlatform.IsWindows ? "user:" + Environment.UserName + ":" + name :
                 "user:" + UnixNative.GetEffectiveUserId() + ":" + name;
-        var directory = machineWide && !HostPlatform.IsWindows ? "/tmp" : TempRoot;
+        var directory = LockFolder(machineWide);
         if (Name is { } scope)
         {
             directory = ScopeFolder(scope);
@@ -91,11 +122,15 @@ public static class MachineScope
         if (Name is { } scope)
             return Path.Combine(ScopeFolder(scope), machineWide ? "registry-machine" : "registry-user");
 
-        var directory = machineWide && !HostPlatform.IsWindows ? "/tmp" : TempRoot;
+        var directory = LockFolder(machineWide);
         var name = machineWide ? "motif-lock-registry-machine" :
             "motif-lock-registry-user-" + UnixNative.GetEffectiveUserId();
         return Path.Combine(directory, name);
     }
+
+    // Only Unix has a folder every user shares; on Windows each lock file is the current user's own.
+    private static string LockFolder(bool machineWide) =>
+        machineWide && !HostPlatform.IsWindows ? "/tmp" : UserLockFolder;
 
     /// <summary>
     /// The name the PanGloss slots are keyed on: null on the real machine, so every project shares the parser limit, and
@@ -107,8 +142,8 @@ public static class MachineScope
             ? scope + "-" + Sha256Lower(HostPaths.Key(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))))[..12]
             : scope;
 
-    /// <summary>The folder every machine scope's own folder lives in; on Unix it ignores a TMPDIR override so a child finds its parent's scope.</summary>
-    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? TempRoot : "/tmp", "SIL.Motif.MachineScopes");
+    /// <summary>The folder every machine scope's own folder lives in; it ignores temp-folder overrides so a child finds its parent's scope.</summary>
+    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? UserLockFolder : "/tmp", "SIL.Motif.MachineScopes");
 
     /// <summary>The one folder that holds a machine scope's lock files and registry.</summary>
     private static string ScopeFolder(string scope) => Path.Combine(ScopesRoot, Sha256Lower(scope));
@@ -147,12 +182,16 @@ public static class MachineScope
     }
 
     /// <summary>The request file an updater writes to ask idle runners of a gate to exit.</summary>
-    internal static string UpdateRetirementMarker(string gateName) =>
-        GetLockPath(gateName + ".RetireIdleWorkers", machineWide: false) + ".request";
+    internal static string UpdateRetirementMarker(string gateName)
+    {
+        var marker = GetLockPath(gateName + ".RetireIdleWorkers", machineWide: false) + ".request";
+        PrepareLockFolder(Path.GetDirectoryName(marker)!);
+        return marker;
+    }
 
     /// <summary>Holds the lock of <paramref name="kind"/> on <paramref name="key"/>, named by <see cref="LockName"/>.</summary>
     /// <remarks>
-    /// A transient kind removes its lock file on release, so names unique per resource do not pile up in the temp folder.
+    /// A transient kind removes its lock file on release, so names unique per resource do not pile up in the lock folder.
     /// <paramref name="access"/> matters only for the kinds that share a lock between readers.
     /// </remarks>
     internal static WorkerMutexOwner Lock(LockKind kind, string key, string? detail = null,

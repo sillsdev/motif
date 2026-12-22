@@ -25,7 +25,7 @@ internal sealed record PanGlossSlotHolder(
 
     /// <summary>
     /// The record file for a slot set: beside the first slot's lock file on Unix, and in the machine-wide
-    /// ProgramData folder on Windows, where the slots are global and a per-user TEMP would hide the record.
+    /// ProgramData folder on Windows, where the slots are global and a per-user folder would hide the record.
     /// </summary>
     internal static string PathFor(IReadOnlyList<string> slotNames)
     {
