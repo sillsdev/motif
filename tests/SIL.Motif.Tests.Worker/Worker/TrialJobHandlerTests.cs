@@ -492,6 +492,78 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ABudgetStopCountsCaseVariantRowsOnBothSidesAndSizesTheNextLimit()
+    {
+        var parserPath = FakeParser.Copy(Path.Combine(_root, "counted-parser"));
+        var release = Path.Combine(_root, "counted-release");
+        FakeParser.BehaveBesideExecutable(parserPath, new { streamProgress = true, holdEachWordUntil = release });
+        File.WriteAllText(release + ".0", "");
+        File.WriteAllText(release + ".1", "");
+        using var invoker = new PanGlossInvoker(parserPath, new MachinePanGlossQueue(UniqueParserSlotNames("count")));
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = new PanGlossAssessor(new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+        var handler = BuildHandler(lanes, assessor);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "counted rows");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, ["Zzmotiffirst", "Zzmotifsecond"], startRunning: false);
+        using var lane = new SteppedLane(DateTimeOffset.UtcNow);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "count-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromMinutes(5))!;
+        Assert.Equal(job.JobId, claimed.JobId);
+        TrialJobHandler.BudgetDurationForTests.Value = TimeSpan.FromSeconds(240);
+        using var installed = TimingLanes.Use(lane);
+        try
+        {
+            var pending = handler.RunAsync(new ClaimedJob(_jobs, claimed), _project, CancellationToken.None);
+            await Wait.ForAsync(() => pending.IsCompleted || CompletedRows(job.JobId) == 2, TimeSpan.FromSeconds(30));
+            Assert.False(pending.IsCompleted);
+            lane.Advance(TimeSpan.FromSeconds(240));
+            var outcome = await Wait.Bound(pending, "the queued run settled");
+
+            using var result = JsonDocument.Parse(outcome!.ResultJson!);
+            Assert.Equal(2, result.RootElement.GetProperty("wordsDone").GetInt32());
+            Assert.Equal(2, result.RootElement.GetProperty("wordsNotDone").GetInt32());
+            Assert.Equal("Parsing stopped at the time limit of 240 seconds: 2 words done, 2 not done. " +
+                "No Assessment was saved. Run it again with `motif trial --max-seconds 600`. That is an estimate: " +
+                "the whole run at the measured rate, times 1.25, rounded up to 5 minutes.",
+                result.RootElement.GetProperty("message").GetString());
+        }
+        finally { TrialJobHandler.BudgetDurationForTests.Value = null; }
+    }
+
+    // The job's progress is either a stage or a word count; only a word count has rows.
+    private int CompletedRows(string jobId) => _jobs.Get(jobId)?.ProgressJson is { } json &&
+        JsonNode.Parse(json)?["completed"] is { } completed ? completed.GetValue<int>() : 0;
+
+    [Theory]
+    [InlineData(null, 3599, JobStatus.Completed)]
+    [InlineData(null, 3600, JobStatus.StoppedByBudget)]
+    [InlineData(7200, 3600, JobStatus.Completed)]
+    [InlineData(600, 600, JobStatus.StoppedByBudget)]
+    public async Task TheQueuedTimeLimitArmsTheTrialAndTheDefaultIsUnchanged(int? budgetSeconds, int elapsed,
+        JobStatus expected)
+    {
+        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
+        using var installed = TimingLanes.Use(lane);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "queued limit");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false, budgetSeconds: budgetSeconds);
+        var claimed = new JobClaims(_database, lane.Clock).Claim(ProjectWorkspaceKey.Compute(_project), "limit-worker",
+            JobTimestamp.FormatUtc(lane.Clock.GetUtcNow()), TimeSpan.FromHours(3))!;
+        Assert.Equal(job.JobId, claimed.JobId);
+
+        lane.Advance(TimeSpan.FromSeconds(elapsed));
+        var outcome = await handler.RunAsync(new ClaimedJob(_jobs, claimed), _project, CancellationToken.None);
+
+        // A completed Trial records its own end and returns no outcome.
+        Assert.Equal(expected, outcome?.Status ?? _jobs.Get(job.JobId)!.Status);
+    }
+
+    [Fact]
     public void ATrialJobOpensThePublishedBaselineExactlyOnce()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
@@ -2796,10 +2868,10 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
         string? createdUtc = null, bool startRunning = true, JobWordList? wordList = null,
-        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null)
+        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null, int? budgetSeconds = null)
     {
         var inputJson = JsonSerializer.Serialize(new
-            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build },
+            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds },
             SIL.Motif.Contract.MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
             TrialJobHandler.TrialKind, inputJson, createdUtc ?? "2026-08-29T00:00:00Z");

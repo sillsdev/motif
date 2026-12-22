@@ -1366,7 +1366,7 @@ try
                         cancellationToken, pendingWaitTimeout, waitForTerminal: waitForTerminal).GetAwaiter().GetResult()));
                 break;
             }
-            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
+            const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-seconds <seconds>] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var trialProject))
                 return Usage(TrialUsage, asJson);
             if (flags.ContainsKey("words"))
@@ -1375,6 +1375,13 @@ try
             if (flags.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
                 return Usage("--scope takes 'auto' (the default: screen for the words the Proposal can change when that pays), " +
                     "'affected' (always screen) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
+            int? trialBudgetSeconds = null;
+            if (flags.TryGetValue("max-seconds", out var trialBudgetRaw))
+            {
+                if (!int.TryParse(trialBudgetRaw, out var parsedBudget) || parsedBudget is < 60 or > 4294967)
+                    return Usage(TrialUsage, asJson);
+                trialBudgetSeconds = parsedBudget;
+            }
             if (!TrialCostCli.TryRead(flags, out var trialCostTop))
                 return Usage(TrialCostCli.Problem, asJson);
             IReadOnlyList<string>? expectedLosses = null;
@@ -1431,7 +1438,7 @@ try
             var trialWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] " +
-                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
+                "--wait [--max-seconds <seconds>] [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]", asJson, out trialWaitTimeout) is { } trialUsage)
                 return trialUsage;
             var trialResultExit = 0;
             var trialWarnings = RunnerWarnings.Once(Warn);
@@ -1443,7 +1450,7 @@ try
                     new EnqueueTrialRequest(
                         trialProject, CliProductVersion(), positionals[0], flags.GetValueOrDefault("scope"),
                         NoBackground: flags.ContainsKey("no-background"))
-                    { ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain },
+                    { BudgetSeconds = trialBudgetSeconds, ExpectedLosses = expectedLosses, ExpectedGoldDoubled = expectedGoldDoubled, ExpectedCapped = expectedCapped, ExpectedGain = expectedGain },
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null,

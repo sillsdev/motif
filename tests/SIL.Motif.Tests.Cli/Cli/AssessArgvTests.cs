@@ -56,6 +56,21 @@ public sealed class AssessArgvTests : IDisposable
         Assert.Equal("project.not-found", Envelope(result.Error).Code);
     }
 
+    [Theory]
+    [InlineData("59", null)]
+    [InlineData("60", "project.not-found")]
+    public void ATrialTakesTheSameWholeRunTimeLimit(string seconds, string? code)
+    {
+        var missing = Path.Combine(_workerRoot, "absent.fwdata");
+        var result = Run($"trial --project \"{missing}\" proposal/absent --max-seconds {seconds} --json");
+        if (code is not null) Assert.Equal(code, Envelope(result.Error).Code);
+        else
+        {
+            Assert.Equal(1, result.ExitCode);
+            Assert.DoesNotContain("project.not-found", result.Error);
+        }
+    }
+
     [Fact]
     public void TheCollectOptionIsAcceptedAndReachesProjectValidation()
     {

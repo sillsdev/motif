@@ -1,5 +1,6 @@
 using SIL.Motif.Host;
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -127,6 +128,10 @@ public sealed record TrialJobInput(
     /// <summary>The canary sample this Trial measured from outside its Affected Set; null when it drew none.</summary>
     [JsonPropertyName("canary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialCanary? Canary { get; init; }
+
+    /// <summary>The time limit the caller gave; null reads the Default Selection's when the Trial runs.</summary>
+    [JsonPropertyName("budgetSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? BudgetSeconds { get; init; }
 
     /// <summary>The builds that queued this Trial, so a runner of another build stops early. Apply reads the runner's own record.</summary>
     [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -294,13 +299,15 @@ internal sealed class TrialJobHandler
                 ledger = TrialReviewEvidence.Interrupt(ledger, frozen, "before", beforeStop);
             review = new ReviewEvidenceState(frozen, ledger);
         }
-        var seconds = new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
-        var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
+        var seconds = input.BudgetSeconds ?? new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds
+            ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
+        var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
+        var remaining = limit - claim.ClaimElapsed;
         using var budget = new CancellationTokenSource();
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
         using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-        var progress = new BudgetProgress { Total = review?.Inputs.Cases.Count ?? 0 };
+        var progress = new BudgetProgress(TimingLanes.Current.Clock) { Total = review?.Inputs.Cases.Count ?? 0 };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;
         try
         {
@@ -318,7 +325,8 @@ internal sealed class TrialJobHandler
                 return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
             var completed = Volatile.Read(ref progress.Done);
             var unfinished = Math.Max(0, Volatile.Read(ref progress.Total) - completed);
-            var message = $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved.";
+            var message = TimeLimitMessage(limit, completed, unfinished, progress.ParsingTime,
+                input.Limits?.SecondPass is not null);
             var baseline = _baselines.GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             return new JobOutcome(JobStatus.StoppedByBudget, ResultJson: JsonSerializer.Serialize(new
             {
@@ -328,7 +336,29 @@ internal sealed class TrialJobHandler
         }
     }
 
-    private sealed class BudgetProgress { public int Done; public int Total; }
+    private static string TimeLimitMessage(TimeSpan limit, int done, int notDone, TimeSpan? parsing, bool secondPass)
+    {
+        var stopped = string.Create(CultureInfo.InvariantCulture,
+            $"Parsing stopped at the time limit of {limit.TotalSeconds:0} seconds: {done} words done, {notDone} not done. No Assessment was saved.");
+        if (done == 0 || parsing is not { } spent)
+            return stopped + " Run it again with a larger `motif trial --max-seconds <seconds>`; the parsing rate was not measured, so there is no estimate.";
+        var wholeRun = limit.TotalSeconds + notDone * spent.TotalSeconds / done;
+        var suggested = (long)Math.Min(4294967, Math.Ceiling(wholeRun * 1.25 / 300) * 300);
+        return stopped + string.Create(CultureInfo.InvariantCulture,
+            $" Run it again with `motif trial --max-seconds {suggested}`. That is an estimate: the whole run at the measured rate, times 1.25, rounded up to 5 minutes.") +
+            (secondPass ? " It leaves out the second pass for words stopped at the work limit." : "");
+    }
+
+    private sealed class BudgetProgress(TimeProvider clock)
+    {
+        public int Done;
+        public int Total;
+        private long? _parseStarted;
+
+        public void ParserStarted() => _parseStarted ??= clock.GetTimestamp();
+
+        public TimeSpan? ParsingTime => _parseStarted is { } started ? clock.GetElapsedTime(started) : null;
+    }
 
     private sealed class ReviewEvidenceState(Contract.Review.FrozenReviewInputs inputs, TrialReviewLedger ledger)
     {
@@ -494,7 +524,8 @@ internal sealed class TrialJobHandler
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        progress.Total = candidate.Partitions.Sum(partition => partition.Scope.WordForms.Count);
+        // Parser rows, case variants included: the unit progress counts done words in.
+        progress.Total = candidate.Partitions.Sum(partition => partition.Scope.ParsedWords.Count);
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
@@ -606,6 +637,7 @@ internal sealed class TrialJobHandler
                                 }, (forms, executable) =>
                                 {
                                     parserStarted ??= Stopwatch.GetTimestamp();
+                                    progress.ParserStarted();
                                 })
                                 .ConfigureAwait(false)
                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,

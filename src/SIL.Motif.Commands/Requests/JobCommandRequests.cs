@@ -29,6 +29,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>The default Selection the Trial froze when it was queued; null when it names its own words.</summary>
     internal SIL.Motif.Worker.Jobs.FrozenDefaultSelection? FrozenSelection { get; init; }
 
+    /// <summary>Time limit in seconds for the Trial's run and its before side; null uses the saved Parsing setting.</summary>
+    public int? BudgetSeconds { get; init; }
+
     /// <summary>Words the author declares as intended losses before this Trial is queued.</summary>
     public IReadOnlyList<string>? ExpectedLosses { get; init; }
 
