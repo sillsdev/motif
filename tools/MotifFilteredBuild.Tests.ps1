@@ -60,7 +60,17 @@ try {
         New-Item -ItemType Directory -Force -Path (Split-Path (Join-Path $root $target)) | Out-Null
         Set-Content -LiteralPath (Join-Path $root $target) -Value '<Project />'
     }
-    Set-Content -LiteralPath (Join-Path $root 'Motif.sln') -Value ''
+    function Set-Solution {
+        param([string[]] $Project, [string[]] $NotBuilt = @())
+        $lines = foreach ($target in $Project) {
+            $id = "{$([Array]::IndexOf($targets, $target))}"
+            "Project(`"{C}`") = `"p`", `"$($target.Replace('/', '\'))`", `"$id`""
+            "$id.Debug|Any CPU.ActiveCfg = Debug|Any CPU"
+            if ($NotBuilt -notcontains $target) { "$id.Debug|Any CPU.Build.0 = Debug|Any CPU" }
+        }
+        Set-Content -LiteralPath (Join-Path $root 'Motif.sln') -Value $lines
+    }
+    Set-Solution $targets
     Set-Content -LiteralPath (Join-Path $root '.gitignore') -Value 'bin/'
     $allStamps = 'compile-tests_A_A.csproj-Debug,compile-tests_B_B.csproj-Debug,compile-tools_SampleProjects_S.csproj-Debug'
 
@@ -88,6 +98,19 @@ try {
 
     $null = Invoke-Compile $targets[1] -Force
     Assert-Equal (Join-Path $root $targets[1]) $builds[0].Target 'One project builds from its own project file.'
+
+    Set-Solution $targets -NotBuilt $targets[1]
+    $output = Invoke-Compile $targets -Force
+    Assert-Equal 1 $LASTEXITCODE 'A target the solution does not build fails.'
+    Assert-Equal 0 $builds.Count 'Nothing builds when a target would be skipped.'
+    Assert-Equal '' (Get-Stamps) 'A skipped target is never stamped, nor are the others.'
+    if (($output | Out-String) -notmatch 'does not build tests/B/B\.csproj in Debug') { throw "The failure must name the target: $output" }
+
+    Set-Solution $targets[0, 2]
+    $output = Invoke-Compile $targets -Force
+    Assert-Equal 1 $LASTEXITCODE 'A target outside the solution fails.'
+    if (($output | Out-String) -notmatch 'add it to Motif\.sln') { throw "The failure must say what to do: $output" }
+    Set-Solution $targets
 
     $dotnetState.ExitCode = 1
     $output = Invoke-Compile $targets -Force

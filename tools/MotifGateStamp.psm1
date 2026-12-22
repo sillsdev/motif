@@ -423,6 +423,30 @@ function Get-MotifCompileGate {
 
 <#
   .SYNOPSIS
+  Why a Motif.sln build in this configuration would not compile the project, or $null when it would.
+
+  .DESCRIPTION
+  -Target is the repository-relative project path. MSBuild skips a project with no Build.0 line and still exits 0.
+#>
+function Get-MotifSolutionBuildProblem {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $Configuration,
+        [Parameter(Mandatory)][string] $Target
+    )
+
+    $solutionPath = Join-Path $RepoRoot 'Motif.sln'
+    $solution = if ([IO.File]::Exists($solutionPath)) { [IO.File]::ReadAllText($solutionPath) } else { '' }
+    $entry = '"' + [regex]::Escape($Target.Replace('/', '\')) + '", "(\{[^}]+\})"'
+    if ($solution -notmatch $entry) { return "$Target is not in Motif.sln; add it to Motif.sln." }
+    if (-not $solution.Contains("$($Matches[1]).$Configuration|Any CPU.Build.0 = $Configuration|")) {
+        return "Motif.sln does not build $Target in $Configuration; add its '$Configuration|Any CPU.Build.0' line."
+    }
+}
+
+<#
+  .SYNOPSIS
   True when a current compile stamp covers one built project: its own, or that of a Motif.sln that builds it.
 
   .DESCRIPTION
@@ -444,12 +468,7 @@ function Test-MotifCompileVouched {
     $arguments = @{ RepoRoot = $RepoRoot; Configuration = $Configuration; Snapshot = $Snapshot; Peek = $true }
     if ((Get-MotifCompileGate @arguments -Target $Target).Skip) { return $true }
 
-    $solutionPath = Join-Path $RepoRoot 'Motif.sln'
-    if (-not [IO.File]::Exists($solutionPath)) { return $false }
-    $solution = [IO.File]::ReadAllText($solutionPath)
-    $entry = '"' + [regex]::Escape($Target.Replace('/', '\')) + '", "(\{[^}]+\})"'
-    if ($solution -notmatch $entry) { return $false }
-    if (-not $solution.Contains("$($Matches[1]).$Configuration|Any CPU.Build.0 = $Configuration|")) { return $false }
+    if (Get-MotifSolutionBuildProblem -RepoRoot $RepoRoot -Configuration $Configuration -Target $Target) { return $false }
     return (Get-MotifCompileGate @arguments -Target 'Motif.sln').Skip
 }
 
@@ -460,7 +479,8 @@ function Test-MotifCompileVouched {
   .DESCRIPTION
   Several targets build through a solution filter over Motif.sln, written to bin/.cache/build-targets.slnf: a
   build per target walks the project graph they share again each time. The caller holds the worktree lock, so
-  nothing else writes that file. LASTEXITCODE is the build's, or 0 when nothing needed building.
+  nothing else writes that file. LASTEXITCODE is the build's, or 0 when nothing needed building, or 1 when
+  Motif.sln would not compile one of the targets.
 
   .PARAMETER OnSkip
   Called with the name of each target a stamp covers.
@@ -500,6 +520,13 @@ function Invoke-MotifStampedCompile {
     if ($gates.Count -eq 0) { return }
     $toBuild = Join-Path $RepoRoot @($gates.Keys)[0]
     if ($gates.Count -gt 1) {
+        $problems = @($gates.Keys | ForEach-Object { Get-MotifSolutionBuildProblem -RepoRoot $RepoRoot -Configuration $Configuration -Target $_ })
+        if ($problems.Count -gt 0) {
+            Write-Host ''
+            $problems | ForEach-Object { Write-Host "Build failed: $_" -ForegroundColor Red }
+            $global:LASTEXITCODE = 1
+            return
+        }
         $toBuild = Join-Path $RepoRoot 'bin/.cache/build-targets.slnf'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $toBuild) | Out-Null
         # MSBuild matches a filter's entry against the solution's own spelling of the path, which uses backslashes.
