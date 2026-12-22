@@ -243,6 +243,16 @@ $repoRoot = $PSScriptRoot
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 $ioStart = Get-MotifProcessIo
 $ioAfterBuild = $null
+# On Linux each step runs under a counter that also waits for what outlives it, so no step's writes go unseen.
+$python = if ($IsLinux) { Get-Command python3 -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 }
+$countingPython = if ($python) { $python.Source }
+$counterScript = Join-Path $repoRoot 'tools/motif-count-writes.py'
+$uncounted = [Collections.Generic.List[string]]::new()
+if ($IsLinux -and -not $countingPython) {
+    $uncounted.Add('every step: python3 was not found, so a process that outlives its parent is not counted')
+}
+# Commands run inline, with no step of their own: what outlives one of them is in no figure.
+$notMeasured = [Collections.Generic.List[string]]::new()
 Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
 $ciRun = Test-MotifCiRun
 # Refused before anything is locked, swept or built.
@@ -389,6 +399,7 @@ if ($Changed) {
             # Nothing usable is shared yet: fetch the newest CI-built map for an ancestor of HEAD.
             Write-Host '  no usable coverage map in the shared folder; fetching one with tools/Get-TestMap.ps1' -ForegroundColor Cyan
             Push-Location $repoRoot
+            $notMeasured.Add('the coverage map download')
             try { & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Get-TestMap.ps1') -RepositoryRoot $repoRoot -MaxMapAge $MaxMapAge }
             finally { Pop-Location }
             $mapToRead = Find-MotifTestMap -RepoRoot $repoRoot -Directory $defaultMapDirectory -MaxMapAge $MaxMapAge
@@ -453,6 +464,7 @@ if ($SkipBuild) {
     if ($guardGate.Skip) { Write-Step 'grammar-data worktree guard -- skipped: inputs unchanged since its last pass' }
     else {
         Write-Step 'grammar-data worktree guard'
+        $notMeasured.Add('the grammar-data guard')
         & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') -Mode Worktree -RepositoryRoot $repoRoot -Changed
         $buildExitCode = $LASTEXITCODE
         if ($buildExitCode -eq 0) { Complete-MotifGate $guardGate }
@@ -462,8 +474,28 @@ else {
     $buildArguments = @{ Configuration = $Configuration }
     if ($Project) { $buildArguments.Project = $Project -join ',' }
     if ($NoProcessSweep) { $buildArguments.NoProcessSweep = $true }
-    & pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') @buildArguments
-    $buildExitCode = $LASTEXITCODE
+    if ($countingPython) {
+        $buildCounts = Join-Path ([IO.Path]::GetTempPath()) "motif-build-writes-$PID"
+        New-Item -ItemType Directory -Force -Path $buildCounts | Out-Null
+        $buildReceipt = Join-Path $buildCounts 'build gate.io'
+        Set-Content -LiteralPath "$buildReceipt.uncounted" -Value 'no receipt was written'
+        $buildReceiptRead = $false
+        try {
+            & $countingPython -I -S $counterScript $buildReceipt `
+                pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') @buildArguments
+            $buildExitCode = $LASTEXITCODE
+            foreach ($line in @(Get-MotifUncountedWrites -Directory $buildCounts)) { $uncounted.Add($line) }
+            $buildReceiptRead = $true
+        }
+        finally {
+            if (-not $buildReceiptRead) { $uncounted.Add('build gate: stopped before its receipt was read') }
+            Remove-Item -LiteralPath $buildCounts -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    else {
+        & pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') @buildArguments
+        $buildExitCode = $LASTEXITCODE
+    }
 }
 Write-PhaseDuration 'build gate'
 $ioAfterBuild = Get-MotifProcessIo
@@ -690,17 +722,18 @@ foreach ($stale in @($diskResultsRoot, $resultsRoot | Select-Object -Unique)) {
     if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
 }
 New-Item -ItemType Directory -Force -Path $resultsRoot | Out-Null
-# Each step runs under a shell that saves what it wrote, so the run can say which step the bytes belong to.
-$countWrites = if ($IsLinux) { Join-Path $repoRoot 'tools/motif-count-writes.sh' }
+# The counter saves what each step wrote, so the run can say which step the bytes belong to.
 $stepIoDirectory = Join-Path $resultsRoot 'io'
-if ($countWrites) {
+if ($countingPython) {
     Remove-Item -LiteralPath $stepIoDirectory -Recurse -Force -ErrorAction SilentlyContinue
     New-Item -ItemType Directory -Force -Path $stepIoDirectory | Out-Null
 }
 function Get-StepStart([string] $Step, [string[]] $Arguments) {
-    if (-not $countWrites) { return @{ FilePath = 'pwsh'; ArgumentList = $Arguments } }
+    if (-not $countingPython) { return @{ FilePath = 'pwsh'; ArgumentList = $Arguments } }
     $counter = Join-Path $stepIoDirectory "$Step.io"
-    return @{ FilePath = '/bin/sh'; ArgumentList = @(('"{0}"' -f $countWrites), ('"{0}"' -f $counter), 'pwsh') + $Arguments }
+    Set-Content -LiteralPath "$counter.uncounted" -Value 'no receipt was written'
+    $counted = @('-I', '-S', ('"{0}"' -f $counterScript), ('"{0}"' -f $counter), 'pwsh')
+    return @{ FilePath = $countingPython; ArgumentList = $counted + $Arguments }
 }
 if ($resultsInRam) {
     New-Item -ItemType Directory -Force -Path $diskResultsRoot | Out-Null
@@ -766,6 +799,7 @@ if ($Coverage) {
 if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
     $phaseClocks['process hygiene regression'] = [Diagnostics.Stopwatch]::StartNew()
     Write-Step 'worktree process hygiene regression'
+    $notMeasured.Add('the process hygiene regression')
     & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Test-MotifProcessHygiene.Tests.ps1')
     $hygieneExitCode = $LASTEXITCODE
     Write-PhaseDuration 'process hygiene regression'
@@ -799,6 +833,7 @@ if ($preparePortable -and $All -and -not $Filter -and -not $Quarantined -and -no
             $shardCount = [int] ($cliSample.Shard.Split('/')[1])
             $listArguments = @('test', $cliSample.Assembly, '--configuration', $Configuration, '--nologo', '--no-build', '--list-tests')
             if ($runFilter) { $listArguments += @('--filter', $runFilter) }
+            $notMeasured.Add('the test listing')
             $listOutput = & dotnet @listArguments 2>&1
             if ($LASTEXITCODE -eq 0) {
                 $headerIndex = -1
@@ -899,11 +934,11 @@ $jobs = foreach ($run in $testRuns) {
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
             $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
             $runSettings, $testThreads, $(if ($run.NeedsPortable) { $portablePrepare } else { $null }),
-            $mapDirectory, $classSelectionFile, $HangDump.IsPresent, $countWrites,
+            $mapDirectory, $classSelectionFile, $HangDump.IsPresent, $countingPython, $counterScript,
             (Join-Path $stepIoDirectory "$($run.Label).io") -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
             $inputPath, $inputToken, $coverageAdapter, $coverageSettings, $threads, $portablePrepare,
-            $mapDirectory, $classSelectionFile, $hangDump, $countWrites, $counter)
+            $mapDirectory, $classSelectionFile, $hangDump, $countingPython, $counterScript, $counter)
         $projectClock = [Diagnostics.Stopwatch]::StartNew()
         if ($portablePrepare) {
             $portablePrepare.WaitForExit()
@@ -964,9 +999,10 @@ $jobs = foreach ($run in $testRuns) {
         if ($threads -gt 0) { $arguments += @('--', ('xUnit.MaxParallelThreads={0}' -f $threads)) }
         # Without -NoNewWindow, Start-Process gives every project its own console window for the whole run.
         $command = 'dotnet'
-        if ($countWrites) {
-            $arguments = @(('"{0}"' -f $countWrites), ('"{0}"' -f $counter), $command) + $arguments
-            $command = '/bin/sh'
+        if ($countingPython) {
+            [IO.File]::WriteAllText("$counter.uncounted", "no receipt was written`n")
+            $arguments = @('-I', '-S', ('"{0}"' -f $counterScript), ('"{0}"' -f $counter), $command) + $arguments
+            $command = $countingPython
         }
         $process = Start-Process -FilePath $command -ArgumentList $arguments -PassThru -NoNewWindow `
             -RedirectStandardInput $inputPath -RedirectStandardOutput $log -RedirectStandardError $errorLog
@@ -1064,6 +1100,7 @@ foreach ($outcome in $outcomes) {
     $userFiltered = [bool] ($Filter -or $Quarantined)
     $empty = $null
     if ($userFiltered -and $counters.total -eq 0) {
+        $notMeasured.Add('the test listing')
         $empty = Get-MotifEmptyRunVerdict -ExitCode $outcome.ExitCode -CrashReasons $crashReasons -Filter $runFilter `
             -Assembly ($testRuns | Where-Object Label -eq $outcome.Name).Assembly -Configuration $Configuration `
             -InputPath (Join-Path $resultsRoot "$($outcome.Name).stdin") -LogPath "$($outcome.Log).list.txt"
@@ -1234,19 +1271,25 @@ finally {
     }
     $diskWrites = Get-MotifDiskWrites -Start $ioStart -AfterBuild $ioAfterBuild -End (Get-MotifProcessIo)
     # Read before the RAM scratch that holds the counter files is removed.
-    if ($diskWrites -and $resultsRoot) { $diskWrites.steps = Get-MotifStepWrites -Directory (Join-Path $resultsRoot 'io') -DiskWrites $diskWrites }
+    if ($diskWrites -and $resultsRoot) {
+        $ioDirectory = Join-Path $resultsRoot 'io'
+        foreach ($line in @(Get-MotifUncountedWrites -Directory $ioDirectory)) { $uncounted.Add($line) }
+        $diskWrites.steps = Get-MotifStepWrites -Directory $ioDirectory -DiskWrites $diskWrites
+    }
+    if ($diskWrites) {
+        if ($null -eq $script:runExit -or $stoppedByError) { $uncounted.Add('the run was stopped, so what was still running is not counted') }
+        $diskWrites.uncounted = @($uncounted)
+        $diskWrites.notMeasured = @($notMeasured | Select-Object -Unique)
+    }
     if ($testSlot) { $testSlot.Dispose() }
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     if ($callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }
     $env:MOTIF_TEST_PREPARED_ROOT = $callerPreparedRoot
     if ($diskWrites) {
-        Write-Host ('Disk writes: {0:N1} MiB gross, {1:N1} MiB cancelled, of which the build gate {2:N1} MiB gross{3}' -f
-            ($diskWrites.grossBytes / 1MB), ($diskWrites.cancelledBytes / 1MB), ($diskWrites.buildGrossBytes / 1MB),
-            $(if ($scratch -and $scratch.Record.Contains('resultsBytes')) { '; results held {0:N1} MiB, fixtures {1:N1} MiB' -f ($scratch.Record.resultsBytes / 1MB), ($scratch.Record.fixtureBytes / 1MB) }))
-        if ($ciRun -and $diskWrites.Contains('steps')) {
-            Write-Host '  gross MiB  cancelled MiB  step'
-            foreach ($row in $diskWrites.steps) { Write-Host ('  {0,9:N1}  {1,13:N1}  {2}' -f ($row.grossBytes / 1MB), ($row.cancelledBytes / 1MB), $row.step) }
+        $held = if ($scratch -and $scratch.Record.Contains('resultsBytes')) {
+            '; results held {0:N1} MiB, fixtures {1:N1} MiB' -f ($scratch.Record.resultsBytes / 1MB), ($scratch.Record.fixtureBytes / 1MB)
         }
+        Format-MotifDiskWrites -DiskWrites $diskWrites -Held $held -Steps:$ciRun | ForEach-Object { Write-Host $_ }
     }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         scratch = $(if ($scratch) { $scratch.Record })

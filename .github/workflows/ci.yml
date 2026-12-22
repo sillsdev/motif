@@ -449,6 +449,7 @@ jobs:
           path: |
             /dev/shm/motif-test-results/test-results/run-shard.json
             /dev/shm/motif-test-results/test-results/**/*.trx
+            /dev/shm/motif-test-results/test-results/portable-package*.log
           if-no-files-found: ignore
           retention-days: 14
 

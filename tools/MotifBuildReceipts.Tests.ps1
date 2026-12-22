@@ -66,10 +66,61 @@ try {
 
     if ($IsLinux) {
         $steps = New-Item -ItemType Directory -Path (Join-Path $base 'step io')
-        & /bin/sh (Join-Path $PSScriptRoot 'motif-count-writes.sh') (Join-Path $steps 'a step.io') sh -c 'exit 7'
+        $counter = Join-Path $PSScriptRoot 'motif-count-writes.py'
+        & python3 -I -S $counter (Join-Path $steps 'a step.io') sh -c 'exit 7'
         Assert-Equal 7 $LASTEXITCODE 'A counted step keeps its exit code.'
         $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
         Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
+
+        # On disk on purpose: a write to tmpfs is not counted.
+        $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")
+        try {
+            $orphanIo = Join-Path $disk 'orphan.io'
+            & python3 -I -S $counter $orphanIo sh -c '(sleep 0.5; head -c 1048576 /dev/zero >"$1") >/dev/null 2>&1 &' sh (Join-Path $disk 'late')
+            if ((Get-MotifProcessIo -Path $orphanIo).WriteBytes -lt 1MB) { throw 'What an orphan wrote after its parent ended is not counted.' }
+            Assert-Equal 0 @(Get-MotifUncountedWrites -Directory $disk).Count 'A figure that waited for everything is complete.'
+
+            $whole = [ordered]@{ grossBytes = 2MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @() }
+            if ((Format-MotifDiskWrites -DiskWrites $whole) -match 'INCOMPLETE|at least') { throw 'A whole figure reads as partial.' }
+
+            $split = [ordered]@{
+                grossBytes = 5MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @(); notMeasured = @('one', 'two')
+                steps = @([pscustomobject]@{ step = 'portable package preparation'; grossBytes = 3MB; cancelledBytes = 0 })
+            }
+            $printed = @(Format-MotifDiskWrites -DiskWrites $split)
+            Assert-Equal '  package step 3.0 MiB; everything else 2.0 MiB|  not measured: whatever outlives one, two' ($printed[1..2] -join '|') 'The total without the package step, and what no figure covers.'
+
+            # Bookkeeping that fails leaves the command's exit code alone.
+            $gone = New-Item -ItemType Directory -Path (Join-Path $disk 'gone')
+            & python3 -I -S $counter (Join-Path $gone 'x.io') sh -c 'rm -r "$1"; exit 7' sh $gone 2>$null
+            Assert-Equal 7 $LASTEXITCODE 'A counter that cannot write its receipt returns the exit code of the command.'
+
+            # No receipt is not a zero: the figure stays partial until one can be read.
+            $unread = New-Item -ItemType Directory -Path (Join-Path $disk 'unread')
+            Set-Content -LiteralPath (Join-Path $unread 'y.io') -Value ''
+            Assert-Equal 'y: its receipt cannot be read' (@(Get-MotifUncountedWrites -Directory $unread) -join ';') 'An unreadable receipt is named.'
+
+            $env:MOTIF_WRITE_COUNT_WAIT_SECONDS = '0.2'
+            $pidFile = Join-Path $disk 'survivor.pid'
+            & python3 -I -S $counter (Join-Path $disk 'survivor.io') sh -c 'sleep 30 >/dev/null 2>&1 & echo $! >"$1"' sh $pidFile
+            $survivor = [int] (Get-Content -LiteralPath $pidFile)
+            try {
+                if (-not (Get-Process -Id $survivor -ErrorAction SilentlyContinue)) { throw 'The counter ended a process it was only waiting for.' }
+                Assert-Equal "survivor: pid $survivor sleep 30" (@(Get-MotifUncountedWrites -Directory $disk) -join ';') 'What is still running is named.'
+                $whole.uncounted = @(Get-MotifUncountedWrites -Directory $disk)
+                $printed = @(Format-MotifDiskWrites -DiskWrites $whole)
+                if ($printed[0] -notmatch '^Disk writes: INCOMPLETE, at least ' -or $printed[1] -notmatch "not counted: survivor: pid $survivor ") {
+                    throw 'A partial figure reads as whole.'
+                }
+                $partial = Get-MotifStepWrites -Directory $disk -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 0; buildCancelledBytes = 0 })
+                if ($partial.step -notcontains 'survivor (incomplete)') { throw "The step's own row does not say it is partial." }
+            }
+            finally { Stop-Process -Id $survivor -ErrorAction SilentlyContinue }
+        }
+        finally {
+            $env:MOTIF_WRITE_COUNT_WAIT_SECONDS = $null
+            Remove-Item -LiteralPath $disk -Recurse -Force
+        }
     }
 
     # test.ps1's exit codes, on a throwaway checkout with a stub build gate, so no dotnet runs.
@@ -83,7 +134,7 @@ try {
     }
     New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'tools') | Out-Null
     Copy-Item -LiteralPath (Join-Path $source 'test.ps1') -Destination $checkout
-    Copy-Item -Path (Join-Path $source 'tools/*.psm1') -Destination (Join-Path $checkout 'tools')
+    Copy-Item -Path (Join-Path $source 'tools/*.psm1'), (Join-Path $source 'tools/motif-count-writes.py') -Destination (Join-Path $checkout 'tools')
     Write-CheckoutFile 'build.ps1' 'if ($env:STUB_BUILD_HANGS) { Set-Content -LiteralPath $env:STUB_BUILD_HANGS -Value up; Start-Sleep 120 }; exit 0'
     Write-CheckoutFile 'Motif.sln' 'Project("{X}") = "P.Tests", "tests\P.Tests\P.Tests.csproj", "{Y}"'
     Write-CheckoutFile 'tests/P.Tests/P.Tests.csproj' '<Project><PropertyGroup><IsTestProject>true</IsTestProject><MotifTestDefaultLevel>Unit</MotifTestDefaultLevel></PropertyGroup></Project>'
@@ -110,9 +161,29 @@ try {
             Assert-Equal 0 $LASTEXITCODE "$($case.Key) exits 0: $($output -join "`n")"
         }
 
+        # A host without python3: the run goes on and says that its figure is partial.
+        $tools = New-Item -ItemType Directory -Path (Join-Path $base 'tools without python')
+        foreach ($name in 'pwsh', 'git', 'sh', 'bash', 'env', 'uname') {
+            $found = (Get-Command $name -CommandType Application | Select-Object -First 1).Source
+            New-Item -ItemType SymbolicLink -Path (Join-Path $tools $name) -Target $found | Out-Null
+        }
+        $savedPath = $env:PATH
+        try {
+            $env:PATH = "$tools"
+            $output = @(& pwsh -NoProfile -File (Join-Path $checkout 'test.ps1') -NoProcessSweep -Quarantined 2>&1) -join "`n"
+            Assert-Equal 0 $LASTEXITCODE "Without python3 the run goes on: $output"
+        }
+        finally { $env:PATH = $savedPath }
+        if ($output -notmatch 'Disk writes: INCOMPLETE' -or $output -notmatch 'not counted: every step: python3 was not found') {
+            throw "Without python3 the figure does not say it is partial, and why: $output"
+        }
+
         $started = Join-Path $base 'build-started'
         $env:STUB_BUILD_HANGS = $started
         $log = Join-Path $base 'interrupted.log'
+        $scratch = New-Item -ItemType Directory -Path (Join-Path $base 'interrupted tmp')
+        $savedTmp = $env:TMPDIR
+        $env:TMPDIR = "$scratch"
         # A group of its own to signal as a terminal does, with SIGINT restored in case this test inherited it ignored.
         $run = Start-Process -FilePath 'env' -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
             -ArgumentList '--default-signal=INT', 'setsid', 'pwsh', '-NoProfile', '-File', (Join-Path $checkout 'test.ps1'), '-NoProcessSweep', '-All', '-Project', 'P.Tests'
@@ -122,7 +193,13 @@ try {
         if (-not (Test-Path -LiteralPath $started)) { throw "The interrupted run never reached its build: $(Get-Content -LiteralPath $log, "$log.err" -Raw)" }
         & /bin/kill -INT -- "-$($run.Id)"
         if (-not $run.WaitForExit(60000)) { $run.Kill($true); throw 'The interrupted run did not end.' }
+        $env:TMPDIR = $savedTmp
+        $printed = Get-Content -LiteralPath $log -Raw
         Assert-Equal 130 $run.ExitCode "An interrupted run exits 130: $(Get-Content -LiteralPath $log, "$log.err" -Raw)"
+        if ($printed -notmatch 'Disk writes: INCOMPLETE' -or $printed -notmatch 'not counted: build gate') {
+            throw "An interrupted build gate reads as whole: $printed"
+        }
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $scratch -Filter 'motif-build-writes-*').Count 'The interrupted run leaves no counter folder.'
     }
     finally {
         $env:CI = $savedCi
