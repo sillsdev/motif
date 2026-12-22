@@ -688,6 +688,18 @@ foreach ($stale in @($diskResultsRoot, $resultsRoot | Select-Object -Unique)) {
     if (Test-Path -LiteralPath $stale) { Remove-Item -LiteralPath $stale -Recurse -Force }
 }
 New-Item -ItemType Directory -Force -Path $resultsRoot | Out-Null
+# Each step runs under a shell that saves what it wrote, so the run can say which step the bytes belong to.
+$countWrites = if ($IsLinux) { Join-Path $repoRoot 'tools/motif-count-writes.sh' }
+$stepIoDirectory = Join-Path $resultsRoot 'io'
+if ($countWrites) {
+    Remove-Item -LiteralPath $stepIoDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    New-Item -ItemType Directory -Force -Path $stepIoDirectory | Out-Null
+}
+function Get-StepStart([string] $Step, [string[]] $Arguments) {
+    if (-not $countWrites) { return @{ FilePath = 'pwsh'; ArgumentList = $Arguments } }
+    $counter = Join-Path $stepIoDirectory "$Step.io"
+    return @{ FilePath = '/bin/sh'; ArgumentList = @(('"{0}"' -f $countWrites), ('"{0}"' -f $counter), 'pwsh') + $Arguments }
+}
 if ($resultsInRam) {
     New-Item -ItemType Directory -Force -Path $diskResultsRoot | Out-Null
     Set-Content -LiteralPath (Join-Path $diskResultsRoot 'results-location.txt') -Value @(
@@ -824,8 +836,8 @@ if ($preparePortable) {
     Write-Step 'prepare selected test artifacts: portable Worker package (in the background)'
     $portableInput = Join-Path $resultsRoot 'portable-package.stdin'
     [IO.File]::WriteAllText($portableInput, 'portable-package')
-    $portablePrepare = Start-Process -FilePath 'pwsh' -PassThru -NoNewWindow `
-        -ArgumentList @('-NoProfile', '-File', ('"{0}"' -f $prepareTestArtifacts), '-Configuration', $Configuration) `
+    $prepareStart = Get-StepStart 'portable package preparation' @('-NoProfile', '-File', ('"{0}"' -f $prepareTestArtifacts), '-Configuration', $Configuration)
+    $portablePrepare = Start-Process @prepareStart -PassThru -NoNewWindow `
         -RedirectStandardInput $portableInput -RedirectStandardOutput (Join-Path $resultsRoot 'portable-package.log') `
         -RedirectStandardError (Join-Path $resultsRoot 'portable-package.stderr.log')
     [void] $portablePrepare.Handle
@@ -851,7 +863,8 @@ $regressionRuns = foreach ($regression in $regressions) {
     $regressionInput = Join-Path $resultsRoot "regression-$regressionName.stdin"
     [IO.File]::WriteAllText($regressionInput, "regression-$regressionName")
     $regressionLog = Join-Path $resultsRoot "regression-$regressionName.log"
-    $regressionProcess = Start-Process -FilePath 'pwsh' -ArgumentList $regressionArguments -PassThru -NoNewWindow `
+    $regressionStart = Get-StepStart $regression.Name $regressionArguments
+    $regressionProcess = Start-Process @regressionStart -PassThru -NoNewWindow `
         -RedirectStandardInput $regressionInput -RedirectStandardOutput $regressionLog `
         -RedirectStandardError (Join-Path $resultsRoot "regression-$regressionName.stderr.log")
     [void] $regressionProcess.Handle
@@ -884,10 +897,11 @@ $jobs = foreach ($run in $testRuns) {
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
             $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
             $runSettings, $testThreads, $(if ($run.NeedsPortable) { $portablePrepare } else { $null }),
-            $mapDirectory, $classSelectionFile, $HangDump.IsPresent -ScriptBlock {
+            $mapDirectory, $classSelectionFile, $HangDump.IsPresent, $countWrites,
+            (Join-Path $stepIoDirectory "$($run.Label).io") -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
             $inputPath, $inputToken, $coverageAdapter, $coverageSettings, $threads, $portablePrepare,
-            $mapDirectory, $classSelectionFile, $hangDump)
+            $mapDirectory, $classSelectionFile, $hangDump, $countWrites, $counter)
         $projectClock = [Diagnostics.Stopwatch]::StartNew()
         if ($portablePrepare) {
             $portablePrepare.WaitForExit()
@@ -947,7 +961,12 @@ $jobs = foreach ($run in $testRuns) {
         # RunSettings arguments follow a literal -- and must come last; xUnit hands them to the sharded framework.
         if ($threads -gt 0) { $arguments += @('--', ('xUnit.MaxParallelThreads={0}' -f $threads)) }
         # Without -NoNewWindow, Start-Process gives every project its own console window for the whole run.
-        $process = Start-Process -FilePath 'dotnet' -ArgumentList $arguments -PassThru -NoNewWindow `
+        $command = 'dotnet'
+        if ($countWrites) {
+            $arguments = @(('"{0}"' -f $countWrites), ('"{0}"' -f $counter), $command) + $arguments
+            $command = '/bin/sh'
+        }
+        $process = Start-Process -FilePath $command -ArgumentList $arguments -PassThru -NoNewWindow `
             -RedirectStandardInput $inputPath -RedirectStandardOutput $log -RedirectStandardError $errorLog
         $summarySeenAt = $null
         $stopReason = $null
@@ -1211,15 +1230,21 @@ finally {
         }
         catch { Write-Warning "no failure report could be written, and the results are removed: $($_.Exception.Message)" }
     }
+    $diskWrites = Get-MotifDiskWrites -Start $ioStart -AfterBuild $ioAfterBuild -End (Get-MotifProcessIo)
+    # Read before the RAM scratch that holds the counter files is removed.
+    if ($diskWrites -and $resultsRoot) { $diskWrites.steps = Get-MotifStepWrites -Directory (Join-Path $resultsRoot 'io') -DiskWrites $diskWrites }
     if ($testSlot) { $testSlot.Dispose() }
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     if ($callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }
     $env:MOTIF_TEST_PREPARED_ROOT = $callerPreparedRoot
-    $diskWrites = Get-MotifDiskWrites -Start $ioStart -AfterBuild $ioAfterBuild -End (Get-MotifProcessIo)
     if ($diskWrites) {
         Write-Host ('Disk writes: {0:N1} MiB gross, {1:N1} MiB cancelled, of which the build gate {2:N1} MiB gross{3}' -f
             ($diskWrites.grossBytes / 1MB), ($diskWrites.cancelledBytes / 1MB), ($diskWrites.buildGrossBytes / 1MB),
             $(if ($scratch -and $scratch.Record.Contains('resultsBytes')) { '; results held {0:N1} MiB, fixtures {1:N1} MiB' -f ($scratch.Record.resultsBytes / 1MB), ($scratch.Record.fixtureBytes / 1MB) }))
+        if ($ciRun -and $diskWrites.Contains('steps')) {
+            Write-Host '  gross MiB  cancelled MiB  step'
+            foreach ($row in $diskWrites.steps) { Write-Host ('  {0,9:N1}  {1,13:N1}  {2}' -f ($row.grossBytes / 1MB), ($row.cancelledBytes / 1MB), $row.step) }
+        }
     }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         scratch = $(if ($scratch) { $scratch.Record })

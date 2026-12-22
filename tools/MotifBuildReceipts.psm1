@@ -110,6 +110,30 @@ function Get-MotifDiskWrites {
 
 <#
   .SYNOPSIS
+  One row per step of a run, largest first, from the counter files motif-count-writes.sh saved in -Directory.
+
+  .DESCRIPTION
+  -DiskWrites is the run's total. The build gate has its own row, and what no counted step wrote is the last kind of
+  row: test.ps1 itself, and steps that were stopped before they could be counted.
+#>
+function Get-MotifStepWrites {
+    param([string] $Directory, $DiskWrites)
+
+    $rows = @([pscustomobject]@{ step = 'build gate'; grossBytes = $DiskWrites.buildGrossBytes; cancelledBytes = $DiskWrites.buildCancelledBytes })
+    $rows += foreach ($file in Get-ChildItem -LiteralPath $Directory -Filter '*.io' -File -ErrorAction SilentlyContinue) {
+        $io = Get-MotifProcessIo -Path $file.FullName
+        if ($io) { [pscustomobject]@{ step = $file.BaseName; grossBytes = $io.WriteBytes; cancelledBytes = $io.CancelledBytes } }
+    }
+    $rows += [pscustomobject]@{
+        step = 'test.ps1 and uncounted steps'
+        grossBytes = $DiskWrites.grossBytes - ($rows | Measure-Object grossBytes -Sum).Sum
+        cancelledBytes = $DiskWrites.cancelledBytes - ($rows | Measure-Object cancelledBytes -Sum).Sum
+    }
+    return @($rows | Sort-Object grossBytes -Descending)
+}
+
+<#
+  .SYNOPSIS
   The folder test.ps1 writes a run's results to when they are kept: under MOTIF_TEST_RESULTS_ROOT, else bin/<Configuration>.
 #>
 function Get-MotifTestResultsDirectory {
@@ -204,5 +228,5 @@ function Get-MotifDirectoryBytes {
     return [long] 0
 }
 
-Export-ModuleMember -Function Get-MotifReceiptDirectory, Add-MotifReceipt, Get-MotifHeadSha, Get-MotifProcessIo, Get-MotifDiskWrites,
+Export-ModuleMember -Function Get-MotifReceiptDirectory, Add-MotifReceipt, Get-MotifHeadSha, Get-MotifProcessIo, Get-MotifDiskWrites, Get-MotifStepWrites,
     Get-MotifTestResultsDirectory, Write-MotifTestFailureReport, Get-MotifDirectoryBytes

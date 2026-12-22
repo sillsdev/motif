@@ -64,6 +64,14 @@ try {
     if ((Get-Content -LiteralPath $report -Raw) -notmatch 'did not finish') { throw 'The report does not say the run did not finish.' }
     if ([IO.FileInfo]::new($report).Length -gt 4096) { throw 'The report passed the bound it was given.' }
 
+    if ($IsLinux) {
+        $steps = New-Item -ItemType Directory -Path (Join-Path $base 'step io')
+        & /bin/sh (Join-Path $PSScriptRoot 'motif-count-writes.sh') (Join-Path $steps 'a step.io') sh -c 'exit 7'
+        Assert-Equal 7 $LASTEXITCODE 'A counted step keeps its exit code.'
+        $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
+        Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
+    }
+
     # test.ps1's exit codes, on a throwaway checkout with a stub build gate, so no dotnet runs.
     if (-not $IsLinux) { return }
     $checkout = Join-Path $base 'checkout'

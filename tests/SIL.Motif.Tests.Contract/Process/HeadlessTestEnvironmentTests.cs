@@ -7,7 +7,7 @@ namespace SIL.Motif.Tests.Contract.Process;
 public sealed class HeadlessTestEnvironmentTests
 {
     [RequiresLinuxTheory]
-    [InlineData("test.ps1", "$repoRoot = $PSScriptRoot", "Start-Process -FilePath 'dotnet'")]
+    [InlineData("test.ps1", "$repoRoot = $PSScriptRoot", "Start-Process -FilePath $command")]
     [InlineData("textediting/test.ps1", "$projectPath = Join-Path", "& dotnet @testArguments")]
     public void TestScriptClearsLinuxDisplayVariablesBeforeStartingTests(string path, string startupMarker,
         string launchMarker)
