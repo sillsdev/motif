@@ -82,6 +82,8 @@ try {
     Assert-Equal ($targets.Replace('/', '\') -join ',') ($builds[0].Projects -join ',') 'The filter spells projects as Motif.sln does.'
     Assert-Equal '../../Motif.sln' (Get-Content -Raw -LiteralPath $builds[0].Target | ConvertFrom-Json).solution.path 'The filter names the solution from its own folder.'
     if ($builds[0].Arguments -cnotcontains '-m:2') { throw 'The node argument must reach the build.' }
+    $keepConfiguration = '-p:ShouldUnsetParentConfigurationAndPlatform=false'
+    if ($builds[0].Arguments -cnotcontains $keepConfiguration) { throw 'A filter build must pass its configuration to references outside the solution.' }
     Assert-Equal 'A, B, S' ($script:started -join '|') 'The start callback names the targets once.'
     Assert-Equal $allStamps (Get-Stamps) 'Each target has its own stamp.'
     $stamp = Get-Content -Raw -LiteralPath (Join-Path $root 'bin/.cache/gate-stamps/compile-tests_A_A.csproj-Debug') | ConvertFrom-Json
@@ -98,6 +100,7 @@ try {
 
     $null = Invoke-Compile $targets[1] -Force
     Assert-Equal (Join-Path $root $targets[1]) $builds[0].Target 'One project builds from its own project file.'
+    if ($builds[0].Arguments -ccontains $keepConfiguration) { throw 'A project build needs no configuration override.' }
 
     Set-Solution $targets -NotBuilt $targets[1]
     $output = Invoke-Compile $targets -Force

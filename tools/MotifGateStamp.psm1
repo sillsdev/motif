@@ -527,6 +527,9 @@ function Invoke-MotifStampedCompile {
             $global:LASTEXITCODE = 1
             return
         }
+        # A solution build builds a reference the solution does not list (textediting) in its default
+        # configuration, Debug, unless this is false.
+        $BuildArgument += '-p:ShouldUnsetParentConfigurationAndPlatform=false'
         $toBuild = Join-Path $RepoRoot 'bin/.cache/build-targets.slnf'
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $toBuild) | Out-Null
         # MSBuild matches a filter's entry against the solution's own spelling of the path, which uses backslashes.
