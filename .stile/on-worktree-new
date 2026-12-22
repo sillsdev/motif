@@ -2,12 +2,16 @@
 # Run by `stile worktree new` in the new worktree. Seeds bin/Debug and obj from the build seed for this commit, if there is
 # one (tools/Restore-BuildSeed.ps1). No seed is a normal miss (exit 0, cold worktree). A seed that is attempted and fails, or a
 # missing pwsh, fails the hook (stile then fails worktree creation and keeps the worktree). MOTIF_BUILD_SEED=0 opts out.
-# First it copies the pinned test inputs into the worktree (evals/Get-PinnedInputs.ps1). That step never fails the hook:
-# what is still missing is printed last.
+# First it copies the pinned test inputs into the worktree (evals/Get-PinnedInputs.ps1). That step never fails the hook
+# and ends within about 20 s: what is still missing is printed last.
 if command -v pwsh >/dev/null 2>&1 && [ -f evals/Get-PinnedInputs.ps1 ]; then
-    if inputs=$(pwsh -NoProfile -File evals/Get-PinnedInputs.ps1 2>&1); then
+    # stile kills a slow hook and fails the worktree, so `timeout`, where there is one, backs up the script's budget.
+    bound=""
+    command -v timeout >/dev/null 2>&1 && bound="timeout 20"
+    if inputs=$($bound pwsh -NoProfile -File evals/Get-PinnedInputs.ps1 -BudgetSeconds 14 2>&1); then
         printf '%s\n' "$inputs" | tail -n 1
     else
+        if [ $? -eq 124 ]; then inputs="pinned inputs: MISSING (not ready in 20 s); run pwsh ./evals/Get-PinnedInputs.ps1"; fi
         trap 'printf "%s\n" "$inputs" | tail -n 3' EXIT
     fi
 fi

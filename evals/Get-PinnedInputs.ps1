@@ -4,16 +4,20 @@
 
   .DESCRIPTION
   .stile/on-worktree-new runs this in each new worktree and test.ps1 does the same before it builds; run it by
-  hand in a worktree that predates them. Exit code 1 names each set that is still missing.
+  hand in a worktree that predates them. It replaces a damaged copy from the cache. Exit code 1 names each set
+  that is still missing.
+
+  .PARAMETER BudgetSeconds
+  The time downloads and lock waits may take in all.
 #>
 [CmdletBinding()]
-param()
+param([double] $BudgetSeconds = 120)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 Import-Module (Join-Path $repositoryRoot 'tools/MotifPinnedInputs.psm1') -Force
-$missing = @(Initialize-MotifPinnedInputs -RepoRoot $repositoryRoot)
+$missing = @(Initialize-MotifPinnedInputs -RepoRoot $repositoryRoot -BudgetSeconds $BudgetSeconds)
 if ($missing.Count -eq 0) {
     Write-Output 'pinned inputs: ready'
     exit 0

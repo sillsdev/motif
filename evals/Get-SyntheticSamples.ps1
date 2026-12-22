@@ -19,11 +19,12 @@ function Receive-Archive([string] $Path) {
     for ($attempt = 1; $attempt -le 4; $attempt++) {
         if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Force }
         try {
-            Invoke-WebRequest -Uri $lock.asset -OutFile $Path -TimeoutSec 30
+            Receive-MotifPinnedDownload -Url $lock.asset -Path $Path -ExpectedBytes ([long] $lock.bytes) `
+                -ExpectedHash ([string] $lock.sha256) -FollowRedirects
             break
         }
         catch {
-            if ($attempt -eq 4) { throw }
+            if ($attempt -eq 4 -or (Get-MotifPinnedInputSecondsLeft) -le $delays[$attempt - 1]) { throw }
             Write-Warning "Synthetic sample download attempt $attempt of 4 failed: $($_.Exception.Message). Retrying in $($delays[$attempt - 1]) seconds."
             Start-Sleep -Seconds $delays[$attempt - 1]
         }

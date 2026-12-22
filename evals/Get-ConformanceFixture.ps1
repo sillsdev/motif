@@ -174,53 +174,6 @@ function Assert-VerifiedCache([string] $Path) {
     return $root
 }
 
-function Receive-PinnedFile([string] $Url, [string] $Path, [int] $ExpectedBytes, [string] $ExpectedHash) {
-    $handler = [Net.Http.HttpClientHandler]::new()
-    $handler.AllowAutoRedirect = $false
-    $client = [Net.Http.HttpClient]::new($handler)
-    $cancellation = [Threading.CancellationTokenSource]::new([TimeSpan]::FromSeconds(30))
-    $response = $null
-    $source = $null
-    $destination = $null
-    try {
-        $response = $client.GetAsync(
-            $Url, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $cancellation.Token
-        ).GetAwaiter().GetResult()
-        if (-not $response.IsSuccessStatusCode) {
-            throw "Pinned conformance request returned HTTP $([int]$response.StatusCode): $Url"
-        }
-        if ($null -ne $response.Content.Headers.ContentLength -and
-            $response.Content.Headers.ContentLength -ne $ExpectedBytes) {
-            throw "Pinned conformance response has an unexpected content length: $Url"
-        }
-
-        $source = $response.Content.ReadAsStreamAsync($cancellation.Token).GetAwaiter().GetResult()
-        $destination = [IO.FileStream]::new($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-        $buffer = [byte[]]::new(8192)
-        $total = 0
-        while (($read = $source.ReadAsync($buffer, 0, $buffer.Length, $cancellation.Token).GetAwaiter().GetResult()) -gt 0) {
-            $total += $read
-            if ($total -gt $ExpectedBytes) { throw "Pinned conformance response exceeded its byte limit: $Url" }
-            $destination.Write($buffer, 0, $read)
-        }
-        $destination.Flush($true)
-        $destination.Dispose()
-        $destination = $null
-
-        if ($total -ne $ExpectedBytes) { throw "Pinned conformance response ended at $total bytes: $Url" }
-        $actualHash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($actualHash -ne $ExpectedHash) { throw "Pinned conformance response SHA-256 mismatch: $Url" }
-    }
-    finally {
-        if ($destination) { $destination.Dispose() }
-        if ($source) { $source.Dispose() }
-        if ($response) { $response.Dispose() }
-        $cancellation.Dispose()
-        $client.Dispose()
-        $handler.Dispose()
-    }
-}
-
 if (-not [string]::IsNullOrWhiteSpace($env:MOTIF_TEST_CONFORMANCE)) {
     $configuredPath = [IO.Path]::GetFullPath($env:MOTIF_TEST_CONFORMANCE)
     Write-Output (Assert-VerifiedCache $configuredPath)
@@ -240,7 +193,7 @@ $null = Install-MotifPinnedInput -Set 'conformance' -Key $commit -Target $target
             $destination = Join-Path $root $relativePath
             New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
             $uri = "https://raw.githubusercontent.com/sillsdev/machine/$commit/$([string]$file.sourcePath)"
-            Receive-PinnedFile $uri $destination ([int]$file.bytes) ([string]$file.sha256)
+            Receive-MotifPinnedDownload -Url $uri -Path $destination -ExpectedBytes ([int]$file.bytes) -ExpectedHash ([string]$file.sha256)
         }
     }
 Write-Output (Assert-VerifiedCache $target)
