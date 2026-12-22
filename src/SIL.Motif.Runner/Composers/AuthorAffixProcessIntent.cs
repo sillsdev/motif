@@ -109,8 +109,6 @@ internal static class AffixProcessIntentShape
                 throw new InvalidOperationException("Input part names must be nonblank and unique.");
             if ((part.Phoneme is null ? 0 : 1) + (part.NaturalClass is null ? 0 : 1) + (part.Remaining ? 1 : 0) != 1)
                 throw new InvalidOperationException("An input part needs exactly one phoneme, natural class or remaining stem.");
-            if (part.Remaining && index != input.Count - 1)
-                throw new InvalidOperationException("The remaining-stem part must be unique and last.");
         }
         var expanded = 0;
         var inserts = false;
@@ -148,9 +146,8 @@ internal static class AffixProcessIntentShape
             }
         }
         if (expanded > 256) throw new InvalidOperationException("A process supports at most 256 expanded output mappings.");
-        var remaining = input.FirstOrDefault(part => part.Remaining);
-        if (remaining is not null && copies[remaining.Name] == 0)
-            throw new InvalidOperationException("The remaining-stem part must be copied at least once; omitting it deletes the stem.");
+        if (input.Any(part => part.Remaining && copies[part.Name] == 0))
+            throw new InvalidOperationException("Every remaining-stem part must be copied at least once; omitting one deletes stem material.");
         if (copies.Values.All(count => count == 0))
             throw new InvalidOperationException("An output that copies no input part deletes the whole stem.");
         if (!inserts && copies.Values.All(count => count == 1))

@@ -88,15 +88,16 @@ public sealed class AuthorAffixProcessIntentTests
     }
 
     [Fact]
-    public void RemainingPartMustBeUniqueAndLast()
+    public void EveryRemainingPartMustBeCopied()
     {
         var id = CanonicalId.Mint().Value;
         var authored = JsonSerializer.SerializeToElement(new
         {
             morphType = id, gloss = "x", analysisWs = "en", msa = new { kind = "unclassified", category = id },
             input = new[] { new { name = "a", remaining = true }, new { name = "b", remaining = true } },
-            output = new[] { new { copy = "a" }, new { copy = "b" }, new { copy = "a" } },
+            output = new[] { new { copy = "a" }, new { copy = "a" } },
         });
-        Assert.Throws<ContractParseException>(() => AuthorAffixProcessIntentParser.Parse(authored));
+        var failure = Assert.Throws<ContractParseException>(() => AuthorAffixProcessIntentParser.Parse(authored));
+        Assert.Contains("remaining-stem part", failure.Message, StringComparison.Ordinal);
     }
 }
