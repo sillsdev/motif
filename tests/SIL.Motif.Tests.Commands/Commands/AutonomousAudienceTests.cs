@@ -98,7 +98,6 @@ public sealed class AutonomousAudienceTests
 
     [Theory]
     [InlineData("word read-state")]
-    [InlineData("store artifacts")]
     [InlineData("pending-changes")]
     public void TheDeveloperDiagnosticsStayOnTheDeveloperSurface(string name) =>
         Assert.Equal(CommandSurface.Developer, Command(name).Surface);

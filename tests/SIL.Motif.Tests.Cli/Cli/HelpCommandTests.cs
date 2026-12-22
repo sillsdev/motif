@@ -178,8 +178,10 @@ public sealed class HelpCommandTests : HelpTestBase
         Assert.Matches(@"guide decide\s+\[Released\]", guide.Output);
         Assert.Matches(@"guide check\s+\[Released\] \S", guide.Output);
 
-        Assert.DoesNotContain("[Developer]", Run(false, "help", "store").Output, StringComparison.Ordinal);
-        Assert.Contains("[Developer]", Run(true, "help", "store").Output, StringComparison.Ordinal);
+        var released = Run(false, "help", "proposal");
+        Assert.Equal(0, released.ExitCode);
+        Assert.DoesNotContain("[Developer]", released.Output, StringComparison.Ordinal);
+        Assert.Contains("[Developer]", Run(true, "help", "proposal").Output, StringComparison.Ordinal);
     }
 
     [Fact]
