@@ -23,7 +23,7 @@ public class MotifSqliteConnection : SqliteConnection
     /// <summary>Applies the settings to an open connection another library created.</summary>
     public static void Configure(SqliteConnection connection) => SetTemporaryStore(connection, "MEMORY");
 
-    /// <summary>Puts temporary data on disk until disposal, for a rewrite as large as the whole database.</summary>
+    /// <summary>Puts temporary data on disk until disposal, for work too large to hold in memory.</summary>
     internal static IDisposable UseTemporaryFiles(SqliteConnection connection)
     {
         SetTemporaryStore(connection, "FILE");
