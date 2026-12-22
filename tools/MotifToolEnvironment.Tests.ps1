@@ -52,7 +52,7 @@ try {
         $savedTmpDir = $env:TMPDIR
         try {
             $env:TMPDIR = $link
-            # Linux: tmpfs only when the shared-memory folder and RAM have room. The clock, memory and free space are faked.
+            # Linux: tmpfs only with room in shared memory and RAM. Clock, memory and free space are faked.
             $shm = Join-Path $root 'shm'
             [IO.Directory]::CreateDirectory($shm) | Out-Null
             $script:now = 0.0
@@ -206,7 +206,7 @@ try {
             $env:TMPDIR = $link
             $fullLock.Dispose()
 
-            # A CI shard's runner: an 8 GB shared-memory folder and about 14 GB of RAM keep its processes, and twelve would fit.
+            # A CI runner (8 GB shared memory, 14 GB of RAM) keeps its processes, and twelve would fit.
             foreach ($processes in 3, 12) {
                 $placed = Invoke-Placement -Processes $processes -Memory 14300MB -Free 7993MB -Extra $real
                 Assert-Equal 'memory-fine' $placed.Record.reason "A CI runner places $processes processes at once."
