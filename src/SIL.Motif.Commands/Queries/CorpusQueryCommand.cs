@@ -320,7 +320,7 @@ public static class CorpusQueryCommand
         var readsForMore = comparing || readingColumns.Count > 0 || request.ReadParse && !string.IsNullOrWhiteSpace(request.GrammarPath) || request.WithExport || readingsOnly || OnlyViaLowering.UsesReadings(where) || liveState || groupsRead || seqItems.Count > 0 || twinParse;
         var usesReadings = readsForMore || approvedWords is not null;
         // An approved comparison reads no other word's parse, so it parses no other word unless something else does.
-        var approvedOnly = approvedWords is not null && !readsForMore && !request.ParseAllWords && !request.WithParse && request.Out is null && realizes is null
+        var approvedOnly = approvedWords is not null && !readsForMore && !request.ParseAllWords && request.Out is null
             && !QueryExprTools.Leaves(where).Select(leaf => leaf.Field).Concat(groupsColumns ?? []).Contains(CorpusFormsQuery.SignatureColumn);
         MorphSeqPlan? seqPlan = null;
         StructureMap? draftStructure = null;
@@ -391,14 +391,12 @@ public static class CorpusQueryCommand
                 var indexStart = clock.Elapsed.TotalMilliseconds;
                 try
                 {
-                    // PanGloss is not started for an empty word list.
-                    built = approvedOnly && atWords.Count == 0 ? new ParseIndexAt(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false, 0, "")
-                        : RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
+                    built = RealizesParseIndexCache.GetOrBuild(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, request.GrammarPath!, atWords,
                         indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, readLimits.Value), notice ?? (_ => { }), cancellationToken, request.ProjectPath,
-                        waiting: Waiting(request));
+                        waiting: Waiting(request), covering: approvedOnly ? [.. corpus.Words.Select(word => word.Form)] : null);
                 }
                 catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
-                if (atWords.Count > 0) Phase(built.Built ? "index-build" : "index-load", indexStart);
+                Phase(built.Built ? "index-build" : "index-load", indexStart);
                 targetIdentity = comparing || request.WithExport ? ReadingIdentities.OpenOrRefuse(request.GrammarPath!) : null;
                 IReadingIdentity? activeIdentity = targetIdentity is null ? null
                     : ReadingIdentities.Freeze(targetIdentity, built.Index, needEntries: signatureForm == SignatureForm.Morphs || request.WithExport);
@@ -412,6 +410,11 @@ public static class CorpusQueryCommand
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
                 readingsReport = readings.Report(reported, needsClasses);
+                if (approvedOnly)
+                {
+                    const string scope = "This covers only the approved words that occur in the source, and no others.";
+                    readingsReport = readingsReport with { Note = readingsReport.Note is { } told ? told + " " + scope : scope };
+                }
                 if (request.WithExport)
                 {
                     var byAllomorphs = new ParsedReadings(built.Index, null, activeIdentity, SignatureForm.Allomorphs) { IndexKey = readings.IndexKey };

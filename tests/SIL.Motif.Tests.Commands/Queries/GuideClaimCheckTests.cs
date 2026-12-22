@@ -148,6 +148,14 @@ public sealed class GuideClaimCheckTests : IDisposable
         Line("dims", [Root("dim"), (Diminutive, "s")])) + "\n";
 
     [Fact]
+    public void TheApprovedRunOfAClaimAsksForEveryWordToBeParsed()
+    {
+        var seen = new List<CorpusFormsRequest>();
+        Check(Source("morph(PL)"), seen: seen);
+        Assert.True(seen[0] is { Approved: not null, ParseAllWords: true });
+    }
+
+    [Fact]
     public void EveryWordOfTheWordsBlockFallsInOneOfTheFiveClasses()
     {
         var (runs, findings) = Check(Source("morph(PL)", exceptions: ["gas", "bus"]));

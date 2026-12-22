@@ -967,9 +967,12 @@ internal static class RealizesParseIndexCache
     /// hears before a slow build starts and, while another query holds the build, who holds it, how far it is and where this query stands.
     /// <paramref name="project"/> names the project for that notice. A cached index that holds unanswered words has just those parsed once more, where a builder
     /// may run, and is written back when one answered; a busy build or a failed parse returns it as it is, its words still marked.
+    /// A stored index of <paramref name="covering"/>, a larger word list, answers instead when every one of <paramref name="words"/> finished in it.
+    /// An empty word list prepares the grammar and parses nothing.
     /// </summary>
     public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
-        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
+        IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null,
+        IReadOnlyList<string>? covering = null)
     {
         words = Keys(words);
         var clock = Stopwatch.StartNew();
@@ -978,6 +981,10 @@ internal static class RealizesParseIndexCache
         string PathNow() => Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
         var path = PathNow();
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+        if (covering is not null && TryRead(Path.Combine(root, KeyFor(grammar.Digest, covering, builder.Identity)), notice) is { } whole
+            && words.All(word => whole.Get(word) is { Status: not (IndexedStatus.TimedOut or IndexedStatus.Failed) }))
+            return At(whole, false);
+        if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false);
         var stored = TryRead(path, notice);
         // A parse is due, so take the input now and key on what it really holds.
         var due = builder.CanBuild && (stored is null || HasWordsToParse(path, stored, builder));

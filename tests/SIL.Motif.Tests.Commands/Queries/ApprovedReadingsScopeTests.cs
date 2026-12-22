@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
@@ -16,10 +17,14 @@ public sealed class ApprovedReadingsScopeTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    // Every word parses to nothing; "slow" times out.
+    private static readonly Guid Msa = Guid.Parse("00000000-0000-0000-0000-0000000000c1");
+
+    // Every word parses to nothing unless Morph is set, which gives "alpha" one; "slow" times out.
     private sealed class Counting : IRealizesIndexBuilder
     {
         public List<string[]> Asked { get; } = [];
+
+        public bool Morph { get; set; }
 
         public string Identity { get; } = "approved-scope".PadRight(16, '0');
 
@@ -30,11 +35,17 @@ public sealed class ApprovedReadingsScopeTests : IDisposable
             File.WriteAllLines(path, words.Select((word, index) => new JsonObject
             {
                 ["schema"] = "pangloss.parse-analysis", ["schemaVersion"] = 1, ["index"] = index, ["word"] = word, ["elapsedMs"] = 0,
-                ["capped"] = false, ["timedOut"] = word == "slow", ["invalidShape"] = false, ["analyses"] = new JsonArray(), ["unavailable"] = new JsonArray(),
+                ["capped"] = false, ["timedOut"] = word == "slow", ["invalidShape"] = false, ["analyses"] = Morph && word == "alpha" ? OneMorph() : new JsonArray(), ["unavailable"] = new JsonArray(),
             }.ToJsonString()));
             return path;
         }
     }
+
+    private static JsonArray OneMorph() => new(new JsonObject
+    {
+        ["morphs"] = new JsonArray(new JsonObject { ["form"] = "x", ["msa"] = Msa.ToString("D"), ["inflType"] = null, ["guessedString"] = null }),
+        ["morphSpans"] = new JsonObject { ["morphemes"] = new JsonArray(), ["segmentCount"] = 1, ["surface"] = "alpha", ["unattributed"] = new JsonArray() },
+    });
 
     private const string Source = "Alpha\t9\nslow\t7\nother\t5\nmore\t3\nlast\t1\n";
     private static readonly string[] AllWords = ["alpha", "last", "more", "other", "slow"];
@@ -109,6 +120,56 @@ public sealed class ApprovedReadingsScopeTests : IDisposable
     {
         Run(Request("alpha") with { Out = Path.Combine(_folder, "rows.jsonl") });
         Assert.Equal(AllWords, Assert.Single(_builder.Asked));
+    }
+
+    [Fact]
+    public void ACallerThatSharesTheParseGetsEveryWordParsed()
+    {
+        Run(Request("alpha") with { ParseAllWords = true });
+        Assert.Equal(AllWords, Assert.Single(_builder.Asked));
+    }
+
+    // realizes parses the whole Source itself, so the comparison reads that index and adds none of its own.
+    [Fact]
+    public void ARealizesQueryParsesTheSourceOnce()
+    {
+        _builder.Morph = true;
+        Run(Request("alpha") with { ProjectPath = null, Where = "realizes(msa:" + CanonicalId.FromGuid(Msa).Value + ", attested)" });
+        Assert.Equal(AllWords, Assert.Single(_builder.Asked));
+    }
+
+    [Fact]
+    public void AStoredIndexOfTheWholeSourceIsReadInsteadOfParsing()
+    {
+        var request = Request("alpha", "gone");
+        Run(request with { Approved = null, Where = "readings >= 0" });
+        var response = Run(request);
+        Assert.Single(_builder.Asked);
+        Assert.Equal(1, response.ReadingsInfo!.Types);
+    }
+
+    [Fact]
+    public void AStoredIndexWhereAnApprovedWordTimedOutIsNotRead()
+    {
+        var request = Request("slow");
+        Run(request with { Approved = null, Where = "readings >= 0" });
+        Run(request);
+        Assert.Equal(["slow"], _builder.Asked[^1]);
+    }
+
+    [Theory]
+    [InlineData("alpha")]
+    [InlineData("gone")]
+    public void AMissingGrammarIsReportedWhetherOrNotAnApprovedWordIsInTheSource(string approved)
+    {
+        var request = Request(approved) with { GrammarPath = Path.Combine(_folder, "no-such-grammar.json") };
+        Assert.ThrowsAny<IOException>(() => Run(request));
+    }
+
+    [Fact]
+    public void TheResponseSaysTheParseCoversTheComparedWordsOnly()
+    {
+        Assert.Contains("only the approved words that occur in the source", Run(Request("alpha")).ReadingsInfo!.Note);
     }
 
     [Fact]
