@@ -536,6 +536,97 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.Equal(0, gate.LostWords);
     }
 
+    private static ParseWordEvidence Rejected(string word) => NoAnalysis(word) with { InvalidShape = true };
+
+    private static AvailableTrialResult Declared(string[] words, ParseWordEvidence[] before, ParseWordEvidence[] after,
+        GainGatePolicy? gainGate = null, string[]? expectedLosses = null, string[]? expectedCapped = null)
+    {
+        TrialReviewObservation[] Observed(ParseWordEvidence[] side) => words.Select((word, i) =>
+            new TrialReviewObservation("case-" + word, word, side[i].Capped ? "capped" : OutcomeOf(side[i]), side[i])).ToArray();
+        var seed = SeedTrial(_ => (Observed(before), Observed(after)), words, declaredGate: true, gainGate: gainGate,
+            addsObject: gainGate is not null, expectedLosses: expectedLosses, expectedCapped: expectedCapped);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            return Assert.IsType<AvailableTrialResult>(read.Value);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public void WordsAnEmptyInventoryRejectedBeforeAreMeasuredAndStillCounted()
+    {
+        var gained = Enumerable.Range(0, 20).Select(index => "gain-" + index.ToString("D2")).ToArray();
+        string[] words = [.. gained, "never-parsed", "never-rejected"];
+
+        var result = Declared(words, words.Select(Rejected).ToArray(),
+            [.. gained.Select(Analysed), NoAnalysis("never-parsed"), Rejected("never-rejected")]);
+
+        Assert.Null(result.Gate!.Reason);
+        Assert.Equal(TrialGateState.Green, result.Gate.State);
+        Assert.Equal(22, result.Report.Summary.Incomplete.Before.Reasons.Single(item => item.Reason == "invalid-evidence").Cases);
+        Assert.Equal(1, result.Report.Summary.Incomplete.After.Reasons.Single(item => item.Reason == "invalid-evidence").Cases);
+        Assert.Equal(20, result.Report.Summary.Gains!.GeneratedGained + result.Report.Summary.Gains.AttestedGained);
+    }
+
+    [Theory]
+    [InlineData("no-analysis", "rejected")]
+    [InlineData("analysed", "rejected")]
+    [InlineData("timed-out", "analysed")]
+    [InlineData("rejected", "timed-out")]
+    [InlineData("timed-out", "rejected")]
+    public void ADeclaredWordStaysUnmeasuredWhenOnlyTheProposalRejectsItOrASearchStopped(string before, string after)
+    {
+        ParseWordEvidence Side(string kind, string word) => kind switch
+        {
+            "rejected" => Rejected(word), "timed-out" => TimedOut(word), "analysed" => Analysed(word), _ => NoAnalysis(word),
+        };
+        var result = Declared(["gain", "held"], [Rejected("gain"), Side(before, "held")],
+            [Analysed("gain"), Side(after, "held")], expectedLosses: ["held"]);
+
+        Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+        Assert.Contains("not fully measured", result.Gate.Reason);
+    }
+
+    [Fact]
+    public void ADeclaredSetTheInventoryRejectsWholeOnBothSidesProvesNothing()
+    {
+        var result = Declared(["one", "two"], [Rejected("one"), Rejected("two")], [Rejected("one"), Rejected("two")]);
+
+        Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+        Assert.Contains("proves nothing: gold", result.Gate.Reason);
+    }
+
+    [Fact]
+    public void WordsRejectedBeforeDoNotSwitchTheGainGateOff()
+    {
+        var result = Declared(["one", "two"], [Rejected("one"), Rejected("two")], [Analysed("one"), NoAnalysis("two")],
+            new GainGatePolicy(GainGateMode.Hold, 1));
+
+        Assert.Equal(GainOutcome.UnderThreshold, result.Report.Summary.Gains!.Gate.Outcome);
+        Assert.Equal(TrialGateState.Unmeasured, result.Gate!.State);
+    }
+
+    [Fact]
+    public void AnExpectedCappedWordTheInventoryRejectedBeforeIsExcused()
+    {
+        var result = Declared(["gain", "word"], [Rejected("gain"), Rejected("word")], [Analysed("gain"), CappedEvidence],
+            expectedCapped: ["word"]);
+
+        Assert.Equal(TrialGateState.Green, result.Gate!.State);
+    }
+
+    [Fact]
+    public void AKnownNonwordRejectedBeforeAndParsedAfterIsNewlyAccepted()
+    {
+        var negative = new ReviewAssertion("no", "no", null, ReferenceAuthority.Human, "actor", "1", false, true, true, []);
+        var facts = new ReviewCaseFacts("case", "key", "word", "ws", Rejected("word"), Analysed("word"), [negative],
+            [new ReviewMembership("never", "case", "negative", 1, null, null, ["no"])]) { IdentityAvailable = true };
+
+        Assert.True(ReviewCaseClassifier.Compare(facts).NewlyAcceptedNegative);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

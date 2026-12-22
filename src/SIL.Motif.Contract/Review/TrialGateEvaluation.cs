@@ -5,6 +5,9 @@ namespace SIL.Motif.Contract.Review;
 /// <summary>The shared verdict over a Trial's captured facts, independent of retained detail pages.</summary>
 public static class TrialGateEvaluation
 {
+    /// <summary>Ends a gate reason that no declared expected loss can clear.</summary>
+    public const string NoLossWaiverRemedy = "then run a fresh Trial.";
+
     /// <summary>Identifies reports that cannot determine whether an approved word gained an unapproved second Reading.</summary>
     public const string HoldIdentityUnavailable = "reading-hold-identity-unavailable";
 

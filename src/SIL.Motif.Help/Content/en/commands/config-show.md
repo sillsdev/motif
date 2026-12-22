@@ -56,6 +56,20 @@ A set's `role` is `regression` or `reference` for gold words, `negative` for kno
 
 The Trial freezes their source, membership, expectation and policy digests. Autonomous Apply requires complete measurement and the current declaration; changing a Selection, manifest or policy requires a fresh Trial.
 
+A word the Baseline's phoneme inventory cannot segment counts as measured with no Reading, so a project's first
+sound system can be applied; the report still counts it. A word only the Proposal's inventory rejects stays
+unmeasured, because that can hide a loss. A capitalised word rejected as written also needs its lowercase form
+measured on both sides. If that form stops parsing it is a lost word, which `--expect-loss` naming either spelling
+excuses on a new Trial; in a negative set a lost parse is what the set wants. A lowercase form that was not measured
+holds the gate and no declared loss excuses it. A declared set whose
+every word, lowercase forms included, is rejected on both sides proves nothing and is not green: add a word the new
+phoneme inventory can segment, or take the set out of `[gate]`, then run a fresh Trial.
+
+A word in a declared `negative` set, or its lowercase form, that had no Reading before and has one after holds the
+gate in every project, whether or not the project has a whole-word assertion for it. Fix the grammar, or take a word
+that is in fact valid out of the negative set, then run a fresh Trial. No declared expectation excuses it. A word that
+already had a Reading before, as written or in lowercase, is already accepted and does not hold the gate.
+
 The gate reuses these existing settings:
 
 ```toml

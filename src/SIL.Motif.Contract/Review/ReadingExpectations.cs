@@ -44,7 +44,8 @@ public sealed record ReadingCoverageGap(string Set, long Missing, IReadOnlyList<
 /// <summary>The words of one declared gate set that failed (or were waived) for one reason.</summary>
 /// <param name="Kind">
 /// <c>lost</c>, <c>changed</c> or <c>partial-loss</c> (gold); <c>newly-parsing</c> or <c>reading-added</c> (negative);
-/// <c>reading-retired</c> or <c>reading-added</c> (control); <c>lost-waived</c> and <c>newly-rejected</c> do not fail the set.
+/// <c>reading-retired</c> or <c>reading-added</c> (control); <c>lost-waived</c>, <c>newly-rejected</c> and
+/// <c>already-accepted</c> do not fail the set.
 /// </param>
 /// <param name="Blocks">Whether the finding makes the set fail.</param>
 /// <param name="Count">How many words, however many are listed.</param>

@@ -96,7 +96,7 @@ public sealed class ReviewGainTests
                 new SIL.Motif.Contract.Model.OperationEnvelope(SIL.Motif.Contract.Ids.CanonicalId.Mint("x/"),
                 "lexical/lexDb/createEntries", entityId: SIL.Motif.Contract.Ids.CanonicalId.Mint("x/"),
                 after: System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone()) };
-            var gains = TrialReviewPublisher.BuildGains(accumulator.Snapshot(), stored, operations);
+            var gains = TrialReviewPublisher.BuildGains(accumulator.Snapshot(), stored, operations, incomplete: false);
             Assert.Equal(GainGateMode.Hold, gains.Gate.Mode);
             Assert.Equal(GainOutcome.UnderThreshold, gains.Gate.Outcome);
             Assert.True(gains.Gate.Hold);

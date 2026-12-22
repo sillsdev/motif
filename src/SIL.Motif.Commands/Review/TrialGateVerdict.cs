@@ -93,6 +93,8 @@ internal static class TrialGateVerdict
                     draftable = false;
                     continue;
                 }
+                // A never-form one spelling already parsed gains nothing when another spelling starts to.
+                var accepted = variants.Any(form => form.BeforeCount > 0);
                 foreach (var form in variants)
                 {
                 var before = form.BeforeCount > 0;
@@ -119,6 +121,7 @@ internal static class TrialGateVerdict
                         break;
                     case "negative":
                         if (form.Classes.Contains(ReadingDeltaClasses.Rejected)) Add("newly-rejected", false, word);
+                        else if (!before && after && accepted) Add("already-accepted", false, word);
                         else if (!before && after) { Add("newly-parsing", true, word); draftable = false; }
                         else if (form.Added.Count > 0) { Add("reading-added", true, word); draftable = false; }
                         break;

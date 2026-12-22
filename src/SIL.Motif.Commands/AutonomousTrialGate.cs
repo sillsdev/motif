@@ -136,9 +136,11 @@ internal static class AutonomousTrialGate
         string? jobId = null, declaredSets = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
-            reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") + " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
-            "them with 'proposal trial --refresh-report --expect-loss <file>', which rebuilds the gate from the retained evidence " +
-            "without a new parse and excuses only the words named.",
+            reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
+            (reason.EndsWith(TrialGateEvaluation.NoLossWaiverRemedy, StringComparison.Ordinal) ? "" :
+                " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
+                "them with 'proposal trial --refresh-report --expect-loss <file>', which rebuilds the gate from the retained evidence " +
+                "without a new parse and excuses only the words named."),
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
         try
         {

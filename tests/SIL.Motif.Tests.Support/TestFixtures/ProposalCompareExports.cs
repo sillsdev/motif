@@ -38,6 +38,12 @@ public static class ProposalCompareExports
 
         /// <summary>Gives the after side one retained reading whose signature is missing, as damaged evidence would.</summary>
         public bool AfterReadingWithoutSignature { get; init; }
+
+        /// <summary>The phoneme inventory could not segment the word on the before side.</summary>
+        public bool BeforeRejected { get; init; }
+
+        /// <summary>The phoneme inventory could not segment the word on the after side.</summary>
+        public bool AfterRejected { get; init; }
     }
 
     /// <summary>Records the project's current Baseline as the one <see cref="AddTrial"/> measures with the same fill.</summary>
@@ -193,6 +199,9 @@ public static class ProposalCompareExports
                 var caseKey = "case/" + index;
                 var bEvidence = BuildEvidence(spec, spec.Before, spec.BeforeSignatures, withoutSignature: false);
                 var aEvidence = BuildEvidence(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature);
+
+                if (spec.BeforeRejected) bEvidence = bEvidence with { InvalidShape = true, Analyses = [] };
+                if (spec.AfterRejected) aEvidence = aEvidence with { InvalidShape = true, Analyses = [] };
 
                 if (spec.Dispatched)
                 {

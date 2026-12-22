@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Parser;
+using SIL.LCModel.Core.WritingSystems;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -78,6 +80,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             .Where(item => !startKeys.Contains(item.Word)).ToArray();
         var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
         var requiredIncomplete = false;
+        var unmeasuredCases = false;
+        var provingSets = new HashSet<string>(StringComparer.Ordinal);
         var changedWords = new List<string>();
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
@@ -91,11 +95,88 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unmatchableAssertionKeys = inputs.Cases
             .Where(item => item.Assertions.Count > 0 && string.IsNullOrWhiteSpace(item.WritingSystemId))
             .Select(item => item.CaseKey).ToHashSet(StringComparer.Ordinal);
+        var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var assessments = new AssessmentRepository(_database);
+        var completion = string.IsNullOrWhiteSpace(job.ResultJson) ? null : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
+        var (_, beforeDispatchedSet) = TrialReviewEvidence.ReadBeforeDispatches(_database, input.ReviewBeforeDispatches);
+        var repository = new AssessmentRepository(_database);
+        var beforeIdsArr = beforeAssessmentIds.ToArray();
+        var afterIdsArr = afterAssessmentIds.ToArray();
+        var (_, partitionsBefore) = TrialReviewEvidence.ResolvePartitions(input.ReviewBaselines,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, beforeIdsArr);
+        var (_, partitionsAfter) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
+            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, afterIdsArr);
+        var beforeLower = repository.ReadLowercaseMappingsByPartition(partitionsBefore);
+        var afterLower = repository.ReadLowercaseMappingsByPartition(partitionsAfter);
+
+        var extraFormsNeeded = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var item in inputs.Cases)
+        {
+            var wsKey = item.WritingSystemId ?? "";
+            void Need(string f)
+            {
+                if (!extraFormsNeeded.TryGetValue(wsKey, out var set)) extraFormsNeeded[wsKey] = set = new(StringComparer.Ordinal);
+                set.Add(f);
+            }
+            if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var bf) == true) Need(bf);
+            if (beforeLower.TryGetValue((item.WritingSystemId, item.Word), out var bl))
+                foreach (var f in bl) Need(f);
+            if (afterLower.TryGetValue((item.WritingSystemId, item.Word), out var al))
+                foreach (var f in al) Need(f);
+        }
+        var extraBeforeWords = new Dictionary<(string? WritingSystemId, string Word), SIL.Motif.Host.Parser.AssessedWord>();
+        var extraAfterWords = new Dictionary<(string? WritingSystemId, string Word), SIL.Motif.Host.Parser.AssessedWord>();
+        TrialReviewEvidence.LoadPartitionWords(repository, partitionsBefore, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraBeforeWords);
+        TrialReviewEvidence.LoadPartitionWords(repository, partitionsAfter, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraAfterWords);
+
+        TrialReviewEvidence.LowercaseTwin[] Twins(string caseKey, string? writingSystem, string word)
+        {
+            var oldRow = before.GetValueOrDefault(caseKey);
+            var newRow = after.GetValueOrDefault(caseKey);
+            var forms = new HashSet<string>(StringComparer.Ordinal);
+            if (artifact.BeforeExpansionForms?.TryGetValue(caseKey, out var planned) == true) forms.Add(planned);
+            forms.UnionWith(beforeLower.GetValueOrDefault((writingSystem, word)) ?? []);
+            forms.UnionWith(afterLower.GetValueOrDefault((writingSystem, word)) ?? []);
+            forms.UnionWith((oldRow?.ExpandedForms ?? []).Concat(newRow?.ExpandedForms ?? []).Select(form => form.Word));
+            forms.Remove(word);
+            return forms.Select(form => TrialReviewEvidence.LowercaseTwin.Of(form,
+                TrialReviewEvidence.Best(extraBeforeWords.GetValueOrDefault((writingSystem, form)), oldRow, form),
+                TrialReviewEvidence.Best(extraAfterWords.GetValueOrDefault((writingSystem, form)), newRow, form))).ToArray();
+        }
+        // A word's lowercase twin counts like the word itself.
+        ReviewCaseDelta WithTwins(ReviewCaseDelta item)
+        {
+            if (!item.Memberships.Any(member => member.Role == "negative")) return item;
+            var twins = Twins(item.CaseKey, item.WritingSystemId, item.Word);
+            // A never-form any spelling already parsed gains nothing when another spelling starts to.
+            if (item.Before.Parsed == true || twins.Any(twin => twin.ParsedBefore))
+                return item with { NewlyAcceptedNegative = false,
+                    Flags = item.Flags.Where(flag => flag != ReviewFlagId.KnownNonwordsNowAccepted).ToArray(),
+                    Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseAcceptedBefore] };
+            if (twins.Any(twin => twin.Accepted))
+                return item with { NewlyAcceptedNegative = true,
+                    Flags = item.Flags.Append(ReviewFlagId.KnownNonwordsNowAccepted).Distinct().ToArray() };
+            return twins.Any(twin => !twin.Measured)
+                ? item with { Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseUnmeasured] } : item;
+        }
+        var accepted = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        var unmeasuredForms = new SortedSet<string>(StringComparer.Ordinal);
+        var casings = new Dictionary<string, LowercasePass>(StringComparer.Ordinal);
+        // The expansion's own rule, so a missing lowercase row is told apart from a word that has no lowercase form.
+        bool HasLowercaseForm(string? writingSystem, string word)
+        {
+            // A tag that names no writing system still cases by the root rule.
+            var id = writingSystem is not null && SIL.WritingSystems.IetfLanguageTag.IsValid(writingSystem) ? writingSystem : "und";
+            if (!casings.TryGetValue(id, out var casing))
+                casings[id] = casing = LowercasePass.For(new CoreWritingSystemDefinition(id));
+            return casing.LowercaseOf(word) is not null;
+        }
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
-        foreach (var item in Classify(inputs, before, after))
+        foreach (var item in Classify(inputs, before, after).Select(WithTwins))
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
@@ -123,18 +204,42 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
             named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
-            if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
-                (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete) &&
-                !named.ExcusesIncomplete(item))
-                requiredIncomplete = true;
+            var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
+            var rejectedBoth = beforeRejected && Rejected(after.GetValueOrDefault(item.CaseKey));
+            // A rejected Baseline side is a measured "no Reading"; a rejection by the Proposal alone can hide a loss.
+            var measured = (item.Before.Completion == Completion.Complete || beforeRejected) &&
+                (item.After.Completion == Completion.Complete || rejectedBoth);
+            var negative = item.Memberships.Any(member => member.Role == "negative");
+            var negativeOnly = item.Memberships.All(member => member.Role == "negative");
+            var twins = beforeRejected || negative ? Twins(item.CaseKey, item.WritingSystemId, item.Word) : [];
+            // Rejected as written, a word's parse is its twin's, so a twin that stopped parsing is a lost word.
+            if (beforeRejected && !negativeOnly)
+                foreach (var twin in twins.Where(twin => twin.Measured && twin.Lost))
+                    named.AddLostForm(startKeys.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormC)) &&
+                        !startKeys.Contains(twin.Form.Normalize(System.Text.NormalizationForm.FormC)) ? item.Word : twin.Form);
+            var formUnmeasured = twins.Any(twin => !twin.Measured) ||
+                beforeRejected && twins.Length == 0 && HasLowercaseForm(item.WritingSystemId, item.Word);
+            unmeasuredCases |= !measured || formUnmeasured;
+            if (required is not null)
+            {
+                var declared = item.Memberships.Where(member => required.Contains(member.SetId)).Select(member => member.SetId).ToArray();
+                if (!rejectedBoth || twins.Any(twin => twin.Measured && !twin.RejectedBoth)) provingSets.UnionWith(declared);
+                if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))
+                    requiredIncomplete = true;
+                if (declared.Length > 0 && formUnmeasured) unmeasuredForms.Add(item.Word);
+            }
             if (item.NewNoParse || item.NewApprovedLoss)
                 foreach (var loss in item.ReadingLosses) overlappingLosses.Add((item.WordKey, loss.ReadingIdentity));
             if (item.NewlyAcceptedNegative)
             {
-                var confirmed = item.Assertions.Where(assertion => assertion.Eligible && assertion.WholeWordNegative)
-                    .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
-                foreach (var membership in item.Memberships.Where(membership => membership.Role == "negative" &&
-                    membership.ExpectationIds.Any(confirmed.Contains))) negativeSets.Add(membership.SetId);
+                foreach (var membership in item.Memberships.Where(membership => membership.Role == "negative"))
+                {
+                    negativeSets.Add(membership.SetId);
+                    if (required?.Contains(membership.SetId) != true) continue;
+                    if (!accepted.TryGetValue(membership.SetId, out var words))
+                        accepted[membership.SetId] = words = new SortedSet<string>(StringComparer.Ordinal);
+                    words.Add(item.Word);
+                }
             }
         }
         var facts = accumulator.Snapshot();
@@ -150,9 +255,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 hashing.Write(System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredLines)));
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
-        var beforeAssessmentIds = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
-            .Distinct(StringComparer.Ordinal).ToArray();
-        var assessments = new AssessmentRepository(_database);
         var checkpoints = new[]
         {
             Checkpoint(assessments, Side.Before, beforeAssessmentIds, input, inputs.ScopeDigest),
@@ -165,7 +267,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
             parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, Algorithm);
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings)
-            with { Gains = BuildGains(facts, inputs, proposal.Operations), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
+            with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = work is null ? null : ParseCostBuilder.Build(inputs, before, after, work) };
         summary = summary with { SectionCounts = summary.SectionCounts.Select(section => section.Section == "parser-work"
             ? new SectionCount("parser-work", work is null ? null : work.RequiredCases.Count, "rows",
@@ -210,7 +312,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             id == ReviewFlagId.KnownNonwordsNowAccepted && !inputs.Sets.Any(set => set.Role == "negative") ? EvidenceState.NotConfigured :
             id == ReviewFlagId.NewWarningsOrParsimony && (parsimony is null || !hasWarnings ||
                 (facts.Findings?.Limitations.Count ?? 0) > 0) ? EvidenceState.Partial :
-            id == ReviewFlagId.KnownNonwordsNowAccepted && facts.Limitations.Contains("negative-context-unavailable") ||
+            id == ReviewFlagId.KnownNonwordsNowAccepted &&
+                (facts.Limitations.Contains("negative-context-unavailable") || facts.Negatives.UnknownWords > 0) ||
             id is ReviewFlagId.NewWordFailures or ReviewFlagId.ConfirmedReadingsLost &&
                 facts.Limitations.Contains("expectation-identity-unavailable") ? EvidenceState.Partial :
             facts.IncompleteCases > 0 && id != ReviewFlagId.ParserWorkIncrease ? EvidenceState.Partial : EvidenceState.Complete,
@@ -253,7 +356,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&
-            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
+            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted, provingSets, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
         var workEstimateCount = 0;
         if (work is not null && !isDeltaIndexed)
@@ -277,43 +380,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var parserVersions = new Dictionary<string, string>(StringComparer.Ordinal);
         if (checkpoints[0].ParserVersion is { } beforeVer) parserVersions["before"] = beforeVer;
         if (checkpoints[1].ParserVersion is { } afterVer) parserVersions["after"] = afterVer;
-        var completion = string.IsNullOrWhiteSpace(job.ResultJson) ? null : TrialJobHandler.TryParseCompletionReview(job.ResultJson);
         var entryMerges = completion?.ReviewEntryMerges ?? ledger.EntryMerges;
-        var (_, beforeDispatchedSet) = TrialReviewEvidence.ReadBeforeDispatches(_database, input.ReviewBeforeDispatches);
-        var repository = new AssessmentRepository(_database);
-        var beforeIdsArr = beforeAssessmentIds.ToArray();
-        var afterIdsArr = afterAssessmentIds.ToArray();
-        var (_, partitionsBefore) = TrialReviewEvidence.ResolvePartitions(input.ReviewBaselines,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, beforeIdsArr);
-        var (_, partitionsAfter) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
-            static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, afterIdsArr);
-        var beforeLower = repository.ReadLowercaseMappingsByPartition(partitionsBefore);
-        var afterLower = repository.ReadLowercaseMappingsByPartition(partitionsAfter);
-
-        var extraFormsNeeded = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var item in inputs.Cases)
-        {
-            var wsKey = item.WritingSystemId ?? "";
-            void Need(string f)
-            {
-                if (!extraFormsNeeded.TryGetValue(wsKey, out var set)) extraFormsNeeded[wsKey] = set = new(StringComparer.Ordinal);
-                set.Add(f);
-            }
-            if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var bf) == true) Need(bf);
-            if (beforeLower.TryGetValue((item.WritingSystemId, item.Word), out var bl))
-                foreach (var f in bl) Need(f);
-            if (afterLower.TryGetValue((item.WritingSystemId, item.Word), out var al))
-                foreach (var f in al) Need(f);
-        }
-        var extraBeforeWords = new Dictionary<(string? WritingSystemId, string Word), SIL.Motif.Host.Parser.AssessedWord>();
-        var extraAfterWords = new Dictionary<(string? WritingSystemId, string Word), SIL.Motif.Host.Parser.AssessedWord>();
-        TrialReviewEvidence.LoadPartitionWords(repository, partitionsBefore, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraBeforeWords);
-        TrialReviewEvidence.LoadPartitionWords(repository, partitionsAfter, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraAfterWords);
-
         static bool CompleteObs(TrialReviewObservation? obs) =>
-            obs is not null &&
-            (obs.Completion == Completion.Complete ||
-             (obs.Morphology is { } m && ReviewCaseClassifier.InventoryRejected(m, obs.Word)));
+            obs is not null && (obs.Completion == Completion.Complete || Rejected(obs));
 
         static bool ExpComplete(ParseWordEvidence? exp) =>
             exp is not null && !exp.TimedOut && !exp.Capped && !exp.InvalidShape && exp.Refusal is null;
@@ -425,7 +494,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? [])
                 .Concat(wordWorkRows ?? []), ct) };
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
-            Cases(inputs, before, after, ct), ct).ConfigureAwait(false);
+            Cases(inputs, before, after, WithTwins, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         return id;
     }
@@ -540,6 +609,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     ? readings : null };
         }
     }
+
+    private static bool Rejected(TrialReviewObservation? observation) =>
+        observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Morphology, observation.Word);
 
     private static bool ReadingsCaptured(TrialReviewObservation? observation) => observation?.Morphology is null ||
         observation.Morphology is { InvalidShape: false, Refusal: null, Analyses: { } analyses } &&
@@ -659,10 +731,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(FrozenReviewInputs inputs,
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
+        Func<ReviewCaseDelta, ReviewCaseDelta> amend,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var emitted = 0;
-        foreach (var item in Classify(inputs, before, after))
+        foreach (var item in Classify(inputs, before, after).Select(amend))
         {
             ct.ThrowIfCancellationRequested();
             yield return item;
@@ -671,9 +744,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     }
 
     internal static GainSummary BuildGains(ReviewAccumulatedFacts facts, FrozenReviewInputs inputs,
-        IEnumerable<OperationEnvelope> operations) =>
+        IEnumerable<OperationEnvelope> operations, bool incomplete) =>
         GainSummary.Create(facts.AttestedGained, facts.GeneratedGained, GrammarSizeDeltaCounter.Count(operations),
-            inputs.GainGate ?? GainGatePolicy.Default, facts.IncompleteCases > 0, inputs.RecordImport);
+            inputs.GainGate ?? GainGatePolicy.Default, incomplete, inputs.RecordImport);
 
     internal static RuleAttemptSummary BuildRuleAttempts(FrozenReviewInputs inputs, IEnumerable<OperationEnvelope> operations,
         IRuleAttemptLedger ledger)
