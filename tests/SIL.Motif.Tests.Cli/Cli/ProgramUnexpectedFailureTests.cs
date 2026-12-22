@@ -63,6 +63,79 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         }
     }
 
+    [Fact]
+    public void ALockRaceThatOutlastsATrialWaitIsARetryableWaitTimeoutThatLeavesTheJobStateUnknown()
+    {
+        var refusal = WaitForATrialWhoseStatusReadsFail(15, "1000", out var exitCode);
+
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Busy), exitCode);
+        Assert.Equal("job.wait-timeout", refusal.Code);
+        Assert.True(refusal.RetrySafe);
+        var jobId = refusal.Detail!["jobId"];
+        Assert.Contains("jobs wait " + jobId + " --project", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("state now is unknown", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("keeps running", refusal.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("damaged", refusal.Message + refusal.Next, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStorageFailureWhileTheTrialIsUnfinishedNamesTheJobAndHowToWaitAgain()
+    {
+        var refusal = WaitForATrialWhoseStatusReadsFail(1, "60000", out var exitCode, onlyOnce: true);
+
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Busy), exitCode);
+        Assert.Equal("job.wait-failed", refusal.Code);
+        Assert.True(refusal.RetrySafe);
+        var jobId = refusal.Detail!["jobId"];
+        Assert.Contains("The job has not finished; its status is queued.", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("jobs wait " + jobId + " --project", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("jobs wait " + jobId, refusal.Next, StringComparison.Ordinal);
+        Assert.DoesNotContain("damaged", refusal.Message + refusal.Next, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(11)]
+    [InlineData(26)]
+    public void CorruptionDuringATrialWaitIsStillReportedAsDamage(int code)
+    {
+        var refusal = WaitForATrialWhoseStatusReadsFail(code, "60000", out var exitCode);
+
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent), exitCode);
+        Assert.Equal(FailureReason.StoreInconsistent, refusal.Reason);
+        Assert.Contains("damaged", refusal.Next, StringComparison.Ordinal);
+    }
+
+    // The first status read succeeds, so the wait has seen the job before the failure starts.
+    private FailureEnvelope WaitForATrialWhoseStatusReadsFail(
+        int code, string timeoutMilliseconds, out int exitCode, bool onlyOnce = false)
+    {
+        var (path, proposalId) = CreateProposal();
+        var workerRoot = MachineScope.UniqueScratch("motif-cli-wait-failure-");
+        Directory.CreateDirectory(workerRoot);
+        var environment = new Dictionary<string, string?>(StringComparer.Ordinal) { [MotifSettings.WorkerRoot] = workerRoot };
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var reads = 0;
+        using var fault = TestPoints.JobWaitRead.Set(() =>
+        {
+            var read = Interlocked.Increment(ref reads);
+            if (read == 2 || read > 2 && !onlyOnce)
+                throw new Microsoft.Data.Sqlite.SqliteException("locking protocol", code);
+        });
+        try
+        {
+            exitCode = global::SIL.Motif.Cli.Program.Run(
+                ["trial", "--project", path, proposalId, "--wait", "--wait-timeout-ms", timeoutMilliseconds, "--json"],
+                output, error, environment, (_, _) => { });
+            var text = error.ToString();
+            return ProjectionJson.Deserialize<FailureEnvelope>(text[text.IndexOf('{')..])!;
+        }
+        finally
+        {
+            if (Directory.Exists(workerRoot)) Directory.Delete(workerRoot, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

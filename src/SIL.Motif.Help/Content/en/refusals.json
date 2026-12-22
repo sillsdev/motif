@@ -186,6 +186,14 @@
     "why": "The wait ended before a result was available.",
     "source": "Hand-written from the Motif MCP refusal advice."
   },
+  "job.wait-failed": {
+    "why": "The wait could not read the project store. The job was not stopped.",
+    "source": "Hand-written from the wait failure."
+  },
+  "job-wait-failed": {
+    "why": "Do not start the work again. Wait on job {jobId} with `motif jobs wait {jobId} --project <fwdata>`, or check it with the job status tool.",
+    "source": "Hand-written from the wait failure."
+  },
   "job.wait-cancelled": {
     "why": "The caller stopped waiting before the outcome was confirmed.",
     "source": "Hand-written from the Motif MCP refusal advice."
