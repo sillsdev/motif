@@ -20,8 +20,8 @@ public static class TrialReviewReads
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                WithGuideSections(WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
-                    .Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database), database, project),
+                WithGuideSections(ReadReport(database, parserPath,
+                    request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
@@ -32,8 +32,7 @@ public static class TrialReviewReads
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
-                .Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database));
+            ReadReport(database, parserPath, request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
     }
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
@@ -49,6 +48,14 @@ public static class TrialReviewReads
                 },
             })
             : read;
+
+    /// <summary>
+    /// Reads a stored report with what its Trial job found the parser dropped. Every reader that shows a report's
+    /// gate reads it here.
+    /// </summary>
+    public static CommandOutcome<TrialReviewResult> ReadReport(
+        SIL.Motif.Host.Store.MotifDatabase database, string? parserPath, ReviewReadRequest request) =>
+        WithDroppedGrammar(new TrialReviewCommands(database, parserPath).Read(request), database);
 
     // The stored report is about words; what the parser left out of the grammar comes from the Trial job's result.
     internal static CommandOutcome<TrialReviewResult> WithDroppedGrammar(CommandOutcome<TrialReviewResult> read,
@@ -73,7 +80,7 @@ public static class TrialReviewReads
             {
                 State = TrialGateState.DroppedGrammar,
                 Reason = $"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}): " +
-                    $"{Readiness.DescribeDroppedGrammar(dropped)}. The word results are separate and unchanged by this.",
+                    $"{Readiness.DescribeDroppedGrammar(dropped, brief: true)}. The word results are separate and unchanged by this.",
             }
             : gate with
             {

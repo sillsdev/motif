@@ -35,9 +35,15 @@ public static class TrialReviewTextRenderer
     private static string RenderReport(ReportView report)
     {
         var text = new StringBuilder();
-        // A gate that is not green for the words still has to say that the grammar stops Apply.
-        if (report.DroppedGrammar is { Introduced.Count: > 0 } dropped && report.Gate?.State != TrialGateState.DroppedGrammar)
-            text.AppendLine($"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}): {Readiness.DescribeDroppedGrammar(dropped)}");
+        // Whatever the word gate says, dropped grammar stops Apply; skip only what the gate reason already says.
+        if (report.DroppedGrammar is { IsClean: false } dropped)
+        {
+            var (code, why) = dropped.Introduced.Count > 0
+                ? (RefusalCodes.ApplyDroppedGrammar, Readiness.DescribeDroppedGrammar(dropped))
+                : (RefusalCodes.ApplyNotReady, Readiness.DescribeUncheckedGrammar(dropped));
+            if (report.Gate?.Reason?.Contains(why, StringComparison.Ordinal) != true)
+                text.AppendLine($"Apply will refuse this Proposal ({code}): {why}");
+        }
         if (report.Summary.Flags.Count == 0) text.AppendLine("No red flags observed.");
         else
             foreach (var flag in report.Summary.Flags)

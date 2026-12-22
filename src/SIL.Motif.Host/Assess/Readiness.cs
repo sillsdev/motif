@@ -228,16 +228,26 @@ public static class Readiness
     public const string TemplateDroppedForNoSlots = "grammar.template.no-slots";
 
     /// <summary>Why dropped grammar stops Apply, naming each dropped object and the way forward.</summary>
-    public static string DescribeDroppedGrammar(DroppedGrammar dropped) =>
-        "its Trial found grammar the parser dropped with only a warning, in what the Proposal adds or edits: " +
-        string.Join("; ", dropped.Introduced.Select(finding => finding.Code + " on " +
-            (finding.Objects.Count == 0
+    /// <param name="dropped">What the check found.</param>
+    /// <param name="brief">True for an answer with a size bound: the first findings only, with names cut.</param>
+    public static string DescribeDroppedGrammar(DroppedGrammar dropped, bool brief = false)
+    {
+        var shown = brief ? dropped.Brief() : dropped;
+        var findings = shown.Introduced.Select((finding, index) =>
+        {
+            var unnamed = dropped.Introduced[index].Objects.Count - finding.Objects.Count;
+            return finding.Code + " on " + (finding.Objects.Count == 0
                 ? "an object PanGloss did not identify"
                 : string.Join(", ", finding.Objects.Select(item =>
-                    $"{item.Kind ?? "object"} {(item.Name is null ? "" : item.Name + " ")}({item.MotifId})"))))) +
-        (dropped.OmittedFindings > 0 ? $"; and {dropped.OmittedFindings} more" : "") +
-        (dropped.Introduced.Any(finding => finding.Code == TemplateDroppedForNoSlots)
-            ? "; delete a template that has no slots with compose-retire-affix-template"
-            : "") +
-        "; fix what it names, in the Proposal or in FieldWorks, then try the Proposal again";
+                    $"{item.Kind ?? "object"} {(item.Name is null ? "" : item.Name + " ")}({item.MotifId})")) +
+                (unnamed > 0 ? $" and {unnamed} more objects" : ""));
+        });
+        return "its Trial found grammar the parser dropped with only a warning, in what the Proposal adds or edits: " +
+            string.Join("; ", findings) +
+            (shown.OmittedFindings > 0 ? $"; and {shown.OmittedFindings} more" : "") +
+            (dropped.Introduced.Any(finding => finding.Code == TemplateDroppedForNoSlots)
+                ? "; delete a template that has no slots with compose-retire-affix-template"
+                : "") +
+            "; fix what it names, in the Proposal or in FieldWorks, then try the Proposal again";
+    }
 }
