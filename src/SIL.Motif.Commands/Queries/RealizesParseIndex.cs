@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Worker;
 using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Commands.Queries;
@@ -413,6 +414,18 @@ internal sealed class PreparedGrammar : IDisposable
     /// <summary>What the parser reads, as <c>sha256:</c> and hex; <see cref="Take"/> replaces a remembered one that the input does not hold.</summary>
     public string Digest { get; private set; }
 
+    /// <summary>Asks, after a parse, whether an input read in place still holds what <see cref="Digest"/> stands for; null for a private one.</summary>
+    public Func<bool>? Changed { get; private set; }
+
+    /// <summary>A grammar read where it is, at <paramref name="path"/>.</summary>
+    public PreparedGrammar(string digest, string path, IDisposable held, Func<bool> changed) : this(digest, path, held) => Changed = changed;
+
+    /// <summary>Throws when the parse just run may have read something else than <see cref="Digest"/>; its answers are then discarded.</summary>
+    public void RequireUnchanged()
+    {
+        if (Changed?.Invoke() == true) throw new GrammarChangedException();
+    }
+
     /// <summary>The file the parser is run on.</summary>
     public string Path
     {
@@ -429,11 +442,14 @@ internal sealed class PreparedGrammar : IDisposable
         if (_take is null) return;
         var taken = _take();
         _take = null;
-        (Digest, _path, _held) = (taken.Digest, taken._path, taken._held);
+        (Digest, _path, _held, Changed) = (taken.Digest, taken._path, taken._held, taken.Changed);
     }
 
     public void Dispose() => _held?.Dispose();
 }
+
+/// <summary>The input a parse read in place changed under it.</summary>
+internal sealed class GrammarChangedException() : Exception("The published Baseline changed while it was parsed.");
 
 /// <summary>Runs <c>pangloss batch --analyses</c> over a word list; a test replays a recording instead.</summary>
 internal interface IRealizesIndexBuilder
@@ -517,13 +533,23 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         return new PreparedGrammar(remembered, () => Unexported(grammarPath, cacheRoot, identity, remembered, cancellationToken));
     }
 
+    // Set once a file read in place has changed, so it is then parsed from a copy.
+    private bool _copyOnly;
+
+    private static bool IsPublishedBaseline(string path) => MachineScope.FullPath(path).StartsWith(
+        MachineScope.FullPath(MotifDataPaths.Baselines(RunnerOptions.ResolveRoot())) + Path.DirectorySeparatorChar, HostPaths.Comparison);
+
     // A published Baseline is written once, so it is parsed in place, leased against release.
     private PreparedGrammar Unexported(string projectPath, string cacheRoot, string identity, string remembered,
         CancellationToken cancellationToken)
     {
-        if (AssessmentRunLock.AcquireForBaseline(projectPath, cancellationToken) is { } lease)
+        if (!_copyOnly && IsPublishedBaseline(projectPath) &&
+            AssessmentRunLock.AcquireForBaseline(projectPath, cancellationToken) is { } lease)
         {
-            if (SourceIdentity(projectPath) == identity) return new(remembered, projectPath, lease);
+            var stamp = GrammarDigestMemo.StampOf(projectPath);
+            if (SourceIdentity(projectPath) == identity)
+                return new(remembered, projectPath, lease,
+                    () => _copyOnly = SourceIdentity(projectPath) != identity || stamp != GrammarDigestMemo.StampOf(projectPath));
             lease.Dispose();
         }
         return Copied(projectPath, cacheRoot, identity, remembered, cancellationToken);
@@ -985,6 +1011,18 @@ internal static class RealizesParseIndexCache
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null,
         IReadOnlyList<string>? covering = null)
     {
+        ParseIndexAt Once() => GetOrBuildOnce(root, grammarPath, words, builder, notice, cancellationToken, project, waiting, covering);
+        try { return Once(); }
+        catch (GrammarChangedException changed)
+        {
+            notice(changed.Message + " Its answers are discarded and it is parsed again.");
+            return Once();
+        }
+    }
+
+    private static ParseIndexAt GetOrBuildOnce(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
+        Action<string> notice, CancellationToken cancellationToken, string? project, BuildWaiting? waiting, IReadOnlyList<string>? covering)
+    {
         words = Keys(words);
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
@@ -1031,6 +1069,7 @@ internal static class RealizesParseIndexCache
         RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
         try
         {
+            grammar.RequireUnchanged();
             using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
             var index = RealizesParseIndex.FromBatch(analyses, words);
             Store(root, path, index);
@@ -1104,6 +1143,7 @@ internal static class RealizesParseIndexCache
             var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
             try
             {
+                grammar.RequireUnchanged();
                 var merged = new Dictionary<string, IndexedWord>(current.Words, StringComparer.Ordinal);
                 foreach (var (word, answer) in RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed))
                     merged[word] = answer;
@@ -1140,6 +1180,7 @@ internal static class RealizesParseIndexCache
             var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
             try
             {
+                grammar.RequireUnchanged();
                 var changed = RealizesParseIndex.FromBatch(analyses, again).Words.Where(answer => answer.Value.Status != IndexedStatus.Failed).ToList();
                 // Words that timed out again are parsed once more next load anyway, so they do not rewrite the file.
                 if (changed.Any(answer => answer.Value.Status != IndexedStatus.TimedOut || current.Words[answer.Key].Status != IndexedStatus.TimedOut))

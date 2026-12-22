@@ -2,6 +2,7 @@
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
@@ -42,6 +43,7 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "  if [ -e \"" + _folder + "/change-and-back\" ]; then f=$(cat \"" + _folder + "/change-and-back\"); rm \"" + _folder + "/change-and-back\"; cp \"$f\" \"$f.was\"; echo other >> \"$f\"; cat \"$f.was\" > \"$f\"; rm \"$f.was\"; fi\n" +
             "  if [ -e \"" + _folder + "/edit-during-import\" ]; then rm \"" + _folder + "/edit-during-import\"; echo edited >> \"$2\"; fi\n" +
             "  exit 0\nfi\n" +
+            "if [ -e \"" + _folder + "/save-during-batch\" ]; then printf 'tiki\\n<texts/>\\n' > \"$(cat \"" + _folder + "/save-during-batch\")\"; rm \"" + _folder + "/save-during-batch\"; fi\n" +
             "echo \"$2\" >> \"" + _folder + "/batched.txt\"\ncat \"$2\" > \"" + _folder + "/parsed.txt\"\n" +
             "if [ -e \"" + _folder + "/warn-batch\" ]; then echo \"warning: Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
             "words=\"$3\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n" +
@@ -241,38 +243,30 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     [RequiresNonWindowsTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AProjectChangedBetweenKeyAndParseIsNotStoredUnderTheOldKey(bool writingSystem)
+    public void AProjectChangedBetweenKeyAndParseIsStoredUnderTheStateParsedAndExportsNothingKnown(bool writingSystem)
     {
-        Project();
-        var first = Query();
-        var before = Directory.GetFiles(Cache, "*.gz").Length;
-        var changing = new ChangesAfterKeying(new PanGlossIndexBuilder(FakeParser(), Limits), () =>
+        void Change()
         {
             if (writingSystem) File.WriteAllText(Ldml, "[a i k t s]");
             else Project("tiki");
-        });
-        var second = RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, ["itkas"], changing, _ => { }, default);
-        Assert.NotEqual(first.GrammarDigest, second.GrammarDigest);
-        Assert.Equal(2, Runs("import"));
-        Assert.Equal(before + 1, Directory.GetFiles(Cache, "*.gz").Length);
-        Assert.Null(RealizesParseIndexCache.TryLoad(Cache, Original(), ["itkas"], new PanGlossIndexBuilder(FakeParser(), Limits), default));
-
-        string Original()
-        {
-            Project();
-            return Fwdata;
         }
+        Project();
+        Query();
+        Change();
+        var changed = Query(words: ["itkas"]);
+        Project();
+        var changing = new ChangesAfterKeying(new PanGlossIndexBuilder(FakeParser(), Limits), Change);
+        var parsed = RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, ["kitas"], changing, _ => { }, default);
+        Assert.Equal(changed.GrammarDigest, parsed.GrammarDigest);
+        Assert.Equal(2, Runs("import"));
     }
 
     [RequiresNonWindowsFact]
     public void APublishedBaselineIsParsedWhereItIsAndNoReleaseCanDeleteItMeanwhile()
     {
         var managed = Path.Combine(_folder, "managed");
-        var published = Path.Combine(managed, "baselines", "proj", "d1", "proj.fwdata");
-        Project();
-        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(published)!, "WritingSystemStore"));
-        File.Copy(Fwdata, published);
-        File.Copy(Ldml, Path.Combine(Path.GetDirectoryName(published)!, "WritingSystemStore", "se.ldml"));
+        using var root = MotifSettings.Push((MotifSettings.WorkerRoot, managed));
+        var published = Published(managed);
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         RealizesParseIndexCache.GetOrBuild(Cache, published, ["tikas"], builder, _ => { }, default);
 
@@ -284,6 +278,51 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         }
         Assert.True(release.TryAcquire());
         Assert.Equal(1, Runs("import"));
+    }
+
+    // A copy of the project where a Baseline of the managed root would be.
+    private string Published(string root)
+    {
+        var published = Path.Combine(root, "baselines", "proj", "d1", "proj.fwdata");
+        Project();
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(published)!, "WritingSystemStore"));
+        File.Copy(Fwdata, published);
+        File.Copy(Ldml, Path.Combine(Path.GetDirectoryName(published)!, "WritingSystemStore", "se.ldml"));
+        return published;
+    }
+
+    [RequiresNonWindowsFact]
+    public void AFileInAUsersOwnBaselinesFolderIsParsedFromACopy()
+    {
+        using var root = MotifSettings.Push((MotifSettings.WorkerRoot, Path.Combine(_folder, "managed")));
+        var users = Published(Path.Combine(_folder, "mine"));
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
+        RealizesParseIndexCache.GetOrBuild(Cache, users, ["tikas"], builder, _ => { }, default);
+
+        File.WriteAllText(Path.Combine(_folder, "save-during-batch"), users);
+        RealizesParseIndexCache.GetOrBuild(Cache, users, ["itkas"], builder, _ => { }, default);
+
+        Assert.NotEqual(users, LastBatched);
+        Assert.StartsWith("tika", File.ReadAllText(Path.Combine(_folder, "parsed.txt")));
+    }
+
+    [RequiresNonWindowsFact]
+    public void ABaselineThatChangesDuringItsParseIsNotStoredAndIsParsedAgain()
+    {
+        var managed = Path.Combine(_folder, "managed");
+        using var root = MotifSettings.Push((MotifSettings.WorkerRoot, managed));
+        var published = Published(managed);
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
+        var first = RealizesParseIndexCache.GetOrBuild(Cache, published, ["tikas"], builder, _ => { }, default);
+        var stored = Directory.GetFiles(Cache, "*.gz").Length;
+
+        File.WriteAllText(Path.Combine(_folder, "save-during-batch"), published);
+        var second = RealizesParseIndexCache.GetOrBuild(Cache, published, ["itkas"], builder, _ => { }, default);
+
+        Assert.NotEqual(first.GrammarDigest, second.GrammarDigest);
+        Assert.Equal(stored + 1, Directory.GetFiles(Cache, "*.gz").Length);
+        Assert.Equal(3, Runs("batch"));
+        Assert.Equal(2, Runs("import"));
     }
 
     [RequiresNonWindowsFact]
