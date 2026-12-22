@@ -200,6 +200,7 @@ public sealed class ImportCliTests : IDisposable
         var id = JsonNode.Parse(staged.Output)!["proposalId"]!.GetValue<string>();
         Assert.Equal(0, Run("proposal", "rationale", id, "--project", _project, "--text", "Imported edit.").ExitCode);
         Assert.Equal(0, Run("label", "--project", _project, "--draft", "composer-import", "Imported").ExitCode);
+        DraftRationale.EnsureBlack(_project, "1.0", "composer-import");
         var finalized = Run("finalize", "--project", _project, "--draft", "composer-import");
         Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
         Assert.True(DryRunJobRunner.Run(_project, "1.0", id).Succeeded);

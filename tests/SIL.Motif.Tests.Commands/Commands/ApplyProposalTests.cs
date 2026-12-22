@@ -174,7 +174,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
     public async Task AppliesAFinalizedProposalFromItsCurrentTrial()
     {
         var (path, pending) = await TriedPendingChange("apply-finalized");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion,
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
@@ -244,7 +244,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
     public async Task WhenTheLiveProjectMovedBeforeApply_PromotionAndBeforeBindingAreBothSkipped()
     {
         var (path, pending) = await TriedPendingChange("moved-before-apply");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion,
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
         Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
         string? priorCurrentId;
@@ -331,7 +331,7 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
     public async Task AProposalReopenedForReviewIsAppliedUnderItsOwnId()
     {
         var (path, pending) = await TriedPendingChange("apply-reopened");
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, ProductVersion,
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
             PendingChanges.DraftName, pending.Revision)).Succeeded);
         var reopened = ProposalCommands.Reopen(new ReopenRequest(path, ProductVersion, "review/" + pending.DraftId,
             pending.DraftId!), TestActors.Person);

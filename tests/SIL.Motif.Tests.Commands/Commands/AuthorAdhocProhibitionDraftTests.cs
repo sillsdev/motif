@@ -142,7 +142,7 @@ public sealed class AuthorAdhocProhibitionDraftTests(PristineProjectFixture pris
 
     private static Proposal ReadFinal(string path, string draft)
     {
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

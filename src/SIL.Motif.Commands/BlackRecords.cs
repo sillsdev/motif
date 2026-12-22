@@ -1,0 +1,289 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Store;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Commands;
+
+/// <summary>
+/// The Black record of a Proposal: which rung of Andy Black's mechanism ladder it uses and what
+/// was tried below it, or one exemption category and why the ladder does not apply. This type parses the request,
+/// serialises the record kept with the Proposal, and checks a stated exemption against the Proposal's operations.
+/// </summary>
+public static class BlackRecords
+{
+    /// <summary>The ladder has six rungs (plugin/skills/grammar-discovery-loop/references/mechanism-ladder.md).</summary>
+    public const int Rungs = 6;
+
+    /// <summary>The wire name of a mechanism record.</summary>
+    public const string Mechanism = "mechanism";
+
+    /// <summary>The wire name of an exemption record.</summary>
+    public const string NotApplicable = "not-applicable";
+
+    /// <summary>A fix to something already proposed or applied; it may touch grammar but names its target.</summary>
+    public const string BugFix = "bug-fix";
+
+    /// <summary>A removal or merge only.</summary>
+    public const string Cleanup = "cleanup";
+
+    /// <summary>Entries and stems only.</summary>
+    public const string Lexicon = "lexicon";
+
+    /// <summary>Senses only.</summary>
+    public const string Senses = "senses";
+
+    /// <summary>Glosses only.</summary>
+    public const string Glosses = "glosses";
+
+    /// <summary>The Guide, Sources, Texts and metadata only.</summary>
+    public const string Guide = "guide";
+
+    /// <summary>Every exemption category, in the order the owner listed them.</summary>
+    public static IReadOnlyList<string> Categories { get; } = [BugFix, Cleanup, Lexicon, Senses, Glosses, Guide];
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    /// <summary>Reads the stored text of a record, or null when none is set or it does not read.</summary>
+    public static BlackRecordView? Read(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonSerializer.Deserialize<BlackRecordView>(json, Json); }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>The text stored with the Proposal.</summary>
+    public static string Write(BlackRecordView record) => JsonSerializer.Serialize(record, Json);
+
+    /// <summary>
+    /// Builds the record a request describes, or says what is wrong with it. A bug-fix target is only named here; the
+    /// caller checks that it exists.
+    /// </summary>
+    public static (BlackRecordView? Record, string? Problem) Parse(SetBlackRecordRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var mechanism = request.Rung is not null || !string.IsNullOrWhiteSpace(request.Section) || request.Tried is { Count: > 0 };
+        var exempt = !string.IsNullOrWhiteSpace(request.NotApplicable) || !string.IsNullOrWhiteSpace(request.Reason) ||
+            !string.IsNullOrWhiteSpace(request.Corrects);
+        if (mechanism == exempt)
+            return (null, "Give either the mechanism (--rung, --section and --tried) or an exemption (--not-applicable and --reason), not both and not neither.");
+        return mechanism ? ParseMechanism(request) : ParseExemption(request);
+    }
+
+    private static (BlackRecordView?, string?) ParseMechanism(SetBlackRecordRequest request)
+    {
+        if (request.Rung is not { } rung || rung is < 1 or > Rungs)
+            return (null, $"The rung is a number from 1 to {Rungs}: 1 categories and co-occurrence, 2 phonological variation, 3 inflection classes and stem names, 4 exception features, 5 separate templates or entries, 6 ad hoc rules.");
+        if (string.IsNullOrWhiteSpace(request.Section))
+            return (null, "Name the section of Black's text that supports the rung, such as --section 3.1.");
+        var tried = new List<BlackRungTried>();
+        foreach (var text in request.Tried ?? [])
+        {
+            var colon = text.IndexOf(':', StringComparison.Ordinal);
+            if (colon < 1 || !int.TryParse(text.AsSpan(0, colon).Trim(), out var lower) || string.IsNullOrWhiteSpace(text[(colon + 1)..]))
+                return (null, $"A rung tried reads <rung>:<why it failed>, such as \"1:the suffix attaches to every verb\"; '{text}' does not.");
+            if (lower < 1 || lower >= rung)
+                return (null, $"Rung {lower} is not below rung {rung}; list only the lower rungs you tried.");
+            if (tried.Any(entry => entry.Rung == lower)) return (null, $"Rung {lower} is listed twice.");
+            tried.Add(new BlackRungTried(lower, OneLine(text[(colon + 1)..])));
+        }
+        var missing = Enumerable.Range(1, rung - 1).Where(lower => tried.All(entry => entry.Rung != lower)).ToList();
+        if (missing.Count > 0)
+            return (null, $"Rung {rung} needs every lower rung tried and why it failed; missing: {string.Join(", ", missing)}. Add --tried \"{missing[0]}:<why it failed>\".");
+        return (new BlackRecordView(Mechanism, rung, OneLine(request.Section), [.. tried.OrderBy(entry => entry.Rung)], null, null, null), null);
+    }
+
+    private static (BlackRecordView?, string?) ParseExemption(SetBlackRecordRequest request)
+    {
+        var category = request.NotApplicable?.Trim().ToLowerInvariant();
+        if (category is null || !Categories.Contains(category))
+            return (null, $"The exemption category is one of {string.Join(", ", Categories)}.");
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return (null, "Give a one-line reason the ladder does not apply, with --reason.");
+        var corrects = request.Corrects?.Trim();
+        if (category == BugFix && string.IsNullOrEmpty(corrects))
+            return (null, "A bug-fix names the applied Proposal it corrects, with --corrects.");
+        if (category != BugFix && !string.IsNullOrEmpty(corrects))
+            return (null, "Only a bug-fix names what it corrects.");
+        return (new BlackRecordView(NotApplicable, null, null, [], category, OneLine(request.Reason), corrects), null);
+    }
+
+    private static string OneLine(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    /// <summary>The rungs tried, as the item fields keep them.</summary>
+    public static IReadOnlyList<int> TriedRungs(BlackRecordView record) => [.. record.Tried.Select(entry => entry.Rung).OrderBy(rung => rung)];
+
+    /// <summary>The record in one line, as an item's intent and a message show it.</summary>
+    public static string Describe(BlackRecordView record) => record.Kind == Mechanism
+        ? $"Black rung {record.Rung}, section {record.Section}" +
+          (record.Tried.Count == 0 ? "" : "; tried " + string.Join("; ", record.Tried.Select(entry => $"rung {entry.Rung}: {entry.WhyFailed}")))
+        : $"Black not applicable ({record.Category}): {record.Reason}" + (record.Corrects is null ? "" : $"; corrects {record.Corrects}");
+
+    // ---- Exemptions checked against operations ------------------------------------------------------------------
+
+    /// <summary>Why one operation breaks the exemption a Proposal states, with the operation named.</summary>
+    /// <param name="OperationId">The offending operation's id.</param>
+    /// <param name="Kind">Its operation kind.</param>
+    /// <param name="Title">What a person calls it.</param>
+    /// <param name="Rule">What the exemption allows, in a sentence.</param>
+    public sealed record Violation(string OperationId, string Kind, string Title, string Rule);
+
+    // Groups whose operations edit the grammar or the dictionary, where a cleanup may only remove or merge.
+    private static readonly HashSet<string> CleanupGroups = new(StringComparer.Ordinal) { "grammar", "lexical", "lists" };
+
+    // Grammar classes that hold a stem's analysis or lexeme form.
+    private static readonly HashSet<string> StemSideClasses = new(StringComparer.Ordinal)
+    {
+        "moStemMsa", "moMorphSynAnalysis", "moForm",
+    };
+
+    // Verbs of a stem analysis that use the inflection-class, exception-feature, slot or feature mechanism.
+    private static readonly HashSet<string> StemMechanismVerbs = new(StringComparer.Ordinal)
+    {
+        "setInflectionClass", "clearInflectionClass", "inflectionClass",
+        "createMsFeatures", "deleteMsFeatures", "msFeatures",
+        "addRefProdRestrict", "removeRefProdRestrict", "prodRestrict",
+        "addRefSlots", "removeRefSlots", "slots",
+    };
+
+    // Feature-structure classes a stem analysis owns; creating one under a new stem is part of its analysis.
+    private static readonly HashSet<string> FeatureValueClasses = new(StringComparer.Ordinal)
+    {
+        "fsFeatStruc", "fsFeatureSpecification", "fsClosedValue", "fsComplexValue", "fsSymbolicValue", "fsNegatedValue",
+    };
+
+    /// <summary>The kind that creates a lexical entry; what an entry owns is created under it.</summary>
+    public const string CreateEntryKind = "lexical/lexDb/createEntries";
+
+    /// <summary>
+    /// Whether an id is a grammar list (exception features, parts of speech) or sits in one: true, false, or null when the
+    /// project cannot say. Operations on the possibility lists are classified by this, not by which composer made them.
+    /// </summary>
+    public delegate bool? GrammarListLookup(string id);
+
+    /// <summary>Whether the draft has an operation whose class depends on the list it belongs to.</summary>
+    public static bool NeedsListOwnership(DraftDocument draft) =>
+        draft.Operations.Any(operation => operation.Kind.StartsWith("lists/", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Whether an operation kind adds to or edits what the mechanism ladder governs: a rule, template, slot, allomorph or
+    /// alternate, prohibition, inflection class, stem name or exception feature. Read from the kind's own shape
+    /// (<c>group/class/verb</c>, ADR 0013): the whole <c>grammar</c> group except a stem's analysis and lexeme form, the
+    /// alternate-form kinds of an entry, and an affix process. A stem analysis's own class, feature, exception-feature
+    /// and slot verbs are the mechanism when the stem already exists; <see cref="FirstViolation"/> decides that case.
+    /// </summary>
+    public static bool EditsGrammar(string kind)
+    {
+        var parts = (kind ?? "").Split('/');
+        if (parts.Length < 3) return false;
+        if (parts[0] == "grammar") return !StemSideClasses.Contains(parts[1]);
+        if (parts[0] == "lexical" && parts[1] == "moAffixProcess") return true;
+        return parts[0] == "lexical" && parts[1] == "lexEntry" && parts[2].Contains("AlternateForm", StringComparison.Ordinal);
+    }
+
+    /// <summary>Whether an operation kind removes or merges something: a delete, a remove (of an object or a reference), a retire or a merge.</summary>
+    public static bool RemovesOrMerges(string kind)
+    {
+        var verb = (kind ?? "")[((kind ?? "").LastIndexOf('/') + 1)..];
+        return verb == "merge" || verb.StartsWith("delete", StringComparison.Ordinal) ||
+            verb.StartsWith("remove", StringComparison.Ordinal) || verb.StartsWith("retire", StringComparison.Ordinal);
+    }
+
+    private static string Verb(string kind) => kind[(kind.LastIndexOf('/') + 1)..];
+
+    private static string Class(string kind) => kind.Split('/') is { Length: > 1 } parts ? parts[1] : "";
+
+    // Ids this draft creates: under a new entry, in a grammar list, and in any other list.
+    private static (HashSet<string> NewStem, HashSet<string> InGrammarList, HashSet<string> InOtherList) Scopes(
+        DraftDocument draft, GrammarListLookup? lists)
+    {
+        var newStem = new HashSet<string>(StringComparer.Ordinal);
+        var inGrammarList = new HashSet<string>(StringComparer.Ordinal);
+        var inOtherList = new HashSet<string>(StringComparer.Ordinal);
+        var grew = true;
+        while (grew)
+        {
+            grew = false;
+            foreach (var operation in draft.Operations)
+            {
+                if (operation.EntityId is not { } created) continue;
+                var target = operation.Target ?? "";
+                if ((operation.Kind == CreateEntryKind || newStem.Contains(target)) && newStem.Add(created)) grew = true;
+                if ((IsGrammarList(target, lists) == true || inGrammarList.Contains(target)) && inGrammarList.Add(created)) grew = true;
+                if ((IsGrammarList(target, lists) == false || inOtherList.Contains(target)) && inOtherList.Add(created)) grew = true;
+            }
+        }
+        return (newStem, inGrammarList, inOtherList);
+    }
+
+    private static bool? IsGrammarList(string id, GrammarListLookup? lists) => lists?.Invoke(id);
+
+    // Whether the operation edits a grammar object, given what this draft creates.
+    private static bool EditsGrammarHere(DraftOperation operation, HashSet<string> newStem, HashSet<string> inGrammarList,
+        HashSet<string> inOtherList, GrammarListLookup? lists)
+    {
+        var kind = operation.Kind;
+        var target = operation.Target ?? "";
+        var group = kind.Split('/')[0];
+        if (group == "lists")
+        {
+            if (inGrammarList.Contains(target) || (operation.EntityId is { } own && inGrammarList.Contains(own))) return true;
+            return !inOtherList.Contains(target) && IsGrammarList(target, lists) is not false;
+        }
+        if (group == "grammar" && StemSideClasses.Contains(Class(kind)))
+            return Class(kind) == "moStemMsa" && StemMechanismVerbs.Contains(Verb(kind)) && !newStem.Contains(target);
+        if (group == "grammar" && FeatureValueClasses.Contains(Class(kind))) return !newStem.Contains(target);
+        return EditsGrammar(kind);
+    }
+
+    /// <summary>
+    /// The first operation that does more than the stated exemption allows, or null. A Mechanism record allows everything.
+    /// A bug-fix may edit or delete what exists but not create a grammar object.
+    /// </summary>
+    public static Violation? FirstViolation(BlackRecordView record, DraftDocument draft, GrammarListLookup? lists = null)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        ArgumentNullException.ThrowIfNull(draft);
+        if (record.Kind != NotApplicable) return null;
+        var (newStem, inGrammarList, inOtherList) = Scopes(draft, lists);
+        foreach (var operation in draft.Operations)
+        {
+            var group = operation.Kind.Split('/')[0];
+            if (record.Category == BugFix)
+            {
+                if (CreatesGrammarObject(operation, inGrammarList, inOtherList, lists))
+                    return Of(operation, "a bug-fix may edit or delete what exists but not create a rule, template, slot, allomorph or " +
+                        "alternate, inflection class, feature, exception feature, phonological rule or environment");
+            }
+            else if (record.Category == Cleanup)
+            {
+                if (CleanupGroups.Contains(group) && !RemovesOrMerges(operation.Kind))
+                    return Of(operation, "a cleanup may only remove or merge");
+            }
+            else if (EditsGrammarHere(operation, newStem, inGrammarList, inOtherList, lists))
+                return Of(operation, $"a {record.Category} Proposal may not add or edit a rule, template, slot, allomorph or alternate, " +
+                    "prohibition, inflection class, stem name or exception feature, or change an existing stem's inflection class, " +
+                    "features, exception features or slots");
+        }
+        return null;
+    }
+
+    // A create of something EditsGrammar names, or a create in a grammar list.
+    private static bool CreatesGrammarObject(DraftOperation operation, HashSet<string> inGrammarList, HashSet<string> inOtherList,
+        GrammarListLookup? lists)
+    {
+        var kind = operation.Kind;
+        if (!Verb(kind).StartsWith("create", StringComparison.Ordinal)) return false;
+        if (kind.StartsWith("lists/", StringComparison.Ordinal))
+            return EditsGrammarHere(operation, [], inGrammarList, inOtherList, lists);
+        return EditsGrammar(kind) && !FeatureValueClasses.Contains(Class(kind));
+    }
+
+    private static Violation Of(DraftOperation operation, string rule) =>
+        new(operation.OperationId, operation.Kind, ChangeVocabulary.Of(operation.Kind).Title, rule);
+}

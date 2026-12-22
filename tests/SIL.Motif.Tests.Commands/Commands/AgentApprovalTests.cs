@@ -256,7 +256,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
         Assert.True(created.Succeeded);
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(world.Path, Version, created.Value!.ProposalId, "A person approves lamp.")).Succeeded);
         Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, "person-p", StoredAnalysis(world)), TestActors.Person).Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(world.Path, Version, "person-p"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(world.Path, Version, "person-p"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var id = finalized.Value!.ProposalId;
 

@@ -10,6 +10,16 @@ public static partial class RefusalCodes
     public const string ProposalCommentSystem = "proposal.comment-system";
     public const string ProposalPictureInvalid = "proposal.picture-invalid";
     public const string ProposalRationaleEmpty = "proposal.rationale-empty";
+    /// <summary>The Proposal has no Black record: neither a mechanism-ladder record nor a stated exemption.</summary>
+    public const string ProposalBlackRecordMissing = "proposal.black-record-missing";
+    /// <summary>A Black record is malformed: a rung out of range, a lower rung untried, or an empty reason.</summary>
+    public const string ProposalBlackRecordInvalid = "proposal.black-record-invalid";
+    /// <summary>An operation does more than the Black exemption the Proposal states allows.</summary>
+    public const string ProposalBlackExemptionViolated = "proposal.black-exemption-violated";
+    /// <summary>A bug-fix exemption names no Proposal or item, or one that does not exist.</summary>
+    public const string ProposalBlackBugFixTarget = "proposal.black-bug-fix-target";
+    /// <summary>A bug-fix Proposal creates a grammar object, so it needs the Mechanism record.</summary>
+    public const string ProposalBlackBugFixCreates = "proposal.black-bug-fix-creates";
     public const string ProposalRationaleFindings = "proposal.rationale-findings";
     public const string ProposalRationaleUnchecked = "proposal.rationale-unchecked";
     public const string ProposalRationaleStale = "proposal.rationale-stale";
@@ -93,6 +103,14 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProposalPendingChanges, FailureReason.Refused),
         Spec(RefusalCodes.ProposalRationaleEmpty, FailureReason.InvalidArgument,
             Command("proposal rationale", Caller("project"), ("proposal", NextArg.Fact("proposalId")))),
+        Spec(RefusalCodes.ProposalBlackRecordMissing, FailureReason.InvalidArgument,
+            Command("proposal black", Caller("project"), ("proposal", NextArg.Fact("proposalId")))),
+        Spec(RefusalCodes.ProposalBlackRecordInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ProposalBlackExemptionViolated, FailureReason.Refused,
+            Command("proposal black", Caller("project"), ("proposal", NextArg.Fact("proposalId")))),
+        Spec(RefusalCodes.ProposalBlackBugFixTarget, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.ProposalBlackBugFixCreates, FailureReason.Refused,
+            Command("proposal black", Caller("project"), ("proposal", NextArg.Fact("proposalId")))),
         Spec(RefusalCodes.ProposalRationaleFindings, FailureReason.Refused,
             Command("proposal rationale", Caller("project"), ("proposal", NextArg.Fact("proposalId")))),
         Spec(RefusalCodes.ProposalRationaleStale, FailureReason.Refused, NextStep.Repeat()),

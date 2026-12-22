@@ -450,7 +450,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
     {
         var path = NewProject();
         var id = Draft(path, name);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, name)).Succeeded);
         return (path, id);
     }
 

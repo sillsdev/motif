@@ -128,7 +128,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag,
             SeededProject.FirstGloss + " pending"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, PendingChanges.DraftName, "Clarify a gloss", "Record the intended meaning.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         var request = new ReopenRequest(path, "1.0", PendingChanges.DraftName, proposalId);
@@ -698,7 +698,7 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
             gloss), TestActors.Person).Succeeded);
         DraftRationale.Author(projectPath, draftName, "Clarify a gloss",
             "Record the intended lexical meaning before applying the Proposal.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, "1.0", draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, "1.0", draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dry = DryRunJobRunner.Run(projectPath, "1.0", finalized.Value!.ProposalId);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);

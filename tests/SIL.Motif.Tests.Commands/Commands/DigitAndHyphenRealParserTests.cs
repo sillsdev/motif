@@ -166,7 +166,7 @@ public sealed class DigitAndHyphenRealParserTests(PristineProjectFixture pristin
     private static void ApplyDraft(string path, string draft)
     {
         DraftRationale.Author(path, draft, draft, "Digits and hyphens are written in the orthography.");
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

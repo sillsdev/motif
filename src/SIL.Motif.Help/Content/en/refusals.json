@@ -844,6 +844,26 @@
     "why": "This project has no recorded tag yet and Motif could not assign one automatically from its vernacular language code or machine store. Set a tag explicitly.",
     "source": "Hand-written from ProjectTagCommands and ProjectTags."
   },
+  "proposal.black-bug-fix-target": {
+    "why": "A bug-fix Black record must name the applied Proposal it corrects: an id that proposals returns with status applied, not this Proposal, a pending one or a Backlog item.",
+    "source": "Hand-written from ProposalCommands.Black."
+  },
+  "proposal.black-bug-fix-creates": {
+    "why": "A bug-fix may edit or delete what exists, but this one creates a grammar object (a rule, template, slot, allomorph or alternate, inflection class, feature, exception feature, phonological rule or environment). Give the Mechanism record instead, or move the new object to its own Proposal.",
+    "source": "Hand-written from ProposalCommands.Black and BlackRecords."
+  },
+  "proposal.black-exemption-violated": {
+    "why": "The Proposal states that the mechanism ladder does not apply, but one of its operations adds or edits grammar the stated category may not touch, changes an existing stem's inflection class, features, exception features or slots, edits a grammar list, or (for cleanup) does more than remove or merge. Give the Mechanism record instead, or move the operation to its own Proposal.",
+    "source": "Hand-written from ProposalCommands.Black and BlackRecords."
+  },
+  "proposal.black-record-invalid": {
+    "why": "The Black record is not well formed: a rung outside 1 to 6, a lower rung left out of the rungs tried, a missing Black section, or an empty reason.",
+    "source": "Hand-written from ProposalCommands.Black."
+  },
+  "proposal.black-record-missing": {
+    "why": "Every Proposal carries a Black record before it is finalized: either the rung of the mechanism ladder it uses, citing Black's section and each lower rung tried, or one exemption category with a reason. Set it with proposal black.",
+    "source": "Hand-written from ProposalCommands and ProposalCommands.Black."
+  },
   "proposal.rationale-empty": {
     "why": "A Proposal needs a non-empty Rationale explaining what it changes and why before it can be saved or finalized.",
     "source": "Hand-written from ProposalCommands and ProposalTexts."

@@ -216,7 +216,7 @@ public sealed class PendingChangesTests
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "preflight-spelling")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         using (var cacheLease = ProjectApplyLease.TryAcquire(_path)!)
         using (var cache = loader.LoadCacheForWrite(_path, cacheLease))
@@ -406,7 +406,7 @@ public sealed class PendingChangesTests
             "Correct word spelling")).Succeeded);
         Assert.True(DraftRationale.Write(_path, "1.0", PendingChanges.DraftName,
             "The project's spelling status needs correction.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         Assert.All(ProposalCommands.Preflight(new PreflightRequest(_path, "1.0", proposalId)).Value!.Changes,
@@ -582,7 +582,7 @@ public sealed class PendingChangesTests
             "Correct spelling")).Succeeded);
         Assert.True(DraftRationale.Write(_path, "1.0", PendingChanges.DraftName,
             "Mark the chosen word's spelling as incorrect.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(_path, "1.0", PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         Assert.True(DryRunJobRunner.Run(_path, "1.0", proposalId).Succeeded);

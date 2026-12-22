@@ -218,6 +218,50 @@ public sealed class BacklogRepository
         return Get(current.ItemId)!;
     }
 
+    /// <summary>
+    /// Stores a new item that carries its ladder record and is linked <c>resolves</c> from <paramref name="ownerId"/>, in one
+    /// transaction, so a crash leaves both or neither.
+    /// </summary>
+    public BacklogItemRow AddResolvedBy(NewItem item, IReadOnlyList<int> tried, string ownerId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var seq = Convert.ToInt32(Scalar(connection, transaction, "SELECT COALESCE(MAX(Seq), 0) + 1 FROM BacklogItems;"),
+            CultureInfo.InvariantCulture);
+        var id = "BI-" + seq.ToString(CultureInfo.InvariantCulture);
+        var position = Place(connection, transaction, item.ParentId, item.At, null);
+        var now = Now();
+        Insert(connection, transaction, new BacklogItemRow(id, seq, item.Title, item.Intent, item.Scope, item.WordSet, item.Words,
+            item.Effect, item.Rung, tried, item.Cites ?? [], item.IsQuestion, item.ParentId, position, item.CreatedBy, item.Session,
+            now, item.CreatedBy, now, null, null, null, null, null, null, null));
+        using var link = connection.CreateCommand();
+        link.Transaction = transaction;
+        link.CommandText = "INSERT INTO BacklogLinks (OwnerId, Kind, Ref, Text, CreatedBy, CreatedUtc, ClearedUtc, Answer) " +
+            "VALUES ($owner, $kind, $ref, NULL, $by, $created, NULL, NULL);";
+        link.Parameters.AddWithValue("$owner", Owner(ownerId));
+        link.Parameters.AddWithValue("$kind", BacklogLinkKinds.Resolves);
+        link.Parameters.AddWithValue("$ref", id);
+        link.Parameters.AddWithValue("$by", item.CreatedBy);
+        link.Parameters.AddWithValue("$created", now);
+        link.ExecuteNonQuery();
+        transaction.Commit();
+        return Get(id)!;
+    }
+
+    /// <summary>Writes the ladder record an item carries: the rung used and every rung tried before it. A null rung clears both.</summary>
+    public void SetLadder(string itemId, int? rung, IReadOnlyList<int> tried, string by)
+    {
+        using var connection = _database.OpenConnection();
+        using var update = connection.CreateCommand();
+        update.CommandText = "UPDATE BacklogItems SET Rung = $rung, RungTriedJson = $tried, UpdatedBy = $by, UpdatedUtc = $now WHERE ItemId = $id;";
+        update.Parameters.AddWithValue("$rung", Db(rung));
+        update.Parameters.AddWithValue("$tried", System.Text.Json.JsonSerializer.Serialize(tried, Json));
+        update.Parameters.AddWithValue("$by", by);
+        update.Parameters.AddWithValue("$now", Now());
+        update.Parameters.AddWithValue("$id", itemId.Trim().ToUpperInvariant());
+        update.ExecuteNonQuery();
+    }
+
     /// <summary>One close to write: the item, how it closed and, for a drop, what replaced it.</summary>
     public sealed record ItemClose(string ItemId, string Kind, string Text, string? Guide, string? RefKind, string? Ref, string By);
 

@@ -77,7 +77,7 @@ public sealed class RecordComplexFormBatchTests(PristineProjectFixture pristine)
         var staged = RecordImportCommand.Run(request, TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(seed.Project, DraftName, "Create entries", "The record files describe new entries.");
-        var finalized = ProposalCommands.Finalize(new(seed.Project, Version, DraftName));
+        var finalized = DraftRationale.Finalize(new(seed.Project, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

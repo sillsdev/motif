@@ -80,7 +80,7 @@ public sealed class WaitStoreBusyTests(PristineProjectFixture pristine)
             """{"intents":[{"verb":"compose-author-phoneme","intent":{"name":"zz","representations":["zz"]}}]}"""), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(path, "busy", "busy", "One verb made this.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, "busy"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, "busy"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var drained = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(drained.Succeeded, drained.Refusal?.Message);

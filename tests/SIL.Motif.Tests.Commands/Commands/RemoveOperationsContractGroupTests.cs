@@ -32,7 +32,7 @@ public sealed class RemoveOperationsContractGroupTests(PristineProjectFixture pr
         Assert.True(removed.Succeeded, removed.Refusal?.Message);
         Assert.Equal(["lexical"], Groups(path));
         Assert.True(DraftRationale.Write(path, Version, DraftName, "A comment.").Succeeded);
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(path, Version, DraftName)).Succeeded);
+        Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, DraftName)).Succeeded);
     }
 
     [Fact]

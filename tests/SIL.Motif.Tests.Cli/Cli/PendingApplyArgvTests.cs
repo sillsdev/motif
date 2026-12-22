@@ -111,7 +111,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "other", target, "en", "new gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, "other", "Edit a gloss", "Clarify the intended lexical meaning.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "other"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", "other"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId).Succeeded);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", PendingChanges.DraftName, "Pending"), TestActors.Person).Succeeded);
@@ -135,7 +135,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             CanonicalId.FromGuid(senseId).Value, "en", gloss), TestActors.Person);
         Assert.True(edit.Succeeded, edit.Refusal?.Message);
         DraftRationale.Author(path, "edit", "Edit a gloss", "Clarify the intended lexical meaning.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "edit"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", "edit"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, "1.0", finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

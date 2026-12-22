@@ -74,7 +74,7 @@ public sealed class MultiMemberOutputWarningTests(PristineProjectFixture pristin
         string Created(string kind) => seeded.Value!.Intents.SelectMany(intent => intent.Operations)
             .First(operation => operation.Kind == kind).EntityId!;
         DraftRationale.Author(path, "seed", "seed", "Save a rule with a single-member class Output.");
-        var finalized = ProposalCommands.Finalize(new(path, Version, "seed"));
+        var finalized = DraftRationale.Finalize(new(path, Version, "seed"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

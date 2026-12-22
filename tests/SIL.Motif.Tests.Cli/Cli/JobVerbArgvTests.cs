@@ -288,6 +288,7 @@ public sealed class JobVerbArgvTests : IDisposable
         Assert.Equal(0, RunInProcess($"label --project \"{Project}\" --draft d \"a label\"").ExitCode);
         Assert.True(DraftRationale.Write(Project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d", "a rationale")
             .Succeeded);
+        DraftRationale.EnsureBlack(Project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d");
         var finalized = RunInProcess($"finalize --project \"{Project}\" --draft d");
         Assert.Equal(0, finalized.ExitCode);
 

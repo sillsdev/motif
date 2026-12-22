@@ -42,7 +42,7 @@ public sealed class GdrStandardStylesTests(PristineProjectFixture pristine)
         Assert.Empty(StyleNames(path));
 
         var version = MotifProductVersion.CurrentText;
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, PendingChanges.DraftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, PendingChanges.DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
         var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(path, version, proposalId));

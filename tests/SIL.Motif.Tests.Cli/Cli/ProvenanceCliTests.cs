@@ -68,6 +68,7 @@ public sealed class ProvenanceCliTests : IDisposable
         Assert.Equal(0, Run("label", "--project", _project, "--draft", draft, "Provenance " + draft).ExitCode);
         var draftId = Regex.Match(Run("show", draft, "--project", _project, "--json").Output, "\"proposalId\":\\s*\"([^\"]+)\"").Groups[1].Value;
         Assert.Equal(0, Run("proposal", "rationale", draftId, "--project", _project, "--text", "Provenance is under test.").ExitCode);
+        DraftRationale.EnsureBlack(_project, "1.0", draft);
         var finalized = Run("finalize", "--project", _project, "--draft", draft);
         Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
         var dryRun = DryRunJobRunner.Run(_project, "1.0", draftId);

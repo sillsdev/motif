@@ -482,7 +482,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
         var seedComment = DraftRationale.Write(path, Version, seedDraft,
             "Save the three rules for live placement checks.");
         Assert.True(seedComment.Succeeded, seedComment.Refusal?.Message);
-        var finalized = ProposalCommands.Finalize(new(path, Version, seedDraft));
+        var finalized = DraftRationale.Finalize(new(path, Version, seedDraft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -718,7 +718,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
             Assert.Empty(source.LangProject.PhonologicalDataOA.PhonRulesOS);
         }
 
-        var finalized = ProposalCommands.Finalize(new(path, Version, DraftName));
+        var finalized = DraftRationale.Finalize(new(path, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var read = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

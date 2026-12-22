@@ -329,7 +329,7 @@ public sealed class AppliedGrammarCoverageTests(PristineProjectFixture pristine)
             var staged = ProposalCommands.ComposeIntent(new(path, version, draft, "compose-edit-phoneme", edit), TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
             DraftRationale.Author(path, draft, "Add a digraph", "The same sound is also written with two letters.");
-            var finalized = ProposalCommands.Finalize(new(path, version, draft));
+            var finalized = DraftRationale.Finalize(new(path, version, draft));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
             var dryRun = DryRunJobRunner.Run(path, version, finalized.Value!.ProposalId);
             Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

@@ -28,7 +28,7 @@ public sealed class EditCompoundRuleRestrictionDraftTests(PristineProjectFixture
         var two = Compose(path, new { target = rule, leftExceptionFeatures = new[] { second } });
         var other = Compose(path, new { target = rule, rightExceptionFeatures = new[] { third } });
         Assert.True(other.Succeeded, other.Refusal?.Message);
-        var finalized = ProposalCommands.Finalize(new(path, Version, "twice"));
+        var finalized = DraftRationale.Finalize(new(path, Version, "twice"));
 
         var conflict = two.Succeeded ? finalized.Refusal : two.Refusal;
         Assert.True(conflict is not null, $"both edits were accepted and the Draft finalized: {two.Succeeded}/{finalized.Succeeded}");

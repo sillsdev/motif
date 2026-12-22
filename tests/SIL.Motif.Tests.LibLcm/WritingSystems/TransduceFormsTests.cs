@@ -190,7 +190,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Assert.True(written.Succeeded, written.Refusal?.Message);
         Assert.Equal(dry.Value.Filled, written.Value!.Filled);
         Assert.True(written.Value.Examples.Count <= 4 * 2 * TransduceFormsComposer.ExamplesPerKind);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "transduce"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, "transduce"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         Proposal stored;
@@ -295,7 +295,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Assert.True(written.Succeeded, written.Refusal?.Message);
         File.Delete(rulesFile);
 
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "replay"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, "replay"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Proposal stored;
         using (var database = ProjectMotifDatabase.Open(path))

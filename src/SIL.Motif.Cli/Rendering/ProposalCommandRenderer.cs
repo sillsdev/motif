@@ -377,6 +377,10 @@ public static class ProposalCommandRenderer
         }
         sb.AppendLine($"  operations:   {r.OperationCount}");
         sb.AppendLine($"  intentDigest: {r.IntentDigest}");
+        if (r.TrackedBy is not null)
+            sb.AppendLine($"  tracked by:   {r.TrackedBy}{(r.ItemFiled ? " (filed at finalize)" : "")}");
+        if (r.TrackingProblem is not null)
+            sb.AppendLine($"  not tracked:  {r.TrackingProblem}");
         return sb.ToString();
     }
 

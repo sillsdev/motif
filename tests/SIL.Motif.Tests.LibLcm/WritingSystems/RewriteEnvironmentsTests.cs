@@ -146,7 +146,7 @@ public sealed class RewriteEnvironmentsTests(PristineProjectFixture pristine) : 
             var composed = ProposalCommands.ComposeIntent(new(path, version, "route", verb, intent), TestActors.Person);
             Assert.True(composed.Succeeded, $"{verb}: {composed.Refusal?.Message}");
         }
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, "route"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, version, "route"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         Proposal stored;

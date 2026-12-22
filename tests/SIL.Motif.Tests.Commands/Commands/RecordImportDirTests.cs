@@ -315,7 +315,7 @@ public sealed class RecordImportDirTests(PristineProjectFixture pristine) : IDis
     private static void ApplyDraft(Seed seed, string draft)
     {
         DraftRationale.Author(seed.Project, draft, "Import records", "The records were edited and imported.");
-        var finalized = ProposalCommands.Finalize(new(seed.Project, Version, draft));
+        var finalized = DraftRationale.Finalize(new(seed.Project, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

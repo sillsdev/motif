@@ -48,7 +48,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
         Assert.Empty(stagedReadings[1].Analyses);
 
         DraftRationale.Author(path, draft, "Merge o into u", "The language writes one vowel two ways.");
-        var finalized = ProposalCommands.Finalize(new(path, version, draft));
+        var finalized = DraftRationale.Finalize(new(path, version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
@@ -103,7 +103,7 @@ public sealed class MergePhonemeRealParserTests(PristineProjectFixture pristine)
         var staged = ProposalCommands.ComposeIntent(new(path, Version, draft, verb, intent), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(path, draft, "Change a phoneme", "One sound is written two ways.");
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

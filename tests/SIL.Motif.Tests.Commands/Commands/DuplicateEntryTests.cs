@@ -293,7 +293,7 @@ public sealed class DuplicateEntryTests(PristineProjectFixture pristine)
         NewDraft(path, "a", "b");
         Assert.True(Compose(path, "a", Entry(vern, "twice", "again")).Succeeded);
         Assert.True(DraftRationale.Write(path, "1.0", "a", "Adds the root.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, "1.0", "a"));
+        var finalized = DraftRationale.Finalize(new(path, "1.0", "a"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
 
         var again = Compose(path, "b", Entry(vern, "twice", "again"));

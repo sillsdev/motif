@@ -137,7 +137,7 @@ public sealed class ReportProjectionIntegrationTests
         Assert.True(added.Succeeded);
         DraftRationale.Author(
             _fwDataPath, draftName, label, "Explain why this lexical gloss should replace the current analysis.");
-        var finalize = ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
+        var finalize = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));
         Assert.True(finalize.Succeeded);
         var proposalId = finalize.Value!.ProposalId;
 

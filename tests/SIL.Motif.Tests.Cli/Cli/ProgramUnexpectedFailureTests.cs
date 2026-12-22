@@ -176,7 +176,7 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
             "Exercise CLI failures after a valid Proposal is finalized.").Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "cli-exception",
             CanonicalId.FromGuid(seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "injected"), TestActors.Person).Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, "1.0", "cli-exception"));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, "1.0", "cli-exception"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return (path, finalized.Value!.ProposalId);
     }

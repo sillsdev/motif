@@ -132,7 +132,7 @@ internal sealed class ProcessReplacementProof(PristineProjectFixture pristine, I
         ]), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         Assert.True(DraftRationale.Write(path, Version, Draft, "Use a sound rule for the nasal while preserving both restrictions.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, Version, Draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, Draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var stored = ProjectStoreCommand.Run<Proposal>(path, Version, (database, _) => CommandOutcome<Proposal>.Success(
             ProposalJsonParser.Parse(new ProposalRepository(database).Get(CanonicalId.Parse(finalized.Value!.ProposalId)).ProposalJson!)));

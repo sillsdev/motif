@@ -1,6 +1,6 @@
 # Finalize and hand over
 
-1. `motif finalize --project <p>.fwdata --draft <name>` only when the Draft is ready for a person to review.
+1. `motif proposal black <id> --project <p>.fwdata ...` sets the Black record finalize requires, then `motif finalize --project <p>.fwdata --draft <name>` only when the Draft is ready for a person to review.
    It needs a label and a Rationale; refused without one: `motif proposal rationale <proposalId> --project
    <p>.fwdata --file rationale.md`, then finalize again. MCP `motif_finalize_proposal` (default).
 2. Tell the person the Proposal label and summarise its Dry Run and Trial evidence.

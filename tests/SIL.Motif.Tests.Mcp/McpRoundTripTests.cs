@@ -985,6 +985,7 @@ public sealed class McpRoundTripTests(
         Assert.True(dryRun.GetProperty("ok").GetBoolean(), dryRun.ToString());
         Assert.True(dryRun.GetProperty("result").GetProperty("evidenceCurrent").GetBoolean());
 
+        await session.CallAsync("motif_proposal_black", ("proposal_id", proposalId), ("rung", 1), ("section", "test fixture"));
         var finalized = await session.CallAsync("motif_finalize_proposal", ("draft", "author-grammar"));
         Assert.Equal(proposalId, finalized.GetProperty("result").GetProperty("proposalId").GetString());
     }
@@ -1472,6 +1473,39 @@ public sealed class McpRoundTripTests(
     }
 
     [Fact]
+    public async Task FinalizeOverMcpRefusesWithoutABlackRecordAndTheToolSetsOne()
+    {
+        using var project = seeded.CopyProject();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
+        await using var session = await seeded.BindSharedAsync(project.FwDataPath, "full");
+        var started = await session.CallAsync("motif_start_proposal", ("draft", "black-draft"),
+            ("label", "A gloss"), ("rationale", "Why this draft exists."));
+        var proposalId = started.GetProperty("result").GetProperty("proposalId").GetString()!;
+        var lexicon = await session.CallAsync("motif_query", ("from", "entries"), ("where", "form is " + SeededProject.FirstForm), ("select", "+senses"));
+        var sense = lexicon.GetProperty("result").GetProperty("rows")[0].GetProperty("senses")[0];
+        await session.CallAsync("motif_set_gloss", ("draft", "black-draft"), ("sense", sense.GetProperty("id").GetString()!),
+            ("ws", lexicon.GetProperty("result").GetProperty("glossWs").GetString()!), ("text", "gloss-black"), ("guide", "GDR-1"));
+
+        var refused = await session.Client.CallToolAsync("motif_finalize_proposal",
+            new Dictionary<string, object?> { ["draft"] = "black-draft", ["project"] = project.FwDataPath });
+        var bad = await session.Client.CallToolAsync("motif_proposal_black", new Dictionary<string, object?>
+        {
+            ["proposal_id"] = proposalId, ["not_applicable"] = "bug-fix", ["reason"] = "Wrong gloss", ["project"] = project.FwDataPath,
+        });
+        var set = await session.CallAsync("motif_proposal_black", ("proposal_id", proposalId),
+            ("not_applicable", "glosses"), ("reason", "Corrects one gloss"));
+        var finalized = await session.CallAsync("motif_finalize_proposal", ("draft", "black-draft"));
+
+        Assert.True(refused.IsError);
+        Assert.Contains("proposal.black-record-missing", ((TextContentBlock)refused.Content[0]).Text, StringComparison.Ordinal);
+        Assert.True(bad.IsError);
+        Assert.Contains("proposal.black-record-invalid", ((TextContentBlock)bad.Content[0]).Text, StringComparison.Ordinal);
+        Assert.Equal("glosses", set.GetProperty("result").GetProperty("record").GetProperty("category").GetString());
+        Assert.True(finalized.GetProperty("result").GetProperty("itemFiled").GetBoolean());
+        Assert.StartsWith("BI-", finalized.GetProperty("result").GetProperty("trackedBy").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AnAgentIsToldTheFindingsOfItsRationaleAndCommentAndFinalizeRefusesUntilTheRationaleIsClean()
     {
         using var project = seeded.CopyProject();
@@ -1656,6 +1690,7 @@ public sealed class McpRoundTripTests(
         Assert.NotEqual("historical", revisedEvidence.GetProperty("freshness").GetProperty("relation").GetString());
         evidence = revisedEvidence;
 
+        await session.CallAsync("motif_proposal_black", ("proposal_id", proposalId), ("rung", 1), ("section", "test fixture"));
         var finished = await session.CallAsync("motif_finalize_proposal", ("draft", "gloss-fix"));
         Assert.Equal(proposalId, finished.GetProperty("result").GetProperty("proposalId").GetString());
         var retainedDryRun = await session.CallAsync("motif_dry_run", ("proposal", proposalId),
@@ -2019,7 +2054,7 @@ public sealed class McpRoundTripTests(
     {
         using var project = seeded.CopyProject();
         await using var session = await seeded.BindSharedAsync(project.FwDataPath, "phonology");
-        await session.CallAsync("motif_start_proposal", ("draft", "sounds"), ("label", "Add vowel context"),
+        var soundsStart = await session.CallAsync("motif_start_proposal", ("draft", "sounds"), ("label", "Add vowel context"),
             ("rationale", "Synthetic phonological contrast."));
         var phoneme = await session.CallAsync("motif_add_phoneme", ("draft", "sounds"), ("name", "z"), ("representations", new[] { "z" }));
         var phonemeId = phoneme.GetProperty("result").GetProperty("operations").EnumerateArray()
@@ -2047,6 +2082,7 @@ public sealed class McpRoundTripTests(
         var text = ((TextContentBlock)refused.Content[0]).Text;
         Assert.Contains("already exists", text);
         Assert.Contains("Next:", text);
+        await session.CallAsync("motif_proposal_black", ("proposal_id", soundsStart.GetProperty("result").GetProperty("proposalId").GetString()!), ("rung", 1), ("section", "test fixture"));
         await session.CallAsync("motif_finalize_proposal", ("draft", "sounds"));
     }
 
@@ -2308,7 +2344,7 @@ public sealed class McpRoundTripTests(
             """), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(project.FwDataPath, "by-composer", "By composer", "Two verbs made these.");
-        var id = ProposalCommands.Finalize(new FinalizeRequest(project.FwDataPath, version, "by-composer")).Value!.ProposalId;
+        var id = DraftRationale.Finalize(new FinalizeRequest(project.FwDataPath, version, "by-composer")).Value!.ProposalId;
         Assert.True(DryRunJobRunner.Run(project.FwDataPath, version, id).Succeeded);
         var applied = ProposalCommands.Apply(new ApplyRequest(project.FwDataPath, version, id, TestActors.Person, Force: true));
         Assert.True(applied.Succeeded, applied.Refusal?.Message);

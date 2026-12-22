@@ -27,5 +27,6 @@
   "motif_guide_add",
   "motif_guide_decide",
   "motif_proposal_trial",
+  "motif_proposal_black",
   "motif_list_requests"
 ]

@@ -152,7 +152,7 @@ public sealed class PhonologicalRuleRecordImportTests(PristineProjectFixture pri
             Assert.Empty(staged.Value!.Lowering.Refusals);
         }
         DraftRationale.Author(path, draft, "Imported record", "The record file was edited and imported.");
-        var finalized = ProposalCommands.Finalize(new(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(path, Version, finalized.Value!.ProposalId, rebaseline: true);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

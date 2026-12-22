@@ -605,6 +605,12 @@
       "group": "proposal",
       "verbs": [
         {
+          "name": "proposal black",
+          "summary": "Records which rung of Andy Black\u0027s mechanism ladder a Draft or Proposal uses, with his section an...",
+          "gate": "Released",
+          "helpTopic": "motif help proposal black"
+        },
+        {
           "name": "proposal comment add",
           "summary": "Adds a Comment to an open Proposal, in Markdown.",
           "gate": "Released",

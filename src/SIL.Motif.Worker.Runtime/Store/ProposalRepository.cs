@@ -1308,6 +1308,29 @@ public sealed class ProposalRepository : IProposalRepository
         transaction.Commit();
     }
 
+    /// <summary>The Black record stored with a Proposal or Draft, as JSON, or null when none was set.</summary>
+    public string? GetBlackJson(CanonicalId proposalId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT BlackJson FROM Proposals WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$id", proposalId.Value);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new KeyNotFoundException($"No Proposal '{proposalId.Value}'.");
+        return reader.IsDBNull(0) ? null : reader.GetString(0);
+    }
+
+    /// <summary>Stores the Black record of a Proposal or Draft, replacing any earlier one.</summary>
+    public void SetBlackJson(CanonicalId proposalId, string blackJson)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Proposals SET BlackJson = $black WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$black", blackJson);
+        command.Parameters.AddWithValue("$id", proposalId.Value);
+        if (command.ExecuteNonQuery() == 0) throw new KeyNotFoundException($"No Proposal '{proposalId.Value}'.");
+    }
+
     /// <inheritdoc />
     public string? CreatorOf(CanonicalId proposalId)
     {

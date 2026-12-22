@@ -133,6 +133,7 @@ public sealed class StoredRecordShapeCorpusTests
         new("ProposalDifferences.SummaryJson", J<ProposalDifferenceSummary>(Motif)),
         new("ProposalDifferenceCases.FactsJson", J<ProposalDifferenceCaseFacts>(Motif)),
         new("Proposals.DraftJson", J<DraftDocument>(Web)),
+        new("Proposals.BlackJson", J<BlackRecordView>(Web)),
         new("ReadOccurrences.FingerprintJson", Named("ReadOccurrenceFingerprint", Web)),
         new("NamedSelections.TextIdsJson", J<Guid[]>(Plain)),
         new("NamedSelections.AddedWordsJson", J<string[]>(Plain)),
@@ -205,7 +206,7 @@ public sealed class StoredRecordShapeCorpusTests
     // Columns with a reader above but no stored row in any lane store copy yet; the first sample removes the entry.
     private static readonly HashSet<string> NoSampleYet =
     [
-        "HypothesisTests.ControlHitsJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
+        "HypothesisTests.ControlHitsJson", "Proposals.BlackJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
         "NamedSelections.TextIdsJson", "NamedSelections.AddedWordsJson", "NamedSelections.WordListJson",
         "NamedSelections.ExcludedTextIdsJson",
         "ParserRefusals.RefusalJson", "ParsedAnalyses.MorphemeGuidsJson",

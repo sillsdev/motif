@@ -206,6 +206,7 @@ public static class CommandTextRenderer
             RequestListResponse r => RequestRenderer.RenderList(r),
             BacklogItemResponse r => BacklogRenderer.RenderItem(r),
             ProposalMetaResponse r => BacklogRenderer.RenderProposalMeta(r),
+            BlackRecordResponse r => r.Note,
             BacklogListResponse r => BacklogRenderer.RenderList(r),
             BacklogLabelsResponse r => BacklogRenderer.RenderLabels(r),
             BacklogExportResponse r => BacklogRenderer.RenderExport(r),

@@ -2298,7 +2298,7 @@ try
                     : shown);
                 break;
             }
-            if (positionals.Count >= 1 && positionals[0] is ("label" or "link" or "unlink"))
+            if (positionals.Count >= 1 && positionals[0] is ("label" or "link" or "unlink" or "black"))
             {
                 var metaName = positionals[0] == "label" ? "proposal label " + (positionals.Count > 1 ? positionals[1] : "") : "proposal " + positionals[0];
                 var metaUsage = positionals[0] == "label" && positionals.Count > 1 && positionals[1] is not ("add" or "remove")
@@ -2320,6 +2320,15 @@ try
                             flags.GetValueOrDefault("resolves"), flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"),
                             flags.GetValueOrDefault("follow-up-of"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
                             flags.GetValueOrDefault("ask")), actor));
+                        break;
+                    case "proposal black":
+                        if (positionals.Count != 2) return Usage(metaUsage, asJson);
+                        if (flags.TryGetValue("rung", out var blackRungText) && !int.TryParse(blackRungText, out _))
+                            return Usage("The rung is a number from 1 to 6. " + metaUsage, asJson);
+                        result = RenderCommand(ProposalCommands.SetBlackRecord(new SetBlackRecordRequest(metaProject, CliProductVersion(), positionals[1],
+                            flags.TryGetValue("rung", out var blackRung) ? int.Parse(blackRung) : null, flags.GetValueOrDefault("section"),
+                            flags.TryGetValue("tried", out var blackTried) ? blackTried.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : null,
+                            flags.GetValueOrDefault("not-applicable"), flags.GetValueOrDefault("reason"), flags.GetValueOrDefault("corrects")), actor));
                         break;
                     case "proposal unlink":
                         if (positionals.Count != 2) return Usage(metaUsage, asJson);
@@ -4491,7 +4500,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
                 var value = tokens[++i];
                 // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
                 if (name is "word" or "morpheme" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
-                var joins = name is "assessment" or "expect" or "job" or "with" or "twin" || (name == "corpus" && joinRepeatedCorpus);
+                var joins = name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" || (name == "corpus" && joinRepeatedCorpus);
                 flags[name] = joins && flags.TryGetValue(name, out var previous)
                     ? previous + "\n" + value
                     : value;

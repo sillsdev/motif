@@ -29,7 +29,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         var composed = ProposalCommands.ComposeBatch(new ComposeBatchRequest(path, Version, draft, batch), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
         DraftRationale.Author(path, draft, draft, "Two verbs made these.");
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, Version, draft));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         return finalized.Value!.ProposalId;
     }
@@ -64,7 +64,7 @@ public sealed class ProposalShowIntentsTests(PristineProjectFixture pristine)
         var batch = ProposalCommands.ComposeBatch(new ComposeBatchRequest(backup, Version, "replay", File.ReadAllText(file)), TestActors.Person);
         Assert.True(batch.Succeeded, batch.Refusal?.Message);
         DraftRationale.Author(backup, "replay", "replay", "Replayed from the first Proposal's intents.");
-        var replayId = ProposalCommands.Finalize(new FinalizeRequest(backup, Version, "replay")).Value!.ProposalId;
+        var replayId = DraftRationale.Finalize(new FinalizeRequest(backup, Version, "replay")).Value!.ProposalId;
 
         Assert.Equal(firstDigest, Apply(backup, replayId));
     }

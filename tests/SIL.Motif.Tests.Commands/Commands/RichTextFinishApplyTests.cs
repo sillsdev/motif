@@ -203,7 +203,7 @@ public sealed class RichTextFinishApplyTests(PristineProjectFixture pristine)
         }
 
         DraftRationale.Author(path, "readback", "Imported record", "The record file was edited and imported.");
-        var finalized = ProposalCommands.Finalize(new(path, "0.1.0", "readback"));
+        var finalized = DraftRationale.Finalize(new(path, "0.1.0", "readback"));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         Assert.True(DryRunJobRunner.Run(path, "0.1.0", finalized.Value!.ProposalId).Succeeded);
         var applied = ProposalCommands.Apply(new(path, "0.1.0", finalized.Value.ProposalId, TestActors.Person, Force: true));

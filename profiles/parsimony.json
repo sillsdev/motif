@@ -8,6 +8,7 @@
     { "tool": "motif_parsimony_record_types" },
     { "tool": "motif_dispose_parsimony_finding" },
     { "tool": "motif_dry_run" },
+    { "tool": "motif_proposal_black" },
     { "tool": "motif_finalize_proposal" },
     { "tool": "motif_proposals" }
   ]

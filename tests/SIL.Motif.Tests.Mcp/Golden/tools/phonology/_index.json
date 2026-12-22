@@ -25,6 +25,7 @@
   "motif_proposals",
   "motif_activity",
   "motif_query",
+  "motif_proposal_black",
   "motif_add_affix_process",
   "motif_add_affix_process_allomorph",
   "motif_add_feature_value",

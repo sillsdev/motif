@@ -105,7 +105,7 @@ public sealed class RecordCreateNotebookTests(PristineProjectFixture pristine) :
         var staged = RecordImportCommand.Run(new(project, file, DraftName), TestActors.Person);
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         DraftRationale.Author(project, DraftName, "Create a record", "The record file describes a new notebook record.");
-        var finalized = ProposalCommands.Finalize(new(project, Version, DraftName));
+        var finalized = DraftRationale.Finalize(new(project, Version, DraftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var dryRun = DryRunJobRunner.Run(project, Version, finalized.Value!.ProposalId);
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);

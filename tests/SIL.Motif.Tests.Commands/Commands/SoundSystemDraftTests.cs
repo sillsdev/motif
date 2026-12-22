@@ -118,7 +118,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
             JsonSerializer.Serialize(new { name = "duplicate", abbreviation = "V", members = new[] { createdPhoneme.EntityId } })), TestActors.Person);
         Assert.False(bad.Succeeded);
         Assert.Contains("already exists", bad.Refusal!.Message);
-        var finalized = ProposalCommands.Finalize(new(path, version, draft));
+        var finalized = DraftRationale.Finalize(new(path, version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var loaded = ProjectStoreCommand.Run<Proposal>(path, version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -630,7 +630,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         var attachment = Assert.Single(condition.Value!.Operations,
             operation => operation.Kind == MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv);
 
-        var finalized = ProposalCommands.Finalize(new(path, version, draft));
+        var finalized = DraftRationale.Finalize(new(path, version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var saved = ProjectStoreCommand.Run<Proposal>(path, version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -717,7 +717,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Contains(edit.Value.RelatedObjects!, user => user.Kind == "environment" && user.Id == environmentId.Value);
         Assert.Contains(edit.Value.RelatedObjects!, user => user.Name == "after a vowel");
 
-        var finalized = ProposalCommands.Finalize(new(path, version, draft));
+        var finalized = DraftRationale.Finalize(new(path, version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var saved = ProjectStoreCommand.Run<Proposal>(path, version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -805,7 +805,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.Equal(2, relink.Value!.Operations.Count);
         Assert.Contains(relink.Value.RelatedObjects!, user => user.Kind == "environment");
         Assert.Contains(relink.Value.RelatedObjects!, user => user.Kind == "phonological-rule");
-        var finalized = ProposalCommands.Finalize(new(path, version, draft));
+        var finalized = DraftRationale.Finalize(new(path, version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var saved = ProjectStoreCommand.Run<Proposal>(path, version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)
@@ -935,7 +935,7 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.Label(new(path, version, draft, "Add alternative template")).Succeeded);
         Assert.True(DraftRationale.Write(path, version, draft,
             "The plural branch requires the plural suffix slot.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new(path, version, draft));
+        var finalized = DraftRationale.Finalize(new(path, version, draft));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var loaded = ProjectStoreCommand.Run<Proposal>(path, version, (database, _) =>
             CommandOutcome<Proposal>.Success(ProposalJsonParser.Parse(new ProposalRepository(database)

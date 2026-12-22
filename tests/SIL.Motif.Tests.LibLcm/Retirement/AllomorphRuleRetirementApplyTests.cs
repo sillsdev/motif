@@ -95,7 +95,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         Assert.True(composition.Succeeded, composition.Refusal?.Message);
         Assert.True(DraftRationale.Write(projectPath, productVersion, draftName,
             "The retired alternates are represented by one sound rule.").Succeeded);
-        var finalized = ProposalCommands.Finalize(new FinalizeRequest(projectPath, productVersion, draftName));
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, productVersion, draftName));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var proposalId = finalized.Value!.ProposalId;
 
