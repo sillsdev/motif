@@ -283,6 +283,38 @@ function Get-MotifCompileGate {
     Start-MotifGate -RepoRoot $RepoRoot -Name "compile-$($Target -replace '[/\\]', '_')-$Configuration" -Key $key -Force:$Force -Peek:$Peek -TreeHash $Snapshot.Hash
 }
 
+<#
+  .SYNOPSIS
+  True when a current compile stamp covers one built project: its own, or that of a Motif.sln that builds it.
+
+  .DESCRIPTION
+  -Target is the repository-relative project path. A project whose assembly is missing is never covered.
+#>
+function Test-MotifCompileVouched {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $Configuration,
+        [Parameter(Mandatory)][string] $Target,
+        $Snapshot
+    )
+
+    $folder = if ($Target -like 'tests/*') { "bin/$Configuration/tests" } else { "bin/$Configuration" }
+    $assembly = "$folder/$([IO.Path]::GetFileNameWithoutExtension($Target)).dll"
+    if (-not [IO.File]::Exists((Join-Path $RepoRoot $assembly))) { return $false }
+    if ($null -eq $Snapshot) { $Snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot }
+    $arguments = @{ RepoRoot = $RepoRoot; Configuration = $Configuration; Snapshot = $Snapshot; Peek = $true }
+    if ((Get-MotifCompileGate @arguments -Target $Target).Skip) { return $true }
+
+    $solutionPath = Join-Path $RepoRoot 'Motif.sln'
+    if (-not [IO.File]::Exists($solutionPath)) { return $false }
+    $solution = [IO.File]::ReadAllText($solutionPath)
+    $entry = '"' + [regex]::Escape($Target.Replace('/', '\')) + '", "(\{[^}]+\})"'
+    if ($solution -notmatch $entry) { return $false }
+    if (-not $solution.Contains("$($Matches[1]).$Configuration|Any CPU.Build.0 = $Configuration|")) { return $false }
+    return (Get-MotifCompileGate @arguments -Target 'Motif.sln').Skip
+}
+
 # Records a pass. State is the Get-MotifFileState lines of the files the gate ran against, read after it ran.
 function Complete-MotifGate {
     [CmdletBinding()]
@@ -407,4 +439,4 @@ function Get-MotifSourceFiles {
 
 Export-ModuleMember -Function Get-MotifRestoreGateKey, Write-MotifRestoreStamps, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputAssemblies, Get-MotifAssetsFiles, Start-MotifGate,
-    Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Enable-MotifGateStamps, Get-MotifAmbientInputs, Write-MotifSourceSet
+    Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Enable-MotifGateStamps, Get-MotifAmbientInputs, Write-MotifSourceSet
