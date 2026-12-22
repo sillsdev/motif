@@ -412,6 +412,8 @@ jobs:
       UseSharedCompilation: 'false'
       ICU_RID: linux-x64
       RUN_SHARD: ${{ matrix.shard }}/${{ needs.linux-build.outputs.shards }}
+      # In RAM, and kept past test.ps1 so the failure classifier and the uploads below can read it.
+      MOTIF_TEST_RESULTS_ROOT: /dev/shm/motif-test-results
     steps:
       - uses: actions/checkout@v4
         with:
@@ -445,8 +447,8 @@ jobs:
         with:
           name: shard-results-${{ matrix.shard }}
           path: |
-            bin/Release/test-results/run-shard.json
-            bin/Release/test-results/**/*.trx
+            /dev/shm/motif-test-results/test-results/run-shard.json
+            /dev/shm/motif-test-results/test-results/**/*.trx
           if-no-files-found: ignore
           retention-days: 14
 
@@ -457,8 +459,8 @@ jobs:
         with:
           name: test-logs-shard-${{ matrix.shard }}
           path: |
-            bin/Release/test-results/
-            bin/Release/test-results-rerun-*/
+            /dev/shm/motif-test-results/test-results/
+            /dev/shm/motif-test-results/test-results-rerun-*/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -478,6 +480,7 @@ jobs:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
       ICU_RID: linux-x64
+      MOTIF_TEST_RESULTS_ROOT: /dev/shm/motif-test-results
     steps:
       - uses: actions/checkout@v4
         with:
@@ -503,7 +506,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results-quarantined-ubuntu-22.04
-          path: bin/Release/test-results-quarantined/
+          path: /dev/shm/motif-test-results/test-results-quarantined/
           if-no-files-found: ignore
           retention-days: 14
 

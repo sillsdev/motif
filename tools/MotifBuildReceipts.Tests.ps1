@@ -18,6 +18,116 @@ try {
     $lines = @(Get-Content -LiteralPath (Join-Path $base '.git/motif-build-receipts/runs.jsonl'))
     if ($lines.Count -gt 20 -or $lines.Count -lt 10) { throw "The log is capped, got $($lines.Count) lines." }
     Assert-Equal 25 (($lines[-1] | ConvertFrom-Json).n) 'The newest line survives the trim.'
+
+    # Read from a written file: a test that dirtied real pages to move the counters would write to the disk.
+    $io = Join-Path $base 'io'
+    Set-Content -LiteralPath $io -Value 'rchar: 9', 'write_bytes: 1000', 'cancelled_write_bytes: 30'
+    $start = Get-MotifProcessIo -Path $io
+    Set-Content -LiteralPath $io -Value 'write_bytes: 5000', 'cancelled_write_bytes: 130'
+    $built = Get-MotifProcessIo -Path $io
+    Set-Content -LiteralPath $io -Value 'write_bytes: 5600', 'cancelled_write_bytes: 150'
+    $writes = Get-MotifDiskWrites -Start $start -AfterBuild $built -End (Get-MotifProcessIo -Path $io)
+    Assert-Equal 4600 $writes.grossBytes 'Gross bytes cover the whole run.'
+    Assert-Equal 120 $writes.cancelledBytes 'Cancelled bytes cover the whole run.'
+    Assert-Equal 4000 $writes.buildGrossBytes 'The build gate has its own figure.'
+    Assert-Equal $null (Get-MotifProcessIo -Path (Join-Path $base 'absent')) 'No counters, no figure.'
+    Set-Content -LiteralPath $io -Value 'write_bytes: not a number'
+    Assert-Equal $null (Get-MotifProcessIo -Path $io) 'Counters that cannot be read give no figure and no error.'
+
+    $savedRoot = $env:MOTIF_TEST_RESULTS_ROOT
+    try {
+        $env:MOTIF_TEST_RESULTS_ROOT = $null
+        Assert-Equal (Join-Path $base 'bin/Debug/test-results') (Get-MotifTestResultsDirectory -RepoRoot $base) 'Results default to bin.'
+        $env:MOTIF_TEST_RESULTS_ROOT = Join-Path $base 'kept'
+        Assert-Equal (Join-Path $base 'kept/test-results-x') (Get-MotifTestResultsDirectory -RepoRoot $base -Suffix x) 'The variable names the parent folder.'
+    }
+    finally { $env:MOTIF_TEST_RESULTS_ROOT = $savedRoot }
+
+    $results = Join-Path $base 'results'
+    New-Item -ItemType Directory -Force -Path (Join-Path $results 'P.shard0') | Out-Null
+    $failures = (1..3000 | ForEach-Object {
+        "<UnitTestResult testName=`"N.T$_`" outcome=`"Failed`"><Output><ErrorInfo><Message>boom$_ $('m' * 600)</Message></ErrorInfo></Output></UnitTestResult>"
+    }) -join ''
+    Set-Content -LiteralPath (Join-Path $results 'P.shard0/P.shard0.trx') -Value "<TestRun><Results><UnitTestResult testName=`"N.Green`" outcome=`"Passed`" />$failures</Results></TestRun>"
+    Set-Content -LiteralPath (Join-Path $results 'P.shard0.log') -Value 'first line', 'the last line of the log'
+    $report = Join-Path $base 'out/failure-report.txt'
+    Write-MotifTestFailureReport -ResultsDirectory $results -ReportPath $report -Status 'failed' `
+        -Reason 'P.shard0: hung or killed test: N.Stuck' -LogPath (Join-Path $results 'P.shard0.log')
+    $text = Get-Content -LiteralPath $report -Raw
+    if ([IO.FileInfo]::new($report).Length -gt 1MB) { throw 'The report passed its 1 MiB bound.' }
+    if ($text -notmatch 'N\.T1 ' -or $text -notmatch 'boom1 ') { throw 'The report lacks a failed test and its message.' }
+    if ($text -notmatch 'hung or killed test: N\.Stuck') { throw 'The report lacks the reason.' }
+    if ($text -notmatch 'the last line of the log') { throw 'Many failed tests pushed the log tail out.' }
+    if ($text -match 'N\.Green') { throw 'The report names a passing test.' }
+    if ($text -notmatch 'left out') { throw 'The report does not say that it dropped sections.' }
+    Write-MotifTestFailureReport -ResultsDirectory $results -ReportPath $report -Status 'did not finish' -AllLogs -MaxBytes 4096
+    if ((Get-Content -LiteralPath $report -Raw) -notmatch 'did not finish') { throw 'The report does not say the run did not finish.' }
+    if ([IO.FileInfo]::new($report).Length -gt 4096) { throw 'The report passed the bound it was given.' }
+
+    if ($IsLinux) {
+        $steps = New-Item -ItemType Directory -Path (Join-Path $base 'step io')
+        & /bin/sh (Join-Path $PSScriptRoot 'motif-count-writes.sh') (Join-Path $steps 'a step.io') sh -c 'exit 7'
+        Assert-Equal 7 $LASTEXITCODE 'A counted step keeps its exit code.'
+        $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
+        Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
+    }
+
+    # test.ps1's exit codes, on a throwaway checkout with a stub build gate, so no dotnet runs.
+    if (-not $IsLinux) { return }
+    $checkout = Join-Path $base 'checkout'
+    $source = Split-Path -Parent $PSScriptRoot
+    function Write-CheckoutFile([string] $Relative, [string] $Text) {
+        $path = Join-Path $checkout $Relative
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $path) | Out-Null
+        Set-Content -LiteralPath $path -Value $Text
+    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $checkout 'tools') | Out-Null
+    Copy-Item -LiteralPath (Join-Path $source 'test.ps1') -Destination $checkout
+    Copy-Item -Path (Join-Path $source 'tools/*.psm1') -Destination (Join-Path $checkout 'tools')
+    Write-CheckoutFile 'build.ps1' 'if ($env:STUB_BUILD_HANGS) { Set-Content -LiteralPath $env:STUB_BUILD_HANGS -Value up; Start-Sleep 120 }; exit 0'
+    Write-CheckoutFile 'Motif.sln' 'Project("{X}") = "P.Tests", "tests\P.Tests\P.Tests.csproj", "{Y}"'
+    Write-CheckoutFile 'tests/P.Tests/P.Tests.csproj' '<Project><PropertyGroup><IsTestProject>true</IsTestProject><MotifTestDefaultLevel>Unit</MotifTestDefaultLevel></PropertyGroup></Project>'
+    Write-CheckoutFile 'tests/test-smoke-classes.txt' '# none'
+    Write-CheckoutFile 'tests/test-shard-weights.json' '{}'
+    & git -C $checkout init -q
+    & git -C $checkout add -A
+    & git -C $checkout -c user.email=t@example.org -c user.name=t commit -q -m fixture
+    $map = Join-Path $base 'map.json'
+    @{ version = 1; commit = (& git -C $checkout rev-parse HEAD).Trim(); files = @(); classes = @{} } |
+        ConvertTo-Json | Set-Content -LiteralPath $map
+
+    $savedCi = $env:CI
+    $env:CI = 'true'
+    try {
+        $cases = [ordered]@{
+            'no quarantined tests' = @('-Quarantined')
+            '-Explain' = @('-Changed', '-Explain', '-MapPath', $map)
+            '-PlanShards' = @('-All', '-PlanShards', '2', '-PlanPath', (Join-Path $base 'plan.json'))
+        }
+        foreach ($case in $cases.GetEnumerator()) {
+            $arguments = $case.Value
+            $output = & pwsh -NoProfile -File (Join-Path $checkout 'test.ps1') -NoProcessSweep @arguments 2>&1
+            Assert-Equal 0 $LASTEXITCODE "$($case.Key) exits 0: $($output -join "`n")"
+        }
+
+        $started = Join-Path $base 'build-started'
+        $env:STUB_BUILD_HANGS = $started
+        $log = Join-Path $base 'interrupted.log'
+        # A group of its own to signal as a terminal does, with SIGINT restored in case this test inherited it ignored.
+        $run = Start-Process -FilePath 'env' -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
+            -ArgumentList '--default-signal=INT', 'setsid', 'pwsh', '-NoProfile', '-File', (Join-Path $checkout 'test.ps1'), '-NoProcessSweep', '-All', '-Project', 'P.Tests'
+        [void] $run.Handle
+        $waited = [Diagnostics.Stopwatch]::StartNew()
+        while (-not (Test-Path -LiteralPath $started) -and -not $run.HasExited -and $waited.Elapsed.TotalSeconds -lt 120) { Start-Sleep -Milliseconds 100 }
+        if (-not (Test-Path -LiteralPath $started)) { throw "The interrupted run never reached its build: $(Get-Content -LiteralPath $log, "$log.err" -Raw)" }
+        & /bin/kill -INT -- "-$($run.Id)"
+        if (-not $run.WaitForExit(60000)) { $run.Kill($true); throw 'The interrupted run did not end.' }
+        Assert-Equal 130 $run.ExitCode "An interrupted run exits 130: $(Get-Content -LiteralPath $log, "$log.err" -Raw)"
+    }
+    finally {
+        $env:CI = $savedCi
+        $env:STUB_BUILD_HANGS = $null
+    }
 }
 finally {
     Remove-Item -LiteralPath $base -Recurse -Force -ErrorAction SilentlyContinue

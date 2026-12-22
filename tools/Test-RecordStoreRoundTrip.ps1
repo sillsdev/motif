@@ -28,6 +28,8 @@ foreach ($inputPath in @($IndonesianCopy, $CebuanoCopy)) {
         throw "Round-trip gate requires an external .fwdata copy: $inputPath"
     }
 }
+$oldResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
+$resultsRoot = if ($oldResultsRoot) { $oldResultsRoot } else { Join-Path $PSScriptRoot '../bin/Release' }
 $oldIndonesian = $env:MOTIF_RECORD_STORE_INDONESIAN
 $oldCebuano = $env:MOTIF_RECORD_STORE_CEBUANO
 $oldWorkspace = $env:MOTIF_RECORD_STORE_CEBUANO_WORKSPACE
@@ -35,6 +37,8 @@ $oldStage = $env:MOTIF_RECORD_STORE_CEBUANO_STAGE
 $test = Join-Path $PSScriptRoot '../test.ps1'
 $workspace = $null
 try {
+    # The TRX is read, and offered to the owner, after test.ps1 exits.
+    $env:MOTIF_TEST_RESULTS_ROOT = $resultsRoot
     if (-not [string]::IsNullOrWhiteSpace($IndonesianCopy)) {
         $env:MOTIF_RECORD_STORE_INDONESIAN = (Resolve-Path -LiteralPath $IndonesianCopy).Path
         $env:MOTIF_RECORD_STORE_CEBUANO = $null
@@ -58,7 +62,7 @@ try {
             & $test -Project $project -Configuration Release -All -Filter "FullyQualifiedName=$testName" -ResultsSuffix $suffix
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-            $resultPath = Join-Path $PSScriptRoot "../bin/Release/test-results-$suffix/$project/$project.trx"
+            $resultPath = Join-Path $resultsRoot "test-results-$suffix/$project/$project.trx"
             if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
                 throw "Cebuano $stage stage did not write a fresh result at $resultPath."
             }
@@ -80,6 +84,7 @@ try {
     }
 }
 finally {
+    $env:MOTIF_TEST_RESULTS_ROOT = $oldResultsRoot
     $env:MOTIF_RECORD_STORE_INDONESIAN = $oldIndonesian
     $env:MOTIF_RECORD_STORE_CEBUANO = $oldCebuano
     $env:MOTIF_RECORD_STORE_CEBUANO_WORKSPACE = $oldWorkspace

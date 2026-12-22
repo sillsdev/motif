@@ -174,7 +174,7 @@ jobs:
             }
             $testArgs = @('test', $csproj, '-c', 'Release', '--no-build', '--logger', "console;verbosity=$consoleVerbosity",
               '--logger', "trx;LogFileName=$runName.trx", '--results-directory', "$out/$runName",
-              '--blame-hang-timeout', '5m', '--blame-hang-dump-type', 'none')
+              '--Blame:CollectHangDump;TestTimeout=5m;HangDumpType=none')
             if ($filter) { $testArgs += @('--filter', $filter) }
             Write-Host "==> $project $filter"
             dotnet @testArgs 2>&1 | Tee-Object -FilePath "$out/$runName.log"
