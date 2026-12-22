@@ -470,6 +470,49 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch"));
     }
 
+    [Fact]
+    public async Task AFinishedFirstPassIsKeptWhenTheRetrysRowsCannotBeWritten()
+    {
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "unwritable-retry"));
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new object[]
+            {
+                new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 5000, elapsedMs = 900 },
+                new { word = "quick", outcome = "complete" },
+            },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, new BlockedRetryDiagnostics(invoker));
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["slow", "quick"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(700), 123),
+            _candidate, CancellationToken.None);
+
+        var timing = Assert.Single(produced, item => item.Kind == AssessmentKind.Coverage);
+        var analysis = Assert.IsType<AssessmentRaw.Batch>(timing.Raw).Analysis;
+        Assert.Equal([WordOutcome.TimedOut, WordOutcome.Analysed], analysis.Words.Select(word => word.Outcome));
+        var retry = Assert.IsType<StoppedWordRetry>(
+            Assert.IsType<BatchInvocationEvidence>(timing.Invocation).StoppedWordRetry);
+        Assert.StartsWith("the retry rows could not be written", retry.Failure, StringComparison.Ordinal);
+    }
+
+    // Puts a folder where the retry's diagnostics are copied, so that write fails after the first pass finished.
+    private sealed class BlockedRetryDiagnostics(IPanGlossInvoker inner) : IPanGlossInvoker
+    {
+        public async Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            var outcome = await inner.RunAsync(request, label, cancellationToken, wallClockCap);
+            if (label != "assess:retry-stopped" &&
+                outcome is PanGlossOutcome.Completed { BatchEvidence: { } evidence })
+                Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(evidence.TsvPath!)!,
+                    StoppedWordRetry.StandardErrorFileName));
+            return outcome;
+        }
+    }
+
     [Theory]
     [InlineData("crash")]
     [InlineData("empty")]

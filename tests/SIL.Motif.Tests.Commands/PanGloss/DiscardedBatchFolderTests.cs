@@ -75,6 +75,24 @@ public sealed class DiscardedBatchFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task AFinishedDiscardedBatchIsKeptWhenItsDiagnosticsCannotBeWritten()
+    {
+        var onDisk = Path.Combine(_root, "runs", "run-4");
+        var request = new PanGlossRequest.Batch(_project, ["motifa"], null, ArtifactDirectory: onDisk)
+            { CollectAnalyses = true, StreamOutputs = true, Discarded = true };
+        using var containment = PanGlossContainment.CreateJob();
+
+        // A folder where the file belongs makes that one write fail.
+        var outcome = await PanGlossInvoker.LaunchAsync(FakeParser.ExecutablePath, request, containment,
+            TimeSpan.FromMinutes(1), CancellationToken.None,
+            onStarted: _ => Directory.CreateDirectory(Path.Combine(onDisk, "stderr.txt")));
+
+        var completed = Assert.IsType<PanGlossOutcome.Completed>(outcome);
+        using var lease = completed.ArtifactLease;
+        Assert.True(File.Exists(completed.BatchEvidence!.TsvPath));
+    }
+
+    [Fact]
     public void AGrammarSnapshotGoesToMemoryOnlyWhenTheProjectIsSmallEnoughForTheFolder()
     {
         var memory = Path.Combine(_root, "memory");

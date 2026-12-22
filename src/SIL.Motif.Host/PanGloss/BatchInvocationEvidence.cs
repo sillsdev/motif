@@ -197,7 +197,7 @@ public sealed record BatchInvocationEvidence(
             DigestText(text, includePreamble: true) == digest;
     }
 
-    private static string DigestText(string text, bool includePreamble)
+    internal static string DigestText(string text, bool includePreamble)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         if (includePreamble) hash.AppendData(Encoding.UTF8.Preamble);

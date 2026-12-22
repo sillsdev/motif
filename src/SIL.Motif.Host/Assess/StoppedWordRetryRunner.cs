@@ -51,18 +51,25 @@ internal static class StoppedWordRetryRunner
         var firstPassTsvSha256 = evidence.TsvSha256;
         var firstPassAnalysesSha256 = evidence.AnalysesSha256;
         var screenedIndices = new HashSet<int>();
+        var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
         if (secondPass is not null)
         {
             // The screen's sound no settles a word as no parse; the rest are parsed again.
             var screen = await SecondPassScreener.RunAsync(invoker, paths, evidence.SourcePath!,
                 evidence.SourceBytesSha256, chosen.Select(row => (row.Index, row.Word)).ToArray(), secondPass, cancellationToken).ConfigureAwait(false);
-            evidence = evidence with { SecondPassScreen = screen.Record };
             if (screen.Settled.Count > 0)
             {
                 var noParse = SettledRows(screen.Settled);
                 var settledIndices = screen.Settled.Select(item => item.Index).ToArray();
-                if (!MergeIntoFiles(evidence.TsvPath!, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses))
-                    throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
+                try
+                {
+                    if (!MergeIntoFiles(evidence.TsvPath!, evidence.AnalysesPath!, settledIndices, noParse.Tsv, noParse.Analyses))
+                        throw new InvalidDataException("The screen's no-parse rows could not be merged into the first-pass files.");
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    return Failed("the screen's rows could not be written: " + exception.Message);
+                }
                 evidence = evidence with
                 {
                     TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
@@ -71,9 +78,9 @@ internal static class StoppedWordRetryRunner
                 screenedIndices = screen.Settled.Select(item => item.Index).ToHashSet();
                 chosen = chosen.Where(row => !screenedIndices.Contains(row.Index)).ToArray();
             }
+            evidence = evidence with { SecondPassScreen = screen.Record };
             if (chosen.Length == 0) return new Outcome(evidence, screenedIndices);
         }
-        var retryLimitMs = retryTime is { } time ? (int)Math.Min(time.TotalMilliseconds, int.MaxValue - 1) : 0;
         var retryWords = chosen.Select(row => row.Word).ToArray();
         var retryDirectory = paths.DirectoryFor(Guid.NewGuid().ToString("N"));
         AssessmentArtifactLease? lease = null;
@@ -120,14 +127,22 @@ internal static class StoppedWordRetryRunner
             if (retryRows.Length != retryWords.Length || retryRows.Where((row, i) =>
                 row.Index != i || row.Word != retryWords[i]).Any())
                 return Failed("the retry run did not return one ordered row for every retried word");
-            var directory = Path.GetDirectoryName(evidence.TsvPath!)!;
-            var stderr = Path.Combine(directory, StoppedWordRetry.StandardErrorFileName);
-            File.Copy(retry.StandardErrorPath!, stderr, overwrite: true);
-            if (BatchInvocationEvidence.DigestFile(stderr) != retry.StandardErrorSha256)
-                return Failed("the retained retry diagnostics did not match the completed retry");
-            if (!MergeFilesIntoTargets(evidence.TsvPath!, evidence.AnalysesPath!, chosen.Select(row => row.Index).ToArray(),
-                retry.TsvPath!, retry.AnalysesPath))
-                return Failed("the retry rows could not be merged into the first-pass files");
+            // The first pass is finished: a write that fails here leaves it as it is, with its words stopped.
+            try
+            {
+                var directory = Path.GetDirectoryName(evidence.TsvPath!)!;
+                var stderr = Path.Combine(directory, StoppedWordRetry.StandardErrorFileName);
+                File.Copy(retry.StandardErrorPath!, stderr, overwrite: true);
+                if (BatchInvocationEvidence.DigestFile(stderr) != retry.StandardErrorSha256)
+                    return Failed("the retained retry diagnostics did not match the completed retry");
+                if (!MergeFilesIntoTargets(evidence.TsvPath!, evidence.AnalysesPath!, chosen.Select(row => row.Index).ToArray(),
+                    retry.TsvPath!, retry.AnalysesPath))
+                    return Failed("the retry rows could not be merged into the first-pass files");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return Failed("the retry rows could not be written: " + exception.Message);
+            }
 
             var recovered = retryRows.Count(row => row.Outcome is not (WordOutcome.TimedOut or WordOutcome.Capped or WordOutcome.MemoryCapped));
             var lines = stopped.Select(row =>

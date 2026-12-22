@@ -596,7 +596,14 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     return new PanGlossOutcome.Incomplete("The batch wrote no TSV evidence.", standardError);
                 var stderrPath = Path.Combine(scratch, "stderr.txt");
                 var tsvDigest = BatchInvocationEvidence.DigestFile(tsvPath);
-                await File.WriteAllTextAsync(stderrPath, standardError, cancellationToken).ConfigureAwait(false);
+                var stderrDigest = BatchInvocationEvidence.DigestText(standardError, includePreamble: false);
+                try
+                {
+                    await File.WriteAllTextAsync(stderrPath, standardError, cancellationToken).ConfigureAwait(false);
+                }
+                // Nothing reads a discarded batch's copy, so a full folder must not cost the finished parse.
+                catch (Exception exception) when (capturedBatch.Discarded &&
+                    exception is IOException or UnauthorizedAccessException) { }
                 var analysesPath = capturedBatch.CollectAnalyses ? Path.Combine(scratch, "analyses.jsonl") : null;
                 var analysesDigest = analysesPath is null ? null : BatchInvocationEvidence.DigestFile(analysesPath);
                 if (batchFileDigests?.TsvSha256 != tsvDigest ||
@@ -613,7 +620,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     Path.GetFileName(scratch), capturedBatch.ProjectFilePath, sourceDigest!, executableDigest!,
                     wordsPath, wordsDigest!,
                     tsvPath, tsvDigest,
-                    stderrPath, BatchInvocationEvidence.DigestFile(stderrPath),
+                    stderrPath, stderrDigest,
                     capturedBatch.PerWordLimit is { } timeLimit
                         ? (int)timeLimit.TotalMilliseconds : null,
                     capturedBatch.PerWordParserWorkLimit ?? ParserWorkLimit.Default,
