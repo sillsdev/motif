@@ -257,6 +257,52 @@ public sealed class ScratchLendingTests : IDisposable
         Assert.True(File.Exists(elsewhere));
     }
 
+    [Fact]
+    public void ASweepOfLeftoversListsInADryRunAndRemovesOnlyWhatItListed()
+    {
+        using var scope = MachineScope.UseTempRoot(_temp);
+        var staging = Path.Combine(_folder, "baseline.dryrun-staging");
+        Directory.CreateDirectory(_beside);
+        File.WriteAllText(Path.Combine(_beside, ScratchCopies.MarkerName), ScratchCopies.Marker);
+        var dead = Record(Environment.MachineName, int.MaxValue);
+        var left = new[] { TempRoot, DataRoot, staging, _beside }
+            .Select(root => Abandoned(dead, root: root)).ToArray();
+        IReadOnlyList<string> Sweep(bool dryRun, IReadOnlySet<string>? allowed = null) =>
+            ScratchCopies.SweepLeftovers(_data, [_project], [staging], DateTime.UtcNow, dryRun, allowed);
+
+        var listed = Sweep(dryRun: true);
+
+        Assert.Equal(left.SelectMany(entry => new[] { entry.Folder, entry.Record }).Append(staging).Append(_beside)
+            .Order(), listed.Order());
+        Assert.All(left, entry => Assert.True(Directory.Exists(entry.Folder) && File.Exists(entry.Record)));
+
+        var later = Abandoned(dead);
+        var removed = Sweep(dryRun: false, listed.ToHashSet());
+
+        Assert.Equal(listed.Order(), removed.Order());
+        Assert.All(removed, path => Assert.False(Path.Exists(path), path));
+        Assert.True(Directory.Exists(later.Folder));
+    }
+
+    [Fact]
+    public void ASweepOfLeftoversRemovesOnlyAnOldEmptyRecordAndNoUnprovenFolder()
+    {
+        using var scope = MachineScope.UseTempRoot(_temp);
+        var old = Abandoned("", withFolder: false);
+        var recent = Abandoned("", withFolder: false);
+        var withFolder = Abandoned("");
+        File.SetLastWriteTimeUtc(old.Record, DateTime.UtcNow.AddDays(-2));
+        File.SetLastWriteTimeUtc(withFolder.Record, DateTime.UtcNow.AddDays(-2));
+        Directory.CreateDirectory(_beside);
+
+        var removed = ScratchCopies.SweepLeftovers(_data, [_project], [], DateTime.UtcNow, dryRun: false, null);
+
+        Assert.Equal([old.Record], removed);
+        Assert.True(File.Exists(recent.Record));
+        Assert.True(Directory.Exists(withFolder.Folder));
+        Assert.True(Directory.Exists(_beside));
+    }
+
     private static UnixFileMode ModeOf(string folder)
     {
         if (HostPlatform.IsWindows) return default;
@@ -266,10 +312,11 @@ public sealed class ScratchLendingTests : IDisposable
     private static string Record(string machine, int processId, long startTicks = 1) =>
         $"motif-scratch-owner 1\n{machine}\n{processId}\n{startTicks}\ntest\nend\n";
 
-    private (string Folder, string Record) Abandoned(string content, bool withFolder = true)
+    private (string Folder, string Record) Abandoned(string content, bool withFolder = true, string? root = null)
     {
-        var folder = Path.Combine(TempRoot, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(TempRoot);
+        root ??= TempRoot;
+        var folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
         if (withFolder)
         {
             Directory.CreateDirectory(folder);

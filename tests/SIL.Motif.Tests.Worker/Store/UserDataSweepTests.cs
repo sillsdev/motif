@@ -995,6 +995,25 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void ADryRunListsADeadDryRunsStagingFolderAndTheSweepRemovesIt()
+    {
+        var staging = Path.Combine(Data, "baselines", "project.dryrun-staging");
+        var folder = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(folder + ".owner",
+            $"motif-scratch-owner 1\n{Environment.MachineName}\n{int.MaxValue}\n1\ndry-run\nend\n");
+
+        var dry = new UserDataSweep(Data, _registry, new SteppedClock(Now), dryRun: true).Sweep();
+
+        Assert.Contains(folder, dry.Paths!);
+        Assert.True(Directory.Exists(folder));
+
+        SweepAt(Now);
+
+        Assert.False(Directory.Exists(staging));
+    }
+
+    [Fact]
     public void AStartupSweepRemovesWhatACrashLeftAndKeepsWhatIsLiveOrHeld()
     {
         var referenced = new string('a', 64);

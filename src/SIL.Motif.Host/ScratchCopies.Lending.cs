@@ -13,15 +13,15 @@ namespace SIL.Motif.Host;
 public sealed class ScratchFolder : IDisposable
 {
     private readonly string _ownerPath;
-    private readonly bool _besideProject;
+    private readonly RootKind _kind;
     private FileStream? _owner;
 
-    internal ScratchFolder(string path, string ownerPath, FileStream owner, bool besideProject)
+    internal ScratchFolder(string path, string ownerPath, FileStream owner, RootKind kind)
     {
         Path = path;
         _ownerPath = ownerPath;
         _owner = owner;
-        _besideProject = besideProject;
+        _kind = kind;
     }
 
     /// <summary>The folder, which exists and is empty when lent.</summary>
@@ -42,8 +42,16 @@ public sealed class ScratchFolder : IDisposable
         // The record outlives a folder that would not go, so a sweep can try again.
         if (!deleted) return;
         ScratchCopies.TryDeleteFile(_ownerPath);
-        if (_besideProject) ScratchCopies.TryRemoveBesideRoot(System.IO.Path.GetDirectoryName(Path)!);
+        ScratchCopies.TryRemoveEmptyRoot(System.IO.Path.GetDirectoryName(Path)!, _kind);
     }
+}
+
+/// <summary>Whose a scratch root is: a shared one that stays, or one removed when its last folder goes.</summary>
+internal enum RootKind
+{
+    Shared,
+    Within,
+    BesideProject
 }
 
 /// <summary>Where a lend may go; tests replace the folders and the clone probe.</summary>
@@ -65,6 +73,7 @@ public static partial class ScratchCopies
     private const int LendAttempts = 5;
     // Two processes can compute one process's start time slightly differently on Linux.
     private static readonly long StartTimeTolerance = TimeSpan.FromSeconds(2).Ticks;
+    private static readonly TimeSpan EmptyRecordGrace = TimeSpan.FromDays(1);
 
     /// <summary>
     /// Lends a new private folder, after deleting what dead processes left where it looks. Given
@@ -85,7 +94,7 @@ public static partial class ScratchCopies
     internal static ScratchFolder Lend(string purpose, string? copyOf, ScratchPlaces places)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
-        var fallback = LendIn(TempScratchRoot(places.Temp), purpose, besideProject: false, places);
+        var fallback = LendIn(TempScratchRoot(places.Temp), purpose, RootKind.Shared, places.BeforeOwnerFile);
         if (copyOf is null || places.TempChosen || places.CanClone is null) return fallback;
         var source = MachineScope.FullPath(copyOf);
         if (!File.Exists(source) || places.CanClone(source, fallback.Path)) return fallback;
@@ -104,7 +113,8 @@ public static partial class ScratchCopies
         {
             if (besideProject && sourceDiskRefused) continue;
             ScratchFolder lent;
-            try { lent = LendIn(root, purpose, besideProject, places); }
+            var kind = besideProject ? RootKind.BesideProject : RootKind.Shared;
+            try { lent = LendIn(root, purpose, kind, places.BeforeOwnerFile); }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { continue; }
             if (places.CanClone(source, lent.Path))
             {
@@ -116,6 +126,10 @@ public static partial class ScratchCopies
         }
         return fallback;
     }
+
+    // Lends inside a root the caller chose, which goes when its last folder does.
+    internal static ScratchFolder LendWithin(string root, string purpose) =>
+        LendIn(MachineScope.FullPath(root), purpose, RootKind.Within, null);
 
     // Unix temp folders are shared between users, so the root is named for this one.
     internal static string TempScratchRoot(string temp) => Path.Combine(MachineScope.FullPath(temp),
@@ -134,11 +148,11 @@ public static partial class ScratchCopies
         finally { TryDeleteFile(probe); }
     }
 
-    private static ScratchFolder LendIn(string root, string purpose, bool besideProject, ScratchPlaces places)
+    private static ScratchFolder LendIn(string root, string purpose, RootKind kind, Action<string>? beforeOwnerFile)
     {
         for (var attempt = 1; ; attempt++)
         {
-            try { return LendOnce(root, purpose, besideProject, places); }
+            try { return LendOnce(root, purpose, kind, beforeOwnerFile); }
             // Another lender can remove an empty shared root between its creation here and the first file in it.
             catch (Exception exception) when (attempt < LendAttempts &&
                 exception is IOException or UnauthorizedAccessException) { }
@@ -157,10 +171,10 @@ public static partial class ScratchCopies
             PlatformNotSupportedException) { return true; }
     }
 
-    private static ScratchFolder LendOnce(string root, string purpose, bool besideProject, ScratchPlaces places)
+    private static ScratchFolder LendOnce(string root, string purpose, RootKind kind, Action<string>? beforeOwnerFile)
     {
         var made = false;
-        if (!besideProject) PreparePrivateRoot(root);
+        if (kind != RootKind.BesideProject) PreparePrivateRoot(root);
         else if (!Directory.Exists(root) && !File.Exists(root)) made = true;
         else if (!IsOurBesideRoot(root)) throw new IOException($"Motif did not make '{root}', so it leaves it alone.");
 
@@ -175,12 +189,13 @@ public static partial class ScratchCopies
                 wroteMarker = true;
                 marker.Write(Encoding.UTF8.GetBytes(Marker));
             }
-            return LendInPrepared(root, purpose, besideProject, places);
+            return LendInPrepared(root, purpose, kind, beforeOwnerFile);
         }
         catch
         {
             // A lend that fails takes back the root it made, when nothing else has gone into it.
             if (made) TryRemoveRoot(root, wroteMarker);
+            else if (kind == RootKind.Within) TryRemoveRoot(root, ownMarker: false);
             throw;
         }
     }
@@ -205,10 +220,11 @@ public static partial class ScratchCopies
                 Guid.TryParseExact(Path.GetFileNameWithoutExtension(entry), "N", out _));
     }
 
-    private static ScratchFolder LendInPrepared(string root, string purpose, bool besideProject, ScratchPlaces places)
+    private static ScratchFolder LendInPrepared(string root, string purpose, RootKind kind,
+        Action<string>? beforeOwnerFile)
     {
         Sweep(root);
-        places.BeforeOwnerFile?.Invoke(root);
+        beforeOwnerFile?.Invoke(root);
 
         var folder = Path.Combine(root, Guid.NewGuid().ToString("N"));
         var ownerPath = folder + OwnerSuffix;
@@ -229,7 +245,7 @@ public static partial class ScratchCopies
             owner.Flush();
             if (HostPlatform.IsWindows) Directory.CreateDirectory(folder);
             else Directory.CreateDirectory(folder, OwnerOnly);
-            return new ScratchFolder(folder, ownerPath, owner, besideProject);
+            return new ScratchFolder(folder, ownerPath, owner, kind);
         }
         catch
         {
@@ -239,8 +255,52 @@ public static partial class ScratchCopies
         }
     }
 
+    /// <summary>
+    /// Deletes what dead processes left in every place a lend can go: the temp folder, Motif's data folder, the folders
+    /// beside the given projects and the given roots. A dry run only lists; <paramref name="allowed"/> limits an apply
+    /// to what a dry run listed. An empty owner record is deleted after a day. A folder without a proof of owner stays.
+    /// </summary>
+    /// <returns>Every file and folder removed, or in a dry run that would be.</returns>
+    internal static IReadOnlyList<string> SweepLeftovers(string dataRoot, IEnumerable<string> projectFwDataPaths,
+        IEnumerable<string> withinRoots, DateTime utcNow, bool dryRun, IReadOnlySet<string>? allowed)
+    {
+        var roots = new List<(string Root, RootKind Kind)>
+        {
+            (TempScratchRoot(MachineScope.TempRoot), RootKind.Shared),
+            (Path.Combine(MachineScope.FullPath(dataRoot), RootName), RootKind.Shared),
+        };
+        roots.AddRange(withinRoots.Select(root => (MachineScope.FullPath(root), RootKind.Within)));
+        roots.AddRange(projectFwDataPaths
+            .Select(path => Path.GetDirectoryName(Path.GetDirectoryName(MachineScope.FullPath(path))))
+            .Where(parent => !string.IsNullOrEmpty(parent))
+            .Select(parent => (Path.Combine(parent!, BesideRootName), RootKind.BesideProject))
+            .Distinct());
+        var removed = new List<string>();
+        foreach (var (root, kind) in roots)
+        {
+            try
+            {
+                if (!Directory.Exists(root) || IsLink(root)) continue;
+                if (kind == RootKind.BesideProject ? !IsOurBesideRoot(root)
+                    : !HostPlatform.IsWindows && FileIdentity.ReadUnixOwner(root) != UnixNative.GetEffectiveUserId())
+                    continue;
+                Sweep(root, removed, dryRun, allowed, utcNow - EmptyRecordGrace);
+                if (kind == RootKind.Shared || allowed is not null && !allowed.Contains(root)) continue;
+                var marker = Path.Combine(root, MarkerName);
+                if (!Directory.EnumerateFileSystemEntries(root).All(entry =>
+                        kind == RootKind.BesideProject && entry == marker || dryRun && removed.Contains(entry)))
+                    continue;
+                if (!dryRun) TryRemoveEmptyRoot(root, kind);
+                if (dryRun || !Directory.Exists(root)) removed.Add(root);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return removed;
+    }
+
     // Deletes a folder only when its own record proves a dead owner on this machine; anything else stays.
-    private static void Sweep(string root)
+    private static void Sweep(string root, ICollection<string>? removed = null, bool dryRun = false,
+        IReadOnlySet<string>? allowed = null, DateTime? emptyBefore = null)
     {
         string[] records;
         try { records = Directory.GetFiles(root, "*" + OwnerSuffix); }
@@ -248,21 +308,28 @@ public static partial class ScratchCopies
         foreach (var record in records)
         {
             var id = Path.GetFileNameWithoutExtension(record);
-            if (!Guid.TryParseExact(id, "N", out _)) continue;
+            if (!Guid.TryParseExact(id, "N", out _) || allowed is not null && !allowed.Contains(record)) continue;
             try
             {
                 if (IsLink(record)) continue;
+                var folder = Path.Combine(root, id);
+                var hasFolder = false;
                 using (var held = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    if (!OwnerIsDead(held)) continue;
-                    var folder = Path.Combine(root, id);
+                    // A crash before the record was written leaves it empty, with no folder to protect.
+                    var abandonedEmpty = held.Length == 0 && !Directory.Exists(folder) &&
+                        File.GetLastWriteTimeUtc(record) < emptyBefore;
+                    if (!abandonedEmpty && !OwnerIsDead(held)) continue;
                     if (Directory.Exists(folder))
                     {
                         if (IsLink(folder)) continue;
-                        Directory.Delete(folder, recursive: true);
+                        hasFolder = true;
+                        if (!dryRun) Directory.Delete(folder, recursive: true);
                     }
                 }
-                TryDeleteFile(record);
+                if (!dryRun) TryDeleteFile(record);
+                if (hasFolder) removed?.Add(folder);
+                removed?.Add(record);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
@@ -295,9 +362,11 @@ public static partial class ScratchCopies
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
-    // Removed only when nothing but our own marker is in it.
-    internal static void TryRemoveBesideRoot(string root)
+    // Removed only when empty, or when nothing but our own marker is in it.
+    internal static void TryRemoveEmptyRoot(string root, RootKind kind)
     {
+        if (kind == RootKind.Within) TryRemoveRoot(root, ownMarker: false);
+        if (kind != RootKind.BesideProject) return;
         try
         {
             var marker = Path.Combine(root, MarkerName);

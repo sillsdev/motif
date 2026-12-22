@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
@@ -546,6 +547,11 @@ public sealed class UserDataSweep
                 failures.Add(workspace + ": " + exception.Message);
             }
         }
+        var baselines = MotifDataPaths.Baselines(_root);
+        paths.AddRange(ScratchCopies.SweepLeftovers(_root, _projects.List().Select(project => project.FullFwDataPath),
+            Directory.Exists(baselines)
+                ? Directory.GetDirectories(baselines, "*" + BaselineScratchFactory.StagingSuffix) : [],
+            now, _dryRun, _allowed));
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;
         var missingProjects = 0;
