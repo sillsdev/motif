@@ -326,6 +326,11 @@ function Invoke-StampedRestore {
 function Invoke-StampedBuild {
     param([string] $Target, [string] $Label, [string] $FailureText)
     $relativeTarget = [IO.Path]::GetRelativePath($repoRoot, $Target) -replace '\\', '/'
+    # A current Motif.sln stamp covers its projects; ask first, as opening a gate drops its stamp.
+    if (-not $Force -and $relativeTarget -ne 'Motif.sln' -and
+        (Test-MotifCompileVouched -RepoRoot $repoRoot -Configuration $Configuration -Target $relativeTarget -Snapshot $treeSnapshot)) {
+        Write-GateSkipped "dotnet build $Label"; return
+    }
     $buildGate = Get-MotifCompileGate -RepoRoot $repoRoot -Configuration $Configuration -Target $relativeTarget -Snapshot $treeSnapshot -Force:$Force
     if ($buildGate.Skip) { Write-GateSkipped "dotnet build $Label"; return }
     Write-Step "dotnet build $Label ($Configuration, $nodeText)"

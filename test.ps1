@@ -518,9 +518,12 @@ if ($SkipBuild -and $env:CI -notmatch '^(?i:true|1|yes)$') {
     try { Assert-MotifBuildOutputsCurrent -RepoRoot $repoRoot -Configuration $Configuration -AssemblyPath @($testProjects.Assembly) }
     catch {
         # A source touched without a content change leaves untouched projects older; build.ps1 vouches for those.
-        $builtTargets = @(if ($Project) { $Project | ForEach-Object { "tests/$_/$_.csproj" } } else { 'Motif.sln' })
-        $vouched = @($builtTargets | Where-Object { (Get-MotifCompileGate -RepoRoot $repoRoot -Configuration $Configuration -Target $_ -Peek).Skip })
-        if ($vouched.Count -ne $builtTargets.Count) { throw }
+        $snapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
+        $unvouched = @($testProjects | Where-Object {
+            -not (Test-MotifCompileVouched -RepoRoot $repoRoot -Configuration $Configuration -Snapshot $snapshot `
+                -Target ([IO.Path]::GetRelativePath($repoRoot, $_.Path) -replace '\\', '/'))
+        })
+        if ($unvouched.Count -gt 0) { throw }
     }
 }
 $duplicateNames = @($testProjects | Group-Object Name | Where-Object Count -gt 1)

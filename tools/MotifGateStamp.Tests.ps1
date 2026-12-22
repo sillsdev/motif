@@ -162,6 +162,72 @@ try {
     try { Assert-MotifBuildOutputsCurrent -RepoRoot $root -Configuration Debug -AssemblyPath @($dll) } catch { $deletedMessage = $_.Exception.Message }
     if ($deletedMessage -notlike '*added, deleted or renamed*') { throw "A deleted source must be refused. Got: $deletedMessage" }
 
+    # A project is covered by its own compile stamp or by a Motif.sln stamp that builds it, and by nothing stale.
+    $covered = Join-Path $root 'vouch'
+    New-Item -ItemType Directory -Path (Join-Path $covered 'tests/T'), (Join-Path $covered 'tests/U'), (Join-Path $covered 'src'), (Join-Path $covered 'bin/Debug/tests') | Out-Null
+    & git -C $covered init -q
+    $solutionLines = @(
+        'Project("{A}") = "T", "tests\T\T.csproj", "{1111}"'
+        '{1111}.Debug|Any CPU.Build.0 = Debug|Any CPU'
+        '{1111}.Release|Any CPU.Build.0 = Release|Any CPU')
+    $inputs = @{
+        '.gitignore' = 'bin/'; 'Motif.sln' = $solutionLines -join "`n"; 'src/a.cs' = 'class A {}'
+        'tests/T/T.csproj' = '<Project/>'; 'tests/U/U.csproj' = '<Project/>'
+        'Directory.Build.props' = '<Project/>'; 'Directory.Packages.props' = '<Project/>'
+    }
+    foreach ($name in $inputs.Keys) { Set-Content -LiteralPath (Join-Path $covered $name) -Value $inputs[$name] }
+    function Set-Assembly {
+        param([string] $Path, [string] $Text = 'built')
+        $full = Join-Path $covered $Path
+        New-Item -ItemType Directory -Path (Split-Path $full) -Force | Out-Null
+        Set-Content -LiteralPath $full -Value $Text
+    }
+    function Complete-Build {
+        param([string] $Target, [string] $Configuration = 'Debug')
+        $gate = Get-MotifCompileGate -RepoRoot $covered -Configuration $Configuration -Target $Target
+        Complete-MotifGate $gate -State @(Get-MotifFileState -RepoRoot $covered -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $covered -Configuration $Configuration))
+    }
+    function Test-Covered {
+        param([string] $Name = 'T', [string] $Configuration = 'Debug')
+        Test-MotifCompileVouched -RepoRoot $covered -Configuration $Configuration -Target "tests/$Name/$Name.csproj"
+    }
+    Set-Assembly 'bin/Debug/tests/T.dll'
+    Set-Assembly 'bin/Debug/tests/U.dll'
+    Assert-Equal $false (Test-Covered) 'No stamp covers nothing.'
+    Complete-Build 'Motif.sln'
+    Assert-Equal $true (Test-Covered) 'A current Motif.sln stamp covers a project the solution builds.'
+    Assert-Equal $true (Test-Covered) 'Asking leaves the stamp in place.'
+    Assert-Equal $false (Test-Covered -Name 'U') 'A project the solution does not list is not covered by it.'
+    Complete-Build 'tests/U/U.csproj'
+    Assert-Equal $true (Test-Covered -Name 'U') 'Its own stamp covers it.'
+    Assert-Equal $false (Test-Covered -Configuration Release) 'A Debug build does not cover Release.'
+    Set-Assembly 'bin/Release/tests/T.dll'
+    Assert-Equal $false (Test-Covered -Configuration Release) 'Release outputs without a Release stamp are not covered.'
+
+    foreach ($changed in 'src/a.cs', 'tests/T/T.csproj', 'Directory.Build.props', 'Directory.Packages.props') {
+        Complete-Build 'Motif.sln'
+        Set-Content -LiteralPath (Join-Path $covered $changed) -Value "$($inputs[$changed]) "
+        Assert-Equal $false (Test-Covered) "A change to $changed after the build is not covered."
+        Set-Content -LiteralPath (Join-Path $covered $changed) -Value $inputs[$changed]
+    }
+
+    Complete-Build 'Motif.sln'
+    Set-Assembly 'bin/Debug/tests/T.dll' 'rebuilt since'
+    Assert-Equal $false (Test-Covered) 'An assembly rewritten since the build is not covered.'
+    Complete-Build 'Motif.sln'
+    Remove-Item (Join-Path $covered 'bin/Debug/tests/U.dll')
+    Assert-Equal $false (Test-Covered) 'A missing recorded assembly drops the stamp.'
+    Remove-Item (Join-Path $covered 'bin/Debug/tests/T.dll')
+    Complete-Build 'Motif.sln'
+    Assert-Equal $false (Test-Covered) 'A project whose assembly was never built is not covered.'
+    Set-Assembly 'bin/Debug/tests/T.dll'
+    Complete-Build 'Motif.sln'
+    $null = Get-MotifCompileGate -RepoRoot $covered -Configuration Debug -Target 'Motif.sln' -Force
+    Assert-Equal $false (Test-Covered) 'A full build that started and did not pass covers nothing.'
+    Set-Content -LiteralPath (Join-Path $covered 'Motif.sln') -Value $solutionLines[0]
+    Complete-Build 'Motif.sln'
+    Assert-Equal $false (Test-Covered) 'A project the solution lists but does not build is not covered.'
+
     # Idle class: the environment decides, else /proc/<pid>/stat field 41 == 5.
     $env:MOTIF_IDLE_CLASS = '1'
     Assert-Equal $true (Test-MotifIdleClass) 'MOTIF_IDLE_CLASS=1 declares the idle class.'
