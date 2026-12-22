@@ -651,6 +651,7 @@ public sealed class HelpCatalogTests
                 "job-wait-cleanup",
                 "job-wait-ended",
                 "job-wait-ended-cancelled",
+                "job-wait-failed",
                 "job-wait-unconfirmed",
             ],
             nonDotted);
