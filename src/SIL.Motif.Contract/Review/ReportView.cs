@@ -300,6 +300,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialLossDeclarations? LossDeclarations { get; init; }
 
+    /// <summary>What was declared on the saved Trial after it finished, and by whom; null when nothing was.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialLaterDeclaration>? LaterDeclarations { get; init; }
+
     /// <summary>When this report was last produced again from its retained evidence and so made the one Apply judges; null when it never was. <c>CreatedUtc</c> is never overwritten.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? JudgedUtc { get; init; }
@@ -1626,3 +1630,30 @@ public sealed record TrialLossDeclarations(
     [property: JsonRequired] IReadOnlyList<string> AfterTrialExcused,
     [property: JsonRequired] IReadOnlyList<string> AfterTrialRefused,
     [property: JsonRequired] string DeclaredUtc);
+
+/// <summary>The kinds of <see cref="TrialLaterDeclaration"/>.</summary>
+public static class TrialDeclarationKinds
+{
+    /// <summary>Intended losses, from <c>--expect-loss</c>.</summary>
+    public const string Loss = "loss";
+
+    /// <summary>Intended second readings, from <c>--expect-gold-doubled</c>.</summary>
+    public const string GoldDoubled = "gold-doubled";
+
+    /// <summary>Words expected to stop on a parser budget, from <c>--expect-capped</c>.</summary>
+    public const string ExpectedCapped = "expected-capped";
+}
+
+/// <summary>The lines one refresh declared on a finished Trial for one kind.</summary>
+/// <param name="Kind">One of <see cref="TrialDeclarationKinds"/>.</param>
+/// <param name="DeclaredBy">The identity that declared them.</param>
+/// <param name="DeclaredUtc">When they were declared, after the Trial had finished.</param>
+/// <param name="Lines">The declared lines, each new to the report: a word, a word, TAB and analysis id, or a word, TAB and reason.</param>
+/// <param name="NotMeasured">The declared words of which the Trial measured no case.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrialLaterDeclaration(
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] string DeclaredBy,
+    [property: JsonRequired] string DeclaredUtc,
+    [property: JsonRequired] IReadOnlyList<string> Lines,
+    [property: JsonRequired] IReadOnlyList<string> NotMeasured);

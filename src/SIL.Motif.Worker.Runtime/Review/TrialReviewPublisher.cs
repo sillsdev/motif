@@ -20,8 +20,13 @@ namespace SIL.Motif.Worker.Runtime.Review;
 
 /// <summary>Identifies the retained Trial evidence from which to publish a report.</summary>
 /// <param name="JobId">The finished Trial job.</param>
-/// <param name="ExpectedLosses">Lines the author declares as intended losses now, each a word or a word, TAB and analysis id, added to those the Trial was queued with; null when none.</param>
-public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null);
+/// <param name="ExpectedLosses">Lines declared now as intended losses, each a word or a word, TAB and analysis id; null when none.</param>
+/// <param name="ExpectedGoldDoubled">Lines of word, TAB and reason declared now as intended second readings; null when none.</param>
+/// <param name="ExpectedCapped">Words declared now as expected to stop on a parser budget; null when none.</param>
+/// <param name="DeclaredBy">The identity making these declarations; needed when there are any.</param>
+/// <remarks>Each kind given replaces that kind on the newest report; the queued Trial's declarations always stand.</remarks>
+public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null,
+    IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
@@ -71,13 +76,20 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var wordWorkRows = work is null || isDeltaIndexed ? null : WordWorkRows(inputs, before, after, work);
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
-        var named = new TrialGateEvidence((input.ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim()),
+        var reports = new ReviewReportRepository(_database);
+        var later = LaterDeclarations.Combine(reports.ReadLatestForTrial(job.JobId) is { } latest
+                ? reports.ReadManifest(new ReviewReportId(latest.ReportId))?.Summary.LaterDeclarations ?? [] : [],
+            input, request, inputs.Cases.Select(item => item.Word));
+        var cappedWords = LaterDeclarations.Words((input.ExpectedCapped ?? [])
+            .Concat(LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedCapped)));
+        var laterGoldWords = LaterDeclarations.Words(LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled));
+        var named = new TrialGateEvidence(cappedWords,
             (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()));
         // Later lines excuse a word only when the evidence shows a planned removal.
         var startLosses = (input.ExpectedLosses ?? []).Distinct(StringComparer.Ordinal).ToArray();
+        // Only what the Trial was queued with names a lost lowercase form by the other spelling.
         var startKeys = startLosses.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
-        var declaredAfter = AfterTrialLossDeclaration.Parse(request.ExpectedLosses ?? [])
-            .Where(item => !startKeys.Contains(item.Word)).ToArray();
+        var declaredAfter = AfterTrialLossDeclaration.Parse(LaterDeclarations.Lines(later, TrialDeclarationKinds.Loss));
         var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
         var requiredIncomplete = false;
         var unmeasuredCases = false;
@@ -85,7 +97,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var changedWords = new List<string>();
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
-            (input.ExpectedCapped ?? []).Select(line => line.Split('\t', 2)[0].Trim())
+            cappedWords.Concat(laterGoldWords)
                 .Concat((input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
                 .Concat(startLosses)
                 .Concat(declaredAfter.Select(item => item.Word)),
@@ -251,8 +263,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
                 job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm },
                 MotifJson.CreateOptions());
-            if (declaredLines.Length > 0)
-                hashing.Write(System.Text.Encoding.UTF8.GetBytes("\nexpected-losses:" + string.Join('\n', declaredLines)));
+            foreach (var (label, lines) in new[]
+            {
+                ("expected-losses", declaredLines),
+                ("expected-gold-doubled", LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled).Order(StringComparer.Ordinal).ToArray()),
+                ("expected-capped", LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedCapped).Order(StringComparer.Ordinal).ToArray()),
+            })
+                if (lines.Length > 0)
+                    hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + label + ":" + string.Join('\n', lines)));
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
         var checkpoints = new[]
@@ -273,7 +291,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ? new SectionCount("parser-work", work is null ? null : work.RequiredCases.Count, "rows",
                 work is null ? null : work.RequiredCases.Count) : section).ToArray() };
         if (dryRun is not null) summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
-        var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(input.ExpectedGoldDoubled);
+        var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(
+            [.. input.ExpectedGoldDoubled ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled)]);
         if (waiverError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's gold-doubled waivers are unreadable: " + waiverError);
         var goldWaivers = parsedWaivers
             .ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
@@ -352,7 +371,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             LossDeclarations = declaredLines.Length == 0 ? null : new TrialLossDeclarations(
                 startLosses.Order(StringComparer.Ordinal).ToArray(), declaredLines, excusedAfter.Order(StringComparer.Ordinal).ToArray(),
                 judged.Refused.Order(StringComparer.Ordinal).ToArray(),
-                DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture)) };
+                later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc)!),
+            LaterDeclarations = later.Count == 0 ? null : later };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&

@@ -38,7 +38,7 @@ namespace SIL.Motif.Tests.Cli;
 /// and <see cref="AutonomousTrialGate.Check"/> directly without booting <c>LcmCache</c> or running a dry-run.
 /// Three representative end-to-end <c>.fwdata</c> cases stay in <see cref="ApplyPromotionGatingAndSweepTests"/>.
 /// </summary>
-public sealed class AutonomousApplyGateMatrixTests
+public sealed partial class AutonomousApplyGateMatrixTests
 {
     private const string ProductVersion = "1.0";
 
@@ -393,6 +393,26 @@ public sealed class AutonomousApplyGateMatrixTests
             scenario == "unmeasured" ? "timed-out" : loses ? "no-analysis" : "analysed",
             scenario == "unmeasured" ? Before(word) with { TimedOut = true, Analyses = [] } :
             loses ? Before(word) with { Analyses = [] } : Before(word))).ToArray();
+        // Only a signed Reading can be held as a second reading.
+        ParseAnalysis Signed(string form) => new ReadingSignatureReader(null).Capture(
+            new ParseAnalysis([new ParseMorph(form, "33333333-3333-3333-3333-333333333333", null, null)]));
+        var changes = scenario.Split('+');
+        if (changes.Any(change => change is "doubled" or "capped" or "lost"))
+        {
+            // alpha gains a second reading, beta stops on the work limit or loses its analysis, as the scenario names.
+            var first = Signed("11111111-1111-1111-1111-111111111111");
+            var second = Signed("22222222-2222-2222-2222-222222222222");
+            beforeObservations = words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed",
+                Before(word) with { Analyses = [first] })).ToArray();
+            afterObservations = words.Select(word =>
+                word == "alpha" && changes.Contains("doubled")
+                    ? new TrialReviewObservation("case-" + word, word, "analysed", Before(word) with { Analyses = [first, second] })
+                : word == "beta" && changes.Contains("capped")
+                    ? new TrialReviewObservation("case-" + word, word, "capped", Before(word) with { Capped = true, Analyses = [first] })
+                : word == "beta" && changes.Contains("lost")
+                    ? new TrialReviewObservation("case-" + word, word, "no-analysis", Before(word) with { Analyses = [] })
+                : new TrialReviewObservation("case-" + word, word, "analysed", Before(word) with { Analyses = [first] })).ToArray();
+        }
         TrialReviewObservation[] Refused(TrialReviewObservation[] side) => side.Select(row => row with
         {
             Outcome = "skipped", Morphology = row.Morphology! with { InvalidShape = true, Analyses = [] },

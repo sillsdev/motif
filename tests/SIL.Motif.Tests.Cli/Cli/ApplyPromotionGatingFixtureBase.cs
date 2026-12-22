@@ -198,7 +198,7 @@ public abstract class ApplyPromotionGatingFixtureBase
         var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
         var key = ProjectWorkspaceKey.Compute(project);
         var produced = new TrialReviewCommands(database).ProduceAsync(
-            new ReviewProduceRequest(key, proposalId, null, null, words)).GetAwaiter().GetResult();
+            new ReviewProduceRequest(key, proposalId, null, null, words, DeclaredBy: TestActors.Person.Identity)).GetAwaiter().GetResult();
         Assert.True(produced.Succeeded, produced.Refusal?.Message);
         var report = Assert.IsType<AvailableTrialResult>(produced.Value).Report;
         Assert.Equal(words.Order(StringComparer.Ordinal).ToArray(), report.Gate!.ExpectedLosses);

@@ -73,7 +73,11 @@ public static class TrialGateEvaluation
         if (stopped.Length > 0 || stoppedUnknown)
             return new TrialGate(TrialGateState.Unmeasured,
                 (stopped.Length > 0 ? stopped.Length + " word(s)" : "Some words") +
-                " that had an analysis in the Baseline were stopped before they finished, so their loss is not measured.",
+                " that had an analysis in the Baseline were stopped before they finished, so their loss is not measured." +
+                (result.Report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
+                    word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true
+                    ? " Declare an intended stop on a parser budget with " +
+                      "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : ""),
                 lostCount, matched, [], stopped);
         if (result.Report.HeldWords is { Count: > 0 } held)
             return new TrialGate(TrialGateState.Unmeasured,
@@ -97,7 +101,8 @@ public static class TrialGateEvaluation
         var more = held.Count - named.Length;
         return held.Count + " approved word(s) have a new competing reading held for review: " + string.Join(", ", named) +
                (more > 0 ? " and " + more + " more (read all in heldWords of `motif proposal trial --json`)" : "") +
-               ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines).";
+               ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines): on this finished Trial with " +
+               "`motif proposal trial --refresh-report --expect-gold-doubled <file>`, which parses nothing again.";
     }
 
     private static string Key(string word) => Dispositions.WordTypeKey.Of(word);

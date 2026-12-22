@@ -94,12 +94,14 @@ public sealed record ReviewReadRequest(
 }
 
 /// <summary>
-/// An explicit production of a report from a Trial's retained evidence. <paramref name="ExpectedLosses"/> names words the
-/// author now declares as intended losses; the new report's gate excuses only those words, with no new parse.
+/// An explicit production of a report from a Trial's retained evidence, with no new parse. <paramref name="ExpectedLosses"/>,
+/// <paramref name="ExpectedGoldDoubled"/> and <paramref name="ExpectedCapped"/> are the lines <paramref name="DeclaredBy"/> now
+/// declares; the report keeps them with what earlier productions declared, and its gate excuses only those words.
 /// A non-null <paramref name="ExpectedDeclaredSets"/> must equal the digest of the word sets the Trial gated, or the production is refused.
 /// </summary>
 public sealed record ReviewProduceRequest(string ProjectKey, string ProposalId, string? JobId, string? ReportId,
-    IReadOnlyList<string>? ExpectedLosses = null, string? ExpectedDeclaredSets = null)
+    IReadOnlyList<string>? ExpectedLosses = null, string? ExpectedDeclaredSets = null,
+    IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null)
 {
     /// <summary>Returns a selection problem before production starts.</summary>
     public string? Validate() => string.IsNullOrWhiteSpace(ProjectKey) || string.IsNullOrWhiteSpace(ProposalId)

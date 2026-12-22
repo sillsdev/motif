@@ -1,0 +1,252 @@
+using System.Text.Json;
+using SIL.Motif.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Model.Receipts;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Cli;
+
+/// <summary>Second readings and capped words declared on a finished Trial with <c>proposal trial --refresh-report</c>.</summary>
+public sealed partial class AutonomousApplyGateMatrixTests
+{
+    [Fact]
+    public void ADoubledWordHeldThenDeclaredOnTheSavedTrialApplies()
+    {
+        using var trial = DeclarableTrial.Record("doubled");
+        Assert.Contains("alpha", trial.Refusal(), StringComparison.Ordinal);
+
+        var run = trial.Refresh("--expect-gold-doubled", "alpha\ta real second reading\n");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        var report = trial.Latest();
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Equal(["alpha\ta real second reading"], report.HeldWaivedWords);
+        var declared = Assert.Single(report.LaterDeclarations!);
+        Assert.Equal(TrialDeclarationKinds.GoldDoubled, declared.Kind);
+        Assert.StartsWith("cli:", declared.DeclaredBy, StringComparison.Ordinal);
+        Assert.NotEmpty(declared.DeclaredUtc);
+        Assert.Equal(["alpha\ta real second reading"], declared.Lines);
+        Assert.Empty(declared.NotMeasured);
+        var waiver = trial.Green();
+        Assert.Equal(["alpha\ta real second reading"], waiver.GoldDoubled);
+        Assert.Equal(declared.DeclaredBy, Assert.Single(waiver.LaterDeclarations!).DeclaredBy);
+        var echo = AutonomousTrialGate.EchoOf(waiver)!;
+        Assert.Equal(["alpha\ta real second reading"], Assert.Single(echo.LaterDeclarations!).Lines);
+        Assert.Equal(waiver.DeclaredSetsDigest, echo.Digest);
+    }
+
+    [Fact]
+    public void ACappedWordHeldThenDeclaredOnTheSavedTrialApplies()
+    {
+        using var trial = DeclarableTrial.Record("capped");
+        Assert.Contains("beta", trial.Latest().Gate!.StoppedWords);
+        Assert.Contains("--refresh-report --expect-capped", trial.Latest().Gate!.Reason, StringComparison.Ordinal);
+
+        var run = trial.Refresh("--expect-capped", "beta\n");
+
+        Assert.True(run.ExitCode == 0, run.Output + run.Error);
+        var report = trial.Latest();
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Equal(["beta\twork-limit; parsed before"], report.ExpectedCappedWords);
+        Assert.Equal(TrialDeclarationKinds.ExpectedCapped, Assert.Single(report.LaterDeclarations!).Kind);
+        Assert.Equal(["beta\twork-limit; parsed before"], trial.Green().ExpectedCapped);
+    }
+
+    [Fact]
+    public void ARefreshOfOneKindKeepsTheOtherKindsAndReplacesItsOwn()
+    {
+        using var trial = DeclarableTrial.Record("doubled+capped");
+
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "alpha\tintended\n").ExitCode);
+        Assert.NotEqual(TrialGateState.Green, trial.Latest().Gate!.State);
+        Assert.Equal(0, trial.Refresh("--expect-capped", "beta\n").ExitCode);
+
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+        Assert.Equal([TrialDeclarationKinds.GoldDoubled, TrialDeclarationKinds.ExpectedCapped],
+            trial.Latest().LaterDeclarations!.Select(item => item.Kind));
+        // A refresh that declares nothing, or repeats a list, publishes nothing new.
+        var reportId = trial.Latest().ReportId;
+        Assert.Equal(0, trial.Refresh().ExitCode);
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "alpha\tintended\n").ExitCode);
+        Assert.Equal(reportId, trial.Latest().ReportId);
+        // A new list of one kind replaces that kind only; an empty one withdraws it.
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "alpha\ta clearer reason\n").ExitCode);
+        Assert.Equal(["alpha\ta clearer reason"], trial.Green().GoldDoubled);
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "").ExitCode);
+        Assert.Equal(["alpha"], trial.Latest().HeldWords);
+        Assert.Equal([TrialDeclarationKinds.ExpectedCapped], trial.Latest().LaterDeclarations!.Select(item => item.Kind));
+    }
+
+    [Fact]
+    public void ALaterDeclarationKeepsAnEarlierLoss()
+    {
+        using var trial = DeclarableTrial.Record("doubled+lost");
+
+        Assert.Equal(0, trial.Refresh("--expect-loss", "beta\n").ExitCode);
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "alpha\tintended\n").ExitCode);
+
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+        Assert.Equal(["beta"], trial.Latest().LossDeclarations!.AfterTrialExcused);
+        Assert.Equal(["beta"], trial.Green().Losses.Select(loss => loss.Word));
+    }
+
+    [Fact]
+    public void DeclaringAnotherWordStillHoldsTheUndeclaredOne()
+    {
+        using var trial = DeclarableTrial.Record("doubled");
+
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "beta\tnot the doubled word\ngamme\tmistyped\n").ExitCode);
+
+        var report = trial.Latest();
+        Assert.Equal(["alpha"], report.HeldWords);
+        Assert.Null(report.HeldWaivedWords);
+        Assert.Equal(["gamme"], Assert.Single(report.LaterDeclarations!).NotMeasured);
+        Assert.Contains("alpha", trial.Refusal(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACappedDeclarationOfAWordThatParsedIsOnlyNoted()
+    {
+        using var trial = DeclarableTrial.Record("capped");
+
+        Assert.Equal(0, trial.Refresh("--expect-capped", "alpha\n").ExitCode);
+
+        Assert.Equal(["alpha"], trial.Latest().DeclaredCappedButParsed);
+        Assert.Contains("beta", trial.Latest().Gate!.StoppedWords);
+    }
+
+    [Theory]
+    [InlineData("--expect-gold-doubled", "alpha\treason\n")]
+    [InlineData("--expect-capped", "beta\n")]
+    public void ADeclarationIsRefusedForOtherDeclaredSetsOrAnotherBuild(string flag, string lines)
+    {
+        using var trial = DeclarableTrial.Record("doubled+capped");
+        var otherSets = trial.Refresh(flag, lines, "--expect-declared-sets", new string('a', 64));
+        Assert.NotEqual(0, otherSets.ExitCode);
+        Assert.Contains("declared", otherSets.Output + otherSets.Error, StringComparison.Ordinal);
+        Assert.Null(trial.Latest().LaterDeclarations);
+
+        using var otherBuild = DeclarableTrial.Record("doubled+capped", "other-sha");
+        var refused = otherBuild.Refresh(flag, lines);
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains("the Motif build differs", refused.Output + refused.Error, StringComparison.Ordinal);
+        Assert.Null(otherBuild.Latest().LaterDeclarations);
+    }
+
+    [Theory]
+    [InlineData("--expect-gold-doubled", "alpha with no reason\n")]
+    [InlineData("--expect-capped", null)]
+    public void AnUnreadableDeclarationFileDeclaresNothing(string flag, string? lines)
+    {
+        using var trial = DeclarableTrial.Record("doubled");
+
+        var run = trial.Refresh(flag, lines);
+
+        Assert.NotEqual(0, run.ExitCode);
+        Assert.Contains(flag, run.Output + run.Error, StringComparison.Ordinal);
+        Assert.Null(trial.Latest().LaterDeclarations);
+    }
+
+    [Fact]
+    public void AnAgentDeclaresAsItMayALoss()
+    {
+        using var trial = DeclarableTrial.Record("doubled");
+
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "alpha\tintended\n", "--autonomous").ExitCode);
+
+        Assert.True(Assert.Single(trial.Latest().LaterDeclarations!).DeclaredBy.Length > 0);
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+    }
+
+    private sealed class DeclarableTrial : IDisposable
+    {
+        private readonly SqliteProjectFixture _fixture = new();
+        private readonly IDisposable _parser;
+        private readonly ProjectLocator _project;
+        private readonly string _key, _proposalId;
+        private int _files;
+
+        private DeclarableTrial(string scenario, string build)
+        {
+            _parser = StandInParserWhenAbsent(_fixture.Project);
+            WriteGateConfiguration(_fixture.Project);
+            _project = new ProjectLocator(_fixture.Project, Path.GetFileNameWithoutExtension(_fixture.Project));
+            _key = ProjectWorkspaceKey.Compute(_project);
+            _proposalId = SeedProposalAndBaseline(_fixture.Project, _project, _key, realIntent: true);
+            RecordGate(_fixture.Project, _project, _key, _proposalId, scenario, build);
+        }
+
+        internal static DeclarableTrial Record(string scenario, string build = "current") => new(scenario, build);
+
+        private string Folder => Path.GetDirectoryName(_fixture.Project)!;
+
+        /// <summary>Runs <c>proposal trial --refresh-report</c>, with a file of <paramref name="lines"/> for <paramref name="flag"/>; null lines name no file.</summary>
+        internal CliProcessResult Refresh(string? flag = null, string? lines = null, params string[] more)
+        {
+            var arguments = new List<string> { "proposal", "trial", "--project", _fixture.Project, _proposalId, "--refresh-report" };
+            if (flag is not null)
+            {
+                var file = Path.Combine(Folder, "declared-" + _files++ + ".txt");
+                if (lines is not null) File.WriteAllText(file, lines);
+                arguments.AddRange([flag, file]);
+            }
+            var run = CliInProcess.Run(Folder, null, false, [.. arguments, .. more]);
+            if (run.ExitCode == 0)
+            {
+                // Pins the refreshed report to the running parser, as the recorded one is.
+                using var database = ProjectMotifDatabase.Open(_fixture.Project);
+                PinReportParser(database, new ReviewReportId(Latest(database).ReportId), "green");
+            }
+            return run;
+        }
+
+        private ReportView Latest(SIL.Motif.Host.Store.MotifDatabase database)
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT ReportId FROM ReviewReports ORDER BY " + ReviewReportRepository.JudgedAtSql() + " DESC LIMIT 1;";
+            return new ReviewReportRepository(database).ReadManifest(new ReviewReportId((string)command.ExecuteScalar()!))!.Summary;
+        }
+
+        internal ReportView Latest()
+        {
+            using var database = ProjectMotifDatabase.Open(_fixture.Project);
+            return Latest(database);
+        }
+
+        private (string? Refusal, TrialGateWaiver? Waiver) Check()
+        {
+            using var database = ProjectMotifDatabase.Open(_fixture.Project);
+            var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(_proposalId));
+            var refusal = AutonomousTrialGate.Check(database, _project, proposal, out var waiver);
+            return (refusal?.Message, waiver);
+        }
+
+        internal string Refusal()
+        {
+            var (refusal, _) = Check();
+            Assert.NotNull(refusal);
+            Assert.Contains("--expect-gold-doubled", refusal, StringComparison.Ordinal);
+            Assert.Contains("--expect-capped", refusal, StringComparison.Ordinal);
+            return refusal;
+        }
+
+        internal TrialGateWaiver Green()
+        {
+            var (refusal, waiver) = Check();
+            Assert.Null(refusal);
+            return waiver!;
+        }
+
+        public void Dispose()
+        {
+            _parser.Dispose();
+            _fixture.Dispose();
+        }
+    }
+}

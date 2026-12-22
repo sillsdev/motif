@@ -405,6 +405,7 @@
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "lossDeclarations": { "$ref": "#/$defs/TrialLossDeclarations" },
+        "laterDeclarations": { "type": "array", "items": { "$ref": "#/$defs/TrialLaterDeclaration" } },
         "judgedUtc": { "type": "string" },
         "regressions": { "$ref": "#/$defs/TrialRegressions" },
         "declaredGate": { "$ref": "#/$defs/TrialGateDeclaration" },
@@ -3677,6 +3678,18 @@
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the three lists leave out because the read bounded them; lostWords is the whole count." }
       },
       "required": ["state", "reason", "lostWords", "expectedLosses", "unexpectedLosses", "stoppedWords"],
+      "additionalProperties": false
+    },
+    "TrialLaterDeclaration": {
+      "type": "object",
+      "properties": {
+        "kind": { "enum": ["loss", "gold-doubled", "expected-capped"] },
+        "declaredBy": { "type": "string" },
+        "declaredUtc": { "type": "string" },
+        "lines": { "type": "array", "items": { "type": "string" } },
+        "notMeasured": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["kind", "declaredBy", "declaredUtc", "lines", "notMeasured"],
       "additionalProperties": false
     },
     "TrialLossDeclarations": {
