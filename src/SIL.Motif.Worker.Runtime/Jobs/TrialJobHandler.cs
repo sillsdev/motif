@@ -691,9 +691,9 @@ internal sealed class TrialJobHandler
                             };
                         }
                         var matchingBases = baseHeaders.Where(h => string.Equals(h.Kind, updated.Kind, StringComparison.Ordinal)).ToArray();
-                        // A base word this Trial did not parse would read back as removed, and count as unmeasured.
+                        // An unparsed base word counts as unmeasured only without an Affected Set.
                         return matchingBases.Length == 1
-                            ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId, FullUnlessBaseCovered = true }
+                            ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId, FullUnlessBaseCovered = input.Affected is null }
                             : updated;
                     }).ToArray();
                     records.AddRange(part);

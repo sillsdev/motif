@@ -2868,9 +2868,10 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheAfterSideIsADeltaOnlyWhenEveryWordOfTheEarlierMeasurementIsInIt(bool earlierIsWider)
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, true)]
+    public void AWiderEarlierMeasurementIsTheBaseOnlyUnderAnAffectedSet(bool earlierIsWider, bool narrowed, bool keptAsDelta)
     {
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "earlier measurement");
@@ -2882,11 +2883,14 @@ public sealed class TrialJobHandlerTests : IDisposable
             rawForScope: (scope, _, _) => new AssessmentRaw.WordMeasurements(
                 scope.WordForms.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray())));
 
-        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, words, baselineAssessmentIds: [earlier]));
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, words, baselineAssessmentIds: [earlier],
+            affected: narrowed ? new TrialAffected("affected", TrialUniverse.Affected, words.Length, words.Length + 1,
+                "sha256:affected", null, [], new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("screen", 0)) : null));
 
         Assert.Equal(JobStatus.Completed, finished.Status);
         var after = _assessments.Get(Assert.Single(_assessments.ListByProposal(proposalId)).AssessmentId);
-        Assert.Equal(earlierIsWider ? null : earlier, after.BaseAssessmentId);
+        Assert.Equal(keptAsDelta ? earlier : null, after.BaseAssessmentId);
+        if (narrowed) return;
         Assert.Equal(words.Order(StringComparer.Ordinal), after.Words!.Select(word => word.Word).Order(StringComparer.Ordinal));
         Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId, includeRestrictedRemoved: true).RemovedWords);
     }
@@ -2908,10 +2912,10 @@ public sealed class TrialJobHandlerTests : IDisposable
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
         string? createdUtc = null, bool startRunning = true, JobWordList? wordList = null,
         ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null, int? budgetSeconds = null,
-        IReadOnlyList<string>? baselineAssessmentIds = null)
+        IReadOnlyList<string>? baselineAssessmentIds = null, TrialAffected? affected = null)
     {
         var inputJson = JsonSerializer.Serialize(new
-            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds, baselineAssessmentIds },
+            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds, baselineAssessmentIds, affected },
             SIL.Motif.Contract.MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
             TrialJobHandler.TrialKind, inputJson, createdUtc ?? "2026-08-29T00:00:00Z");
