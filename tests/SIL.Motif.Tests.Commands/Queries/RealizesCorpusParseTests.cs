@@ -436,7 +436,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
 
     private static string DigestOf(string grammar, IRealizesIndexBuilder builder)
     {
-        using var prepared = builder.Prepare(grammar, default);
+        using var prepared = builder.Prepare(grammar, Path.Combine(Path.GetDirectoryName(grammar)!, "cache"), default);
         return prepared.Digest;
     }
 
@@ -578,7 +578,7 @@ public sealed class RealizesCorpusParseTests : IDisposable
 
         public string Identity { get; } = identity.PadRight(16, (char)48);
 
-        public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) =>
+        public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken) =>
             new("sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(File.ReadLines(grammarPath).First()))),
                 grammarPath, null);
 

@@ -115,7 +115,7 @@ public sealed class PanGlossIndexBuilderDeadlineTests : IDisposable
         using var installed = TimingLanes.Use(lane);
         var builder = new PanGlossIndexBuilder(HangingParser(marker), new ParseLimitsUsed(ParserWorkLimit.Default, 1_000, "test"));
 
-        var prepare = Task.Run(() => builder.Prepare(project, CancellationToken.None));
+        var prepare = Task.Run(() => builder.Prepare(project, Path.Combine(_folder, "cache"), CancellationToken.None));
         await Wait.UntilAsync(() => File.Exists(marker), "the import child started");
         // One advance only: a second would also expire the kill's confirmation budget on the same clock.
         await Wait.UntilAsync(() => lane.ArmedTimers > 0, "the import deadline was armed");
