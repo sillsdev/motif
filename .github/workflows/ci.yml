@@ -414,6 +414,9 @@ jobs:
       RUN_SHARD: ${{ matrix.shard }}/${{ needs.linux-build.outputs.shards }}
       # In RAM, and kept past test.ps1 so the failure classifier and the uploads below can read it.
       MOTIF_TEST_RESULTS_ROOT: /dev/shm/motif-test-results
+      # Every PowerShell start writes its startup profile and module cache; the step's own shell starts before test.ps1.
+      XDG_CACHE_HOME: /dev/shm/motif-pwsh-cache
+      PSModuleAnalysisCachePath: /dev/shm/motif-pwsh-cache/ModuleAnalysisCache
     steps:
       - uses: actions/checkout@v4
         with:
@@ -448,6 +451,7 @@ jobs:
           name: shard-results-${{ matrix.shard }}
           path: |
             /dev/shm/motif-test-results/test-results/run-shard.json
+            /dev/shm/motif-test-results/test-results/disk-writes.json
             /dev/shm/motif-test-results/test-results/**/*.trx
             /dev/shm/motif-test-results/test-results/portable-package*.log
           if-no-files-found: ignore
@@ -581,6 +585,18 @@ jobs:
           # The whole suite runs about 16,800 tests; the floor catches a run that silently finds far fewer.
           $floor = if ($env:ALL -eq 'false') { 0 } else { 15000 }
           ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -MinimumTotal $floor
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # What the shards together wrote to disk, the package step apart, against the limit (#2014). Advisory until a run
+      # is under it: the last one measured 11.1 MiB. Removing continue-on-error makes it gate.
+      - name: Report the run against its disk-write limit
+        continue-on-error: true
+        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        shell: pwsh
+        env:
+          SHARDS: ${{ needs.linux-build.outputs.shards }}
+        run: |
+          ./tools/Assert-DiskWrites.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -Shards $env:SHARDS -LimitMiB 10
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Needs the whole suite's results: its critical tests live in several projects.

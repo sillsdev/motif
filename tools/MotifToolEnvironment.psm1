@@ -55,13 +55,52 @@ function Initialize-MotifToolEnvironment {
     # On Linux the application-data folders follow XDG; on Windows they are left to the user profile.
     if (-not $IsWindows) {
         Set-Default 'XDG_DATA_HOME' (Join-Path $cache 'xdg-data')
+        # .NET reports no local application data folder until it exists, and `dotnet run` of a file then fails.
+        if ($env:XDG_DATA_HOME -eq (Join-Path $cache 'xdg-data')) { [IO.Directory]::CreateDirectory($env:XDG_DATA_HOME) | Out-Null }
         # A child PowerShell writes its startup profile to XDG_CACHE_HOME as about 10,000 tiny writes. On a
         # WSL /mnt (drvfs) checkout that takes 45-90 s per start, so this one folder lives in the system
         # temporary folder (every sandbox allows it), named by the checkout so worktrees do not share it.
-        $checkoutId = [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData(
-            [Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($RepoRoot)))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
-        Set-Default 'XDG_CACHE_HOME' (Join-Path ([IO.Path]::GetTempPath()) "motif-xdg-cache-$checkoutId")
+        Set-Default 'XDG_CACHE_HOME' (Join-Path ([IO.Path]::GetTempPath()) "motif-xdg-cache-$(Get-MotifCheckoutId $RepoRoot)")
     }
+}
+
+function Get-MotifCheckoutId {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    [BitConverter]::ToString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($RepoRoot)))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
+}
+
+<#
+  .SYNOPSIS
+  Point this run's PowerShell caches at one RAM folder for this checkout, and return that folder.
+
+  .DESCRIPTION
+  Every pwsh a test run starts rewrites its module analysis cache and startup profile; in RAM that costs the disk
+  nothing, and the folder outlives the run so the next one finds it warm. Only the checkout's own defaults from
+  Initialize-MotifToolEnvironment move: a value the developer chose stays. $null where there is no shared memory.
+#>
+function Use-MotifRamToolCache {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, [string] $SharedMemoryRoot = '/dev/shm')
+
+    if (-not $IsLinux -or -not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { return $null }
+    $folder = Join-Path $SharedMemoryRoot "motif-tools-$(Get-MotifCheckoutId $RepoRoot)"
+    $moved = @{}
+    if ($env:PSModuleAnalysisCachePath -eq (Join-Path $RepoRoot 'bin/.cache/powershell/ModuleAnalysisCache')) {
+        $moved.PSModuleAnalysisCachePath = Join-Path $folder 'ModuleAnalysisCache'
+    }
+    if ($env:XDG_CACHE_HOME -and (Split-Path -Leaf $env:XDG_CACHE_HOME) -like 'motif-xdg-cache-*') {
+        $moved.XDG_CACHE_HOME = Join-Path $folder 'xdg-cache'
+    }
+    if ($moved.Count -gt 0) {
+        try {
+            [IO.Directory]::CreateDirectory($folder, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) | Out-Null
+        }
+        catch { return $null }
+    }
+    foreach ($entry in $moved.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value) }
+    return $folder
 }
 
 <#
@@ -75,7 +114,8 @@ function Get-MotifToolArtifactsPath {
         [Parameter(Mandatory)][string] $ToolName
     )
 
-    Join-Path $RepoRoot "bin/.cache/runfile/$ToolName"
+    $root = if ($env:MOTIF_TOOL_ARTIFACTS_ROOT) { $env:MOTIF_TOOL_ARTIFACTS_ROOT } else { Join-Path $RepoRoot 'bin/.cache/runfile' }
+    Join-Path $root $ToolName
 }
 
 function Get-MotifIcuPayload {
@@ -474,5 +514,5 @@ function Initialize-MotifTestTemporaryDirectory {
     return $directory
 }
 
-Export-ModuleMember -Function Initialize-MotifToolEnvironment, Get-MotifToolArtifactsPath, Copy-MotifStagedIcu, Assert-MotifStagedIcu,
+Export-ModuleMember -Function Initialize-MotifToolEnvironment, Use-MotifRamToolCache, Get-MotifToolArtifactsPath, Copy-MotifStagedIcu, Assert-MotifStagedIcu,
     Initialize-MotifTestTemporaryDirectory, Remove-MotifLinuxScratchRoot, Initialize-MotifLinuxScratchRoot

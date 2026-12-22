@@ -298,6 +298,20 @@ try {
             Assert-Equal '/preset/cache' $env:XDG_CACHE_HOME 'A preset XDG_CACHE_HOME is kept.'
         }
         finally { $env:XDG_CACHE_HOME = $savedXdg }
+
+        $savedData = $env:XDG_DATA_HOME
+        $freshRoot = Join-Path ([IO.Path]::GetTempPath()) ('motif-tool-environment-data-' + [guid]::NewGuid().ToString('N'))
+        try {
+            $env:XDG_DATA_HOME = $null
+            Initialize-MotifToolEnvironment -RepoRoot $freshRoot
+            if (-not (Test-Path -LiteralPath $env:XDG_DATA_HOME -PathType Container)) {
+                throw 'The default XDG_DATA_HOME must exist: dotnet run of a file fails without it.'
+            }
+        }
+        finally {
+            $env:XDG_DATA_HOME = $savedData
+            Remove-Item -LiteralPath $freshRoot -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
     if (-not $IsWindows) {
         $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -320,6 +334,26 @@ try {
             Assert-IcuRefusal 'lacks' 'A stage without the libraries throws with the fix.'
         }
         finally { $env:MOTIF_SIL_ICU_STAGE = $savedStage }
+    }
+    if ($IsLinux) {
+        $names = 'PSModuleAnalysisCachePath', 'XDG_CACHE_HOME', 'XDG_DATA_HOME'
+        $before = @{}
+        foreach ($name in $names) { $before[$name] = [Environment]::GetEnvironmentVariable($name); [Environment]::SetEnvironmentVariable($name, $null) }
+        try {
+            $memory = Join-Path $root 'shared-memory'
+            [IO.Directory]::CreateDirectory($memory) | Out-Null
+            Initialize-MotifToolEnvironment -RepoRoot $root
+            $folder = Use-MotifRamToolCache -RepoRoot $root -SharedMemoryRoot $memory
+            Assert-Equal (Join-Path $folder 'ModuleAnalysisCache') $env:PSModuleAnalysisCachePath 'The default module cache moves to shared memory.'
+            Assert-Equal (Join-Path $folder 'xdg-cache') $env:XDG_CACHE_HOME 'The default pwsh cache moves to shared memory.'
+            Assert-Equal $folder (Use-MotifRamToolCache -RepoRoot $root -SharedMemoryRoot $memory) 'The next run finds the same folder.'
+            $env:PSModuleAnalysisCachePath = '/chosen/cache'
+            $env:XDG_CACHE_HOME = '/chosen/xdg'
+            Use-MotifRamToolCache -RepoRoot $root -SharedMemoryRoot $memory | Out-Null
+            Assert-Equal '/chosen/cache' $env:PSModuleAnalysisCachePath 'A chosen module cache stays.'
+            Assert-Equal '/chosen/xdg' $env:XDG_CACHE_HOME 'A chosen pwsh cache stays.'
+        }
+        finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $before[$name]) } }
     }
     Write-Host 'Tool environment checks passed.'
 }
