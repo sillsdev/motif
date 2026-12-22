@@ -30,6 +30,17 @@ function Get-MotifTestArtifactRequirements {
 
 <#
   .SYNOPSIS
+  Whether a selected portable package test is left to CI: outside CI, unless -Filter names its class.
+#>
+function Test-MotifPortablePackageLeftToCi {
+    [CmdletBinding()]
+    param([bool] $Selected, [string] $Filter, [string] $CiVariable)
+
+    $Selected -and $CiVariable -notmatch '^(?i:true|1|yes)$' -and $Filter -notmatch 'PortableWorkerPackageTests'
+}
+
+<#
+  .SYNOPSIS
   How many test processes run at once.
 
   .DESCRIPTION
@@ -221,4 +232,4 @@ function Get-MotifClassShard {
     return -1
 }
 
-Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifClassShard, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition
+Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Test-MotifPortablePackageLeftToCi, Get-MotifClassShard, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition

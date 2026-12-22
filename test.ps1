@@ -39,7 +39,8 @@
   Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
   refused unless a -Filter narrows it, the -Project list is recorded at 1000 test-seconds or less
   (tests/test-project-seconds.json), or -AllHere gives a reason. -BuildMap, -Coverage, -RunShard and a -Project
-  list above that limit are refused the same way.
+  list above that limit are refused the same way. Outside CI no run builds the portable package: its one test,
+  PortableWorkerPackageTests, is skipped with a line saying so, unless -Filter names it.
 
   .PARAMETER AllHere
   Run a refused selection on a developer machine, saying why: -AllHere "<reason>". Alone it implies -All; beside
@@ -839,6 +840,10 @@ if ($changedClasses) {
     }
 }
 $preparePortable = $artifactRequirements.PortableWorkerPackage
+# Publishing the package is costly, and CI runs its test on every full run.
+$packageLeftToCi = Test-MotifPortablePackageLeftToCi -Selected $preparePortable -Filter $Filter -CiVariable "$env:CI"
+if ($packageLeftToCi) { $preparePortable = $false }
+$env:MOTIF_TEST_PACKAGE_LEFT_TO_CI = if ($packageLeftToCi) { '1' } else { $null }
 # With weights, only the CLI shard running PortableWorkerPackageTests prepares it.
 if ($preparePortable -and $All -and -not $Filter -and -not $Quarantined -and -not $changedClasses) {
     $cliRuns = @($testRuns | Where-Object { $_.Project -eq 'SIL.Motif.Tests.Cli' -and $_.Shard })
@@ -1183,6 +1188,10 @@ if ($totals.notExecuted -gt 0) {
 }
 Write-Host ('  {0,-36} {1,6:N1} s  passed {2,5}  failed {3,3}  skipped {4,3}  (total {5})' -f 'all projects',
     $clock.Elapsed.TotalSeconds, $totals.passed, $totals.failed, $totals.notExecuted, $totals.total)
+if ($packageLeftToCi) {
+    Write-Host ('  not run here: PortableWorkerPackageTests, which CI runs; to run it: pwsh ./test.ps1 -All ' +
+        '-Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~PortableWorkerPackageTests') -ForegroundColor Yellow
+}
 if ($missingParserTests.Count -gt 0) {
     Write-Host "Parser validation incomplete: $($missingParserTests.Count) PanGloss-dependent test(s) skipped because pangloss was not found." -ForegroundColor Yellow
 }
@@ -1258,6 +1267,8 @@ catch {
     throw
 }
 finally {
+    # A bare dotnet test run from the same shell afterwards must not inherit the skip.
+    $env:MOTIF_TEST_PACKAGE_LEFT_TO_CI = $null
     # After Ctrl-C the jobs and their processes may still be writing into the scratch folder removed below.
     if ($jobs) { $jobs | Stop-Job -ErrorAction SilentlyContinue }
     if (-not $NoProcessSweep) {
