@@ -20,7 +20,9 @@ public sealed record TrialReviewObservation(string CaseKey, string Word, string 
     /// <summary>Independent producer-attributed reasons that this case did not complete.</summary>
     public IReadOnlyList<string> StopReasons =>
         (Morphology?.TimedOut == true || Outcome == "timed-out" ? new[] { "time-limit" } : [])
-        .Concat(Outcome == "capped" ? ["work-limit"] : [])
+        // A word that hit both limits is stored as timed out. The time reason keeps it from counting as capped only.
+        .Concat(Outcome == "capped" || ParseEnding.Of(Outcome, Morphology) is { HitTimeLimit: true, HitWorkLimit: true }
+            ? ["work-limit"] : [])
         .Concat(Outcome == "memory-capped" ? ["memory-limit"] : [])
         .Concat(Morphology?.Refusal is not null ? ["parser-refused"] : [])
         .Concat(Morphology?.InvalidShape == true ? ["invalid-evidence"] : []).ToArray();
