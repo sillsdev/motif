@@ -427,7 +427,7 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
                 GrammarExportFormat = GrammarExportFormats.FwData,
                 AnalysesPath = analysesPath,
                 AnalysesSha256 = BatchInvocationEvidence.DigestFile(analysesPath),
-                ExecutableVersion = "0.48.0",
+                ExecutableVersion = "0.49.0",
                 ExecutablePath = executablePath,
             };
             return Task.FromResult<PanGlossOutcome>(outcome with { BatchEvidence = evidence });
