@@ -42,37 +42,58 @@ def reap():
     return True
 
 
+def environment():
+    """The environment this process was started with: Python may have added LC_CTYPE to its own since."""
+    try:
+        with open("/proc/self/environ", "rb") as file:
+            return dict(entry.split(b"=", 1) for entry in file.read().split(b"\0") if b"=" in entry)
+    except OSError:
+        return None
+
+
+def warn(error):
+    print(f"motif-count-writes: this step is not counted: {error}", file=sys.stderr)
+
+
 def main(out, command):
+    """Returns the command's exit code; a failure to count leaves OUT.uncounted and changes nothing else."""
     marker = out + ".uncounted"
-    with open(marker, "w") as file:
-        file.write("stopped before its writes were counted\n")
     missed = []
-    if ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
-        missed.append("processes that outlive their parent: this kernel refused a child subreaper")
-    # A handler, unlike SIG_IGN, is reset in the command, which gets the interrupt itself.
-    signal.signal(signal.SIGINT, lambda *_: None)
-    child = subprocess.Popen(command, close_fds=False)
+    try:
+        with open(marker, "w") as file:
+            file.write("stopped before its writes were counted\n")
+        if ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
+            missed.append("processes that outlive their parent: this kernel refused a child subreaper")
+    except OSError as error:
+        warn(error)
+    # A handler, unlike SIG_IGN, is reset in the command; an interrupt that arrived ignored stays ignored there.
+    if signal.getsignal(signal.SIGINT) != signal.SIG_IGN:
+        signal.signal(signal.SIGINT, lambda *_: None)
+    child = subprocess.Popen(command, close_fds=False, env=environment())
     while True:
         pid, status = os.waitpid(-1, 0)
         if pid == child.pid:
             break
-    deadline = time.monotonic() + float(os.environ.get("MOTIF_WRITE_COUNT_WAIT_SECONDS") or 10)
-    running = reap()
-    while running and time.monotonic() < deadline:
-        time.sleep(0.05)
+    code = 128 + os.WTERMSIG(status) if os.WIFSIGNALED(status) else os.WEXITSTATUS(status)
+    try:
+        deadline = time.monotonic() + float(os.environ.get("MOTIF_WRITE_COUNT_WAIT_SECONDS") or 10)
         running = reap()
-    if running:
-        missed.extend(children())
-        reap()
-    with open("/proc/self/io") as io, open(out, "w") as file:
-        file.write(io.read())
-    if missed:
-        with open(marker, "w") as file:
-            file.write("".join(line + "\n" for line in missed))
-    else:
-        os.remove(marker)
-    code = os.waitstatus_to_exitcode(status)
-    return code if code >= 0 else 128 - code
+        while running and time.monotonic() < deadline:
+            time.sleep(0.05)
+            running = reap()
+        if running:
+            missed.extend(children())
+            reap()
+        with open("/proc/self/io") as io, open(out, "w") as file:
+            file.write(io.read())
+        if missed:
+            with open(marker, "w") as file:
+                file.write("".join(line + "\n" for line in missed))
+        else:
+            os.remove(marker)
+    except (OSError, ValueError) as error:
+        warn(error)
+    return code
 
 
 if __name__ == "__main__":

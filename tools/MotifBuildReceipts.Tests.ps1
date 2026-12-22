@@ -83,6 +83,23 @@ try {
             $whole = [ordered]@{ grossBytes = 2MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @() }
             if ((Format-MotifDiskWrites -DiskWrites $whole) -match 'INCOMPLETE|at least') { throw 'A whole figure reads as partial.' }
 
+            $split = [ordered]@{
+                grossBytes = 5MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @(); notMeasured = @('one', 'two')
+                steps = @([pscustomobject]@{ step = 'portable package preparation'; grossBytes = 3MB; cancelledBytes = 0 })
+            }
+            $printed = @(Format-MotifDiskWrites -DiskWrites $split)
+            Assert-Equal '  package step 3.0 MiB; everything else 2.0 MiB|  not measured: whatever outlives one, two' ($printed[1..2] -join '|') 'The total without the package step, and what no figure covers.'
+
+            # Bookkeeping that fails leaves the command's exit code alone.
+            $gone = New-Item -ItemType Directory -Path (Join-Path $disk 'gone')
+            & python3 -I -S $counter (Join-Path $gone 'x.io') sh -c 'rm -r "$1"; exit 7' sh $gone 2>$null
+            Assert-Equal 7 $LASTEXITCODE 'A counter that cannot write its receipt returns the exit code of the command.'
+
+            # No receipt is not a zero: the figure stays partial until one can be read.
+            $unread = New-Item -ItemType Directory -Path (Join-Path $disk 'unread')
+            Set-Content -LiteralPath (Join-Path $unread 'y.io') -Value ''
+            Assert-Equal 'y: its receipt cannot be read' (@(Get-MotifUncountedWrites -Directory $unread) -join ';') 'An unreadable receipt is named.'
+
             $env:MOTIF_WRITE_COUNT_WAIT_SECONDS = '0.2'
             $pidFile = Join-Path $disk 'survivor.pid'
             & python3 -I -S $counter (Join-Path $disk 'survivor.io') sh -c 'sleep 30 >/dev/null 2>&1 & echo $! >"$1"' sh $pidFile
@@ -144,9 +161,29 @@ try {
             Assert-Equal 0 $LASTEXITCODE "$($case.Key) exits 0: $($output -join "`n")"
         }
 
+        # A host without python3: the run goes on and says that its figure is partial.
+        $tools = New-Item -ItemType Directory -Path (Join-Path $base 'tools without python')
+        foreach ($name in 'pwsh', 'git', 'sh', 'bash', 'env', 'uname') {
+            $found = (Get-Command $name -CommandType Application | Select-Object -First 1).Source
+            New-Item -ItemType SymbolicLink -Path (Join-Path $tools $name) -Target $found | Out-Null
+        }
+        $savedPath = $env:PATH
+        try {
+            $env:PATH = "$tools"
+            $output = @(& pwsh -NoProfile -File (Join-Path $checkout 'test.ps1') -NoProcessSweep -Quarantined 2>&1) -join "`n"
+            Assert-Equal 0 $LASTEXITCODE "Without python3 the run goes on: $output"
+        }
+        finally { $env:PATH = $savedPath }
+        if ($output -notmatch 'Disk writes: INCOMPLETE' -or $output -notmatch 'not counted: every step: python3 was not found') {
+            throw "Without python3 the figure does not say it is partial, and why: $output"
+        }
+
         $started = Join-Path $base 'build-started'
         $env:STUB_BUILD_HANGS = $started
         $log = Join-Path $base 'interrupted.log'
+        $scratch = New-Item -ItemType Directory -Path (Join-Path $base 'interrupted tmp')
+        $savedTmp = $env:TMPDIR
+        $env:TMPDIR = "$scratch"
         # A group of its own to signal as a terminal does, with SIGINT restored in case this test inherited it ignored.
         $run = Start-Process -FilePath 'env' -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
             -ArgumentList '--default-signal=INT', 'setsid', 'pwsh', '-NoProfile', '-File', (Join-Path $checkout 'test.ps1'), '-NoProcessSweep', '-All', '-Project', 'P.Tests'
@@ -156,7 +193,13 @@ try {
         if (-not (Test-Path -LiteralPath $started)) { throw "The interrupted run never reached its build: $(Get-Content -LiteralPath $log, "$log.err" -Raw)" }
         & /bin/kill -INT -- "-$($run.Id)"
         if (-not $run.WaitForExit(60000)) { $run.Kill($true); throw 'The interrupted run did not end.' }
+        $env:TMPDIR = $savedTmp
+        $printed = Get-Content -LiteralPath $log -Raw
         Assert-Equal 130 $run.ExitCode "An interrupted run exits 130: $(Get-Content -LiteralPath $log, "$log.err" -Raw)"
+        if ($printed -notmatch 'Disk writes: INCOMPLETE' -or $printed -notmatch 'not counted: build gate') {
+            throw "An interrupted build gate reads as whole: $printed"
+        }
+        Assert-Equal 0 @(Get-ChildItem -LiteralPath $scratch -Filter 'motif-build-writes-*').Count 'The interrupted run leaves no counter folder.'
     }
     finally {
         $env:CI = $savedCi

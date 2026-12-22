@@ -115,6 +115,9 @@ function Get-MotifDiskWrites {
 function Get-MotifUncountedWrites {
     param([string] $Directory)
 
+    foreach ($file in Get-ChildItem -LiteralPath $Directory -Filter '*.io' -File -ErrorAction SilentlyContinue) {
+        if (-not (Get-MotifProcessIo -Path $file.FullName)) { "$($file.BaseName): its receipt cannot be read" }
+    }
     foreach ($file in Get-ChildItem -LiteralPath $Directory -Filter '*.uncounted' -File -ErrorAction SilentlyContinue) {
         $step = [IO.Path]::GetFileNameWithoutExtension($file.BaseName)
         foreach ($line in [IO.File]::ReadAllLines($file.FullName)) { "${step}: $line" }
@@ -133,6 +136,17 @@ function Format-MotifDiskWrites {
     "Disk writes: $figure, {1:N1} MiB cancelled, of which the build gate {2:N1} MiB gross{3}" -f
         ($DiskWrites.grossBytes / 1MB), ($DiskWrites.cancelledBytes / 1MB), ($DiskWrites.buildGrossBytes / 1MB), $Held
     foreach ($line in $missed) { "  not counted: $line" }
+    $package = if ($DiskWrites.Contains('steps')) {
+        $DiskWrites.steps | Where-Object { $_.step -match '^portable package preparation( \(incomplete\))?$' }
+    }
+    if ($package) {
+        $bound = if ($missed) { 'at least ' }
+        "  package step $bound{0:N1} MiB; everything else $bound{1:N1} MiB" -f ($package.grossBytes / 1MB),
+            (($DiskWrites.grossBytes - $package.grossBytes) / 1MB)
+    }
+    if ($DiskWrites.Contains('notMeasured') -and $DiskWrites.notMeasured) {
+        "  not measured: whatever outlives $($DiskWrites.notMeasured -join ', ')"
+    }
     if ($Steps -and $DiskWrites.Contains('steps')) {
         '  gross MiB  cancelled MiB  step'
         foreach ($row in $DiskWrites.steps) { '  {0,9:N1}  {1,13:N1}  {2}' -f ($row.grossBytes / 1MB), ($row.cancelledBytes / 1MB), $row.step }
