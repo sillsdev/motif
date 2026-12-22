@@ -3074,9 +3074,10 @@ try
             }
             result = RenderCommand(ProposalStandingsCommand.Read(new ProposalStandingsRequest(
                 proposalsProject, flags.ContainsKey("include-set-aside"), proposalsStatus,
-                flags.ContainsKey("applied"), proposalsComposer, proposalsLabel))
-                .Then(standings => PagingFlags.Paged(standings, proposalsWindow, flags, "proposals", actor, (all, offset, rows) => all.Window(offset, rows),
-                    all => all.Proposals.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt })));
+                flags.ContainsKey("applied"), proposalsComposer, proposalsLabel), parserPath: null,
+                standings => PagingFlags.Paged(standings, proposalsWindow, flags, "proposals", actor, (all, offset, rows) => all.Window(offset, rows),
+                    all => all.Proposals.Count, (page, step) => page.WithNextStep(step), (page, receipt) => page with { Out = receipt },
+                    costlyRows: true)));
             break;
 
         case "request":

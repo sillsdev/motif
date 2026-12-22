@@ -61,14 +61,15 @@ internal static class PagingFlags
     }
 
     /// <summary>The page <paramref name="window"/> cuts: exactly <c>--limit</c> rows when it was given, otherwise as many as fit the default byte budget.</summary>
-    internal static T Page<T>(PagingWindow window, IReadOnlyDictionary<string, string> flags, Func<int, int, T> cut, Func<T, T>? finish = null)
-        where T : class =>
-        flags.ContainsKey("limit") ? cut(window.Offset, window.Limit) : ReadBudget.Fit(window.Limit, rows => cut(window.Offset, rows), finish);
+    internal static T Page<T>(PagingWindow window, IReadOnlyDictionary<string, string> flags, Func<int, int, T> cut, Func<T, T>? finish = null,
+        bool costlyRows = false) where T : class =>
+        flags.ContainsKey("limit") ? cut(window.Offset, window.Limit) : ReadBudget.Fit(window.Limit, rows => cut(window.Offset, rows), finish,
+            costlyRows: costlyRows);
 
     /// <summary>The capped answer, and with <c>--out</c> a file holding the same page when <c>--limit</c> or <c>--cursor</c> was given and every row otherwise, beside its receipt.</summary>
     internal static CommandOutcome<T> Paged<T>(
         T whole, PagingWindow window, IReadOnlyDictionary<string, string> flags, string verb, Actor actor,
-        Func<T, int, int, T> cut, Func<T, int> total, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut)
+        Func<T, int, int, T> cut, Func<T, int> total, Func<T, Func<string, string>, T> withStep, Func<T, OutReceipt, T> withOut, bool costlyRows = false)
         where T : class
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -87,7 +88,8 @@ internal static class PagingFlags
             var stepped = withStep(page, next => NextCommand(verb, [], flags, next, limit));
             return receipt is null ? stepped : withOut(stepped, receipt);
         }
-        return CommandOutcome<T>.Success(Finish(Page(window, flags, (offset, rows) => cut(whole, offset, rows), Finish)));
+        return CommandOutcome<T>.Success(Finish(Page(window, flags, (offset, rows) => cut(whole, offset, rows), Finish,
+            costlyRows)));
     }
 
     /// <summary>The command that reads the page after this one, repeating the caller's own flags and page size.</summary>

@@ -1044,8 +1044,9 @@ internal static class AgentTools
                 ? ShowProposal(c, a, id)
                 : ToolOutcome.From(ProposalStandingsCommand.Read(
                     new ProposalStandingsRequest(c.ProjectPath, a.Flag("include_set_aside"), a.Optional("status"),
-                        a.Flag("applied"), a.Optional("composer")), c.JobParserPath)
-                    .Map(standings => a.FitPage(standings.Window, SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
+                        a.Flag("applied"), a.Optional("composer")), c.JobParserPath,
+                    standings => CommandOutcome<ProposalStandings>.Success(a.FitPage(standings.Window,
+                        SIL.Motif.Contract.Responses.ResultPaging.DefaultLimit, costlyRows: true)))))) { Requests = [typeof(ProposalStandingsRequest), typeof(ShowProposalRequest)] },
 
         new("motif_activity",
             string.Empty,

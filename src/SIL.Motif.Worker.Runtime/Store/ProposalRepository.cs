@@ -277,9 +277,10 @@ public sealed class ProposalRepository : IProposalRepository
         command.CommandText = CurrentSelectSql + " WHERE p.ProposalId = $id;";
         command.Parameters.AddWithValue("$id", proposalId.Value);
         using var reader = command.ExecuteReader();
-        return reader.Read()
-            ? ReadRecord(reader)
-            : throw new KeyNotFoundException($"Proposal '{proposalId.Value}' was not found.");
+        if (!reader.Read()) throw new KeyNotFoundException($"Proposal '{proposalId.Value}' was not found.");
+        var record = ReadRecord(reader);
+        RepositoryReadCounters.ProposalDocumentsRead(1);
+        return record;
     }
 
     /// <inheritdoc />
@@ -303,6 +304,7 @@ public sealed class ProposalRepository : IProposalRepository
         using var reader = command.ExecuteReader();
         var records = new List<ProposalRecord>();
         while (reader.Read()) records.Add(ReadRecord(reader));
+        RepositoryReadCounters.ProposalDocumentsRead(records.Count);
         return records;
     }
 
@@ -325,6 +327,18 @@ public sealed class ProposalRepository : IProposalRepository
         while (reader.Read())
             listings.Add(new ProposalListing(CanonicalId.Parse(reader.GetString(0)), reader.IsDBNull(1) ? null : reader.GetString(1)));
         return listings;
+    }
+
+    /// <summary>Every Proposal's id, in id order.</summary>
+    public IReadOnlyList<CanonicalId> ListIds()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT ProposalId FROM Proposals ORDER BY ProposalId;";
+        using var reader = command.ExecuteReader();
+        var ids = new List<CanonicalId>();
+        while (reader.Read()) ids.Add(CanonicalId.Parse(reader.GetString(0)));
+        return ids;
     }
 
     /// <inheritdoc />

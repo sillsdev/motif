@@ -4,7 +4,8 @@ public sealed record ScaleControlCount(string Key, int Count, int MaximumDepth);
 
 /// <summary>Repository reads observed in one measured asynchronous flow.</summary>
 public readonly record struct ScaleRepositoryReadCount(long Queries, long RecordsDeserialized,
-    long BaselineJsonPayloadBytes = 0, long BaselineOccurrenceTuples = 0);
+    long BaselineJsonPayloadBytes = 0, long BaselineOccurrenceTuples = 0,
+    long ProposalDocuments = 0, long MostProposalDocumentsAtOnce = 0, long JobPayloads = 0);
 
 /// <summary>Counts this async flow's reads; nested scopes are separate and outside reads are ignored.</summary>
 public sealed class ScaleRepositoryReadObservation : IDisposable
@@ -19,7 +20,8 @@ public sealed class ScaleRepositoryReadObservation : IDisposable
     {
         var counts = _scope.Snapshot();
         return new ScaleRepositoryReadCount(counts.Queries, counts.RecordsDeserialized,
-            counts.BaselineJsonPayloadBytes, counts.BaselineOccurrenceTuples);
+            counts.BaselineJsonPayloadBytes, counts.BaselineOccurrenceTuples,
+            counts.ProposalDocuments, counts.MostProposalDocumentsAtOnce, counts.JobPayloads);
     }
 
     /// <summary>Stops counting reads in the current async flow.</summary>

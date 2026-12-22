@@ -4,6 +4,7 @@ using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
@@ -32,9 +33,19 @@ public static class ProposalStandingsCommand
     public static CommandOutcome<ProposalStandings> Read(ProposalStandingsRequest request) => Read(request, parserPath: null);
 
     /// <summary>Groups the project's Proposals using the caller's selected parser for Trial freshness.</summary>
-    public static CommandOutcome<ProposalStandings> Read(ProposalStandingsRequest request, string? parserPath)
+    public static CommandOutcome<ProposalStandings> Read(ProposalStandingsRequest request, string? parserPath) =>
+        Read(request, parserPath, standings =>
+            CommandOutcome<ProposalStandings>.Success(standings with { Proposals = standings.Proposals.ToArray() }));
+
+    /// <summary>
+    /// <see cref="Read(ProposalStandingsRequest, string?)"/> handed to <paramref name="present"/> while the store is
+    /// open, where a row is read in full only when <paramref name="present"/> takes it.
+    /// </summary>
+    public static CommandOutcome<ProposalStandings> Read(ProposalStandingsRequest request, string? parserPath,
+        Func<ProposalStandings, CommandOutcome<ProposalStandings>> present)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(present);
         if (request.Status is not null && !Statuses.Contains(request.Status, StringComparer.Ordinal))
             return CommandOutcome<ProposalStandings>.Refused(new Refusal("proposal.unknown-status",
                 FailureReason.InvalidArgument,
@@ -57,9 +68,18 @@ public static class ProposalStandingsCommand
                 $"--applied and --composer list applied Proposals, so --status '{request.Status}' cannot go with them. " +
                 "Drop --status, or use --status applied.",
                 new Dictionary<string, string> { ["status"] = request.Status }));
-        return ProjectStoreCommand.ReadExisting(request.ProjectPath, CommandOutcome<ProposalStandings>.Success(new([], 0)),
-            (database, project) => Read(database, project, request.IncludeSetAside, parserPath,
-                attributed ? ManifestStatus.Applied : request.Status, attributed, request.Composer, request.Label?.Trim()));
+        var opened = false;
+        var outcome = ProjectStoreCommand.ReadExisting(request.ProjectPath,
+            CommandOutcome<ProposalStandings>.Success(new([], 0)),
+            (database, project) =>
+            {
+                opened = true;
+                var read = Read(database, project, request.IncludeSetAside, parserPath,
+                    attributed ? ManifestStatus.Applied : request.Status, attributed, request.Composer,
+                    request.Label?.Trim());
+                return read.Succeeded ? present(read.Value!) : read;
+            });
+        return !opened && outcome.Succeeded ? present(outcome.Value!) : outcome;
     }
 
     /// <summary>The statuses a <see cref="ProposalStandingsRequest.Status"/> filter accepts.</summary>
@@ -69,7 +89,10 @@ public static class ProposalStandingsCommand
         ManifestStatus.Superseded, ManifestStatus.Withdrawn,
     ];
 
-    /// <summary>Reads the standings from an open store.</summary>
+    /// <summary>
+    /// Reads the standings from an open store. A row is read in full when it is first taken from
+    /// <see cref="ProposalStandings.Proposals"/>, so the store must still be open then.
+    /// </summary>
     public static CommandOutcome<ProposalStandings> Read(MotifDatabase database, ProjectLocator project,
         bool includeSetAside, string? parserPath = null, string? status = null, bool attributed = false,
         string? composer = null, string? onlyLabel = null)
@@ -78,51 +101,15 @@ public static class ProposalStandingsCommand
         ArgumentNullException.ThrowIfNull(project);
         OperationRegistryBootstrap.Initialize();
         var repository = new ProposalRepository(database);
-        var shared = new SharedAssessmentReads(database);
-        var allProposals = repository.List(new ProposalListFilter(IncludeArchived: true));
-        var listed = allProposals.Where(IsListed).ToArray();
-        // A set-aside Proposal nobody asked to see is on no card and in no overlap: skip its Trial.
-        var needTrial = listed.Where(record => IsShown(record, includeSetAside, status) || !IsSetAside(record))
-            .Select(record => record.ProposalId.Value).ToHashSet(StringComparer.Ordinal);
-        var latestTrials = Trials.LatestForAll(database, project, parserPath, needTrial.Contains, shared,
-            includeDryRun: false, preloadedProposals: allProposals);
-        shared.ClearWork();
-        var candidates = new List<Candidate>();
-        var unreadable = new List<UnreadableProposal>();
-        foreach (var record in listed)
-        {
-            try
-            {
-                candidates.Add(Load(record, latestTrials));
-            }
-            catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
-            {
-                unreadable.Add(new UnreadableProposal(record.ProposalId.Value,
-                    record.Label ?? record.ProposalId.Value, ReasonOf(exception), record.DraftName));
-            }
-        }
-        // Today's Overview reads the Baseline, so a project with no Trial must not pay for it on every open.
-        Lazy<CommandOutcome<CurrentEvidenceSnapshot>>? currentEvidence = new(() =>
-            OverviewCommand.ReadCurrentForOverview(database, project, forOverview: true));
-        Func<CommandOutcome<CurrentEvidenceSnapshot>> readCurrent = () => currentEvidence.Value;
-        var today = new Lazy<OverviewResponse?>(() =>
-            OverviewCommand.OverviewCurrent(database, project, readCurrent, includeWordContext: false) is { Succeeded: true } read ? read.Value : null);
+        var (entries, unreadable) = LoadEntries(repository, repository.ListIds());
 
-        var changedWords = candidates.ToDictionary(candidate => candidate.Record.ProposalId.Value,
-            candidate => ChangedWordsOf(candidate), StringComparer.Ordinal);
-        var commentCounts = new ProposalDiscussionRepository(database).CommentCounts();
-        var firstFinalized = ReadFirstFinalized(database);
-        var readProposals = ReadSeenProposals(database);
-        var requestLinks = new RequestRepository(database).LinkedProposals();
         var appliedComposers = attributed ? ProposalAppliedRecord.ReadComposers(database) : null;
         var meta = BacklogCommands.ProposalMetaReader(database);
-        var cards = new List<ProposalCard>();
-        var lostTargets = new List<(int Index, TrialRecord Trial)>();
-        foreach (var candidate in candidates)
+        var matching = new List<(Entry Entry, IReadOnlyList<AppliedComposerView>? Made)>();
+        foreach (var entry in entries)
         {
-            var group = GroupOf(candidate);
-            if (status is null ? group == ProposalGroup.SetAside && !includeSetAside : !HasStatus(candidate, status)) continue;
-            var id = candidate.Record.ProposalId.Value;
+            if (status is null ? entry.IsSetAside && !includeSetAside : !HasStatus(entry.Record, status)) continue;
+            var id = entry.Record.ProposalId.Value;
             IReadOnlyList<AppliedComposerView>? made = null;
             if (appliedComposers is not null)
             {
@@ -133,73 +120,202 @@ public static class ProposalStandingsCommand
                     : [.. recorded.Where(item => string.Equals(item.Composer, composer, StringComparison.Ordinal))];
                 if (made.Count == 0) continue;
             }
-            var tagged = meta(id);
-            if (onlyLabel is not null && !tagged.Labels.Contains(onlyLabel, StringComparer.Ordinal)) continue;
-            var mine = changedWords[id];
-            var alsoChangedBy = mine.Count == 0 ? [] : candidates
-                .Where(other => other.Record.ProposalId.Value != id &&
-                    GroupOf(other) != ProposalGroup.SetAside &&
-                    changedWords[other.Record.ProposalId.Value].Overlaps(mine))
-                .Select(other => other.Record.ProposalId.Value).ToArray();
-            var label = candidate.Record.Label ?? (candidate.IsPendingDraft ? "Your changes" : id);
-            var (summary, hasComparableAfter) = candidate.Trial is null
-                ? (null, false)
-                : Summarize(database, project, candidate, today.Value, readCurrent);
-            if (hasComparableAfter && candidate.Trial!.AssessmentIds.ContainsKey(AssessmentKinds.Correctness))
-                lostTargets.Add((cards.Count, candidate.Trial));
-            cards.Add(new ProposalCard(id, label, candidate.Record.Status, group, candidate.IsPendingDraft,
-                ChangeKinds(candidate.Proposal), candidate.Standing, summary, alsoChangedBy)
-                {
-                    IsDraft = candidate.Record.DraftName is not null,
-                    HasRationale = candidate.Record.Rationale is not null,
-                    RationaleNew = candidate.Record.Rationale is not null && !ProposalCommands.RationaleLookedAt(
-                        database, ProposalRecordMapping.ToManifest(candidate.Record)),
-                    HasNote = commentCounts.ContainsKey(id),
-                    IsUnread = IsUnread(candidate, readProposals),
-                    Builder = Metadata(candidate.Proposal, "builtBy"),
-                    Model = Metadata(candidate.Proposal, "model"),
-                    Question = Metadata(candidate.Proposal, "question"),
-                    FirstFinalizedUtc = firstFinalized.GetValueOrDefault(id),
-                    RequestId = requestLinks.GetValueOrDefault(id),
-                    AppliedComposers = made,
-                    Labels = tagged.Labels.Count == 0 ? null : tagged.Labels,
-                    Links = tagged.Links.Count == 0 ? null : tagged.Links,
-                });
+            if (onlyLabel is not null && !meta(id).Labels.Contains(onlyLabel, StringComparer.Ordinal)) continue;
+            matching.Add((entry, made));
         }
-        // Release the Coverage snapshot before reading Correctness so both full-universe tables never coexist.
-        currentEvidence = null;
-        today = null;
-        if (lostTargets.Count > 0)
+
+        // A standing orders the rows, so every open match needs one; it is read without any Assessment words, once.
+        var known = entries.ToDictionary(entry => entry.Record.ProposalId.Value,
+            entry => (entry.IntentDigest, entry.StoredLabel), StringComparer.Ordinal);
+        var standings = new Dictionary<string, Trials.TrialRead?>(StringComparer.Ordinal);
+        IReadOnlyDictionary<string, Trials.TrialRead?> ReadStandings(IEnumerable<Entry> wanted)
         {
+            var ids = wanted.Select(entry => entry.Record.ProposalId.Value).Where(id => !standings.ContainsKey(id))
+                .ToHashSet(StringComparer.Ordinal);
+            if (ids.Count == 0) return standings;
+            var trials = Trials.LatestStandingsFor(database, project, parserPath, ids.Contains, known);
+            foreach (var id in ids) standings[id] = trials.GetValueOrDefault(id);
+            return standings;
+        }
+        ReadStandings(matching.Select(match => match.Entry).Where(entry => !entry.IsSetAside));
+        var ordered = matching
+            .OrderBy(match => GroupOf(match.Entry,
+                TrialStanding.Of(standings.GetValueOrDefault(match.Entry.Record.ProposalId.Value)?.Record)))
+            .ThenBy(match => match.Entry.Label, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+
+        var open = entries.Where(entry => !entry.IsSetAside).ToArray();
+        var cards = new CardReader(database, project, meta, ReadStandings, mine =>
+        {
+            ReadStandings(open);
+            return open.Where(other => other.ChangedWords.Overlaps(mine) ||
+                    ScopeWords(standings[other.Record.ProposalId.Value]?.Record).Any(mine.Contains))
+                .Select(other => other.Record.ProposalId.Value);
+        });
+        return CommandOutcome<ProposalStandings>.Success(new ProposalStandings(
+            new DeferredCards(ordered.Length, (offset, count) => cards.Read(ordered.AsSpan(offset, count).ToArray())),
+            entries.Count(entry => entry.IsSetAside)) { Unreadable = unreadable });
+    }
+
+    /// <summary>
+    /// Reads each Proposal by itself and drops its document once its entry is made. Writers are not held off, so each
+    /// row is read as it stands then, and one discarded since its id was listed is left out.
+    /// </summary>
+    internal static (List<Entry> Entries, List<UnreadableProposal> Unreadable) LoadEntries(
+        ProposalRepository repository, IEnumerable<CanonicalId> ids)
+    {
+        var entries = new List<Entry>();
+        var unreadable = new List<UnreadableProposal>();
+        foreach (var id in ids)
+        {
+            // A store that cannot give the content fails the read; only content that cannot be parsed is listed.
+            ProposalRecord record;
+            try { record = repository.Get(id); }
+            catch (KeyNotFoundException) { continue; }
+            if (record.ProposalJson is null) continue;
+            try
+            {
+                entries.Add(Load(record));
+            }
+            catch (Exception exception) when (Trials.IsUnreadableStoredProposal(exception))
+            {
+                unreadable.Add(new UnreadableProposal(id.Value, record.Label ?? id.Value, ReasonOf(exception),
+                    record.DraftName));
+            }
+        }
+        return (entries, unreadable);
+    }
+
+    // Rows built once, when first taken.
+    private sealed class DeferredCards(int count, Func<int, int, ProposalCard[]> read) : IDeferredRows<ProposalCard>
+    {
+        private readonly ProposalCard?[] _cards = new ProposalCard?[count];
+
+        public int Count => _cards.Length;
+
+        public ProposalCard this[int index] => Slice(index, 1)[0];
+
+        public IReadOnlyList<ProposalCard> Slice(int offset, int limit)
+        {
+            var start = Math.Min(offset, Count);
+            var length = Math.Min(limit, Count - start);
+            var first = start;
+            while (first < start + length && _cards[first] is not null) first++;
+            if (first < start + length)
+                read(first, start + length - first).CopyTo(_cards, first);
+            return _cards.AsSpan(start, length).ToArray()!;
+        }
+
+        public IEnumerator<ProposalCard> GetEnumerator() => Slice(0, Count).GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    // What rows share: today's numbers and the Baseline's correctness are read once, when a row first needs them.
+    private sealed class CardReader(MotifDatabase database, ProjectLocator project,
+        Func<string, ProposalMetaView> meta,
+        Func<IEnumerable<Entry>, IReadOnlyDictionary<string, Trials.TrialRead?>> readStandings,
+        Func<HashSet<string>, IEnumerable<string>> changersOf)
+    {
+        private Lazy<CommandOutcome<CurrentEvidenceSnapshot>>? _currentEvidence;
+        private Lazy<OverviewResponse?>? _today;
+        private IReadOnlyDictionary<string, int>? _commentCounts;
+        private IReadOnlyDictionary<string, DateTimeOffset?>? _firstFinalized;
+        private IReadOnlyDictionary<string, string>? _readProposals;
+        private IReadOnlyDictionary<string, string>? _requestLinks;
+        private AssessmentRecord? _before;
+        private bool _beforeLoaded;
+
+        public ProposalCard[] Read((Entry Entry, IReadOnlyList<AppliedComposerView>? Made)[] rows)
+        {
+            var standings = readStandings(rows.Select(row => row.Entry));
+            // Only the rows of the page read their Trials' Assessment words.
+            var shared = new SharedAssessmentReads(database);
+            var measured = rows.Select(row => standings[row.Entry.Record.ProposalId.Value] is { } read
+                ? Trials.WithWork(database, read, shared) : default).ToArray();
+            shared.ClearWork();
+            // Today's Overview reads the Baseline, so a project with no Trial must not pay for it on every open.
+            CommandOutcome<CurrentEvidenceSnapshot> ReadCurrent() => (_currentEvidence ??= new(() =>
+                OverviewCommand.ReadCurrentForOverview(database, project, forOverview: true))).Value;
+            _today ??= new Lazy<OverviewResponse?>(() =>
+                OverviewCommand.OverviewCurrent(database, project, ReadCurrent, includeWordContext: false)
+                    is { Succeeded: true } read ? read.Value : null);
+            _commentCounts ??= new ProposalDiscussionRepository(database).CommentCounts();
+            _firstFinalized ??= ReadFirstFinalized(database);
+            _readProposals ??= ReadSeenProposals(database);
+            _requestLinks ??= new RequestRepository(database).LinkedProposals();
+
+            var cards = new ProposalCard[rows.Length];
+            var lostTargets = new List<(int Index, TrialRecord Trial)>();
+            for (var index = 0; index < rows.Length; index++)
+            {
+                var (entry, made) = rows[index];
+                var record = entry.Record;
+                var id = record.ProposalId.Value;
+                var trial = standings[id]?.Record;
+                var tagged = meta(id);
+                var mine = new HashSet<string>(entry.ChangedWords, StringComparer.Ordinal);
+                mine.UnionWith(ScopeWords(trial));
+                var alsoChangedBy = mine.Count == 0 ? [] : changersOf(mine).Where(other => other != id).ToArray();
+                // A Trial whose Assessment words cannot be read keeps its standing and shows no numbers.
+                var (summary, hasComparableAfter) = measured[index] is not { } full
+                    ? (null, false)
+                    : Summarize(database, project, full, entry.IsPendingDraft, _today.Value, ReadCurrent);
+                if (hasComparableAfter && trial!.AssessmentIds.ContainsKey(AssessmentKinds.Correctness))
+                    lostTargets.Add((index, measured[index]!));
+                var standing = TrialStanding.Of(trial);
+                cards[index] = new ProposalCard(id, entry.Label, record.Status, GroupOf(entry, standing),
+                    entry.IsPendingDraft, entry.ChangeKinds, standing, summary, alsoChangedBy)
+                    {
+                        IsDraft = record.DraftName is not null,
+                        HasRationale = record.Rationale is not null,
+                        RationaleNew = record.Rationale is not null && !ProposalCommands.RationaleLookedAt(
+                            database, ProposalRecordMapping.ToManifest(record)),
+                        HasNote = _commentCounts.ContainsKey(id),
+                        IsUnread = IsUnread(entry, _readProposals),
+                        Builder = entry.Builder,
+                        Model = entry.Model,
+                        Question = entry.Question,
+                        FirstFinalizedUtc = _firstFinalized.GetValueOrDefault(id),
+                        RequestId = _requestLinks.GetValueOrDefault(id),
+                        AppliedComposers = made,
+                        Labels = tagged.Labels.Count == 0 ? null : tagged.Labels,
+                        Links = tagged.Links.Count == 0 ? null : tagged.Links,
+                    };
+            }
+            if (lostTargets.Count > 0) AddLostApproved(cards, lostTargets);
+            return cards;
+        }
+
+        private void AddLostApproved(ProposalCard[] cards, List<(int Index, TrialRecord Trial)> lostTargets)
+        {
+            // Release the Coverage snapshot before reading Correctness so both full-universe tables never coexist.
+            _currentEvidence = null;
             var assessments = new AssessmentRepository(database);
             var beforeId = EvidenceSets.CurrentIds(database, project).Value?.MeasurementIds
                 .GetValueOrDefault(AssessmentKinds.Correctness);
-            AssessmentRecord? loadedBefore = null;
-            var beforeLoaded = false;
             foreach (var (index, trial) in lostTargets)
             {
                 if (!trial.AssessmentIds.TryGetValue(AssessmentKinds.Correctness, out var trialId)) continue;
                 AssessmentRecord trialCorrectness;
+                var before = _before;
                 try
                 {
                     trialCorrectness = assessments.GetForCorrectness(trialId);
-                    if (!beforeLoaded)
+                    if (!_beforeLoaded && beforeId is not null)
                     {
-                        beforeLoaded = true;
-                        if (beforeId is not null)
-                        {
-                            IReadOnlySet<string>? scopeWords = lostTargets.Count == 1
-                                ? ExpandNormalizedWords(trialCorrectness)
-                                : null;
-                            loadedBefore = assessments.GetForCorrectness(beforeId, scopeWords);
-                        }
+                        // One row alone needs only its own words of the Baseline; several share the whole of it.
+                        var alone = lostTargets.Count == 1 && cards.Length == 1;
+                        before = assessments.GetForCorrectness(beforeId,
+                            alone ? ExpandNormalizedWords(trialCorrectness) : null);
+                        if (!alone) (_before, _beforeLoaded) = (before, true);
                     }
                 }
                 catch (KeyNotFoundException)
                 {
                     continue;
                 }
-                var lost = LostApproved(trial, loadedBefore, trialCorrectness);
+                var lost = LostApproved(trial, before, trialCorrectness);
                 cards[index] = cards[index] with
                 {
                     Trial = cards[index].Trial! with
@@ -211,36 +327,26 @@ public static class ProposalStandingsCommand
                 };
             }
         }
-
-        var setAside = candidates.Count(candidate => GroupOf(candidate) == ProposalGroup.SetAside);
-        return CommandOutcome<ProposalStandings>.Success(new ProposalStandings(
-            cards.OrderBy(card => card.Group).ThenBy(card => card.Label, StringComparer.CurrentCultureIgnoreCase)
-                .ToArray(), setAside) { Unreadable = unreadable });
     }
 
-    /// <summary>Whether the Proposal's group is set aside, which its record alone decides.</summary>
-    private static bool IsSetAside(ProposalRecord record) => record.DraftName is null &&
-        record.Status is not (ManifestStatus.Proposed or ManifestStatus.Deferred);
+    // The words a chosen-word Trial parsed, which count as words its Proposal changes.
+    private static string[] ScopeWords(TrialRecord? trial) =>
+        trial is { WordScope: TrialWordScope.ChosenWords } ? [.. trial.Words] : [];
 
-    private static bool IsShown(ProposalRecord record, bool includeSetAside, string? status) =>
-        status is null ? includeSetAside || !IsSetAside(record)
-            : status == "draft" ? record.DraftName is not null
-            : record.DraftName is null && record.Status == status;
+    private static bool HasStatus(ProposalRecord record, string status) => status == "draft"
+        ? record.DraftName is not null
+        : record.DraftName is null && record.Status == status;
 
-    private static bool HasStatus(Candidate candidate, string status) => status == "draft"
-        ? candidate.Record.DraftName is not null
-        : candidate.Record.DraftName is null && candidate.Record.Status == status;
-
-    private static string? Metadata(ContractProposal proposal, string name) =>
-        proposal.Extensions is { ValueKind: JsonValueKind.Object } extension &&
+    private static string? Metadata(JsonElement? extensions, string name) =>
+        extensions is { ValueKind: JsonValueKind.Object } extension &&
         extension.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() : null;
 
     /// <summary>Closed is never unread; open is unread until its mark names its latest revision.</summary>
-    private static bool IsUnread(Candidate candidate, IReadOnlyDictionary<string, string> readMarks)
+    private static bool IsUnread(Entry entry, IReadOnlyDictionary<string, string> readMarks)
     {
-        var record = candidate.Record;
-        if (candidate.IsPendingDraft) return false;
+        var record = entry.Record;
+        if (entry.IsPendingDraft) return false;
         if (record.DraftName is null && record.Status is ManifestStatus.Applied or ManifestStatus.Rejected
             or ManifestStatus.Superseded or ManifestStatus.Withdrawn) return false;
         return !readMarks.TryGetValue(record.ProposalId.Value, out var digest) ||
@@ -278,41 +384,33 @@ public static class ProposalStandingsCommand
         return line.Length <= 200 ? line : line[..200] + "...";
     }
 
-    private static bool IsListed(ProposalRecord record) =>
-        record.ProposalJson is not null;
-
-    private static Candidate Load(ProposalRecord record, IReadOnlyDictionary<string, TrialRecord> latestTrials)
+    private static Entry Load(ProposalRecord record)
     {
         var draft = record.DraftName is null ? null
             : JsonSerializer.Deserialize<DraftDocument>(record.ProposalJson!, DraftJsonOptions) ??
                 throw new InvalidDataException("Stored Draft content is incomplete.");
         var json = draft is null ? record.ProposalJson! : ProposalCommands.BuildProposalJson(draft);
+        var storedLabel = record.Label;
         // A Draft keeps its label in its own document, as `show` reads it; the record's column is empty until Finalize.
         if (draft is not null && !string.IsNullOrWhiteSpace(draft.Label)) record = record with { Label = draft.Label };
         var proposal = ProposalJsonParser.Parse(json);
-        return new Candidate(record, proposal, record.IsPendingChanges && record.DraftName is not null,
-            latestTrials.GetValueOrDefault(record.ProposalId.Value));
+        // A committed revision is stored under the digest of its own content; a Draft has only its content.
+        var digest = draft is null ? record.IntentDigest : IntentDigest.Compute(proposal);
+        return new Entry(record with { ProposalJson = null, ProposalJsonBytes = null }, ChangeKinds(proposal),
+            new HashSet<string>(ProposalCommands.ChangedWords(proposal), StringComparer.Ordinal), proposal.Extensions,
+            digest, storedLabel);
     }
 
-    private static ProposalGroup GroupOf(Candidate candidate)
+    private static ProposalGroup GroupOf(Entry entry, TrialStanding? standing)
     {
-        if (candidate.IsPendingDraft) return ProposalGroup.NotAppliedYet;
-        if (candidate.Record.DraftName is null &&
-            candidate.Record.Status is not (ManifestStatus.Proposed or ManifestStatus.Deferred))
-            return ProposalGroup.SetAside;
-        return candidate.Standing.Kind switch
+        if (entry.IsPendingDraft) return ProposalGroup.NotAppliedYet;
+        if (entry.IsSetAside) return ProposalGroup.SetAside;
+        return standing!.Kind switch
         {
             TrialStandingKind.Current => ProposalGroup.WaitingForYou,
             TrialStandingKind.NotTried => ProposalGroup.NotTried,
             _ => ProposalGroup.NeedsAnotherTry,
         };
-    }
-
-    private static HashSet<string> ChangedWordsOf(Candidate candidate)
-    {
-        var words = new HashSet<string>(ProposalCommands.ChangedWords(candidate.Proposal), StringComparer.Ordinal);
-        if (candidate.Trial is { WordScope: TrialWordScope.ChosenWords } trial) words.UnionWith(trial.Words);
-        return words;
     }
 
     /// <summary>Counts the changes by the kinds <see cref="ChangeVocabulary"/> names, in the right number.</summary>
@@ -321,9 +419,9 @@ public static class ProposalStandingsCommand
             .Select(tally => new ChangeKindCount(tally.Kind.Key, tally.Count, tally.Text)).ToArray();
 
     private static (TrialSummary Summary, bool Comparable) Summarize(MotifDatabase database, ProjectLocator project,
-        Candidate candidate, OverviewResponse? today, Func<CommandOutcome<CurrentEvidenceSnapshot>> readCurrent)
+        TrialRecord trial, bool isPendingDraft, OverviewResponse? today,
+        Func<CommandOutcome<CurrentEvidenceSnapshot>> readCurrent)
     {
-        var trial = candidate.Trial!;
         OverviewResponse? after = null;
         if (trial.HasComparableNumbers && !TrialSampleKind.IsWorkingSet(trial.Sample))
         {
@@ -345,7 +443,7 @@ public static class ProposalStandingsCommand
         var warnings = new Paired<int?>(warningsToday, warningsAfter, warningsToday is not null,
             warningsAfter is not null, warningsAfter is not null && PairedMoves.Count(warningsToday, warningsAfter),
             null);
-        var noLongerFits = candidate.IsPendingDraft
+        var noLongerFits = isPendingDraft
             ? PendingChanges.ReadForSelection(database, project).FitSummary
                 .Count(fit => fit.Status == ChangeFitStatus.NoLongerFits)
             : 0;
@@ -396,9 +494,34 @@ public static class ProposalStandingsCommand
         return expanded;
     }
 
-    private sealed record Candidate(ProposalRecord Record, ContractProposal Proposal, bool IsPendingDraft,
-        TrialRecord? Trial)
+    // What a row is filtered, ordered and overlapped by, without its document.
+    internal sealed class Entry
     {
-        public TrialStanding Standing { get; } = TrialStanding.Of(Trial);
+        public Entry(ProposalRecord record, IReadOnlyList<ChangeKindCount> changeKinds, HashSet<string> changedWords,
+            JsonElement? extensions, string? intentDigest, string? storedLabel)
+        {
+            IntentDigest = intentDigest;
+            StoredLabel = storedLabel;
+            Record = record;
+            ChangeKinds = changeKinds;
+            ChangedWords = changedWords;
+            Builder = Metadata(extensions, "builtBy");
+            Model = Metadata(extensions, "model");
+            Question = Metadata(extensions, "question");
+        }
+
+        public ProposalRecord Record { get; }
+        /// <summary>The digest of the content as it stands: what a Trial's pins are compared with.</summary>
+        public string? IntentDigest { get; }
+        public string? StoredLabel { get; }
+        public IReadOnlyList<ChangeKindCount> ChangeKinds { get; }
+        public HashSet<string> ChangedWords { get; }
+        public string? Builder { get; }
+        public string? Model { get; }
+        public string? Question { get; }
+        public bool IsPendingDraft => Record.IsPendingChanges && Record.DraftName is not null;
+        public bool IsSetAside => Record.DraftName is null &&
+            Record.Status is not (ManifestStatus.Proposed or ManifestStatus.Deferred);
+        public string Label => Record.Label ?? (IsPendingDraft ? "Your changes" : Record.ProposalId.Value);
     }
 }
