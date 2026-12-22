@@ -152,7 +152,10 @@ public static class MachineScope
             : scope;
 
     /// <summary>The folder every machine scope's own folder lives in; it ignores temp-folder overrides so a child finds its parent's scope.</summary>
-    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? UserLockFolder : "/tmp", "SIL.Motif.MachineScopes");
+    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? UserLockFolder : ScopesParent, "SIL.Motif.MachineScopes");
+
+    // Each lock taken writes a holder file, so on Linux these stay in shared memory.
+    private static string ScopesParent => Directory.Exists("/dev/shm") ? "/dev/shm" : "/tmp";
 
     /// <summary>The one folder that holds a machine scope's lock files and registry.</summary>
     private static string ScopeFolder(string scope) => Path.Combine(ScopesRoot, Sha256Lower(scope));

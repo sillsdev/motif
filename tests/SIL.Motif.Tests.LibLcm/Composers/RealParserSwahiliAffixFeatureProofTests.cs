@@ -703,6 +703,8 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
             var sourceSha = source.Output.Trim();
             Assert.Matches("^[0-9a-f]{40}$", sourceSha);
             var status = new ProcessStartInfo("git") { WorkingDirectory = sourceRoot };
+            // A status that refreshes the index rewrites about a megabyte of it.
+            status.ArgumentList.Add("--no-optional-locks");
             status.ArgumentList.Add("status");
             status.ArgumentList.Add("--porcelain");
             status.ArgumentList.Add("--untracked-files=all");
@@ -712,8 +714,8 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
                 "The evidence source must match a clean checked-out commit.");
 
             var runId = $"{DateTime.UtcNow:yyyyMMddTHHmmssfffffffZ}-{Guid.NewGuid():N}";
-            var root = Path.Combine(BuildOutput.ProductDirectory, "test-results",
-                "SIL.Motif.Tests.LibLcm.SwahiliAffixFeatureProof", sourceSha, runId);
+            // The temporary folder: a test run's is in RAM, so the evidence lasts as long as that folder does.
+            var root = MachineScope.Scratch("SIL.Motif.Tests.LibLcm.SwahiliAffixFeatureProof", sourceSha, runId);
             Directory.CreateDirectory(root);
 
             var parserPath = PanGlossExecutable.TryLocate();
