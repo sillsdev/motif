@@ -1020,6 +1020,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 var stemEmpty = cache.ServiceLocator.GetInstance<IMoStemNameRepository>().AllInstances()
                     .First(s => s.Name.get_String(cache.DefaultAnalWs)?.Text == "stem-b");
                 var slot = cache.ServiceLocator.GetInstance<IMoInflAffixSlotRepository>().AllInstances().Last();
+                var template = cache.ServiceLocator.GetInstance<IMoInflAffixTemplateRepository>().AllInstances().Last();
                 var inflClass = cache.ServiceLocator.GetInstance<IMoInflClassRepository>().AllInstances().Last();
                 var ph = cache.LangProject.PhonologicalDataOA;
                 var phCtx = ph.ContextsOS[^1];
@@ -1050,7 +1051,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                     Op(MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures, Id(msaFs), after: new { }),
                     Op(StemNameDeleteOperationKinds.DeleteRegions, Id(stemWithRegion.RegionsOC.First()), after: new { expectedName = "stem-a" }),
                     Op(AffixSlotDeleteOperationKinds.DeleteAffixSlots, Id(slot), after: new { }),
-                    Op(AffixTemplateDeleteOperationKinds.DeleteAffixTemplates, Id(pos.AffixTemplatesOS.Last()), after: new { }),
+                    Op(AffixTemplateDeleteOperationKinds.DeleteAffixTemplates, Id(template), after: new { }),
                     Op(UnusedObjectDeleteOperationKinds.DeleteInflectionClass, Id(inflClass), after: new { }),
                     Op(StemNameDeleteOperationKinds.DeleteStemNames, Id(stemEmpty), after: new { expectedName = "stem-b" }),
                     Op(AffixProcessMemberDeleteOperationKinds.DeleteContext, Id(phCtx), after: new { }),
