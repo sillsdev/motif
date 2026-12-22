@@ -59,6 +59,8 @@ internal static class AffectedSubject
         if (!QueryState.TryParse("at", request.At, States, next, out var state, out var refusal)) return CommandOutcome<JsonObject>.Refused(refusal);
         if (request.BudgetMs is <= 0 or > AffectedBudget.MaximumMs)
             return SubjectEngine.Refuse<JsonObject>(subject, $"--budget-ms is the whole time affected may take, in milliseconds; it must be a whole number from 1 to {AffectedBudget.MaximumMs} (24 hours).", "budget-ms", [], next + " --budget-ms 1800000");
+        var scope = TrialAffectedFreeze.ScopeOf(request.Scope);
+        if (!scope.Succeeded) return CommandOutcome<JsonObject>.Refused(scope.Refusal!);
         var plan = SubjectEngine.Plan(subject, query);
         if (!plan.Succeeded) return CommandOutcome<JsonObject>.Refused(plan.Refusal!);
         if (plan.Value!.Group.Count > 0 && output is not null)
@@ -81,7 +83,8 @@ internal static class AffectedSubject
                     return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         BaselineAdvice.Missing("The project has no usable Baseline yet.", project.FullFwDataPath)));
                 var limits = JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
-                var computed = AffectedRunner.Compute(database, project, baseline, state.Value, corpus, limits, budget, false, false, cancellationToken);
+                var computed = AffectedRunner.Compute(database, project, baseline, state.Value, corpus, limits, budget, false, false, cancellationToken,
+                    scope: scope.Value!);
                 if (!computed.Succeeded) return CommandOutcome<JsonObject>.Refused(computed.Refusal!);
                 var (set, universe, screen) = (computed.Value!.Set, computed.Value.Universe, computed.Value.Screen);
                 var rows = set.Rows.Select(Row).ToList();
@@ -175,6 +178,8 @@ internal static class AffectedSubject
         };
         if (set.Operations.Count > OperationsShown) header["operationsNotShown"] = set.Operations.Count - OperationsShown;
         if (fallbacks.Count > 0) header["fallbacks"] = fallbacks;
+        if (screen?.Cost is { } cost)
+            header["screenCost"] = System.Text.Json.JsonSerializer.SerializeToNode(cost, SIL.Motif.Contract.MotifJson.CreateOptions());
         if (screen?.FailureDetail is { Length: > 0 } detail) header["screenDetail"] = detail;
         if (screen is { EnvGates.Count: > 0 })
             header["envGate"] = new JsonArray([.. screen.EnvGates.Select(gate => (JsonNode)new JsonObject

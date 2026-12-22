@@ -29,10 +29,12 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
     /// <summary>The line that tells the caller which universe the Trial parses and why; null when the Trial froze no set.</summary>
     public string? AffectedNote => Affected is null ? null
         : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
-            ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason})"
+            ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason})" + CostNote
             : $"affected: {Affected.Count:N0} of {Affected.UniverseWords:N0} words ({Affected.Digest})" +
               (Affected.RepairedBaselineRows > 0 ? $"; parsed {Affected.RepairedBaselineRows:N0} words with no saved Baseline parse" : "") +
-              (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "");
+              (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "") + CostNote;
+
+    private string CostNote => Affected?.ScreenCost is { } cost ? $". {cost.Line}" : "";
 }
 
 /// <summary>

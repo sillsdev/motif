@@ -35,7 +35,7 @@ public sealed class TrialRemovedFlagsTests
     {
         var (_, text) = Trial("--scope", "bogus");
 
-        Assert.Contains("--scope affected|all", text, StringComparison.Ordinal);
+        Assert.Contains("--scope auto|affected|all", text, StringComparison.Ordinal);
         Assert.DoesNotContain("--all-words", text, StringComparison.Ordinal);
         Assert.DoesNotContain("[--words", text, StringComparison.Ordinal);
         Assert.DoesNotContain("[--review-set", text, StringComparison.Ordinal);

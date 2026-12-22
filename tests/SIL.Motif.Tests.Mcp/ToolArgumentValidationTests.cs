@@ -83,7 +83,7 @@ public sealed class ToolArgumentValidationTests
     }
 
     [Fact]
-    public async Task ATrialScopeThatIsNeitherAffectedNorAllIsRefused()
+    public async Task ATrialScopeThatIsNotOneOfTheThreeIsRefused()
     {
         using var project = new RegisteredProject();
         var arguments = new Dictionary<string, JsonElement>

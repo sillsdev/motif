@@ -30,13 +30,14 @@ internal static class TrialAffectedFreeze
     internal const string Unavailable = "affected-unavailable";
 
     /// <summary>The scope a request asks for, or the refusal when it names none of <see cref="TrialUniverse.Scopes"/>.</summary>
-    internal static CommandOutcome<string> ScopeOf(EnqueueTrialRequest request) =>
-        request.Scope is null || request.Scope == TrialUniverse.Scopes[0]
-            ? CommandOutcome<string>.Success(TrialUniverse.Scopes[0])
-            : request.Scope == TrialUniverse.Scopes[1]
-            ? CommandOutcome<string>.Success(TrialUniverse.Scopes[1])
-            : CommandOutcome<string>.Refused(new Refusal(RefusalCodes.TrialScopeInvalid, FailureReason.InvalidArgument,
-                $"--scope takes 'affected' or 'all', not '{request.Scope}'. Next: leave --scope out for the Affected Set, or pass --scope all."));
+    internal static CommandOutcome<string> ScopeOf(EnqueueTrialRequest request) => ScopeOf(request.Scope);
+
+    internal static CommandOutcome<string> ScopeOf(string? scope) =>
+        scope is null ? CommandOutcome<string>.Success(TrialUniverse.ScopeAuto)
+        : TrialUniverse.Scopes.Contains(scope) ? CommandOutcome<string>.Success(scope)
+        : CommandOutcome<string>.Refused(new Refusal(RefusalCodes.TrialScopeInvalid, FailureReason.InvalidArgument,
+            $"--scope takes 'auto', 'affected' or 'all', not '{scope}'. Next: leave --scope out to screen only when it pays, " +
+            "pass --scope affected to screen whatever it costs, or pass --scope all to parse every word."));
 
     /// <summary>
     /// Returns <paramref name="request"/> with the words of the Affected Set and its canary, its frozen limits and the record of both.
@@ -64,15 +65,16 @@ internal static class TrialAffectedFreeze
             catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException or ArgumentException or FormatException)
             {
                 // An unreadable Proposal fails closed to the whole corpus.
-                (intent, failure) = (request.ProposalId, scope.Value == TrialUniverse.Scopes[0] ? "intent" : null);
+                (intent, failure) = (request.ProposalId, scope.Value != TrialUniverse.ScopeAll ? "intent" : null);
             }
             // The Trial is bounded as query affected is: one budget for the slot wait, both screen sides and their rows.
             using var budget = AffectedBudget.Resolve(null, new ProjectConfigurationReader().Read(project).AffectedBudgetMs);
             AffectedRun? run = null;
-            if (scope.Value == TrialUniverse.Scopes[0] && failure is null)
+            if (scope.Value != TrialUniverse.ScopeAll && failure is null)
             {
                 var computed = AffectedRunner.Compute(database, project, baseline, request.ProposalId, corpus.Value!, limits, budget,
-                    parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken, useAfterGrammarCache: false);
+                    parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken, useAfterGrammarCache: false,
+                    scope: scope.Value!);
                 if (computed.Succeeded) run = computed.Value;
                 else if (computed.Refusal!.Code == RefusalCodes.ParseAlreadyRunning) return CommandOutcome<EnqueueTrialRequest>.Refused(computed.Refusal);
                 else failure = computed.Refusal.Code;
@@ -207,6 +209,7 @@ internal static class TrialAffectedFreeze
             BudgetWords = set.StoppedWords + set.MarginWords,
             NoBaselineRow = set.NoRowWords,
             ScreenDetail = screen?.FailureDetail is { Length: > 0 } detail ? detail : null,
+            ScreenCost = screen?.Cost,
         };
     }
 
@@ -230,6 +233,6 @@ internal static class TrialAffectedFreeze
     internal static long Seed(string intentDigest, SIL.Motif.Contract.Baselines.BaselineToken baseline) =>
         BitConverter.ToInt64(SHA256.HashData(Encoding.UTF8.GetBytes(intentDigest + "\n" + baseline.SemanticSnapshotDigest)), 0);
 
-    private static string Rank(long seed, string form) =>
+    internal static string Rank(long seed, string form) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(seed.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n" + form)));
 }

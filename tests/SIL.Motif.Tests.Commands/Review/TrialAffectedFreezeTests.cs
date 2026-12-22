@@ -80,7 +80,8 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
     public void TheScopeIsAffectedByDefaultAndOnlyAffectedOrAllIsAccepted()
     {
         var plain = new EnqueueTrialRequest("p.fwdata", "1.0", "proposal/x");
-        Assert.Equal("affected", TrialAffectedFreeze.ScopeOf(plain).Value);
+        Assert.Equal("auto", TrialAffectedFreeze.ScopeOf(plain).Value);
+        Assert.Equal("affected", TrialAffectedFreeze.ScopeOf(plain with { Scope = "affected" }).Value);
         Assert.Equal("all", TrialAffectedFreeze.ScopeOf(plain with { Scope = "all" }).Value);
 
         var refused = TrialAffectedFreeze.ScopeOf(plain with { Scope = "default" });
@@ -279,6 +280,73 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         }
     }
 
+    [Theory]
+    [InlineData(null, 0, "screen-skipped:cost")]
+    [InlineData("affected", 1, "baseline-rows-missing")]
+    [InlineData("all", 0, "scope:all")]
+    public void TheScopeDecidesWhetherACostlyScreenRunsAndTheTrialSaysWhy(string? scope, int screens, string? reason)
+    {
+        string projectPath;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededProject.SeedText(cache, pristine.Seed);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            projectPath = cache.ProjectId.Path;
+        }
+        var version = SIL.Motif.Host.MotifProductVersion.CurrentText;
+        var root = Directory.CreateTempSubdirectory("motif-freeze-cost-").FullName;
+        try
+        {
+            Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(projectPath), root).Succeeded);
+            Assert.True(ProposalCommands.New(new NewDraftRequest(projectPath, version, "cost", "cost"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(
+                projectPath, version, "cost", SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
+            DraftRationale.Author(projectPath, "cost", "cost", "Why cost is right.");
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "cost"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            // A parse that takes no time is one no screen can beat.
+            var source = new CostlySource();
+            using var hook = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => source);
+
+            var frozen = TrialAffectedFreeze.Freeze(
+                new EnqueueTrialRequest(projectPath, version, finalized.Value!.ProposalId) { Scope = scope }, null, null, CancellationToken.None);
+
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+            var affected = frozen.Value!.Affected!;
+            Assert.Equal(scope ?? "auto", affected.Scope);
+            Assert.Equal(screens, source.Screens);
+            Assert.Equal(reason, affected.WholeCorpusReason);
+            Assert.Equal(scope is null, affected.ScreenCost is not null);
+            var json = System.Text.Json.JsonSerializer.Serialize(affected, SIL.Motif.Contract.Review.ReviewJson.Output);
+            if (scope is null)
+            {
+                Assert.Equal(TrialUniverse.WholeCorpus, affected.Universe);
+                JsonAssert.HasMember(json, "wholeCorpusReason", "screen-skipped:cost");
+                Assert.Contains("\"screenCost\"", json, StringComparison.Ordinal);
+            }
+            else JsonAssert.LacksKey(json, "screenCost");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private sealed class CostlySource : IProbedScreenSource
+    {
+        public int Screens { get; private set; }
+        public string? ParserSha256 => null;
+        public ScreenProbe Probe(MarkedScreenInput input, TimeSpan limit, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("A parse this short needs no test.");
+        public ParseSample? SampleParse(MarkedScreenInput input, SIL.Motif.Contract.Assess.TrialLimits? limits, TimeSpan window,
+            CancellationToken cancellationToken) => new(input.Words.Count, TimeSpan.Zero);
+        public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
+        {
+            Screens++;
+            return new MarkedScreenRun([], [], null, MarkedScreenSource.Name, 0.1);
+        }
+    }
+
     [Fact]
     public void ATrialWhoseAffectedScreenFailsExposesScreenDetailAndOmitsItWhenClean()
     {
@@ -329,5 +397,16 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+    [Fact]
+    public void AQuerySubjectThatDoesNotUseScopeRefusesIt()
+    {
+        var request = new SIL.Motif.Contract.Requests.SubjectQueryRequest("p.fwdata", SIL.Motif.Contract.Query.Subjects.ReadSubjects.Words.Name,
+            Scope: "all");
+
+        var outcome = SIL.Motif.Commands.Queries.Subjects.SubjectQueryCommand.Run(request, SIL.Motif.Contract.Requests.Actor.Person("tester"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("--scope is read by affected only, not by words.", outcome.Refusal!.Message, StringComparison.Ordinal);
     }
 }

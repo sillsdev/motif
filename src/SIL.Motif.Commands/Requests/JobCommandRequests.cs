@@ -12,7 +12,7 @@ public sealed record EnqueueDryRunRequest(string FwDataPath, string ProductVersi
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="ProposalId">The exact canonical Proposal identity.</param>
-/// <param name="Scope">What to parse: <c>affected</c> (the default) for the Proposal's Affected Set plus the canary, or <c>all</c> for every word of the Texts and the corpus.</param>
+/// <param name="Scope">What to parse: <c>auto</c> (the default) for the Proposal's Affected Set plus the canary when finding the set costs under half of parsing everything, else every word; <c>affected</c> always finds the set; <c>all</c> parses every word of the Texts and the corpus.</param>
 /// <param name="Words">The words an internal caller measures in place of the Affected Set; a Trial from the CLI or MCP never names any.</param>
 /// <param name="AllWords">Whether to measure all project wordforms.</param>
 /// <param name="ExpectedDraftRevision">The required Draft revision for this Trial.</param>

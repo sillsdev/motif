@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -309,6 +310,10 @@ internal static class Program
         var directory = Path.GetDirectoryName(Path.GetFullPath(args[1]));
         RecordArgv(directory, args);
         var behaviour = Behaviour.Read(directory, "screen");
+        using var deaf = behaviour.IgnoreTermination
+            ? PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => context.Cancel = true)
+            : null;
+        if (behaviour.HeartbeatPath is { } heartbeat) return Tick(heartbeat, behaviour.ProcessIdPath);
         var refused = behaviour.ScreenBuild;
         var words = File.ReadAllLines(args[2]).Where(line => line.Length > 0).Select(line => line.Split('\t')[0]).ToArray();
         var rows = words.Select((word, index) =>
@@ -1073,6 +1078,7 @@ internal static class Program
         public string? RetryStandardError { get; init; }
         public string? FirstPassStandardError { get; init; }
         public string? HeartbeatPath { get; init; }
+        public bool IgnoreTermination { get; init; }
         public string? StartedPath { get; init; }
         public string? StartOrderPath { get; init; }
         public string? StartOrderAfterPath { get; init; }

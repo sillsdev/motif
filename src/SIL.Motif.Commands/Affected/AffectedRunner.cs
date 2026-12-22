@@ -1,6 +1,7 @@
 using SIL.LCModel;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Runner.DryRun;
@@ -92,10 +93,11 @@ internal static class AffectedRunner
     /// <param name="budget">The one time budget of the computation: the slot wait, both screen sides and the read of their rows spend it.</param>
     /// <param name="limits">The per-word limits the budget rules measure against: a Trial passes its frozen ones.</param>
     /// <param name="parseLeaseHeld">True when the caller already holds the project's parse admission, as a queued Trial does.</param>
+    /// <param name="scope">One of <see cref="TrialUniverse.Scopes"/>: <c>auto</c> screens only when it pays, <c>all</c> never.</param>
     /// <param name="requireBaselineRows">True makes a project with no saved Baseline parse at all the whole corpus, since no word's budget can then be vouched for.</param>
     internal static CommandOutcome<AffectedRun> Compute(MotifDatabase database, ProjectLocator project, BaselineRecord baseline,
         string proposalId, IReadOnlyList<SourceWords> corpus, TrialLimits? limits, AffectedBudget budget, bool parseLeaseHeld, bool requireBaselineRows,
-        CancellationToken cancellationToken, bool useAfterGrammarCache = true)
+        CancellationToken cancellationToken, bool useAfterGrammarCache = true, string scope = TrialUniverse.ScopeAuto)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
         CommandOutcome<ProposalAfterGrammar> resolved;
@@ -115,7 +117,9 @@ internal static class AffectedRunner
         var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
         MarkedScreenRun? screen = null;
         var marksSent = 0;
-        if (universe.Count > 0 && marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
+        if (scope == TrialUniverse.ScopeAll)
+            screen = new MarkedScreenRun([], [], TrialAffectedFreeze.ScopeAll, "none needed", 0);
+        else if (universe.Count > 0 && marks.Queries.Any() && marks.Unmarkable.FirstOrDefault() is null)
         {
             ProjectParseLease? parseLease = null;
             Refusal? leaseRefusal = null;
@@ -152,9 +156,13 @@ internal static class AffectedRunner
             {
                 if (backend is not null)
                 {
-                    marksSent = marks.Queries.Count() * 2;
-                    screen = backend.Screen(new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
-                        [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget }, _ => { }, cancellationToken);
+                    var input = new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
+                        [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget };
+                    screen = scope == TrialUniverse.ScopeAuto && backend is IProbedScreenSource probed
+                        ? ScreenCostRule.Run(probed, input, database, baseline.Token, limits,
+                            TrialAffectedFreeze.Seed(proposalId, baseline.Token), cancellationToken)
+                        : backend.Screen(input, _ => { }, cancellationToken);
+                    if (screen.WholeCorpusReason != AffectedFallbacks.ScreenSkippedCost) marksSent = marks.Queries.Count() * 2;
                 }
             }
             catch (AffectedScratchException exception)
