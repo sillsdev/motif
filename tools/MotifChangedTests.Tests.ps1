@@ -75,7 +75,7 @@ $mapPath = Join-Path $outside 'map.json'
     Assert-True ($plan.Projects.ContainsKey('SIL.Motif.Tests.A')) 'the new class puts its project in the plan'
     Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/NewTests.cs')
 
-    # Old tests reach a new source file only through a changed file, which selects them, so it adds no class itself.
+    # Old tests reach a new source file only through a changed file, which selects them: it adds no class.
     Write-RepoFile 'src/SIL.Motif.A/Fresh.cs' 'class Fresh {}'
     Assert-Classes (Select-Now) @('T.Smoke') 'new file in a covered project'
     Remove-Item (Join-Path $root 'src/SIL.Motif.A/Fresh.cs')
@@ -217,7 +217,7 @@ $mapPath = Join-Path $outside 'map.json'
     Assert-New 'class Fresh {}' $wholeA 'a new file beside a dependency-injection scan'
     Invoke-Git rm -q src/SIL.Motif.B/Register.cs
 
-    # A reflection scan reaches a new type only through the file that scans: its classes run, not the whole project.
+    # A reflection scan reaches a new type only through the scanning file: its classes run, not the whole project.
     Write-RepoFile 'src/SIL.Motif.B/Three.cs' "class Three {`n  object T() => typeof(Marker)`n    .Assembly`n    .GetTypes();`n}"
     Invoke-Git add -A
     Invoke-Git commit -q -m scan
