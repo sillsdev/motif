@@ -222,7 +222,7 @@ function Get-MotifScratchClaimedBytes {
 function Request-MotifScratchRoom {
     param(
         [string] $SharedMemoryRoot, [int] $Processes, [int] $MinimumProcesses, [long] $MinimumBytes, [long] $BytesPerProcess,
-        [long] $ArtifactBytes, [long] $MarginBytes, [long] $MemoryReserveBytes, [double] $LockWaitSeconds, [scriptblock] $ReadMemAvailable,
+        [long] $ArtifactBytes, [long] $MarginBytes, [long] $MemoryReserveBytes, [double] $LockWaitSeconds, [scriptblock] $ReadMemAvailable, [scriptblock] $ReadFreeBytes,
         [scriptblock] $Clock, [scriptblock] $Sleep
     )
 
@@ -242,7 +242,7 @@ function Request-MotifScratchRoom {
     }
     try {
         $room.ClaimedBytes = Get-MotifScratchClaimedBytes -SharedMemoryRoot $SharedMemoryRoot
-        $room.FreeBytes = [long] (& df -B1 --output=avail $SharedMemoryRoot 2>$null | Select-Object -Last 1)
+        $room.FreeBytes = [long] (& $ReadFreeBytes $SharedMemoryRoot)
         $room.MemAvailableBytes = [long] (& $ReadMemAvailable)
         $others = $room.ClaimedBytes + $MarginBytes
         $room.NeededBytes = $others + [Math]::Max($MinimumBytes, $Processes * $BytesPerProcess) + $ArtifactBytes
@@ -307,6 +307,7 @@ function Initialize-MotifLinuxScratchRoot {
             $line = Get-Content -LiteralPath '/proc/meminfo' -ErrorAction SilentlyContinue | Where-Object { $_ -match '^MemAvailable:\s+(\d+) kB' } | Select-Object -First 1
             if ($line -match '(\d+) kB') { [long] $Matches[1] * 1024 } else { 0 }
         },
+        [scriptblock] $ReadFreeBytes = { param($Root) & df -B1 --output=avail $Root 2>$null | Select-Object -Last 1 },
         [scriptblock] $Clock = { [Diagnostics.Stopwatch]::GetTimestamp() / [Diagnostics.Stopwatch]::Frequency },
         [scriptblock] $Sleep = { param($Seconds) Start-Sleep -Milliseconds ([int] ($Seconds * 1000)) }
     )
@@ -330,7 +331,7 @@ function Initialize-MotifLinuxScratchRoot {
     $request = @{
         SharedMemoryRoot = $SharedMemoryRoot; Processes = $wanted; MinimumBytes = $MinimumBytes; BytesPerProcess = $BytesPerProcess
         ArtifactBytes = $ArtifactBytes; MarginBytes = $MarginBytes; MemoryReserveBytes = $MemoryReserveBytes
-        LockWaitSeconds = $LockWaitSeconds; ReadMemAvailable = $ReadMemAvailable; Clock = $Clock; Sleep = $Sleep
+        LockWaitSeconds = $LockWaitSeconds; ReadMemAvailable = $ReadMemAvailable; ReadFreeBytes = $ReadFreeBytes; Clock = $Clock; Sleep = $Sleep
     }
     $switch = 'Free memory, or set MOTIF_TEST_NO_TMPFS=1 to put test scratch on the disk.'
     function Stop-Placement([string] $Why) {

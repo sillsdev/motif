@@ -52,22 +52,24 @@ try {
         $savedTmpDir = $env:TMPDIR
         try {
             $env:TMPDIR = $link
-            # Linux: tmpfs only when the shared-memory folder and RAM have room. The clock and memory are faked.
+            # Linux: tmpfs only when the shared-memory folder and RAM have room. The clock, memory and free space are faked.
             $shm = Join-Path $root 'shm'
             [IO.Directory]::CreateDirectory($shm) | Out-Null
             $script:now = 0.0
             $script:reads = 0
             $script:memory = @(64GB)
+            $script:free = 1TB
             $place = @{
                 SharedMemoryRoot = $shm; MinimumBytes = 2MB; BytesPerProcess = 1MB; MarginBytes = 0; MemoryReserveBytes = 6GB
                 ArtifactBytes = 0; WaitSeconds = 20; PollSeconds = 5; UseDisk = $false
                 Clock = { $script:now }
                 Sleep = { param($Seconds) $script:now += $Seconds }
+                ReadFreeBytes = { $script:free }
                 ReadMemAvailable = { $script:memory[[Math]::Min($script:reads++, $script:memory.Count - 1)] }
             }
             function Invoke-Placement {
-                param([int] $Processes = 1, [long[]] $Memory = @(64GB), [hashtable] $Extra = @{})
-                $script:now = 0.0; $script:reads = 0; $script:memory = $Memory
+                param([int] $Processes = 1, [long[]] $Memory = @(64GB), [long] $Free = 1TB, [hashtable] $Extra = @{})
+                $script:now = 0.0; $script:reads = 0; $script:memory = $Memory; $script:free = $Free
                 $arguments = $place.Clone()
                 foreach ($key in $Extra.Keys) { $arguments[$key] = $Extra[$key] }
                 Initialize-MotifLinuxScratchRoot -Processes $Processes @arguments
@@ -140,7 +142,7 @@ try {
             Assert-Refused @{ Processes = 12; Memory = 5GB; Extra = @{ EnterSlot = $giveBack } } `
                 '(?s)after waiting 20 s.*5,120 MB' 'Never room fails after the wait, with the figures.'
             Assert-Equal 1 $script:released 'A refused run gives its slot back.'
-            Assert-Refused @{ Memory = 64GB; Extra = @{ MinimumBytes = 1PB } } '1,073,741,824 MB' 'A full shared-memory folder fails the run.'
+            Assert-Refused @{ Free = 1MB } '\(1 MB free\)' 'A full shared-memory folder fails the run.'
 
             # The explicit switch is the one way to the disk, and it waits for nothing.
             $placed = Invoke-Placement -Memory 5GB -Extra @{ UseDisk = $true }
@@ -203,6 +205,15 @@ try {
             Remove-MotifLinuxScratchRoot -Directory $placed.Directory
             $env:TMPDIR = $link
             $fullLock.Dispose()
+
+            # A CI shard's runner: an 8 GB shared-memory folder and about 14 GB of RAM keep its processes, and twelve would fit.
+            foreach ($processes in 3, 12) {
+                $placed = Invoke-Placement -Processes $processes -Memory 14300MB -Free 7993MB -Extra $real
+                Assert-Equal 'memory-fine' $placed.Record.reason "A CI runner places $processes processes at once."
+                Assert-Equal $processes $placed.Processes "A CI runner keeps $processes processes."
+                Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+                $env:TMPDIR = $link
+            }
 
             # A claim lock that stays taken is waited for and then fails the run; nothing is claimed unlocked.
             $gate = [IO.File]::Open((Join-Path $shm ".motif-scratch-$([Environment]::UserName).lock"), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
