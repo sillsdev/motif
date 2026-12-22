@@ -120,7 +120,7 @@ try {
             $env:TMPDIR = $link
 
             # Never room for twelve processes, room for eight.
-            $placed = Invoke-Placement -Processes 12 -Memory (6GB + 8MB)
+            $placed = Invoke-Placement -Processes 12 -Memory (6GB + 9MB)
             Assert-Equal 'fewer-processes' $placed.Record.reason 'Room for fewer processes is recorded.'
             Assert-Equal 8 $placed.Processes 'The count that fits is returned.'
             Assert-Equal 12 $placed.Record.processesWanted 'The wanted count is recorded.'
@@ -152,7 +152,16 @@ try {
             Assert-Equal 0 $placed.Record.waitedSeconds 'Asking for the disk waits for nothing.'
             Assert-Equal $link $env:TMPDIR 'The switch leaves TMPDIR alone.'
 
-            # Results and the prepared package are claimed with the scratch.
+            # A run that puts nothing but scratch in the folder claims nothing else.
+            $arguments = $place.Clone()
+            $arguments.Remove('ArtifactBytes')
+            $script:now = 0.0; $script:reads = 0; $script:memory = @(64GB); $script:free = 1TB
+            $placed = Initialize-MotifLinuxScratchRoot -Processes 1 @arguments
+            Assert-Equal ([string] 2MB) (Get-Content -LiteralPath (Join-Path $placed.Directory '.claim') -Raw) 'By default the claim is scratch alone.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+
+            # Results and the prepared package are claimed with the scratch when the caller says they are there.
             $placed = Invoke-Placement -Extra @{ ArtifactBytes = 3MB }
             Assert-Equal ([string] 5MB) (Get-Content -LiteralPath (Join-Path $placed.Directory '.claim') -Raw) 'The claim holds scratch and artifacts.'
             Remove-MotifLinuxScratchRoot -Directory $placed.Directory
@@ -169,7 +178,7 @@ try {
             $unclaimed = Join-Path $shm 'motif-run-2147483003'
             [IO.Directory]::CreateDirectory($unclaimed) | Out-Null
             $unclaimedLock = [IO.File]::Open((Join-Path $unclaimed '.run.lock'), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
-            $placed = Invoke-Placement -Processes 4 -Memory (6GB + 11MB)
+            $placed = Invoke-Placement -Processes 4 -Memory (6GB + 12MB)
             $unwritten = $placed.Record.claimedBytes
             if ($unwritten -gt 8MB -or $unwritten -lt 7MB) { throw "Both live claims are counted; got $unwritten." }
             Assert-Equal 3 $placed.Processes 'Claimed memory is not counted again.'
@@ -189,7 +198,7 @@ try {
             $live.Dispose()
 
             # The real sizes: a run alone with 11 GB, and a second run beside one full run with 15.2 GB.
-            $real = @{ MinimumBytes = 1.5GB; BytesPerProcess = 0.25GB; ArtifactBytes = 0.75GB; MarginBytes = 1GB }
+            $real = @{ MinimumBytes = 1.5GB; BytesPerProcess = 0.125GB; ArtifactBytes = 0.75GB; MarginBytes = 1GB }
             $placed = Invoke-Placement -Processes 12 -Memory 11GB -Extra $real
             Assert-Equal 'memory-fine' $placed.Record.reason 'A run alone with 11 GB gets memory at once.'
             Assert-Equal 12 $placed.Processes 'A run alone with 11 GB keeps its processes.'
@@ -215,11 +224,32 @@ try {
                 $env:TMPDIR = $link
             }
 
+            # The module's own sizes: one process needs clearly less than six, so fewer processes can help.
+            $sizes = $place.Clone()
+            foreach ($name in 'MinimumBytes', 'BytesPerProcess', 'MarginBytes', 'ArtifactBytes') { $sizes.Remove($name) }
+            foreach ($case in @((1, 2560), (3, 2816), (6, 3200), (12, 3968))) {
+                $script:now = 0.0; $script:reads = 0; $script:memory = @(64GB); $script:free = 1TB
+                $placed = Initialize-MotifLinuxScratchRoot -Processes $case[0] @sizes
+                Assert-Equal ($case[1] * 1MB) $placed.Record.neededBytes "The need of $($case[0]) processes."
+                Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+                $env:TMPDIR = $link
+            }
+
             # A claim lock that stays taken is waited for and then fails the run; nothing is claimed unlocked.
             $gate = [IO.File]::Open((Join-Path $shm ".motif-scratch-$([Environment]::UserName).lock"), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
-            try { Assert-Refused @{} 'claim lock' 'A lock that stays taken fails the run.' }
+            try { Assert-Refused @{ Extra = @{ LockWaitSeconds = 5; PollSeconds = 5 } } 'claim lock' 'A lock that stays taken fails the run.' }
             finally { $gate.Dispose() }
-            if ($script:now -lt 20) { throw "The lock is waited for up to the wait limit; got $($script:now)." }
+            # The tries for the lock are part of the wait, so the whole is the limit and one last try.
+            if ($script:now -lt 20 -or $script:now -gt 31) { throw "The lock is waited for up to the wait limit; got $($script:now)." }
+
+            # A refusal carries its figures for the run receipt.
+            $record = $null
+            try { Invoke-Placement -Memory 5GB | Out-Null } catch { $record = $_.Exception.Data['scratch'] }
+            if ($null -eq $record) { throw 'A refusal carries no record.' }
+            Assert-Equal 'refused' $record.reason 'The record says the run was refused.'
+            Assert-Equal 'no-room' $record.problem 'The record says why.'
+            Assert-Equal 5GB $record.memAvailableBytes 'The record holds the memory seen.'
+            Assert-Equal 20 $record.waitedSeconds 'The record holds the wait.'
 
             # A shared-memory folder that cannot be written.
             $closed = Join-Path $root 'closed-shm'

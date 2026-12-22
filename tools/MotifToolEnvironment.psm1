@@ -164,13 +164,10 @@ function Copy-MotifStagedIcu {
     return $true
 }
 
-# Measured 2026-12-14 (issue #1602): the peak bytes of test scratch one test.ps1 run holds at once, summed over its
-# test processes, in a Worker + Commands -All run peaked at 1.01 GB over 6 test processes; 1.5 GB leaves room. The margin keeps the root from starving test hosts or tripping earlyoom.
-# One whole run's scratch: 1.01 GB at most, measured over 6 test processes (PR #1606).
+# Measured 2026-12-22: a test process running a whole test project peaked at 1.18 GB, four such processes at 1.59 GB
+# together; six sharded ones at 1.01 GB (PR #1606). One process is given 1.5 GB, each further one 0.125 GB.
 $script:ScratchMinimumBytes = 1.5GB
-$script:ScratchBytesPerProcess = 0.25GB
-# The run's result files and prepared portable package, which share its RAM folder.
-$script:ScratchArtifactBytes = 0.75GB
+$script:ScratchBytesPerProcess = 0.125GB
 $script:ScratchMarginBytes = 1GB
 $script:ScratchRunPrefix = 'motif-run-'
 $script:ScratchLockName = '.run.lock'
@@ -245,9 +242,9 @@ function Request-MotifScratchRoom {
         $room.FreeBytes = [long] (& $ReadFreeBytes $SharedMemoryRoot)
         $room.MemAvailableBytes = [long] (& $ReadMemAvailable)
         $others = $room.ClaimedBytes + $MarginBytes
-        $room.NeededBytes = $others + [Math]::Max($MinimumBytes, $Processes * $BytesPerProcess) + $ArtifactBytes
+        $room.NeededBytes = $others + $MinimumBytes + ($Processes - 1) * $BytesPerProcess + $ArtifactBytes
         for ($count = $Processes; $count -ge $MinimumProcesses; $count--) {
-            $own = [long] ([Math]::Max($MinimumBytes, $count * $BytesPerProcess) + $ArtifactBytes)
+            $own = [long] ($MinimumBytes + ($count - 1) * $BytesPerProcess + $ArtifactBytes)
             $room.NeededBytes = $others + $own
             if ($room.FreeBytes -lt $others + $own -or $room.MemAvailableBytes -lt $others + $own + $MemoryReserveBytes) { continue }
             $directory = Join-Path $SharedMemoryRoot "$($script:ScratchRunPrefix)$PID"
@@ -271,16 +268,16 @@ function Request-MotifScratchRoom {
 
   .DESCRIPTION
   The suite makes thousands of short-lived project copies with SQLite wal/shm files; on the root SSD they are the
-  biggest writer on the machine. tmpfs is RAM, so the folder is used only when /dev/shm has free space for this
-  run's need (-Processes test processes x -BytesPerProcess, at least -MinimumBytes, plus -ArtifactBytes for results
-  and the prepared package) and a margin, on top of what live runs claim and have not yet written, and
-  MemAvailable covers that plus a reserve.
+  biggest writer on the machine. tmpfs is RAM, so the folder is used only when /dev/shm has free space for this run's
+  need (-MinimumBytes for one test process, -BytesPerProcess for each further one of -Processes, plus -ArtifactBytes,
+  which a caller sets only when the run puts its results or prepared package in that folder) and a margin, on top of
+  what live runs claim and have not yet written, and MemAvailable covers that plus a reserve.
 
-  Short of room, or with the claim lock taken, the run waits up to -WaitSeconds, then takes the most test
-  processes that fit. When not even one fits, or the shared-memory folder is missing or cannot be written, it
-  throws with the figures: scratch never moves to the disk unasked. -UseDisk (MOTIF_TEST_NO_TMPFS=1) asks for the
-  system temporary folder. -EnterSlot takes the machine-wide test slot; it is not held while waiting for memory,
-  and is given back when the run is refused.
+  Short of room, or with the claim lock taken, the run waits up to -WaitSeconds, then takes the most test processes
+  that fit. When not even one fits, or the shared-memory folder is missing or cannot be written, it throws with the
+  figures, which the exception's Data['scratch'] also holds for the run receipt: scratch never moves to the disk
+  unasked. -UseDisk (MOTIF_TEST_NO_TMPFS=1) asks for the system temporary folder. -EnterSlot takes the machine-wide
+  test slot; it is not held while waiting for memory, and is given back when the run is refused.
 
   The run folder is <shm>/motif-run-<pid>; it holds the run's claim and its XDG_CACHE_HOME, so child pwsh starts
   keep a startup profile without writing it to disk. Folders of dead runs (their lock is free) are swept first.
@@ -295,7 +292,7 @@ function Initialize-MotifLinuxScratchRoot {
         [string] $SharedMemoryRoot = '/dev/shm',
         [long] $MinimumBytes = $script:ScratchMinimumBytes,
         [long] $BytesPerProcess = $script:ScratchBytesPerProcess,
-        [long] $ArtifactBytes = $script:ScratchArtifactBytes,
+        [long] $ArtifactBytes = 0,
         [long] $MarginBytes = $script:ScratchMarginBytes,
         [long] $MemoryReserveBytes = $script:ScratchMemoryReserveBytes,
         [int] $WaitSeconds = 180,
@@ -334,17 +331,24 @@ function Initialize-MotifLinuxScratchRoot {
         LockWaitSeconds = $LockWaitSeconds; ReadMemAvailable = $ReadMemAvailable; ReadFreeBytes = $ReadFreeBytes; Clock = $Clock; Sleep = $Sleep
     }
     $switch = 'Free memory, or set MOTIF_TEST_NO_TMPFS=1 to put test scratch on the disk.'
-    function Stop-Placement([string] $Why) {
+    $start = & $Clock
+    function Stop-Placement([string] $Why, [string] $Problem, $Room) {
         if ($slot) { $slot.Dispose() }
-        throw "Test scratch: $Why $switch"
+        $refusal = [InvalidOperationException]::new("Test scratch: $Why $switch")
+        $refusal.Data['scratch'] = [ordered]@{
+            folder = $null; reason = 'refused'; problem = $Problem; waitedSeconds = [Math]::Round((& $Clock) - $start, 1)
+            processesWanted = $wanted; processes = 0; freeBytes = $(if ($Room) { $Room.FreeBytes }); memAvailableBytes = $(if ($Room) { $Room.MemAvailableBytes })
+            claimedBytes = $(if ($Room) { $Room.ClaimedBytes }); neededBytes = $(if ($Room) { $Room.NeededBytes }); reserveBytes = $MemoryReserveBytes
+        }
+        throw $refusal
     }
     function Request-Room([int] $Minimum) {
         try { return Request-MotifScratchRoom @request -MinimumProcesses $Minimum }
         catch [UnauthorizedAccessException], [IO.IOException] {
-            Stop-Placement "$SharedMemoryRoot cannot be written: $($_.Exception.Message)"
+            Stop-Placement "$SharedMemoryRoot cannot be written: $($_.Exception.Message)" 'unwritable'
         }
     }
-    if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { Stop-Placement "$SharedMemoryRoot is missing." }
+    if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { Stop-Placement "$SharedMemoryRoot is missing." 'missing' }
 
     $announced = $null
     while ($true) {
@@ -357,6 +361,7 @@ function Initialize-MotifLinuxScratchRoot {
             if ($slot) { $slot.Dispose(); $slot = $null }
             $look = $found
         }
+        $waited = (& $Clock) - $start
         if ($waited -ge $WaitSeconds) { break }
         $waitingFor = if ($look.Problem) { "the claim lock in $SharedMemoryRoot, which another run holds" } else { 'room in memory' }
         if ($announced -ne $waitingFor) {
@@ -367,29 +372,28 @@ function Initialize-MotifLinuxScratchRoot {
             Write-Host "Test scratch: waiting up to $WaitSeconds s for $waitingFor$figures." -ForegroundColor Yellow
             $announced = $waitingFor
         }
-        $before = & $Clock
         & $Sleep $PollSeconds
-        $waited += (& $Clock) - $before
     }
     if (-not $room) {
         if ($EnterSlot) { $slot = & $EnterSlot }
         $found = Request-Room 1
-        if ($found.Problem) { Stop-Placement ("another run still held the claim lock in $SharedMemoryRoot after waiting {0:N0} s." -f $waited) }
+        if ($found.Problem) { Stop-Placement ("another run still held the claim lock in $SharedMemoryRoot after waiting {0:N0} s." -f $waited) 'lock-timeout' $found }
         if (-not $found.Directory) {
             Stop-Placement (("no room in memory after waiting {0:N0} s: one test process needs {1:N0} MB in $SharedMemoryRoot ({2:N0} MB free) and {3:N0} MB of available RAM ({4:N0} MB available); {5:N0} MB of that is claimed by other runs." -f
-                $waited, ($found.NeededBytes / 1MB), ($found.FreeBytes / 1MB), (($found.NeededBytes + $MemoryReserveBytes) / 1MB), ($found.MemAvailableBytes / 1MB), ($found.ClaimedBytes / 1MB)))
+                $waited, ($found.NeededBytes / 1MB), ($found.FreeBytes / 1MB), (($found.NeededBytes + $MemoryReserveBytes) / 1MB), ($found.MemAvailableBytes / 1MB), ($found.ClaimedBytes / 1MB))) 'no-room' $found
         }
         $room = $found
     }
 
+    $waited = [Math]::Round((& $Clock) - $start, 1)
     $directory = $room.Directory
     $count = $room.Processes
-    $reason = if ($count -lt $wanted) { 'fewer-processes' } elseif ($waited -gt 0) { 'waited' } else { 'memory-fine' }
+    $reason = if ($count -lt $wanted) { 'fewer-processes' } elseif ($announced) { 'waited' } else { 'memory-fine' }
     $record = [ordered]@{
         folder = $directory
         reason = $reason
         problem = $null
-        waitedSeconds = [Math]::Round($waited, 1)
+        waitedSeconds = $waited
         processesWanted = $wanted
         processes = $count
         freeBytes = $room.FreeBytes
