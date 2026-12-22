@@ -6,6 +6,7 @@ function Set-MotifBuildProcessPolicy {
             MSBUILDDISABLENODEREUSE = '1'
             UseSharedCompilation = 'false'
             DOTNET_CLI_USE_MSBUILD_SERVER = '0'
+            DOTNET_TieredPGO = '0' # Build processes are too short to win back the cost of instrumented code.
         }.GetEnumerator()) {
         if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($setting.Key))) {
             [Environment]::SetEnvironmentVariable($setting.Key, $setting.Value)
