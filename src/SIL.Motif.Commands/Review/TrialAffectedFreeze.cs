@@ -88,13 +88,15 @@ internal static class TrialAffectedFreeze
             // Words with no saved parse are measured now and saved, so the next Trial finds them.
             var asked = new HashSet<string>(StringComparer.Ordinal);
             // Saving the repair can push an older run out of retention, so a second pass parses the words it alone held.
+            CommandOutcome<AssessCommandResponse>? last = null;
             for (var pass = 0; pass < 2 && run is not null && set.NoRowForms is { Count: > 0 } missing &&
-                 (RepairOverride.Value?.Invoke() ?? repair) is { } parse; pass++)
+                 Repair(repair) is { } parse; pass++)
             {
                 asked.UnionWith(missing);
-                var parsed = parse(missing, limits);
+                var parsed = parse(missing, limits, baseline.Token);
                 if (parsed.Refusal is { Reason: FailureReason.Cancelled } cancelled)
                     return CommandOutcome<EnqueueTrialRequest>.Refused(cancelled);
+                last = parsed;
                 if (!parsed.Succeeded)
                     ProjectDiagnosticLog.Append(request.FwDataPath, "Trial could not parse the words with no saved Baseline parse.",
                         new InvalidOperationException(parsed.Refusal!.Message));
@@ -105,7 +107,11 @@ internal static class TrialAffectedFreeze
             }
             var repaired = asked.Except(set.NoRowForms ?? []).Count();
             var forms = set.Rows.Select(row => row.Form).ToArray();
-            var affected = Record(scope.Value!, set, universe.Count, screen, marksSent) with { RepairedBaselineRows = repaired };
+            var affected = Record(scope.Value!, set, universe.Count, screen, marksSent) with
+            {
+                RepairedBaselineRows = repaired,
+                UnmeasuredReason = WhyAnotherParseCannotHelp(last, asked, set.NoRowForms),
+            };
             var canary = Canary(universe, set, forms, intent, baseline.Token, ReadCanarySize(project));
             var words = canary.Words.Count == 0 ? forms : [.. forms.Concat(canary.Words).Order(StringComparer.Ordinal)];
             return CommandOutcome<EnqueueTrialRequest>.Success(request with
@@ -115,11 +121,29 @@ internal static class TrialAffectedFreeze
         });
     }
 
-    /// <summary>Parses words that have no saved Baseline parse on the current Baseline and saves the results.</summary>
-    internal delegate CommandOutcome<AssessCommandResponse> BaselineRowRepair(IReadOnlyList<string> words, TrialLimits? limits);
+    /// <summary>Parses words that have no saved Baseline parse on the screened Baseline and saves the results.</summary>
+    internal delegate CommandOutcome<AssessCommandResponse> BaselineRowRepair(IReadOnlyList<string> words, TrialLimits? limits,
+        SIL.Motif.Contract.Baselines.BaselineToken screened);
 
-    /// <summary>Lets a test stand in a failing repair.</summary>
-    internal static readonly TestHook<Func<BaselineRowRepair>> RepairOverride = new();
+    // Null when an Assessment of the words could still measure them.
+    private static string? WhyAnotherParseCannotHelp(CommandOutcome<AssessCommandResponse>? repair,
+        IReadOnlySet<string> asked, IReadOnlyCollection<string>? unmeasured)
+    {
+        if (repair is null || unmeasured is not { Count: > 0 }) return null;
+        if (repair.Refusal is { Code: "assess.baseline-changed" })
+            return "The project changed while the Trial was measuring them. Run the Trial again.";
+        return repair.Succeeded && unmeasured.All(asked.Contains)
+            ? "They were parsed, but no saved result matches their spelling (first: " +
+              string.Join(", ", unmeasured.Order(StringComparer.Ordinal).Take(3)) +
+              "), so another parse cannot measure them. Correct those spellings in the project's Sources, then run the Trial again."
+            : null;
+    }
+
+    /// <summary>Lets a test wrap the repair, to fail it or change what it is asked.</summary>
+    internal static readonly TestHook<Func<BaselineRowRepair, BaselineRowRepair>> RepairOverride = new();
+
+    private static BaselineRowRepair? Repair(BaselineRowRepair? repair) =>
+        repair is not null && RepairOverride.Value is { } wrap ? wrap(repair) : repair;
 
     /// <summary>What the default Selection leaves of a universe and set: the frozen Selection and the words outside its excluded Texts.</summary>
     internal sealed record DefaultKept(FrozenDefaultSelection? Frozen, IReadOnlyList<UniverseWord> Universe, AffectedSetResult Set);

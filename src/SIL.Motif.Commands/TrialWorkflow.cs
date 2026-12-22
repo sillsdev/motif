@@ -73,8 +73,8 @@ public static class TrialWorkflow
             }
             // The words are the Affected Set, computed once the Baseline is current.
             TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
-                : (words, limits) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits, admission,
-                    requireExplicitRefresh, cancellationToken);
+                : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
+                    admission, screened, requireExplicitRefresh, cancellationToken);
             var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair);
             if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
             request = frozen.Value!;

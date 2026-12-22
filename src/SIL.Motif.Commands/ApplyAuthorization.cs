@@ -95,20 +95,26 @@ internal static class ApplyAuthorization
             "Remove them too, or record the Answer again.");
     }
 
-    // A Trial that left words without a Baseline parse vouched for nothing about them.
+    // The newest completed corpus Trial decides; pending and chosen-word Trials say nothing about these words.
     private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
     {
-        var job = Trials.SelectGateJob(database, ProjectWorkspaceKey.Compute(project), proposalId.Value);
-        if (job is not { Status: JobStatus.Completed }) return null;
-        var input = new JobRepository(database).GetWithoutDryRun(job.JobId)?.InputJson;
-        if (input is null || TrialJobInput.Parse(input).Affected is not { NoBaselineRow: > 0 } affected) return null;
-        return new Refusal(RefusalCodes.ApplyUnmeasuredWords, FailureReason.Refused,
-            $"The newest Trial left {affected.NoBaselineRow} word(s) unmeasured: they have no saved Baseline parse. " +
+        var jobs = new JobRepository(database);
+        var (jobId, affected) = Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value)
+            .Select(job => (job.JobId, Input: jobs.GetWithoutDryRun(job.JobId)?.InputJson))
+            .Where(job => job.Input is not null)
+            .Select(job => (job.JobId, Input: TrialJobInput.Parse(job.Input!)))
+            .Where(job => job.Input.Affected is not null || job.Input.AllWords)
+            .Select(job => (job.JobId, job.Input.Affected))
+            .FirstOrDefault();
+        if (affected is not { NoBaselineRow: > 0 }) return null;
+        var next = affected.UnmeasuredReason ??
             "Parse every corpus word on the current Baseline, then rerun the Trial. Run: motif assess " +
             Queries.TrialAdvice.ProjectArg(project.FullFwDataPath) + " --words <corpus-words-file> --all-wordforms --no-background" +
             " (the file lists the words of the project's Sources, one per line; leave --words out when it has none). Then run: " +
-            Queries.TrialAdvice.Command(project.FullFwDataPath, proposalId.Value),
-            new Dictionary<string, string> { ["proposalId"] = proposalId.Value, ["jobId"] = job.JobId });
+            Queries.TrialAdvice.Command(project.FullFwDataPath, proposalId.Value);
+        return new Refusal(RefusalCodes.ApplyUnmeasuredWords, FailureReason.Refused,
+            $"The last Trial of the corpus left {affected.NoBaselineRow} word(s) unmeasured: they have no saved Baseline parse. " + next,
+            new Dictionary<string, string> { ["proposalId"] = proposalId.Value, ["jobId"] = jobId });
     }
 
     /// <summary>Weighs the Proposal's evidence the way Apply does, without refusing or changing anything.</summary>

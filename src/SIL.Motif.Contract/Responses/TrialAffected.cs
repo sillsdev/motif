@@ -60,6 +60,13 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     public int RepairedBaselineRows { get; init; }
 
     /// <summary>
+    /// Why the unmeasured words cannot be measured by assessing them again, and what to do; null when an Assessment
+    /// of the corpus words can measure them.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? UnmeasuredReason { get; init; }
+
+    /// <summary>
     /// Words of the declared <c>[gate] word-sets</c> that the Affected Set and the canary did not already hold; the Trial parses them
     /// so the gate is measured. Counted apart from <see cref="Count"/> and the canary.
     /// </summary>

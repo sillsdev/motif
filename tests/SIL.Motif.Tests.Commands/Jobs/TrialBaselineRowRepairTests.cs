@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -118,9 +119,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         var universe = Universe();
         AssessWords([universe[0]]);
         var proposalId = NewProposal("broken");
-        using var failing = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(() => (_, _) =>
-            CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                RefusalCodes.AssessParserUnavailable, FailureReason.Refused, "The parser broke.")));
+        using var failing = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => FailedRepair);
         var version = MotifProductVersion.CurrentText;
         Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "broken")).Succeeded);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
@@ -155,6 +154,240 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Contains("motif assess ", applied.Refusal!.Message);
         Assert.Contains("--all-wordforms --no-background", applied.Refusal.Message);
         Assert.Contains("motif trial --project", applied.Refusal.Message);
+    }
+
+    [Theory]
+    [InlineData("queued")]
+    [InlineData("failed")]
+    [InlineData("cancelled")]
+    [InlineData("chosen-words")]
+    public async Task ANewerTrialThatDidNotMeasureTheCorpusLeavesApplyRefusing(string newer)
+    {
+        var universe = Universe();
+        AssessWords([universe[0]]);
+        var proposalId = NewProposal("broken");
+        using var failing = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => FailedRepair);
+        var version = MotifProductVersion.CurrentText;
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "broken")).Succeeded);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
+        RunTrial(runner, new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true));
+        DryRunOf(runner, proposalId);
+        var request = new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true,
+            Words: newer == "chosen-words" ? [universe[0]] : null);
+        if (newer == "chosen-words") RunTrial(runner, request);
+        else
+        {
+            await runner.DisposeAsync();
+            var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            Assert.True(queued.Succeeded, queued.Refusal?.Message);
+            if (newer != "queued") EndJob(queued.Value!.Job.JobId, newer);
+        }
+
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, version, proposalId, TestActors.Person, Force: true));
+
+        Assert.Equal(RefusalCodes.ApplyUnmeasuredWords, applied.Refusal?.Code);
+    }
+
+    [Fact]
+    public void AProjectSavedDuringTheScreenIsNotParsedOnItsNewBaseline()
+    {
+        var universe = Universe();
+        AssessWords([universe[0]]);
+        var request = new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, NewProposal("saved"));
+        var (screenedToken, _) = CurrentBaseline();
+
+        var frozen = SIL.Motif.Commands.Review.TrialAffectedFreeze.Freeze(request, null, _parser, CancellationToken.None,
+            (words, limits, screened) =>
+            {
+                File.SetLastWriteTimeUtc(_fwDataPath, File.GetLastWriteTimeUtc(_fwDataPath).AddSeconds(5));
+                return TrialBaselines.MeasureMissingRows(request, words, _managedRoot, _parser, limits, null, screened, false,
+                    CancellationToken.None);
+            });
+
+        Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+        var affected = frozen.Value!.Affected!;
+        Assert.Equal(screenedToken, CurrentBaseline().Token);
+
+        Assert.Equal(universe.Count - 1, affected.NoBaselineRow);
+        Assert.Equal(0, affected.RepairedBaselineRows);
+        Assert.Contains("project changed", affected.UnmeasuredReason);
+        Assert.Contains("Run the Trial again", affected.UnmeasuredReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APartlySuccessfulRepairCountsTheWordStillUnmeasured(bool fails)
+    {
+        var universe = Universe();
+        AssessWords([universe[0]]);
+        var dropped = universe[^1];
+        var passes = 0;
+        using var partial = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(repair => (words, limits, screened) =>
+        {
+            var rest = words.Where(word => word != dropped).DefaultIfEmpty(universe[0]).ToArray();
+            var parsed = repair(rest, limits, screened);
+            return fails && ++passes > 1 ? FailedRepair(words, limits, screened) : parsed;
+        });
+
+        var affected = Enqueue(NewProposal("partial"));
+
+        Assert.Equal(1, affected.NoBaselineRow);
+        Assert.Equal(universe.Count - 1, affected.RepairedBaselineRows);
+        // A repair that failed leaves assessing the words as the remedy; one that returned no row for a word does not.
+        if (fails) Assert.Null(affected.UnmeasuredReason);
+        else Assert.Contains("another parse cannot measure them", affected.UnmeasuredReason);
+    }
+
+    [Fact]
+    public void ACancelledRepairQueuesNoTrial()
+    {
+        var universe = Universe();
+        AssessWords([universe[0]]);
+        var proposalId = NewProposal("cancelled");
+        using var cancelling = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => (_, _, _) =>
+            CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
+                "assessment.cancelled", FailureReason.Cancelled, "Cancelled.")));
+
+        var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, proposalId),
+            _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+
+        Assert.Equal("assessment.cancelled", queued.Refusal?.Code);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        Assert.Empty(new JobRepository(database).ListTrialListings(ProjectWorkspaceKey.Compute(project)));
+    }
+
+    [Fact]
+    public void WordsOfAnotherWritingSystemAreRepairedUnderTheirOwnSpelling()
+    {
+        AddSecondWritingSystemSource("scriptonly", "epsilonta");
+        var universe = Universe();
+        AssessWords([universe[0]]);
+
+        var affected = Enqueue(NewProposal("scripts"));
+
+        Assert.Equal(universe.Count + 2, affected.UniverseWords);
+        Assert.Equal(0, affected.NoBaselineRow);
+        Assert.Equal(universe.Count + 2, affected.RepairedBaselineRows);
+    }
+
+    [Fact]
+    public void ARepairHoldsNoBaselineCopyOrRunFolderAndItsRowsStillAnswer()
+    {
+        var universe = Universe();
+        var (token, copy) = CurrentBaseline();
+        var request = new EnqueueTrialRequest(_fwDataPath, MotifProductVersion.CurrentText, NewProposal("swept"));
+        var repaired = TrialBaselines.MeasureMissingRows(request, universe, _managedRoot, _parser, null, null, token, false,
+            CancellationToken.None);
+        Assert.True(repaired.Succeeded, repaired.Refusal?.Message);
+        Assert.False(Directory.Exists(Path.Combine(_managedRoot, "assessment-runs", repaired.Value!.InvocationId!)),
+            "the repair's run folder is gone once its rows are saved");
+
+        AddWordform("lambda");
+        var current = Universe();
+        MachineDatabase.Open(_managedRoot).Dispose();
+        UserDataSweep.SweepAfterRelease(_managedRoot, Path.ChangeExtension(_fwDataPath, ".motif.db"), TimeSpan.Zero,
+            CancellationToken.None);
+        Assert.False(Directory.Exists(copy), "nothing holds the Baseline copy the repair parsed on");
+
+        var affected = Enqueue(NewProposal("after"));
+
+        Assert.Equal(0, affected.NoBaselineRow);
+        Assert.Equal(current.Count - universe.Count, affected.RepairedBaselineRows);
+    }
+
+    [Fact]
+    public void TheRepairSelectionNameIsReserved()
+    {
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, "baseline-row-repair", [],
+            ["gamma"], SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), null));
+
+        Assert.Equal(RefusalCodes.SelectionInvalid, saved.Refusal?.Code);
+        Assert.Contains("reserved", saved.Refusal!.Message);
+    }
+
+    private static CommandOutcome<AssessCommandResponse> FailedRepair(IReadOnlyList<string> words, TrialLimits? limits,
+        BaselineToken screened) =>
+        CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
+            RefusalCodes.AssessParserUnavailable, FailureReason.Refused, "The parser broke."));
+
+    private void RunTrial(InProcessRunnerLauncher runner, EnqueueTrialRequest request)
+    {
+        var trial = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+        Assert.True(trial.Succeeded, trial.Refusal?.Message);
+        runner.Start(_fwDataPath);
+        var waited = JobCommands.WaitForJob(new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, request.ProductVersion,
+            TimeSpan.FromMinutes(5)), () => runner.Start(_fwDataPath));
+        Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+    }
+
+    private void DryRunOf(InProcessRunnerLauncher runner, string proposalId)
+    {
+        var version = MotifProductVersion.CurrentText;
+        var dry = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(_fwDataPath, version, proposalId));
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        runner.Start(_fwDataPath);
+        var measured = JobCommands.WaitForDryRun(new WaitForDryRunRequest(_fwDataPath, version, proposalId, dry.Value!.JobId,
+            TimeSpan.FromMinutes(2)));
+        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+    }
+
+    private void EndJob(string jobId, string how)
+    {
+        if (how == "cancelled")
+        {
+            var cancelled = JobCommands.Cancel(new CancelJobRequest(_fwDataPath, jobId, MotifProductVersion.CurrentText));
+            Assert.True(cancelled.Succeeded, cancelled.Refusal?.Message);
+        }
+        else
+        {
+            using var database = ProjectMotifDatabase.Open(_fwDataPath);
+            var jobs = new JobRepository(database);
+            jobs.Transition(jobId, JobStatus.Running);
+            jobs.Transition(jobId, JobStatus.Failed);
+        }
+    }
+
+    private (BaselineToken Token, string Directory) CurrentBaseline()
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+        var baseline = new SIL.Motif.Worker.Baselines.BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!;
+        return (baseline.Token, baseline.RootDirectory);
+    }
+
+    private void Edit(Action<LcmCache> edit, Action<LcmCache>? afterwards = null)
+    {
+        var loader = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader();
+        using var lease = SIL.Motif.Host.LcmUtils.ProjectApplyLease.TryAcquire(_fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(_fwDataPath, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => edit(cache));
+        afterwards?.Invoke(cache);
+        loader.Save(cache);
+    }
+
+    private void AddWordform(string form) => Edit(cache => cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
+        TsStringUtils.MakeString(form, cache.DefaultVernWs)));
+
+    // Two wordforms, one spelled only in a second writing system, and a Source listing the second spellings.
+    private void AddSecondWritingSystemSource(string onlySecond, string alsoDefault)
+    {
+        Edit(cache =>
+        {
+            var services = cache.ServiceLocator;
+            services.WritingSystemManager.GetOrSet("ta", out var second);
+            services.WritingSystems.VernacularWritingSystems.Add(second);
+            services.WritingSystems.CurrentVernacularWritingSystems.Add(second);
+            var wordforms = services.GetInstance<IWfiWordformFactory>();
+            wordforms.Create(TsStringUtils.MakeString(onlySecond, second.Handle));
+            wordforms.Create(TsStringUtils.MakeString("epsilon", cache.DefaultVernWs))
+                .Form.set_String(second.Handle, TsStringUtils.MakeString(alsoDefault, second.Handle));
+        }, cache => SIL.Motif.Tests.Scripture.SeededSourceList.AddList(cache,
+            new SIL.Motif.Tests.Scripture.SeededSourceList.Item("W1", "W1", "", "word-list", null, null, "words.tsv")));
+        var corpora = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        File.WriteAllText(Path.Combine(corpora, "words.tsv"), "form\tcount\n" + onlySecond + "\t1\n" + alsoDefault + "\t1\n");
     }
 
     private int QueriedNoBaselineRow(string proposalId)
