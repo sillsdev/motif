@@ -89,6 +89,24 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
     }
 
     [Fact]
+    public void AnAlternateMayChangeTheStemsLastSoundAndIsNotARepeatOfTheSamePartsReordered()
+    {
+        var entry = ProcessEntry();
+        var suffixing = Intent(entry) with
+        {
+            Input = [new("rest", Remaining: true), new("v", Phoneme: Id(_a))],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_m)])],
+        };
+        var first = AddAlternate(entry, suffixing);
+        var process = Get<IMoAffixProcess>(_cache, first);
+        Assert.Equal(new[] { "PhVariable", "PhSimpleContextSeg" }, process.InputOS.Select(part => part.ClassName));
+        Assert.Equal(process.InputOS[0].Guid, Assert.Single(process.OutputOS.OfType<IMoCopyFromInput>()).ContentRA!.Guid);
+        var placed = suffixing with { Placement = new Placement(first, null) };
+        Refused(placed, entry, "pattern");
+        AddAlternate(entry, placed with { Input = [suffixing.Input[1], suffixing.Input[0]] });
+    }
+
+    [Fact]
     public void ASecondAlternate_NeedsPlacementAndLandsWhereItIsPlaced()
     {
         var entry = ProcessEntry();

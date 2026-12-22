@@ -35,7 +35,7 @@
           ],
           "additionalProperties": false
         },
-        "description": "Ordered pattern parts, each with a name and one of phoneme, naturalClass or remaining true; the remaining-stem part is last."
+        "description": "Ordered pattern parts, each with a name and one of phoneme, naturalClass or remaining true; a remaining-stem part may stand in any position, and the output must copy or modify each one."
       },
       "output": {
         "type": "array",

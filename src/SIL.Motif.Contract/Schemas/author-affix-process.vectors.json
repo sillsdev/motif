@@ -979,6 +979,160 @@
           }
         ]
       }
+    },
+    {
+      "name": "final-vowel-changed",
+      "accept": true,
+      "intent": {
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAA",
+        "gloss": "SUF",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "unclassified",
+          "category": "AAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "input": [
+          {
+            "name": "rest",
+            "remaining": true
+          },
+          {
+            "name": "v",
+            "phoneme": "AAAAAAAAAAAAAAAAAAAAAQ"
+          }
+        ],
+        "output": [
+          {
+            "copy": "rest"
+          },
+          {
+            "insert": [
+              "AAAAAAAAAAAAAAAAAAAAAg"
+            ]
+          }
+        ]
+      },
+      "schemaAccept": true
+    },
+    {
+      "name": "remaining-in-middle",
+      "accept": true,
+      "intent": {
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAA",
+        "gloss": "SUF",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "unclassified",
+          "category": "AAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "input": [
+          {
+            "name": "c",
+            "phoneme": "AAAAAAAAAAAAAAAAAAAAAQ"
+          },
+          {
+            "name": "rest",
+            "remaining": true
+          },
+          {
+            "name": "v",
+            "phoneme": "AAAAAAAAAAAAAAAAAAAAAQ"
+          }
+        ],
+        "output": [
+          {
+            "copy": "c"
+          },
+          {
+            "copy": "rest"
+          },
+          {
+            "insert": [
+              "AAAAAAAAAAAAAAAAAAAAAg"
+            ]
+          }
+        ]
+      },
+      "schemaAccept": true
+    },
+    {
+      "name": "two-remaining-parts",
+      "accept": true,
+      "intent": {
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAA",
+        "gloss": "SUF",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "unclassified",
+          "category": "AAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "input": [
+          {
+            "name": "rest",
+            "remaining": true
+          },
+          {
+            "name": "v",
+            "phoneme": "AAAAAAAAAAAAAAAAAAAAAQ"
+          },
+          {
+            "name": "rest2",
+            "remaining": true
+          }
+        ],
+        "output": [
+          {
+            "copy": "rest"
+          },
+          {
+            "copy": "rest2"
+          },
+          {
+            "insert": [
+              "AAAAAAAAAAAAAAAAAAAAAg"
+            ]
+          }
+        ]
+      },
+      "schemaAccept": true
+    },
+    {
+      "name": "second-remaining-omitted",
+      "accept": false,
+      "intent": {
+        "morphType": "AAAAAAAAAAAAAAAAAAAAAA",
+        "gloss": "SUF",
+        "analysisWs": "en",
+        "msa": {
+          "kind": "unclassified",
+          "category": "AAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "input": [
+          {
+            "name": "rest",
+            "remaining": true
+          },
+          {
+            "name": "v",
+            "phoneme": "AAAAAAAAAAAAAAAAAAAAAQ"
+          },
+          {
+            "name": "rest2",
+            "remaining": true
+          }
+        ],
+        "output": [
+          {
+            "copy": "rest"
+          },
+          {
+            "insert": [
+              "AAAAAAAAAAAAAAAAAAAAAg"
+            ]
+          }
+        ]
+      },
+      "schemaAccept": true
     }
   ]
 }

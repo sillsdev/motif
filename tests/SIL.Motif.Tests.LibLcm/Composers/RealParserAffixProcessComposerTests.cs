@@ -117,6 +117,36 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
             Assert.Empty(await Readings(tracer, path, control, panel));
     }
 
+    [RealParserFact]
+    public async Task ASuffixingProcessChangesTheStemsLastVowelAndLeavesTheUnchangedShapeOut()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "t", "i", "k", "a", "o", "m");
+        var category = Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent("Synthetic word", Anal(cache), "W"))),
+            CmPossibilityListPossibilitiesOperationKinds.Create);
+        var phonemes = Phonemes(cache);
+        var names = new Dictionary<CanonicalId, string>(CanonicalId.ByGuid);
+        foreach (var stem in new[] { "tika", "miki" })
+            names[Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(stem,
+                Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), stem, Anal(cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = stem;
+        names[Process(cache, MoMorphTypeTags.kguidMorphSuffix, category,
+            [new("rest", Remaining: true), new("v", Phoneme: phonemes["a"])],
+            [new(Copy: "rest"), new(Insert: [phonemes["o"]])])] = "O";
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+        var panel = new Panel(names);
+
+        Assert.Equal(["O+tika"], (await Readings(tracer, path, "tiko", panel))
+            .Select(reading => string.Join("+", reading.Split('+').Order(StringComparer.Ordinal))));
+        Assert.Equal(["tika"], await Readings(tracer, path, "tika", panel));
+        foreach (var control in new[] { "tikao", "miko", "mikio" })
+            Assert.Empty(await Readings(tracer, path, control, panel));
+    }
+
     private sealed record Panel(IReadOnlyDictionary<CanonicalId, string> Names);
 
     private async Task<string[]> Readings(PanGlossTracer tracer, string path, string word, Panel panel)

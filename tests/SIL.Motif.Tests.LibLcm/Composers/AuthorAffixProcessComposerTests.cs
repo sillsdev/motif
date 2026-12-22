@@ -133,6 +133,44 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         Assert.All(process.OutputOS.OfType<IMoCopyFromInput>(), copy => Assert.Equal(process.InputOS[0].Guid, copy.ContentRA?.Guid));
     }
 
+    [Theory]
+    [InlineData("rest,v", "rest")]
+    [InlineData("v,rest,v2", "rest")]
+    [InlineData("rest,v,more", "rest,more")]
+    [InlineData("rest,more", "rest,more")]
+    public void TheRemainingStemMayStandInAnyInputColumn(string layout, string stems)
+    {
+        var variables = stems.Split(',');
+        var names = layout.Split(',');
+        var intent = Intent() with
+        {
+            Input = names.Select(name => variables.Contains(name)
+                ? new AffixProcessInputPart(name, Remaining: true)
+                : new AffixProcessInputPart(name, Phoneme: Id(_vowel))).ToArray(),
+            Output = variables.Select(name => new AffixProcessOutputStep(Copy: name))
+                .Append(new AffixProcessOutputStep(Insert: [Id(_insert)])).ToArray(),
+        };
+        var proposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
+        ProposalApplier.Apply(_cache, proposal, ScratchDryRun.Of(_cache, proposal).Anchor, "affix-core-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        var process = Process(proposal);
+        Assert.Equal(names.Select(name => variables.Contains(name) ? "PhVariable" : "PhSimpleContextSeg"),
+            process.InputOS.Select(part => part.ClassName));
+        Assert.Equal(variables.Select(name => process.InputOS[Array.IndexOf(names, name)].Guid),
+            process.OutputOS.OfType<IMoCopyFromInput>().Select(copy => copy.ContentRA!.Guid));
+    }
+
+    [Fact]
+    public void ALaterRemainingPartThatIsNotCopiedIsRefused()
+    {
+        var intent = Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("v", Phoneme: Id(_vowel)), new("more", Remaining: true)],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        };
+        var failure = Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, intent));
+        Assert.Contains("remaining-stem part", failure.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void OutputThatOmitsAnInputDeletesItAndRoundTripsThroughApplyAndReopen()
     {
