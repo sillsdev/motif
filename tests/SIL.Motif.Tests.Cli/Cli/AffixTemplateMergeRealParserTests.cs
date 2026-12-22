@@ -71,16 +71,20 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
                 ("compose-edit-affix-template", Edit(kept, [plural], [past, plural])),
                 ("compose-edit-affix-template", Edit(emptied, [past], [])),
             };
-            var (unretired, refused) = await TrialOf(runner, path, "merge-unretired", merge);
+            var (unretired, exit, refused) = await TrialOf(runner, path, "merge-unretired", merge);
+            Assert.Equal(2, exit);
+            Assert.Contains("dropped-grammar", refused, StringComparison.Ordinal);
             Assert.Contains("apply.dropped-grammar", refused, StringComparison.Ordinal);
+            Assert.Contains("grammar.template.no-slots", refused, StringComparison.Ordinal);
             Assert.Contains("PastOnly", refused, StringComparison.Ordinal);
             Assert.Contains("compose-retire-affix-template", refused, StringComparison.Ordinal);
             var blocked = await RunAsync(runner, "apply", "--proposal", unretired, "--project", path, "--json");
             Assert.NotEqual(0, blocked.ExitCode);
             Assert.Contains("apply.dropped-grammar", blocked.Output + blocked.Error, StringComparison.Ordinal);
 
-            var (retired, clean) = await TrialOf(runner, path, "merge-retired",
+            var (retired, passed, clean) = await TrialOf(runner, path, "merge-retired",
                 [.. merge, ("compose-retire-affix-template", new { template = emptied.Value })]);
+            Assert.Equal(0, passed);
             Assert.DoesNotContain("apply.dropped-grammar", clean, StringComparison.Ordinal);
             await Succeeds(runner, "apply", "--proposal", retired, "--project", path);
 
@@ -98,8 +102,8 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
         }
     }
 
-    // Returns the Proposal id and what the waited Trial and a later read of it printed.
-    private async Task<(string Proposal, string Said)> TrialOf(JobRunnerLaunchOptions runner, string path,
+    // Returns the Proposal id, the waited Trial's exit code and what it and a later read of it printed.
+    private async Task<(string Proposal, int TrialExit, string Said)> TrialOf(JobRunnerLaunchOptions runner, string path,
         string draft, IReadOnlyList<(string Verb, object Intent)> steps)
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, draft, "Merge two templates"), TestActors.Person).Succeeded);
@@ -116,7 +120,7 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
         output.WriteLine($"== trial: exit {waited.ExitCode}\n{waited.Output}\n{waited.Error}\n== read: exit {read.ExitCode}\n{read.Output}\n{read.Error}");
         Assert.Equal(read.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal),
             waited.Output.Contains("apply.dropped-grammar", StringComparison.Ordinal));
-        return (proposal, waited.Output + read.Output);
+        return (proposal, waited.ExitCode, waited.Output + read.Output);
     }
 
     private static object Edit(CanonicalId template, CanonicalId[] expected, CanonicalId[] requested) => new

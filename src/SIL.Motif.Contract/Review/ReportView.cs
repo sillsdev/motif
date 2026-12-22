@@ -190,13 +190,6 @@ public abstract record ReviewRow;
 [JsonConverter(typeof(EvidencePinConverter))]
 public abstract record EvidencePin;
 
-/// <summary>A refusal Apply will give, known once the Trial finished.</summary>
-/// <param name="Code">The refusal code Apply will return.</param>
-/// <param name="Reason">What stops it and what to do, naming the grammar objects.</param>
-public sealed record TrialApplyRefusal(
-    [property: JsonRequired] string Code,
-    [property: JsonRequired] string Reason);
-
 /// <summary>A factual review of frozen Trial evidence, with disclosure independent of its summary.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReportView(
@@ -228,9 +221,9 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideReaffirmations? Reaffirmations { get; init; }
 
-    /// <summary>Why Apply will refuse this Proposal on the Trial's dropped-grammar check; null when that check does not stop it.</summary>
+    /// <summary>What the parser left out of the candidate grammar, and whether that was checked; attached when the report is read.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public TrialApplyRefusal? ApplyRefusal { get; init; }
+    public DroppedGrammar? DroppedGrammar { get; init; }
 
     /// <summary>The verdict over this Trial's captured facts and expected losses.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

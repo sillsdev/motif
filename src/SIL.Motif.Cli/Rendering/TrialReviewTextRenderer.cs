@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Review;
 
@@ -33,7 +35,9 @@ public static class TrialReviewTextRenderer
     private static string RenderReport(ReportView report)
     {
         var text = new StringBuilder();
-        if (report.ApplyRefusal is { } refusal) text.AppendLine($"Apply will refuse this Proposal ({refusal.Code}): {refusal.Reason}");
+        // A gate that is not green for the words still has to say that the grammar stops Apply.
+        if (report.DroppedGrammar is { Introduced.Count: > 0 } dropped && report.Gate?.State != TrialGateState.DroppedGrammar)
+            text.AppendLine($"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}): {Readiness.DescribeDroppedGrammar(dropped)}");
         if (report.Summary.Flags.Count == 0) text.AppendLine("No red flags observed.");
         else
             foreach (var flag in report.Summary.Flags)

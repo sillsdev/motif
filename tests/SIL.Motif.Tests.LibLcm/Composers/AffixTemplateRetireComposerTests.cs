@@ -10,7 +10,7 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 
 namespace SIL.Motif.Tests.Composers;
 
-/// <summary>Template retirement: what goes, what stays and what the composer refuses, without the parser.</summary>
+/// <summary>Template retirement: what goes, what stays and when it is refused, without the parser.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class AffixTemplateRetireComposerTests(PristineProjectFixture pristine)
 {

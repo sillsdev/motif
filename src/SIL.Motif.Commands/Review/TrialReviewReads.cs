@@ -20,7 +20,8 @@ public static class TrialReviewReads
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
             TrialRetirementPaging.Apply(
-                WithProjectFacts(new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database, project),
+                WithGuideSections(WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+                    .Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database), database, project),
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Cursor,
                 request.EffectiveDetail == DetailLevel.Full ? null : request.Limit));
     }
@@ -31,11 +32,12 @@ public static class TrialReviewReads
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(projectPath, Absent(request), (database, project) =>
-            new TrialReviewCommands(database, parserPath).Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }));
+            WithDroppedGrammar(new TrialReviewCommands(database, parserPath)
+                .Read(request with { ProjectKey = ProjectWorkspaceKey.Compute(project) }), database));
     }
 
-    // Only the summary carries what the project knows beside the report: Guide sections (#1282) and an Apply refusal.
-    private static CommandOutcome<TrialReviewResult> WithProjectFacts(CommandOutcome<TrialReviewResult> read,
+    // Only the summary names the Guide sections the Proposal affects (#1282).
+    private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
         SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
         read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
             ? CommandOutcome<TrialReviewResult>.Success(available with
@@ -44,18 +46,42 @@ public static class TrialReviewReads
                 {
                     GuideSections = ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, available.Report.Pins.ProposalId),
-                    ApplyRefusal = ApplyRefusalOf(Trials.DroppedGrammarOfJob(database, available.Report.Pins.TrialJobId)),
                 },
             })
             : read;
 
-    // The same words Apply refuses with, so the Trial says it first.
-    private static TrialApplyRefusal? ApplyRefusalOf(DroppedGrammar? dropped) => dropped switch
+    // The stored report is about words; what the parser left out of the grammar comes from the Trial job's result.
+    internal static CommandOutcome<TrialReviewResult> WithDroppedGrammar(CommandOutcome<TrialReviewResult> read,
+        SIL.Motif.Host.Store.MotifDatabase database)
     {
-        { Introduced.Count: > 0 } => new(RefusalCodes.ApplyDroppedGrammar, Readiness.DescribeDroppedGrammar(dropped)),
-        { Checked: false } => new(RefusalCodes.ApplyNotReady, Readiness.DescribeUncheckedGrammar(dropped)),
-        _ => null,
-    };
+        if (read.Value is not AvailableTrialResult available) return read;
+        var dropped = Trials.DroppedGrammarOfJob(database, available.Report.Pins.TrialJobId);
+        if (dropped is null) return read;
+        return CommandOutcome<TrialReviewResult>.Success(available with
+        {
+            Report = available.Report with { DroppedGrammar = dropped, Gate = Gated(available.Report.Gate, dropped) },
+            Gate = Gated(available.Gate, dropped),
+        });
+    }
+
+    // A word verdict that is not green already fails a script, so only a green one changes.
+    private static TrialGate? Gated(TrialGate? gate, DroppedGrammar dropped)
+    {
+        if (gate is not { State: TrialGateState.Green } || dropped.IsClean) return gate;
+        return dropped.Introduced.Count > 0
+            ? gate with
+            {
+                State = TrialGateState.DroppedGrammar,
+                Reason = $"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}): " +
+                    $"{Readiness.DescribeDroppedGrammar(dropped)}. The word results are separate and unchanged by this.",
+            }
+            : gate with
+            {
+                State = TrialGateState.Unmeasured,
+                Reason = $"Apply will refuse this Proposal ({RefusalCodes.ApplyNotReady}): " +
+                    Readiness.DescribeUncheckedGrammar(dropped) + ".",
+            };
+    }
 
     /// <summary>The outcome of a read when the project has no Motif store yet.</summary>
     public static CommandOutcome<TrialReviewResult> Absent(ReviewReadRequest request)
@@ -93,10 +119,10 @@ public static class TrialReviewReads
             if (read.Value is TrialJobResult { ReportId: null })
                 read = commands.ProduceAsync(new ReviewProduceRequest(key, proposal, job, null)).GetAwaiter().GetResult();
             if (!read.Succeeded || read.Value is not AvailableTrialResult available) return read;
-            return TrialRetirementPaging.Apply(WithProjectFacts(CommandOutcome<TrialReviewResult>.Success(available with
+            return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database, project));
+            }), database), database, project));
         });
 
     /// <summary>
