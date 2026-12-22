@@ -1,5 +1,9 @@
 using System.Text.Json;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
@@ -163,6 +167,101 @@ public sealed partial class AutonomousApplyGateMatrixTests
         Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
     }
 
+    [Fact]
+    public void ARedeclarationAfterAWithdrawalIsCreditedToWhoeverRedeclared()
+    {
+        using var trial = DeclarableTrial.Record("capped");
+        var first = trial.Declare("cli:first", capped: ["beta"]);
+        trial.Declare("cli:first", capped: []);
+
+        var again = trial.Declare("cli:second", capped: ["beta"]);
+
+        Assert.NotEqual(first.ReportId, again.ReportId);
+        Assert.Equal("cli:second", Assert.Single(again.LaterDeclarations!).DeclaredBy);
+        Assert.Equal("cli:second", Assert.Single(trial.Green().LaterDeclarations!).DeclaredBy);
+    }
+
+    [Fact]
+    public void ARefreshOverlappingAWithdrawalDoesNotBringItBack()
+    {
+        using var trial = DeclarableTrial.Record("doubled+lost");
+        trial.Declare("cli:first", losses: ["beta"]);
+        TrialReviewPublisher.BeforeStoringForTests.Value = () =>
+        {
+            TrialReviewPublisher.BeforeStoringForTests.Value = null;
+            trial.Declare("cli:second", losses: []);
+        };
+
+        var report = trial.Declare("cli:third", gold: ["alpha\tintended"]);
+
+        Assert.Equal([TrialDeclarationKinds.GoldDoubled], report.LaterDeclarations!.Select(item => item.Kind));
+        Assert.Equal(TrialGateState.Loss, report.Gate!.State);
+        Assert.NotNull(trial.Check().Refusal);
+    }
+
+    [Fact]
+    public void ARefreshThatIsAlwaysOvertakenIsRefusedAsBusy()
+    {
+        using var trial = DeclarableTrial.Record("doubled+capped");
+        var turn = 0;
+        void Overtake()
+        {
+            TrialReviewPublisher.BeforeStoringForTests.Value = null;
+            trial.Declare("cli:other", gold: ["alpha\treason " + turn++]);
+            TrialReviewPublisher.BeforeStoringForTests.Value = Overtake;
+        }
+        TrialReviewPublisher.BeforeStoringForTests.Value = Overtake;
+
+        var outcome = trial.Produce("cli:first", capped: ["beta"]);
+        TrialReviewPublisher.BeforeStoringForTests.Value = null;
+
+        Assert.Equal(RefusalCodes.ProjectBusy, outcome.Refusal?.Code);
+        Assert.DoesNotContain(trial.Latest().LaterDeclarations!, item => item.Kind == TrialDeclarationKinds.ExpectedCapped);
+    }
+
+    [Theory]
+    [InlineData("capped", "--expect-capped", "beta\n")]
+    [InlineData("lost", "--expect-loss", "beta\n")]
+    public void AnEmptyFileWithdrawsWhatWasDeclared(string scenario, string flag, string lines)
+    {
+        using var trial = DeclarableTrial.Record(scenario);
+        Assert.Equal(0, trial.Refresh().ExitCode);
+        var undeclared = trial.Latest();
+        Assert.Equal(0, trial.Refresh(flag, lines).ExitCode);
+        Assert.Equal(TrialGateState.Green, trial.Latest().Gate!.State);
+
+        Assert.Equal(0, trial.Refresh(flag, "").ExitCode);
+
+        Assert.Equal(undeclared.ReportId, trial.Latest().ReportId);
+        Assert.Null(trial.Latest().LaterDeclarations);
+        Assert.NotEqual(TrialGateState.Green, trial.Latest().Gate!.State);
+    }
+
+    [Fact]
+    public void ADeclarationInCapitalsDoesNotExcuseTheWord()
+    {
+        using var trial = DeclarableTrial.Record("doubled");
+
+        Assert.Equal(0, trial.Refresh("--expect-gold-doubled", "ALPHA\tintended\n").ExitCode);
+
+        Assert.Equal(["alpha"], trial.Latest().HeldWords);
+        Assert.Equal(["ALPHA"], Assert.Single(trial.Latest().LaterDeclarations!).NotMeasured);
+    }
+
+    [Theory]
+    [InlineData("doubled+old-baseline")]
+    [InlineData("doubled+old-revision")]
+    public void ADeclarationDoesNotLiftTheRefusalOfAChangedProposalOrBaseline(string scenario)
+    {
+        using var trial = DeclarableTrial.Record(scenario);
+        var before = trial.Check().Refusal;
+
+        trial.Refresh("--expect-gold-doubled", "alpha\tintended\n");
+
+        Assert.NotNull(before);
+        Assert.NotNull(trial.Check().Refusal);
+    }
+
     private sealed class DeclarableTrial : IDisposable
     {
         private readonly SqliteProjectFixture _fixture = new();
@@ -219,7 +318,25 @@ public sealed partial class AutonomousApplyGateMatrixTests
             return Latest(database);
         }
 
-        private (string? Refusal, TrialGateWaiver? Waiver) Check()
+        internal CommandOutcome<TrialReviewResult> Produce(string by, string[]? losses = null, string[]? gold = null,
+            string[]? capped = null)
+        {
+            using var database = ProjectMotifDatabase.Open(_fixture.Project);
+            var outcome = new TrialReviewCommands(database).ProduceAsync(new ReviewProduceRequest(_key, _proposalId, null, null,
+                losses, null, gold, capped, by)).GetAwaiter().GetResult();
+            if (outcome.Succeeded)
+                PinReportParser(database, new ReviewReportId(Assert.IsType<AvailableTrialResult>(outcome.Value).Report.ReportId), "green");
+            return outcome;
+        }
+
+        internal ReportView Declare(string by, string[]? losses = null, string[]? gold = null, string[]? capped = null)
+        {
+            var outcome = Produce(by, losses, gold, capped);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            return Latest();
+        }
+
+        internal (string? Refusal, TrialGateWaiver? Waiver) Check()
         {
             using var database = ProjectMotifDatabase.Open(_fixture.Project);
             var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(_proposalId));

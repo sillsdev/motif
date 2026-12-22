@@ -342,12 +342,12 @@ public sealed partial class AutonomousApplyGateMatrixTests
     {
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
-        var proposalJson = scenario == "old-revision"
+        var proposalJson = scenario.Split('+').Contains("old-revision")
             ? JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId, operations = Array.Empty<object>() })
             : proposal.ProposalJson!;
         var saved = new BaselineRepository(database).GetCurrent(key)!;
         var baseline = saved.Token;
-        if (scenario == "old-baseline")
+        if (scenario.Split('+').Contains("old-baseline"))
             baseline = new BaselineToken(baseline.ProjectIdentity,
                 "sha256:" + new string('f', 64), baseline.ProjectionVersion, baseline.CapturedUtc, baseline.BundleDigest);
         string[] words = shape?.Select(word => word.Text).ToArray() ?? ["alpha", "beta"];

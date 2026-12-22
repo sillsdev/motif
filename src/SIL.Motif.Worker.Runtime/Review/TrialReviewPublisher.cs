@@ -31,6 +31,9 @@ public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? E
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
 {
+    /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
+    internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
+
     private const string Algorithm = "review-v4";
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
@@ -42,6 +45,18 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     public async Task<ReviewReportId> PublishAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Another publication of this Trial while this one is being built means combining again from that one.
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return await BuildAndStoreAsync(request, ledger, ct).ConfigureAwait(false); }
+            catch (ReviewReportMovedException) when (attempt < MaxAttempts) { }
+        }
+    }
+
+    private const int MaxAttempts = 3;
+
+    private async Task<ReviewReportId> BuildAndStoreAsync(ReviewPublishRequest request, TrialReviewLedger? ledger, CancellationToken ct)
+    {
         var job = new JobRepository(_database).Get(request.JobId) ?? throw new KeyNotFoundException("The Trial was not found.");
         if (!JobStateMachine.IsTerminal(job.Status)) throw new InvalidOperationException("The Trial has not finished.");
         var input = TrialJobInput.Parse(job.InputJson);
@@ -77,8 +92,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
         var reports = new ReviewReportRepository(_database);
-        var later = LaterDeclarations.Combine(reports.ReadLatestForTrial(job.JobId) is { } latest
-                ? reports.ReadManifest(new ReviewReportId(latest.ReportId))?.Summary.LaterDeclarations ?? [] : [],
+        var combinedFrom = reports.ReadLatestForTrial(job.JobId)?.ReportId;
+        var later = LaterDeclarations.Combine(combinedFrom is not null
+                ? reports.ReadManifest(new ReviewReportId(combinedFrom))?.Summary.LaterDeclarations ?? [] : [],
             input, request, inputs.Cases.Select(item => item.Word));
         var cappedWords = LaterDeclarations.Words((input.ExpectedCapped ?? [])
             .Concat(LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedCapped)));
@@ -101,7 +117,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .Concat((input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
                 .Concat(startLosses)
                 .Concat(declaredAfter.Select(item => item.Word)),
-            StringComparer.Ordinal);
+            LaterDeclarations.SameWord);
         var explicitCaseKeys = new List<string>();
         // The classifier drops these assertions, so only the inputs say that the case has them.
         var unmatchableAssertionKeys = inputs.Cases
@@ -255,7 +271,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
         }
         var facts = accumulator.Snapshot();
-        // A declaration made after the Trial is part of what the report was built from, so it changes the digest.
+        // Each later declaration, with who made it and when, is part of what the report was built from.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
         string digest;
         using (var hashing = new HashingCountingStream())
@@ -263,14 +279,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
                 job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm },
                 MotifJson.CreateOptions());
-            foreach (var (label, lines) in new[]
-            {
-                ("expected-losses", declaredLines),
-                ("expected-gold-doubled", LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled).Order(StringComparer.Ordinal).ToArray()),
-                ("expected-capped", LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedCapped).Order(StringComparer.Ordinal).ToArray()),
-            })
-                if (lines.Length > 0)
-                    hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + label + ":" + string.Join('\n', lines)));
+            foreach (var item in later.OrderBy(item => item.Kind, StringComparer.Ordinal))
+                hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + item.Kind + ":" + item.DeclaredBy + "\t" + item.DeclaredUtc +
+                    "\n" + string.Join('\n', item.Lines)));
             digest = "sha256:" + Convert.ToHexStringLower(hashing.GetHashAndReset());
         }
         var checkpoints = new[]
@@ -508,11 +519,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         if (parsimony is not null) sections.Add("parsimony");
         var publication = new ReviewReportPublication(inputs.ProjectKey, inputs.ProposalId, job.JobId, digest, report, references, estimate)
         { AvailableSections = sections,
+            CombinedFrom = new LatestReport(combinedFrom),
             IsDeltaIndexed = isDeltaIndexed,
             ExplicitCaseKeys = explicitCaseKeys,
             Provenance = provenance,
             SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? [])
                 .Concat(wordWorkRows ?? []), ct) };
+        BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
             Cases(inputs, before, after, WithTwins, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);

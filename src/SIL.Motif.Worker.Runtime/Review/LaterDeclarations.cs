@@ -1,4 +1,5 @@
 using System.Text;
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Worker.Jobs;
 
@@ -10,7 +11,12 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// </summary>
 internal static class LaterDeclarations
 {
-    private static string Key(string word) => word.Trim().Normalize(NormalizationForm.FormC);
+    /// <summary>Words are the same when their decomposed forms are; case still tells them apart.</summary>
+    internal static readonly IEqualityComparer<string> SameWord = EqualityComparer<string>.Create(
+        (left, right) => string.Equals(left is null ? null : Key(left), right is null ? null : Key(right), StringComparison.Ordinal),
+        word => Key(word).GetHashCode(StringComparison.Ordinal));
+
+    private static string Key(string word) => WordTypeKey.Of(word.Trim());
 
     private static string Word(string line) => Key(line.Split('\t', 2)[0]);
 

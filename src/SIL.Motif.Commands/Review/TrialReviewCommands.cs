@@ -201,6 +201,8 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 request.ExpectedGoldDoubled, request.ExpectedCapped, request.DeclaredBy), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));
         }
+        catch (ReviewReportMovedException exception)
+        { return Refused(RefusalCodes.ProjectBusy, FailureReason.Busy, exception.Message); }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         { return Refused(RefusalCodes.DifferenceNoBefore, FailureReason.Refused,
             "Exact retained evidence is unavailable; rerun the Trial. " + exception.Message); }
