@@ -109,12 +109,12 @@ try {
     # An edit during the run leaves no stamp, so edit-then-revert reruns the gate.
     $racing = Get-MotifTreeSnapshot -RepoRoot $root
     $racingKey = Get-MotifGateKey -Part @('racing', $racing.Hash)
-    $racingGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -TreeHash $racing.Hash
+    $racingGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -Snapshot $racing
     Set-Content -LiteralPath (Join-Path $root 'src/b.cs') -Value 'class B { int during; }'
     Complete-MotifGate $racingGate
     Set-Content -LiteralPath (Join-Path $root 'src/b.cs') -Value 'class B {}'
     Assert-Equal $false (Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey).Skip 'An edit during the run, then a revert, reruns the gate.'
-    $steadyGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -TreeHash $racing.Hash
+    $steadyGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -Snapshot (Get-MotifTreeSnapshot -RepoRoot $root)
     Complete-MotifGate $steadyGate
     Assert-Equal $true (Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey).Skip 'An unchanged tree during the run is stamped.'
 
@@ -316,6 +316,37 @@ try {
     foreach ($extension in $extensions) {
         if ("any/file$extension" -cnotmatch $docsInputs.Content) { throw "Check-Docs.ps1 reads $extension files, which its key lacks." }
     }
+
+    # A write during a gate leaves no stamp, even when undone; a write to a file the gate does not read keeps it.
+    Set-Content -LiteralPath (Join-Path $hygiene '.gitignore') -Value 'bin/'
+    function Get-Stamped([scriptblock] $During) {
+        $snapshot = Get-MotifTreeSnapshot -RepoRoot $hygiene
+        $gate = Start-MotifGate -RepoRoot $hygiene -Name 'test-hygiene' -Force -Snapshot $snapshot `
+            -Key (Get-MotifHygieneGateKey -Snapshot $snapshot -Gate 'test-hygiene') -Inputs (Get-MotifHygieneInputs -Gate 'test-hygiene')
+        & $During
+        Complete-MotifGate $gate
+        Test-Path -LiteralPath $gate.Path
+    }
+    $read = Join-Path $hygiene 'src/a.cs'
+    Assert-Equal $true (Get-Stamped {}) 'A gate over an untouched tree is stamped.'
+    Assert-Equal $false (Get-Stamped { Set-Content -LiteralPath $read -Value 'six' }) 'An edit during the gate leaves no stamp.'
+    Set-Content -LiteralPath $read -Value 'one'
+    Assert-Equal $false (Get-Stamped {
+            Set-Content -LiteralPath $read -Value 'six'
+            Set-Content -LiteralPath $read -Value 'one'
+        }) 'An edit undone during the gate leaves no stamp.'
+    if ($IsLinux) {
+        Assert-Equal $false (Get-Stamped {
+                $before = (Get-Item -LiteralPath $read).LastWriteTimeUtc
+                Set-Content -LiteralPath $read -Value 'six'
+                (Get-Item -LiteralPath $read).LastWriteTimeUtc = $before
+            }) 'A same-size edit that restores the write time leaves no stamp.'
+        Set-Content -LiteralPath $read -Value 'one'
+    }
+    $added = Join-Path $hygiene 'src/added.cs'
+    Assert-Equal $false (Get-Stamped { Set-Content -LiteralPath $added -Value 'new' }) 'A file added during the gate leaves no stamp.'
+    Assert-Equal $false (Get-Stamped { Remove-Item -LiteralPath $added }) 'A file removed during the gate leaves no stamp.'
+    Assert-Equal $true (Get-Stamped { Set-Content -LiteralPath (Join-Path $hygiene 'data/table.json') -Value 'six' }) 'An edit the gate does not read keeps its stamp.'
 
     # CI never uses stamps, even in a worktree that opted in.
     Enable-MotifGateStamps -RepoRoot $root
