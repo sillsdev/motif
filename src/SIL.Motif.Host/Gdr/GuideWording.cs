@@ -87,7 +87,7 @@ public static class GuideWording
             .OrderBy(item => item.Index).Select(item => item.Hit).ToArray();
     }
 
-    // Blanks front matter, fences, inline code and links in place, so line numbers still match the text.
+    // Blanks front matter, fences, inline code, links and their attributes in place, so line numbers still match.
     private static string Prose(string markdown)
     {
         var text = markdown.TrimStart('﻿').Replace("\r\n", "\n", StringComparison.Ordinal);
@@ -120,7 +120,16 @@ public static class GuideWording
         return Blank.Replace(builder.ToString(), found => Preserve(found.Value));
     }
 
-    private static readonly Regex Blank = new(@"`[^`\n]*`|\]\([^)\n]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>|https?://[^\s)>\]]+",
+    // A link destination, whose parentheses may nest, as in /lexicon/palit(2).
+    private const string Destination = @"\]\((?:<[^>\n]*>|(?>[^()\n]+|\((?<open>)|\)(?<-open>))*(?(open)(?!)))\)";
+
+    // One class or key=value pair of a FieldWorks Markdown attribute block; a quoted value may hold braces.
+    private const string Attribute =
+        @"(?:\.[a-z][a-z0-9_-]*|[a-z][a-z0-9-]*=(?:""(?:\\.|[^""\\\n])*""|'(?:\\.|[^'\\\n])*'|[a-z0-9_.:#/-]+))";
+
+    private static readonly Regex Blank = new(
+        @"`[^`\n]*`|" + Destination + @"(?:\{\s*" + Attribute + @"(?:\s+" + Attribute + @")*\s*\})?" +
+        @"|\]\([^)\n]*\)|<[a-z][a-z0-9+.-]*:[^>\s]*>|https?://[^\s)>\]]+",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, MatchTimeout);
 
     private static string Preserve(string text) => new(text.Select(c => c == '\n' ? '\n' : ' ').ToArray());
