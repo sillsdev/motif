@@ -252,9 +252,6 @@ internal sealed class TrialJobHandler
     /// <summary>Called when post-commit review publication fails so follow-on hooks avoid repeating an OOM.</summary>
     internal Action<string, Exception>? AfterPublishFailed { get; set; }
 
-    /// <summary>How long a parser stage of a Trial may run before it is reported as not checked.</summary>
-    internal TimeSpan StageTimeout { get; set; } = PanGlossInvoker.DefaultWallClockCap;
-
     /// <summary>Runs one claimed Trial job through to a terminal outcome, or parks it waiting for a Baseline.</summary>
     internal async Task<JobOutcome?> RunAsync(ClaimedJob claim, ProjectLocator project, CancellationToken cancellationToken)
     {
@@ -511,7 +508,13 @@ internal sealed class TrialJobHandler
             {
                 var grammarPhase = new JobStageProgress("grammar-health", 1, 2, "grammar-health");
                 claim.PublishStageProgress(grammarPhase);
-                var grammarWait = claim.ObserveParserWait(grammarPhase);
+                // Each check waits for its own slot, and one scope reports only one wait.
+                ParserWaitProgress? grammarWait = null;
+                void ObserveGrammarWait(bool waiting)
+                {
+                    if (waiting) grammarWait = claim.ObserveParserWait(grammarPhase);
+                    grammarWait?.Observe(waiting);
+                }
                 var snapshotPath = Path.Combine(scratchRoot, "grammar-snapshot.json");
                 ephemeralSnapshotPath = snapshotPath;
                 GrammarCheckResponse? pairedBaseline = null;
@@ -542,7 +545,7 @@ internal sealed class TrialJobHandler
                 var baselineIdentity = _baselineCheckIdentity?.Invoke();
                 var (grammarCheck, dropped) = await DroppedGrammarCheck.CheckAsync(Check, claim.Database,
                     baseline.Token, baseline.FwDataPath, candidate.GrammarPath, project.FieldWorksProjectIdentity,
-                    proposal, grammarWait.Observe, StageTimeout, cancellationToken,
+                    proposal, ObserveGrammarWait, cancellationToken,
                     baselineIdentity is null ? null : baselineIdentity.Identity ?? string.Empty,
                     reused =>
                     {
