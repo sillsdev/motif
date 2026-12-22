@@ -62,9 +62,6 @@ public static int Main(string[] args)
         InvocationOutput.Notice(NoticeKinds.Error, unusableBudget);
         return FailureEnvelope.ExitCodeFor(FailureReason.Refused);
     }
-    if (ArtifactInventoryCli.IsInvocation(args))
-        return ArtifactInventoryCli.Run(args, Console.Out, Console.Error,
-            MotifSettings.Text(MotifSettings.DeveloperCommands));
     if (args.Length > 0 && args[0] == "tunnel-supervise")
         return TunnelSuperviseCommand.RunAsync(args[1..]).GetAwaiter().GetResult();
     if (args.Length > 1 && args[0] == "mcp" && args[1] == "install")
@@ -172,10 +169,6 @@ private static int RunCore(
     // A leading --autonomous is the global flag; it moves behind the verb so the verb is still args[0].
     if (args is [CommandSurfacePolicy.AutonomousFlag, var leadingVerb, ..var afterVerb])
         args = [leadingVerb, CommandSurfacePolicy.AutonomousFlag, .. afterVerb];
-if (ArtifactInventoryCli.IsInvocation(args))
-    return ArtifactInventoryCli.Run(args, output, error,
-        environment.GetValueOrDefault(MotifSettings.DeveloperCommands));
-
 string ResolveRoot() => environment.TryGetValue(MotifSettings.WorkerRoot, out var root)
     && !string.IsNullOrWhiteSpace(root) ? root : RunnerOptions.DefaultRoot;
 

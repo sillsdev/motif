@@ -28,7 +28,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// <see cref="JobCommands"/>, <see cref="PendingChangesWorkflow"/>, <see cref="ReadStateCommands"/>,
 /// <see cref="PhonologyExampleCommands"/>,
 /// <see cref="Queries.WordContextQuery"/>, <see cref="Queries.WordTraceQuery"/>, <see cref="Queries.ObjectUsesQuery"/>,
-/// <see cref="Queries.InspectQuery"/>, and <see cref="Diagnostics.ArtifactRetentionCommands"/>.
+/// and <see cref="Queries.InspectQuery"/>.
 /// The project setup group reaches <see cref="ProjectCreateCommand"/> and <see cref="ProjectInitializationCommand"/>.
 /// The person-only project tag commands reach <see cref="ProjectTagCommands"/>.
 /// </summary>
@@ -400,8 +400,6 @@ public static class CommandCatalog
         new CommandDescriptor("setup skip", typeof(SkipSetupRequest), typeof(ProjectSetupResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "setup", new[] { "setup skip --project <fwdata> [--json]" }) },
         new CommandDescriptor("store relocate", typeof(StoreRelocateRequest), typeof(StoreRelocateResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store relocate --project <fwdata> --confirm \"" + StoreRelocateCommand.ConfirmationPhrase + "\" [--match-by-name] [--json]" }) },
         new CommandDescriptor("store prune", typeof(StorePruneRequest), typeof(StorePruneResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]" }) },
-        new CommandDescriptor("store artifacts", typeof(ArtifactInventoryRequest), typeof(ArtifactInventoryResponse),
-            CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store artifacts --root <worker-root> --stores <stores.json> --json" }) },
         new CommandDescriptor("texts list", typeof(TextInventoryRequest), typeof(TextInventoryResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "texts", new[] { "texts list --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }) },
         new CommandDescriptor("word read-state", typeof(WordReadStateRequest), typeof(WordReadStateResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "word", new[]
             {
@@ -482,7 +480,7 @@ public static class CommandCatalog
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--force] [--select <report|rows|stopped,...>] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--keep-case] [--write-receipt <file>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] (--expect-retired <file> | --expect-added <file> | --max-doubled <n> | --max-doubled-frac <0-1> | --expect-gold-doubled <file>)... [--keep-case] [--write-receipt <file>] [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...>]] [--json]" }) },
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...>]] [--json]" }) },
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "warnings", new[] { "warnings --project <fwdata> [--proposal <id>] [--kind <code>] [--left-out] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("grammar check", typeof(GrammarCheckRequest), typeof(GrammarCheckResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Project", "grammar", new[] { "grammar check --project <fwdata> [--stored-analyses budget|all|off] [--limit <1-200>] [--cursor <c>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("grammar progress", typeof(GrammarProgressRequest), typeof(GrammarProgressResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "grammar", new[] { "grammar progress --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }) },

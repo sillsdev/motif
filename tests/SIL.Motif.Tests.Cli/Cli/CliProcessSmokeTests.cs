@@ -45,16 +45,6 @@ public sealed class CliProcessSmokeTests : IDisposable
     }
 
     [Fact]
-    public async Task ArtifactInventoryRefusesMissingArgumentsFromARealProcess()
-    {
-        var result = await CliProcess.RunAsync(_root, null, true, "store", "artifacts", "--json");
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Empty(result.Output);
-        Assert.Contains("Usage: motif store artifacts", result.Error, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public async Task JobsListAllAnswersFromARealProcess()
     {
         var result = await CliProcess.RunAsync(_root, null, true, "jobs", "list", "--all", "--json");

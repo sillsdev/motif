@@ -71,6 +71,9 @@ the rule was broken.
   passes variadic arguments on the stack, so a fixed-signature import hands them garbage (a lock file
   created with a random mode). Create files through .NET (`FileStreamOptions.UnixCreateMode`); the
   `open` import opens existing files only. Symptom: EACCES on macos-15 (arm64) alone, never Intel.
+  One exception: `NativeFiles.TryShareBlocks` imports `ioctl` for Linux's `FICLONE`, which .NET has no
+  handle-based call for. Linux x64 and arm64 pass its one int in a register, and the call returns before the
+  import on every other system; do not widen that guard.
 - Unix checks permissions when a file is opened, so a read-only attribute leaves an already-open SQLite
   connection writable. Force a store failure in a test through a seam (for example
   `MOTIF_TEST_FAIL_RECEIPT_WRITE_FOR`), not through file attributes.

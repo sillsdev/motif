@@ -95,27 +95,6 @@ public sealed class CommandTextRendererReviewFindingsTests
     }
 
     [Fact]
-    public void ArtifactInventoryTextShowsArtifactDetailsAndBoundsLongLists()
-    {
-        var artifacts = Enumerable.Range(0, 12).Select(index => new ArtifactInventoryEntry(
-            $"artifacts/file-{index:D2}.bin", "assessment", 120 + index, 90 + index,
-            ["invocation/one"], "retained", "current-record", ["record/one"], true)).ToArray();
-        var response = new ArtifactInventoryResponse("/project", "stores-digest", true, true, true,
-            1400, [], artifacts, []);
-
-        var text = CommandTextRenderer.Render(CommandOutcome<ArtifactInventoryResponse>.Success(response), asJson: false).Output;
-
-        Assert.Contains("artifacts/file-00.bin", text, StringComparison.Ordinal);
-        Assert.Contains("assessment", text, StringComparison.Ordinal);
-        Assert.Contains("invocation/one", text, StringComparison.Ordinal);
-        Assert.Contains("retained", text, StringComparison.Ordinal);
-        Assert.Contains("120", text, StringComparison.Ordinal);
-        Assert.Contains("record/one", text, StringComparison.Ordinal);
-        Assert.Contains("and 2 more; use --json for all", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("artifacts/file-10.bin", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void NotebookRecordTypeTextBoundsLongLists()
     {
         var response = new NotebookRecordTypesResponse(Enumerable.Range(0, 12)

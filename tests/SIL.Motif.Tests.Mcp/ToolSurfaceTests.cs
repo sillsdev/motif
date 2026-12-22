@@ -206,7 +206,6 @@ public sealed class ToolSurfaceTests
         "source set-name",
         "source set-versification",
         "split",
-        "store artifacts",
         "store restore",
         "store restore-point",
         "trial --pending",
@@ -262,14 +261,6 @@ public sealed class ToolSurfaceTests
             "store restore-point",
         }, optedOut);
 
-        var artifactInventory = Assert.Single(CommandCatalog.All,
-            command => command.Name == "store artifacts");
-        Assert.Equal(CommandSurface.Developer, artifactInventory.Surface);
-        Assert.NotEqual(AgentClass.HumanOnly, artifactInventory.Agent);
-        Assert.False(artifactInventory.IsAgentTool);
-        Assert.DoesNotContain(AgentTools.All,
-            tool => tool.Requests.Contains(artifactInventory.RequestType));
-
         var numeralEditors = CommandCatalog.All.Where(command =>
             command.Name is "compose-edit-part-of-speech-inflection-class-default" or
                 "compose-edit-affix-inflection-classes" or "compose-edit-inflection-class-parent" or "compose-edit-stem-allomorph-stem-name" or
@@ -296,7 +287,7 @@ public sealed class ToolSurfaceTests
         Assert.All(CommandCatalog.All.Except(numeralEditors).Where(command =>
             command.Name is not ("store backup" or "store restore" or "store restore-point") &&
             command.Name is not ("project tag" or "project copy") && command.Name != "proposal trial" &&
-            command.Name != "store artifacts" && command.Name != "store prune" && command.Name != "store relocate" &&
+            command.Name != "store prune" && command.Name != "store relocate" &&
             command.Name != "worker stop"), command =>
             Assert.True(command.ExposeAsAgentTool));
     }

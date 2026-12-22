@@ -94,7 +94,6 @@ public static class CommandTextRenderer
             CorpusViewerDocument r => RenderCorpusViewerDocument(r),
             CorpusRangeResponse r => RenderCorpusRange(r),
             RebuildCorpusIndexResponse r => $"Indexed {r.CorpusCount:N0} Corpora.{Environment.NewLine}",
-            ArtifactInventoryResponse r => RenderArtifactInventory(r),
             PhonologyExamplesSavedResponse r => RenderPhonologyExamplesSaved(r),
             PhonologyExamplesListResponse r => RenderPhonologyExamplesList(r),
             PhonologyExamplesPageResponse r => RenderPhonologyExamplesPage(r),
@@ -226,36 +225,6 @@ public static class CommandTextRenderer
             _ => throw new NotSupportedException($"No text rendering registered for '{typeof(T)}'."),
         };
         return new CommandResult(0, text);
-    }
-
-    private static string RenderArtifactInventory(ArtifactInventoryResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"Artifact inventory at {response.RootPath}: {response.Artifacts.Count:N0} artifact(s) in {response.Stores.Count:N0} store(s).");
-        text.AppendLine($"Inventory: {(response.InventoryComplete ? "complete" : "incomplete")}; " +
-            $"reference domain: {(response.ReferenceDomainComplete ? "complete" : "incomplete")}; " +
-            $"declared complete: {response.ReferenceDomainDeclaredComplete}.");
-        if (response.LogicalBytes is { } bytes) text.AppendLine($"Logical size: {bytes:N0} bytes.");
-        foreach (var store in response.Stores.Take(TextListLimit))
-            text.AppendLine($"  Store {store.DatabasePath}: {store.Status} ({store.ReasonCode}); " +
-                $"schema {store.SchemaVersion?.ToString(CultureInfo.CurrentCulture) ?? "unknown"}; " +
-                $"snapshot {store.SnapshotSha256 ?? "unavailable"}.");
-        AppendTextListOverflow(text, response.Stores.Count, TextListLimit);
-        foreach (var artifact in response.Artifacts.Take(TextListLimit))
-        {
-            text.AppendLine($"  {artifact.Family}: {artifact.Path}; logical " +
-                $"{artifact.LogicalBytes?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} bytes, allocated " +
-                $"{artifact.AllocatedBytes?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} bytes; " +
-                $"{artifact.Disposition} ({artifact.ReasonCode}); references " +
-                $"{(artifact.ReferenceDomainComplete ? "complete" : "incomplete")}.");
-            RenderLimitedValues(text, "    owners", artifact.OwnerInvocationIds, id => id);
-            RenderLimitedValues(text, "    retained by", artifact.RetainingRecordIds, id => id);
-        }
-        AppendTextListOverflow(text, response.Artifacts.Count, TextListLimit);
-        foreach (var diagnostic in response.Diagnostics.Take(TextListLimit))
-            text.AppendLine($"  {diagnostic.Code}" + (diagnostic.Path is null ? "." : $": {diagnostic.Path}"));
-        AppendTextListOverflow(text, response.Diagnostics.Count, TextListLimit);
-        return text.ToString();
     }
 
     private static string RenderCorpusViewerDocument(CorpusViewerDocument response)

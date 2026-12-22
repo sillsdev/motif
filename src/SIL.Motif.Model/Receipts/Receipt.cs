@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Review;
 using System.Collections.Generic;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Model.AppliedLog;
@@ -109,8 +110,10 @@ public sealed record Receipt(
 /// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, each as the word, a tab and the reason; null when none.</param>
 /// <param name="DeclaredSetsDigest">A digest of the report digest and every declared set the Apply used, so a lane can check them.</param>
 /// <param name="ExpectedCapped">The declared words that stopped on a parser budget (work or memory limit) and were let through (expected-capped); null when none.</param>
+/// <param name="LaterDeclarations">What was declared after the Trial finished, and by whom; null when nothing was.</param>
 public sealed record TrialGateWaiver(string ReportId, string ReportDigest, IReadOnlyList<WaivedLoss> Losses,
-    IReadOnlyList<string>? GoldDoubled = null, string? DeclaredSetsDigest = null, IReadOnlyList<string>? ExpectedCapped = null);
+    IReadOnlyList<string>? GoldDoubled = null, string? DeclaredSetsDigest = null, IReadOnlyList<string>? ExpectedCapped = null,
+    IReadOnlyList<TrialLaterDeclaration>? LaterDeclarations = null);
 
 /// <summary>One waived word: when it was declared, what was named and which Readings the Trial saw it lose.</summary>
 /// <param name="Word">The waived word.</param>

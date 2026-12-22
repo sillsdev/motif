@@ -84,5 +84,7 @@ public sealed record BeforeEvidenceReport(
 /// <param name="GoldDoubled">The gold words declared as allowed to gain a Reading, each as the word, a tab and the reason.</param>
 /// <param name="ExpectedCapped">The declared words that stopped on a parser budget (work or memory limit) and were let through (expected-capped).</param>
 /// <param name="Digest">A digest of the report digest and every declared set; the same value is saved in the Receipt.</param>
+/// <param name="LaterDeclarations">What was declared after the Trial finished, and by whom; null when nothing was.</param>
 public sealed record DeclaredSetsEcho(string ReportId, string ReportDigest, IReadOnlyList<string> ExpectedLosses,
-    IReadOnlyList<string> GoldDoubled, IReadOnlyList<string> ExpectedCapped, string Digest);
+    IReadOnlyList<string> GoldDoubled, IReadOnlyList<string> ExpectedCapped, string Digest,
+    IReadOnlyList<SIL.Motif.Contract.Review.TrialLaterDeclaration>? LaterDeclarations = null);
