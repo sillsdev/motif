@@ -29,8 +29,15 @@ $script:FullRunSourcePatterns = @(
 # Changes no test reads, unless a test names the file in a string literal.
 $script:InertPatterns = @('^docs/', '^site/', '^plugin/', '^licenses/', '\.md$', '^LICENSE$', '^\.github/', '^\.gitignore$', '^\.gitattributes$')
 
+# A registration that finds types by scanning an assembly: with one in the product, a new file can change behaviour by itself.
+$script:ScanRegistrationPattern = 'With(Tools|Prompts|Resources)FromAssembly|ApplyConfigurationsFromAssembly|FromAssembl(y|ies)(Of|Containing)?[<(]|RegisterAssemblyTypes'
+$script:TypeDiscoveryPattern = '\.GetTypes\(|GetExportedTypes\(|DefinedTypes'
+
 # What a developer machine may run in one go, in recorded test-seconds, and what a class nobody has timed counts for.
 $script:LocalCapSeconds = 1000.0
+# Both narrowings are switches so a replay can measure each one against the wide rule.
+$script:NarrowNewFiles = $true
+$script:NarrowContent = $true
 $script:UnrecordedClassSeconds = 10.0
 
 # GitHub Actions sets CI=true; the same test test.ps1 uses to exempt CI from its stale-binary refusal.
@@ -584,6 +591,115 @@ function Find-MotifWordMentions {
     return @($found | ForEach-Object { [string] $_ })
 }
 
+# git grep over the tree being selected: the commit -Head names, else the working tree with untracked files. A scope
+# is a folder and a path filter, not a wildcard pathspec: PowerShell would expand one against the current directory.
+function Find-MotifSource {
+    param([string] $RepoRoot, [string] $Head, [string] $Pattern, [ValidateSet('source', 'project', 'test')][string] $Scope, [hashtable] $Cache)
+    $key = "$Scope|$Pattern"
+    if ($Cache.ContainsKey($key)) { return $Cache[$key] }
+    $folder, $filter = switch ($Scope) {
+        'source' { 'src', '\.cs$' }
+        'project' { 'src', '\.csproj$' }
+        'test' { 'tests', '^tests/SIL\.Motif\.Tests\.[^/]+/.*\.cs$' }
+    }
+    $arguments = @('grep', '-l', '-E') + $(if ($Head) { @('-e', $Pattern, $Head) } else { @('--untracked', '-e', $Pattern) }) + @('--', $folder)
+    $found = @(foreach ($line in @(& git -C $RepoRoot @arguments 2>$null)) {
+        $path = if ($Head) { ([string] $line).Substring($Head.Length + 1) } else { [string] $line }
+        if ($path -match $filter) { $path }
+    })
+    $Cache[$key] = $found
+    return $found
+}
+
+function Read-MotifSource {
+    param([string] $RepoRoot, [string] $Head, [string] $Path)
+    if ($Head) { return (& git -C $RepoRoot show "${Head}:$Path" 2>$null) -join "`n" }
+    return [string] (Get-Content -LiteralPath (Join-Path $RepoRoot $Path) -Raw -ErrorAction SilentlyContinue)
+}
+
+# Why a new source file can reach a test that no changed line leads to; empty when it cannot.
+function Get-MotifNewFileReach {
+    param([string] $RepoRoot, [string] $Head, [string] $Path, [string[]] $Added, [hashtable] $Cache)
+    $text = Read-MotifSource $RepoRoot $Head $Path
+    if ($text -match '\bModuleInitializer\b') { return 'holds a module initializer' }
+    if ($text -match '(?m)^\s*global\s+using\b') { return 'holds a global using' }
+    if ($text -match '\[\s*(assembly|module)\s*:') { return 'holds an assembly attribute' }
+    foreach ($match in [regex]::Matches($text, '\bpartial\s+(?:class|record(?:\s+(?:class|struct))?|struct|interface)\s+(\w+)')) {
+        $name = $match.Groups[1].Value
+        $other = @(Find-MotifSource $RepoRoot $Head "(class|struct|interface|record)[[:space:]]+$name\b" 'source' $Cache | Where-Object { $_ -notin $Added })
+        if ($other.Count -gt 0) { return "is part of the existing type $name" }
+    }
+    if (@(Find-MotifSource $RepoRoot $Head $script:ScanRegistrationPattern 'source' $Cache).Count -gt 0) { return 'may be registered by an assembly scan' }
+    return ''
+}
+
+# Product files that discover types by reflection, each with the project folder it scans; empty when nothing names it.
+function Get-MotifProductScans {
+    param([string] $RepoRoot, [string] $Head, [hashtable] $Cache)
+    foreach ($path in Find-MotifSource $RepoRoot $Head $script:TypeDiscoveryPattern 'source' $Cache) {
+        $text = Read-MotifSource $RepoRoot $Head $path
+        $named = @([regex]::Matches($text, "typeof\(\s*(?:\w+\.)*(\w+)\s*\)\s*\.\s*Assembly\s*(?:$($script:TypeDiscoveryPattern))"))
+        if ($named.Count -lt [regex]::Matches($text, $script:TypeDiscoveryPattern).Count) { [pscustomobject]@{ Path = $path; Project = '' } }
+        foreach ($match in $named) {
+            $type = $match.Groups[1].Value
+            $declared = @(Find-MotifSource $RepoRoot $Head "(class|struct|interface|record|enum)[[:space:]]+$type\b" 'source' $Cache)
+            $project = if ($declared.Count -gt 0 -and $declared[0] -match '^(src/[^/]+/)') { $Matches[1] } else { '' }
+            [pscustomobject]@{ Path = $path; Project = $project }
+        }
+    }
+}
+
+# Test files that look at the product as a whole: they reflect over an assembly or walk its source files.
+function Get-MotifProductWideTestFiles {
+    param([string] $RepoRoot, [string] $Head, [hashtable] $Cache)
+    $reflecting = @(Find-MotifSource $RepoRoot $Head $script:TypeDiscoveryPattern 'test' $Cache)
+    $walking = @(Find-MotifSource $RepoRoot $Head 'EnumerateFiles|GetFiles' 'test' $Cache)
+    $atSource = @(Find-MotifSource $RepoRoot $Head '"src["/]' 'test' $Cache)
+    return @($reflecting + @($walking | Where-Object { $_ -in $atSource }) | Sort-Object -Unique)
+}
+
+<#
+  .SYNOPSIS
+  What reads a content file of a product project: the source files that load it and the test files that name it.
+
+  .DESCRIPTION
+  A loader reads embedded resources. Loaders that name the file come first, else those that name one of its folders,
+  else every loader of the project and of the projects that embed it. Tests are those that name the file, a loader
+  type, or the project's folder. $null when no source file loads it, so the caller keeps the wide rule.
+#>
+function Get-MotifContentReaders {
+    param([string] $RepoRoot, [string] $Head, [string] $Path, [hashtable] $Cache)
+    if ($Path -notmatch '^src/([^/]+)/(.+)$') { return $null }
+    $project = $Matches[1]
+    $folders = @($Matches[2].Split('/') | Select-Object -SkipLast 1 | Where-Object { $_ -ne 'Content' -and $_.Length -gt 2 })
+    $name = [regex]::Escape([IO.Path]::GetFileName($Path))
+    $owners = @("src/$project/")
+    foreach ($file in Find-MotifSource $RepoRoot $Head "<(EmbeddedResource|Content)[[:space:]].*[\\/]$project[\\/]" 'project' $Cache) {
+        $owners += ($file -replace '[^/]+$', '')
+    }
+    $readers = @(Find-MotifSource $RepoRoot $Head 'GetManifestResource|ManifestResourceLookup\.' 'source' $Cache)
+    $naming = @(Find-MotifSource $RepoRoot $Head "`"([^`"]*[/.])?$name`"" 'source' $Cache)
+    $loaders = @($readers | Where-Object { $_ -in $naming })
+    if ($loaders.Count -eq 0) {
+        $owned = @($readers | Where-Object { $reader = $_; @($owners | Where-Object { $reader.StartsWith($_, [StringComparison]::Ordinal) }).Count -gt 0 })
+        foreach ($folder in $folders) {
+            $inFolder = @(Find-MotifSource $RepoRoot $Head "[`"/]$([regex]::Escape($folder))[`"/]" 'source' $Cache)
+            $loaders += @($owned | Where-Object { $_ -in $inFolder })
+        }
+        if ($loaders.Count -eq 0) { $loaders = $owned }
+    }
+    if ($loaders.Count -eq 0) { return $null }
+    $loaders = @($loaders + $naming | Sort-Object -Unique)
+
+    $types = @(foreach ($loader in $loaders) {
+        [regex]::Matches((Read-MotifSource $RepoRoot $Head $loader), '(?m)^\s*(?:(?:public|internal|sealed|static|partial)\s+)*class\s+(\w+)') | ForEach-Object { $_.Groups[1].Value }
+    }) | Sort-Object -Unique
+    $patterns = @("[`"/.]$name`"", "[`"/\\]$([regex]::Escape($project))[`"/\\]")
+    if ($types) { $patterns += "\b($($types -join '|'))\b" }
+    $tests = @(foreach ($pattern in $patterns) { Find-MotifSource $RepoRoot $Head $pattern 'test' $Cache })
+    return [pscustomobject]@{ Loaders = $loaders; Tests = @($tests | Sort-Object -Unique) }
+}
+
 <#
   .SYNOPSIS
   Chooses the test classes a diff needs, or says why the whole suite is needed.
@@ -697,6 +813,19 @@ function Select-MotifChangedTests {
         }
         return $any
     }
+    # The mapped classes these test files declare.
+    function Add-ByTestFiles([string[]] $paths, [string] $reason) {
+        foreach ($path in $paths) {
+            if (-not $declaredIn.ContainsKey($path)) { $declaredIn[$path] = @(Get-MotifDeclaredClassEntries (Read-MotifSource $RepoRoot $Head $path)) }
+            foreach ($entry in $declaredIn[$path]) {
+                if ($entry.EndsWith('*')) { continue }
+                if ($classes.ContainsKey($entry)) { Add-Class $entry $reason }
+            }
+        }
+    }
+    $declaredIn = @{}
+    $grepCache = @{}
+    $added = @($changes | Where-Object Status -eq 'A' | ForEach-Object Path)
     # Entries for classes that are new or edited in a changed test file; they may not be in the map at all.
     $declared = [System.Collections.Generic.List[object]]::new()
     $anyCodeChange = $false
@@ -709,7 +838,8 @@ function Select-MotifChangedTests {
         }
         if ($path -match '\.cs$') {
             $anyCodeChange = $true
-            $known = $fileIndex.ContainsKey($path) -and -not $drifted.Contains($path)
+            # A map cannot hold a file the diff adds; one it does hold under that name is an older file.
+            $known = $change.Status -ne 'A' -and $fileIndex.ContainsKey($path) -and -not $drifted.Contains($path)
             if ($known) {
                 foreach ($name in (Get-Coverers $fileIndex[$path])) { Add-Class $name "covers $path" }
             }
@@ -721,7 +851,7 @@ function Select-MotifChangedTests {
                 foreach ($entry in $entries) { $declared.Add([pscustomobject]@{ Entry = $entry; Project = $(if ($path -match '^tests/([^/]+)/') { $Matches[1] } else { '' }) }) }
             }
             if ($known) { continue }
-            $why = if ($drifted.Contains($path)) { 'changed since the map was built' } else { 'not in the map' }
+            $why = if ($change.Status -eq 'A') { 'new' } elseif ($drifted.Contains($path)) { 'changed since the map was built' } else { 'not in the map' }
             if ($path -match '^tests/(SIL\.Motif\.Tests\.Support|Shared)/') {
                 Add-Full "$path is shared test infrastructure and $why"
             }
@@ -731,6 +861,23 @@ function Select-MotifChangedTests {
             }
             elseif ($path -match '^((src|spikes)/[^/]+)/') {
                 $project = $Matches[1] + '/'
+                if ($script:NarrowNewFiles -and $change.Status -eq 'A' -and $path.StartsWith('src/', [StringComparison]::Ordinal) -and
+                    @($map.files | Where-Object { ([string] $_).StartsWith($project, [StringComparison]::Ordinal) }).Count -gt 0) {
+                    $reach = Get-MotifNewFileReach $RepoRoot $Head $path $added $grepCache
+                    $scans = @(Get-MotifProductScans $RepoRoot $Head $grepCache)
+                    if (-not $reach -and @($scans | Where-Object { -not $_.Project -or ($_.Project -eq $project -and -not $fileIndex.ContainsKey($_.Path)) }).Count -gt 0) {
+                        $reach = 'may be found by a reflection scan the map cannot place'
+                    }
+                    if (-not $reach) {
+                        foreach ($scan in @($scans | Where-Object { $_.Project -eq $project })) {
+                            foreach ($name in (Get-Coverers $fileIndex[$scan.Path])) { Add-Class $name "$($scan.Path) may discover $path" }
+                        }
+                        Add-ByTestFiles (Get-MotifProductWideTestFiles $RepoRoot $Head $grepCache) "looks at the whole product, so at $path"
+                        $selection.Ignored.Add("$path (new): tests reach it through the changed files")
+                        continue
+                    }
+                    $why = "new, $reach"
+                }
                 if (-not (Add-ByPrefix $project "$path ($why): every class that covers $project")) {
                     Add-Full "$path ($why) and no class covers anything in $project"
                 }
@@ -739,6 +886,18 @@ function Select-MotifChangedTests {
             continue
         }
 
+        # Content of a product project runs what loads it and the tests that name it.
+        if ($script:NarrowContent -and $path -match '^src/' -and $path -notmatch '\.resx$|(^|/)(obj|bin)/' -and ($path -match '/Content/' -or $path -notmatch '\.md$')) {
+            $content = Get-MotifContentReaders $RepoRoot $Head $path $grepCache
+            $loaded = @(if ($content) { $content.Loaders | Where-Object { $fileIndex.ContainsKey($_) } })
+            if ($loaded.Count -gt 0) {
+                foreach ($loader in $loaded) {
+                    foreach ($className in (Get-Coverers $fileIndex[$loader])) { Add-Class $className "$path is loaded by $loader" }
+                }
+                Add-ByTestFiles $content.Tests "names $path or what loads it"
+                $anyCodeChange = $true; continue
+            }
+        }
         # Non-code files: tests read them by name, or the project's code does.
         $name = [IO.Path]::GetFileName($path)
         $stem = $name -replace '\.[^.]+$', ''

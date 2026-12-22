@@ -75,9 +75,9 @@ $mapPath = Join-Path $outside 'map.json'
     Assert-True ($plan.Projects.ContainsKey('SIL.Motif.Tests.A')) 'the new class puts its project in the plan'
     Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/NewTests.cs')
 
-    # A new source file runs every class that covers anything in its project.
+    # Old tests reach a new source file only through a changed file, which selects them, so it adds no class itself.
     Write-RepoFile 'src/SIL.Motif.A/Fresh.cs' 'class Fresh {}'
-    Assert-Classes (Select-Now) @('T.OneTests', 'T.TwoTests', 'T.Smoke') 'new file in a covered project'
+    Assert-Classes (Select-Now) @('T.Smoke') 'new file in a covered project'
     Remove-Item (Join-Path $root 'src/SIL.Motif.A/Fresh.cs')
 
     # A new source file in a project nothing covers, and shared test code that is not in the map, run everything.
@@ -163,6 +163,93 @@ $mapPath = Join-Path $outside 'map.json'
     $drift = Select-MotifChangedTests -RepoRoot $root -MapPath $mapPath -Base $baseNow -SmokePath $smoke
     Assert-Classes $drift @('T.OneTests', 'T.TwoTests', 'T.Smoke') 'a drifted file'
     Invoke-Git checkout -q -- .
+
+    # The ways an unchanged test can reach a new file or a content file, on their own base and map.
+    $before = (& git -C $root rev-parse HEAD).Trim()
+    Write-RepoFile 'src/SIL.Motif.A/Marker.cs' 'public class Marker {}'
+    Write-RepoFile 'src/SIL.Motif.H/Help.cs' 'class Help { object R() => typeof(Help).Assembly.GetManifestResourceNames(); string Folder = "commands"; }'
+    Write-RepoFile 'src/SIL.Motif.H/Keys.cs' 'class Keys { object R() => typeof(Keys).Assembly.GetManifestResourceStream("help/shortcuts.json"); }'
+    Write-RepoFile 'src/SIL.Motif.H/Other.cs' 'class Other {}'
+    Write-RepoFile 'src/SIL.Motif.H/Content/en/commands/x.md' 'x'
+    Write-RepoFile 'src/SIL.Motif.H/Content/en/commands/y.md' 'y'
+    Write-RepoFile 'src/SIL.Motif.H/Content/shortcuts.json' '{}'
+    Write-RepoFile 'src/SIL.Motif.N/Lonely.cs' 'class Lonely {}'
+    Write-RepoFile 'src/SIL.Motif.N/Content/n.txt' 'n'
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/PageTests.cs' "namespace T;`npublic class PageTests { [Fact] public void A() => Read(`"commands/x.md`"); }"
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/LoaderTests.cs' "namespace T;`npublic class LoaderTests { [Fact] public void A() => new Help(); }"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m fixtures
+    $contentBase = (& git -C $root rev-parse HEAD).Trim()
+    $wider = $map | ConvertTo-Json -Depth 5 | ConvertFrom-Json -AsHashtable
+    $wider.commit = $contentBase
+    $wider.files = @($wider.files) + @('src/SIL.Motif.A/Marker.cs', 'src/SIL.Motif.H/Help.cs', 'src/SIL.Motif.H/Keys.cs', 'src/SIL.Motif.H/Other.cs', 'src/SIL.Motif.N/Lonely.cs')
+    $at = @{}; for ($i = 0; $i -lt $wider.files.Count; $i++) { $at[$wider.files[$i]] = $i }
+    foreach ($pair in @(
+            @('T.MarkerUser', 'src/SIL.Motif.A/Marker.cs'), @('T.HelpUser', 'src/SIL.Motif.H/Help.cs'), @('T.KeysUser', 'src/SIL.Motif.H/Keys.cs'),
+            @('T.OtherUser', 'src/SIL.Motif.H/Other.cs'), @('T.LonelyUser', 'src/SIL.Motif.N/Lonely.cs'), @('T.PageTests', 'src/SIL.Motif.B/Three.cs'),
+            @('T.LoaderTests', 'src/SIL.Motif.B/Three.cs'), @('T.ScanUser', 'src/SIL.Motif.B/Three.cs'), @('T.ReflectTests', 'src/SIL.Motif.B/Three.cs'),
+            @('T.SourceTests', 'src/SIL.Motif.B/Three.cs'))) {
+        $wider.classes[$pair[0]] = @{ p = 'SIL.Motif.Tests.A'; s = 1.0; t = 1; k = 0; x = 0; f = @($at[$pair[1]]) }
+    }
+    $widerPath = Join-Path $outside 'wider.json'
+    function Save-Wider { $wider | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $widerPath }
+    Save-Wider
+    function Select-Content { Select-MotifChangedTests -RepoRoot $root -MapPath $widerPath -Base $contentBase -SmokePath $smoke }
+    function Assert-New([string] $text, [string[]] $expected, [string] $message, [string] $path = 'src/SIL.Motif.A/Fresh.cs') {
+        Write-RepoFile $path $text
+        Assert-Classes (Select-Content) $expected $message
+        Remove-Item (Join-Path $root $path)
+    }
+    $wholeA = @('T.OneTests', 'T.TwoTests', 'T.MarkerUser', 'T.Smoke')
+
+    Assert-New 'class Fresh {}' @('T.Smoke') 'a plain new file'
+    Assert-New 'partial class Fresh {}' @('T.Smoke') 'a new partial type of its own'
+    Assert-New 'public partial class Marker { }' $wholeA 'a new part of an existing type'
+    Assert-New 'global using System;' $wholeA 'a global using'
+    Assert-New '[assembly: System.CLSCompliant(true)]' $wholeA 'an assembly attribute'
+    Assert-New 'class Fresh { [System.Runtime.CompilerServices.ModuleInitializer] internal static void Go() {} }' $wholeA 'a module initializer'
+
+    # A registration by assembly scan anywhere in the product picks up new types with no changed line.
+    Write-RepoFile 'src/SIL.Motif.B/Register.cs' 'class Register { void Go(object b) => b.WithToolsFromAssembly(); }'
+    Invoke-Git add -A
+    Invoke-Git commit -q -m register
+    $contentBase = (& git -C $root rev-parse HEAD).Trim(); $wider.commit = $contentBase; Save-Wider
+    Assert-New 'class Fresh {}' $wholeA 'a new file beside a dependency-injection scan'
+    Invoke-Git rm -q src/SIL.Motif.B/Register.cs
+
+    # A reflection scan reaches a new type only through the file that scans: its classes run, not the whole project.
+    Write-RepoFile 'src/SIL.Motif.B/Three.cs' "class Three {`n  object T() => typeof(Marker)`n    .Assembly`n    .GetTypes();`n}"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m scan
+    $contentBase = (& git -C $root rev-parse HEAD).Trim(); $wider.commit = $contentBase; Save-Wider
+    $threeUsers = @($wider.classes.Keys | Where-Object { $wider.classes[$_].f -contains $at['src/SIL.Motif.B/Three.cs'] })
+    Assert-New 'class Fresh {}' (@($threeUsers) + 'T.Smoke' | Select-Object -Unique) 'a new file in a scanned project'
+    Assert-New 'class Fresh {}' @('T.Smoke') 'a new file in a project nothing scans' 'src/SIL.Motif.N/Fresh.cs'
+    Write-RepoFile 'src/SIL.Motif.B/Three.cs' 'class Three { object T(System.Reflection.Assembly a) => a.GetTypes(); }'
+    Invoke-Git commit -q -am unresolved
+    $contentBase = (& git -C $root rev-parse HEAD).Trim(); $wider.commit = $contentBase; Save-Wider
+    Assert-New 'class Fresh {}' $wholeA 'a scan of an assembly nothing names keeps the wide rule'
+    Write-RepoFile 'src/SIL.Motif.B/Three.cs' 'class Three {}'
+
+    # Tests that reflect over a product assembly or read the product's sources run for any new file.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/ReflectTests.cs' "namespace T;`npublic class ReflectTests { [Fact] public void A() => typeof(Marker).Assembly.GetTypes(); }"
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/SourceTests.cs' "namespace T;`npublic class SourceTests { [Fact] public void A() => Directory.EnumerateFiles(Path.Combine(Root, `"src`"), `"*.cs`"); }"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m scanners
+    $contentBase = (& git -C $root rev-parse HEAD).Trim(); $wider.commit = $contentBase; Save-Wider
+    Assert-New 'class Fresh {}' @('T.ReflectTests', 'T.SourceTests', 'T.Smoke') 'reflecting and source-reading tests'
+
+    # Content runs what reads it: the loaders' classes and the tests that name the file or a loader.
+    function Assert-Content([string] $path, [string[]] $expected, [string] $message) {
+        Add-Content -LiteralPath (Join-Path $root $path) -Value ' '
+        Assert-Classes (Select-Content) $expected $message
+        Invoke-Git checkout -q -- $path
+    }
+    Assert-Content 'src/SIL.Motif.H/Content/en/commands/x.md' @('T.HelpUser', 'T.PageTests', 'T.LoaderTests', 'T.Smoke') 'a page a test names'
+    Assert-Content 'src/SIL.Motif.H/Content/en/commands/y.md' @('T.HelpUser', 'T.LoaderTests', 'T.Smoke') 'a page only its loader reaches'
+    Assert-Content 'src/SIL.Motif.H/Content/shortcuts.json' @('T.KeysUser', 'T.Smoke') 'a file one loader names'
+    Assert-Content 'src/SIL.Motif.N/Content/n.txt' @('T.LonelyUser', 'T.Smoke') 'content with no known reader keeps the whole project'
+    Invoke-Git reset -q --hard $before
 
     # The shared map folder: only the newest ancestor map within the limit is found.
     $shared = Join-Path $outside 'shared'
