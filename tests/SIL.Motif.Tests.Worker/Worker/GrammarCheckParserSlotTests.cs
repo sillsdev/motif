@@ -39,8 +39,7 @@ public sealed class GrammarCheckParserSlotTests : IDisposable
     public async Task ACheckGrantedASlotAfterMoreThanTheLimitStillRunsAndReports()
     {
         using var holder = await HoldTheSlotAsync();
-        // The queue polls on the real clock; only the caller's time limits are on the stepped one.
-        using var queue = new MachinePanGlossQueue([_slot]);
+        using var queue = QueueWithSteppedDeadlines();
         var waiting = Signal();
         queue.SlotWaitStarted = _ => waiting.TrySetResult();
         using var steppedTime = TimingLanes.Use(_lane);
@@ -60,12 +59,23 @@ public sealed class GrammarCheckParserSlotTests : IDisposable
     {
         var started = Path.Combine(_root, "started");
         FakeParser.Behave(_root, new { startedPath = started, holdUntilPath = Path.Combine(_root, "never") });
+        using var holder = await HoldTheSlotAsync();
+        using var queue = QueueWithSteppedDeadlines();
+        var waiting = Signal();
+        queue.SlotWaitStarted = _ => waiting.TrySetResult();
         using var steppedTime = TimingLanes.Use(_lane);
-        using var queue = new MachinePanGlossQueue([_slot]);
         var check = CheckAsync(queue, CancellationToken.None);
-        await Wait.UntilAsync(() => File.Exists(started) || check.IsCompleted, "the check's parser run to start");
+        await Wait.Bound(waiting.Task, "the check to wait for a parser slot");
+        var limit = PanGlossInvoker.DefaultWallClockCap;
 
-        _lane.Advance(PastTheLimit);
+        // Most of the limit passes in the queue, so a limit counted from submission would end during the next step.
+        _lane.Advance(limit - TimeSpan.FromMinutes(1));
+        _releaseSlot.SetResult();
+        // The child can write its file before its deadline is armed, so both are awaited.
+        await Wait.UntilAsync(() => (File.Exists(started) && _lane.ArmedTimers > 0) || check.IsCompleted,
+            "the check's parser run to start under its deadline");
+        _lane.Advance(TimeSpan.FromMinutes(2));
+        _lane.Advance(limit - TimeSpan.FromMinutes(2) + TimeSpan.FromSeconds(1));
         var (candidate, result) = await Wait.Bound(check, "the overrunning check to be stopped");
 
         Assert.Null(candidate);
@@ -88,6 +98,13 @@ public sealed class GrammarCheckParserSlotTests : IDisposable
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Wait.Bound(check, "the cancelled wait to end"));
+    }
+
+    // The slot poll stays on the real clock: each stepped poll would arm another timer.
+    private MachinePanGlossQueue QueueWithSteppedDeadlines()
+    {
+        using var lane = TimingLanes.Use(new SteppedDeadlines(_lane));
+        return new MachinePanGlossQueue([_slot]);
     }
 
     private static TaskCompletionSource Signal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -123,5 +140,17 @@ public sealed class GrammarCheckParserSlotTests : IDisposable
             (path, name, wait, stage) => TrialGrammarCheck.RunAsync(invoker, "trial-grammar:test",
                 StoredAnalysisComparison.Budget, path, name, stage, wait),
             database, token, baseline, candidate, "project", proposal, null, cancellationToken);
+    }
+
+    private sealed class SteppedDeadlines(SteppedLane stepped) : ITimingLane
+    {
+        public TimeProvider Clock => TimeProvider.System;
+
+        public IDisposable After(TimeSpan delay, Action fire) => stepped.After(delay, fire);
+
+        public Task Watch(string name, TimeSpan interval, Func<bool> tick, CancellationToken stop, bool tickFirst = true,
+            Action? last = null) => RealLane.Instance.Watch(name, interval, tick, stop, tickFirst, last);
+
+        public Task<T> Block<T>(string name, Func<T> call) => RealLane.Instance.Block(name, call);
     }
 }

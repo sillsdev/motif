@@ -905,6 +905,32 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Null(repository.ReadBaselineCheck(other, "parser-a"));
     }
 
+    [Fact]
+    public void ATrialShowsTheWaitForAParserSlotForEachGrammarCheck()
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        string? jobId = null;
+        var progressWhileWaiting = new List<string?>();
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]),
+            grammarHealth: (_, _, onWait, _) =>
+            {
+                onWait!(true);
+                progressWhileWaiting.Add(_jobs.Get(jobId!)!.ProgressJson);
+                onWait(false);
+                return Task.FromResult<GrammarCheckResponse?>(new GrammarCheckResponse([], HasBaseline: true));
+            });
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "waiting checks");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson);
+        jobId = job.JobId;
+
+        RunAndFinish(handler, job);
+
+        Assert.Equal(2, progressWhileWaiting.Count);
+        Assert.All(progressWhileWaiting, progress => Assert.Contains("waiting-for-parser-slot", progress));
+    }
+
     // The first call checks the candidate grammar and the second checks the Baseline's.
     private DroppedGrammar RunTrialWithGrammarHealth(
         Func<int, CancellationToken, Task<GrammarCheckResponse?>> check)
