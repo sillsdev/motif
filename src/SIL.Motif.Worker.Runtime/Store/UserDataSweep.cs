@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
@@ -12,7 +13,10 @@ namespace SIL.Motif.Worker.Store;
 /// <param name="SourcesRemoved">Retained Assessment source files removed.</param>
 /// <param name="BaselinesRemoved">Published Baseline directories removed.</param>
 /// <param name="ProjectsForgotten">Known projects whose folder is gone and that were dropped from the machine store.</param>
-/// <param name="BytesRemoved">The bytes freed.</param>
+/// <param name="BytesRemoved">
+/// The bytes freed. For what a dead process left in a scratch folder it is an upper bound: a copy that shares its blocks
+/// frees less, and a file with another hard link counts as nothing.
+/// </param>
 /// <param name="BytesKept">The bytes the three families hold afterwards.</param>
 /// <param name="UnreadableStores">Live stores whose references could not be read, which blocks the removal of unowned entries.</param>
 /// <param name="Failures">Entries that could not be removed, with the reason.</param>
@@ -546,6 +550,9 @@ public sealed class UserDataSweep
                 failures.Add(workspace + ": " + exception.Message);
             }
         }
+        var leftovers = ScratchCopies.SweepLeftovers(_root, _projects.List().Select(project => project.FullFwDataPath),
+            [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root))], now, _dryRun, _allowed);
+        paths.AddRange(leftovers.Paths);
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;
         var missingProjects = 0;
@@ -654,7 +661,7 @@ public sealed class UserDataSweep
             removable.Add(entry);
         }
 
-        long removedBytes = 0;
+        var removedBytes = leftovers.Bytes;
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         var remaining = entries.Sum(entry => entry.Bytes);
         var ordered = removable.OrderBy(entry => entry.LastWriteUtc).ToList();

@@ -215,9 +215,11 @@ public sealed class BaselineScratchFactoryTests : IDisposable
     [Fact]
     public void OpenSingleUse_StagesBesideTheBaselineRootAndRemovesAnAbandonedRunFolder()
     {
-        var abandoned = Path.Combine(StagingRoot, "2147483646-abandoned");
+        var abandoned = Path.Combine(StagingRoot, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(abandoned);
         File.WriteAllText(Path.Combine(abandoned, "left.fwdata"), "x");
+        File.WriteAllText(abandoned + ".owner",
+            $"motif-scratch-owner 1\n{Environment.MachineName}\n{int.MaxValue}\n1\ndry-run\nend\n");
 
         using (new BaselineScratchFactory().OpenSingleUse(_publishedFwDataPath))
         {

@@ -1,9 +1,7 @@
 using SIL.Motif.Host;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.PanGloss;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Commands;
@@ -35,8 +33,8 @@ namespace SIL.Motif.Host.Baselines;
 /// </para>
 /// <para>
 /// Staging sits beside the Baseline root, in <c>&lt;root&gt;.dryrun-staging</c>, so it shares the Baseline's
-/// volume by construction and falls outside the <c>baselines</c> folder whose size is budgeted. Each
-/// run's folder is named <c>&lt;pid&gt;-&lt;guid&gt;</c>; the next open removes the folders of dead processes.
+/// volume by construction and falls outside the <c>baselines</c> folder whose size is budgeted.
+/// <see cref="ScratchCopies"/> lends each run's folder there.
 /// On Windows a hard link shares one file's sharing state, so a concurrent reader of the published
 /// <c>.fwdata</c> can collide with the scratch's open; that is unverified there (Windows is not a required check).
 /// </para>
@@ -61,14 +59,9 @@ public sealed class BaselineScratchFactory
     /// <summary>Name suffix of the staging folder that sits beside a Baseline root.</summary>
     public const string StagingSuffix = ".dryrun-staging";
 
-    /// <summary>Delete failures the factory recorded in this process, as structured entries.</summary>
-    public static IReadOnlyList<string> StagingFailures
-    {
-        get { lock (FailureGate) return [.. Failures]; }
-    }
-
-    private static readonly object FailureGate = new();
-    private static readonly List<string> Failures = [];
+    /// <summary>The staging folder of the Baselines published in <paramref name="baselineRoot"/>.</summary>
+    public static string StagingRootFor(string baselineRoot) =>
+        Path.TrimEndingDirectorySeparator(baselineRoot) + StagingSuffix;
 
     /// <summary>
     /// Opens <paramref name="publishedFwDataPath"/> — the <c>.fwdata</c> file recorded inside a
@@ -101,23 +94,21 @@ public sealed class BaselineScratchFactory
             ?? throw new ArgumentException(
                 $"The published Baseline directory '{baselineDirectory}' has no root to stage beside.",
                 nameof(publishedFwDataPath));
-        var stagingRoot = baselineRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
-            StagingSuffix;
+        var stagingRoot = StagingRootFor(baselineRoot);
 
-        SweepAbandoned(stagingRoot);
-        var staging = Path.Combine(stagingRoot, Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+        ScratchFolder? staging = null;
         LcmCache? cache = null;
         try
         {
-            var stagedCopy = Stage(baselineDirectory, publishedFwDataPath, staging);
+            staging = ScratchCopies.LendWithin(stagingRoot, "dry-run");
+            var stagedCopy = Stage(baselineDirectory, publishedFwDataPath, staging.Path);
             cache = _loader.LoadScratchCache(stagedCopy);
-            return DryRunScratch.Adopt(cache, $"published Baseline directory {baselineDirectory}",
-                () => DeleteStaging(staging));
+            return DryRunScratch.Adopt(cache, $"published Baseline directory {baselineDirectory}", staging.Dispose);
         }
         catch
         {
             cache?.Dispose();
-            DeleteStaging(staging);
+            staging?.Dispose();
             throw;
         }
     }
@@ -125,7 +116,6 @@ public sealed class BaselineScratchFactory
     // Links the .fwdata (refusing if it cannot) and copies only the two folders LibLCM writes.
     private PrivateProjectCopy Stage(string baselineDirectory, string publishedFwDataPath, string staging)
     {
-        Directory.CreateDirectory(staging);
         var staged = Path.Combine(staging, Path.GetFileName(publishedFwDataPath));
         var error = _hardLink(publishedFwDataPath, staged);
         if (error != 0)
@@ -157,70 +147,6 @@ public sealed class BaselineScratchFactory
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
         foreach (var directory in Directory.GetDirectories(source))
             CopyFolder(directory, Path.Combine(destination, Path.GetFileName(directory)));
-    }
-
-    // Removes run folders whose owning process is gone (killed before disposal).
-    private static void SweepAbandoned(string stagingRoot)
-    {
-        if (!Directory.Exists(stagingRoot)) return;
-        foreach (var folder in Directory.GetDirectories(stagingRoot))
-        {
-            var name = Path.GetFileName(folder);
-            var dash = name.IndexOf('-');
-            if (dash <= 0 || !int.TryParse(name[..dash], out var owner) || owner == Environment.ProcessId ||
-                IsAlive(owner))
-                continue;
-            DeleteStaging(folder);
-        }
-    }
-
-    private static bool IsAlive(int pid)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
-    private static void DeleteStaging(string staging)
-    {
-        try
-        {
-            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
-            RemoveRootWhenEmpty(Path.GetDirectoryName(staging));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            var entry = JsonSerializer.Serialize(new
-            {
-                kind = "baseline-staging-delete-failed", path = staging, error = exception.Message,
-                atUtc = DateTimeOffset.UtcNow,
-            });
-            lock (FailureGate) Failures.Add(entry);
-            try
-            {
-                var root = Path.GetDirectoryName(staging);
-                if (root is not null && Directory.Exists(root))
-                    File.AppendAllText(Path.Combine(root, "delete-failures.jsonl"), entry + "\n");
-            }
-            catch (Exception writeFailure) when (writeFailure is IOException or UnauthorizedAccessException)
-            {
-                // The in-memory list above still carries the entry.
-            }
-        }
-    }
-
-    // A non-empty root is another run's, so a refused delete here is expected and not a failure.
-    private static void RemoveRootWhenEmpty(string? root)
-    {
-        if (root is null || !Directory.Exists(root) || Directory.EnumerateFileSystemEntries(root).Any()) return;
-        try { Directory.Delete(root); }
-        catch (IOException) { }
     }
 
     // Returns 0 on success, else the OS error code (errno, or the Win32 error).

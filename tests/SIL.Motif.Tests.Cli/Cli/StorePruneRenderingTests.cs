@@ -52,7 +52,7 @@ public sealed class StorePruneRenderingTests
         Assert.DoesNotContain("budget", result.Output, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Kept Assessments by reason: openProposal=3.", result.Output);
         Assert.Contains("Kept run directories by reason: referenced=2.", result.Output);
-        Assert.Contains("removed 4 sources and 1 Baselines (900 bytes); 50 bytes kept.", result.Output);
+        Assert.Contains("removed 4 sources and 1 Baselines (up to 900 bytes); 50 bytes kept.", result.Output);
         Assert.Contains("Kept per-user data entries by reason: inUse=1.", result.Output);
     }
 
