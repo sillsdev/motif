@@ -35,6 +35,10 @@ public sealed record TrialReceipt(int SchemaVersion, string ProposalId, string I
     /// <summary>The current version of this shape; 7 added <see cref="Affected"/> and <see cref="Canary"/>.</summary>
     public const int Version = 7;
 
+    /// <summary>The Motif and PanGloss builds that made the Trial.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialBuild? Build { get; init; }
+
     /// <summary>
     /// The Affected Set the Trial froze, as <c>trial --json</c> reports it: universe, size, digest, <c>gateWords</c>, the screen
     /// fallbacks and the whole-corpus reason, so a gate reads them from the receipt. Null for a Trial that measured a list of its own.

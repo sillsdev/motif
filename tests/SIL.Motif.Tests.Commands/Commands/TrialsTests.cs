@@ -903,6 +903,7 @@ public sealed class TrialsTests : IDisposable
                 assessmentIds,
                 allWords,
                 droppedGrammar = recordDroppedGrammar ? droppedGrammar ?? new DroppedGrammar([], 0) : null,
+                build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             }, MotifJson.CreateOptions());
             _jobs.Transition(job.JobId, JobStatus.Completed, completion);
             return jobId;
@@ -930,6 +931,7 @@ public sealed class TrialsTests : IDisposable
                 assessmentIds,
                 allWords = false,
                 droppedGrammar = new DroppedGrammar([], 0),
+                build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             }, MotifJson.CreateOptions());
             _jobs.Transition(job.JobId, JobStatus.Completed, completion);
             return jobId;
@@ -951,6 +953,7 @@ public sealed class TrialsTests : IDisposable
                 baselineAssessmentIds,
                 sample,
                 limits = (TrialLimits?)null,
+                build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             }, MotifJson.CreateOptions());
             var job = _jobs.Create(jobId, ProjectWorkspaceKey.Compute(Project), TrialJobHandler.TrialKind,
                 input, createdUtc);

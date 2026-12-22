@@ -590,7 +590,8 @@ public static class CommandTextRenderer
             }
         }
         AppendTextListOverflow(text, response.Entries.Count, TextListLimit);
-        if (response.Trial is not null) text.AppendLine($"Latest Trial: {response.Trial.Status}.");
+        if (response.Trial is not null)
+            text.AppendLine($"Latest Trial: {response.Trial.Status}, made by {response.Trial.Build?.Describe() ?? "an unrecorded build"}.");
         if (response.Readiness is { } readiness)
         {
             text.AppendLine($"Apply readiness: {(readiness.IsReady ? "ready" : "not ready")}." +
@@ -798,6 +799,7 @@ public static class CommandTextRenderer
     {
         var text = new StringBuilder();
         text.AppendLine($"Trial {trial.JobId}: {trial.Status} ({trial.Freshness})");
+        text.AppendLine("Made by: " + (trial.Build?.Describe() ?? "no build recorded; Apply refuses it, so run the Trial again") + ".");
         if (trial.FreshnessReasons is { Count: > 1 } reasons) text.AppendLine("Out of date because: " + string.Join(", ", reasons) + ".");
         if (trial.Population is { } population) text.AppendLine("Population: " + PopulationLine(population));
         if ((trial.Work?.PerWordParserWorkLimit ?? trial.Limits?.PerWordParserWorkLimit) is { } workLimit)

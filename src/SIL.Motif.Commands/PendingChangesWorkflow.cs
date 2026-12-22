@@ -1,3 +1,4 @@
+using SIL.Motif.Commands.Review;
 using System.Text.Json;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Requests;
@@ -347,7 +348,7 @@ public static class PendingChangesWorkflow
             var canonical = CanonicalId.Parse(proposalId);
             // One read of the Trial: its record is judged and its Dry Run, parsed while the record was built, is bound.
             var read = Trials.GateTrialReadFor(database, project, proposalId, parserPath);
-            var refusal = CheckTrial(read?.Record, projectPath, proposalId);
+            var refusal = CheckTrial(read?.Record, projectPath, proposalId, parserPath);
             // A Guide-only or Notes-only Proposal needs no Trial; it applies the Dry Run already bound by dryrun.
             if (refusal is not null && TrialExempt(() => AutonomousTrialGate.ExemptProposal(project, new ProposalRepository(database).Get(canonical))))
                 return CommandOutcome<string>.Success("exempt");
@@ -368,12 +369,16 @@ public static class PendingChangesWorkflow
     }
 
     internal static Refusal? CheckTrial(MotifDatabase database, ProjectLocator project, CanonicalId canonical, string? parserPath) =>
-        CheckTrial(Trials.GateTrialFor(database, project, canonical.Value, parserPath), project.FullFwDataPath, canonical.Value);
+        CheckTrial(Trials.GateTrialFor(database, project, canonical.Value, parserPath), project.FullFwDataPath, canonical.Value, parserPath);
 
-    private static Refusal? CheckTrial(TrialRecord? trial, string projectPath, string proposalId)
+    private static Refusal? CheckTrial(TrialRecord? trial, string projectPath, string proposalId, string? parserPath = null)
     {
         if (trial is null || trial.Status != JobStatus.Completed) return TrialMissing(projectPath, proposalId);
         if (Trials.WorkingSetRefusal(trial, "apply this Proposal") is { } workingSet) return workingSet;
+        // An unreadable parser is left to freshness, whose refusal says which path failed.
+        if (trial.FreshnessReasons?.Contains("parser-unavailable") != true &&
+            TrialBuildCheck.Refuse(trial.Build, projectPath, proposalId, trial.JobId, parserPath) is { } differs)
+            return differs;
         return trial.Freshness == TrialFreshness.Current ? null : TrialStale();
     }
 

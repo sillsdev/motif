@@ -128,6 +128,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("canary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialCanary? Canary { get; init; }
 
+    /// <summary>The builds that queued this Trial, so a runner of another build stops early. Apply reads the runner's own record.</summary>
+    [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialBuild? Build { get; init; }
+
     /// <summary>The canary's words, stored beside the project's store; null when it drew none.</summary>
     [JsonPropertyName("canaryList"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JobWordList? CanaryList { get; init; }
@@ -255,6 +259,15 @@ internal sealed class TrialJobHandler
     internal async Task<JobOutcome?> RunAsync(ClaimedJob claim, ProjectLocator project, CancellationToken cancellationToken)
     {
         var input = TrialJobInput.Parse(claim.Job.InputJson);
+        // Read before the Trial runs, so a parser replaced while it runs is not recorded as its maker.
+        var runner = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate());
+        // A runner left over from another build stops here rather than spend a whole Trial.
+        if (input.Build is { } queued && !queued.IsSameMotifAs(runner))
+            return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, JsonSerializer.Serialize(new
+            {
+                detail = $"This runner is {runner.Describe()}, and the Trial was queued by " +
+                    $"{queued.Describe()}. Stop it with `motif worker stop`, then run the Trial again.",
+            }));
         ReviewEvidenceState? review = null;
         if (input.ReviewInputs is { } reference)
         {
@@ -294,7 +307,7 @@ internal sealed class TrialJobHandler
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;
         try
         {
-            return await RunBudgetedAsync(claim, project, progress, review, CancellationCode, linked.Token).ConfigureAwait(false);
+            return await RunBudgetedAsync(claim, project, runner, progress, review, CancellationCode, linked.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -388,7 +401,7 @@ internal sealed class TrialJobHandler
         }
     }
 
-    private async Task<JobOutcome?> RunBudgetedAsync(ClaimedJob claim, ProjectLocator project,
+    private async Task<JobOutcome?> RunBudgetedAsync(ClaimedJob claim, ProjectLocator project, TrialBuild runner,
         BudgetProgress progress, ReviewEvidenceState? review, Func<string> cancellationCode,
         CancellationToken cancellationToken)
     {
@@ -669,6 +682,7 @@ internal sealed class TrialJobHandler
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
                             Phases = phases.Snapshot(),
+                            Build = runner,
                             ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
                             ReviewAfterWarnings = review?.Ledger.AfterWarnings,
                             ReviewCandidateFileDigest = review?.Ledger.CandidateFileDigest,
@@ -1145,6 +1159,9 @@ internal sealed class TrialJobHandler
     {
         [JsonPropertyName("phases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<TrialPhase>? Phases { get; init; }
+        /// <summary>The builds of the process that made this Trial, which Apply compares with its own.</summary>
+        [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialBuild? Build { get; init; }
         [JsonPropertyName("reviewBeforeWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<GrammarWarning>? ReviewBeforeWarnings { get; init; }
         [JsonPropertyName("reviewAfterWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

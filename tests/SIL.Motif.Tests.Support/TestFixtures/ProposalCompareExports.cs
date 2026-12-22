@@ -91,6 +91,7 @@ public static class ProposalCompareExports
         });
         var input = new TrialJobInput(proposalJson, null)
         {
+            Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             Sample = sample,
             WordListDigest = wordListDigest,
             ExpectedLosses = expectedLosses,
@@ -223,6 +224,7 @@ public static class ProposalCompareExports
         {
             assessmentIds = afterAssessmentIds,
             reviewAfter = afterPartitions,
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
         }, MotifJson.CreateOptions());
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())

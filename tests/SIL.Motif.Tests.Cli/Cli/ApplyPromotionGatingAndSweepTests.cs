@@ -122,6 +122,99 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Theory]
+    [InlineData("another-source")]
+    [InlineData("queued-only")]
+    public void APersonsApplyIsRefusedEvidenceAnotherBuildsTrialMadeUnlessForced(string recorded)
+    {
+        var proposalId = FinalizeAndTrial("other-build-evidence", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        if (recorded == "another-source") StampStoredTrialsWithAnotherSource();
+        else RemoveTheRunnersBuildFromStoredResults();
+        var request = new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person,
+            new ApplyAttribution("Review confirmed"), NoTrial: true);
+
+        var refused = PendingChangesWorkflow.Apply(request);
+
+        Assert.Equal("apply.trial-build-differs", refused.Refusal?.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+        var forced = PendingChangesWorkflow.Apply(request with { Force = true });
+        Assert.True(forced.Succeeded, forced.Refusal?.Message);
+    }
+
+    [Fact]
+    public void ApplyProposalRefusesItsGateTrialWhenAnotherBuildMadeIt()
+    {
+        var proposalId = FinalizeAndTrial("gate-trial-other-build", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        StampStoredTrialsWithAnotherSource();
+
+        var refused = PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
+
+        Assert.True("apply.trial-build-differs" == refused.Refusal?.Code, refused.Refusal?.Message);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    private void StampStoredTrialsWithAnotherSource() => ChangeStoredResults(
+        "UPDATE Jobs SET ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) " +
+        "WHERE json_extract(ResultJson, '$.build') IS NOT NULL");
+
+    // The queued input keeps its build, as it does when a runner too old to record one makes the Trial.
+    private void RemoveTheRunnersBuildFromStoredResults() => ChangeStoredResults(
+        "UPDATE Jobs SET ResultJson = json_remove(ResultJson, '$.build') " +
+        "WHERE json_extract(ResultJson, '$.build') IS NOT NULL");
+
+    private void ChangeStoredResults(string sql)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$sha", new string('a', 40));
+        Assert.True(command.ExecuteNonQuery() > 0);
+    }
+
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("queued")]
+    [InlineData("failed")]
+    [InlineData("cancelled")]
+    [InlineData("chosen-words")]
+    public void ApplyProposalRefusesTheNewestCorpusTrialOfAnotherBuildWhateverRanAfterIt(string later)
+    {
+        var proposalId = FinalizeAndTrial("proposal-newer-build-" + later, "newer build gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        StoredTrialJob.Record(_fwDataPath, proposalId);
+        var corpus = StoredTrialJob.RecordAs(_fwDataPath, proposalId, allWords: true, JobStatus.Completed);
+        ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2090-01-01T00:00:00.0000000Z', UpdatedUtc = '2090-01-01T00:00:00.0000000Z', " +
+            "ArchivedUtc = '2090-01-01T00:00:00.0000000Z', " +
+            $"ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) WHERE JobId = '{corpus}'");
+        if (later != "nothing")
+        {
+            var after = StoredTrialJob.RecordAs(_fwDataPath, proposalId, allWords: later != "chosen-words", later switch
+            {
+                "queued" => JobStatus.Queued,
+                "failed" => JobStatus.Failed,
+                "cancelled" => JobStatus.Cancelled,
+                _ => JobStatus.Completed,
+            });
+            ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2099-01-01T00:00:00.0000000Z', " +
+                $"UpdatedUtc = '2099-01-01T00:00:00.0000000Z', " +
+                "ArchivedUtc = CASE WHEN ArchivedUtc IS NULL THEN NULL ELSE '2099-01-01T00:00:00.0000000Z' END " +
+                $"WHERE JobId = '{after}' AND $sha IS NOT NULL");
+        }
+
+        var refused = PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person, NoTrial: true));
+
+        Assert.True("apply.trial-build-differs" == refused.Refusal?.Code, refused.Refusal?.Message);
+        Assert.Contains(corpus, refused.Refusal!.Message);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    [Theory]
     [InlineData("missing", "missing")]
     [InlineData("not-executable", "not executable")]
     public void AutonomousApplyNamesAnUnavailableParserAndTheFix(string kind, string verdict)

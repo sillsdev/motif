@@ -73,7 +73,7 @@ public static class AssessSummary
             trial.Words, trial.AllWords, trial.Limits, trial.Status, trial.CompletedUtc, trial.Freshness,
             trial.Label, trial.GrammarCheckId, trial.Work, trial.GrammarCheckWarning, trial.DroppedGrammar,
             trial.Clean, trial.WordScope, trial.Standing, trial.DroppedGrammarNotChecked,
-            trial.Sample, trial.SampleWords, trial.WordListDigest, trial.Population,
+            trial.Sample, trial.SampleWords, trial.WordListDigest, trial.Population, trial.Build,
         })!.AsObject();
         result["wordResults"] = DetailedWords(trial.WordResults, Math.Clamp(Environment.ProcessorCount, 1, 8));
         return result;

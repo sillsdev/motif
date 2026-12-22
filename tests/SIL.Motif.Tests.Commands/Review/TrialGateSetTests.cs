@@ -340,6 +340,28 @@ public sealed partial class TrialReadingDeltaTests
     }
 
     [Fact]
+    public void AReceiptIsRefusedWhenAnotherBuildMadeItsTrial()
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareGate(fixture.Project, ("gold", "regression", ["same"]));
+        var proposal = Publish(fixture.Project, Form("same", [8], [8]), Form("other", [9], [9]));
+        var path = Path.Combine(fixture.Root, "receipt.json");
+        Assert.NotNull(TrialReadingDelta.Check(new ReadTrialDeltaRequest(fixture.Project, ProposalId: proposal), CapsOnly, TestActors.Person, receiptPath: path).Value!.Receipt);
+        Assert.Null(Verify(fixture.Project, proposal, path));
+
+        Change(fixture.Project, (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE Jobs SET ResultJson = json_remove(ResultJson, '$.build') " +
+                "WHERE json_extract(ResultJson, '$.build') IS NOT NULL";
+            Assert.True(command.ExecuteNonQuery() > 0);
+        });
+
+        Assert.Equal(RefusalCodes.ApplyTrialBuildDiffers, Verify(fixture.Project, proposal, path)?.Code);
+    }
+
+    [Fact]
     public void ASelectionGateSetThatCannotBeReadMakesTheStateUnmeasuredWithTheReason()
     {
         using var fixture = new SqliteProjectFixture();

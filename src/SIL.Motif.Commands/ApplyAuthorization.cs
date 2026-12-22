@@ -1,6 +1,7 @@
 using SIL.Motif.Contract.Requests;
 using System.Linq;
 using System.Text.Json;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Commands;
@@ -41,8 +42,12 @@ internal sealed record ApplyAuthorizationDecision(
     Readiness.Decision Readiness, AssessmentRecord? Candidate, DryRunModel? BoundDryRun, bool HasAnchor,
     int Considered = 0, int Unread = 0, Refusal? PendingRefusal = null)
 {
+    /// <summary>Why the Trial behind the required evidence cannot be relied on by this build; forcing sets that evidence aside.</summary>
+    public Refusal? BuildRefusal { get; init; }
+
     /// <summary>Whether Apply may proceed: a bound Dry Run is required even with force, Readiness only without.</summary>
-    public bool Authorized(bool force) => PendingRefusal is null && HasAnchor && (force || Readiness.Reasons.Count == 0);
+    public bool Authorized(bool force) =>
+        PendingRefusal is null && HasAnchor && (force || (BuildRefusal is null && Readiness.Reasons.Count == 0));
 
     /// <summary>The Readiness shown to a person, naming a missing bound Dry Run as a reason.</summary>
     public ReadinessProjection ToProjection(bool forced)
@@ -50,6 +55,7 @@ internal sealed record ApplyAuthorizationDecision(
         var reasons = HasAnchor ? Readiness.Reasons
             : [.. Readiness.Reasons, "no Dry Run is bound to it, so nothing has shown what it would change"];
         if (PendingRefusal is not null) reasons = [.. reasons, PendingRefusal.Message];
+        if (BuildRefusal is not null) reasons = [.. reasons, BuildRefusal.Message];
         return new ReadinessProjection(
             IsReady: reasons.Count == 0,
             CorrectnessAssessmentRequired: Readiness.CorrectnessAssessmentRequired,
@@ -59,7 +65,7 @@ internal sealed record ApplyAuthorizationDecision(
             Forced: forced && reasons.Count > 0)
         {
             MissingBoundDryRun = !HasAnchor,
-            RefusalCode = PendingRefusal?.Code ?? (Readiness.IsRegression ? RefusalCodes.ApplyRegression : null),
+            RefusalCode = PendingRefusal?.Code ?? BuildRefusal?.Code ?? (Readiness.IsRegression ? RefusalCodes.ApplyRegression : null),
             DroppedGrammarReason = Readiness.DroppedGrammarReason,
             DroppedGrammar = Readiness.Dropped,
         };
@@ -95,18 +101,25 @@ internal static class ApplyAuthorization
             "Remove them too, or record the Answer again.");
     }
 
-    // The newest completed corpus Trial decides; pending and chosen-word Trials say nothing about these words.
-    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
+    // Pending, failed and chosen-word Trials say nothing about the corpus, so none of them can replace this one.
+    private static (string JobId, TrialJobInput Input)? NewestCorpusTrial(MotifDatabase database, ProjectLocator project,
+        CanonicalId proposalId)
     {
         var jobs = new JobRepository(database);
-        var (jobId, affected) = Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value)
+        return Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value)
             .Select(job => (job.JobId, Input: jobs.GetWithoutDryRun(job.JobId)?.InputJson))
             .Where(job => job.Input is not null)
             .Select(job => (job.JobId, Input: TrialJobInput.Parse(job.Input!)))
             .Where(job => job.Input.Affected is not null || job.Input.AllWords)
-            .Select(job => (job.JobId, job.Input.Affected))
+            .Select(job => ((string JobId, TrialJobInput Input)?)job)
             .FirstOrDefault();
-        if (affected is not { NoBaselineRow: > 0 }) return null;
+    }
+
+    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
+    {
+        if (NewestCorpusTrial(database, project, proposalId) is not { } corpus ||
+            corpus.Input.Affected is not { NoBaselineRow: > 0 } affected) return null;
+        var jobId = corpus.JobId;
         var next = affected.UnmeasuredReason ??
             "Parse every corpus word on the current Baseline, then rerun the Trial. Run: motif assess " +
             Queries.TrialAdvice.ProjectArg(project.FullFwDataPath) + " --words <corpus-words-file> --all-wordforms --no-background" +
@@ -224,7 +237,22 @@ internal static class ApplyAuthorization
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 "its only Trials are working-set Trials that measured a chosen word list, so none can stand as evidence; " +
                 "run a Trial (`motif trial <id>`)"] };
-        return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal);
+        // Required evidence is a Trial's, so the builds behind it and behind the newest corpus Trial must be this one.
+        Refusal? buildRefusal = null;
+        if (readiness.CorrectnessAssessmentRequired && record.Status != ManifestStatus.Applied)
+        {
+            if (NewestCorpusTrial(database, project, record.ProposalId) is { } corpus)
+                buildRefusal = TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, record.ProposalId.Value,
+                    corpus.JobId, parserPath);
+            if (buildRefusal is null && candidate is not null && Trials.TrialBehindAssessment(database, project,
+                    record.ProposalId, candidate.AssessmentId) is { } behind)
+                buildRefusal = TrialBuildCheck.Refuse(behind.Build, project.FullFwDataPath, record.ProposalId.Value,
+                    behind.JobId, parserPath);
+        }
+        return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal)
+        {
+            BuildRefusal = buildRefusal,
+        };
     }
 
     // The Trial's own before runs; a word or run missing from them is named.

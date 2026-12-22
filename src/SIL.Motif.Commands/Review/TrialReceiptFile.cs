@@ -49,12 +49,12 @@ internal static class TrialReceiptFile
         TrialExpectations expectations, ReadingDeltaCounts counts, string gateSetsDigest, IReadOnlyList<TrialReceiptSet> sets,
         IReadOnlyList<string> waivedLosses, IReadOnlyList<string> waivedGoldDoubled, IReadOnlyList<string> expectedCapped,
         DeclaredWordSets? declaredSets, long entryMerged, string entryMergedDigest,
-        TrialAffected? affected = null, TrialCanary? canary = null)
+        TrialAffected? affected = null, TrialCanary? canary = null, TrialBuild? build = null)
     {
         var receipt = new TrialReceipt(TrialReceipt.Version, proposalId, intentDigest, baselineDigest, jobId, GateCodeDigest,
             ExpectationsDigest(expectations), ReadingExpectationStates.Green, counts.Measured, counts.Doubled, gateSetsDigest,
             sets, waivedLosses, waivedGoldDoubled, expectedCapped, declaredSets, entryMerged, entryMergedDigest, "")
-        { Affected = affected, Canary = canary };
+        { Affected = affected, Canary = canary, Build = build };
         return Seal(receipt);
     }
 
@@ -111,6 +111,8 @@ internal static class TrialReceiptFile
             var job = new JobRepository(database).Get(receipt.TrialJobId);
             if (job is null || !string.Equals(Trials.ProposalOf(job), record.ProposalId.Value, StringComparison.Ordinal))
                 return Stale($"its Trial {receipt.TrialJobId} is gone or belongs to another Proposal.");
+            if (TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, record.ProposalId.Value, receipt.TrialJobId) is { } differs)
+                return differs;
             var (sets, problem) = TrialCoverage.Resolve(database, project);
             if (problem is not null) return Stale("the declared gate cannot be read now: " + problem);
             var gateNow = TrialCoverage.GateDigest(sets);

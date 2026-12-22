@@ -241,6 +241,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
 
+    /// <summary>The Motif and PanGloss builds that made the Trial; null on a report saved before builds were recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialBuild? Build { get; init; }
+
     /// <summary>The canary the Trial measured from outside its Affected Set: size, seed and how it was drawn; null when it drew none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.TrialCanary? Canary { get; init; }
@@ -1366,6 +1370,10 @@ public sealed record TrialJobResult(
     /// <summary>The Affected Set the job froze, as the report and receipt state it; read by <c>--latest</c>, null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
+
+    /// <summary>The builds that made the Trial, null until it finishes; read by <c>--latest</c>, null otherwise.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SIL.Motif.Contract.Responses.TrialBuild? Build { get; init; }
 
     /// <summary>The canary the job drew, as the report and receipt state it; read by <c>--latest</c>, null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

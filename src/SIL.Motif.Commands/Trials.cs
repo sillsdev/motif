@@ -166,6 +166,24 @@ public static class Trials
         return byAssessment;
     }
 
+    /// <summary>The completed Trial that recorded the Assessment, with the build that made it, or null when none is stored.</summary>
+    internal static (string JobId, TrialBuild? Build)? TrialBehindAssessment(MotifDatabase database, ProjectLocator project,
+        CanonicalId proposalId, string assessmentId)
+    {
+        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        {
+            if (candidate.Job.Status != JobStatus.Completed) continue;
+            try
+            {
+                if (ReadCompletion(candidate.Job.ResultJson) is { } completion &&
+                    completion.AssessmentIds.Contains(assessmentId, StringComparer.Ordinal))
+                    return (candidate.Job.JobId, completion.Build);
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidDataException) { }
+        }
+        return null;
+    }
+
     /// <summary>
     /// The Assessment ids that working-set Trials of this Proposal recorded: they measured only a chosen word list,
     /// so none of them can stand as the Proposal's evidence for Apply.
@@ -482,6 +500,7 @@ public static class Trials
                 : input.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
             Affected = input.Affected,
             Canary = input.Canary,
+            Build = completion?.Build,
             SampleWords = input.SampleWords,
             WordListDigest = input.WordListDigest,
             GrammarCheckId = grammarCheckId,
@@ -547,7 +566,8 @@ public static class Trials
         [property: JsonPropertyName("grammarCheckWarning")] string? GrammarCheckWarning = null,
         [property: JsonPropertyName("droppedGrammar")] DroppedGrammar? DroppedGrammar = null,
         [property: JsonPropertyName("reviewAfter")] IReadOnlyList<ReviewAfterPartition>? ReviewAfter = null,
-        [property: JsonPropertyName("phases")] IReadOnlyList<TrialPhase>? Phases = null);
+        [property: JsonPropertyName("phases")] IReadOnlyList<TrialPhase>? Phases = null,
+        [property: JsonPropertyName("build")] TrialBuild? Build = null);
 
     private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 

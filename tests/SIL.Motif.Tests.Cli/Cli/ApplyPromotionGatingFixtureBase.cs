@@ -134,7 +134,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
                 { Baseline = baseline, BaselineSidecarDigest = ProgressSourceIdentity.CaptureSidecars(saved.FwDataPath)!.Digest });
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        { Sample = scenario == "working-set" ? TrialSampleKind.WorkingSet : scenario == "affected-green" ? TrialSampleKind.Affected : null,
+        { Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()), Sample = scenario == "working-set" ? TrialSampleKind.WorkingSet : scenario == "affected-green" ? TrialSampleKind.Affected : null,
           Affected = scenario == "affected-green"
               ? new TrialAffected("affected", TrialUniverse.Affected, 2, 10, "sha256:x", null, [],
                   new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen("none needed", 0)) { GateWords = 2 }
@@ -170,6 +170,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
         var completion = JsonSerializer.Serialize(new { baselineToken = baseline, assessmentIds = Array.Empty<string>(),
             allWords = false, droppedGrammar = new DroppedGrammar([], 0),
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             reviewAfter = new[] { new ReviewAfterPartition("ws", afterObservations.Select(row => row.CaseKey).ToArray(), [afterAssessmentId]) } },
             MotifJson.CreateOptions());
         jobs.Transition(running.JobId, scenario switch

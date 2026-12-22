@@ -295,6 +295,7 @@ public static class ProposalTrialReads
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --max-doubled 0"));
         if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
         if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
+        if (report["build"] is { } build) summary["build"] = build.DeepClone();
         if (report["declaredGate"] is { } declaredGate) summary["declaredGate"] = declaredGate.DeepClone();
         if (report["losses"]?["retirementAttestation"] is JsonObject attestation)
             summary["retirementAttestation"] = new JsonObject
