@@ -8,7 +8,7 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
 /// Remembers the grammar digest of a project source, one tiny file per source beside the parse indexes, so an unchanged project is keyed
-/// without <c>pangloss import</c>. An entry that cannot be read is a missing one.
+/// and parsed without <c>pangloss import</c>. An entry that cannot be read is a missing one.
 /// </summary>
 internal static partial class GrammarDigestMemo
 {
@@ -77,13 +77,7 @@ internal static partial class GrammarDigestMemo
             File.WriteAllText(temporary, digest);
             File.Move(temporary, path, true);
         }
-        // An entry only saves an import, so a cache that cannot be written fails no query.
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-    }
-
-    public static void Delete(string cacheRoot, string identity)
-    {
-        try { File.Delete(PathOf(cacheRoot, identity)); }
+        // An entry only saves an export, so a cache that cannot be written fails no query.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 

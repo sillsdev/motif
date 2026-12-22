@@ -1,13 +1,15 @@
-using System.Runtime.Versioning;
+﻿using System.Runtime.Versioning;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
-/// <summary>A project that did not change keys its parse index without another <c>pangloss import</c>; the fake parser logs each child.</summary>
+/// <summary>A project that did not change keys and parses without another <c>pangloss import</c>; the fake parser logs each child.</summary>
 [UnsupportedOSPlatform("windows")]
 // Both classes read and set HC_RSL, which is process-wide and part of the memo's key.
 [Collection("parse-setting-environment")]
@@ -40,6 +42,8 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "  if [ -e \"" + _folder + "/change-and-back\" ]; then f=$(cat \"" + _folder + "/change-and-back\"); rm \"" + _folder + "/change-and-back\"; cp \"$f\" \"$f.was\"; echo other >> \"$f\"; cat \"$f.was\" > \"$f\"; rm \"$f.was\"; fi\n" +
             "  if [ -e \"" + _folder + "/edit-during-import\" ]; then rm \"" + _folder + "/edit-during-import\"; echo edited >> \"$2\"; fi\n" +
             "  exit 0\nfi\n" +
+            "echo \"$2\" >> \"" + _folder + "/batched.txt\"\ncat \"$2\" > \"" + _folder + "/parsed.txt\"\n" +
+            "if [ -e \"" + _folder + "/warn-batch\" ]; then echo \"warning: Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
             "words=\"$3\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n" +
             "while read -r w; do\n" +
             "  printf '{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"%s\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\\n' \"$w\" >> \"$out\"\n" +
@@ -203,26 +207,109 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         Assert.Equal(2, Runs("import"));
     }
 
+    private string LastBatched => File.ReadAllLines(Path.Combine(_folder, "batched.txt"))[^1];
+
     [RequiresNonWindowsFact]
-    public void AnUnindexedWordListImportsBecauseItMustBeParsed()
+    public void ASecondWordListOfAnUnchangedProjectParsesACopyOfTheProjectAndExportsNothing()
     {
         Project();
         Query();
         Assert.True(Query(words: ["itkas"]).Built);
-        Assert.Equal(2, Runs("import"));
+        Assert.Equal(1, Runs("import"));
+        Assert.Equal(2, Runs("batch"));
+        Assert.EndsWith("proj.fwdata", LastBatched);
+        Assert.NotEqual(Fwdata, LastBatched);
+        Assert.False(File.Exists(LastBatched));
+        Assert.Equal(File.ReadAllText(Fwdata), File.ReadAllText(Path.Combine(_folder, "parsed.txt")));
     }
 
     [RequiresNonWindowsFact]
-    public void AnEntryThatNamesAnotherGrammarIsReplacedByWhatTheImportHolds()
+    public void ASaveAfterTheCopyDoesNotReachTheParser()
+    {
+        Project();
+        Query();
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
+        using var prepared = builder.Prepare(Fwdata, Cache, default);
+        var keyed = prepared.Digest;
+        prepared.Take();
+        Project("tiki");
+        Assert.Equal(keyed, prepared.Digest);
+        Assert.StartsWith("tika", File.ReadAllText(prepared.Path));
+        Assert.Equal("[a i k t]", File.ReadAllText(Path.Combine(Path.GetDirectoryName(prepared.Path)!, "WritingSystemStore", "se.ldml")));
+    }
+
+    [RequiresNonWindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AProjectChangedBetweenKeyAndParseIsNotStoredUnderTheOldKey(bool writingSystem)
     {
         Project();
         var first = Query();
-        var entry = Assert.Single(Entries());
-        var right = File.ReadAllText(entry);
-        File.WriteAllText(entry, "sha256:" + new string('0', 64));
-        var second = Query(words: ["itkas"]);
-        Assert.Equal(first.GrammarDigest, second.GrammarDigest);
-        Assert.Equal(right, File.ReadAllText(entry));
+        var before = Directory.GetFiles(Cache, "*.gz").Length;
+        var changing = new ChangesAfterKeying(new PanGlossIndexBuilder(FakeParser(), Limits), () =>
+        {
+            if (writingSystem) File.WriteAllText(Ldml, "[a i k t s]");
+            else Project("tiki");
+        });
+        var second = RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, ["itkas"], changing, _ => { }, default);
+        Assert.NotEqual(first.GrammarDigest, second.GrammarDigest);
+        Assert.Equal(2, Runs("import"));
+        Assert.Equal(before + 1, Directory.GetFiles(Cache, "*.gz").Length);
+        Assert.Null(RealizesParseIndexCache.TryLoad(Cache, Original(), ["itkas"], new PanGlossIndexBuilder(FakeParser(), Limits), default));
+
+        string Original()
+        {
+            Project();
+            return Fwdata;
+        }
+    }
+
+    [RequiresNonWindowsFact]
+    public void APublishedBaselineIsParsedWhereItIsAndNoReleaseCanDeleteItMeanwhile()
+    {
+        var managed = Path.Combine(_folder, "managed");
+        var published = Path.Combine(managed, "baselines", "proj", "d1", "proj.fwdata");
+        Project();
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(published)!, "WritingSystemStore"));
+        File.Copy(Fwdata, published);
+        File.Copy(Ldml, Path.Combine(Path.GetDirectoryName(published)!, "WritingSystemStore", "se.ldml"));
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
+        RealizesParseIndexCache.GetOrBuild(Cache, published, ["tikas"], builder, _ => { }, default);
+
+        using var release = AssessmentRunLock.CreateSharedSourceLock(MotifDataPaths.AssessmentSources(managed), exclusive: true);
+        using (var prepared = builder.Prepare(published, Cache, default))
+        {
+            Assert.Equal(published, prepared.Path);
+            Assert.False(release.TryAcquire());
+        }
+        Assert.True(release.TryAcquire());
+        Assert.Equal(1, Runs("import"));
+    }
+
+    [RequiresNonWindowsFact]
+    public void AParseThatCouldNotReadTheWritingSystemsIsNotStored()
+    {
+        Project();
+        Query();
+        File.WriteAllText(Path.Combine(_folder, "warn-batch"), "");
+        Assert.Throws<RealizesIndexException>(() => Query(words: ["itkas"]));
+        File.Delete(Path.Combine(_folder, "warn-batch"));
+        Assert.True(Query(words: ["itkas"]).Built);
+    }
+
+    private sealed class ChangesAfterKeying(PanGlossIndexBuilder inner, Action change) : IRealizesIndexBuilder
+    {
+        public string Identity => inner.Identity;
+
+        public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
+        {
+            var prepared = inner.Prepare(grammarPath, cacheRoot, cancellationToken);
+            change();
+            return prepared;
+        }
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+            inner.Build(grammarPath, words, progress, cancellationToken);
     }
 
     [RequiresNonWindowsFact]
