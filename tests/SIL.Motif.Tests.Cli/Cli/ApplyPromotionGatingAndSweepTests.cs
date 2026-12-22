@@ -142,6 +142,21 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.True(forced.Succeeded, forced.Refusal?.Message);
     }
 
+    [Fact]
+    public void ApplyProposalRefusesItsGateTrialWhenAnotherBuildMadeIt()
+    {
+        var proposalId = FinalizeAndTrial("gate-trial-other-build", "gate protected gloss");
+        using var parser = StandInParserWhenAbsent();
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        StampStoredTrialsWithAnotherSource();
+
+        var refused = PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
+
+        Assert.True("apply.trial-build-differs" == refused.Refusal?.Code, refused.Refusal?.Message);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
     private void StampStoredTrialsWithAnotherSource() => ChangeStoredResults(
         "UPDATE Jobs SET ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) " +
         "WHERE json_extract(ResultJson, '$.build') IS NOT NULL");
