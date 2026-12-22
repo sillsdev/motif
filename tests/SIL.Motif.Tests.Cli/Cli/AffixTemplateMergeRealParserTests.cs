@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
