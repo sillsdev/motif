@@ -295,7 +295,7 @@ internal sealed class TrialWitnessReader
         return new(form, formKey, form == item.Word ? "submitted" : "lowercase", status, reason, causes, before, after, lost);
     }
 
-    private static TrialWitnessSide ProjectSide(AssessedWord? row, bool dispatched)
+    internal static TrialWitnessSide ProjectSide(AssessedWord? row, bool dispatched)
     {
         if (row is null)
             return new(null, dispatched, false, TrialWitnessStatus.Skipped, "not-measured", [], []);
@@ -310,10 +310,11 @@ internal sealed class TrialWitnessReader
                 ? new(row.Outcome, true, true, TrialWitnessStatus.Accepted, "parsed", [], readings)
                 : new(row.Outcome, true, true, TrialWitnessStatus.Skipped, "no-parse", [], []);
 
+        var ending = ParseEnding.Of(row.Outcome, morphology);
         var (status, reason) = row.Outcome == "killed" ? (TrialWitnessStatus.Killed, "parser-killed") :
-            row.Outcome == "timed-out" || morphology?.TimedOut == true ? (TrialWitnessStatus.Timeout, "time-limit") :
-            row.Outcome == "memory-capped" ? (TrialWitnessStatus.Capped, "memory-limit") :
-            row.Outcome == "capped" || morphology?.Capped == true ? (TrialWitnessStatus.Capped, "work-limit") :
+            ending.HitTimeLimit ? (TrialWitnessStatus.Timeout, "time-limit") :
+            ending.HitMemoryLimit ? (TrialWitnessStatus.Capped, "memory-limit") :
+            ending.HitWorkLimit ? (TrialWitnessStatus.Capped, "work-limit") :
             morphology is { InvalidShape: true } || morphology?.Unavailable?.Count > 0 ?
                 (TrialWitnessStatus.InvalidEvidence, "invalid-evidence") :
             morphology?.Refusal is not null || row.Outcome == "stopped" ?

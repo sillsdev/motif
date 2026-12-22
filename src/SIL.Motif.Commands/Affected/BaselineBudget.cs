@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Store;
@@ -143,10 +144,10 @@ internal static class BaselineBudget
     private static BaselineWordBudget Of(string storedOutcome, long? parserWork, int? elapsedMs,
         bool morphologyTimedOut, bool morphologyCapped, TrialBudget trial, string? retryStopped)
     {
-        var parsed = storedOutcome.TryParseStoredOutcome(out var outcome);
-        var stopped = parsed && outcome == WordOutcome.MemoryCapped ? AffectedFallbacks.BaselineOom
-            : parsed && outcome == WordOutcome.TimedOut || morphologyTimedOut ? AffectedFallbacks.BaselineTimeout
-            : parsed && outcome == WordOutcome.Capped || morphologyCapped ? AffectedFallbacks.BaselineCap
+        var ending = ParseEnding.Of(storedOutcome, timedOut: morphologyTimedOut, capped: morphologyCapped);
+        var stopped = ending.HitMemoryLimit ? AffectedFallbacks.BaselineOom
+            : ending.HitTimeLimit ? AffectedFallbacks.BaselineTimeout
+            : ending.HitWorkLimit ? AffectedFallbacks.BaselineCap
             : retryStopped;
         double? work = parserWork is { } used && trial.Work is > 0 ? (double)used / trial.Work.Value : null;
         double? time = elapsedMs is { } ms && trial.TimeoutMs is > 0 ? ms / trial.TimeoutMs.Value : null;

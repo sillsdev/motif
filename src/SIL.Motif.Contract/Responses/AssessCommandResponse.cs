@@ -138,11 +138,11 @@ public sealed record AssessmentWordResult(
     public long? BaselineWorkUnits { get; init; }
     /// <summary>
     /// Which limit ended a stopped word's search, from its outcome and the parser's evidence together:
-    /// <see cref="StopLimit.Work"/> for the deterministic step or work cap, <see cref="StopLimit.Time"/> for the
-    /// wall-clock safety net, <see cref="StopLimit.Both"/> when both fired, or <see langword="null"/> for a word
+    /// <see cref="ParseEnding.Work"/> for the deterministic step or work cap, <see cref="ParseEnding.Time"/> for the
+    /// wall-clock safety net, <see cref="ParseEnding.Both"/> when both fired, or <see langword="null"/> for a word
     /// that was not stopped.
     /// </summary>
-    public string? StoppedBy => StopLimit.From(Outcome, Morphology);
+    public string? StoppedBy => ParseEnding.Of(Outcome, Morphology).StoppedBy;
     /// <summary>The run that measured this word; a composite result can have a different origin per word.</summary>
     public WordMeasurementOrigin? Origin { get; init; }
     /// <summary>How many chosen Text occurrences this word represents in the run's resolved Selection.</summary>
@@ -188,31 +188,3 @@ public enum FixFirstCategory
 /// <param name="Label">The short cell name shown with the word.</param>
 /// <param name="Explanation">A single sentence explaining why the word is listed.</param>
 public sealed record FixFirstPriority(FixFirstCategory Category, int Rank, string Label, string Explanation);
-
-/// <summary>The names for which per-word limit stopped a search, as written into Assess and Trial JSON.</summary>
-public static class StopLimit
-{
-    /// <summary>The deterministic analysis-attempt or search-work cap stopped the word.</summary>
-    public const string Work = "work-limit";
-
-    /// <summary>The parser reached its memory limit for the word.</summary>
-    public const string Memory = "memory-limit";
-
-    /// <summary>The per-word wall-clock safety net stopped the word; it depends on this computer's speed.</summary>
-    public const string Time = "time-safety-net";
-
-    /// <summary>The work limit and the time safety net both fired inside the word's search.</summary>
-    public const string Both = "both";
-
-    /// <summary>
-    /// Maps a stored word outcome and the parser's evidence to the limits that stopped it, or null when it was not
-    /// stopped. A word that returned readings before a limit fired still counts as stopped.
-    /// </summary>
-    public static string? From(string outcome, ParseWordEvidence? morphology)
-    {
-        if (outcome == "memory-capped") return Memory;
-        var work = outcome == "capped" || morphology is { Capped: true };
-        var time = outcome == "timed-out" || morphology is { TimedOut: true };
-        return work && time ? Both : work ? Work : time ? Time : null;
-    }
-}

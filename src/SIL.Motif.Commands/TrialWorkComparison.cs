@@ -45,9 +45,9 @@ public static class TrialWorkComparison
     public static TrialWork Compare(IReadOnlyList<AssessedWord> baseline, IReadOnlyList<AssessedWord> trial)
     {
         var before = baseline.ToDictionary(word => word.Word, StringComparer.Ordinal);
-        var stops = trial.Select(word => (word.Word, Limit: StopLimit.From(word.Outcome, word.Morphology))).ToArray();
-        var workWords = stops.Where(stop => stop.Limit is StopLimit.Work or StopLimit.Memory or StopLimit.Both).Select(stop => stop.Word).ToArray();
-        var timeWords = stops.Where(stop => stop.Limit is StopLimit.Time).Select(stop => stop.Word).ToArray();
+        var stops = trial.Select(word => (word.Word, Limit: ParseEnding.Of(word.Outcome, word.Morphology).StoppedBy)).ToArray();
+        var workWords = stops.Where(stop => stop.Limit is ParseEnding.Work or ParseEnding.Memory or ParseEnding.Both).Select(stop => stop.Word).ToArray();
+        var timeWords = stops.Where(stop => stop.Limit is ParseEnding.Time).Select(stop => stop.Word).ToArray();
         var workStops = workWords.Length;
         var timeStops = timeWords.Length;
         var pairs = trial.Select(word => (After: word, Before: before.GetValueOrDefault(word.Word))).ToArray();
@@ -64,8 +64,8 @@ public static class TrialWorkComparison
         };
         if (pairs.Length == 0 || pairs.Any(pair => pair.Before is null ||
                 pair.Before.IsIncomplete || pair.After.IsIncomplete ||
-                StopLimit.From(pair.Before.Outcome, pair.Before.Morphology) is not null ||
-                StopLimit.From(pair.After.Outcome, pair.After.Morphology) is not null ||
+                ParseEnding.Of(pair.Before.Outcome, pair.Before.Morphology).Stopped ||
+                ParseEnding.Of(pair.After.Outcome, pair.After.Morphology).Stopped ||
                 pair.Before.Outcome is "skipped" || pair.After.Outcome is "skipped" ||
                 pair.Before.ParserWork is null or < 0 || pair.After.ParserWork is null or < 0))
             return WithStops(new TrialWork(trial.Count, null, null, null, [], workStops, timeStops));

@@ -63,16 +63,16 @@ public static class UnparsedKind
     public const string Refused = "refused";
 
     /// <summary>The search stopped at the work limit.</summary>
-    public const string WorkLimit = StopLimit.Work;
+    public const string WorkLimit = ParseEnding.Work;
 
     /// <summary>The parser reached its memory limit for the word.</summary>
-    public const string MemoryLimit = StopLimit.Memory;
+    public const string MemoryLimit = ParseEnding.Memory;
 
     /// <summary>The search stopped at the time safety net.</summary>
-    public const string TimeLimit = StopLimit.Time;
+    public const string TimeLimit = ParseEnding.Time;
 
     /// <summary>The work limit and the time safety net both fired.</summary>
-    public const string BothLimits = StopLimit.Both;
+    public const string BothLimits = ParseEnding.Both;
 
     /// <summary>The search did not finish, and the stored result does not say which limit ended it.</summary>
     public const string Stopped = "stopped";

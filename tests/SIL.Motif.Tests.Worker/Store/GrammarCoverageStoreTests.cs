@@ -85,6 +85,19 @@ public sealed class GrammarCoverageStoreTests : IDisposable
     }
 
     [Fact]
+    public void AMemoryStoppedCheckIsReportedAsCapped()
+    {
+        using var database = Open();
+        var store = Store();
+        var segmentation = store.Prepare(database, Manifest());
+        var basis = Save(database, segmentation, "memory", "parsed", extra:
+            [new AssessedWord("cap", "memory-capped", []) { Morphology = Morphology("cap", "memory-capped", []) }]);
+        var summary = store.Build(database, "memory", basis);
+
+        Assert.Contains(summary.Limitations, item => item is { Code: "capped-check", Count: 2 });
+    }
+
+    [Fact]
     public void ANewAssessmentReusesTheFrequencyInventoryAndKeepsTheOldPin()
     {
         using var database = Open();

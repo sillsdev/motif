@@ -78,6 +78,34 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
         Assert.Equal(expected, ParserTimeLimitRule.StoredServes(storedMs, currentMs, words));
     }
 
+    [Theory]
+    [InlineData("analysed", false, true, false)]
+    [InlineData("capped", true, false, true)]
+    [InlineData("memory-capped", false, true, true)]
+    public void ParserTimeLimitRuleReadsTheTimeoutInTheParsersEvidence(string outcome, bool capped, bool timedOut,
+        bool expected)
+    {
+        var words = new[] { new AssessedWord("cat", outcome, []) { Morphology = Evidence(capped, timedOut) } };
+
+        Assert.Equal(expected, ParserTimeLimitRule.StoredServes(1000, 3000, words));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AStoppedWordWhoseEvidenceTimedOutCountsAsATimedOutWord(bool timedOut)
+    {
+        using var database = OpenDatabase();
+        var token = new BaselineToken("project", "sha256:" + new string('a', 64), "projection-1",
+            "2020-01-01T00:00:00Z", "sha256:" + new string('b', 64));
+        Record(database, "stored", token, 1000, ParserWorkLimit.Default, 1, "capped", Evidence(true, timedOut));
+
+        Assert.Equal(timedOut, new AssessmentRepository(database).HasTimedOutWord("stored"));
+    }
+
+    private static ParseWordEvidence Evidence(bool capped, bool timedOut) =>
+        new("s", 0, "cat", 1, capped, timedOut, false, [], []);
+
     [Fact]
     public void SelectionParsingLimitsRejectsAnExplicitTimeLimitWithUnboundedWork()
     {
@@ -121,9 +149,12 @@ public sealed class TrialReviewLimitRuleTests : IDisposable
     }
 
     private static void Record(MotifDatabase database, string id, BaselineToken token, int limitMs,
-        ParserWorkLimit workLimit, int threads, string outcome)
+        ParserWorkLimit workLimit, int threads, string outcome, ParseWordEvidence? morphology = null)
     {
-        var word = new AssessedWord("cat", outcome, []) { ParserWork = 100, IsIncomplete = outcome is "timed-out" or "capped" };
+        var word = new AssessedWord("cat", outcome, [])
+        {
+            ParserWork = 100, IsIncomplete = outcome is "timed-out" or "capped", Morphology = morphology,
+        };
         var descriptor = new SelectionDescriptor([], ["cat"], false, false, null, null, ["cat"],
             Selection.Create("project", ["cat"]).Sha256, [new("pasted-words", 1)]);
         descriptor = descriptor with { DescriptorSha256 = SelectionDescriptorDigest.Compute(descriptor) };

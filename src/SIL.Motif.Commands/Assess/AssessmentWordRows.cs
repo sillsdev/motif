@@ -23,23 +23,20 @@ internal static class AssessmentWordRows
     /// <param name="outcome">The word's stored outcome, such as <c>capped</c> or <c>analysed</c>.</param>
     /// <param name="morphology">The parser's evidence for the word, when it returned any.</param>
     internal static bool IsIncomplete(string outcome, ParseWordEvidence? morphology) =>
-        outcome is "capped" or "memory-capped" or "timed-out" || morphology is { Capped: true } or { TimedOut: true };
+        ParseEnding.Of(outcome, morphology).Stopped;
 
     /// <summary>The sentence a person reads for how one word's search ended.</summary>
     /// <param name="outcome">The word's stored outcome, such as <c>capped</c> or <c>analysed</c>.</param>
     /// <param name="morphology">The parser's evidence for the word, when it returned any.</param>
-    internal static string CompletionStatus(string outcome, ParseWordEvidence? morphology) => outcome switch
-    {
-        "memory-capped" => "INCOMPLETE — the parser reached its memory limit for the word",
-        _ when StopLimit.From(outcome, morphology) == StopLimit.Both =>
-            "INCOMPLETE — parsing did not finish (work limit and time safety net)",
-        "capped" => ParserWorkLimited,
-        "timed-out" => TimeLimited,
-        _ when morphology is { Capped: true } => ParserWorkLimited,
-        _ when morphology is { TimedOut: true } => TimeLimited,
-        _ when ParserRefusals.Of(morphology, outcome) is { } refusal => refusal.Reason,
-        _ => "Search completed",
-    };
+    internal static string CompletionStatus(string outcome, ParseWordEvidence? morphology) =>
+        ParseEnding.Of(outcome, morphology).StoppedBy switch
+        {
+            ParseEnding.Memory => "INCOMPLETE — the parser reached its memory limit for the word",
+            ParseEnding.Both => "INCOMPLETE — parsing did not finish (work limit and time safety net)",
+            ParseEnding.Work => ParserWorkLimited,
+            ParseEnding.Time => TimeLimited,
+            _ => ParserRefusals.Of(morphology, outcome)?.Reason ?? "Search completed",
+        };
 
     /// <summary>One word's row from what the parser said of it, before the project's analyses are read.</summary>
     internal static AssessmentWordResult Row(string word, string outcome, int? elapsedMs, string? signature,

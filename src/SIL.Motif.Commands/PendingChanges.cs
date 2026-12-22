@@ -375,10 +375,8 @@ public static class PendingChanges
                         "The Assessment does not contain exactly one result for a selected word.",
                         ("word", form), ("assessmentId", request.AssessmentId));
                 var word = matching[0];
-                if (!word.Outcome.TryParseStoredOutcome(out var outcome) || word.IsIncomplete ||
-                    outcome is WordOutcome.Capped or WordOutcome.MemoryCapped or WordOutcome.TimedOut or WordOutcome.Skipped ||
-                    word.Morphology is not { } morphology || morphology.Capped || morphology.TimedOut ||
-                    morphology.InvalidShape || morphology.Unavailable.Count > 0)
+                if (word.IsIncomplete || !ParseEnding.Of(word.Outcome, word.Morphology).HasCompleteEvidence ||
+                    word.Morphology is not { } morphology)
                     return Refuse("change.assessment-incomplete",
                         $"The Assessment did not finish parsing '{form}'. Run a complete Assessment before accepting its new set.",
                         ("word", form), ("assessmentId", request.AssessmentId));
