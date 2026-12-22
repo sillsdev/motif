@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Host;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -611,7 +612,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 var line = raw.TrimStart('\uFEFF');
                 var row = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Responses.ParseWordEvidence>(line,
                     SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions);
-                if (row is null || row.Index < 0 || row.Index >= batch.Words.Count || row.Word != batch.Words[row.Index]) continue;
+                if (row is null || row.Index < 0 || row.Index >= batch.Words.Count || WordTypeKey.Of(row.Word) != WordTypeKey.Of(batch.Words[row.Index])) continue;
                 row = SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(row, row.Index, row.Word, guidPool);
                 if (!rows.TryAdd(row.Index, row)) duplicates.Add(row.Index);
             }

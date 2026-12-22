@@ -130,7 +130,7 @@ internal static class AffectedSubject
 
     internal static SubjectRow Row(AffectedRow row) => new(row.Form, () => new Dictionary<string, JsonNode?>(StringComparer.Ordinal)
     {
-        ["form"] = row.Form,
+        ["form"] = OutputText.Nfc(row.Form),
         ["source"] = new JsonArray([.. row.Sources.Select(item => (JsonNode)item)]),
         ["sources"] = new JsonArray([.. (row.SourceIds ?? []).Select(item => (JsonNode)item)]),
         ["objects"] = new JsonArray([.. row.Objects.Select(item => (JsonNode)item)]),

@@ -97,7 +97,7 @@ public static class TrialGateEvaluation
                ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines).";
     }
 
-    private static string Key(string word) => word.Normalize(System.Text.NormalizationForm.FormC);
+    private static string Key(string word) => Dispositions.WordTypeKey.Of(word);
 
     /// <summary>
     /// Why a finished Trial's report cannot gate a script as a pass, or <see langword="null"/> when it measured

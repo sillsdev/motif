@@ -221,7 +221,7 @@ internal static class RealizesQuery
         var weight = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         foreach (var word in context.Corpus.Words)
         {
-            if (!index.Words.TryGetValue(word.Form, out var entry) || entry.Status is not (IndexedStatus.Ok)) continue;
+            if (index.Get(word.Form) is not { } entry || entry.Status is not (IndexedStatus.Ok)) continue;
             foreach (var analysis in entry.Analyses.Where(analysis => analysis.Morphs.Any(target.Matches)))
                 foreach (var morph in analysis.Morphs.Where(morph => !target.Matches(morph)))
                     weight[morph.Msa] = weight.GetValueOrDefault(morph.Msa) + word.Tokens;

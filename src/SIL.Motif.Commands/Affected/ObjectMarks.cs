@@ -474,7 +474,7 @@ internal static class ObjectMarks
         if (string.IsNullOrEmpty(text))
             for (var index = 0; index < wordform.Form.StringCount && string.IsNullOrEmpty(text); index++)
                 text = wordform.Form.GetStringFromIndex(index, out _)?.Text;
-        if (!string.IsNullOrEmpty(text)) found.Words.Add(text.Normalize(NormalizationForm.FormC));
+        if (!string.IsNullOrEmpty(text)) found.Words.Add(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(text));
     }
 
     // A Guide section's body is the Discussion of an item in a Guide list.
@@ -495,6 +495,6 @@ internal static class ObjectMarks
         var tokeniser = new WritingSystemWordTokeniser(cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem);
         foreach (var paragraph in text.ParagraphsOS.OfType<IStTxtPara>())
             foreach (var word in tokeniser.Tokenise(paragraph.Contents?.Text ?? ""))
-                found.Words.Add(word.Normalize(NormalizationForm.FormC));
+                found.Words.Add(SIL.Motif.Contract.Dispositions.WordTypeKey.Of(word));
     }
 }

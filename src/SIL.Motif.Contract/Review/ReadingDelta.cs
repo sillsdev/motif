@@ -370,8 +370,8 @@ public static class ReadingDeltaBuilder
     {
         ArgumentNullException.ThrowIfNull(forms);
         ArgumentNullException.ThrowIfNull(goldWords);
-        var folded = goldWords.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(comparer);
-        return [.. forms.Select(form => folded.Contains(form.Word.Normalize(System.Text.NormalizationForm.FormC)) &&
+        var folded = goldWords.Select(word => Dispositions.WordTypeKey.Of(word)).ToHashSet(comparer);
+        return [.. forms.Select(form => folded.Contains(Dispositions.WordTypeKey.Of(form.Word)) &&
             CompetingParse.Gains(form)
             ? form with { Classes = new HashSet<string>(form.Classes, StringComparer.Ordinal) { ReadingDeltaClasses.NewCompetingParse } }
             : form)];

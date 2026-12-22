@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Responses;
@@ -192,7 +193,7 @@ internal static class GrammarProgressMeasures
         var tally = Count(parse, all);
         if (tally.Words - tally.NotMeasured == 0)
             return MeasureResult.None("The stored parse measured none of the gold words.");
-        var lost = all.Where(word => StandingOf(parse, word) is Standing.NoAnalysis or Standing.Incomplete).Take(20).ToArray();
+        var lost = all.Where(word => StandingOf(parse, word) is Standing.NoAnalysis or Standing.Incomplete).Take(20).Select(SIL.Motif.Contract.Responses.OutputText.Nfc).ToArray();
         return MeasureResult.Of(new GoldValue(all.Length, tally.Words - tally.NotMeasured, tally.Analysed, tally.NotMeasured,
             Share(tally.Analysed, tally.Words - tally.NotMeasured), lost, [.. gold.Select(set => SetValue(parse, set, names))]));
     }
@@ -214,20 +215,20 @@ internal static class GrammarProgressMeasures
             return MeasureResult.None("The stored parse measured none of the negative words.");
         var accepted = all.Where(word => StandingOf(parse, word) == Standing.Analysed).ToArray();
         return MeasureResult.Of(new NegativesValue(all.Length, tally.Words - tally.NotMeasured, tally.Analysed, tally.NotMeasured,
-            Share(tally.Analysed, tally.Words - tally.NotMeasured), [.. accepted.Take(20)],
+            Share(tally.Analysed, tally.Words - tally.NotMeasured), [.. accepted.Take(20).Select(SIL.Motif.Contract.Responses.OutputText.Nfc)],
             [.. negatives.Select(set => SetValue(parse, set, names))]));
     }
 
     // Normalised spelling to the spelling the Selection and the stored parse use, built once per measure.
-    private sealed record WordNames(Dictionary<string, string> ByFormC, Dictionary<string, string> Stored);
+    private sealed record WordNames(Dictionary<string, string> ByKey, Dictionary<string, string> Stored);
 
     private static WordNames Names(StoredParse parse) => new(
-        parse.Words.ToDictionary(word => word.Normalize(System.Text.NormalizationForm.FormC), word => word, StringComparer.Ordinal),
-        parse.Measured.Keys.ToDictionary(word => word.Normalize(System.Text.NormalizationForm.FormC), word => word, StringComparer.Ordinal));
+        parse.Words.ToDictionary(word => WordTypeKey.Of(word), word => word, StringComparer.Ordinal),
+        parse.Measured.Keys.ToDictionary(word => WordTypeKey.Of(word), word => word, StringComparer.Ordinal));
 
     private static string[] Distinct(IEnumerable<GateWords> sets, WordNames names) =>
-        [.. sets.SelectMany(set => set.Words).Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal).Select(word => names.Stored.GetValueOrDefault(word) ?? names.ByFormC.GetValueOrDefault(word) ?? word)];
+        [.. sets.SelectMany(set => set.Words).Select(word => WordTypeKey.Of(word)).Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal).Select(word => names.Stored.GetValueOrDefault(word) ?? names.ByKey.GetValueOrDefault(word) ?? word)];
 
     private static GateSetValue SetValue(StoredParse parse, GateWords set, WordNames names)
     {

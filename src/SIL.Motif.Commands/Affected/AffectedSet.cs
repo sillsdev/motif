@@ -5,7 +5,7 @@ using System.Text;
 namespace SIL.Motif.Commands.Affected;
 
 /// <summary>One word of the universe and where it is read.</summary>
-/// <param name="Form">The word, NFC.</param>
+/// <param name="Form">The word, NFD (a report writes it NFC).</param>
 /// <param name="Sources">texts, corpus, non-word or operation, in that order.</param>
 /// <param name="SourceIds">The ids of the registered Sources the word is read from; empty for a Text word.</param>
 internal sealed record UniverseWord(string Form, IReadOnlyList<string> Sources, IReadOnlyList<string>? SourceIds = null);
@@ -17,7 +17,7 @@ internal sealed record UniverseWord(string Form, IReadOnlyList<string> Sources, 
 internal sealed record SourceWords(string Id, string Kind, IEnumerable<string> Forms);
 
 /// <summary>One word of the Affected Set.</summary>
-/// <param name="Form">The word, NFC.</param>
+/// <param name="Form">The word, NFD (a report writes it NFC).</param>
 /// <param name="Sources">Where the word is read.</param>
 /// <param name="Objects">The names of the marked queries that reach it.</param>
 /// <param name="Fallback">Why the word is in the set without a marked answer; null when a query reached it.</param>
@@ -52,11 +52,11 @@ internal static class AffectedSet
     /// <summary>The sources a word is read from, as a row names them.</summary>
     public const string Texts = "texts", Corpus = "corpus", NonWord = "non-word", OperationSource = "operation";
 
-    /// <summary>What a digest hashes: each word NFC as UTF-8 followed by a line feed, in ordinal order.</summary>
-    public const string DigestNormalization = "sha256 over each form NFC, UTF-8, followed by LF, in ordinal order";
+    /// <summary>What a digest hashes: each word NFD as UTF-8 followed by a line feed, in ordinal order.</summary>
+    public const string DigestNormalization = "sha256 over each form NFD, UTF-8, followed by LF, in ordinal order";
 
-    /// <summary>The form as the set spells it: NFC, never empty.</summary>
-    public static string Normalize(string form) => form.Trim().Normalize(NormalizationForm.FormC);
+    /// <summary>The form as the set keys it: NFD (<see cref="SIL.Motif.Contract.Dispositions.WordTypeKey"/>), never empty.</summary>
+    public static string Normalize(string form) => SIL.Motif.Contract.Dispositions.WordTypeKey.Of(form.Trim());
 
     /// <summary>Every word of the Texts and of the corpus, equal forms after NFC merged, in ordinal order.</summary>
     public static IReadOnlyList<UniverseWord> Universe(IEnumerable<string> textForms, IEnumerable<string> corpusForms) =>

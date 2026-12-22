@@ -6,6 +6,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -75,17 +76,16 @@ public sealed class AffectedSetTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void ARowAndTheDigestAreNfcAndJoinTheKeysQueryWordsUses()
+    public void ARowAndTheDigestAreNfdAndAReportShowsTheRowNfc()
     {
         var composed = "k\u00e1ta";
         var decomposed = "ka\u0301ta";
-        var universe = AffectedSet.Universe([decomposed], []);
-        var listed = CorpusWordList.FromCounts([new CorpusEntry(decomposed, 3)]);
+        var universe = AffectedSet.Universe([composed], []);
 
-        Assert.Equal([composed], universe.Select(word => word.Form));
-        Assert.Equal([composed], listed.Words.Select(word => word.Form));
-        Assert.True(listed.TryGet(universe[0].Form, out _));
+        Assert.Equal([decomposed], universe.Select(word => word.Form));
         Assert.Equal(AffectedSet.Digest([composed]), AffectedSet.Digest([decomposed]));
+        var row = new AffectedRow(universe[0].Form, ["texts"], [], null);
+        Assert.Equal(composed, AffectedSubject.Row(row).Values["form"]!.GetValue<string>());
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Dispositions;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -104,10 +105,10 @@ internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAn
 internal sealed class RealizesParseIndex
 {
     /// <summary>The format tag; a file with another header is not read, so an index of an older format is rebuilt, never misread.</summary>
-    internal const string Header = "motif-realizes-parse-index/v6";
+    internal const string Header = "motif-realizes-parse-index/v7";
 
     /// <summary>The cache file suffix for this format, so older formats are never opened under the same key.</summary>
-    internal const string FileTag = "v6";
+    internal const string FileTag = "v7";
 
     public RealizesParseIndex(IReadOnlyDictionary<string, IndexedWord> words) => Words = words;
 
@@ -116,7 +117,7 @@ internal sealed class RealizesParseIndex
     /// (<see cref="IndexedWord.Status"/>: finished, capped, timed out, unsegmentable or no answer); null for a word the index was not built for.
     /// The batch names no entry, so a morph's entry is not here. <c>realizes</c> is one consumer.
     /// </summary>
-    public IndexedWord? Get(string word) => Words.GetValueOrDefault(word);
+    public IndexedWord? Get(string word) => Words.GetValueOrDefault(WordTypeKey.Of(word));
 
     /// <summary>The answer for each word type.</summary>
     public IReadOnlyDictionary<string, IndexedWord> Words { get; }
@@ -142,7 +143,7 @@ internal sealed class RealizesParseIndex
     public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words)
     {
         var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
-        foreach (var word in words) all[word] = EmptyFailed;
+        foreach (var word in words) all[WordTypeKey.Of(word)] = EmptyFailed;
         var number = 0;
         foreach (var line in File.ReadLines(analysesPath))
         {
@@ -156,7 +157,7 @@ internal sealed class RealizesParseIndex
                     row.GetProperty("schemaVersion").GetInt32() != PanGlossInterfaceVersions.ParseAnalysisSchemaVersion)
                     throw new InvalidOperationException(
                         $"its schema is not {PanGlossInterfaceVersions.ParseAnalysisSchemaId} version {PanGlossInterfaceVersions.ParseAnalysisSchemaVersion}");
-                var word = row.GetProperty("word").GetString() ?? throw new KeyNotFoundException("word");
+                var word = WordTypeKey.Of(row.GetProperty("word").GetString() ?? throw new KeyNotFoundException("word"));
                 if (!all.ContainsKey(word)) continue;
                 var status = Flag(row, "invalidShape") ? IndexedStatus.Unsegmentable : Flag(row, "timedOut") ? IndexedStatus.TimedOut
                     : Flag(row, "capped") ? IndexedStatus.Capped : IndexedStatus.Ok;
@@ -735,10 +736,14 @@ internal static class RealizesParseIndexCache
     /// <summary>Where the indexes are kept.</summary>
     public static string DefaultRoot => MotifDataPaths.RealizesParseIndexCache;
 
+    /// <summary>The word types as the index keys them: NFD, one per type, in the caller's order, whatever normalization the caller read them in.</summary>
+    internal static List<string> Keys(IEnumerable<string> words) =>
+        [.. words.Select(WordTypeKey.Of).Distinct(StringComparer.Ordinal)];
+
     /// <summary>The file name for one grammar digest, word list and parser identity.</summary>
     public static string KeyFor(string grammarDigest, IEnumerable<string> words, string parserIdentity)
     {
-        var corpus = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", words.OrderBy(word => word, StringComparer.Ordinal)))));
+        var corpus = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", Keys(words).Order(StringComparer.Ordinal)))));
         return $"{Bare(grammarDigest)[..16]}-{corpus[..16]}-{Bare(parserIdentity)[..16]}.{RealizesParseIndex.FileTag}.gz";
     }
 
@@ -885,6 +890,7 @@ internal static class RealizesParseIndexCache
     public static RealizesParseIndex? TryLoad(string root, string grammarPath, IReadOnlyList<string> words, IRealizesIndexBuilder builder,
         CancellationToken cancellationToken)
     {
+        words = Keys(words);
         try
         {
             using var grammar = builder.Prepare(grammarPath, cancellationToken);
@@ -906,6 +912,7 @@ internal static class RealizesParseIndexCache
     public static ParseIndexAt GetOrBuild(string root, string grammarPath, IReadOnlyList<string> words,
         IRealizesIndexBuilder builder, Action<string> notice, CancellationToken cancellationToken, string? project = null, BuildWaiting? waiting = null)
     {
+        words = Keys(words);
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
         using var grammar = builder.Prepare(grammarPath, cancellationToken);

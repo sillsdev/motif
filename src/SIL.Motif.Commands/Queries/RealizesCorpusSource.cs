@@ -44,7 +44,7 @@ internal static class RealizesCorpusSource
         foreach (var word in corpus)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var entry = index.Words.GetValueOrDefault(word.Form) ?? new IndexedWord(IndexedStatus.Failed, []);
+            var entry = index.Get(word.Form) ?? new IndexedWord(IndexedStatus.Failed, []);
             switch (entry.Status)
             {
                 case IndexedStatus.Unsegmentable: unsegmentable++; continue;

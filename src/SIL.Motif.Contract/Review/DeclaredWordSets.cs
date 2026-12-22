@@ -29,7 +29,7 @@ public sealed record DeclaredWordSet(
     /// <summary>The set whose words are <paramref name="words"/>, however they are spelled or repeated.</summary>
     public static DeclaredWordSet Of(string id, string kind, IEnumerable<string> words)
     {
-        var distinct = words.Select(word => word.Normalize(NormalizationForm.FormD)).Distinct(StringComparer.Ordinal)
+        var distinct = words.Select(word => Dispositions.WordTypeKey.Of(word)).Distinct(StringComparer.Ordinal)
             .Order(StringComparer.Ordinal).ToArray();
         var text = new StringBuilder();
         foreach (var word in distinct) text.Append(word).Append('\n');
