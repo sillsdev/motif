@@ -192,7 +192,12 @@ public sealed class WordsParityTests
         Assert.NotEmpty(golden);
         var estimate = name is "what-if-retire" or "what-if-draft";
         var missing = new List<string>();
-        foreach (var (path, value) in golden.Select(parts => (parts[0], parts[1])))
+        // An approved comparison parses only the approved words, unlike the old verb.
+        var narrowed = name == "approved";
+        if (narrowed)
+            Assert.Equal(("3", "true", "true"), (actual["readingsInfo.types"], actual["readingsInfo.complete"], actual["approved.complete"]));
+        foreach (var (path, value) in golden.Select(parts => (parts[0], parts[1]))
+            .Where(line => !narrowed || line.Item1 != "approved.complete" && !line.Item1.StartsWith("readingsInfo.", StringComparison.Ordinal)))
             foreach (var (mapped, expected) in Map(path, value, item.Columns ?? [], estimate || item.OutGolden is not null))
                 if (!actual.TryGetValue(mapped, out var found) || found != expected) missing.Add($"{path} -> {mapped}: expected {expected}, got {(actual.TryGetValue(mapped, out var got) ? got : "(absent)")}");
         if (name == "what-if-retire") missing.AddRange(RetireRowsDifferences(golden.Select(parts => (parts[0], parts[1])).ToList(), actual));
