@@ -6,12 +6,12 @@ namespace SIL.Motif.Host.Assess;
 /// <summary>An isolated, verified copy for opening an Assessment source with LibLCM.</summary>
 public sealed class AssessmentSourceScratch : IDisposable
 {
-    private readonly string _directory;
+    private readonly ScratchFolder _folder;
 
-    private AssessmentSourceScratch(string directory)
+    private AssessmentSourceScratch(ScratchFolder folder)
     {
-        _directory = directory;
-        Copy = new PrivateProjectCopy(System.IO.Path.Combine(directory, "source.fwdata"));
+        _folder = folder;
+        Copy = new PrivateProjectCopy(System.IO.Path.Combine(folder.Path, "source.fwdata"));
     }
 
     /// <summary>The isolated FieldWorks project copy.</summary>
@@ -23,7 +23,7 @@ public sealed class AssessmentSourceScratch : IDisposable
     /// <summary>Creates a source copy verified against the recorded digest.</summary>
     public static AssessmentSourceScratch Create(string source, string digest)
     {
-        var scratch = new AssessmentSourceScratch(Directory.CreateTempSubdirectory("motif-assessment-source-").FullName);
+        var scratch = new AssessmentSourceScratch(ScratchCopies.Lend("assessment-source", source));
         try
         {
             AssessmentSourceFolders.Copy(source, scratch.Path);
@@ -39,10 +39,5 @@ public sealed class AssessmentSourceScratch : IDisposable
     }
 
     /// <summary>Removes the private copy and its generated side files.</summary>
-    public void Dispose()
-    {
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
+    public void Dispose() => _folder.Dispose();
 }

@@ -443,8 +443,7 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
     {
         var (project, file, _) = Fixture(wrongList: true);
         var root = Path.Combine(_folder, "scratch");
-        ProjectReadCache.ScratchRoot = root;
-        try
+        using (MachineScope.UseTempRoot(root))
         {
             var located = ProjectStoreCommand.LocateProject(project).Value!;
 
@@ -455,12 +454,8 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
             Assert.Throws<InvalidOperationException>(() =>
                 ProjectReadCache.ReadSaved<int>(located, (_, _) => throw new InvalidOperationException("forced")));
         }
-        finally
-        {
-            ProjectReadCache.ScratchRoot = null;
-        }
 
-        Assert.True(!Directory.Exists(root) || !Directory.EnumerateFileSystemEntries(root).Any());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(ScratchCopies.TempScratchRoot(root)));
     }
 
     [Fact]

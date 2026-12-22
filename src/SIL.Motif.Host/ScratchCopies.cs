@@ -9,7 +9,7 @@ namespace SIL.Motif.Host;
 /// A copy taken while another process writes the file can be incomplete, so a caller that needs a whole document
 /// checks the copy.
 /// </remarks>
-public static class ScratchCopies
+public static partial class ScratchCopies
 {
     private const int BufferSize = 32 * 1024;
 
