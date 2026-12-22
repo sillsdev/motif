@@ -417,6 +417,9 @@ public static class CommandTextRenderer
                 sb.AppendLine($"  gold words declared to gain a Reading: {string.Join(", ", declared.GoldDoubled.Select(row => row.Replace('\t', ' ')))}");
             if (declared.ExpectedCapped.Count > 0)
                 sb.AppendLine($"  expected-capped words (stopped on a parser budget, declared): {string.Join(", ", declared.ExpectedCapped)}");
+            foreach (var later in declared.LaterDeclarations ?? [])
+                sb.AppendLine($"  declared after the Trial ({later.Kind}) by {later.DeclaredBy} at {later.DeclaredUtc}: " +
+                    string.Join(", ", later.Lines.Select(line => line.Replace('\t', ' '))));
             sb.AppendLine($"  declared sets used: report {declared.ReportId}, digest {declared.Digest}");
         }
         var summary = projection.EffectsSummary;

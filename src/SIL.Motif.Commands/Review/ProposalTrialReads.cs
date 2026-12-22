@@ -52,19 +52,19 @@ public static class ProposalTrialReads
             return Bad("A project and a Proposal are required.");
         if (request.JobId is not null && request.ReportId is not null) return Bad("--job and --report are exclusive.", "job", "report");
         string?[] named = [request.JobId, request.ReportId, request.Out, request.Select, request.ExpectLoss, request.ExpectDeclaredSets,
-            request.ExpectRetired, request.ExpectAdded, request.ExpectGoldDoubled, request.WriteReceipt];
+            request.ExpectRetired, request.ExpectAdded, request.ExpectGoldDoubled, request.ExpectCapped, request.WriteReceipt];
         if (named.Any(value => value is not null && string.IsNullOrWhiteSpace(value))) return Bad("A selector, file or digest cannot be blank.");
         if (request.Latest && (request.JobId is not null || request.ReportId is not null || request.Limit is not null || request.Out is not null ||
                 request.Select is not null || request.RefreshReport || request.ExpectLoss is not null || request.ExpectDeclaredSets is not null ||
-                request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
+                request.ExpectCapped is not null || request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
             return Bad("--latest takes no other selector.", "latest");
         if (request.Select is not null && request.Out is null) return Bad("--select needs --out.", "out");
         if (request.Select is not null && !ValidSelect(request.Select))
             return Bad("--select is a comma-separated combination of report, rows and stopped.", "report", "rows", "stopped");
         if (request.RefreshReport && (request.AsksForCheck() || request.KeepCase || request.WriteReceipt is not null))
             return Bad("--refresh-report takes no check flags.", "refresh-report");
-        if ((request.ExpectLoss is not null || request.ExpectDeclaredSets is not null) && !request.RefreshReport)
-            return Bad("--expect-loss and --expect-declared-sets need --refresh-report.", "refresh-report");
+        if ((request.ExpectLoss is not null || request.ExpectCapped is not null || request.ExpectDeclaredSets is not null) && !request.RefreshReport)
+            return Bad("--expect-loss, --expect-capped and --expect-declared-sets need --refresh-report.", "refresh-report");
         if ((request.KeepCase || request.WriteReceipt is not null) && !request.AsksForCheck())
             return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
         if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath, actor) is { } receiptConfined)
@@ -85,16 +85,32 @@ public static class ProposalTrialReads
             if (!File.Exists(request.ExpectLoss)) return Refuse(Invalid("--expect-loss names a file that exists."));
             declared = File.ReadAllLines(request.ExpectLoss).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
         }
+        IReadOnlyList<string>? goldDoubled = null;
+        if (request.ExpectGoldDoubled is not null)
+        {
+            var (lines, problem) = DeclaredReadingChanges.ReadGoldDoubled(request.ExpectGoldDoubled);
+            if (lines is null) return Refuse(Invalid(problem!));
+            goldDoubled = lines.Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
+        }
+        IReadOnlyList<string>? capped = null;
+        if (request.ExpectCapped is not null)
+        {
+            if (!File.Exists(request.ExpectCapped)) return Refuse(Invalid("--expect-capped names a file that exists."));
+            var read = DeclaredReadingChanges.ReadWordList(request.ExpectCapped);
+            if (!read.Succeeded) return Refuse(read.Refusal!);
+            capped = read.Value;
+        }
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
             TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(
                 ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
-                request.ExpectDeclaredSets)).GetAwaiter().GetResult(), database));
+                request.ExpectDeclaredSets, goldDoubled, capped, actor.Identity)).GetAwaiter().GetResult(), database));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
         if (summary.Refusal is not null) return Refuse(summary.Refusal);
         if (request.Out is null) return Answer(summary.Json!);
         var refreshedId = ReportIdOf(produced.Value!);
-        var written = Out(request with { RefreshReport = false, JobId = null, ReportId = refreshedId }, review with { JobId = null, ReportId = refreshedId },
+        // The declarations are in the refreshed report; left on the request they would read as a check.
+        var written = Out(request with { RefreshReport = false, ExpectGoldDoubled = null, JobId = null, ReportId = refreshedId }, review with { JobId = null, ReportId = refreshedId },
             actor, parserPath);
         return written.Succeeded ? Answer(summary.Json!) : written;
     }
@@ -350,6 +366,14 @@ public static class ProposalTrialReads
                 ["waivedWords"] = attestation["waivedWords"]?.DeepClone(), ["unresolvedWords"] = attestation["unresolvedWords"]?.DeepClone(),
             };
         if (report["lossDeclarations"] is { } declarations) summary["lossDeclarations"] = declarations.DeepClone();
+        // Counted here and listed whole in the report: the lines could crowd the summary out of its budget.
+        if (report["laterDeclarations"] is JsonArray later)
+            summary["laterDeclarations"] = new JsonArray(later.Select(item => (JsonNode?)new JsonObject
+            {
+                ["kind"] = item!["kind"]?.DeepClone(), ["declaredBy"] = item["declaredBy"]?.DeepClone(),
+                ["declaredUtc"] = item["declaredUtc"]?.DeepClone(), ["words"] = (item["lines"] as JsonArray)?.Count ?? 0,
+                ["notMeasured"] = (item["notMeasured"] as JsonArray)?.Count ?? 0,
+            }).ToArray());
         var gate = report["gate"] as JsonObject;
         int Count(JsonNode? node) => node is JsonArray array ? array.Count : 0;
         summary["counts"] = new JsonObject

@@ -170,10 +170,16 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (job is null) return CommandOutcome<TrialReviewResult>.Success(NoTrial(request.ProposalId));
         if (!JobStateMachine.IsTerminal(job.Status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId, job.Status.ToString(), null, []));
-        if (request.ExpectedLosses is { Count: > 0 } && TrialSampleKind.IsWorkingSet(job.Sample))
+        var declares = request.ExpectedLosses is { Count: > 0 } || request.ExpectedGoldDoubled is { Count: > 0 } ||
+            request.ExpectedCapped is { Count: > 0 };
+        if (declares && string.IsNullOrWhiteSpace(request.DeclaredBy)) return Invalid("A declaration needs the identity that makes it.");
+        if (declares && TrialSampleKind.IsWorkingSet(job.Sample))
             return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
-                "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so losses declared on it " +
+                "The Trial " + job.JobId + " is a working-set Trial that measured only a chosen word list, so what is declared on it " +
                 "could not authorize Apply. Name the full-sample Trial with --job <id>.");
+        // A declaration on another build's Trial could authorize nothing.
+        if (declares && TrialBuildCheck.RefuseJob(_database, _database.Project.FullFwDataPath, request.ProposalId, job.JobId, parserPath) is { } differs)
+            return CommandOutcome<TrialReviewResult>.Refused(differs);
         if (request.ExpectedDeclaredSets is { } expectedText)
         {
             var expectedSets = DeclaredWordSets.NormalizeDigest(expectedText);
@@ -191,9 +197,12 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         }
         try
         {
-            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses), ct).ConfigureAwait(false);
+            var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses,
+                request.ExpectedGoldDoubled, request.ExpectedCapped, request.DeclaredBy), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));
         }
+        catch (ReviewReportMovedException exception)
+        { return Refused(RefusalCodes.ProjectBusy, FailureReason.Busy, exception.Message); }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
         { return Refused(RefusalCodes.DifferenceNoBefore, FailureReason.Refused,
             "Exact retained evidence is unavailable; rerun the Trial. " + exception.Message); }

@@ -68,7 +68,8 @@ public sealed class ApplyAdmissionArchitectureTests
             .Select(item => item.Key.Split('|')[0]).Order(StringComparer.Ordinal).ToArray();
 
         Assert.Equal(["ProposalCommands.cs"], Naming("ProposalApplier.Apply(cache"));
-        Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs", "TrialReceiptFile.cs"],
+        Assert.Equal(["ApplyAuthorization.cs", "AutonomousTrialGate.cs", "PendingChangesWorkflow.cs", "TrialReceiptFile.cs",
+                "TrialReviewCommands.cs"],
             Naming("TrialBuildCheck.Refuse"));
     }
 

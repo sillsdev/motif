@@ -370,7 +370,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var narrowed = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
             new ApplyAttribution("Review confirmed")));
         Assert.Equal("apply.trial-gate", narrowed.Refusal!.Code);
-        // Declaring the wider list again reuses its report and makes it the newest.
+        // Declaring the wider list again makes its report the newest.
         DeclareExpectedLossesAfterTheTrial(proposalId, "beta", "alpha");
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var key = ProjectWorkspaceKey.Compute(new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath)));

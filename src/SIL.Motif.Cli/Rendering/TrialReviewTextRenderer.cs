@@ -84,6 +84,10 @@ public static class TrialReviewTextRenderer
             text.AppendLine("expected-capped (declared with --expect-capped, stopped on a parser budget; the limit each word hit is shown): " + string.Join(", ", expectedCapped.Select(row => row.Replace("\t", " (") + ")")));
         if (report.DeclaredCappedButParsed is { Count: > 0 } cappedParsed)
             text.AppendLine("declared-capped-but-parsed (declared with --expect-capped, did not stop on a parser budget): " + string.Join(", ", cappedParsed));
+        foreach (var later in report.LaterDeclarations ?? [])
+            text.AppendLine("Declared after the Trial (" + later.Kind + ") by " + later.DeclaredBy + " at " + later.DeclaredUtc + ": " +
+                string.Join(", ", later.Lines.Select(line => line.Replace('\t', ' '))) +
+                (later.NotMeasured.Count == 0 ? "" : "; the Trial did not measure " + string.Join(", ", later.NotMeasured)));
         if (report.GainTargets is { Count: > 0 } gainTargets)
             text.AppendLine("gain targets (declared with --expect-gain): " + string.Join(", ", gainTargets.Select(row => row.Word + " (" + row.Status + ")")));
         foreach (var stopped in report.StoppedWords ?? [])
