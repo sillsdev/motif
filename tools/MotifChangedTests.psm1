@@ -141,7 +141,7 @@ function Limit-MotifChangedSelection {
         Write-Host '  CI is set, so the developer-machine cap on a -Changed selection does not apply.'
         return $Selection
     }
-    $map = Read-MotifCoverageMap -Path $MapPath
+    $map = if ($Selection.PSObject.Properties['MapData']) { $Selection.MapData } else { Read-MotifCoverageMap -Path $MapPath }
     $weights = @{}
     if ($WeightsPath -and (Test-Path -LiteralPath $WeightsPath)) {
         $weights = Get-Content -LiteralPath $WeightsPath -Raw | ConvertFrom-Json -AsHashtable
@@ -175,7 +175,8 @@ function Limit-MotifChangedSelection {
     }
     # Declared entries cover what the map has never seen: classes in changed test files, and unmapped classes. A
     # changed file's entries also name its helpers and fakes, which hold no test and so are not candidates.
-    $testClasses = @(Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head)
+    $testClasses = @(if ($Selection.PSObject.Properties['SourceTestClasses']) { $Selection.SourceTestClasses }
+        else { Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head })
     $testNames = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($sourceClass in $testClasses) { [void] $testNames.Add($sourceClass.Name) }
     $mapped = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -533,6 +534,12 @@ function Get-MotifDeclaredClassEntries {
     return @($entries)
 }
 
+function Test-MotifAnyMarked {
+    param($Indices, [bool[]] $Marked)
+    foreach ($index in $Indices) { if ($Marked[$index]) { return $true } }
+    return $false
+}
+
 # The concrete top-level test classes in the test projects' sources: [project, full name] pairs. A class counts when its
 # own text, up to the next top-level class, carries a Fact or Theory attribute (or a derived one such as WindowsFact); a
 # project whose csproj says IsTestProject false (the paused App) is skipped.
@@ -573,8 +580,21 @@ function Get-MotifSourceTestClasses {
 
 function Find-MotifQuotedMentions {
     param([string] $RepoRoot, [string] $Name)
-    $pattern = '"[^"\r\n]*' + [regex]::Escape($Name).Replace('\ ', ' ')
-    $found = & git -C $RepoRoot grep -l -E -e $pattern -- '*.cs' 2>$null
+    $pattern = '"[^"]*' + [regex]::Escape($Name).Replace('\ ', ' ')
+    # Finding the name as fixed text first costs a fraction of running the pattern over every file.
+    # PowerShell expands a wildcard argument into file names, so no name or path holding one is passed on.
+    $wildcard = '[\[*?]'
+    $holding = @(if ($Name -notmatch $wildcard) { & git -C $RepoRoot -c core.quotePath=false grep -l -F -e $Name -- '*.cs' 2>$null })
+    $found = if ($Name -match $wildcard -or @($holding -match $wildcard).Count -gt 0) {
+        & git -C $RepoRoot grep -l -E -e $pattern -- '*.cs' 2>$null
+    }
+    else {
+        for ($i = 0; $i -lt $holding.Count; $i += 100) {
+            # In batches: a Windows command line holds about 32,000 characters.
+            $batch = $holding[$i..([Math]::Min($i + 100, $holding.Count) - 1)]
+            & git -C $RepoRoot --literal-pathspecs grep -l -E -e $pattern -- @batch 2>$null
+        }
+    }
     return @($found | ForEach-Object { [string] $_ })
 }
 
@@ -618,6 +638,7 @@ function Select-MotifChangedTests {
         return $selection
     }
     $selection.MapCommit = [string] $map.commit
+    $selection | Add-Member -NotePropertyName MapData -NotePropertyValue $map
 
     if (-not $Base) {
         foreach ($candidate in @('origin/main', 'main')) {
@@ -666,13 +687,19 @@ function Select-MotifChangedTests {
     $fileIndex = @{}
     for ($i = 0; $i -lt $map.files.Count; $i++) { $fileIndex[[string] $map.files[$i]] = $i }
     $classes = $map.classes
+    $isSource = [bool[]]::new($map.files.Count)
+    for ($i = 0; $i -lt $map.files.Count; $i++) { $isSource[$i] = ([string] $map.files[$i]).StartsWith('src/', [StringComparison]::Ordinal) }
     $coverers = @{}                    # file index -> class names, built on demand
     function Get-Coverers([int] $index) {
         if ($coverers.Count -eq 0) {
-            foreach ($name in $classes.Keys) {
-                foreach ($f in $classes[$name].f) {
-                    if (-not $coverers.ContainsKey([int] $f)) { $coverers[[int] $f] = [System.Collections.Generic.List[string]]::new() }
-                    $coverers[[int] $f].Add($name)
+            # Locals only in the loop: a name from the enclosing scope costs a lookup on each of the map's entries.
+            $byFile = $coverers
+            $all = $classes
+            foreach ($name in $all.Keys) {
+                foreach ($f in $all[$name].f) {
+                    $list = $byFile[[int] $f]
+                    if ($null -eq $list) { $list = [System.Collections.Generic.List[string]]::new(); $byFile[[int] $f] = $list }
+                    $list.Add($name)
                 }
             }
         }
@@ -689,11 +716,24 @@ function Select-MotifChangedTests {
         $reasons = $selection.Classes[$name].Reasons
         if ($reasons.Count -lt 3 -and -not $reasons.Contains($reason)) { $reasons.Add($reason) }
     }
+    # What Add-Class does for each coverer of one file, without a function call for a class already selected.
+    function Add-Coverers([int] $index, [string] $reason) {
+        $picked = $selection.Classes
+        $any = $false
+        foreach ($name in (Get-Coverers $index)) {
+            $any = $true
+            $entry = $picked[[string] $name]
+            if ($null -eq $entry) { Add-Class $name $reason; continue }
+            $reasons = $entry.Reasons
+            if ($reasons.Count -lt 3 -and -not $reasons.Contains($reason)) { $reasons.Add($reason) }
+        }
+        return $any
+    }
     function Add-ByPrefix([string] $prefix, [string] $reason) {
         $any = $false
         foreach ($f in $fileIndex.Keys) {
             if (-not $f.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
-            foreach ($name in (Get-Coverers $fileIndex[$f])) { Add-Class $name $reason; $any = $true }
+            if (Add-Coverers $fileIndex[$f] $reason) { $any = $true }
         }
         return $any
     }
@@ -711,7 +751,7 @@ function Select-MotifChangedTests {
             $anyCodeChange = $true
             $known = $fileIndex.ContainsKey($path) -and -not $drifted.Contains($path)
             if ($known) {
-                foreach ($name in (Get-Coverers $fileIndex[$path])) { Add-Class $name "covers $path" }
+                $null = Add-Coverers $fileIndex[$path] "covers $path"
             }
             if ($path -match '^tests/' -and $change.Status -ne 'D') {
                 $text = $null
@@ -757,7 +797,7 @@ function Select-MotifChangedTests {
         $matched = $false
         foreach ($reader in $readers) {
             if (-not $fileIndex.ContainsKey($reader)) { continue }
-            foreach ($className in (Get-Coverers $fileIndex[$reader])) { Add-Class $className "$path is read by $reader"; $matched = $true }
+            if (Add-Coverers $fileIndex[$reader] "$path is read by $reader") { $matched = $true }
         }
         if ($matched) { $anyCodeChange = $true; continue }
         # Embedded content and test data are read through code and tests the map's IL coverage cannot tie to the file, so a file
@@ -808,8 +848,7 @@ function Select-MotifChangedTests {
             $info = $classes[$name]
             if ($info.ContainsKey('u') -and $info.u -eq 1) { Add-Class $name 'a test failed when its coverage was measured' }
             elseif ($info.t -gt 0 -and $info.k -eq $info.t) { Add-Class $name 'every test was skipped when its coverage was measured' }
-            elseif ($info.ContainsKey('x') -and $info.x -eq 1 -and $info.t -gt $info.k -and
-                @($info.f | Where-Object { ([string] $map.files[[int] $_]).StartsWith('src/', [StringComparison]::Ordinal) }).Count -eq 0) {
+            elseif ($info.ContainsKey('x') -and $info.x -eq 1 -and $info.t -gt $info.k -and -not (Test-MotifAnyMarked $info.f $isSource)) {
                 Add-Class $name 'it starts a child process and no product source was recorded for it'
             }
         }
@@ -824,7 +863,9 @@ function Select-MotifChangedTests {
         $already = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         foreach ($declaredEntry in @($selection.DeclaredEntries)) { [void] $already.Add([string] $declaredEntry.Entry) }
         $extra = [System.Collections.Generic.List[object]]::new()
-        foreach ($sourceClass in (Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head)) {
+        $sourceClasses = @(Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head)
+        $selection | Add-Member -NotePropertyName SourceTestClasses -NotePropertyValue $sourceClasses
+        foreach ($sourceClass in $sourceClasses) {
             if ($mapped.Contains($sourceClass.Name) -or $already.Contains($sourceClass.Name)) { continue }
             $extra.Add([pscustomobject]@{ Entry = $sourceClass.Name; Project = $sourceClass.Project; Unmapped = $true })
             $extra.Add([pscustomobject]@{ Entry = "$($sourceClass.Name)+*"; Project = $sourceClass.Project; Unmapped = $true })
@@ -832,8 +873,7 @@ function Select-MotifChangedTests {
         }
         foreach ($name in $classes.Keys) {
             $info = $classes[$name]
-            $srcFiles = @($info.f | Where-Object { ([string] $map.files[[int] $_]).StartsWith('src/', [StringComparison]::Ordinal) })
-            if ($srcFiles.Count -eq 0 -and -not ($info.ContainsKey('x') -and $info.x -eq 1) -and -not ($info.ContainsKey('u') -and $info.u -eq 1) -and -not $selection.Classes.Contains($name)) {
+            if (-not (Test-MotifAnyMarked $info.f $isSource) -and -not ($info.ContainsKey('x') -and $info.x -eq 1) -and -not ($info.ContainsKey('u') -and $info.u -eq 1) -and -not $selection.Classes.Contains($name)) {
                 Add-Class $name 'the map records no product source for it'
                 $selection.UnmappedCount++
             }
