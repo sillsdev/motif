@@ -691,7 +691,10 @@ internal sealed class TrialJobHandler
                             };
                         }
                         var matchingBases = baseHeaders.Where(h => string.Equals(h.Kind, updated.Kind, StringComparison.Ordinal)).ToArray();
-                        return matchingBases.Length == 1 ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId } : updated;
+                        // A base word this Trial did not parse would read back as removed, and count as unmeasured.
+                        return matchingBases.Length == 1
+                            ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId, FullUnlessBaseCovered = true }
+                            : updated;
                     }).ToArray();
                     records.AddRange(part);
                     reviewAfter.Add(new(group.Partition.WritingSystemId, [],

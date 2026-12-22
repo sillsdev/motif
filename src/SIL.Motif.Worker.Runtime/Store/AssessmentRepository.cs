@@ -192,6 +192,9 @@ public sealed record NewAssessmentRecord(
     public string? ReplacesAssessmentId { get; init; }
     public string? BaseAssessmentId { get; init; }
 
+    /// <summary>Stored in full instead when the base has a word these rows do not.</summary>
+    public bool FullUnlessBaseCovered { get; init; }
+
     public IReadOnlyList<AssessedWord> Words => RequireWordMaterial().Rows;
     public BatchInvocationEvidence? Invocation => RequireWordMaterial().Invocation;
     public Selection Selection => ((AssessmentSubject.Words)Subject).Selection;
@@ -813,6 +816,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
             if (!currentWords.Contains(bw.Word))
                 removedWords.Add(bw.Word);
         }
+        if (assessment.FullUnlessBaseCovered && removedWords.Count > 0)
+            return new DeltaWritePlan(null, null, null, rows);
 
         var removedSet = removedWords.Count == 0 ? null : removedWords.ToHashSet(StringComparer.Ordinal);
         var selectionWords = ((AssessmentSubject.Words)assessment.Subject).Selection.Words;

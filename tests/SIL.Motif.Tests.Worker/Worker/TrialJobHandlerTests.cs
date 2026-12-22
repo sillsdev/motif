@@ -2867,12 +2867,51 @@ public sealed class TrialJobHandlerTests : IDisposable
             null, null, null), TestActors.Person.Identity);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAfterSideIsADeltaOnlyWhenEveryWordOfTheEarlierMeasurementIsInIt(bool earlierIsWider)
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "earlier measurement");
+        SaveCommittedProposal(proposalId, proposalJson);
+        string[] words = [UnanalysedWordform, "motifa"];
+        var earlier = RecordBeforeSide("before", earlierIsWider ? [.. words, "motifb"] : words);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness],
+            rawForScope: (scope, _, _) => new AssessmentRaw.WordMeasurements(
+                scope.WordForms.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray())));
+
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, words, baselineAssessmentIds: [earlier]));
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        var after = _assessments.Get(Assert.Single(_assessments.ListByProposal(proposalId)).AssessmentId);
+        Assert.Equal(earlierIsWider ? null : earlier, after.BaseAssessmentId);
+        Assert.Equal(words.Order(StringComparer.Ordinal), after.Words!.Select(word => word.Word).Order(StringComparer.Ordinal));
+        Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId, includeRestrictedRemoved: true).RemovedWords);
+    }
+
+    private string RecordBeforeSide(string assessmentId, params string[] words)
+    {
+        var scope = ScopeCodec.Write(new StoredScope.Trial(
+            "assess", words, [AssessmentKind.Correctness], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var invocation = new BatchInvocationEvidence("inv/" + assessmentId, "source.fwdata", "sha256:source", "sha256:parser",
+            "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
+        _assessments.Record(ProposalCompareExports.NewTestAssessment(assessmentId, null,
+            JsonSerializer.Serialize(_token, SIL.Motif.Contract.MotifJson.CreateOptions()), scope,
+            SIL.Motif.Host.Corpus.Selection.Create("all", words), invocation,
+            words.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray(),
+            kind: AssessmentKind.Correctness.ToStoredKind()));
+        return assessmentId;
+    }
+
     private JobRecord CreateTrialJob(string proposalJson, IReadOnlyList<string>? words = null, bool allWords = false,
         string? createdUtc = null, bool startRunning = true, JobWordList? wordList = null,
-        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null, int? budgetSeconds = null)
+        ReviewInputReference? reviewInputs = null, string? beforePartial = null, string? exportRevision = null, TrialBuild? build = null, int? budgetSeconds = null,
+        IReadOnlyList<string>? baselineAssessmentIds = null)
     {
         var inputJson = JsonSerializer.Serialize(new
-            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds },
+            { proposalJson, scope = (string?)null, words, allWords, wordList, reviewInputs, reviewBeforePartial = beforePartial, exportRevision, build, budgetSeconds, baselineAssessmentIds },
             SIL.Motif.Contract.MotifJson.CreateOptions());
         var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
             TrialJobHandler.TrialKind, inputJson, createdUtc ?? "2026-08-29T00:00:00Z");
