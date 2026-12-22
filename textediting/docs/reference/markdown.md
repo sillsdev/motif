@@ -70,7 +70,7 @@ FieldWorks Markdown is a strict profile of Pandoc Markdown. Each point links to 
 
 `SIL.TextEditing.Markdown.Records` reads and writes a whole record, or part of one, as one file:
 
-- YAML front matter in a strict profile, parsed with YamlDotNet 18.1.0's parser layer;
+- YAML front matter in a strict profile, parsed with YamlDotNet 18.1.2's parser layer;
 - every value typed by a `RecordSchema` that is data;
 - findings `fwmd.yaml.*` and `fwmd.record.*`;
 - FieldWorks Markdown in every rich value and, for a kind that has one, the body.
