@@ -9,7 +9,8 @@ Set-StrictMode -Version Latest
   worktree of the clone. Writing one never throws: a receipt is a measurement, never a reason to fail a build.
   Get-BuildReceipts.ps1 prints the median and p90 of what they hold.
   A test run's diskWrites (bytes) counts test.ps1 and the descendants that were waited for. It does not count an
-  orphan (a process whose parent exited first), a process still running, or filesystem journal and metadata writes.
+  orphan (a process whose parent exited first), a process still running, filesystem journal and metadata writes, or
+  swap writes.
   Each log keeps its newest 1000 lines once it passes 2000; writes and the trim share one lock file.
   Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./build.ps1`.
 #>
@@ -77,13 +78,17 @@ function Get-MotifHeadSha {
 function Get-MotifProcessIo {
     param([string] $Path = '/proc/self/io')
 
-    if (-not (Test-Path -LiteralPath $Path)) { return $null }
-    $values = @{}
-    foreach ($line in [IO.File]::ReadAllLines($Path)) {
-        $name, $value = $line -split ':', 2
-        $values[$name] = [long] $value
+    # A measurement: whatever stops the read, the run goes on without a figure.
+    try {
+        $values = @{}
+        foreach ($line in [IO.File]::ReadAllLines($Path)) {
+            $name, $value = $line -split ':', 2
+            $values[$name] = [long] $value
+        }
+        if (-not ($values.ContainsKey('write_bytes') -and $values.ContainsKey('cancelled_write_bytes'))) { return $null }
+        return [pscustomobject]@{ WriteBytes = $values['write_bytes']; CancelledBytes = $values['cancelled_write_bytes'] }
     }
-    return [pscustomobject]@{ WriteBytes = [long] $values['write_bytes']; CancelledBytes = [long] $values['cancelled_write_bytes'] }
+    catch { return $null }
 }
 
 <#
@@ -131,7 +136,8 @@ function Get-MotifTextTail {
   Write what a person needs from a run whose results are about to be removed: failed tests, their messages, log tails.
 
   .DESCRIPTION
-  The report never passes -MaxBytes. -LogPath names the logs whose tails to add; a run that did not finish passes
+  The report never passes -MaxBytes; what comes first survives that bound: -Reason, then log tails, then failed
+  tests. -LogPath names the logs whose tails to add; a run that did not finish passes
   -AllLogs, since no verdict says which process mattered.
 #>
 function Write-MotifTestFailureReport {
@@ -139,6 +145,7 @@ function Write-MotifTestFailureReport {
         [Parameter(Mandatory)][string] $ResultsDirectory,
         [Parameter(Mandatory)][string] $ReportPath,
         [Parameter(Mandatory)][string] $Status,
+        [string[]] $Reason,
         [string[]] $LogPath,
         [switch] $AllLogs,
         [int] $MaxBytes = 1MB
@@ -160,6 +167,14 @@ function Write-MotifTestFailureReport {
     }
 
     Add-Section "Test run $Status."
+    foreach ($line in @($Reason | Where-Object { $_ })) { Add-Section (Limit-Text $line 2000) }
+    $logs = @($LogPath | Where-Object { $_ })
+    if ($AllLogs) { $logs = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.log' -File | ForEach-Object FullName) }
+    foreach ($log in $logs) {
+        if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { continue }
+        $tail = Get-MotifTextTail -Path $log
+        if ($tail) { Add-Section "`n## Last lines of $(Split-Path -Leaf $log)`n$tail" }
+    }
     foreach ($trx in Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.trx' -File -Recurse -ErrorAction SilentlyContinue) {
         try { [xml] $document = Get-Content -LiteralPath $trx.FullName -Raw }
         catch { Add-Section "`n## $($trx.Name) could not be read (the process may have died while writing it)"; continue }
@@ -172,13 +187,6 @@ function Write-MotifTestFailureReport {
             }
             Add-Section $section
         }
-    }
-    $logs = @($LogPath | Where-Object { $_ })
-    if ($AllLogs) { $logs = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.log' -File | ForEach-Object FullName) }
-    foreach ($log in $logs) {
-        if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { continue }
-        $tail = Get-MotifTextTail -Path $log
-        if ($tail) { Add-Section "`n## Last lines of $(Split-Path -Leaf $log)`n$tail" }
     }
     if ($script:reportOmitted) { [void] $report.Append("`n$($script:reportOmitted) section(s) left out to keep this report under $MaxBytes bytes.`n") }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ReportPath) | Out-Null

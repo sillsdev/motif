@@ -172,6 +172,9 @@
   bin/<Configuration>/test-results.
 
   On Linux the run records what it and the processes it waited for wrote to block devices (/proc/self/io).
+  Pages the kernel writes to swap are not counted, RAM scratch that is swapped out included.
+
+  An interrupted run exits 130.
 
   .EXAMPLE
   ./test.ps1
@@ -271,7 +274,10 @@ $diskResultsRoot = $null
 $resultsInRam = $false
 $fixtureCache = $null
 $jobs = $null
+$portablePrepare = $null
 $failureLogs = [Collections.Generic.List[string]]::new()
+$failureReasons = [Collections.Generic.List[string]]::new()
+$stoppedByError = $false
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests'
@@ -359,7 +365,7 @@ $quarantineFilter = if ($Quarantined) { (@($quarantineIssues.Values | Sort-Objec
     else { (@($quarantineIssues.Keys | Sort-Object | ForEach-Object { $_ }) -join '&') }
 if ($Quarantined) {
     if ($System -or $Changed -or $BuildMap) { throw '-Quarantined runs by itself; do not combine it with -System, -Changed or -BuildMap.' }
-    if ($quarantineIssues.Count -eq 0) { Write-Host 'No quarantined tests.'; return }
+    if ($quarantineIssues.Count -eq 0) { Write-Host 'No quarantined tests.'; Exit-Run 0 }
     $All = [switch]::Present
     $levelSelection = 'All'
     if (-not $Project) { $Project = @($quarantineProjects.Keys | Sort-Object) }
@@ -411,7 +417,7 @@ if ($Changed) {
         Exit-Run 1
     }
     Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
-    if ($Explain) { return }
+    if ($Explain) { Exit-Run 0 }
     if ($changedSelection.Full) { $All = [switch]::Present }
 }
 $changedClasses = $Changed -and -not $changedSelection.Full
@@ -496,6 +502,7 @@ if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $run
         @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'shard plan regression'; Title = 'test shard plan regression'; Script = 'MotifTestShardPlan.Tests.ps1' }
         @{ Name = 'failure classifier regression'; Title = 'failed-test classification regression'; Script = 'MotifFailureClassifier.Tests.ps1' }
+        @{ Name = 'receipts regression'; Title = 'run receipt, failure report and exit code regression'; Script = 'MotifBuildReceipts.Tests.ps1' }
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
         @{ Name = 'build seed regression'; Title = 'build seed file handling regression'; Script = 'MotifBuildSeed.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
@@ -630,7 +637,7 @@ if ($PlanShards -gt 0 -or $RunShard) {
             Write-Host ('  shard {0}/{1}: {2,2} runs, about {3,5:N0} s  {4}' -f $i, $planCount, $partition[$i].Count, $load, ($partition[$i] -join ' '))
         }
         Write-Host "Test run plan: $($testRuns.Count) runs in $planCount shards, written to $PlanPath"
-        return
+        Exit-Run 0
     }
     $partition = Get-MotifRunPartition -Run $testRuns -Count $runShardCount -FirstShardLoad $shardZeroLoad
     Assert-MotifRunPartition -Label @($testRuns.Label) -Partition $partition
@@ -887,7 +894,7 @@ $jobs = foreach ($run in $testRuns) {
             if ($portablePrepare.ExitCode -ne 0) {
                 $prepareLog = Join-Path (Split-Path -Parent $log) 'portable-package.log'
                 $prepareTail = if (Test-Path -LiteralPath $prepareLog) { (Get-Content -LiteralPath $prepareLog -Tail 40) -join [Environment]::NewLine } else { '(portable-package.log is missing)' }
-                Set-Content -Path $log -Value "The portable Worker package preparation failed with exit code $($portablePrepare.ExitCode); see portable-package.log beside this file. Its last lines:$([Environment]::NewLine)$prepareTail"
+                Set-Content -Path $log -Value "The portable Worker package preparation failed with exit code $($portablePrepare.ExitCode); see portable-package.log. Its last lines:$([Environment]::NewLine)$prepareTail"
                 return [pscustomobject]@{
                     Name = $name; ExitCode = 1; Seconds = $projectClock.Elapsed.TotalSeconds; Log = $log
                     ErrorLog = $errorLog; ResultsDirectory = $projectResults; StopReason = 'artifact preparation failed'
@@ -987,6 +994,7 @@ foreach ($run in $regressionRuns) {
         Write-Host "  $($run.Regression.Name) FAILED with exit code $($run.Process.ExitCode)" -ForegroundColor Red
         $failureLogs.Add($run.Log)
         $failureLogs.Add(($run.Log -replace '\.log$', '.stderr.log'))
+        $failureReasons.Add("$($run.Regression.Name) failed with exit code $($run.Process.ExitCode)")
         $regressionFailed = $true
     }
 }
@@ -1055,17 +1063,22 @@ foreach ($outcome in $outcomes) {
     elseif ($noneMatched) { Write-Host '    filter matched no test' -ForegroundColor Yellow }
     elseif ($userFiltered -and $empty.Verdict -eq 'none-at-levels') { Write-Host "    filter matched $($empty.Matched) tests, but none ran at the selected levels (-All or -System selects more)" -ForegroundColor Red }
     elseif ($userFiltered -and $empty.Verdict -eq 'run-failed') { Write-Host '    the run failed before reporting any result, so what the filter matches was not checked' -ForegroundColor Red }
-    elseif ($userFiltered) { Write-Host "    no results, and listing the tests failed, so what the filter matches is unknown; see $($outcome.Log).list.txt" -ForegroundColor Red }
+    elseif ($userFiltered) { Write-Host "    no results, and listing the tests failed, so what the filter matches is unknown$(if (-not $resultsInRam) { "; see $($outcome.Log).list.txt" })" -ForegroundColor Red }
     elseif ($stale) { Write-Host '    reported zero test results (a shard with none means too many shards)' -ForegroundColor Red }
     if (-not $ok) {
         $failed = $true
         $failureLogs.Add($outcome.Log)
         $failureLogs.Add($outcome.ErrorLog)
+        foreach ($reason in $abortReasons) { $failureReasons.Add("$($outcome.Name): $reason") }
+        if ($outcome.StopReason) { $failureReasons.Add("$($outcome.Name): stopped: $($outcome.StopReason)") }
+        if ($stale) { $failureReasons.Add("$($outcome.Name): reported zero test results") }
         if ($abortReasons.Count -gt 0) {
             Write-Host "    $($outcome.Name) did not finish cleanly, so tests may not have run: $($abortReasons -join '; ')" -ForegroundColor Red
         }
         if ($outcome.StopReason) { Write-Host "    stopped: $($outcome.StopReason)" -ForegroundColor Red }
-        Write-Host "    log: $($outcome.Log)" -ForegroundColor Red
+        # A path in RAM scratch is gone by the time anyone could open it.
+        if (-not $resultsInRam) { Write-Host "    log: $($outcome.Log)" -ForegroundColor Red }
+        else { Write-Host "    log: in $(Join-Path $diskResultsRoot 'failure-report.txt')" -ForegroundColor Red }
         $failureDetails = foreach ($log in @($outcome.Log, $outcome.ErrorLog)) {
             Get-Content $log -ErrorAction SilentlyContinue |
                 Select-String -Pattern '^\s*(Failed|Error Message|\[xUnit.*\] .*FAIL)' -Context 0, 6 |
@@ -1081,6 +1094,7 @@ if (($Filter -or $Quarantined) -and $outcomes.Count -gt 0 -and $emptyFilterProje
     if ($AllowEmptyFilter) { Write-Host '  the filter matched no test in any selected project (allowed by -AllowEmptyFilter)' -ForegroundColor Yellow }
     else {
         Write-Host '  the filter matched no test in any selected project; fix the filter, or pass -AllowEmptyFilter if that is expected' -ForegroundColor Red
+        $failureReasons.Add("no test matched the filter$(if ($Filter) { " '$Filter'" })")
         $failed = $true
     }
 }
@@ -1158,6 +1172,13 @@ elseif ($System) { Write-Host 'Tests OK: System subset.' -ForegroundColor Green 
 else { Write-Host 'Tests OK: Unit+Integration subset; default run is not a merge gate.' -ForegroundColor Green }
 Exit-Run 0
 }
+catch {
+    # Ctrl-C never reaches a catch, so a run with no exit code after this was interrupted.
+    $script:runExit = 1
+    $stoppedByError = $true
+    $failureReasons.Add("the run stopped on an error: $($_.Exception.Message)")
+    throw
+}
 finally {
     # After Ctrl-C the jobs and their processes may still be writing into the scratch folder removed below.
     if ($jobs) { $jobs | Stop-Job -ErrorAction SilentlyContinue }
@@ -1175,9 +1196,14 @@ finally {
         $note = "This run's results were in RAM and were removed when it ended. Set MOTIF_TEST_RESULTS_ROOT=<folder> to keep them."
         try {
             if ($script:runExit -ne 0) {
-                $status = if ($null -eq $script:runExit) { 'did not finish (interrupted or stopped by an error)' } else { 'failed' }
+                $status = if ($null -eq $script:runExit) { 'was interrupted' } elseif ($stoppedByError) { 'stopped on an error' } else { 'failed' }
+                if ($portablePrepare -and $portablePrepare.HasExited -and $portablePrepare.ExitCode -ne 0) {
+                    $failureReasons.Add("the portable Worker package preparation failed with exit code $($portablePrepare.ExitCode)")
+                    $failureLogs.Add((Join-Path $resultsRoot 'portable-package.log'))
+                    $failureLogs.Add((Join-Path $resultsRoot 'portable-package.stderr.log'))
+                }
                 Write-MotifTestFailureReport -ResultsDirectory $resultsRoot -ReportPath $report -Status $status `
-                    -LogPath $failureLogs -AllLogs:($null -eq $script:runExit)
+                    -Reason $failureReasons -LogPath $failureLogs -AllLogs:($null -eq $script:runExit -or $stoppedByError)
                 $note += " Failures: $report"
                 Write-Host "Failure report: $report" -ForegroundColor Red
             }
@@ -1200,8 +1226,10 @@ finally {
         diskWrites = $diskWrites
         mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
-        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit })
+        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 130 } else { $script:runExit })
         allHere = $(if ($AllHere) { $AllHere } else { $null })
         capped = $(if ($capped) { [ordered]@{ capSeconds = $capped.CapSeconds; runClasses = $capped.RunClasses; leftOutClasses = $capped.LeftOutClasses; leftOutSeconds = $capped.LeftOutSeconds; fullCheck = $false } } else { $null }) })
     Exit-MotifWorktreeLock -LockHandle $processLock
+    # Without this pwsh exits 0 from an interrupted script, which a caller reads as a pass.
+    if ($null -eq $script:runExit) { $host.SetShouldExit(130) }
 }
