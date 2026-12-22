@@ -199,7 +199,7 @@ internal static class AutonomousTrialGate
                 }
                 if (gate.State == TrialGateState.Green && (gate.ExpectedLosses.Count > 0 || available.Report.HeldWaivedWords is { Count: > 0 } || available.Report.ExpectedCappedWords is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
-                    gate.State.ToString().ToLowerInvariant() + ": " + (gate.Reason ?? "Read the Trial report."));
+                    gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."));
             }
             return Refuse("No Trial exists for this Proposal. Run: " + Queries.TrialAdvice.Command(project.FullFwDataPath, proposal.ProposalId.Value) + ".");
         }

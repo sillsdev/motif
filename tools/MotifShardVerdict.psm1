@@ -59,4 +59,39 @@ function Get-MotifShardAbortReasons {
     return @($reasons | Select-Object -Unique)
 }
 
-Export-ModuleMember -Function Get-MotifShardAbortReasons
+# For a filtered run with no results. Only a host that exited cleanly is asked what the filter matches: a crash
+# or a kill must never read as a filter that matched nothing.
+function Get-MotifEmptyRunVerdict {
+    [CmdletBinding()]
+    param(
+        [int] $ExitCode,
+        [string[]] $CrashReasons = @(),
+        [Parameter(Mandatory)] [string] $Assembly,
+        [Parameter(Mandatory)] [string] $Configuration,
+        [Parameter(Mandatory)] [string] $Filter,
+        [Parameter(Mandatory)] [string] $InputPath,
+        [Parameter(Mandatory)] [string] $LogPath,
+        [string] $DotnetPath = 'dotnet',
+        [int] $TimeoutMilliseconds = 300000
+    )
+
+    # A host that ran no test exits 0, or 8 under the testing platform.
+    if ($ExitCode -notin 0, 8 -or $CrashReasons.Count -gt 0) { return [pscustomobject]@{ Verdict = 'run-failed'; Matched = $null } }
+    $arguments = @('test', ('"{0}"' -f $Assembly), '--configuration', $Configuration, '--nologo', '--no-build',
+        '--list-tests', '--filter', ('"{0}"' -f $Filter))
+    $process = Start-Process -FilePath $DotnetPath -ArgumentList $arguments -PassThru -NoNewWindow `
+        -RedirectStandardInput $InputPath -RedirectStandardOutput $LogPath -RedirectStandardError "$LogPath.err"
+    [void] $process.Handle
+    if (-not $process.WaitForExit($TimeoutMilliseconds)) {
+        try { $process.Kill($true) } catch { }
+        return [pscustomobject]@{ Verdict = 'unlisted'; Matched = $null }
+    }
+    if ($process.ExitCode -ne 0) { return [pscustomobject]@{ Verdict = 'unlisted'; Matched = $null } }
+    $lines = [IO.File]::ReadAllLines($LogPath)
+    # Zero matches prints no header.
+    $header = [Array]::IndexOf($lines, 'The following Tests are available:')
+    $matched = if ($header -ge 0) { @($lines | Select-Object -Skip ($header + 1) | Where-Object { $_ -match '^\s{4}\S' }).Count } else { 0 }
+    [pscustomobject]@{ Verdict = $(if ($matched -eq 0) { 'none-matched' } else { 'none-at-levels' }); Matched = $matched }
+}
+
+Export-ModuleMember -Function Get-MotifShardAbortReasons, Get-MotifEmptyRunVerdict

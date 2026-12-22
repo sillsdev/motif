@@ -86,8 +86,9 @@ public static class ProposalTrialReads
             declared = File.ReadAllLines(request.ExpectLoss).Where(line => !string.IsNullOrWhiteSpace(line)).ToArray();
         }
         var produced = ProjectStoreCommand.Run<TrialReviewResult>(request.ProjectPath, ProductVersionOf(), (database, project) =>
-            new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(ProjectWorkspaceKey.Compute(project),
-                request.ProposalId, review.JobId, review.ReportId, declared, request.ExpectDeclaredSets)).GetAwaiter().GetResult());
+            TrialReviewReads.WithDroppedGrammar(new TrialReviewCommands(database, parserPath).ProduceAsync(new ReviewProduceRequest(
+                ProjectWorkspaceKey.Compute(project), request.ProposalId, review.JobId, review.ReportId, declared,
+                request.ExpectDeclaredSets)).GetAwaiter().GetResult(), database));
         if (!produced.Succeeded) return Refuse(produced.Refusal!);
         var summary = SummaryOf(produced.Value!, request.Limit ?? ProposalTrialRequest.DefaultLimit, null, AlertsFor(request.ProjectPath, produced.Value!));
         if (summary.Refusal is not null) return Refuse(summary.Refusal);
@@ -197,12 +198,20 @@ public static class ProposalTrialReads
         var (expectations, problem) = Expectations(request);
         if (problem is not null) return new(null, null, false, false, problem);
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
-            new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null);
+            new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null,
+            withholdReceipt: report.DroppedGrammar is { IsClean: false });
         if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
         var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();
         foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
         var state = delta.Value!.Expectations?.State ?? ReadingExpectationStates.Green;
-        return new(body, SummaryOfCheck(body), state == ReadingExpectationStates.Green, delta.Value.Receipt is not null, null);
+        var summary = SummaryOfCheck(body);
+        if (report.DroppedGrammar is { } dropped)
+        {
+            body["droppedGrammar"] = bounded ? BriefDroppedGrammar(dropped) : ProjectionJson.ToNode(dropped);
+            summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
+        }
+        var green = state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
+        return new(body, summary, green, delta.Value.Receipt is not null, null);
     }
 
     private static string Dotted(params string[] path) => string.Join('.', path);
@@ -264,6 +273,36 @@ public static class ProposalTrialReads
     private static string Compact(TrialReviewResult result) =>
         JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.ToJsonString();
 
+    // PanGloss's messages and the findings past the first few stay in the report; a name can be long in any script.
+    private static JsonObject BriefDroppedGrammar(DroppedGrammar dropped)
+    {
+        var brief = dropped.Brief();
+        var node = new JsonObject
+        {
+            ["checked"] = dropped.Checked,
+            ["count"] = dropped.Introduced.Count + dropped.OmittedFindings,
+            ["preExisting"] = dropped.PreExisting,
+            ["introduced"] = new JsonArray([.. brief.Introduced.Select((finding, index) => (JsonNode)new JsonObject
+            {
+                ["code"] = finding.Code,
+                ["objects"] = ProjectionJson.ToNode(finding.Objects),
+                ["objectsOmitted"] = dropped.Introduced[index].Objects.Count - finding.Objects.Count,
+            })]),
+            ["omitted"] = brief.OmittedFindings,
+        };
+        if (DroppedGrammar.Cut(dropped.NotCheckedReason, 200) is { } reason) node["notCheckedReason"] = reason;
+        return node;
+    }
+
+    // The commands that show and fix what Apply will refuse, ahead of the reads of the report.
+    private static IEnumerable<string> DroppedGrammarSteps(ReportView report)
+    {
+        if (report.DroppedGrammar is not { Introduced: { Count: > 0 } introduced }) yield break;
+        yield return "motif warnings --project <fwdata> --proposal " + report.Pins.ProposalId;
+        if (introduced.Any(finding => finding.Code == SIL.Motif.Host.Assess.Readiness.TemplateDroppedForNoSlots))
+            yield return "motif compose-retire-affix-template --project <fwdata> --draft <draft> --intent '{\"template\":\"<id>\"}'";
+    }
+
     private static (string? Json, Refusal? Refusal) SummaryOf(TrialReviewResult result, int limit, DeltaFacts? facts = null, AlertRead? alerts = null)
     {
         var whole = JsonNode.Parse(JsonSerializer.Serialize(result, ReviewJson.Options))!.AsObject();
@@ -293,6 +332,11 @@ public static class ProposalTrialReads
         summary["next"] = new JsonArray(
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --select report"),
             JsonValue.Create("motif proposal trial --project <fwdata> " + pins?["proposalId"] + " --job " + pins?["trialJobId"] + " --out <file.jsonl> --max-doubled 0"));
+        if (((AvailableTrialResult)result).Report.DroppedGrammar is { } dropped)
+            summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
+        var steps = summary["next"]!.AsArray();
+        foreach (var step in DroppedGrammarSteps(((AvailableTrialResult)result).Report).Reverse())
+            steps.Insert(0, JsonValue.Create(step));
         if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
         if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
         if (report["build"] is { } build) summary["build"] = build.DeepClone();

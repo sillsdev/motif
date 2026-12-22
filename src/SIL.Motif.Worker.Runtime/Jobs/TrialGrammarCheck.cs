@@ -29,8 +29,9 @@ internal static class TrialGrammarCheck
                 Shadowed = true, OnAdmissionWait = onAdmissionWait, SnapshotPath = snapshotPath,
             }, label, cancellationToken)
             .ConfigureAwait(false);
-        // A cancelled run is thrown as a cancellation, so the caller can tell its own cancel from a stage limit.
+        // A cancelled run is thrown as a cancellation, so the caller can tell its own cancel from the queue closing.
         if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
+        if (outcome is PanGlossOutcome.TimedOut) throw new TimeoutException(outcome.Message);
         var output = outcome switch
         {
             PanGlossOutcome.Completed completed => completed.Output,

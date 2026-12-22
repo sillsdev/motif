@@ -32,18 +32,21 @@ function Get-MotifPackageVersion {
   no cap, because a CI runner is one build on its own machine. Otherwise a developer machine gets a quarter
   of its processors, at least two: a dozen worktrees building at once would each start one node per
   processor and starve one another. An idle-class process (see Test-MotifIdleClass) starves no one, so it gets up
-  to one node per processor, bounded by one node per 1.25 GiB of its memory budget.
+  to one node per processor, bounded by one node per 1.25 GiB of its memory budget. -Filtered, a build of a few
+  projects, caps either developer count at two; MOTIF_BUILD_NODES and CI are unchanged by it.
 #>
 function Get-MotifBuildNodeLimit {
     [CmdletBinding()]
     param(
         [int] $ProcessorCount = [Environment]::ProcessorCount,
-        [long] $MemoryBytes = [GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes
+        [long] $MemoryBytes = [GC]::GetGCMemoryInfo().TotalAvailableMemoryBytes,
+        [switch] $Filtered
     )
 
     $nodes = 0
     if ([int]::TryParse([string] $env:MOTIF_BUILD_NODES, [ref] $nodes) -and $nodes -gt 0) { return $nodes }
     if ($env:CI -match '^(?i:true|1|yes)$') { return 0 }
+    if ($Filtered) { return 2 }
     if (Test-MotifIdleClass) {
         $byMemory = [int][Math]::Floor($MemoryBytes / (1.25 * 1GB))
         return [Math]::Max(2, [Math]::Min($ProcessorCount, $byMemory))

@@ -145,7 +145,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-package-
 
@@ -229,7 +229,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-package-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-package-
 

@@ -20,7 +20,7 @@ internal static class DroppedGrammarCheck
     internal static async Task<(GrammarCheckResponse? Candidate, DroppedGrammar Result)> CheckAsync(
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth,
         MotifDatabase database, BaselineToken baselineToken, string baselineFwDataPath, string candidatePath, string projectName,
-        Contract.Model.Proposal proposal, Action<bool>? onWait, TimeSpan bound, CancellationToken cancellationToken,
+        Contract.Model.Proposal proposal, Action<bool>? onWait, CancellationToken cancellationToken,
         string? baselineCheckIdentity = null, Action<GrammarCheckResponse>? onBaselineReused = null)
     {
         if (grammarHealth is null)
@@ -28,11 +28,11 @@ internal static class DroppedGrammarCheck
         GrammarCheckResponse? candidate;
         try
         {
-            string? timedOut;
-            (candidate, timedOut) = await StageBound.RunAsync("grammar check", bound,
+            string? stopped;
+            (candidate, stopped) = await StageBound.RunAsync("grammar check",
                 token => grammarHealth(candidatePath, projectName, onWait, token), cancellationToken)
                 .ConfigureAwait(false);
-            if (timedOut is not null) return (null, DroppedGrammar.NotChecked(timedOut));
+            if (stopped is not null) return (null, DroppedGrammar.NotChecked(stopped));
         }
         catch (Exception exception) when (exception is not OperationCanceledException &&
             JobFailureDetail.Category(exception) is null)
@@ -44,7 +44,7 @@ internal static class DroppedGrammarCheck
         try
         {
             return (candidate, await CompareAsync(candidate, grammarHealth, database, baselineToken, baselineFwDataPath,
-                projectName, proposal, onWait, bound, cancellationToken, baselineCheckIdentity, onBaselineReused)
+                projectName, proposal, onWait, cancellationToken, baselineCheckIdentity, onBaselineReused)
                 .ConfigureAwait(false));
         }
         catch (Exception exception) when (exception is not OperationCanceledException &&
@@ -60,7 +60,7 @@ internal static class DroppedGrammarCheck
     internal static async Task<DroppedGrammar> CompareAsync(GrammarCheckResponse candidate,
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>> grammarHealth,
         MotifDatabase database, BaselineToken baselineToken, string baselineFwDataPath, string projectName, Contract.Model.Proposal proposal,
-        Action<bool>? onWait, TimeSpan bound, CancellationToken cancellationToken,
+        Action<bool>? onWait, CancellationToken cancellationToken,
         string? baselineCheckIdentity = null, Action<GrammarCheckResponse>? onBaselineReused = null)
     {
         // With an identity, a stored check serves only when the same parser and settings produced it for this Baseline.
@@ -75,7 +75,7 @@ internal static class DroppedGrammarCheck
         {
             try
             {
-                (baselineCheck, why) = await StageBound.RunAsync("Baseline grammar check", bound,
+                (baselineCheck, why) = await StageBound.RunAsync("Baseline grammar check",
                     token => grammarHealth(baselineFwDataPath, projectName, onWait, token), cancellationToken)
                     .ConfigureAwait(false);
                 if (baselineCheck is not null && keyed) checks.SaveBaselineCheck(baselineToken, baselineCheck, baselineCheckIdentity!);

@@ -409,6 +409,7 @@
         "regressions": { "$ref": "#/$defs/TrialRegressions" },
         "declaredGate": { "$ref": "#/$defs/TrialGateDeclaration" },
         "gate": { "$ref": "#/$defs/TrialGate" },
+        "droppedGrammar": { "$ref": "#/$defs/DroppedGrammar" },
         "losses": { "$ref": "#/$defs/TrialLosses" },
         "schema": {
           "const": "motif.proposal-review-report"
@@ -3625,9 +3626,43 @@
       ],
       "additionalProperties": false
     },
+    "DroppedGrammarObject": {
+      "type": "object",
+      "properties": {
+        "motifId": { "type": "string" },
+        "kind": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "name": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+        "field": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "required": ["motifId"],
+      "additionalProperties": false
+    },
+    "DroppedGrammarFinding": {
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "objects": { "type": "array", "items": { "$ref": "#/$defs/DroppedGrammarObject" } },
+        "message": { "type": "string" },
+        "listed": { "type": "boolean" }
+      },
+      "required": ["code", "objects", "message"],
+      "additionalProperties": false
+    },
+    "DroppedGrammar": {
+      "type": "object",
+      "properties": {
+        "introduced": { "type": "array", "items": { "$ref": "#/$defs/DroppedGrammarFinding" } },
+        "preExisting": { "type": "integer" },
+        "omittedFindings": { "type": "integer" },
+        "checked": { "type": "boolean" },
+        "notCheckedReason": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+      },
+      "required": ["introduced", "preExisting"],
+      "additionalProperties": false
+    },
     "TrialGateState": {
       "type": "string",
-      "enum": ["green", "loss", "unmeasured"]
+      "enum": ["green", "loss", "unmeasured", "dropped-grammar"]
     },
     "TrialGate": {
       "type": "object",

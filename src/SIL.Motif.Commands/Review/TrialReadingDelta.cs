@@ -43,10 +43,11 @@ public static class TrialReadingDelta
     /// any other state writes none, and a file left by an earlier run is removed so it cannot be mistaken for this one.
     /// With <paramref name="draftDirectory"/>, a state that fails only where a reviewed manifest would mend it writes draft
     /// manifests there, and any other state removes the drafts an earlier run left.
+    /// With <paramref name="withholdReceipt"/>, no receipt is written whatever the state; an earlier run's file is removed.
     /// </remarks>
     public static CommandOutcome<ReadingDelta> Check(ReadTrialDeltaRequest request, TrialExpectations expectations, Actor actor,
         ManifestOptions? options = null, string? receiptPath = null, string? draftDirectory = null,
-        Func<ReadingDelta, Refusal?>? vet = null)
+        Func<ReadingDelta, Refusal?>? vet = null, bool withholdReceipt = false)
     {
         ArgumentNullException.ThrowIfNull(expectations);
         ArgumentNullException.ThrowIfNull(actor);
@@ -56,7 +57,7 @@ public static class TrialReadingDelta
         if (receiptPath is not null && !expectations.Any)
             return Invalid("A receipt records what the Trial was held to: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
         return Run(request, null, options ?? new ManifestOptions(), expectations.Any ? expectations : null, receiptPath,
-            draftDirectory: draftDirectory, vet: vet, actor: actor);
+            draftDirectory: draftDirectory, vet: vet, actor: actor, withholdReceipt: withholdReceipt);
     }
 
     /// <summary>Reads the delta and writes the two manifests into <paramref name="manifestDirectory"/>.</summary>
@@ -67,7 +68,7 @@ public static class TrialReadingDelta
     private static CommandOutcome<ReadingDelta> Run(ReadTrialDeltaRequest request, string? manifestDirectory,
         ManifestOptions? options = null, TrialExpectations? expectations = null, string? receiptPath = null,
         IReadingCauseSource? causes = null, string? draftDirectory = null, Func<ReadingDelta, Refusal?>? vet = null,
-        Actor? actor = null)
+        Actor? actor = null, bool withholdReceipt = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (receiptPath is not null) ArgumentNullException.ThrowIfNull(actor);
@@ -97,7 +98,7 @@ public static class TrialReadingDelta
                 if (handle is null)
                     return request.JobId is { } missing ? CommandOutcome<ReadingDelta>.Refused(NoExport(database, request.ProjectPath, missing))
                         : Unavailable("No retained evidence matches this Trial.");
-                return Build(database, handle, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet, actor);
+                return Build(database, handle, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet, actor, withholdReceipt);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
                 UnauthorizedAccessException or JsonException or AssessmentExpiredException)
@@ -620,7 +621,7 @@ public static class TrialReadingDelta
     private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialHandle handle,
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
         TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
-        Func<ReadingDelta, Refusal?>? vet, Actor? actor)
+        Func<ReadingDelta, Refusal?>? vet, Actor? actor, bool withholdReceipt)
     {
         var extraWords = CollectTargetWords(database, handle, expectations, manifestDirectory);
         var measured = Measure(database, handle, options, patterns: true, extraWords);
@@ -716,7 +717,7 @@ public static class TrialReadingDelta
             // The receipt is not written yet, so the vetted result carries one of the size it will have.
             var placeholder = new string('0', 64);
             var provisional = new ReadingDelta(ReadingDelta.Version, handle.JobId, handle.ProposalRevision, counts, shown, manifests,
-                [.. limitations], held, receiptPath is null ? null : new TrialReceiptSummary(MachineScope.FullPath(receiptPath),
+                [.. limitations], held, receiptPath is null || withholdReceipt ? null : new TrialReceiptSummary(MachineScope.FullPath(receiptPath),
                     "sha256:" + placeholder, "sha256:" + placeholder), groups, remapped, GainTargetsOf(forms, job.GainTargets));
             if (vet(provisional) is { } tooBig) return CommandOutcome<ReadingDelta>.Refused(tooBig);
         }
@@ -725,7 +726,7 @@ public static class TrialReadingDelta
         {
             if (OutFileGuard.Check(receiptPath, true, request.ProjectPath, actor!) is { } receiptConfined) return CommandOutcome<ReadingDelta>.Refused(receiptConfined);
             if (File.Exists(receiptPath)) File.Delete(receiptPath);
-            if (held?.State == ReadingExpectationStates.Green)
+            if (held?.State == ReadingExpectationStates.Green && !withholdReceipt)
             {
                 if (TrialGateVerdict.Vacuous(forms, resolved, options.KeepCase))
                     return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,

@@ -122,6 +122,36 @@ public static class ProposalCompareExports
         return proposalId;
     }
 
+    /// <summary>Stores <paramref name="dropped"/> in the completed result of the Trial job <paramref name="jobId"/>.</summary>
+    public static void RecordDroppedGrammar(MotifDatabase database, string jobId,
+        SIL.Motif.Contract.Responses.DroppedGrammar dropped)
+    {
+        var job = new JobRepository(database).Get(jobId) ?? throw new InvalidOperationException($"Job '{jobId}' not found.");
+        var result = System.Text.Json.Nodes.JsonNode.Parse(job.ResultJson ?? "{}")!.AsObject();
+        var digest = BaselineDigest('a');
+        result["baselineToken"] ??= JsonSerializer.SerializeToNode(
+            new BaselineToken("project", digest, "test", "2026-01-01T00:00:00Z", digest), MotifJson.CreateOptions());
+        result["assessmentIds"] ??= new System.Text.Json.Nodes.JsonArray();
+        result["droppedGrammar"] = JsonSerializer.SerializeToNode(dropped, MotifJson.CreateOptions());
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Jobs SET Status='completed', FailureCategory='none', ResultJson=$result WHERE JobId=$id;";
+        command.Parameters.AddWithValue("$result", result.ToJsonString());
+        command.Parameters.AddWithValue("$id", jobId);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Emptied templates with long names, as many findings as a Trial's stored result keeps.</summary>
+    public static SIL.Motif.Contract.Responses.DroppedGrammar ManyEmptiedTemplates()
+    {
+        var name = string.Concat(Enumerable.Repeat("\u0bb5\u0bbf\u0ba9\u0bc8\u0b9a\u0bcd\u0b9a\u0bca\u0bb2\u0bcd ", 20));
+        var findings = Enumerable.Range(0, SIL.Motif.Contract.Responses.DroppedGrammar.MaxFindings).Select(index =>
+            new SIL.Motif.Contract.Responses.DroppedGrammarFinding("grammar.template.no-slots",
+                [new SIL.Motif.Contract.Responses.DroppedGrammarObject(CanonicalId.Mint().Value, "MoInflAffixTemplate", name + index, null)],
+                name + " has no slots.")).ToArray();
+        return new(findings, 0);
+    }
+
     /// <summary>Publishes the retained Assessments and ReviewReport provenance for <paramref name="jobId"/>.</summary>
     public static void PublishExport(MotifDatabase database, string jobId, string proposalId, IEnumerable<FormSpec> forms,
         char baseline = 'a', string? parserBefore = null, string? parserAfter = null, IReadOnlyList<JsonElement>? entryMerges = null)

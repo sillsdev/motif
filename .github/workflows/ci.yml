@@ -178,7 +178,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-
 
@@ -333,7 +333,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-linux-x64-checks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-linux-x64-checks-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-linux-x64-checks-
 
@@ -628,7 +628,7 @@ jobs:
         if: env.CODE != 'false'
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ matrix.icu_rid }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-${{ matrix.icu_rid }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-${{ matrix.icu_rid }}-
 
@@ -914,7 +914,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-docs-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-docs-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
             nuget-${{ runner.os }}-docs-
 

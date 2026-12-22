@@ -20,11 +20,12 @@
 
   .PARAMETER Project
   Restore and build tests/<Project>/<Project>.csproj and its references, not Motif.sln. Several projects may be
-  named as a comma-separated list; they build one after another and share the references they have in common.
-  For the named test projects,
-  hygiene gates, ICU/PanGloss staging and the runtime interface gate still run. That gate separately builds
-  tools/SampleProjects outside the test project's reference graph to generate disposable probe projects.
-  The test project (through SIL.Motif.Tests.Support) builds the CLI and worker apphosts its tests start.
+  named as a comma-separated list. Hygiene gates, ICU/PanGloss staging and the runtime interface gate still run.
+  That gate runs tools/SampleProjects, which is outside the test projects' reference graph, to generate disposable
+  probe projects, so it is restored and built too. The projects that no compile stamp covers are built by one
+  `dotnet build` over a solution filter (bin/.cache/build-targets.slnf), so MSBuild walks the references they share
+  once. If it fails, none of them is stamped. The test project (through SIL.Motif.Tests.Support) builds the CLI and
+  worker apphosts its tests start.
 
 .PARAMETER SkipHygiene
   Compile without the grammar-data guard and the comment, documentation gates. For
@@ -70,8 +71,12 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
 
   .NOTES
   MSBuild node count: restore and build pass -m:N. N is MOTIF_BUILD_NODES when that is a positive whole
-  number; otherwise there is no cap on CI (the CI variable is true, 1 or yes) and a quarter of the
-  processors, at least two, on a developer machine, where many worktrees build at once.
+  number; otherwise there is no cap on CI (the CI variable is true, 1 or yes). On a developer machine, where
+  many worktrees build at once, N is 2 with -Project (each more node compiles MSBuild itself again, more CPU
+  than a few compiles win back) and otherwise a quarter of the processors, at least two.
+
+  Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
+  itself. A caller-set DOTNET_TieredPGO wins.
 
   .PARAMETER BinaryLog
   Write an MSBuild binary log of the compile to this path (relative paths are under the repository root). stile's seed
@@ -298,7 +303,7 @@ Write-Step 'restore inputs and build prep'
 $restoreModule = Join-Path $repoRoot 'tools/MotifRestore.psm1'
 Import-Module $restoreModule -Force
 
-$buildNodes = Get-MotifBuildNodeLimit
+$buildNodes = Get-MotifBuildNodeLimit -Filtered:([bool] $Project)
 $nodeText = if ($buildNodes -gt 0) { "-m:$buildNodes" } else { 'no node cap' }
 $nodeArguments = @(if ($buildNodes -gt 0) { "-m:$buildNodes" })
 if ($BinaryLog) {
@@ -325,40 +330,21 @@ function Invoke-StampedRestore {
     Complete-MotifGate $restoreGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath $assetsFiles)
 }
 
-# The compile is skipped only when the tree is unchanged and the assemblies it left are the ones it left.
-function Invoke-StampedBuild {
-    param([string] $Target, [string] $Label, [string] $FailureText)
-    $relativeTarget = [IO.Path]::GetRelativePath($repoRoot, $Target) -replace '\\', '/'
-    # A current Motif.sln stamp covers its projects; ask first, as opening a gate drops its stamp.
-    if (-not $Force -and $relativeTarget -ne 'Motif.sln' -and
-        (Test-MotifCompileVouched -RepoRoot $repoRoot -Configuration $Configuration -Target $relativeTarget -Snapshot $treeSnapshot)) {
-        Write-GateSkipped "dotnet build $Label"; return
-    }
-    $buildGate = Get-MotifCompileGate -RepoRoot $repoRoot -Configuration $Configuration -Target $relativeTarget -Snapshot $treeSnapshot -Force:$Force
-    if ($buildGate.Skip) { Write-GateSkipped "dotnet build $Label"; return }
-    Write-Step "dotnet build $Label ($Configuration, $nodeText)"
-    & dotnet build $Target --configuration $Configuration --nologo --no-restore @nodeArguments
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host ''
-        Write-Host $FailureText -ForegroundColor Red
-        Exit-Run 1
-    }
-    Write-MotifSourceSet -RepoRoot $repoRoot
-    Complete-MotifGate $buildGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
-}
-
 $buildClock = [Diagnostics.Stopwatch]::StartNew()
 foreach ($buildTarget in $buildTargets) {
     $targetName = if ($Project) { [IO.Path]::GetFileNameWithoutExtension($buildTarget) } else { 'Motif.sln' }
     Invoke-StampedRestore -Target $buildTarget -Label $targetName -FailureText 'Restore failed.'
-    Invoke-StampedBuild -Target $buildTarget -Label $targetName -FailureText 'Build failed.'
 }
 
 if ($Project) {
     $sampleProjectsTarget = Join-Path $repoRoot 'tools/SampleProjects/SIL.Motif.SampleProjects.csproj'
     Invoke-StampedRestore -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects restore failed.'
-    Invoke-StampedBuild -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects build failed.'
+    $buildTargets = @($buildTargets) + $sampleProjectsTarget
 }
+Invoke-MotifStampedCompile -RepoRoot $repoRoot -Configuration $Configuration -Target $buildTargets -Snapshot $treeSnapshot `
+    -Force:$Force -BuildArgument $nodeArguments -OnSkip { param($label) Write-GateSkipped "dotnet build $label" } `
+    -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)" }
+if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
 
 $script:buildSeconds = [Math]::Round($buildClock.Elapsed.TotalSeconds, 1)
 if (-not $IsWindows) {
