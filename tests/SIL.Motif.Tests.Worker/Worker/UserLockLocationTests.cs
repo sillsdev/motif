@@ -34,6 +34,7 @@ public sealed class UserLockLocationTests : IDisposable
         var root = _temp.Combine("worker-root");
         using var first = OnTempRoot("a", () => JobRunnerHost.ForRoot(root, _unique));
         using var second = OnTempRoot("b", () => JobRunnerHost.ForRoot(root, _unique));
+        Track(first.OwnerName, machineWide: true);
 
         Assert.True(first.TryAcquireOwnership());
         Assert.False(second.TryAcquireOwnership());
@@ -77,6 +78,100 @@ public sealed class UserLockLocationTests : IDisposable
         _lockFiles.Add(marker);
 
         Assert.Equal(marker, OnTempRoot("b", () => MachineScope.UpdateRetirementMarker(_unique)));
+    }
+
+    [Fact]
+    public void ReadingTheRetirementRequestCreatesNothing()
+    {
+        using var environment = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.MachineScope] = _unique,
+        });
+        var folder = Path.GetDirectoryName(MachineScope.UpdateRetirementMarker(_unique))!;
+
+        Assert.False(MotifUpdateGate.IsRetirementRequested(_unique));
+
+        Assert.False(Directory.Exists(folder));
+    }
+
+    [Fact]
+    public void AnAccountWithoutLocalApplicationDataIsRefused() =>
+        Assert.Throws<IOException>(() => MachineScope.WindowsLockFolder(string.Empty));
+
+    [UnixWorkerLockFact]
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    public void AnotherUsersFolderIsRefusedEvenWhenItsModeCouldBeChanged()
+    {
+        var folder = _temp.Combine("theirs");
+        Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+            UnixFileMode.GroupRead);
+        var before = File.GetUnixFileMode(folder);
+
+        Assert.Throws<IOException>(
+            () => MachineScope.SecurePrivateFolder(folder, UnixNative.GetEffectiveUserId() + 1));
+
+        Assert.Equal(before, File.GetUnixFileMode(folder));
+        MachineScope.SecurePrivateFolder(folder);
+    }
+
+    [UnixWorkerLockFact]
+    public async Task AProcessWithItsOwnTmpdirMeetsTheSameUserLock()
+    {
+        const string nameVariable = "MOTIF_TEST_USER_LOCK_NAME";
+        const string answerVariable = "MOTIF_TEST_USER_LOCK_ANSWER";
+        if (Environment.GetEnvironmentVariable(nameVariable) is { Length: > 0 } childName)
+        {
+            using var real = AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = null });
+            using var contender = new WorkerMutexOwner(childName);
+            await File.WriteAllTextAsync(Environment.GetEnvironmentVariable(answerVariable)!,
+                contender.TryAcquire() ? "acquired" : "excluded");
+            return;
+        }
+
+        var name = Track(_unique);
+        using var owner = OnTempRoot("a", () => new WorkerMutexOwner(name));
+        Assert.True(owner.TryAcquire());
+
+        // Short and outside the run root, since the child derives a path-named mutex from it that macOS caps.
+        var childTemp = Path.Combine("/tmp", "mt-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(childTemp);
+        try
+        {
+            var answer = _temp.Combine("answer");
+            var start = TestChildren.DotnetTestStartInfo(
+                Path.Combine(RepositoryRoot(), "tests", "SIL.Motif.Tests.Worker", "SIL.Motif.Tests.Worker.csproj"),
+                "FullyQualifiedName=SIL.Motif.Tests.Worker.UserLockLocationTests." +
+                nameof(AProcessWithItsOwnTmpdirMeetsTheSameUserLock));
+            start.Environment[nameVariable] = name;
+            start.Environment[answerVariable] = answer;
+            foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" }) start.Environment[variable] = childTemp;
+            using var child = TestChildren.Start(start);
+            var output = child.Output;
+            var error = child.Error;
+            try
+            {
+                await Wait.Bound(child.WaitForExitAsync(), "the child test run exited", TimeSpan.FromSeconds(45));
+            }
+            finally
+            {
+                if (!child.HasExited) child.Stop();
+            }
+
+            Assert.True(child.ExitCode == 0, $"Child test failed. stdout: {await output} stderr: {await error}");
+            Assert.Equal("excluded", await File.ReadAllTextAsync(answer));
+        }
+        finally
+        {
+            Directory.Delete(childTemp, recursive: true);
+        }
+    }
+
+    private static string RepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Motif.sln")))
+            directory = directory.Parent;
+        return directory?.FullName ?? throw new DirectoryNotFoundException("Could not find Motif.sln.");
     }
 
     [Fact]
@@ -143,10 +238,10 @@ public sealed class UserLockLocationTests : IDisposable
     }
 
     // Outside a scope the lock file is in the user's real folder, so the test removes its own.
-    private string Track(string name)
+    private string Track(string name, bool machineWide = false)
     {
         using var environment = AmbientEnvironment.Push(new Dictionary<string, string?> { [MotifSettings.MachineScope] = null });
-        _lockFiles.Add(MachineScope.GetLockPath(name, machineWide: false));
+        _lockFiles.Add(MachineScope.GetLockPath(name, machineWide));
         return name;
     }
 

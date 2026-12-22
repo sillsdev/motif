@@ -75,8 +75,15 @@ public static class MachineScope
     /// one user meet at one file whatever temporary folder each has.
     /// </summary>
     internal static string UserLockFolder => HostPlatform.IsWindows
-        ? Path.Combine(MotifDataPaths.UserRoot(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)), "Locks")
+        ? WindowsLockFolder(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData))
         : "/tmp/motif-user-" + UnixNative.GetEffectiveUserId();
+
+    /// <summary>The Windows lock folder under a user's local application data folder.</summary>
+    /// <exception cref="IOException">The account has no such folder.</exception>
+    internal static string WindowsLockFolder(string localAppData) => Path.IsPathFullyQualified(localAppData)
+        ? Path.Combine(MotifDataPaths.UserRoot(localAppData), "Locks")
+        : throw new IOException("Motif cannot place its lock files: this account has no local application data " +
+            "folder. Load the user profile, or run Motif as a user that has one.");
 
     /// <summary>Creates a lock file's folder; a user's Unix folder is also made private, and refused when it is another's.</summary>
     internal static void PrepareLockFolder(string folder)
@@ -88,7 +95,12 @@ public static class MachineScope
     /// <summary>Creates <paramref name="folder"/> for this user alone.</summary>
     /// <exception cref="IOException">The folder is a link or belongs to another user.</exception>
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    internal static void SecurePrivateFolder(string folder)
+    internal static void SecurePrivateFolder(string folder) =>
+        SecurePrivateFolder(folder, UnixNative.GetEffectiveUserId());
+
+    /// <summary>Creates <paramref name="folder"/> for <paramref name="user"/> alone, so a test can name another user.</summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    internal static void SecurePrivateFolder(string folder, uint user)
     {
         const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
         var refusal = $"Motif cannot use the lock folder '{folder}': it must be a folder this user owns. " +
@@ -96,7 +108,8 @@ public static class MachineScope
         Directory.CreateDirectory(folder, ownerOnly);
         // A link could redirect this user's files into ones someone else chose.
         if (new DirectoryInfo(folder).LinkTarget is not null) throw new IOException(refusal);
-        // Only the owner may change the mode, so this is also the ownership check.
+        // Root may change any folder's mode, so ownership is read rather than inferred from the change.
+        if (FileIdentity.ReadUnixOwner(folder) != user) throw new IOException(refusal);
         try { File.SetUnixFileMode(folder, ownerOnly); }
         catch (UnauthorizedAccessException exception) { throw new IOException(refusal, exception); }
     }
@@ -108,11 +121,7 @@ public static class MachineScope
             HostPlatform.IsWindows ? "user:" + Environment.UserName + ":" + name :
                 "user:" + UnixNative.GetEffectiveUserId() + ":" + name;
         var directory = LockFolder(machineWide);
-        if (Name is { } scope)
-        {
-            directory = ScopeFolder(scope);
-            Directory.CreateDirectory(directory);
-        }
+        if (Name is { } scope) directory = ScopeFolder(scope);
         return Path.Combine(directory, "motif-lock-" + Sha256Lower(identity));
     }
 
@@ -182,12 +191,8 @@ public static class MachineScope
     }
 
     /// <summary>The request file an updater writes to ask idle runners of a gate to exit.</summary>
-    internal static string UpdateRetirementMarker(string gateName)
-    {
-        var marker = GetLockPath(gateName + ".RetireIdleWorkers", machineWide: false) + ".request";
-        PrepareLockFolder(Path.GetDirectoryName(marker)!);
-        return marker;
-    }
+    internal static string UpdateRetirementMarker(string gateName) =>
+        GetLockPath(gateName + ".RetireIdleWorkers", machineWide: false) + ".request";
 
     /// <summary>Holds the lock of <paramref name="kind"/> on <paramref name="key"/>, named by <see cref="LockName"/>.</summary>
     /// <remarks>
