@@ -57,5 +57,5 @@ internal static class BuildOutput
         Path.Combine(ProductDirectory, HostPlatform.IsWindows ? name + ".exe" : name);
 
     private static string PreparedArtifactMessage(string path, string description) =>
-        $"{description} is missing at {path}. Run ./tools/Prepare-TestArtifacts.ps1, or run ./test.ps1 -All.";
+        $"{description} is missing at {path}. Run ./tools/Prepare-TestArtifacts.ps1.";
 }

@@ -1,7 +1,7 @@
 # Which tests `./test.ps1` runs
 
 A bare `./test.ps1` builds, then runs only the test classes the diff can affect. `./test.ps1 -All` is the full gate: CI, the
-merge queue and release validation pass it (or shard flags) explicitly, so CI coverage is unchanged. A map built from a
+merge queue and release validation pass it (or shard flags) explicitly, and a developer machine does not run it (below). A map built from a
 measured run decides which classes a change can affect; no static analysis is involved, because every test project references
 nearly all of `src/` and any reference graph selects everything. `-Changed` is the same behaviour spelled out.
 
@@ -11,19 +11,49 @@ nearly all of `src/` and any reference graph selects everything. `-Changed` is t
 ./test.ps1                            # affected tests only (diff against the merge-base with origin/main, plus uncommitted work)
 ./test.ps1 -Explain                   # print the selection and the reasons; build and run nothing
 ./test.ps1 -Base <ref>                # diff against another base
-./test.ps1 -All                       # everything: the merge gate
+./test.ps1 -All                       # everything: the merge gate, run by CI (refused elsewhere)
+./test.ps1 -AllHere "<reason>"        # everything on this machine anyway
 ./tools/Get-TestMap.ps1               # fetch the newest map by hand (test.ps1 does it for you when none is usable; needs gh)
-./test.ps1 -BuildMap                  # or build one yourself: one instrumented full run
+./test.ps1 -BuildMap -AllHere "..."   # or build one yourself: one instrumented full run
 ```
 
 Under a worker wrapper: `mrun <worktree> test -- pwsh ./test.ps1`, then `MRUN_STRICT=1 pwsh ./build.ps1` for the final strict build.
 
 ## When you must pass `-All`
 
-The selection trusts the map, so run `-All` (or the whole affected project) when a change reaches tests through something the
-map cannot see: a store or schema upgrade, a shared test helper (`tests/SIL.Motif.Tests.Support`, `tests/Shared`), the test
-framework or runner (`test.ps1`, `tools/`, xUnit or coverlet settings), build files, or CI files. Most of these already select
-the full suite by themselves (below); the rule stands for the rest. A merge-queue run does the full suite once more.
+On a developer machine, never without `-AllHere`: full runs belong to CI.
+
+CI tests every pull-request push that reaches code, drafts included (the Ubuntu gate runs the test projects the diff
+reaches), and the merge queue runs the full suite. Locally, run the test classes you changed, the closest related ones and
+`./build.ps1 -HygieneOnly`, then push a draft pull request. It may land, through the merge queue only, once it is reviewed
+and every check that ran on its exact head commit is green.
+
+Outside CI (the environment variable `CI` is not `true`, `1` or `yes`), `test.ps1` refuses `-All`, `-BuildMap`,
+`-Coverage`, `-RunShard` and a `-Project` list recorded above 1000 test-seconds, before it locks or builds anything.
+When `CI` lifts this it says so. These still run:
+
+- `-AllHere "<reason>"`: the refused selection (alone, everything), with the reason printed and recorded in the run receipt;
+- `-Project <names> -Filter <expression>`, with or without `-All`: a filtered run is not a full suite;
+- `-Project <names>` (with `-All`, `-Coverage` or `-RunShard` too) when the named projects are recorded at 1000 test-seconds or less together
+  (`tests/test-project-seconds.json`);
+- `-Quarantined`, and `-PlanShards`, which runs nothing.
+
+The selection trusts the map. When a change reaches tests through something the map cannot see (a store or schema upgrade,
+a shared test helper, the test framework or runner, build or CI files), CI is what proves it: push and read it.
+
+## The local cap
+
+Outside CI, a selection above 1000 recorded test-seconds, the full-suite fallback included, is cut. Every test class
+declared in a changed or added test file runs, with its nested classes, even above the cap; a helper with no test
+costs nothing. Then the others are taken, each one that still fits,
+closest first: closest means the largest share of the files a class covers are files this diff changed, and ties
+(including no share) go to the classes the selection rules named, then to the cheapest. A class's seconds come from
+`tests/test-shard-weights.json`, else the map; a class in neither counts 10.
+
+A capped run is not a full check. It says `NOT A FULL CHECK` with the number of classes and seconds left out, after the
+selection and again with the result, lists the left-out names in `bin/<Configuration>/test-results/left-out-classes.txt`,
+and records `capped` with `fullCheck: false` in its run receipt. Its exit code says only that what ran passed; the merge
+gate is CI on the pull request and the merge queue. A capped full-suite selection still runs the tooling regressions.
 
 ## The map
 
@@ -31,7 +61,7 @@ the full suite by themselves (below); the rule stands for the rest. A merge-queu
 `-MaxMapAge` commits (default 200) behind, from `motif-test-map/` inside the clone's common git directory
 (`git rev-parse --git-common-dir`), so every worktree of the clone shares it with no setup. Files are named
 `coverage-map-<sha>.json`; the newest eight are kept, and `-MapPath` names one file instead. With no usable map it runs
-`tools/Get-TestMap.ps1` once (needs `gh`, signed in). If there is still none it prints the commands to get one, or `-All`, and
+`tools/Get-TestMap.ps1` once (needs `gh`, signed in). If there is still none it prints how to get one, or to read CI, and
 exits 1.
 
 The `test-map.yml` workflow builds the map from main every day (and on `workflow_dispatch`) and uploads it as the artifact
@@ -52,12 +82,14 @@ test-seconds and a wall-clock estimate. The selected classes reach each test hos
 `-All`; only the classes differ. The tooling regression scripts are skipped, because a change to `tools/`,
 a build file or `test.ps1` selects the full suite anyway.
 
+A selection above 1000 test-seconds is cut outside CI; see The local cap.
+
 ## When it runs everything
 
 No map, a map whose commit is not an ancestor of HEAD, or one more than `-MaxMapAge` commits old is not a full-suite
 fallback: the run prints the reason and exits 1, so a quick check never turns into a 25-minute run unannounced (see The map).
-Anything else the map cannot vouch for selects the full suite, and the reason
-is printed:
+Anything else the map cannot vouch for selects the full suite (capped outside CI), and
+the reason is printed:
 
 - store schema and upgrade code (`src/SIL.Motif.Host/Store/{MachineSchema,MotifSchema,MotifStoreUpgrade,MotifStoreVersion,StoreUpgrade}*`, `RecordSqlite*.cs`);
 - `build.ps1`, `test.ps1`, `Motif.sln`, `Directory.Build.*`, `*.csproj`, `*.props`, `*.targets`, `.config/`,

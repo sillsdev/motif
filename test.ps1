@@ -1,6 +1,6 @@
 <#
   .SYNOPSIS
-  Run the Unit and Integration test levels, the System level, or the full suite with -All.
+  Run the Unit and Integration test levels, the System level, or the full suite with -All (CI; see -AllHere).
 
   .DESCRIPTION
   With no level switch, this runs Unit and Integration only for a quick developer loop. That default
@@ -36,7 +36,14 @@
   assembly is missing or older than a source that feeds the build, so it cannot run stale binaries. CI is exempt.
 
   .PARAMETER All
-  Run Unit, Integration and System tests. This is the merge-gate mode.
+  Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
+  refused unless a -Filter narrows it, the -Project list is recorded at 1000 test-seconds or less
+  (tests/test-project-seconds.json), or -AllHere gives a reason. -BuildMap, -Coverage, -RunShard and a -Project
+  list above that limit are refused the same way.
+
+  .PARAMETER AllHere
+  Run a refused selection on a developer machine, saying why: -AllHere "<reason>". Alone it implies -All; beside
+  -Project, -Coverage, -RunShard or -System it keeps their levels. The reason is printed and recorded in the receipt.
 
   .PARAMETER Quarantined
   Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")], or [Trait("QuarantineOffLinux", "#NNN")] when it fails only on
@@ -97,7 +104,9 @@
   reason printed: no map, a map from another history or more than -MaxMapAge commits old (-Changed then stops instead of running the suite: get a map with tools/Get-TestMap.ps1), a build, project or
   tooling file, new shared test code, a source file outside src/ and tests/, or a data file no source names. The
   tooling regression scripts run only in that fallback. -All stays the full gate; docs/testing-changed-files.md has
-  the rules.
+  the rules. Outside CI a selection above 1000 recorded test-seconds, the full-suite fallback included, is capped:
+  the changed test classes run, then the closest classes that fit; the output and the run receipt say what was left
+  out and that the run is not a full check.
 
   .PARAMETER Base
   The ref -Changed diffs against. Defaults to the merge-base of HEAD with origin/main, then with main.
@@ -155,6 +164,7 @@ param(
     [string] $Configuration = 'Debug',
     [switch] $SkipBuild,
     [switch] $All,
+    [string] $AllHere,
     [switch] $Quarantined,
     [switch] $System,
     [string[]] $Project,
@@ -184,6 +194,10 @@ $ErrorActionPreference = 'Stop'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
 $Project = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
 if ($PSBoundParameters.ContainsKey('Project') -and $Project.Count -eq 0) { throw '-Project names no test project.' }
+if ($PSBoundParameters.ContainsKey('AllHere')) {
+    if (-not $AllHere.Trim()) { throw '-AllHere needs a reason: -AllHere "<why this machine must run it>".' }
+    if (-not ($Project -or $Coverage -or $RunShard -or $System)) { $All = [switch]::Present }
+}
 $gateClock = [Diagnostics.Stopwatch]::StartNew()
 $phaseClocks = @{}
 $phaseClocks['whole gate'] = $gateClock
@@ -205,6 +219,12 @@ if ($IsLinux) {
 }
 
 $repoRoot = $PSScriptRoot
+Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
+$ciRun = Test-MotifCiRun
+# Refused before anything is locked, swept or built.
+if (-not (Confirm-MotifFullRun -All:$All -BuildMap:$BuildMap -Coverage:$Coverage -RunShard $RunShard -Quarantined:$Quarantined `
+        -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun `
+        -ProjectSecondsPath (Join-Path $repoRoot 'tests/test-project-seconds.json'))) { exit 1 }
 $solution = Join-Path $repoRoot 'Motif.sln'
 $testsRoot = [IO.Path]::GetFullPath((Join-Path $repoRoot 'tests')) + [IO.Path]::DirectorySeparatorChar
 $env:MOTIF_DEVELOPER_COMMANDS = '1'
@@ -224,6 +244,7 @@ $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
 $script:buildSeconds = 0.0
 $script:testSeconds = 0.0
+$capped = $null
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif tests'
@@ -280,7 +301,6 @@ if ($RunShard) {
 }
 if ($BuildMap) {
     $All = [switch]::Present
-    Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
     Assert-MotifSymlinkSupport -Directory (Join-Path $repoRoot 'bin')
 }
 $levelSelection = if ($All -or $Changed) { 'All' } elseif ($System) { 'System' } else { 'Unit,Integration' }
@@ -330,7 +350,6 @@ $changedSelection = $null
 $changedPlan = $null
 $defaultMapDirectory = $null
 if ($Changed -or $BuildMap) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
     $defaultMapDirectory = Get-MotifTestMapDirectory -RepoRoot $repoRoot
 }
 if ($Changed) {
@@ -347,20 +366,25 @@ if ($Changed) {
         }
         if (-not $mapToRead) {
             Write-Host "  No coverage map for an ancestor of HEAD within $MaxMapAge commits, so the affected tests cannot be chosen, and test.ps1 will not run a partial set it cannot vouch for." -ForegroundColor Red
-            Write-Host '  Get one: ./tools/Get-TestMap.ps1 (needs gh; run git fetch origin first), or ./test.ps1 -BuildMap (one instrumented full run).' -ForegroundColor Red
-            Write-Host '  Or run the whole suite: ./test.ps1 -All' -ForegroundColor Red
+            Write-Host '  Get one: ./tools/Get-TestMap.ps1 (needs gh; run git fetch origin first).' -ForegroundColor Red
+            Write-Host '  Or push a draft PR and read CI, running the tests you changed here with -All -Project <name> -Filter <expression>.' -ForegroundColor Red
             Exit-Run 1
         }
     }
     $changedSelection = Select-MotifChangedTests -RepoRoot $repoRoot -Base $Base -MaxMapAge $MaxMapAge `
         -MapPath $mapToRead `
         -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt')
+    if (-not $changedSelection.MapProblem) {
+        $changedSelection = Limit-MotifChangedSelection -Selection $changedSelection -RepoRoot $repoRoot -MapPath $mapToRead `
+            -CI $ciRun -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
+        if ($changedSelection.PSObject.Properties['Capped']) { $capped = $changedSelection.Capped }
+    }
     $changedPlan = Get-MotifChangedPlan -Selection $changedSelection `
         -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
     Write-MotifChangedSelection -Selection $changedSelection -Plan $changedPlan
     # Without a usable map -Changed would run everything; stop instead.
     if ($changedSelection.MapProblem) {
-        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), ./test.ps1 -BuildMap, or ./test.ps1 -All." -ForegroundColor Red
+        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), or push a draft PR and read CI." -ForegroundColor Red
         Exit-Run 1
     }
     Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
@@ -368,6 +392,8 @@ if ($Changed) {
     if ($changedSelection.Full) { $All = [switch]::Present }
 }
 $changedClasses = $Changed -and -not $changedSelection.Full
+# A capped full-suite selection still runs the tooling regressions: they are what most full-run reasons need.
+$classesOnly = $changedClasses -and -not ($capped -and $capped.WasFull)
 
 function Write-Step {
     param([string] $Text)
@@ -419,7 +445,7 @@ if ($buildExitCode -ne 0) {
 
 # A -Project run is an iteration; a full run, which CI and landing use, runs the regressions beside the tests.
 $regressions = @()
-if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
+if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
     $regressions = @(
         @{ Name = 'offline restore'; Title = 'offline restore regression'; Script = 'OfflineRestore.Tests.ps1' }
         @{ Name = 'queue keeper regression'; Title = 'queue keeper regression'; Script = 'MotifQueueKeeper.Tests.ps1' }
@@ -634,6 +660,7 @@ if ($BuildMap) {
 if ($changedClasses) {
     $classSelectionFile = Join-Path $resultsRoot 'class-selection.txt'
     Set-Content -LiteralPath $classSelectionFile -Value @($changedPlan.SelectionEntries)
+    if ($capped) { Set-Content -LiteralPath (Join-Path $resultsRoot 'left-out-classes.txt') -Value $capped.LeftOut }
 }
 if ($Coverage) {
     Import-Module (Join-Path $repoRoot 'tools/MotifCoverage.psm1') -Force
@@ -643,7 +670,7 @@ if ($Coverage) {
 }
 
 # This one sweeps processes and kills the test run's, so it finishes first.
-if (-not $Project -and -not $changedClasses -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
+if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
     $phaseClocks['process hygiene regression'] = [Diagnostics.Stopwatch]::StartNew()
     Write-Step 'worktree process hygiene regression'
     & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Test-MotifProcessHygiene.Tests.ps1')
@@ -725,7 +752,7 @@ if ($preparePortable) {
     [void] $portablePrepare.Handle
 }
 # Run the preparation-host regression on whichever shard actually prepares the package.
-if (-not $Project -and -not $changedClasses -and $portablePrepare) {
+if (-not $Project -and -not $classesOnly -and $portablePrepare) {
     $regressions = @($regressions) + @(
         @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true; AfterPrepare = $true }
     )
@@ -1049,6 +1076,11 @@ if ($failed -and $BuildMap -and $AllowFailedTests -and $incompleteCoverage.Count
     Write-Host "Coverage map kept despite $($totals.failed) failing test(s): every run finished, and the classes that failed are always selected." -ForegroundColor Yellow
     Exit-Run 0
 }
+if ($capped) {
+    Write-Host ''
+    Get-MotifCapNotice -Capped $capped | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
+    Write-Host "  left-out classes: $(Join-Path $resultsRoot 'left-out-classes.txt')" -ForegroundColor Yellow
+}
 if ($failed) {
     Write-Host ''
     Write-Host 'Tests failed.' -ForegroundColor Red
@@ -1056,8 +1088,9 @@ if ($failed) {
 }
 
 Write-Host ''
-if ($changedClasses -and $changedPlan.ClassCount -eq 0) { Write-Host 'No tests ran: the changes touch only files no test executes (-Changed); the full suite is -All.' -ForegroundColor Yellow }
-elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (affected tests, the default); the full suite is -All." -ForegroundColor Green }
+if ($capped) { Write-Host "Capped run passed: $($changedPlan.ClassCount) classes. NOT a full check; CI must pass before this merges." -ForegroundColor Yellow }
+elseif ($changedClasses -and $changedPlan.ClassCount -eq 0) { Write-Host 'No tests ran: the changes touch only files no test executes (-Changed); CI runs the full suite.' -ForegroundColor Yellow }
+elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (affected tests, the default); CI runs the full suite." -ForegroundColor Green }
 elseif ($BuildMap) { Write-Host 'Coverage map built from a full-suite run.' -ForegroundColor Green }
 elseif ($Project -and $All) { Write-Host "Tests OK: $($Project -join ', '), all levels; not the whole suite (no tooling regressions)." -ForegroundColor Green }
 elseif ($All) { Write-Host 'Tests OK: full suite.' -ForegroundColor Green }
@@ -1071,7 +1104,9 @@ finally {
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
         mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
-        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
+        totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit })
+        allHere = $(if ($AllHere) { $AllHere } else { $null })
+        capped = $(if ($capped) { [ordered]@{ capSeconds = $capped.CapSeconds; runClasses = $capped.RunClasses; leftOutClasses = $capped.LeftOutClasses; leftOutSeconds = $capped.LeftOutSeconds; fullCheck = $false } } else { $null }) })
     try {
         if (-not $NoProcessSweep) {
             Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
