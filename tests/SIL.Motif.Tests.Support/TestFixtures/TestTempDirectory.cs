@@ -17,9 +17,9 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// without mutating <c>TMPDIR</c>, <c>TMP</c> or <c>TEMP</c> (except during a coverage-map build, where coverlet's
 /// child tracker reads <c>Path.GetTempPath()</c>). On Linux, when <see cref="OriginalTempPath"/> is not already under
 /// <c>/dev/shm</c>, <see cref="ScratchBase"/> is <c>/dev/shm</c> so test scratch stays off SSD: the process waits
-/// up to <see cref="ScratchWaitLimit"/> for it to be writable with at least 2 GiB free and <c>MemAvailable</c> at
-/// least 8 GiB, then fails with the figures. Only <c>MOTIF_TEST_NO_TMPFS=1</c> keeps it on
-/// <see cref="OriginalTempPath"/>. A process exit hook
+/// up to <see cref="ScratchWaitLimit"/> for it to be writable with at least 512 MiB free and <c>MemAvailable</c> at
+/// least 4 GiB, then ends the process with the figures, which the test console shows as the reason. Only
+/// <c>MOTIF_TEST_NO_TMPFS=1</c> keeps it on <see cref="OriginalTempPath"/>. A process exit hook
 /// deletes the root, so a run that forgets a directory still leaves nothing behind. A run that is killed skips that
 /// hook, so the next process to start sweeps the roots of dead owners that have also sat untouched for
 /// <see cref="MinimumAge"/> (or <see cref="TmpfsMinimumAge"/> under <c>/dev/shm</c>; see <see cref="ShouldDeleteRoot"/>).
@@ -46,13 +46,13 @@ public sealed class TestTempDirectory : IDisposable
     public const string NoTmpfsVariable = "MOTIF_TEST_NO_TMPFS";
 
     /// <summary>Minimum available space on <see cref="LinuxTmpfsRoot"/> required to place <see cref="RunRoot"/> there.</summary>
-    public const long MinimumTmpfsFreeBytes = 2L << 30;
+    public const long MinimumTmpfsFreeBytes = 512L << 20;
 
     /// <summary>Minimum <c>MemAvailable</c> from <c>/proc/meminfo</c> required to place <see cref="RunRoot"/> on tmpfs.</summary>
-    public const long MinimumMemAvailableBytes = 8L << 30;
+    public const long MinimumMemAvailableBytes = 4L << 30;
 
     /// <summary>How long a test process waits for room on <see cref="LinuxTmpfsRoot"/> before it fails.</summary>
-    public static readonly TimeSpan ScratchWaitLimit = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan ScratchWaitLimit = TimeSpan.FromSeconds(30);
 
     private static readonly ConcurrentDictionary<string, byte> Live = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, byte> Stuck = new(StringComparer.Ordinal);
@@ -67,24 +67,33 @@ public sealed class TestTempDirectory : IDisposable
         var isLinux = HostPlatform.IsLinux;
         var noTmpfs = Environment.GetEnvironmentVariable(NoTmpfsVariable);
         long? free = null, memory = null;
+        // Before the wait, because the roots of killed runs may be what fills the memory folder.
+        if (isLinux) SweepDeadRoots(LinuxTmpfsRoot, "", StartTicksOfProcess, DateTime.UtcNow, TmpfsMinimumAge);
         var waited = System.Diagnostics.Stopwatch.StartNew();
-        ScratchBase = WaitForScratchBase(
-            () => ChooseScratchBase(OriginalTempPath, isLinux, noTmpfs, LinuxTmpfsRoot,
-                isLinux && IsDirectoryWritable(LinuxTmpfsRoot),
-                free = isLinux ? TryGetAvailableBytes(LinuxTmpfsRoot) : null,
-                memory = isLinux ? TryReadMemAvailableBytes("/proc/meminfo") : null),
-            () => $"{LinuxTmpfsRoot} needs {MinimumTmpfsFreeBytes >> 20} MB free (has {(free >> 20)?.ToString() ?? "none"}) " +
-                $"and {MinimumMemAvailableBytes >> 20} MB of RAM available (has {(memory >> 20)?.ToString() ?? "unknown"})",
-            ScratchWaitLimit, () => waited.Elapsed, Thread.Sleep, WriteToProcessError);
+        try
+        {
+            ScratchBase = WaitForScratchBase(
+                () => ChooseScratchBase(OriginalTempPath, isLinux, noTmpfs, LinuxTmpfsRoot,
+                    isLinux && IsDirectoryWritable(LinuxTmpfsRoot),
+                    free = isLinux ? TryGetAvailableBytes(LinuxTmpfsRoot) : null,
+                    memory = isLinux ? TryReadMemAvailableBytes("/proc/meminfo") : null),
+                () => $"{LinuxTmpfsRoot} needs {MinimumTmpfsFreeBytes >> 20} MB free (has {(free >> 20)?.ToString() ?? "none"}) " +
+                    $"and {MinimumMemAvailableBytes >> 20} MB of RAM available (has {(memory >> 20)?.ToString() ?? "unknown"})",
+                ScratchWaitLimit, () => waited.Elapsed, Thread.Sleep, WriteToProcessError);
+        }
+        catch (InvalidOperationException refusal)
+        {
+            // A thrown refusal reaches the console under several type initializer errors; a host's last words lead it.
+            WriteToProcessError(refusal.Message);
+            Environment.Exit(1);
+            throw;
+        }
         using var process = System.Diagnostics.Process.GetCurrentProcess();
         RunRoot = Path.Combine(ScratchBase, "motif-tests-" + Environment.ProcessId + "-" +
             process.StartTime.Ticks.ToString("x"));
         Directory.CreateDirectory(RunRoot);
         var nowUtc = DateTime.UtcNow;
         SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, nowUtc, MinimumAge);
-        if (!string.Equals(Path.TrimEndingDirectorySeparator(ScratchBase),
-                Path.TrimEndingDirectorySeparator(OriginalTempPath), StringComparison.Ordinal))
-            SweepDeadRoots(ScratchBase, RunRoot, StartTicksOfProcess, nowUtc, TmpfsMinimumAge);
         // Redirect OS temp only during a coverage-map build so coverlet child hits land inside RunRoot.
         string[] variables = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable))
             ? [MotifSettings.TempRoot]

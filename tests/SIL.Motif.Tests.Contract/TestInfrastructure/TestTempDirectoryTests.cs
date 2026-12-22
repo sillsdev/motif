@@ -271,4 +271,12 @@ public sealed class TestTempDirectoryTests
     [InlineData(null, null)]
     public void ParseMemAvailableBytesHandlesLinuxMemInfoFormats(string? content, long? expected) =>
         Assert.Equal(expected, TestTempDirectory.ParseMemAvailableBytes(content));
+
+    [Fact]
+    public void ABareTestHostNeedsLittleAndFailsSoon()
+    {
+        Assert.Equal(512L << 20, TestTempDirectory.MinimumTmpfsFreeBytes);
+        Assert.Equal(4L << 30, TestTempDirectory.MinimumMemAvailableBytes);
+        Assert.Equal(TimeSpan.FromSeconds(30), TestTempDirectory.ScratchWaitLimit);
+    }
 }
