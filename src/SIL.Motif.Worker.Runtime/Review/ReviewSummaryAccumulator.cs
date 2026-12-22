@@ -229,7 +229,9 @@ public sealed class ReviewSummaryAccumulator
     private void AddNegative(ReviewCaseDelta item)
     {
         // Parsed is false for a side the inventory rejected: no Reading, though the search has no completion.
-        if (item.Before.Parsed == true) _alreadyAcceptedNegative.Add(item.WordKey);
+        if (item.Before.Parsed == true ||
+            item.Limitations.Contains(ReviewCaseClassifier.LowercaseAcceptedBefore, StringComparer.Ordinal))
+            _alreadyAcceptedNegative.Add(item.WordKey);
         else if (!item.NewlyAcceptedNegative && (item.Before.Parsed is null || item.After.Parsed is null ||
                      item.Limitations.Contains(ReviewCaseClassifier.LowercaseUnmeasured, StringComparer.Ordinal)))
             _unknownNegative.Add(item.WordKey);

@@ -558,6 +558,24 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Equal("newly-parsing", Assert.Single(held.Sets.Single(set => set.Id == "set").Findings).Kind);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ANeverFormAlreadyParsedInAnotherSpellingIsNotNewlyParsing(bool writtenBefore)
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareGate(fixture.Project, ("set", "negative", ["Turned"]), ("gold", "regression", ["same"]));
+        int[] had = [8], none = [];
+        var proposal = Publish(fixture.Project, Form("same", [8], [8]),
+            Form("Turned", writtenBefore ? had : none, [8]), Form("turned", writtenBefore ? none : had, [8]));
+
+        var held = Held(fixture.Project, proposal);
+
+        var finding = Assert.Single(held.Sets.Single(set => set.Id == "set").Findings);
+        Assert.Equal("already-accepted", finding.Kind);
+        Assert.False(finding.Blocks);
+    }
+
     private static void Change(string project, Action<SIL.Motif.Host.Store.MotifDatabase, SIL.Motif.Contract.Projects.ProjectLocator> action)
     {
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>

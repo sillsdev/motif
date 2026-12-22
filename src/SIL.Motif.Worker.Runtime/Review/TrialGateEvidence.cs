@@ -51,6 +51,9 @@ internal sealed class TrialGateEvidence
 
     private static bool Finished(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || CappedOnly(side);
 
+    /// <summary>Adds a lowercase form to the words that lost their parse.</summary>
+    internal void AddLostForm(string form) => _noParse.Add(form);
+
     internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets)
     {
         if (item.Before.Completion == Completion.Complete && item.After.Completion == Completion.Complete &&

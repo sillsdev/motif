@@ -5,7 +5,7 @@ namespace SIL.Motif.Worker.Runtime.Review;
 internal static class DeclaredTrialGateEvaluation
 {
     internal static string? Reason(FrozenReviewInputs inputs, ReviewSummary summary, bool incomplete,
-        IReadOnlyDictionary<string, SortedSet<string>> accepted, IReadOnlySet<string> provingSets, TrialReviewParsimonySnapshot? parsimony)
+        IReadOnlyCollection<string> unmeasuredForms, IReadOnlyDictionary<string, SortedSet<string>> accepted, IReadOnlySet<string> provingSets, TrialReviewParsimonySnapshot? parsimony)
     {
         if (inputs.DeclaredGate is not { } declaration) return null;
         if (declaration.WordSets.Any(pin => !inputs.Sets.Any(set => set.Id == pin.Id &&
@@ -13,6 +13,11 @@ internal static class DeclaredTrialGateEvaluation
                 set.ExpectationDigest == pin.ExpectationDigest) ||
             !inputs.Cases.Any(item => item.Memberships.Any(member => member.SetId == pin.Id))))
             return "A declared gate word set was omitted or has no captured cases.";
+        // Listed first: no declared loss excuses a lowercase form nothing measured.
+        if (unmeasuredForms.Count > 0)
+            return "The lowercase form of a declared gate word was not measured on both sides (" + unmeasuredForms.Count +
+                " word(s): " + string.Join(", ", unmeasuredForms.Take(5)) + (unmeasuredForms.Count > 5 ? ", ..." : "") +
+                "). Take the word out of the set if it cannot be measured, " + TrialGateEvaluation.NoLossWaiverRemedy;
         if (incomplete) return "The declared gate word sets were not fully measured on both sides.";
         if (accepted.Count > 0)
             return "A declared negative word set has newly accepted words: " + string.Join("; ", accepted.Select(set =>

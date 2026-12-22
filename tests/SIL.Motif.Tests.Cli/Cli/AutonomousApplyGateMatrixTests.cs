@@ -131,6 +131,14 @@ public sealed class AutonomousApplyGateMatrixTests
     [InlineData("negative-twin-rejected", true)]
     [InlineData("negative-already", true)]
     [InlineData("negative-unmeasured", false)]
+    [InlineData("twin-lost-word-declared", true)]
+    [InlineData("twin-lost-lowercase-declared", true)]
+    [InlineData("twin-missing-declared", false)]
+    [InlineData("twin-unplanned", false)]
+    [InlineData("uncased-rejected", true)]
+    [InlineData("negative-written-before", true)]
+    [InlineData("negative-twin-before", true)]
+    [InlineData("negative-rejected-twin-before", true)]
     [InlineData("proves-nothing", false)]
     public async System.Threading.Tasks.Task AutonomousApplyJudgesTwinsAndNegativeSets(string scenario, bool allowed)
     {
@@ -146,6 +154,13 @@ public sealed class AutonomousApplyGateMatrixTests
             "negative-twin-rejected" => [new("beta", "pp"), new("Zzz", "rr", "pn", Negative: true)],
             "negative-already" => [new("beta", "pp"), new("zzz", "pp", Negative: true)],
             "negative-unmeasured" => [new("beta", "pp"), new("zzz", "nt", Negative: true)],
+            "twin-lost-word-declared" or "twin-lost-lowercase-declared" => [new("Alpha", "rr", "pn"), new("beta", "pp")],
+            "twin-missing-declared" => [new("Alpha", "rr", "r-"), new("beta", "pp")],
+            "twin-unplanned" => [new("Alpha", "rr"), new("beta", "pp")],
+            "uncased-rejected" => [new("\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", "rr"), new("42", "rr"), new("beta", "pp")],
+            "negative-written-before" => [new("beta", "pp"), new("Zzz", "pp", "np", Negative: true)],
+            "negative-twin-before" => [new("beta", "pp"), new("Zzz", "np", "pp", Negative: true)],
+            "negative-rejected-twin-before" => [new("beta", "pp"), new("Zzz", "rr", "pp", Negative: true)],
             "proves-nothing" => [new("alpha", "rr"), new("beta", "rr")],
             _ => [new("beta", "pp"), new("zzz", "np", Negative: true)],
         };
@@ -156,13 +171,33 @@ public sealed class AutonomousApplyGateMatrixTests
         var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
         var key = ProjectWorkspaceKey.Compute(project);
         var proposalId = SeedProposalAndBaseline(fwDataPath, project, key, realIntent: true);
-        RecordGate(fwDataPath, project, key, proposalId, "green", shape: shape);
+        string[] declared = scenario switch
+        {
+            "twin-lost-word-declared" or "twin-missing-declared" => ["Alpha"],
+            "twin-lost-lowercase-declared" => ["alpha"],
+            _ => [],
+        };
+        RecordGate(fwDataPath, project, key, proposalId, "green", shape: shape, declared: declared);
 
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
-        var refusal = AutonomousTrialGate.Check(database, project, proposal, out _);
+        var refusal = AutonomousTrialGate.Check(database, project, proposal, out var waived);
 
         Assert.True((allowed ? null : "apply.trial-gate") == refusal?.Code, refusal?.Message);
+        // A lost lowercase form is a named loss, so a declaration of either spelling is recorded as a waiver.
+        if (declared.Length > 0 && allowed) Assert.Equal(declared, waived!.Losses.Select(loss => loss.Word));
+        if (scenario.StartsWith("twin-missing", StringComparison.Ordinal) || scenario == "twin-unplanned")
+        {
+            Assert.Contains("lowercase form", refusal!.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("--expect-loss", refusal.Message, StringComparison.Ordinal);
+        }
+        if (scenario == "twin-lost")
+        {
+            var lost = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(database).Read(new ReviewReadRequest(key,
+                proposalId, Trials.SelectGateJob(database, key, proposalId)!.JobId)).Value).Gate!;
+            Assert.Equal(TrialGateState.Loss, lost.State);
+            Assert.Equal(["alpha"], lost.UnexpectedLosses);
+        }
         if (scenario.StartsWith("negative", StringComparison.Ordinal))
         {
             var report = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(database).Read(new ReviewReadRequest(key,
@@ -171,7 +206,8 @@ public sealed class AutonomousApplyGateMatrixTests
                 ? 1 : 0;
             Assert.Equal(accepted, report.Summary.Negatives.NewlyAcceptedWords);
             Assert.Equal(accepted, report.Summary.Flags.Count(flag => flag.Id == ReviewFlagId.KnownNonwordsNowAccepted));
-            Assert.Equal(scenario == "negative-already" ? 1 : 0, report.Summary.Negatives.AlreadyAcceptedWords);
+            Assert.Equal(scenario is "negative-already" or "negative-written-before" or "negative-twin-before" or
+                "negative-rejected-twin-before" or "negative-twin-rejected" ? 1 : 0, report.Summary.Negatives.AlreadyAcceptedWords);
             Assert.Equal(scenario == "negative-unmeasured" ? 1 : 0, report.Summary.Negatives.UnknownWords);
             // A rejected side leaves the report's evidence partial, as any unfinished case does.
             if (!shape.Any(word => word.Kinds.Contains('r') || word.Twin?.Contains('r') == true))
@@ -302,7 +338,7 @@ public sealed class AutonomousApplyGateMatrixTests
     }
 
     private static void RecordGate(string fwDataPath, ProjectLocator project, string key, string proposalId, string scenario, string build = "current",
-        GateWord[]? shape = null)
+        GateWord[]? shape = null, string[]? declared = null)
     {
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
@@ -344,7 +380,7 @@ public sealed class AutonomousApplyGateMatrixTests
             });
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
         {
-            ExpectedLosses = scenario == "partial-expected" ? ["alpha"] : [],
+            ExpectedLosses = scenario == "partial-expected" ? ["alpha"] : declared ?? [],
             Build = TrialBuildCheck.Running(null),
         };
         ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",

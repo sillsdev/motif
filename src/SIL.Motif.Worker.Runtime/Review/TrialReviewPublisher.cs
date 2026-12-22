@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Parser;
+using SIL.LCModel.Core.WritingSystems;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -138,7 +140,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             forms.UnionWith(afterLower.GetValueOrDefault((writingSystem, word)) ?? []);
             forms.UnionWith((oldRow?.ExpandedForms ?? []).Concat(newRow?.ExpandedForms ?? []).Select(form => form.Word));
             forms.Remove(word);
-            return forms.Select(form => TrialReviewEvidence.LowercaseTwin.Of(
+            return forms.Select(form => TrialReviewEvidence.LowercaseTwin.Of(form,
                 TrialReviewEvidence.Best(extraBeforeWords.GetValueOrDefault((writingSystem, form)), oldRow, form),
                 TrialReviewEvidence.Best(extraAfterWords.GetValueOrDefault((writingSystem, form)), newRow, form))).ToArray();
         }
@@ -147,6 +149,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         {
             if (!item.Memberships.Any(member => member.Role == "negative")) return item;
             var twins = Twins(item.CaseKey, item.WritingSystemId, item.Word);
+            // A never-form any spelling already parsed gains nothing when another spelling starts to.
+            if (item.Before.Parsed == true || twins.Any(twin => twin.ParsedBefore))
+                return item with { NewlyAcceptedNegative = false,
+                    Flags = item.Flags.Where(flag => flag != ReviewFlagId.KnownNonwordsNowAccepted).ToArray(),
+                    Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseAcceptedBefore] };
             if (twins.Any(twin => twin.Accepted))
                 return item with { NewlyAcceptedNegative = true,
                     Flags = item.Flags.Append(ReviewFlagId.KnownNonwordsNowAccepted).Distinct().ToArray() };
@@ -154,6 +161,17 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 ? item with { Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseUnmeasured] } : item;
         }
         var accepted = new SortedDictionary<string, SortedSet<string>>(StringComparer.Ordinal);
+        var unmeasuredForms = new SortedSet<string>(StringComparer.Ordinal);
+        var casings = new Dictionary<string, LowercasePass>(StringComparer.Ordinal);
+        // The expansion's own rule, so a missing lowercase row is told apart from a word that has no lowercase form.
+        bool HasLowercaseForm(string? writingSystem, string word)
+        {
+            // A tag that names no writing system still cases by the root rule.
+            var id = writingSystem is not null && SIL.WritingSystems.IetfLanguageTag.IsValid(writingSystem) ? writingSystem : "und";
+            if (!casings.TryGetValue(id, out var casing))
+                casings[id] = casing = LowercasePass.For(new CoreWritingSystemDefinition(id));
+            return casing.LowercaseOf(word) is not null;
+        }
         var materialEstimateBytes = 0L;
         var measuredCount = 0;
         var parsedBeforeCount = 0;
@@ -194,15 +212,21 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var negative = item.Memberships.Any(member => member.Role == "negative");
             var negativeOnly = item.Memberships.All(member => member.Role == "negative");
             var twins = beforeRejected || negative ? Twins(item.CaseKey, item.WritingSystemId, item.Word) : [];
-            // Rejected as written, a word's parse is its twin's, so a twin that stopped parsing is a hidden loss.
-            if (twins.Any(twin => !twin.Measured || beforeRejected && !negativeOnly && twin.Lost)) measured = false;
-            unmeasuredCases |= !measured;
+            // Rejected as written, a word's parse is its twin's, so a twin that stopped parsing is a lost word.
+            if (beforeRejected && !negativeOnly)
+                foreach (var twin in twins.Where(twin => twin.Measured && twin.Lost))
+                    named.AddLostForm(startKeys.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormC)) &&
+                        !startKeys.Contains(twin.Form.Normalize(System.Text.NormalizationForm.FormC)) ? item.Word : twin.Form);
+            var formUnmeasured = twins.Any(twin => !twin.Measured) ||
+                beforeRejected && twins.Length == 0 && HasLowercaseForm(item.WritingSystemId, item.Word);
+            unmeasuredCases |= !measured || formUnmeasured;
             if (required is not null)
             {
                 var declared = item.Memberships.Where(member => required.Contains(member.SetId)).Select(member => member.SetId).ToArray();
                 if (!rejectedBoth || twins.Any(twin => twin.Measured && !twin.RejectedBoth)) provingSets.UnionWith(declared);
                 if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))
                     requiredIncomplete = true;
+                if (declared.Length > 0 && formUnmeasured) unmeasuredForms.Add(item.Word);
             }
             if (item.NewNoParse || item.NewApprovedLoss)
                 foreach (var loss in item.ReadingLosses) overlappingLosses.Add((item.WordKey, loss.ReadingIdentity));
@@ -332,7 +356,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&
-            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, accepted, provingSets, parsimony) is { } policyReason)
+            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted, provingSets, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
         var workEstimateCount = 0;
         if (work is not null && !isDeltaIndexed)

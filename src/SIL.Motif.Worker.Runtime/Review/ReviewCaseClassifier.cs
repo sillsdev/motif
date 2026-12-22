@@ -12,6 +12,7 @@ public static class ReviewCaseClassifier
     internal const string ReadingIdentityUnavailable = "reading-identity-unavailable";
     internal const string AssertionIdentityUnavailable = "assertion-identity-unavailable";
     internal const string LowercaseUnmeasured = "lowercase-unmeasured";
+    internal const string LowercaseAcceptedBefore = "lowercase-accepted-before";
 
     /// <summary>Returns only observed losses; an unfinished search cannot prove an absence.</summary>
     public static ReviewCaseDelta Compare(ReviewCaseFacts facts)
