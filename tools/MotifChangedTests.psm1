@@ -534,15 +534,15 @@ function Get-MotifDeclaredClassEntries {
     return @($entries)
 }
 
-# The concrete top-level test classes in the test projects' sources: [project, full name] pairs. A class counts when its
-# own text, up to the next top-level class, carries a Fact or Theory attribute (or a derived one such as WindowsFact); a
-# project whose csproj says IsTestProject false (the paused App) is skipped.
 function Test-MotifAnyMarked {
     param($Indices, [bool[]] $Marked)
     foreach ($index in $Indices) { if ($Marked[$index]) { return $true } }
     return $false
 }
 
+# The concrete top-level test classes in the test projects' sources: [project, full name] pairs. A class counts when its
+# own text, up to the next top-level class, carries a Fact or Theory attribute (or a derived one such as WindowsFact); a
+# project whose csproj says IsTestProject false (the paused App) is skipped.
 function Get-MotifSourceTestClasses {
     param([Parameter(Mandatory)][string] $RepoRoot, [string] $Head)
     $attribute = '\[\s*(?:\w+\.)*\w*(?:Fact|Theory)\w*\s*[\(\]]'
@@ -580,13 +580,20 @@ function Get-MotifSourceTestClasses {
 
 function Find-MotifQuotedMentions {
     param([string] $RepoRoot, [string] $Name)
-    $pattern = '"[^"\r\n]*' + [regex]::Escape($Name).Replace('\ ', ' ')
+    $pattern = '"[^"]*' + [regex]::Escape($Name).Replace('\ ', ' ')
     # Finding the name as fixed text first costs a fraction of running the pattern over every file.
-    $holding = @(& git -C $RepoRoot -c core.quotePath=false grep -l -F -e $Name -- '*.cs' 2>$null)
-    $found = for ($i = 0; $i -lt $holding.Count; $i += 100) {
-        # In batches: a Windows command line holds about 32,000 characters.
-        $batch = $holding[$i..([Math]::Min($i + 100, $holding.Count) - 1)]
-        & git -C $RepoRoot --literal-pathspecs grep -l -E -e $pattern -- @batch 2>$null
+    # PowerShell expands a wildcard argument into file names, so no name or path holding one is passed on.
+    $wildcard = '[\[*?]'
+    $holding = @(if ($Name -notmatch $wildcard) { & git -C $RepoRoot -c core.quotePath=false grep -l -F -e $Name -- '*.cs' 2>$null })
+    $found = if ($Name -match $wildcard -or @($holding -match $wildcard).Count -gt 0) {
+        & git -C $RepoRoot grep -l -E -e $pattern -- '*.cs' 2>$null
+    }
+    else {
+        for ($i = 0; $i -lt $holding.Count; $i += 100) {
+            # In batches: a Windows command line holds about 32,000 characters.
+            $batch = $holding[$i..([Math]::Min($i + 100, $holding.Count) - 1)]
+            & git -C $RepoRoot --literal-pathspecs grep -l -E -e $pattern -- @batch 2>$null
+        }
     }
     return @($found | ForEach-Object { [string] $_ })
 }

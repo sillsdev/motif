@@ -117,6 +117,26 @@ $mapPath = Join-Path $outside 'map.json'
     Write-RepoFile 'strangers/other.json' '{}'
     Assert-True (Select-Now).Full 'an unnamed data file must fall back'
     Remove-Item -Recurse (Join-Path $root 'strangers')
+    # A literal may hold any character before the name, a backslash, r or n among them.
+    Add-Content -LiteralPath (Join-Path $root 'tests/SIL.Motif.Tests.A/ReadsData.cs') -Value 'class Nested { string p = "other/x.json"; }'
+    Invoke-Git commit -q -a -m nested
+    $nestedBase = (& git -C $root rev-parse HEAD).Trim()
+    Write-RepoFile 'extras/x.json' '{}'
+    $nested = Select-MotifChangedTests -RepoRoot $root -MapPath $mapPath -Base $nestedBase -SmokePath $smoke -IgnoreMapAge
+    Assert-Classes $nested @('T.ReadsData', 'T.Smoke') 'a data file named inside a longer literal'
+    Remove-Item -Recurse (Join-Path $root 'extras')
+    Invoke-Git reset -q --hard $commit
+
+    # PowerShell expands a wildcard argument against the current folder, which must not lose the file it names.
+    Write-RepoFile 'odd/br1.cs' 'class Other {}'
+    Set-Content -LiteralPath (Join-Path $root 'odd/br[1].cs') -Value 'class Odd { string p = "odd.json"; }'
+    Invoke-Git add -A
+    Push-Location -LiteralPath $root
+    try { $odd = @(& (Get-Module MotifChangedTests) { param($r) Find-MotifQuotedMentions $r 'odd.json' } $root) }
+    finally { Pop-Location }
+    Assert-True (($odd -join ',') -ceq 'odd/br[1].cs') "a reader whose path holds wildcard characters: got $($odd -join ',')"
+    Invoke-Git reset -q --hard $commit
+
     # A data file named only by code no mapped class executes cannot be shown inert, so it runs everything.
     Write-RepoFile 'extras/unmapped.json' '{}'
     Write-RepoFile 'src/SIL.Motif.A/Reader.cs' 'class Reader { string p = "unmapped.json"; }'
