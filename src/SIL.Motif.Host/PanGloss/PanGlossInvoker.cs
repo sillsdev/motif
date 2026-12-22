@@ -287,12 +287,39 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 if (PanGlossInterfaceVersions.BatchVersionRefusal(version.Version) is { } tooOld)
                     return new PanGlossOutcome.Unavailable(tooOld) { Containment = containment.Report };
             }
-            var outcome = await LaunchAsync(executable, effectiveRequest, containment, cap, token, note: note).ConfigureAwait(false);
+            var outcome = await LaunchWhereItFitsAsync(executable, effectiveRequest, containment, cap, token, note)
+                .ConfigureAwait(false);
             return outcome with { Containment = containment.Report };
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             return new PanGlossOutcome.Cancelled() { Containment = containment.Report };
+        }
+    }
+
+    // A discarded batch runs in memory only when its words are few enough for it, and no batch is launched twice.
+    private static async Task<PanGlossOutcome> LaunchWhereItFitsAsync(string executable, PanGlossRequest request,
+        PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token, PanGlossInvocationNote note)
+    {
+        if (request is not PanGlossRequest.Batch { Discarded: true, ArtifactDirectory: { } onDisk } batch ||
+            RamScratch.TryLendForBatch(batch.Words.Count) is not { } memory)
+            return await LaunchAsync(executable, request, containment, cap, token, note: note).ConfigureAwait(false);
+        var kept = false;
+        try
+        {
+            var inMemory = batch with { ArtifactDirectory = Path.Combine(memory.Path, Path.GetFileName(onDisk)) };
+            var outcome = await LaunchAsync(executable, inMemory, containment, cap, token, note: note)
+                .ConfigureAwait(false);
+            if (outcome is PanGlossOutcome.Completed { ArtifactLease: { } lease })
+            {
+                lease.Folder = memory;
+                kept = true;
+            }
+            return outcome;
+        }
+        finally
+        {
+            if (!kept) memory.Dispose();
         }
     }
 
@@ -370,7 +397,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 created = true;
                 if (retained && request is PanGlossRequest.Batch batch)
                 {
-                    var stagedSource = Path.Combine(scratch, "source" + Path.GetExtension(batch.ProjectFilePath));
+                    var stagedSource = batch.Discarded ? MachineScope.FullPath(batch.ProjectFilePath)
+                        : Path.Combine(scratch, "source" + Path.GetExtension(batch.ProjectFilePath));
                     var isFwData = string.Equals(Path.GetExtension(batch.ProjectFilePath), ".fwdata", StringComparison.OrdinalIgnoreCase);
                     if (batch.SharedArtifactDirectory is { } sharedDirectory)
                     {
@@ -393,7 +421,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         }
                         catch (InvalidDataException) { CopySource(batch.ProjectFilePath, stagedSource, isFwData); }
                     }
-                    else CopySource(batch.ProjectFilePath, stagedSource, isFwData);
+                    else if (!batch.Discarded) CopySource(batch.ProjectFilePath, stagedSource, isFwData);
                     var importedSnapshot = batch.ImportedSnapshot;
                     if (importedSnapshot is not null)
                     {

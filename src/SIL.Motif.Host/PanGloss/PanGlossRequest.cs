@@ -125,6 +125,13 @@ public abstract record PanGlossRequest
         /// <summary>When true and <see cref="ArtifactDirectory"/> is set, hashes output files by streaming without loading whole-file strings into memory.</summary>
         internal bool StreamOutputs { get; init; }
 
+        /// <summary>
+        /// The run's files are deleted once their rows are committed: the parser reads the project where it is, and
+        /// its files go to memory while they fit (<see cref="RamScratch"/>), else to <see cref="ArtifactDirectory"/>.
+        /// </summary>
+        internal bool Discarded { get; init; }
+
+
         /// <summary>PanGloss worker threads for this batch, populated from the machine CPU budget.</summary>
         internal int ThreadCount { get; init; } = PanGlossCpuBudget.DefaultBatchThreadCount;
 

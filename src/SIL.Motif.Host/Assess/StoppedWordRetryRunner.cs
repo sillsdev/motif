@@ -84,6 +84,7 @@ internal static class StoppedWordRetryRunner
             {
                 CollectAnalyses = true,
                 StreamOutputs = true,
+                Discarded = first.Discarded,
                 ImportedSnapshot = first.ImportedSnapshot is { } snapshot
                     ? (snapshot.Ephemeral ? snapshot with { TransferOwnership = false }
                         : evidence.ImportedSnapshotPath is { } path ? snapshot with { Path = path, TransferOwnership = false } : first.ImportedSnapshot)
