@@ -167,6 +167,52 @@ public sealed class GuideWordingTests(PristineProjectFixture pristine)
         Assert.Empty(GuideWording.Scan(text));
     }
 
+    private const string LinkedGuid = "3f9a1c7e-2b4d-4e8a-9c61-7ab35d0e42f9";
+
+    private const string LinkedRule = "[A harmony](/objects/" + LinkedGuid + "){.name guid=" + LinkedGuid + "}";
+
+    [Theory]
+    [InlineData(LinkedRule)]
+    [InlineData("![a chart](/files/pictures/a.jpg){guid=" + LinkedGuid + "}")]
+    [InlineData("[palit](/lexicon/palit(2)){.name guid=" + LinkedGuid + "}")]
+    [InlineData("[a b](</lists/a b(>){.v ws=sw guid=" + LinkedGuid + "}")]
+    [InlineData("[x](/objects/" + LinkedGuid + "){custom-style=\"a } gate lane\" url=\"silfw://localhost/link?guid=" + LinkedGuid + "\"}")]
+    public void ALinksAttributeBlockIsNotRead(string link) => Assert.Empty(GuideWording.Scan("See " + link + " here."));
+
+    [Theory]
+    [InlineData("The id " + LinkedGuid + " is here.", "3f9a1c7e")]
+    [InlineData("See " + LinkedRule + " fixed in 3f9a1c7e2b.", "3f9a1c7e2b")]
+    [InlineData("See " + LinkedRule + "{3f9a1c7e2b}.", "3f9a1c7e2b")]
+    [InlineData("See {guid=3f9a1c7e2b} alone.", "3f9a1c7e2b")]
+    [InlineData("A [span]{x=3f9a1c7e2b} alone.", "3f9a1c7e2b")]
+    [InlineData("See [a](/b){fixed in 3f9a1c7e2b} there.", "3f9a1c7e2b")]
+    public void ProseAroundALinkIsStillRead(string text, string expected)
+    {
+        var hits = GuideWording.Scan("One.\n" + text);
+
+        Assert.Contains(hits, hit => hit.RuleId == "commit-sha" && hit.Text == expected && hit.Line == 2);
+    }
+
+    [Fact]
+    public void ALinkedRulePassesAddEditAndScan()
+    {
+        var path = ProjectWithGdrs();
+        var body = "### How it works\n\nSee " + LinkedRule + ".";
+        var file = MachineScope.UniqueScratch("wording-", ".md");
+        File.WriteAllText(file, body);
+        try
+        {
+            var added = GdrAddCommands.Add(new GdrAddRequest(path, "Harmony", Markdown: body), TestActors.Person);
+            var edited = GdrEditCommands.Edit(new GdrEditRequest(path, "GDR-2", body), TestActors.Person);
+            var scan = GdrQuery.Check(new GdrCheckRequest(path, Wording: true, File: file), TestActors.Person);
+
+            Assert.True(added.Succeeded, added.Refusal?.Message);
+            Assert.True(edited.Succeeded, edited.Refusal?.Message);
+            Assert.Equal(0, scan.Value!.Wording!.HitCount);
+        }
+        finally { File.Delete(file); }
+    }
+
     [Fact]
     public void LinesPointAtTheOriginalText()
     {
