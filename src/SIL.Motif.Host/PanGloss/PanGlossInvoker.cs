@@ -167,6 +167,35 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         }
     }
 
+    /// <summary>
+    /// Runs one request at once, contained and recorded as <see cref="RunAsync"/> does, but takes no machine slot and
+    /// does not read the parser's <c>--describe</c>. It is for the parse index alone, so that a query does not wait
+    /// behind a running Trial or Assess; the caller checks the parser's version.
+    /// </summary>
+    internal static async Task<PanGlossOutcome> RunUnadmittedAsync(string executable, PanGlossRequest request, string label,
+        CancellationToken cancellationToken, TimeSpan wallClockCap)
+    {
+        request.Validate();
+        var frame = PanGlossInvocationStore.Capture();
+        PanGlossContainmentJob job;
+        try { job = PanGlossContainment.CreateJob(); }
+        catch (PanGlossMemoryLimitSettingException exception) { return new PanGlossOutcome.Unavailable(exception.Message); }
+        using var containment = job;
+        var note = new PanGlossInvocationNote { Version = ParserExecutableIdentity.CachedVersion(executable) };
+        PanGlossOutcome outcome;
+        try
+        {
+            outcome = await LaunchAsync(executable, request, containment, wallClockCap, cancellationToken, note: note)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            outcome = new PanGlossOutcome.Cancelled();
+        }
+        frame.Append(note.ToRecord(label, request, outcome));
+        return outcome;
+    }
+
     /// <summary>Validates and freezes a request; returns an outcome when it cannot run at all.</summary>
     private PanGlossOutcome? Prepare(ref PanGlossRequest request, string label, TimeSpan? wallClockCap, out TimeSpan cap)
     {
@@ -310,6 +339,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string? executableDigest = null;
         string? wordsDigest = null;
         WorkerMutexOwner? sharedLease = null;
+        var callersFolder = (request as PanGlossRequest.Batch)?.WorkDirectory;
+        if (callersFolder is not null)
+            scratch = MachineScope.FullPath(callersFolder);
         if (request is PanGlossRequest.Batch { ArtifactDirectory: { } artifactDirectory })
             scratch = MachineScope.FullPath(artifactDirectory);
         if (request is PanGlossRequest.Facts { ArtifactDirectory: { } factsArtifactDirectory })
@@ -397,15 +429,24 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
             using var progressStop = new CancellationTokenSource();
             var progressTask = Task.CompletedTask;
+            using var stalling = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var stall = request is PanGlossRequest.Batch { StallWindow: { } window } watched
+                ? new BatchStallWatch(containment.Lane.Clock, window, Path.Combine(scratch, "out.tsv"),
+                    Path.Combine(scratch, "analyses.jsonl"), watched.Words, stalling)
+                : null;
+            var stallTask = Task.CompletedTask;
             var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
             {
                 WorkingDirectory = MachineScope.CurrentDirectory,
+                EnvironmentSet = request.EnvironmentSet,
                 Deadline = cap,
                 Started = processId =>
                 {
                     onStarted?.Invoke(processId);
+                    if (stall is not null)
+                        stallTask = containment.Lane.Watch("batchstall", BatchStallWatch.CheckEvery, stall.Check, progressStop.Token);
                     if (request is PanGlossRequest.Batch dispatched)
                         dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
                     if (request is PanGlossRequest.Batch { OnProgress: not null } progressing)
@@ -416,15 +457,22 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
 
             try
             {
-                var run = await new ChildProcesses(containment).RunAsync(spec, cancellationToken).ConfigureAwait(false);
+                var run = await new ChildProcesses(containment).RunAsync(spec, stalling.Token).ConfigureAwait(false);
                 switch (run)
                 {
                     case ProcessOutcome.FailedToStart failed:
-                        return new PanGlossOutcome.Unavailable($"Could not start '{executable}': {failed.Message}");
+                        return new PanGlossOutcome.Unavailable($"Could not start '{executable}': {failed.Message}")
+                            { StartFailure = failed.Message };
                     case ProcessOutcome.TerminationUnconfirmed:
                         return new PanGlossOutcome.Incomplete(
                             "Parser termination could not be confirmed after requesting cancellation.", string.Empty)
                         { Cause = PanGlossIncompleteCause.Infrastructure };
+                    case ProcessOutcome.Cancelled when stall?.Stalled is { } silence && !cancellationToken.IsCancellationRequested:
+                        var hung = (PanGlossRequest.Batch)request;
+                        PublishPartial(hung, scratch);
+                        return new PanGlossOutcome.TimedOut(hung.StallWindow!.Value,
+                            $"pangloss batch produced no output for {silence.Silent.TotalSeconds:0} s after {silence.Completed} of {hung.Words.Count} words, " +
+                            "so it was stopped as hung and wrote no result.");
                     case ProcessOutcome.Cancelled:
                         if (request is PanGlossRequest.Batch interrupted) PublishPartial(interrupted, scratch);
                         return new PanGlossOutcome.Cancelled();
@@ -550,6 +598,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             {
                 progressStop.Cancel();
                 await progressTask.ConfigureAwait(false);
+                await stallTask.ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -561,7 +610,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             sharedLease?.Dispose();
             // Best effort: a leaked scratch directory must not turn a completed run into a failure.
-            try { if (created && !published) Directory.Delete(scratch, recursive: true); }
+            try { if (created && !published && callersFolder is null) Directory.Delete(scratch, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }

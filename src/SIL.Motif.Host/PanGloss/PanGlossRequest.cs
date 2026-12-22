@@ -25,6 +25,9 @@ public abstract record PanGlossRequest
     [JsonIgnore]
     public Action<bool>? OnAdmissionWait { get; init; }
 
+    /// <summary>Variables set for the child over the parser's allowlisted environment.</summary>
+    internal IReadOnlyDictionary<string, string>? EnvironmentSet { get; init; }
+
     /// <summary>The subcommand this request runs, as the binary spells it.</summary>
     public abstract string Subcommand { get; }
 
@@ -91,6 +94,21 @@ public abstract record PanGlossRequest
     {
         public bool CollectAnalyses { get; init; }
 
+        /// <summary>Asks each analysis for its morphs' spans and the rules that fired (<c>--morph-spans --rules-fired</c>).</summary>
+        internal bool CollectMorphSpans { get; init; }
+
+        /// <summary>
+        /// The caller's own folder for the batch's files. The outputs stay there unread and nothing is staged, hashed or
+        /// deleted; the caller removes the folder. Not with <see cref="ArtifactDirectory"/>.
+        /// </summary>
+        internal string? WorkDirectory { get; init; }
+
+        /// <summary>
+        /// How long the batch may write nothing before it is stopped as hung and reported as
+        /// <see cref="PanGlossOutcome.TimedOut"/>; its total time is not limited by this.
+        /// </summary>
+        internal TimeSpan? StallWindow { get; init; }
+
         /// <summary>A snapshot produced from this run's project, bound to both files' exact bytes.</summary>
         public PanGlossImportedSnapshot? ImportedSnapshot { get; init; }
 
@@ -126,6 +144,8 @@ public abstract record PanGlossRequest
             if (string.IsNullOrWhiteSpace(ProjectFilePath)) throw new ArgumentException("Required.", nameof(ProjectFilePath));
             ArgumentNullException.ThrowIfNull(Words);
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(ThreadCount);
+            if (WorkDirectory is not null && ArtifactDirectory is not null)
+                throw new ArgumentException("A batch has a work folder or an artifact folder, not both.", nameof(WorkDirectory));
             if (PerWordLimit is { } timeLimit && timeLimit <= TimeSpan.Zero)
                 throw new ArgumentOutOfRangeException(nameof(PerWordLimit), "A per-word limit must be positive.");
             if (!File.Exists(ProjectFilePath))
@@ -159,6 +179,11 @@ public abstract record PanGlossRequest
                 startInfo.ArgumentList.Add("--analyses");
                 startInfo.ArgumentList.Add(Path.Combine(scratch, "analyses.jsonl"));
             }
+            if (CollectMorphSpans)
+            {
+                startInfo.ArgumentList.Add("--morph-spans");
+                startInfo.ArgumentList.Add("--rules-fired");
+            }
         }
 
         internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
@@ -169,6 +194,8 @@ public abstract record PanGlossRequest
             var analysesPath = Path.Combine(scratch, "analyses.jsonl");
             if (CollectAnalyses && !File.Exists(analysesPath))
                 return new PanGlossOutcome.Incomplete("The batch wrote no requested morphology evidence.", standardError);
+
+            if (WorkDirectory is not null) return new PanGlossOutcome.Completed(string.Empty, standardError, elapsed);
 
             if (ArtifactDirectory is not null && StreamOutputs)
             {

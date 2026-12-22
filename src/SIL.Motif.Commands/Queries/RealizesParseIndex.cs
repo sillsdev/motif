@@ -10,7 +10,6 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
-using SIL.Motif.Host.Processes;
 using SIL.Motif.Host.Timing;
 
 namespace SIL.Motif.Commands.Queries;
@@ -471,15 +470,7 @@ internal interface IRealizesIndexBuilder
 internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed limits) : IRealizesIndexBuilder
 {
     // The batch options that can change an answer; the time net is not one.
-    private readonly string[] _answerOptions = [.. WorkOptions(limits.Work, null), "--morph-spans", "--rules-fired"];
-
-    private static string[] WorkOptions(ParserWorkLimit work, int? timeoutMs) =>
-    [
-        "--work-cap", work.ToWorkCapArgument(),
-        .. timeoutMs is { } timeout ? new[] { "--word-timeout-ms", timeout.ToString(System.Globalization.CultureInfo.InvariantCulture) } : [],
-    ];
-
-    private string[] PassOptions(ParseLimitsUsed first) => [.. WorkOptions(first.Work, first.TimeoutMs), "--morph-spans", "--rules-fired"];
+    private readonly string[] _answerOptions = ["--work-cap", limits.Work.ToWorkCapArgument(), "--morph-spans", "--rules-fired"];
 
     /// <summary>The net a timed-out word last ran under: the second pass's when there is one, else the first's.</summary>
     public long? TimeNetMs => (limits.SecondPass is { } second ? second.TimeoutMs : limits.TimeoutMs) is { } net ? net : long.MaxValue;
@@ -571,57 +562,50 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     // False when the parser says it built the grammar without the writing systems.
     private bool ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
     {
-        var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { EnvironmentSet = ParseSettings(), Deadline = ParseRunLimits.SecondPassFallbackNet };
-        using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", spec.ToStartInfo());
-        PanGlossContainmentJob job;
-        try { job = PanGlossContainment.CreateJob(); }
-        catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
-        using var containment = job;
-        var exited = RunToExit("import", spec, job, record, cancellationToken);
-        if (exited.ExitCode != 0 || !File.Exists(output))
-            throw new RealizesIndexException($"pangloss import exited {exited.ExitCode} and wrote no grammar. " + Tail(exited.StandardError));
-        return !exited.StandardError.Contains("Writing-system data for FieldWorks project", StringComparison.Ordinal);
+        var imported = Run(new PanGlossRequest.Import(grammarPath, output) { EnvironmentSet = ParseSettings() },
+            "realizes-import", "grammar", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
+        return !imported.StandardError.Contains("Writing-system data for FieldWorks project", StringComparison.Ordinal);
     }
 
-    /// <summary>Runs one contained child to its exit; any other ending is thrown once the record notes it.</summary>
-    private static ProcessOutcome.Exited RunToExit(string command, ProcessSpec spec, PanGlossContainmentJob job, PanGlossSpawnRecord record,
-        CancellationToken cancellationToken, Func<bool>? stalled = null)
+    // Takes no machine slot, so a query does not wait behind a running Trial or Assess.
+    private PanGlossOutcome.Completed Run(PanGlossRequest request, string label, string product, TimeSpan cap,
+        CancellationToken cancellationToken)
     {
-        switch (new ChildProcesses(job).RunAsync(spec, cancellationToken).GetAwaiter().GetResult())
+        var command = request.Subcommand;
+        PanGlossOutcome outcome;
+        try
         {
-            case ProcessOutcome.Exited exited:
-                record.Ended(exited.ExitCode);
-                return exited;
-            case ProcessOutcome.FailedToStart failed:
-                record.NotStarted(failed.Message);
-                throw new RealizesIndexException($"pangloss {command} did not start: {failed.Message}");
-            case ProcessOutcome.Cancelled:
-                // A stall stop reaches the child as a cancellation; the record says the parser ran out of time.
-                if (stalled?.Invoke() == true) record.TimedOut();
-                else record.Cancelled();
-                throw new OperationCanceledException(cancellationToken);
-            case ProcessOutcome.MemoryKilled killed:
-                record.Ended(killed.ExitCode);
-                throw new RealizesIndexException($"pangloss {command} was stopped by the memory ceiling and wrote no result. " + killed.Kill.Describe());
-            case ProcessOutcome.TimedOut timedOut:
-                record.TimedOut();
-                throw new RealizesIndexException($"pangloss {command} did not finish within {timedOut.Deadline.TotalSeconds:0} s, so it was stopped and wrote no result.");
-            default:
-                throw new RealizesIndexException($"pangloss {command} was still running after it was stopped, so the cancel is not complete.");
+            outcome = PanGlossInvoker.RunUnadmittedAsync(executable, request, label, cancellationToken, cap).GetAwaiter().GetResult();
         }
+        catch (FileNotFoundException missing) { throw new RealizesIndexException(missing.Message); }
+        if (outcome is PanGlossOutcome.Completed completed) return completed;
+        if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
+        throw new RealizesIndexException(outcome switch
+        {
+            PanGlossOutcome.Refused refused => $"pangloss {command} exited {refused.ExitCode} and wrote no {product}. " + Tail(refused.StandardError),
+            PanGlossOutcome.Incomplete { Cause: PanGlossIncompleteCause.Infrastructure } =>
+                $"pangloss {command} was still running after it was stopped, so the cancel is not complete.",
+            PanGlossOutcome.Incomplete incomplete => $"pangloss {command} exited 0 and wrote no {product}. " + Tail(incomplete.StandardError),
+            PanGlossOutcome.MemoryLimit memory => $"pangloss {command} was stopped by the memory ceiling and wrote no result. " + memory.Kill.Describe(),
+            // Only a batch can be stopped for silence, and that message names it; an import has only its deadline.
+            PanGlossOutcome.TimedOut timedOut when request is not PanGlossRequest.Batch =>
+                $"pangloss {command} did not finish within {timedOut.Cap.TotalSeconds:0} s, so it was stopped and wrote no result.",
+            PanGlossOutcome.Unavailable { StartFailure: { } reason } => $"pangloss {command} did not start: {reason}",
+            _ => outcome.Message,
+        });
     }
 
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
     {
         RequireBatchVersion();
-        var analyses = RunBatch(grammarPath, words, PassOptions(limits), limits.TimeoutMs, progress, cancellationToken);
+        var analyses = RunBatch(grammarPath, words, limits.Work, limits.TimeoutMs, progress, cancellationToken);
         if (limits.SecondPass is not { } second) return analyses;
         // As a Trial does, the stopped words are parsed again under the second pass's limits.
         try
         {
             var stopped = StoppedWords(analyses);
             if (stopped.Count == 0) return analyses;
-            var again = RunBatch(grammarPath, stopped, PassOptions(new ParseLimitsUsed(second.Work, second.TimeoutMs, limits.Source)), second.TimeoutMs, null, cancellationToken);
+            var again = RunBatch(grammarPath, stopped, second.Work, second.TimeoutMs, null, cancellationToken);
             try { ReplaceAnswers(analyses, again); }
             finally { try { Directory.Delete(Path.GetDirectoryName(again)!, true); } catch (IOException) { } }
             return analyses;
@@ -669,66 +653,38 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         File.WriteAllLines(analysesPath, merged);
     }
 
-    private string RunBatch(string grammarPath, IReadOnlyList<string> words, string[] options, int? wordTimeoutMs, Action<int, int>? progress,
+    private string RunBatch(string grammarPath, IReadOnlyList<string> words, ParserWorkLimit work, int? wordTimeoutMs, Action<int, int>? progress,
         CancellationToken cancellationToken)
     {
         SweepAbandoned(MachineScope.TempRoot);
         var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
-        var wordsPath = Path.Combine(folder, "words.txt");
         var analyses = Path.Combine(folder, "analyses.jsonl");
-        File.WriteAllLines(wordsPath, words);
-        string[] arguments =
-        [
-            "batch", grammarPath, wordsPath, "--out", Path.Combine(folder, "out.tsv"),
-            "--threads", Math.Clamp(Environment.ProcessorCount / 2, 1, 4).ToString(), "--analyses", analyses,
-            .. options,
-        ];
         using var watching = new CancellationTokenSource();
-        // Stopped only when silent, never for taking long.
-        using var stalling = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var lane = TimingLanes.Current;
-        var outPath = Path.Combine(folder, "out.tsv");
-        var stall = new BatchStallWatch(lane.Clock, ParseRunLimits.BatchStallWindow(wordTimeoutMs), outPath, analyses, words, stalling);
-        Task? watcher = null, stallWatcher = null;
-        var spec = new ProcessSpec(executable, arguments)
+        Task? watcher = null;
+        var batch = new PanGlossRequest.Batch(grammarPath, words,
+            wordTimeoutMs is { } net ? TimeSpan.FromMilliseconds(net) : null, work)
         {
+            CollectAnalyses = true,
+            CollectMorphSpans = true,
+            ThreadCount = Math.Clamp(Environment.ProcessorCount / 2, 1, 4),
+            WorkDirectory = folder,
             EnvironmentSet = ParseSettings(),
-            Started = _ =>
-            {
-                stallWatcher = lane.Watch("batchstall", BatchStallWatch.CheckEvery, stall.Check, watching.Token);
-                if (progress is not null)
-                    watcher = ReportProgress(outPath, words, progress, watching.Token);
-            },
+            // Stopped only when silent, never for taking long.
+            StallWindow = ParseRunLimits.BatchStallWindow(wordTimeoutMs),
+            OnDispatched = progress is null ? null
+                : (_, _) => watcher = ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
         };
-        using var record = PanGlossSpawnRecord.Begin("realizes-batch", "batch", spec.ToStartInfo());
         var kept = false;
         try
         {
-            // The containment every PanGloss child has: it dies with this process, however that stops.
-            PanGlossContainmentJob job;
-            try { job = PanGlossContainment.CreateJob(); }
-            catch (PanGlossMemoryLimitSettingException exception) { record.NotStarted(exception.Message); throw new RealizesIndexException(exception.Message); }
-            using var containment = job;
-            ProcessOutcome.Exited exited;
-            try { exited = RunToExit("batch", spec, job, record, stalling.Token, () => stall.Stalled is not null); }
-            catch (OperationCanceledException) when (stall.Stalled is { } silence && !cancellationToken.IsCancellationRequested)
-            {
-                throw new RealizesIndexException($"pangloss batch produced no output for {silence.Silent.TotalSeconds:0} s after {silence.Completed} of {words.Count} words, " +
-                    "so it was stopped as hung and wrote no result.");
-            }
-            finally
-            {
-                watching.Cancel();
-                watcher?.GetAwaiter().GetResult();
-                stallWatcher?.GetAwaiter().GetResult();
-            }
-            if (exited.ExitCode != 0 || !File.Exists(analyses))
-                throw new RealizesIndexException($"pangloss batch exited {exited.ExitCode} and wrote no analyses. " + Tail(exited.StandardError));
+            Run(batch, "realizes-batch", "analyses", Timeout.InfiniteTimeSpan, cancellationToken);
             kept = true;
             return analyses;
         }
         finally
         {
+            watching.Cancel();
+            watcher?.GetAwaiter().GetResult();
             if (!kept) TryDelete(folder);
         }
     }

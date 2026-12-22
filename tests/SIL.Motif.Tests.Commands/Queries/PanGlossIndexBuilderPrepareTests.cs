@@ -1,8 +1,9 @@
-using SIL.Motif.Host.Platform;
+﻿using SIL.Motif.Host.Platform;
 using System.Text;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Host.PanGloss;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
 using System.Runtime.Versioning;
@@ -98,6 +99,36 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var cache = Path.Combine(_folder, "cache");
         Assert.Null(RealizesParseIndexCache.TryLoad(cache, fwdata, ["tikas"], builder, default));
         Assert.Throws<RealizesIndexException>(() => RealizesParseIndexCache.GetOrBuild(cache, fwdata, ["tikas"], builder, _ => { }, default));
+    }
+
+    [RequiresNonWindowsFact]
+    public void AnIndexRunsOnlyImportAndBatchWithItsOwnOptionsAndSettingsAndQueuesForNoParserSlot()
+    {
+        var calls = Path.Combine(_folder, "calls.txt");
+        var exe = FakeParser("if [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+            "echo \"$HC_RSL $*\" >> \"" + calls + "\"\n" +
+            "if [ \"$1\" = import ]; then echo '{\"schema\":\"pangloss.snapshot\"}' > \"$4\"; exit 0; fi\n" +
+            "while [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n");
+        using var admissions = PanGlossSlotWait.Collect();
+        using (TestProcessEnvironment.Set("HC_RSL", "7"))
+        {
+            var builder = new PanGlossIndexBuilder(exe, new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "t"));
+            using var prepared = builder.Prepare(Project("tika", "a"), Path.Combine(_folder, "cache"), default);
+            var analyses = builder.Build(prepared.Path, ["tika"], null, default);
+            var work = Path.GetDirectoryName(analyses)!;
+            Assert.Equal(["analyses.jsonl", "words.txt"], Directory.GetFiles(work).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            Directory.Delete(work, true);
+        }
+
+        var lines = File.ReadAllLines(calls);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("7 import ", lines[0]);
+        Assert.StartsWith("7 batch ", lines[1]);
+        foreach (var option in new[] { "--work-cap 500", "--word-timeout-ms 7000", "--morph-spans", "--rules-fired",
+                     $"--threads {Math.Clamp(Environment.ProcessorCount / 2, 1, 4)}" })
+            Assert.Contains(option, lines[1]);
+        Assert.DoesNotContain("--work-columns", lines[1]);
+        Assert.Empty(admissions.Entries);
     }
 
     [RequiresNonWindowsFact]

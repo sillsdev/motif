@@ -105,6 +105,9 @@ public abstract record PanGlossOutcome
     {
         public override string Message => Detail;
 
+        /// <summary>The system's reason when the executable was there but its process did not start, else null.</summary>
+        public string? StartFailure { get; init; }
+
         /// <summary>Whether the cause is that no executable was found, rather than one that would not run.</summary>
         public bool ExecutableMissing { get; init; }
 
