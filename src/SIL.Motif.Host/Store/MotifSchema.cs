@@ -87,7 +87,7 @@ public static class MotifSchema
     internal static void EnsureStoreId(SqliteConnection connection)
     {
         try { EnsureStoreIdCore(connection); }
-        catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6 or 8) { }
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception) || exception.SqliteErrorCode == 8) { }
     }
 
     private static void EnsureStoreIdCore(SqliteConnection connection)

@@ -90,7 +90,7 @@ public static class KnownProjectsQuery
         {
             return MotifDatabase.ReadExisting(databasePath, project, (connection, transaction) => ReadSummary(connection, transaction, project, known));
         }
-        catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
+        catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
         {
             blocked = true;
             return known;

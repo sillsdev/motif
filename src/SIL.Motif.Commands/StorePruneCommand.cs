@@ -451,7 +451,7 @@ public static class StorePruneCommand
                 vacuum.CommandText = "PRAGMA incremental_vacuum;";
                 vacuum.ExecuteNonQuery();
             }
-            catch (SqliteException exception) when (exception.SqliteErrorCode is 5 or 6)
+            catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
             {
                 vacuumed = false;
             }

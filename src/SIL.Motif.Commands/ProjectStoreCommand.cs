@@ -434,13 +434,14 @@ public static class ProjectStoreCommand
 
     private const string StorageFailureMessage = "The project could not access required storage.";
 
-    // BUSY, LOCKED and IOERR clear when storage recovers, so a caller may retry them.
+    // BUSY, LOCKED, PROTOCOL and IOERR clear when storage recovers, so a caller may retry them.
     private static Refusal StoreRefusal(Exception exception, string ioCode, string fwDataPath) => exception switch
     {
         MotifStoreUpgradeFailedException failure => UpgradeFailedRefusal(failure, fwDataPath),
         MotifStoreVersionException version => new Refusal(
             "store.other-version", FailureReason.Refused, version.Message, VersionFacts(version, fwDataPath)),
-        IOException { InnerException: Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 5 or 6 or 10 } } => new Refusal(
+        IOException { InnerException: SqliteException sqlite }
+            when SqliteConnections.IsBusy(sqlite) || sqlite.SqliteErrorCode == 10 => new Refusal(
             ioCode, FailureReason.Busy, StorageFailureMessage, OperationFacts(fwDataPath, exception)),
         FileNotFoundException { FileName: { } lockPath } when lockPath.EndsWith(".use.lock", StringComparison.Ordinal) => new Refusal(
             ioCode, FailureReason.Refused, StorageFailureMessage, MissingLockFacts(fwDataPath, exception, lockPath)),
@@ -448,7 +449,7 @@ public static class ProjectStoreCommand
             ioCode, FailureReason.Refused, StorageFailureMessage, OperationFacts(fwDataPath, exception)),
         NotSupportedException => new Refusal(
             "store.unsupported", FailureReason.Refused, "Motif cannot use this project store.", OperationFacts(fwDataPath, exception)),
-        InvalidDataException { InnerException: SqliteException { SqliteErrorCode: 5 or 6 } } => new Refusal(
+        InvalidDataException { InnerException: SqliteException sqlite } when SqliteConnections.IsBusy(sqlite) => new Refusal(
             ioCode, FailureReason.Busy, StorageFailureMessage, OperationFacts(fwDataPath, exception)),
         InvalidDataException => StoreProjectMismatch.TryRead(exception, out var storePath, out var registered)
             ? OtherProjectRefusal(exception, storePath, registered, fwDataPath)

@@ -69,12 +69,16 @@ public static class SqliteConnections
 
     /// <summary>
     /// Whether <paramref name="exception"/> is SQLite reporting another connection's lock (BUSY or LOCKED) after the
-    /// busy timeout ran out, which a step that has saved nothing may refuse as retryable.
+    /// busy timeout ran out, or a lost race for a WAL lock (PROTOCOL), which a step that has saved nothing may refuse
+    /// as retryable.
     /// </summary>
-    public static bool IsBusy(Exception exception) => exception is SqliteException { SqliteErrorCode: 5 or 6 };
+    public static bool IsBusy(Exception exception) =>
+        exception is SqliteException sqlite && IsBusyCode(sqlite.SqliteErrorCode);
+
+    private static bool IsBusyCode(int errorCode) => errorCode is 5 or 6 or 15;
 
     /// <summary>
-    /// Whether <paramref name="exception"/> or anything it wraps is a SQLite BUSY or LOCKED, so a caller that
+    /// Whether <paramref name="exception"/> or anything it wraps is a SQLite BUSY, LOCKED or PROTOCOL, so a caller that
     /// saved nothing can refuse as retryable instead of reporting damage.
     /// </summary>
     public static bool IsBusyInChain(Exception? exception)
@@ -89,7 +93,7 @@ public static class SqliteConnections
     internal static bool IsCorruptionCode(int errorCode) => errorCode is 11 or 26;
 
     /// <summary>
-    /// Whether the SQLite error code is one of PERM, BUSY, LOCKED, READONLY, IOERR, FULL or CANTOPEN.
+    /// Whether the SQLite error code is one of PERM, BUSY, LOCKED, READONLY, IOERR, FULL, CANTOPEN or PROTOCOL.
     /// </summary>
-    internal static bool IsStorageUnavailableCode(int errorCode) => errorCode is 3 or 5 or 6 or 8 or 10 or 13 or 14;
+    internal static bool IsStorageUnavailableCode(int errorCode) => IsBusyCode(errorCode) || errorCode is 3 or 8 or 10 or 13 or 14;
 }
