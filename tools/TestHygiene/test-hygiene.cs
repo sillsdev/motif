@@ -973,6 +973,7 @@ internal static class TestHygiene
         return quotes % 2 == 1;
     }
 
+    // Anything read here or elsewhere must match this gate's inputs in tools/MotifGateStamp.psm1.
     private static List<TestSourceFile> CollectTestFiles(string repoRoot)
     {
         var files = new List<TestSourceFile>();

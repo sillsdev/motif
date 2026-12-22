@@ -200,7 +200,7 @@ function Write-StepTimes {
 }
 
 Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
-# One hash of the whole working tree (edits and new files included) keys every gate that reads the tree.
+# One snapshot of the working tree (edits and new files included) keys every gate that reads the tree.
 $treeSnapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
 $treeHash = if ($treeSnapshot) { $treeSnapshot.Hash }
 if ($EnableGateStamps) { Enable-MotifGateStamps -RepoRoot $repoRoot }
@@ -208,6 +208,10 @@ function Get-GateKey {
     param([string] $Name, [string[]] $Extra = @())
     if ($null -eq $treeSnapshot) { return $null }
     Get-MotifGateKey -Part (@($Name, $treeSnapshot.Hash, $Configuration) + $Extra)
+}
+function Get-HygieneKey {
+    param([string] $Name)
+    if ($treeSnapshot) { Get-MotifHygieneGateKey -Snapshot $treeSnapshot -Gate $Name }
 }
 function Write-GateSkipped {
     param([string] $Text)
@@ -244,7 +248,7 @@ elseif ($SkipHygiene) {
     Write-Step 'comment, documentation, test hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
-    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-GateKey 'comment-hygiene') -Force:$Force -TreeHash $treeHash
+    $commentGate = Start-MotifGate -RepoRoot $repoRoot -Name 'comment-hygiene' -Key (Get-HygieneKey 'comment-hygiene') -Force:$Force -TreeHash $treeHash
     if ($commentGate.Skip) { Write-GateSkipped 'comment hygiene' }
     else {
         Write-Step 'comment hygiene'
@@ -259,7 +263,7 @@ else {
         Complete-MotifGate $commentGate
     }
 
-    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-GateKey 'docs-hygiene') -Force:$Force -TreeHash $treeHash
+    $docsGate = Start-MotifGate -RepoRoot $repoRoot -Name 'docs-hygiene' -Key (Get-HygieneKey 'docs-hygiene') -Force:$Force -TreeHash $treeHash
     if ($docsGate.Skip) { Write-GateSkipped 'documentation hygiene' }
     else {
         Write-Step 'documentation hygiene'
@@ -268,7 +272,7 @@ else {
         Complete-MotifGate $docsGate
     }
 
-    $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-GateKey 'test-hygiene') -Force:$Force -TreeHash $treeHash
+    $testGate = Start-MotifGate -RepoRoot $repoRoot -Name 'test-hygiene' -Key (Get-HygieneKey 'test-hygiene') -Force:$Force -TreeHash $treeHash
     if ($testGate.Skip) { Write-GateSkipped 'test hygiene' }
     else {
         Write-Step 'test hygiene'

@@ -113,16 +113,65 @@ function Get-MotifTreeSnapshot {
     finally { Pop-Location }
 }
 
-# The hash of the snapshot's files whose repository-relative path matches the pattern.
+<#
+  .SYNOPSIS
+  The hash of the snapshot's files whose repository-relative path matches the pattern.
+
+  .DESCRIPTION
+  A path that matches only -NamePattern adds its name and not its content, for a reader that only asks whether
+  the file is there.
+#>
 function Get-MotifSubsetHash {
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Pattern)
+    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Pattern, [string] $NamePattern)
 
     $builder = [Text.StringBuilder]::new()
     foreach ($name in $Snapshot.Files.Keys) {
         if ($name -cmatch $Pattern) { [void] $builder.Append($name).Append("`0").Append($Snapshot.Files[$name]).Append("`n") }
+        elseif ($NamePattern -and $name -cmatch $NamePattern) { [void] $builder.Append($name).Append("`n") }
     }
     return Get-MotifSha256 $builder.ToString()
+}
+
+# What every hygiene gate runs from, besides what it scans: its callers, their modules and the SDK's config files.
+$script:HygieneRunner = '^build\.ps1$|^tools/[^/]*\.(ps1|psm1)$|^Motif\.sln$|(^|/)(global\.json|nuget\.config|\.editorconfig|Directory\.[^/]*|[^/]*\.(rsp|globalconfig))$'
+
+# The files each hygiene gate reads. A tool that starts reading something else must add it here.
+$script:HygieneInputs = @{
+    'comment-hygiene' = @{
+        Content = '^(src|tests|spikes|tools)/.*\.(cs|csproj|props|targets)$|^tools/.*\.ps1$|^[^/]*\.(ps1|csproj|props|targets)$'
+        Names = '\.md$' # a comment's Markdown path is only checked to exist
+    }
+    'docs-hygiene' = @{
+        Content = '\.(md|cs|ps1|psm1|json|mjs|ts|yml|yaml|props|targets|csproj|tsv|txt|sh|xml|axaml|astro|toml)$|^tools/DocsHygiene/'
+        Names = '.' # a Markdown link may name any file
+    }
+    'test-hygiene' = @{
+        Content = '^(src|tests|tools)/.*\.cs$|^tools/TestHygiene/'
+        Names = $null
+    }
+}
+
+# The content and name patterns of one hygiene gate's inputs, matched without regard to case.
+function Get-MotifHygieneInputs {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateSet('comment-hygiene', 'docs-hygiene', 'test-hygiene')][string] $Gate)
+
+    $entry = $script:HygieneInputs[$Gate]
+    [pscustomobject]@{
+        Content = "(?i)($($entry.Content)|$($script:HygieneRunner))"
+        Names = if ($entry.Names) { "(?i)($($entry.Names))" } else { $null }
+    }
+}
+
+# A hygiene gate's key: the files it reads and the ambient build inputs, so no other edit runs it again.
+function Get-MotifHygieneGateKey {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Gate)
+
+    $inputs = Get-MotifHygieneInputs -Gate $Gate
+    $hash = Get-MotifSubsetHash -Snapshot $Snapshot -Pattern $inputs.Content -NamePattern $inputs.Names
+    return Get-MotifGateKey -Part @($Gate, $hash, $Snapshot.Ambient)
 }
 
 # One key from the parts that, with the tree hash, decide a gate's verdict.
@@ -437,6 +486,6 @@ function Get-MotifSourceFiles {
     finally { Pop-Location }
 }
 
-Export-ModuleMember -Function Get-MotifRestoreGateKey, Write-MotifRestoreStamps, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash,
+Export-ModuleMember -Function Get-MotifRestoreGateKey, Write-MotifRestoreStamps, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputAssemblies, Get-MotifAssetsFiles, Start-MotifGate,
     Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Enable-MotifGateStamps, Get-MotifAmbientInputs, Write-MotifSourceSet
