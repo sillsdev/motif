@@ -72,6 +72,16 @@ public sealed class AssessArgvTests : IDisposable
     }
 
     [Fact]
+    public void AMeasuredPendingTrialRefusesATimeLimitRatherThanIgnoringIt()
+    {
+        var missing = Path.Combine(_workerRoot, "absent.fwdata");
+        var result = Run($"trial --pending --project \"{missing}\" --words a --wait --max-seconds 600 --json", developer: true);
+
+        Assert.Equal(1, result.ExitCode);
+        Assert.Contains("motif trial --pending has no flag --max-seconds", result.Error);
+    }
+
+    [Fact]
     public void TheCollectOptionIsAcceptedAndReachesProjectValidation()
     {
         var missing = Path.Combine(_workerRoot, "absent.fwdata");
@@ -279,7 +289,8 @@ public sealed class AssessArgvTests : IDisposable
         return (captured, error.ToString());
     }
 
-    private CliProcessResult Run(string arguments, string? panGlossExecutablePath = null)
+    private CliProcessResult Run(string arguments, string? panGlossExecutablePath = null,
+        bool developer = false)
     {
         var start = CliProcess.NewStart();
         start.Arguments = arguments;
@@ -288,6 +299,7 @@ public sealed class AssessArgvTests : IDisposable
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
+        if (developer) start.Environment[MotifSettings.DeveloperCommands] = "1";
         if (panGlossExecutablePath is not null)
             start.Environment[PanGlossExecutable.PathVariable] = panGlossExecutablePath;
         return TestChildren.Run(start, TestChildren.CliDeadline);

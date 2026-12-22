@@ -97,39 +97,6 @@ public static class TrialBaselines
     private static Refusal WaitCancelled() => new(RefusalCodes.AssessmentCancelled, FailureReason.Cancelled,
         "The Trial was cancelled while it waited for another parse of this project; nothing was queued.");
 
-    /// <summary>
-    /// Queues a Trial that carries its Baseline Assessments, so <c>difference produce</c> has a before side.
-    /// Words are resolved the way <see cref="JobCommands.EnqueueTrial"/> resolves them, then assessed first.
-    /// </summary>
-    /// <param name="request">The Trial to queue.</param>
-    /// <param name="managedRoot">The root holding the project's managed workspace.</param>
-    /// <param name="parserPath">The parser to assess with, or <see langword="null"/> to locate one.</param>
-    /// <param name="cancellationToken">Cancels the Baseline measurement.</param>
-    /// <param name="onBaselineUnavailable">
-    /// When supplied, a Baseline that cannot be assessed is reported to it and the Trial is queued without one;
-    /// when <see langword="null"/>, the refusal ends the command.
-    /// </param>
-    public static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
-        string managedRoot, string? parserPath, CancellationToken cancellationToken,
-        Action<string>? onBaselineUnavailable = null) =>
-        WithAdmission(request = request.WithPrequeueClock(), (admission, _) =>
-        {
-            var resolved = JobCommands.ResolveTrialWords(request);
-            if (!resolved.Succeeded) return CommandOutcome<JobEnqueuedResponse>.Refused(resolved.Refusal!);
-            if (resolved.Value is null && !request.AllWords && onBaselineUnavailable is null && RequireDefault(request) is { } missing)
-                return CommandOutcome<JobEnqueuedResponse>.Refused(missing);
-            if (request.BaselineAssessmentIds is null)
-            {
-                var baseline = EnsureCurrentBaseline(request, managedRoot);
-                if (!baseline.Succeeded && onBaselineUnavailable is null)
-                    return CommandOutcome<JobEnqueuedResponse>.Refused(baseline.Refusal!);
-            }
-            return EnqueueWithBaseline(request,
-                (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
-                    Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken, limits, admission, writingSystem, onPartial, earlier, onDispatched, request.NoBackground, includeWordRows: false, budgetSeconds: request.BudgetSeconds),
-                onBaselineUnavailable, parserPath ?? PanGlossExecutable.TryLocate(), admission, cancellationToken);
-        }, cancellationToken: cancellationToken);
-
     internal static CommandOutcome<BaselineCaptureResponse> EnsureCurrentBaseline(EnqueueTrialRequest request,
         string managedRoot, bool requireExplicitRefresh = false) =>
         ProjectStoreCommand.Run(request.FwDataPath, MotifProductVersion.CurrentText, (database, project) =>
@@ -148,7 +115,10 @@ public static class TrialBaselines
         return selection.Refusal;
     }
 
-    /// <summary>As the other overload, with the Baseline measurement supplied by the caller.</summary>
+    /// <summary>
+    /// Queues a Trial that carries its Baseline Assessments, so <c>difference produce</c> has a before side.
+    /// Words are resolved the way <see cref="JobCommands.EnqueueTrial"/> resolves them, then measured first.
+    /// </summary>
     internal static CommandOutcome<JobEnqueuedResponse> EnqueueWithBaseline(EnqueueTrialRequest request,
         Func<IReadOnlyList<string>, CommandOutcome<AssessCommandResponse>> assess,
         Action<string>? onBaselineUnavailable = null, string? expectedParserPath = null) =>

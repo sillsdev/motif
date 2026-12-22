@@ -245,7 +245,9 @@ public static class AssessCommand
             using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
             var callerToken = cancellationToken;
-            var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - started.Elapsed;
+            var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
+            var remaining = limit - started.Elapsed;
+            long? parsingStarted = null;
             if (remaining <= TimeSpan.Zero) budget.Cancel();
             else budget.CancelAfter(remaining);
             cancellationToken = linked.Token;
@@ -267,7 +269,12 @@ public static class AssessCommand
                     return Cancelled(request.ProjectPath);
                 var completed = Volatile.Read(ref done);
                 var unfinished = Math.Max(0, Volatile.Read(ref total) - completed);
-                var message = $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved.";
+                // Only a Trial runs without recording its own stop, and only a Trial's message names the next limit.
+                var message = recordBudgetStop
+                    ? $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved."
+                    : TimeLimitStop.Message(limit, completed, Volatile.Read(ref total),
+                        parsingStarted is { } parserStart ? System.Diagnostics.Stopwatch.GetElapsedTime(parserStart) : null,
+                        pastFirstPass: false, frozenLimits?.SecondPass is not null);
                 var jobId = CanonicalId.Mint("job/").Value;
                 var resultJson = JsonSerializer.Serialize(new
                 {
@@ -526,6 +533,7 @@ public static class AssessCommand
                         SlowestWord = wordProgress.SlowestWord,
                     });
                 };
+                parsingStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 produced = assessor.ProduceAsync(scope, exportedCandidate, wordProgress =>
                 {
                     latestWordProgress = wordProgress;

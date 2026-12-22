@@ -1339,6 +1339,9 @@ try
         case "trial":
             if (flags.ContainsKey("pending"))
             {
+                if (flags.ContainsKey("max-seconds"))
+                    return Usage("motif trial --pending has no flag --max-seconds. Queue a Trial of the Draft without " +
+                        "--pending to set its time limit.", asJson);
                 if (positionals.Count != 0 || !flags.ContainsKey("wait") ||
                     !flags.TryGetValue("project", out var pendingTrialProject) ||
                     !flags.TryGetValue("words", out var pendingTrialWords))

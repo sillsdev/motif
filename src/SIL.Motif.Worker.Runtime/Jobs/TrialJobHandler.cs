@@ -1,6 +1,5 @@
 using SIL.Motif.Host;
 using System.Diagnostics;
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -325,34 +324,23 @@ internal sealed class TrialJobHandler
                 return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
             var completed = Volatile.Read(ref progress.Done);
             var unfinished = Math.Max(0, Volatile.Read(ref progress.Total) - completed);
-            var message = TimeLimitMessage(limit, completed, unfinished, progress.ParsingTime,
-                input.Limits?.SecondPass is not null);
+            var parsing = progress.ParsingTime;
+            var message = TimeLimitStop.Message(limit, completed, Volatile.Read(ref progress.Total), parsing,
+                Volatile.Read(ref progress.PastFirstPass), input.Limits?.SecondPass is not null);
             var baseline = _baselines.GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             return new JobOutcome(JobStatus.StoppedByBudget, ResultJson: JsonSerializer.Serialize(new
             {
-                code = RefusalCodes.AssessmentStoppedByBudget, message, wordsDone = completed, wordsNotDone = unfinished,
+                code = RefusalCodes.AssessmentStoppedByBudget, message, wordsDone = completed, wordsNotDone = parsing is null ? (int?)null : unfinished,
                 baselineToken = baseline?.Token,
             }, MotifJson.CreateOptions()));
         }
-    }
-
-    private static string TimeLimitMessage(TimeSpan limit, int done, int notDone, TimeSpan? parsing, bool secondPass)
-    {
-        var stopped = string.Create(CultureInfo.InvariantCulture,
-            $"Parsing stopped at the time limit of {limit.TotalSeconds:0} seconds: {done} words done, {notDone} not done. No Assessment was saved.");
-        if (done == 0 || parsing is not { } spent)
-            return stopped + " Run it again with a larger `motif trial --max-seconds <seconds>`; the parsing rate was not measured, so there is no estimate.";
-        var wholeRun = limit.TotalSeconds + notDone * spent.TotalSeconds / done;
-        var suggested = (long)Math.Min(4294967, Math.Ceiling(wholeRun * 1.25 / 300) * 300);
-        return stopped + string.Create(CultureInfo.InvariantCulture,
-            $" Run it again with `motif trial --max-seconds {suggested}`. That is an estimate: the whole run at the measured rate, times 1.25, rounded up to 5 minutes.") +
-            (secondPass ? " It leaves out the second pass for words stopped at the work limit." : "");
     }
 
     private sealed class BudgetProgress(TimeProvider clock)
     {
         public int Done;
         public int Total;
+        public bool PastFirstPass;
         private long? _parseStarted;
 
         public void ParserStarted() => _parseStarted ??= clock.GetTimestamp();
@@ -622,7 +610,11 @@ internal sealed class TrialJobHandler
                         void WordProgress(TrialWordProgress wordProgress)
                         {
                             var completed = completedEarlier + wordProgress.Completed;
+                            progress.ParserStarted();
                             Interlocked.Exchange(ref progress.Done, completed);
+                            // The second pass reports no words, so a finished partition is the last sign of where the run is.
+                            Volatile.Write(ref progress.PastFirstPass, input.Limits?.SecondPass is not null &&
+                                wordProgress.Completed >= partition.Scope.ParsedWords.Count);
                             claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
                         }
                         var produceStarted = Stopwatch.GetTimestamp();

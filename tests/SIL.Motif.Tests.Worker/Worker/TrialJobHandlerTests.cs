@@ -288,7 +288,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         {
             var finished = RunAndFinish(handler, job);
             Assert.Equal(JobStatus.StoppedByBudget, finished.Status);
-            Assert.Contains("words done", finished.ResultJson);
+            Assert.Contains("parsing had not started", finished.ResultJson);
+            Assert.DoesNotContain("words done", finished.ResultJson);
             Assert.Empty(_assessments.ListByProposal(proposalId));
         }
         finally { TrialJobHandler.BudgetStopForTests.Value = null; }
