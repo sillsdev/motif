@@ -63,7 +63,8 @@
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
   policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
 
-  Order of waits: the test slot first, then the test processes start. Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./test.ps1 ...`.
+  Order of waits: on Linux, room in memory for the test scratch (at most three minutes, not on CI, no slot held),
+  then the test slot, then the test processes start. Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./test.ps1 ...`.
 
   A filtered run waits for a machine-wide test slot too. MOTIF_TEST_SLOTS=0 skips the wait when an outside
   scheduler already admits runs.
@@ -234,8 +235,9 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 # Slots are machine-wide, so their folder is fixed before TEMP moves into this checkout.
 Import-Module (Join-Path $repoRoot 'tools/MotifTestSlot.psm1') -Force
 $testSlotDirectory = Get-MotifTestSlotDirectory
-# Windows: a checkout folder Defender skips. Linux: tmpfs when /dev/shm has room (the choice is printed).
-$testTemporaryDirectory = Initialize-MotifTestTemporaryDirectory -RepoRoot $repoRoot -Slots (Get-MotifTestSlotCount)
+# Windows: a checkout folder Defender skips. Linux chooses later, when the memory the build used is free again.
+$testTemporaryDirectory = Initialize-MotifTestTemporaryDirectory -RepoRoot $repoRoot
+$scratch = $null
 if ($testTemporaryDirectory -and $IsWindows) { Write-Host "Test temporary folder: $testTemporaryDirectory" }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Set-MotifBuildProcessPolicy
@@ -630,7 +632,16 @@ if ($runShardLabels) {
 
 # Held until this script exits, so a machine running many worktrees runs only a few suites at once.
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
-$testSlot = Enter-MotifTestSlot -Directory $testSlotDirectory
+# Linux takes the slot while choosing the scratch folder, so no slot is held while it waits for memory.
+if ($IsLinux) {
+    $scratch = Initialize-MotifLinuxScratchRoot -Processes $projectConcurrency `
+        -EnterSlot { Enter-MotifTestSlot -Directory $testSlotDirectory }
+    $testSlot = $scratch.Slot
+    $testTemporaryDirectory = $scratch.Directory
+    if ($scratch.Record.reason -eq 'fewer-processes') { $projectConcurrency = $scratch.Processes }
+    $scratch.Record.testProcesses = $projectConcurrency
+}
+else { $testSlot = Enter-MotifTestSlot -Directory $testSlotDirectory }
 Write-PhaseDuration 'test slot wait'
 
 # build.ps1 stages the pinned parser beside the tests; use it unless the caller named one explicitly.
@@ -1102,6 +1113,7 @@ finally {
     if ($testSlot) { $testSlot.Dispose() }
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     Add-MotifReceipt -RepoRoot $repoRoot -Log runs -Value ([ordered]@{
+        scratch = $(if ($scratch) { $scratch.Record })
         mode = 'test'; worktree = $repoRoot; head = (Get-MotifHeadSha -RepoRoot $repoRoot)
         buildSeconds = $script:buildSeconds; testSeconds = $script:testSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit })
