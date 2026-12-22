@@ -2522,8 +2522,9 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 currentOutcome = row.String("Outcome");
                 currentElapsedMs = row.OptionalInt("ElapsedMs");
                 currentSignature = row.OptionalString("RawSignature");
-                currentMorphology = row.IsNull("MorphologyPayload") ? null
-                    : JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(row, "MorphologyPayload"), ParseMorphEvidence.StoredJsonOptions);
+                // Older copies hold real times; a delta over one must not show them.
+                currentMorphology = row.IsNull("MorphologyPayload") ? null : CanonicalizeMorphology(
+                    JsonSerializer.Deserialize<ParseWordEvidence>(Decompress(row, "MorphologyPayload"), ParseMorphEvidence.StoredJsonOptions));
                 currentIncomplete = row.Int("IsIncomplete") != 0;
                 currentAttempts = row.OptionalInt("Attempts");
                 currentParserWork = row.OptionalLong("ParserWork");

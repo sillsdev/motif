@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
@@ -75,6 +76,9 @@ public sealed class AssessmentDeltaParityTests : IDisposable
                 MissedApproved = null, AnalysisComparison = null,
             },
         })
+        // The word's evidence records its own time and batch row.
+        .Select((word, i) => word.Morphology is null ? word
+            : word with { Morphology = word.Morphology with { ElapsedMs = 700 + i, Index = 900 + i } })
         .Select(word => word.Word switch
         {
             "w08" => word with { Attempts = 5, Morphology = word.Morphology! with { Attempts = 5 } },
@@ -147,5 +151,48 @@ public sealed class AssessmentDeltaParityTests : IDisposable
         _repository.PromoteToCurrent("delta");
         Assert.Null(_repository.Get("delta").BaseAssessmentId);
         Assert.Equal(full, Read("delta"));
+    }
+
+    [Fact]
+    public void ABaseStoredWithItsEvidenceTimeReadsAsOneStoredNow()
+    {
+        Record("base", null, BaseForms.Select(Base).ToArray(), null, "2026-01-01T00:00:00Z");
+        HoldAnEvidenceTime("base", "w10");
+        var proposal = CanonicalId.Mint("proposal/");
+        SaveProposal(proposal);
+        Record("delta", "base", BaseForms.Select(Base).ToArray(), proposal, "2026-01-02T00:00:00Z");
+
+        foreach (var id in new[] { "base", "delta" })
+        {
+            var evidence = _repository.Get(id).Words!.Single(word => word.Word == "w10").Morphology!;
+            Assert.Equal((0, 0), (evidence.ElapsedMs, evidence.Index));
+        }
+    }
+
+    // Rewrites one payload as a store written before evidence times were zeroed holds it.
+    private void HoldAnEvidenceTime(string assessmentId, string form)
+    {
+        using var connection = _database.OpenConnection();
+        using var read = connection.CreateCommand();
+        read.CommandText = "SELECT p.Hash, p.Payload FROM AssessedWords w JOIN AssessmentWordPayloads p " +
+            "ON p.Hash = w.MorphologyJson WHERE w.AssessmentId = $id AND w.Word = $word;";
+        read.Parameters.AddWithValue("$id", assessmentId);
+        read.Parameters.AddWithValue("$word", form);
+        byte[] hash, payload;
+        using (var reader = read.ExecuteReader())
+        {
+            Assert.True(reader.Read());
+            (hash, payload) = ((byte[])reader.GetValue(0), (byte[])reader.GetValue(1));
+        }
+        using var source = new BrotliStream(new MemoryStream(payload), CompressionMode.Decompress);
+        var evidence = JsonSerializer.Deserialize<ParseWordEvidence>(source, ParseMorphEvidence.StoredJsonOptions)!;
+        using var output = new MemoryStream();
+        using (var compressed = new BrotliStream(output, CompressionLevel.Optimal, leaveOpen: true))
+            JsonSerializer.Serialize(compressed, evidence with { ElapsedMs = 4321, Index = 77 }, ParseMorphEvidence.StoredJsonOptions);
+        using var write = connection.CreateCommand();
+        write.CommandText = "UPDATE AssessmentWordPayloads SET Payload = $payload WHERE Hash = $hash;";
+        write.Parameters.AddWithValue("$payload", output.ToArray());
+        write.Parameters.AddWithValue("$hash", hash);
+        Assert.Equal(1, write.ExecuteNonQuery());
     }
 }
