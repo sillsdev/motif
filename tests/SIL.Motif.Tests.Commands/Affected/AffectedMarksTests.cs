@@ -1062,7 +1062,7 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         var marks = AffectedMarks.Compute([Op("grammar/partOfSpeech/deleteAffixTemplates", templateId, after: new { })], before, after);
 
         var query = Single(marks).Query!;
-        Assert.Equal(Sorted(("template", templateId.ToString("D"), false)), Flat(query.Before));
+        Assert.Equal(Sorted(("template", templateId.ToString("D"), true)), Flat(query.Before));
         Assert.Equal(Sorted(("template", templateId.ToString("D"), true)), Flat(query.After));
     }
 

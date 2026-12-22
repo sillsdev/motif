@@ -1964,7 +1964,7 @@
     "guides": [
       "suffix-prefix-slots"
     ],
-    "redirect": "Use only if the template itself should go; to add, remove or reorder its slots use compose-edit-affix-template, and to delete an unused slot use compose-retire-affix-slot (guide suffix-prefix-slots)."
+    "redirect": "Use only if the template itself should go; otherwise add, remove or reorder its slots with compose-edit-affix-template, or delete an unused slot with compose-retire-affix-slot (guide suffix-prefix-slots)."
   },
   "compose-retire-boundary-marker": {
     "title": "Retire a boundary marker",
