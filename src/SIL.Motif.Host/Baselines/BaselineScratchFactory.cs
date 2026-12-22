@@ -59,6 +59,10 @@ public sealed class BaselineScratchFactory
     /// <summary>Name suffix of the staging folder that sits beside a Baseline root.</summary>
     public const string StagingSuffix = ".dryrun-staging";
 
+    /// <summary>The staging folder of the Baselines published in <paramref name="baselineRoot"/>.</summary>
+    public static string StagingRootFor(string baselineRoot) =>
+        Path.TrimEndingDirectorySeparator(baselineRoot) + StagingSuffix;
+
     /// <summary>
     /// Opens <paramref name="publishedFwDataPath"/> — the <c>.fwdata</c> file recorded inside a
     /// published Baseline directory — as a single-use Dry Run scratch from a private staging directory.
@@ -90,8 +94,7 @@ public sealed class BaselineScratchFactory
             ?? throw new ArgumentException(
                 $"The published Baseline directory '{baselineDirectory}' has no root to stage beside.",
                 nameof(publishedFwDataPath));
-        var stagingRoot = baselineRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) +
-            StagingSuffix;
+        var stagingRoot = StagingRootFor(baselineRoot);
 
         ScratchFolder? staging = null;
         LcmCache? cache = null;

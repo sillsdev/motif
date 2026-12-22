@@ -6,6 +6,7 @@ using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
@@ -997,8 +998,17 @@ public sealed class UserDataSweepTests : IDisposable
     [Fact]
     public void ADryRunListsADeadDryRunsStagingFolderAndTheSweepRemovesIt()
     {
-        var staging = Path.Combine(Data, "baselines", "project.dryrun-staging");
-        var folder = Path.Combine(staging, Guid.NewGuid().ToString("N"));
+        var published = Path.Combine(Data, "baselines", new string('d', 64), "sample.fwdata");
+        Directory.CreateDirectory(Path.GetDirectoryName(published)!);
+        File.WriteAllText(published, "project");
+        var folder = "";
+        var factory = new BaselineScratchFactory(null, (_, link) =>
+        {
+            folder = Path.GetDirectoryName(link)!;
+            return 1;
+        });
+        Assert.Throws<BaselineStagingException>(() => factory.OpenSingleUse(published));
+        // What a killed Dry Run leaves where the real staging put its folder.
         Directory.CreateDirectory(folder);
         File.WriteAllText(folder + ".owner",
             $"motif-scratch-owner 1\n{Environment.MachineName}\n{int.MaxValue}\n1\ndry-run\nend\n");
@@ -1010,7 +1020,8 @@ public sealed class UserDataSweepTests : IDisposable
 
         SweepAt(Now);
 
-        Assert.False(Directory.Exists(staging));
+        Assert.False(Directory.Exists(folder));
+        Assert.False(File.Exists(folder + ".owner"));
     }
 
     [Fact]

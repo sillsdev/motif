@@ -268,7 +268,7 @@ public sealed class ScratchLendingTests : IDisposable
         var left = new[] { TempRoot, DataRoot, staging, _beside }
             .Select(root => Abandoned(dead, root: root)).ToArray();
         IReadOnlyList<string> Sweep(bool dryRun, IReadOnlySet<string>? allowed = null) =>
-            ScratchCopies.SweepLeftovers(_data, [_project], [staging], DateTime.UtcNow, dryRun, allowed);
+            ScratchCopies.SweepLeftovers(_data, [_project], [staging], DateTime.UtcNow, dryRun, allowed).Paths;
 
         var listed = Sweep(dryRun: true);
 
@@ -297,10 +297,27 @@ public sealed class ScratchLendingTests : IDisposable
 
         var removed = ScratchCopies.SweepLeftovers(_data, [_project], [], DateTime.UtcNow, dryRun: false, null);
 
-        Assert.Equal([old.Record], removed);
+        Assert.Equal([old.Record], removed.Paths);
         Assert.True(File.Exists(recent.Record));
         Assert.True(Directory.Exists(withFolder.Folder));
         Assert.True(Directory.Exists(_beside));
+    }
+
+    [Fact]
+    public void ALinkInsideADeadFolderGoesAndWhatItPointsToStays()
+    {
+        using var scope = MachineScope.UseTempRoot(_temp);
+        var theirs = Directory.CreateDirectory(Path.Combine(_folder, "theirs")).FullName;
+        File.WriteAllText(Path.Combine(theirs, "kept"), "kept");
+        var (folder, _) = Abandoned(Record(Environment.MachineName, int.MaxValue));
+        try { Directory.CreateSymbolicLink(Path.Combine(folder, "link"), theirs); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
+
+        var removed = ScratchCopies.SweepLeftovers(_data, [], [], DateTime.UtcNow, dryRun: false, null);
+
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(theirs, "kept")));
+        Assert.Equal("bytes".Length, removed.Bytes);
     }
 
     private static UnixFileMode ModeOf(string folder)

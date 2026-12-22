@@ -260,8 +260,10 @@ public static partial class ScratchCopies
     /// beside the given projects and the given roots. A dry run only lists; <paramref name="allowed"/> limits an apply
     /// to what a dry run listed. An empty owner record is deleted after a day. A folder without a proof of owner stays.
     /// </summary>
-    /// <returns>Every file and folder removed, or in a dry run that would be.</returns>
-    internal static IReadOnlyList<string> SweepLeftovers(string dataRoot, IEnumerable<string> projectFwDataPaths,
+    /// <returns>
+    /// Every file and folder removed, or in a dry run that would be, and at most how many bytes that frees.
+    /// </returns>
+    internal static (IReadOnlyList<string> Paths, long Bytes) SweepLeftovers(string dataRoot, IEnumerable<string> projectFwDataPaths,
         IEnumerable<string> withinRoots, DateTime utcNow, bool dryRun, IReadOnlySet<string>? allowed)
     {
         var roots = new List<(string Root, RootKind Kind)>
@@ -276,6 +278,7 @@ public static partial class ScratchCopies
             .Select(parent => (Path.Combine(parent!, BesideRootName), RootKind.BesideProject))
             .Distinct());
         var removed = new List<string>();
+        var bytes = 0L;
         foreach (var (root, kind) in roots)
         {
             try
@@ -284,7 +287,7 @@ public static partial class ScratchCopies
                 if (kind == RootKind.BesideProject ? !IsOurBesideRoot(root)
                     : !HostPlatform.IsWindows && FileIdentity.ReadUnixOwner(root) != UnixNative.GetEffectiveUserId())
                     continue;
-                Sweep(root, removed, dryRun, allowed, utcNow - EmptyRecordGrace);
+                bytes += Sweep(root, removed, dryRun, allowed, utcNow - EmptyRecordGrace);
                 if (kind == RootKind.Shared || allowed is not null && !allowed.Contains(root)) continue;
                 var marker = Path.Combine(root, MarkerName);
                 if (!Directory.EnumerateFileSystemEntries(root).All(entry =>
@@ -295,16 +298,31 @@ public static partial class ScratchCopies
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
-        return removed;
+        return (removed, bytes);
+    }
+
+    // A file with another name stays on disk; whether blocks are shared with a clone is not cheap to know.
+    private static long BytesFreed(string folder)
+    {
+        var everyFileButLinks = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+        };
+        var bytes = 0L;
+        foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", everyFileButLinks))
+            if (FileIdentity.Read(file.FullName) is not { LinkCount: > 1 }) bytes += file.Length;
+        return bytes;
     }
 
     // Deletes a folder only when its own record proves a dead owner on this machine; anything else stays.
-    private static void Sweep(string root, ICollection<string>? removed = null, bool dryRun = false,
+    private static long Sweep(string root, ICollection<string>? removed = null, bool dryRun = false,
         IReadOnlySet<string>? allowed = null, DateTime? emptyBefore = null)
     {
         string[] records;
         try { records = Directory.GetFiles(root, "*" + OwnerSuffix); }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return 0; }
+        var bytes = 0L;
         foreach (var record in records)
         {
             var id = Path.GetFileNameWithoutExtension(record);
@@ -314,6 +332,7 @@ public static partial class ScratchCopies
                 if (IsLink(record)) continue;
                 var folder = Path.Combine(root, id);
                 var hasFolder = false;
+                var freed = 0L;
                 using (var held = new FileStream(record, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     // A crash before the record was written leaves it empty, with no folder to protect.
@@ -324,15 +343,19 @@ public static partial class ScratchCopies
                     {
                         if (IsLink(folder)) continue;
                         hasFolder = true;
+                        // Only a caller that reports what it removed pays for the walk.
+                        if (removed is not null) freed = BytesFreed(folder);
                         if (!dryRun) Directory.Delete(folder, recursive: true);
                     }
                 }
                 if (!dryRun) TryDeleteFile(record);
                 if (hasFolder) removed?.Add(folder);
                 removed?.Add(record);
+                bytes += freed;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
         }
+        return bytes;
     }
 
     private static bool OwnerIsDead(FileStream record)
