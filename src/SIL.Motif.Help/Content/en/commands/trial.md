@@ -41,6 +41,10 @@ When the Affected Set cannot be computed soundly, the Trial parses the whole cor
 
 The per-word parser limits are the default Assessment scope's, frozen with the Trial, and the budget rule (a word that stopped or came near a limit at the last Baseline parse joins the set) measures against those same limits.
 
+## Time limit
+
+A Trial has a whole-run time limit; it is a time on this computer, not a measure of parser work. The project Parsing setting defaults to 3,600 seconds; `--max-seconds <seconds>` overrides it for this Trial, with a minimum of 60 seconds. The queued job keeps the value, and the Baseline parse the command runs before queueing gets the same limit. Each `motif trial` queues a new Trial, so another limit never changes one already queued. `motif_trial` has no argument for it. When the queued job reaches the limit it saves no Assessment and records `stopped-by-budget`. Its message counts the words done and not done, with each case variant the parser tries counted as a word, and estimates a `--max-seconds` for the whole run. It gives no figure when parsing had not started, when fewer than 100 words (or a tenth of a shorter list) were done, when the time ran out after the first pass, or when the run would need more than 24 hours. `--pending` takes no time limit.
+
 ## Foreground-only
 
 `--no-background` (MCP `no_background`) needs `--wait`. A Baseline recapture the Trial needs runs inline, and no Parsimony job is queued after the Trial completes, so nothing commits after the command returns.

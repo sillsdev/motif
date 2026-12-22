@@ -1,3 +1,5 @@
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Commands;
@@ -64,6 +66,64 @@ public sealed class AssessProgressIntegrationTests(PristineProjectFixture pristi
             File.WriteAllText(release + ".1", string.Empty);
         }
     }
+
+    [Fact]
+    public async Task ATrialStoppedOnItsBeforeSideNamesTheQueuedLimitAndTheNextOne()
+    {
+        using var project = new WalkthroughProject(pristine);
+        var parser = FakeParser.CopyRecordingInvocations(project.ManagedRoot);
+        var release = Path.Combine(project.ManagedRoot, "before-side-release");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            streamProgress = true,
+            holdEachWordUntil = release,
+            words = new[]
+            {
+                new { word = "a-fast", outcome = "complete", elapsedMs = 10 },
+                new { word = "b-held", outcome = "complete", elapsedMs = 10 },
+            },
+        });
+        var created = ProposalCommands.New(new NewDraftRequest(project.FwDataPath, "1.0", "stopped", null), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        var edited = ProposalCommands.AddSetGloss(new AddSetGlossRequest(project.FwDataPath, "1.0", "stopped",
+            SIL.Motif.Contract.Ids.CanonicalId.FromGuid(project.Seed.FirstSenseId).Value, "en", "changed gloss"),
+            TestActors.Person);
+        Assert.True(edited.Succeeded, edited.Refusal?.Message);
+        var request = new EnqueueTrialRequest(project.FwDataPath, "1.0", created.Value!.ProposalId,
+            Words: ["a-fast", "b-held"]) { BudgetSeconds = 600 };
+        using var stop = new CancellationTokenSource();
+        AssessCommand.BudgetStopForTests.Value = stop.Token;
+        try
+        {
+            var run = Task.Run(() => TrialWorkflow.Enqueue(request, project.ManagedRoot, parser,
+                BaselineMode.BestEffort, CancellationToken.None));
+            // The first word's row is held back until released, and the stop waits for the second word to be reached.
+            File.WriteAllText(release + ".0", string.Empty);
+            await Wait.ForAsync(() => run.IsCompleted || HasStarted(project.ManagedRoot, "1\tb-held"), TimeSpan.FromSeconds(60));
+            stop.Cancel();
+            var queued = await Wait.Bound(run, "the budget-stopped before side to finish", TimeSpan.FromSeconds(60));
+
+            Assert.True(queued.Succeeded, queued.Refusal?.Message);
+            using var database = ProjectMotifDatabase.Open(project.FwDataPath);
+            var job = new JobRepository(database).Get(queued.Value!.Job.JobId)!;
+            Assert.Equal(JobStatus.StoppedByBudget, job.Status);
+            Assert.Contains("time limit of 600 seconds: 1 words done, 1 not done.", job.ResultJson);
+            Assert.Contains("motif trial --max-seconds 900", job.ResultJson);
+        }
+        finally
+        {
+            AssessCommand.BudgetStopForTests.Value = null;
+            File.WriteAllText(release + ".1", string.Empty);
+        }
+    }
+
+    private static bool HasStarted(string root, string row) =>
+        Directory.EnumerateFiles(root, "out.tsv", SearchOption.AllDirectories).Any(path =>
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd().Contains(row + "\tSTARTED", StringComparison.Ordinal);
+        });
 
     [Fact]
     public async Task PublicAssessForwardsFlushedRowsBeforeTheNextWordCompletes()

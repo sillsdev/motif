@@ -2,6 +2,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Tests.TestFixtures;
@@ -153,6 +154,24 @@ public sealed class TrialLimitsTests
         Assert.Equal("config.invalid", queued.Refusal!.Code);
         Assert.False(frozen.Succeeded);
         Assert.Equal("config.invalid", frozen.Refusal!.Code);
+    }
+
+    [Fact]
+    public void AGivenTimeLimitIsFrozenInTheQueuedInputAndOutOfRangeIsRefused()
+    {
+        var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "time-limit", null), TestActors.Person);
+        Assert.True(created.Succeeded, created.Refusal?.Message);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "time-limit",
+            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+        var request = new EnqueueTrialRequest(_fwDataPath, ProductVersion, created.Value!.ProposalId, Words: ["word"]);
+
+        var refused = JobCommands.EnqueueTrial(request with { BudgetSeconds = 59 });
+        var queued = JobCommands.EnqueueTrial(request with { BudgetSeconds = 7200 });
+
+        Assert.Equal(RefusalCodes.AssessInvalidLimit, refused.Refusal?.Code);
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        Assert.Equal(7200, TrialJobInput.Parse(new JobRepository(database).Get(queued.Value!.JobId)!.InputJson).BudgetSeconds);
     }
 
     private void WriteProjectConfig(string text) => File.WriteAllText(

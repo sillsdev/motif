@@ -517,10 +517,10 @@ public static class CommandCatalog
         // JobCommands
         new CommandDescriptor("dry-run", typeof(EnqueueDryRunRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Commands", "dry-run", new[] { "dry-run --project <fwdata> <proposalId> [--wait] [--json]" }) },
         new CommandDescriptor("dry-run --wait", typeof(WaitForDryRunRequest), typeof(DryRunProjection), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Commands", "dry-run", new[] { "dry-run --project <fwdata> <proposalId> --wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--effects] [--json]" }) },
-        new CommandDescriptor("trial", typeof(EnqueueTrialRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Commands", "trial", new[] { "trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose]] [--json]" }) },
+        new CommandDescriptor("trial", typeof(EnqueueTrialRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Commands", "trial", new[] { "trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-seconds <seconds>] [--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose]] [--json]" }) },
         new CommandDescriptor("trial --wait", typeof(WaitForJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Commands", "trial", new[]
             {
-                "trial --project <fwdata> <proposalId> [--scope auto|affected|all] --wait " +
+                "trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-seconds <seconds>] --wait " +
                 "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]",
             }) },
         new CommandDescriptor("trial --pending", typeof(MeasurePendingRequest),

@@ -128,6 +128,10 @@ public sealed record TrialJobInput(
     [JsonPropertyName("canary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialCanary? Canary { get; init; }
 
+    /// <summary>The time limit the caller gave; null reads the Default Selection's when the Trial runs.</summary>
+    [JsonPropertyName("budgetSeconds"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? BudgetSeconds { get; init; }
+
     /// <summary>The builds that queued this Trial, so a runner of another build stops early. Apply reads the runner's own record.</summary>
     [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialBuild? Build { get; init; }
@@ -294,13 +298,15 @@ internal sealed class TrialJobHandler
                 ledger = TrialReviewEvidence.Interrupt(ledger, frozen, "before", beforeStop);
             review = new ReviewEvidenceState(frozen, ledger);
         }
-        var seconds = new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
-        var remaining = (BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds)) - claim.ClaimElapsed;
+        var seconds = input.BudgetSeconds ?? new NamedSelectionRepository(claim.Database).GetDefault()?.Limits.AssessBudgetSeconds
+            ?? SIL.Motif.Contract.Requests.SelectionParsingLimits.DefaultAssessBudgetSeconds;
+        var limit = BudgetDurationForTests.Value ?? TimeSpan.FromSeconds(seconds);
+        var remaining = limit - claim.ClaimElapsed;
         using var budget = new CancellationTokenSource();
         using var forcedBudget = BudgetStopForTests.Value?.Register(budget.Cancel);
         using var budgetTimer = TimingLanes.Current.After(remaining, budget.Cancel);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-        var progress = new BudgetProgress { Total = review?.Inputs.Cases.Count ?? 0 };
+        var progress = new BudgetProgress(TimingLanes.Current.Clock) { Total = review?.Inputs.Cases.Count ?? 0 };
         string CancellationCode() => cancellationToken.IsCancellationRequested ? "cancelled" : RefusalCodes.AssessmentStoppedByBudget;
         try
         {
@@ -318,17 +324,29 @@ internal sealed class TrialJobHandler
                 return new JobOutcome(JobStatus.Cancelled, JobFailureCategory.Cancellation);
             var completed = Volatile.Read(ref progress.Done);
             var unfinished = Math.Max(0, Volatile.Read(ref progress.Total) - completed);
-            var message = $"Parsing stopped at the time limit: {completed} words done, {unfinished} not done. No Assessment was saved.";
+            var parsing = progress.ParsingTime;
+            var message = TimeLimitStop.Message(limit, completed, Volatile.Read(ref progress.Total), parsing,
+                Volatile.Read(ref progress.PastFirstPass), input.Limits?.SecondPass is not null);
             var baseline = _baselines.GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             return new JobOutcome(JobStatus.StoppedByBudget, ResultJson: JsonSerializer.Serialize(new
             {
-                code = RefusalCodes.AssessmentStoppedByBudget, message, wordsDone = completed, wordsNotDone = unfinished,
+                code = RefusalCodes.AssessmentStoppedByBudget, message, wordsDone = completed, wordsNotDone = parsing is null ? (int?)null : unfinished,
                 baselineToken = baseline?.Token,
             }, MotifJson.CreateOptions()));
         }
     }
 
-    private sealed class BudgetProgress { public int Done; public int Total; }
+    private sealed class BudgetProgress(TimeProvider clock)
+    {
+        public int Done;
+        public int Total;
+        public bool PastFirstPass;
+        private long? _parseStarted;
+
+        public void ParserStarted() => _parseStarted ??= clock.GetTimestamp();
+
+        public TimeSpan? ParsingTime => _parseStarted is { } started ? clock.GetElapsedTime(started) : null;
+    }
 
     private sealed class ReviewEvidenceState(Contract.Review.FrozenReviewInputs inputs, TrialReviewLedger ledger)
     {
@@ -494,7 +512,8 @@ internal sealed class TrialJobHandler
             cancellationToken.ThrowIfCancellationRequested();
         }
 
-        progress.Total = candidate.Partitions.Sum(partition => partition.Scope.WordForms.Count);
+        // Parser rows, case variants included: the unit progress counts done words in.
+        progress.Total = candidate.Partitions.Sum(partition => partition.Scope.ParsedWords.Count);
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
@@ -591,7 +610,11 @@ internal sealed class TrialJobHandler
                         void WordProgress(TrialWordProgress wordProgress)
                         {
                             var completed = completedEarlier + wordProgress.Completed;
+                            progress.ParserStarted();
                             Interlocked.Exchange(ref progress.Done, completed);
+                            // The second pass reports no words, so a finished partition is the last sign of where the run is.
+                            Volatile.Write(ref progress.PastFirstPass, input.Limits?.SecondPass is not null &&
+                                wordProgress.Completed >= partition.Scope.ParsedWords.Count);
                             claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
                         }
                         var produceStarted = Stopwatch.GetTimestamp();
@@ -606,6 +629,7 @@ internal sealed class TrialJobHandler
                                 }, (forms, executable) =>
                                 {
                                     parserStarted ??= Stopwatch.GetTimestamp();
+                                    progress.ParserStarted();
                                 })
                                 .ConfigureAwait(false)
                             : await assessor.ProduceAsync(partition.Scope, candidate.ExportedDirectory, WordProgress,

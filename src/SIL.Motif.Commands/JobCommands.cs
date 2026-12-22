@@ -225,6 +225,9 @@ public static class JobCommands
         string? parserPath, Refusal? stop, ProjectParseLease? admission = null)
     {
         if (InvalidTrialWords(request) is { } invalid) return CommandOutcome<JobEnqueuedResponse>.Refused(invalid);
+        if (request.BudgetSeconds is < 60 or > 4294967)
+            return CommandOutcome<JobEnqueuedResponse>.Refused(new Refusal(RefusalCodes.AssessInvalidLimit,
+                FailureReason.InvalidArgument, "The Assessment time limit must be between 60 and 4294967 seconds."));
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
             var repository = new ProposalRepository(database);
@@ -324,6 +327,7 @@ public static class JobCommands
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),
                     ExpectedGain = request.ExpectedGain?.ToArray(),
                     NoBackground = request.NoBackground,
+                    BudgetSeconds = request.BudgetSeconds,
                     Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
                     Affected = request.Affected,
                     Canary = request.Canary,
