@@ -61,7 +61,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
             ? SelectionLimitPolicy.Explicit(new ParserWorkLimit(work), explicitMs!.Value)
             : SelectionLimitPolicy.Estimated(new ParserWorkLimit(work));
 
-        var resolved = ParseRunLimits.Resolve(policy, ParserWorkLimitEstimator.FromAssessment(null));
+        var resolved = ParseRunLimits.Resolve(policy, ParserWorkLimitEstimator.TypicalMachineRate);
 
         Assert.Equal(new ParserWorkLimit(work), resolved.PerWordParserWorkLimit);
         Assert.Equal(TimeSpan.FromMilliseconds(expectedMs), resolved.PerWordLimit);
@@ -70,7 +70,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void ParseRunLimitsKeepsUnboundedSelectionsUnbounded()
     {
-        var resolved = ParseRunLimits.Resolve(SelectionLimitPolicy.Estimated(ParserWorkLimit.Unbounded), ParserWorkLimitEstimator.FromAssessment(null));
+        var resolved = ParseRunLimits.Resolve(SelectionLimitPolicy.Estimated(ParserWorkLimit.Unbounded), ParserWorkLimitEstimator.TypicalMachineRate);
 
         Assert.Equal(ParserWorkLimit.Unbounded, resolved.PerWordParserWorkLimit);
         Assert.Null(resolved.PerWordLimit);
@@ -95,11 +95,11 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     [Fact]
     public void SecondPassFallsBackToATimeNetForFiniteWorkAndDropsItForUnbounded()
     {
-        var finite = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.FromAssessment(null), new ParserWorkLimit(long.MaxValue),
+        var finite = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.TypicalMachineRate, new ParserWorkLimit(long.MaxValue),
             ParserWorkLimit.Default, TimeSpan.FromMinutes(2));
-        var unbounded = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.FromAssessment(null), ParserWorkLimit.Unbounded,
+        var unbounded = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.TypicalMachineRate, ParserWorkLimit.Unbounded,
             ParserWorkLimit.Default, TimeSpan.FromMinutes(2));
-        var derived = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.FromAssessment(null), null, new ParserWorkLimit(5000), TimeSpan.FromSeconds(1));
+        var derived = ParseRunLimits.SecondPass(ParserWorkLimitEstimator.TypicalMachineRate, null, new ParserWorkLimit(5000), TimeSpan.FromSeconds(1));
 
         Assert.NotNull(finite.PerWordLimit);
         Assert.True(unbounded.PerWordParserWorkLimit.IsUnbounded);
@@ -562,7 +562,7 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
 
-        var limits = ParseRunLimits.SecondPass(database, new ParserWorkLimit(long.MaxValue), ParserWorkLimit.Default,
+        var limits = ParseRunLimits.SecondPass(ParseRunLimits.ReadRate(new AssessmentRepository(database)), new ParserWorkLimit(long.MaxValue), ParserWorkLimit.Default,
             TimeSpan.FromMinutes(2));
 
         Assert.NotNull(limits.PerWordLimit);

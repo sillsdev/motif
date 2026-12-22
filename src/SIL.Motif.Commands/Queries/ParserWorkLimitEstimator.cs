@@ -1,7 +1,6 @@
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
-using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Queries;
 
@@ -24,27 +23,14 @@ public static class ParserWorkLimitEstimator
     public static ParserAttemptRate TypicalMachineRate { get; } =
         new(TypicalMachineMillisecondsPerAttempt, IsTypicalMachine: true);
 
-    /// <summary>Uses a stored Assessment's per-word elapsed times and parser work when available.</summary>
-    public static ParserAttemptRate FromAssessment(AssessmentRecord? assessment)
-    {
-        if (assessment?.Words is null)
-            return TypicalMachineRate;
-
-        decimal totalWork = 0;
-        decimal totalMilliseconds = 0;
-        foreach (var word in assessment.Words)
-        {
-            if (word.ElapsedMs is not > 0 || word.ParserWork is not { } work || work <= 0)
-                continue;
-            totalWork += work;
-            totalMilliseconds += word.ElapsedMs.Value;
-        }
-
+    /// <summary>The rate measured by summed parser work and elapsed time, or the typical rate without both.</summary>
+    /// <param name="parserWork">The parser work of the words that have both a time and work.</param>
+    /// <param name="elapsedMs">The elapsed milliseconds of those words.</param>
+    public static ParserAttemptRate FromTotals(decimal parserWork, decimal elapsedMs) =>
         // An attempt is a fixed number of parser work units, so the rate per attempt follows from the rate per work.
-        return totalWork > 0 && totalMilliseconds > 0
-            ? new ParserAttemptRate(totalMilliseconds * ParserWorkLimit.WorkPerAttempt / totalWork, IsTypicalMachine: false)
+        parserWork > 0 && elapsedMs > 0
+            ? new ParserAttemptRate(elapsedMs * ParserWorkLimit.WorkPerAttempt / parserWork, IsTypicalMachine: false)
             : TypicalMachineRate;
-    }
 
     /// <summary>Calculates the estimate and ten-times time cap, rounded up to a whole second.</summary>
     /// <param name="parserWorkLimit">The finite per-word parser work limit.</param>

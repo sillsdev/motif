@@ -38,7 +38,7 @@ internal static class ParseReadLimits
             }
         }
         if (at is not null && at.StartsWith(TrialPrefix, StringComparison.Ordinal)) throw new QueryRefusalException(TrialNotFound(at["trial:".Length..]));
-        var rate = ParserWorkLimitEstimator.FromAssessment(null);
+        var rate = ParserWorkLimitEstimator.TypicalMachineRate;
         var typical = ParseRunLimits.Resolve(SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), rate);
         var second = ParseRunLimits.SecondPass(rate, null, typical.PerWordParserWorkLimit, typical.PerWordLimit);
         return new ParseLimitsUsed(typical.PerWordParserWorkLimit, Milliseconds(typical), "the default: the project has no store") { SecondPass = Pass(second) };
