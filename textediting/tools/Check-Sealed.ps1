@@ -20,6 +20,8 @@ if ($files.Count -eq 0) { Write-Host "sealed: no build files found under $root" 
 # (nuget.org only) is the one accepted: pulling the folder out needs no NuGet source of its own.
 foreach ($name in 'Directory.Build.targets', 'Directory.Solution.props', 'Directory.Solution.targets', 'Directory.Packages.props',
                   'Directory.Build.rsp', 'global.json', '.editorconfig') {
+    # The SDK reads only the nearest global.json, so the folder's own one keeps an outer one away from its build.
+    if ($name -eq 'global.json' -and (Test-Path -LiteralPath (Join-Path $root $name))) { continue }
     $above = Split-Path -Parent $root.TrimEnd('\', '/')
     while ($above) {
         if (Test-Path -LiteralPath (Join-Path $above $name)) { $escapes.Add("'$name' above the folder, at $above, would reach its build") }

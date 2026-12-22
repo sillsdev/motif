@@ -94,7 +94,7 @@ The rest is **defaults**: how this version does it where the owner has not decid
   the findings need. The tests use it as an oracle. The reflection serializer is excluded by R-2 and by AOT.
 
 **Consequences**
-- YamlDotNet 18.1.0 (MIT; netstandard2.0, net47, net8.0, net10.0) is a package of `SIL.TextEditing.Markdown` only. Its parser and scanner publish clean
+- YamlDotNet 18.1.2 (MIT; netstandard2.0, net47, net8.0, net10.0) is a package of `SIL.TextEditing.Markdown` only. Its parser and scanner publish clean
   under NativeAOT; `tests/AotCheck` runs a record read and write.
 - The fixtures in `tests/conformance/records` (README "Record files") define the profile with the schema as data, so a second implementation can run them.
 - Pandoc reads every canonical record file as the reader does: a value of paragraphs (a `|` block, which ends in a line end) as blocks, one paragraph
