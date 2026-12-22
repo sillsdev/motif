@@ -717,6 +717,8 @@ public sealed class WarmPanGlossPool : IDisposable
             {
                 line = null;
             }
+            // The load limit is disarmed before Ready is published, so it cannot kill a session that words may use.
+            registration.Dispose();
             if (token.IsCancellationRequested) throw new OperationCanceledException(token);
             if (line is null)
             {
