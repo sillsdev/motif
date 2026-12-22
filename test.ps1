@@ -265,6 +265,7 @@ $env:MOTIF_DEVELOPER_COMMANDS = '1'
 # Every per-user tool cache except the shared packages folder lives under bin/.cache in this checkout.
 Import-Module (Join-Path $repoRoot 'tools/MotifToolEnvironment.psm1') -Force
 Initialize-MotifToolEnvironment -RepoRoot $repoRoot
+$ramTools = Use-MotifRamToolCache -RepoRoot $repoRoot
 # Slots are machine-wide, so their folder is fixed before TEMP moves into this checkout.
 Import-Module (Join-Path $repoRoot 'tools/MotifTestSlot.psm1') -Force
 $testSlotDirectory = Get-MotifTestSlotDirectory
@@ -465,8 +466,27 @@ if ($SkipBuild) {
     else {
         Write-Step 'grammar-data worktree guard'
         $notMeasured.Add('the grammar-data guard')
-        & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') -Mode Worktree -RepositoryRoot $repoRoot -Changed
-        $buildExitCode = $LASTEXITCODE
+        # The guard compiles itself; in RAM that writes nothing, and the folder keeps it until the machine restarts.
+        $guardPlace = if ($ramTools) {
+            @{ MOTIF_TOOL_ARTIFACTS_ROOT = 'runfile'; XDG_DATA_HOME = 'xdg-data'; TMPDIR = 'tmp'
+                # Restore's audit downloads NuGet's vulnerability data, about 1 MiB, into this cache.
+                NUGET_HTTP_CACHE_PATH = 'nuget-http'; NUGET_PLUGINS_CACHE_PATH = 'nuget-plugins' }
+        }
+        else { @{} }
+        $beforeGuard = @{}
+        foreach ($entry in $guardPlace.GetEnumerator()) {
+            $beforeGuard[$entry.Key] = [Environment]::GetEnvironmentVariable($entry.Key)
+            $place = Join-Path $ramTools $entry.Value
+            [IO.Directory]::CreateDirectory($place) | Out-Null
+            [Environment]::SetEnvironmentVariable($entry.Key, $place)
+        }
+        try {
+            & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Check-GrammarData.ps1') -Mode Worktree -RepositoryRoot $repoRoot -Changed
+            $buildExitCode = $LASTEXITCODE
+        }
+        finally {
+            foreach ($entry in $beforeGuard.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value) }
+        }
         if ($buildExitCode -eq 0) { Complete-MotifGate $guardGate }
     }
 }
@@ -1285,6 +1305,10 @@ finally {
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     if ($callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }
     $env:MOTIF_TEST_PREPARED_ROOT = $callerPreparedRoot
+    # CI adds the shards' records up and holds the total to its limit (tools/Assert-DiskWrites.ps1).
+    if ($diskWrites -and $callerResultsRoot -and $resultsRoot -and (Test-Path -LiteralPath $resultsRoot)) {
+        $diskWrites | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $resultsRoot 'disk-writes.json')
+    }
     if ($diskWrites) {
         $held = if ($scratch -and $scratch.Record.Contains('resultsBytes')) {
             '; results held {0:N1} MiB, fixtures {1:N1} MiB' -f ($scratch.Record.resultsBytes / 1MB), ($scratch.Record.fixtureBytes / 1MB)

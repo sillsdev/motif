@@ -72,12 +72,28 @@ try {
         $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
         Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
 
+        # The CI limit: the package step is left out, and a figure that is not whole fails like one over the limit.
+        $shards = Join-Path $base 'shards'
+        function Test-Limit([object[]] $Uncounted, [long] $Gross, [int] $Expected = 1) {
+            New-Item -ItemType Directory -Force -Path (Join-Path $shards 'shard-results-0') | Out-Null
+            @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(
+                    @{ step = 'portable package preparation'; grossBytes = 500MB }, @{ step = 'the big one'; grossBytes = 4MB }) } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
+            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitMiB 10
+            return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $said -join "`n" }
+        }
+        Assert-Equal 0 (Test-Limit @() 509MB).Code 'Under the limit without the package step.'
+        $over = Test-Limit @() 511MB
+        if ($over.Code -ne 1 -or $over.Text -notmatch 'largest writer is the big one') { throw "Over the limit names the largest writer: $($over.Text)" }
+        Assert-Equal 1 (Test-Limit @('a step: no receipt') 501MB).Code 'An incomplete figure fails.'
+        Assert-Equal 1 (Test-Limit @() 501MB -Expected 2).Code 'A shard without a record fails.'
+
         # On disk on purpose: a write to tmpfs is not counted.
         $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")
         try {
             $orphanIo = Join-Path $disk 'orphan.io'
-            & python3 -I -S $counter $orphanIo sh -c '(sleep 0.5; head -c 1048576 /dev/zero >"$1") >/dev/null 2>&1 &' sh (Join-Path $disk 'late')
-            if ((Get-MotifProcessIo -Path $orphanIo).WriteBytes -lt 1MB) { throw 'What an orphan wrote after its parent ended is not counted.' }
+            & python3 -I -S $counter $orphanIo sh -c '(sleep 0.5; head -c 16384 /dev/zero >"$1") >/dev/null 2>&1 &' sh (Join-Path $disk 'late')
+            if ((Get-MotifProcessIo -Path $orphanIo).WriteBytes -lt 16KB) { throw 'What an orphan wrote after its parent ended is not counted.' }
             Assert-Equal 0 @(Get-MotifUncountedWrites -Directory $disk).Count 'A figure that waited for everything is complete.'
 
             $whole = [ordered]@{ grossBytes = 2MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @() }
