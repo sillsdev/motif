@@ -2,6 +2,15 @@
 # Run by `stile worktree new` in the new worktree. Seeds bin/Debug and obj from the build seed for this commit, if there is
 # one (tools/Restore-BuildSeed.ps1). No seed is a normal miss (exit 0, cold worktree). A seed that is attempted and fails, or a
 # missing pwsh, fails the hook (stile then fails worktree creation and keeps the worktree). MOTIF_BUILD_SEED=0 opts out.
+# First it copies the pinned test inputs into the worktree (evals/Get-PinnedInputs.ps1). That step never fails the hook:
+# what is still missing is printed last.
+if command -v pwsh >/dev/null 2>&1 && [ -f evals/Get-PinnedInputs.ps1 ]; then
+    if inputs=$(pwsh -NoProfile -File evals/Get-PinnedInputs.ps1 2>&1); then
+        printf '%s\n' "$inputs" | tail -n 1
+    else
+        trap 'printf "%s\n" "$inputs" | tail -n 3' EXIT
+    fi
+fi
 if [ "$MOTIF_BUILD_SEED" = "0" ]; then echo "build seed: cold (disabled here)"; exit 0; fi
 if ! command -v pwsh >/dev/null 2>&1; then
     echo "build seed: restore FAILED (pwsh is not installed; install PowerShell 7, or set MOTIF_BUILD_SEED=0 to skip seeding)"

@@ -227,41 +227,20 @@ if (-not [string]::IsNullOrWhiteSpace($env:MOTIF_TEST_CONFORMANCE)) {
     return
 }
 
-$cacheParent = Join-Path $repositoryRoot 'bin/.cache/conformance-oracle-v2'
-$cachePath = Join-Path $cacheParent $commit
 Assert-NoLinks $repositoryRoot 'bin/.cache/conformance-oracle-v2'
-if (Test-Path -LiteralPath $cachePath) {
-    Write-Output (Assert-VerifiedCache $cachePath)
-    return
-}
-
-New-Item -ItemType Directory -Path $cacheParent -Force | Out-Null
-$temporaryPath = Join-Path $cacheParent ('.fetch-' + [Guid]::NewGuid().ToString('N'))
-try {
-    [IO.Directory]::CreateDirectory($temporaryPath) | Out-Null
-    foreach ($file in $files) {
-        $relativePath = [string]$file.cachePath
-        Assert-CachePath $relativePath
-        $destination = Join-Path $temporaryPath $relativePath
-        $destinationDirectory = Split-Path -Parent $destination
-        New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
-        $uri = "https://raw.githubusercontent.com/sillsdev/machine/$commit/$([string]$file.sourcePath)"
-        Receive-PinnedFile $uri $destination ([int]$file.bytes) ([string]$file.sha256)
+Import-Module (Join-Path $repositoryRoot 'tools/MotifPinnedInputs.psm1')
+$target = Join-Path $repositoryRoot "bin/.cache/conformance-oracle-v2/$commit"
+$null = Install-MotifPinnedInput -Set 'conformance' -Key $commit -Target $target `
+    -Verify { param($root) Assert-VerifiedCache $root } `
+    -Fill {
+        param($root)
+        foreach ($file in $files) {
+            $relativePath = [string]$file.cachePath
+            Assert-CachePath $relativePath
+            $destination = Join-Path $root $relativePath
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            $uri = "https://raw.githubusercontent.com/sillsdev/machine/$commit/$([string]$file.sourcePath)"
+            Receive-PinnedFile $uri $destination ([int]$file.bytes) ([string]$file.sha256)
+        }
     }
-
-    [void](Assert-VerifiedCache $temporaryPath)
-    try {
-        [IO.Directory]::Move($temporaryPath, $cachePath)
-    }
-    catch {
-        if (-not (Test-Path -LiteralPath $cachePath -PathType Container)) { throw }
-        [void](Assert-VerifiedCache $cachePath)
-    }
-}
-finally {
-    if (Test-Path -LiteralPath $temporaryPath -PathType Container) {
-        Remove-Item -LiteralPath $temporaryPath -Recurse -Force
-    }
-}
-
-Write-Output (Assert-VerifiedCache $cachePath)
+Write-Output (Assert-VerifiedCache $target)
