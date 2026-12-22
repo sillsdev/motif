@@ -581,7 +581,13 @@ function Get-MotifSourceTestClasses {
 function Find-MotifQuotedMentions {
     param([string] $RepoRoot, [string] $Name)
     $pattern = '"[^"\r\n]*' + [regex]::Escape($Name).Replace('\ ', ' ')
-    $found = & git -C $RepoRoot grep -l -E -e $pattern -- '*.cs' 2>$null
+    # Finding the name as fixed text first costs a fraction of running the pattern over every file.
+    $holding = @(& git -C $RepoRoot -c core.quotePath=false grep -l -F -e $Name -- '*.cs' 2>$null)
+    $found = for ($i = 0; $i -lt $holding.Count; $i += 100) {
+        # In batches: a Windows command line holds about 32,000 characters.
+        $batch = $holding[$i..([Math]::Min($i + 100, $holding.Count) - 1)]
+        & git -C $RepoRoot --literal-pathspecs grep -l -E -e $pattern -- @batch 2>$null
+    }
     return @($found | ForEach-Object { [string] $_ })
 }
 
@@ -703,11 +709,24 @@ function Select-MotifChangedTests {
         $reasons = $selection.Classes[$name].Reasons
         if ($reasons.Count -lt 3 -and -not $reasons.Contains($reason)) { $reasons.Add($reason) }
     }
+    # What Add-Class does for each coverer of one file, without a function call for a class already selected.
+    function Add-Coverers([int] $index, [string] $reason) {
+        $picked = $selection.Classes
+        $any = $false
+        foreach ($name in (Get-Coverers $index)) {
+            $any = $true
+            $entry = $picked[[string] $name]
+            if ($null -eq $entry) { Add-Class $name $reason; continue }
+            $reasons = $entry.Reasons
+            if ($reasons.Count -lt 3 -and -not $reasons.Contains($reason)) { $reasons.Add($reason) }
+        }
+        return $any
+    }
     function Add-ByPrefix([string] $prefix, [string] $reason) {
         $any = $false
         foreach ($f in $fileIndex.Keys) {
             if (-not $f.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
-            foreach ($name in (Get-Coverers $fileIndex[$f])) { Add-Class $name $reason; $any = $true }
+            if (Add-Coverers $fileIndex[$f] $reason) { $any = $true }
         }
         return $any
     }
@@ -725,7 +744,7 @@ function Select-MotifChangedTests {
             $anyCodeChange = $true
             $known = $fileIndex.ContainsKey($path) -and -not $drifted.Contains($path)
             if ($known) {
-                foreach ($name in (Get-Coverers $fileIndex[$path])) { Add-Class $name "covers $path" }
+                $null = Add-Coverers $fileIndex[$path] "covers $path"
             }
             if ($path -match '^tests/' -and $change.Status -ne 'D') {
                 $text = $null
@@ -771,7 +790,7 @@ function Select-MotifChangedTests {
         $matched = $false
         foreach ($reader in $readers) {
             if (-not $fileIndex.ContainsKey($reader)) { continue }
-            foreach ($className in (Get-Coverers $fileIndex[$reader])) { Add-Class $className "$path is read by $reader"; $matched = $true }
+            if (Add-Coverers $fileIndex[$reader] "$path is read by $reader") { $matched = $true }
         }
         if ($matched) { $anyCodeChange = $true; continue }
         # Embedded content and test data are read through code and tests the map's IL coverage cannot tie to the file, so a file
