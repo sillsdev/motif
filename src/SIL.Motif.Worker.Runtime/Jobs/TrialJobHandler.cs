@@ -260,7 +260,7 @@ internal sealed class TrialJobHandler
     {
         var input = TrialJobInput.Parse(claim.Job.InputJson);
         var runner = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate());
-        // A runner left over from another build would otherwise spend the whole Trial on a result Apply refuses.
+        // A runner left over from another build stops here rather than spend a whole Trial.
         if (input.Build is { } queued && !queued.IsSameMotifAs(runner))
             return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, JsonSerializer.Serialize(new
             {
