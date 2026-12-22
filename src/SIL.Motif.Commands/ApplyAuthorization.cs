@@ -101,18 +101,25 @@ internal static class ApplyAuthorization
             "Remove them too, or record the Answer again.");
     }
 
-    // The newest completed corpus Trial decides; pending and chosen-word Trials say nothing about these words.
-    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
+    // Pending, failed and chosen-word Trials say nothing about the corpus, so none of them can replace this one.
+    private static (string JobId, TrialJobInput Input)? NewestCorpusTrial(MotifDatabase database, ProjectLocator project,
+        CanonicalId proposalId)
     {
         var jobs = new JobRepository(database);
-        var (jobId, affected) = Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value)
+        return Trials.CompletedGateJobs(database, ProjectWorkspaceKey.Compute(project), proposalId.Value)
             .Select(job => (job.JobId, Input: jobs.GetWithoutDryRun(job.JobId)?.InputJson))
             .Where(job => job.Input is not null)
             .Select(job => (job.JobId, Input: TrialJobInput.Parse(job.Input!)))
             .Where(job => job.Input.Affected is not null || job.Input.AllWords)
-            .Select(job => (job.JobId, job.Input.Affected))
+            .Select(job => ((string JobId, TrialJobInput Input)?)job)
             .FirstOrDefault();
-        if (affected is not { NoBaselineRow: > 0 }) return null;
+    }
+
+    private static Refusal? UnmeasuredWordsRefusal(MotifDatabase database, ProjectLocator project, CanonicalId proposalId)
+    {
+        if (NewestCorpusTrial(database, project, proposalId) is not { } corpus ||
+            corpus.Input.Affected is not { NoBaselineRow: > 0 } affected) return null;
+        var jobId = corpus.JobId;
         var next = affected.UnmeasuredReason ??
             "Parse every corpus word on the current Baseline, then rerun the Trial. Run: motif assess " +
             Queries.TrialAdvice.ProjectArg(project.FullFwDataPath) + " --words <corpus-words-file> --all-wordforms --no-background" +
@@ -230,14 +237,21 @@ internal static class ApplyAuthorization
             readiness = readiness with { Reasons = [.. readiness.Reasons,
                 "its only Trials are working-set Trials that measured a chosen word list, so none can stand as evidence; " +
                 "run a Trial (`motif trial <id>`)"] };
-        // Required evidence is a Trial's, so the build that made it must be this one.
-        var behind = readiness.CorrectnessAssessmentRequired && candidate is not null && record.Status != ManifestStatus.Applied
-            ? Trials.TrialBehindAssessment(database, project, record.ProposalId, candidate.AssessmentId) : null;
+        // Required evidence is a Trial's, so the builds behind it and behind the newest corpus Trial must be this one.
+        Refusal? buildRefusal = null;
+        if (readiness.CorrectnessAssessmentRequired && record.Status != ManifestStatus.Applied)
+        {
+            if (NewestCorpusTrial(database, project, record.ProposalId) is { } corpus)
+                buildRefusal = TrialBuildCheck.RefuseJob(database, project.FullFwDataPath, record.ProposalId.Value,
+                    corpus.JobId, parserPath);
+            if (buildRefusal is null && candidate is not null && Trials.TrialBehindAssessment(database, project,
+                    record.ProposalId, candidate.AssessmentId) is { } behind)
+                buildRefusal = TrialBuildCheck.Refuse(behind.Build, project.FullFwDataPath, record.ProposalId.Value,
+                    behind.JobId, parserPath);
+        }
         return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal)
         {
-            BuildRefusal = behind is { } trial
-                ? TrialBuildCheck.Refuse(trial.Build, project.FullFwDataPath, record.ProposalId.Value, trial.JobId, parserPath)
-                : null,
+            BuildRefusal = buildRefusal,
         };
     }
 

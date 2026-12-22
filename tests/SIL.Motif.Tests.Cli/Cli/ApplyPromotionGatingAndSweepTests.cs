@@ -161,21 +161,38 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.True(command.ExecuteNonQuery() > 0);
     }
 
-    [Fact]
-    public void ApplyProposalRefusesANewerTrialOfAnotherBuildThoughThisBuildMadeTheEvidence()
+    [Theory]
+    [InlineData("nothing")]
+    [InlineData("queued")]
+    [InlineData("failed")]
+    [InlineData("cancelled")]
+    [InlineData("chosen-words")]
+    public void ApplyProposalRefusesTheNewestCorpusTrialOfAnotherBuildWhateverRanAfterIt(string later)
     {
-        var proposalId = FinalizeAndTrial("proposal-newer-build", "newer build gloss");
+        var proposalId = FinalizeAndTrial("proposal-newer-build-" + later, "newer build gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         StoredTrialJob.Record(_fwDataPath, proposalId);
-        // The Trial with no Assessment is the newest, so it is the one whose Dry Run Apply would bind.
-        ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2099-01-01T00:00:00Z', " +
-            "ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) " +
-            "WHERE json_extract(ResultJson, '$.build') IS NOT NULL AND json_array_length(ResultJson, '$.assessmentIds') = 0");
+        var corpus = StoredTrialJob.RecordAs(_fwDataPath, proposalId, allWords: true, JobStatus.Completed);
+        ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2090-01-01T00:00:00Z', UpdatedUtc = '2090-01-01T00:00:00Z', " +
+            $"ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) WHERE JobId = '{corpus}'");
+        if (later != "nothing")
+        {
+            var after = StoredTrialJob.RecordAs(_fwDataPath, proposalId, allWords: later != "chosen-words", later switch
+            {
+                "queued" => JobStatus.Queued,
+                "failed" => JobStatus.Failed,
+                "cancelled" => JobStatus.Cancelled,
+                _ => JobStatus.Completed,
+            });
+            ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2099-01-01T00:00:00Z', " +
+                $"UpdatedUtc = '2099-01-01T00:00:00Z' WHERE JobId = '{after}' AND $sha IS NOT NULL");
+        }
 
         var refused = PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
 
         Assert.True("apply.trial-build-differs" == refused.Refusal?.Code, refused.Refusal?.Message);
+        Assert.Contains(corpus, refused.Refusal!.Message);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
     }
 
