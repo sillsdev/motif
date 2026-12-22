@@ -19,12 +19,12 @@ internal static class TrialBuildCheck
     internal static TrialBuild Running(string? parserPath) =>
         TrialBuildIdentity.Running(parserPath ?? JobRunnerLaunchOptions.ResolveParserPath());
 
-    /// <summary><see cref="Refuse"/> for the build a stored Trial job recorded; a job that is gone records none.</summary>
+    /// <summary><see cref="Refuse"/> for the build that made a stored Trial job; a job that is gone records none.</summary>
     internal static Refusal? RefuseJob(MotifDatabase database, string project, string proposalId, string trialJobId,
         string? parserPath = null)
     {
         var job = new JobRepository(database).GetWithoutDryRun(trialJobId);
-        return Refuse(job is null ? null : TrialJobInput.Parse(job.InputJson).Build, project, proposalId, trialJobId, parserPath);
+        return Refuse(TrialBuildIdentity.MadeBy(job?.ResultJson), project, proposalId, trialJobId, parserPath);
     }
 
     /// <summary>
@@ -52,7 +52,8 @@ internal static class TrialBuildCheck
                 ["runningBuild"] = running.Describe(),
             });
         if (recorded is null)
-            return Refused($"it records no Motif or PanGloss build, and this build is {running.Describe()}.");
+            return Refused($"it records no Motif or PanGloss build (an older background runner writes none; stop it with " +
+                $"`motif worker stop`), and this build is {running.Describe()}.");
         var named = $"It was made by {recorded.Describe()}, and this build is {running.Describe()}.";
         if (!recorded.IsSameMotifAs(running)) return Refused($"the Motif build differs. {named}");
         if (recorded.PanglossVersion is null || !string.Equals(recorded.PanglossVersion, running.PanglossVersion, StringComparison.Ordinal))

@@ -128,7 +128,7 @@ public sealed record TrialJobInput(
     [JsonPropertyName("canary"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialCanary? Canary { get; init; }
 
-    /// <summary>The Motif and PanGloss builds that queued this Trial, which its runner must share; null on a Trial that recorded none.</summary>
+    /// <summary>The builds that queued this Trial, so a runner of another build stops early. Apply reads the runner's own record.</summary>
     [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialBuild? Build { get; init; }
 
@@ -259,11 +259,12 @@ internal sealed class TrialJobHandler
     internal async Task<JobOutcome?> RunAsync(ClaimedJob claim, ProjectLocator project, CancellationToken cancellationToken)
     {
         var input = TrialJobInput.Parse(claim.Job.InputJson);
-        // A runner left over from another build would otherwise make a Trial that records the queuing build.
-        if (input.Build is { } queued && !queued.IsSameMotifAs(TrialBuildIdentity.Running(null)))
+        var runner = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate());
+        // A runner left over from another build would otherwise spend the whole Trial on a result Apply refuses.
+        if (input.Build is { } queued && !queued.IsSameMotifAs(runner))
             return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, JsonSerializer.Serialize(new
             {
-                detail = $"This runner is {TrialBuildIdentity.Running(null).Describe()}, and the Trial was queued by " +
+                detail = $"This runner is {runner.Describe()}, and the Trial was queued by " +
                     $"{queued.Describe()}. Stop it with `motif worker stop`, then run the Trial again.",
             }));
         ReviewEvidenceState? review = null;
@@ -680,6 +681,7 @@ internal sealed class TrialJobHandler
                         hasReview ? PanGlossInterfaceVersions.StatsCounterSemanticsVersion : null)
                         {
                             Phases = phases.Snapshot(),
+                            Build = runner,
                             ReviewBeforeWarnings = review?.Ledger.BeforeWarnings,
                             ReviewAfterWarnings = review?.Ledger.AfterWarnings,
                             ReviewCandidateFileDigest = review?.Ledger.CandidateFileDigest,
@@ -1156,6 +1158,9 @@ internal sealed class TrialJobHandler
     {
         [JsonPropertyName("phases"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<TrialPhase>? Phases { get; init; }
+        /// <summary>The builds of the process that made this Trial, which Apply compares with its own.</summary>
+        [JsonPropertyName("build"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialBuild? Build { get; init; }
         [JsonPropertyName("reviewBeforeWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<GrammarWarning>? ReviewBeforeWarnings { get; init; }
         [JsonPropertyName("reviewAfterWarnings"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

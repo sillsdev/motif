@@ -224,6 +224,7 @@ public static class ProposalCompareExports
         {
             assessmentIds = afterAssessmentIds,
             reviewAfter = afterPartitions,
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
         }, MotifJson.CreateOptions());
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())

@@ -506,6 +506,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(JobStatus.Completed, completed.Status);
         Assert.True(completed.DryRunPublished);
         Assert.Equal(1, _loader.LoadScratchCacheCount);
+        // The job queued no build, so the one in its result is the runner's own.
+        Assert.Equal(TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()), TrialBuildIdentity.MadeBy(completed.ResultJson));
     }
 
     [Fact]

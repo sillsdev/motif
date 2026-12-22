@@ -48,7 +48,8 @@ internal static class StoredTrialJob
             running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
         var completion = JsonSerializer.Serialize(new { baselineToken = new BaselineRepository(database).GetCurrent(key)?.Token,
             assessmentIds, allWords = false,
-            droppedGrammar = new DroppedGrammar([], 0) }, MotifJson.CreateOptions());
+            droppedGrammar = new DroppedGrammar([], 0),
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()) }, MotifJson.CreateOptions());
         jobs.Transition(running.JobId, SIL.Motif.Contract.Jobs.JobStatus.Completed, completion);
     }
 

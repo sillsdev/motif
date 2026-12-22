@@ -170,6 +170,7 @@ public abstract class ApplyPromotionGatingFixtureBase
             running = jobs.PublishDryRun(running.JobId, dryRunJson, running.Version);
         var completion = JsonSerializer.Serialize(new { baselineToken = baseline, assessmentIds = Array.Empty<string>(),
             allWords = false, droppedGrammar = new DroppedGrammar([], 0),
+            build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             reviewAfter = new[] { new ReviewAfterPartition("ws", afterObservations.Select(row => row.CaseKey).ToArray(), [afterAssessmentId]) } },
             MotifJson.CreateOptions());
         jobs.Transition(running.JobId, scenario switch

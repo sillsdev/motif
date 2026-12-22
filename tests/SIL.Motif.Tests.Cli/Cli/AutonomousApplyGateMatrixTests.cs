@@ -94,7 +94,7 @@ public sealed class AutonomousApplyGateMatrixTests
     [InlineData("current", "apply.trial-gate")]
     [InlineData("other-sha", "apply.trial-build-differs")]
     [InlineData("other-pangloss", "apply.trial-build-differs")]
-    [InlineData("none", "apply.trial-build-differs")]
+    [InlineData("queued-only", "apply.trial-build-differs")]
     public void AutonomousApplyIsRefusedATrialAnotherBuildMade(string build, string code)
     {
         using var fixture = new SqliteProjectFixture();
@@ -211,13 +211,7 @@ public sealed class AutonomousApplyGateMatrixTests
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
         {
             ExpectedLosses = scenario == "partial-expected" ? ["alpha"] : [],
-            Build = build switch
-            {
-                "none" => null,
-                "other-sha" => TrialBuildCheck.Running(null) with { MotifSourceSha = new string('a', 40) },
-                "other-pangloss" => TrialBuildCheck.Running(null) with { PanglossVersion = "0.0.1-other" },
-                _ => TrialBuildCheck.Running(null),
-            },
+            Build = TrialBuildCheck.Running(null),
         };
         ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "33333333-3333-3333-3333-333333333333", null, null)]);
@@ -243,8 +237,17 @@ public sealed class AutonomousApplyGateMatrixTests
             JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
         if (scenario == "pending-latest") return;
         var running = jobs.Transition(job.JobId, JobStatus.Running);
+        // "queued-only" is what a runner too old to record its build leaves: only the queued input names one.
+        var made = build switch
+        {
+            "queued-only" => null,
+            "other-sha" => TrialBuildCheck.Running(null) with { MotifSourceSha = new string('a', 40) },
+            "other-pangloss" => TrialBuildCheck.Running(null) with { PanglossVersion = "0.0.1-other" },
+            _ => TrialBuildCheck.Running(null),
+        };
         var completion = JsonSerializer.Serialize(new
         {
+            build = made,
             baselineToken = baseline,
             assessmentIds = Array.Empty<string>(),
             allWords = false,

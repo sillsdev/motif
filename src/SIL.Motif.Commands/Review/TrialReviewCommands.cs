@@ -57,9 +57,10 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (request.Latest)
         {
             var identity = LatestReport(request.ProjectKey, request.ProposalId, job!.JobId);
-            var frozen = SIL.Motif.Worker.Jobs.TrialJobInput.Parse(new JobRepository(_database).Get(job.JobId)!.InputJson);
+            var stored = new JobRepository(_database).Get(job.JobId)!;
+            var frozen = SIL.Motif.Worker.Jobs.TrialJobInput.Parse(stored.InputJson);
             return BoundLatest(new TrialJobResult(request.ProposalId, job.JobId, job.Status, identity?.Id, identity?.Digest)
-                { Affected = frozen.Affected, Canary = frozen.Canary, Build = frozen.Build });
+                { Affected = frozen.Affected, Canary = frozen.Canary, Build = SIL.Motif.Worker.Jobs.TrialBuildIdentity.MadeBy(stored.ResultJson) });
         }
         if (job is not null && !JobStateMachine.IsTerminal(job.Status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId,

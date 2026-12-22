@@ -92,4 +92,26 @@ public sealed class TrialBuildCheckTests
         Assert.Equal(dev.UnstampedBuildId, TrialBuildIdentity.Describe(null, "0.3.6").UnstampedBuildId);
         Assert.Null(TrialBuildIdentity.Describe(Sha, "0.3.6").UnstampedBuildId);
     }
+
+    [Fact]
+    public void ARebuiltCommandsAssemblyChangesTheUnstampedIdThoughTheRunnerDoesNotLoadIt()
+    {
+        var copy = Directory.CreateTempSubdirectory("motif-build-id-").FullName;
+        try
+        {
+            foreach (var file in Directory.GetFiles(AppContext.BaseDirectory, "SIL.Motif.*.dll"))
+                File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+            var before = TrialBuildIdentity.Identify(copy);
+            Assert.Equal(TrialBuildIdentity.Describe(null, "0.3.6").UnstampedBuildId, before);
+
+            // Another assembly's bytes under its name carry another module id, as a rebuild would.
+            File.Copy(Path.Combine(copy, "SIL.Motif.Help.dll"), Path.Combine(copy, "SIL.Motif.Commands.dll"), overwrite: true);
+
+            Assert.NotEqual(before, TrialBuildIdentity.Identify(copy));
+        }
+        finally
+        {
+            Directory.Delete(copy, recursive: true);
+        }
+    }
 }

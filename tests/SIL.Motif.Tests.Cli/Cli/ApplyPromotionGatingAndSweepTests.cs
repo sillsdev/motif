@@ -121,13 +121,16 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         }
     }
 
-    [Fact]
-    public void APersonsApplyIsRefusedEvidenceAnotherBuildsTrialMadeUnlessForced()
+    [Theory]
+    [InlineData("another-source")]
+    [InlineData("queued-only")]
+    public void APersonsApplyIsRefusedEvidenceAnotherBuildsTrialMadeUnlessForced(string recorded)
     {
         var proposalId = FinalizeAndTrial("other-build-evidence", "gate protected gloss");
         using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
-        StampStoredTrialsWithAnotherSource();
+        if (recorded == "another-source") StampStoredTrialsWithAnotherSource();
+        else RemoveTheRunnersBuildFromStoredResults();
         var request = new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person,
             new ApplyAttribution("Review confirmed"), NoTrial: true);
 
@@ -139,15 +142,41 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.True(forced.Succeeded, forced.Refusal?.Message);
     }
 
-    private void StampStoredTrialsWithAnotherSource()
+    private void StampStoredTrialsWithAnotherSource() => ChangeStoredResults(
+        "UPDATE Jobs SET ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) " +
+        "WHERE json_extract(ResultJson, '$.build') IS NOT NULL");
+
+    // The queued input keeps its build, as it does when a runner too old to record one makes the Trial.
+    private void RemoveTheRunnersBuildFromStoredResults() => ChangeStoredResults(
+        "UPDATE Jobs SET ResultJson = json_remove(ResultJson, '$.build') " +
+        "WHERE json_extract(ResultJson, '$.build') IS NOT NULL");
+
+    private void ChangeStoredResults(string sql)
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.build.motifSourceSha', $sha) " +
-            "WHERE json_extract(InputJson, '$.build') IS NOT NULL";
+        command.CommandText = sql;
         command.Parameters.AddWithValue("$sha", new string('a', 40));
         Assert.True(command.ExecuteNonQuery() > 0);
+    }
+
+    [Fact]
+    public void ApplyProposalRefusesANewerTrialOfAnotherBuildThoughThisBuildMadeTheEvidence()
+    {
+        var proposalId = FinalizeAndTrial("proposal-newer-build", "newer build gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        StoredTrialJob.Record(_fwDataPath, proposalId);
+        // The Trial with no Assessment is the newest, so it is the one whose Dry Run Apply would bind.
+        ChangeStoredResults("UPDATE Jobs SET CreatedUtc = '2099-01-01T00:00:00Z', " +
+            "ResultJson = json_set(ResultJson, '$.build.motifSourceSha', $sha) " +
+            "WHERE json_extract(ResultJson, '$.build') IS NOT NULL AND json_array_length(ResultJson, '$.assessmentIds') = 0");
+
+        var refused = PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
+
+        Assert.Equal("apply.trial-build-differs", refused.Refusal?.Code);
+        Assert.Equal("proposed", GetRecord(proposalId).Status);
     }
 
     [Theory]

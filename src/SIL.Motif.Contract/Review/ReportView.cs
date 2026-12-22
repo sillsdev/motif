@@ -1371,7 +1371,7 @@ public sealed record TrialJobResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
 
-    /// <summary>The builds that queued the job, as the report and receipt state them; read by <c>--latest</c>, null otherwise.</summary>
+    /// <summary>The builds that made the Trial, null until it finishes; read by <c>--latest</c>, null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SIL.Motif.Contract.Responses.TrialBuild? Build { get; init; }
 
