@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Contract.Ids;
@@ -16,10 +17,10 @@ internal static class BaselineParseUseReader
     /// <summary>
     /// The parse of the project's current Baseline when the Dry Run runs against it; otherwise a plain reason there is none.
     /// </summary>
-    internal static BaselineParseUse Read(MotifDatabase database, BaselineRepository baselines, string workspaceKey, string fwDataPath)
+    internal static BaselineParseUse Read(MotifDatabase database, BaselineRepository baselines, string workspaceKey, BaselineToken frozen)
     {
         var current = baselines.GetCurrent(workspaceKey);
-        if (current is null || !string.Equals(current.FwDataPath, fwDataPath, StringComparison.Ordinal))
+        if (current is null || current.Token != frozen)
             return BaselineParseUse.None("This Dry Run does not run against the project's current Baseline, so there is no Baseline parse to read.");
         var tokenJson = JsonSerializer.Serialize(current.Token, MotifJson.CreateOptions());
         var assessment = new AssessmentRepository(database).ReadLatestBaselineAssessment(AssessmentKind.Coverage.ToStoredKind(), tokenJson);

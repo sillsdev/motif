@@ -100,11 +100,10 @@ public static class ProjectJobHandlers
             new BaselineRefreshBarrier(publish.LoadProject, publish.Release),
             (cache, token) => publish.RefreshAsync(cache, project, token));
         var proposals = new ProposalRepository(database);
-        string? openedPath = null;
+        DryRunJobHandler? running = null;
         var dryRun = new DryRunJobHandler(baselines, proposals, lanes, _ => null,
             (fwDataPath, _) =>
             {
-                openedPath = fwDataPath;
                 // One open of the published Baseline: peeked here for the applied log, consumed later to run.
                 var scratch = new BaselineScratchFactory().OpenSingleUse(fwDataPath);
                 var appliedProposalIds = ProjectAppliedLog.ReadAll(scratch.PeekCache())
@@ -113,7 +112,8 @@ public static class ProjectJobHandlers
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan,
                 plan.Requested.Operations.Any(op => op.Kind == SIL.Motif.Runner.Operations.LexEntryMergeOperationKinds.Merge)
-                    ? BaselineParseUseReader.Read(database, baselines, workspaceKey, openedPath!) : null)));
+                    ? BaselineParseUseReader.Read(database, baselines, workspaceKey, running!.MeasuredToken!) : null)));
+        running = dryRun;
 
         void enqueuePrebuild()
         {
