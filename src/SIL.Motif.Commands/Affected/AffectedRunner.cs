@@ -32,7 +32,11 @@ namespace SIL.Motif.Commands.Affected;
 /// <param name="TracedAgainst">The grammar the after side was read from.</param>
 /// <param name="BuiltFrom">How that grammar was built.</param>
 internal sealed record AffectedRun(AffectedSetResult Set, IReadOnlyList<UniverseWord> Universe, MarkedScreenRun? Screen, int MarksSent,
-    string TracedAgainst, string BuiltFrom);
+    string TracedAgainst, string BuiltFrom)
+{
+    /// <summary>Recomputes <see cref="Set"/> from the Baseline rows as they are now saved, with the same screen answers.</summary>
+    public required Func<AffectedSetResult> Remeasure { get; init; }
+}
 
 /// <summary>The one computation of an Affected Set: <c>query affected</c> reads it and a Trial freezes it.</summary>
 internal static class AffectedRunner
@@ -162,8 +166,23 @@ internal static class AffectedRunner
         var baselineBudget = screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits);
         var forced = requireBaselineRows && baselineBudget is { Count: 0 } && screen is { WholeCorpusReason: null } && universe.Count > 0
             ? BaselineRowsMissing : null;
-        var set = AffectedSet.Compute(universe, marks, screen, baselineBudget, screen is null ? null : LowercasePass.ForCache(before.Cache).LowercaseOf, forced);
-        return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marksSent, after.TracedAgainst, after.BuiltFrom));
+        // Read while the cache is open, so a later Remeasure needs none.
+        var lowered = screen is null ? null : LowercasedForms(universe, LowercasePass.ForCache(before.Cache));
+        Func<string, string?>? lowercaseOf = lowered is null ? null : form => lowered.GetValueOrDefault(form);
+        var set = AffectedSet.Compute(universe, marks, screen, baselineBudget, lowercaseOf, forced);
+        return CommandOutcome<AffectedRun>.Success(new AffectedRun(set, universe, screen, marksSent, after.TracedAgainst, after.BuiltFrom)
+        {
+            Remeasure = () => AffectedSet.Compute(universe, marks, screen,
+                screen is null ? null : BaselineBudgetOf(database, baseline.Token, limits), lowercaseOf),
+        });
+    }
+
+    private static Dictionary<string, string> LowercasedForms(IReadOnlyList<UniverseWord> universe, LowercasePass pass)
+    {
+        var lowered = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var word in universe)
+            if (pass.LowercaseOf(word.Form) is { } form) lowered[word.Form] = form;
+        return lowered;
     }
 
     // Unapplied prerequisites first, then the Proposal, in run order.

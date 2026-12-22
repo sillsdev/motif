@@ -140,7 +140,13 @@ internal static class AssessmentRetention
         return count;
     }
 
-    // Keeps newest keepPerKind and widest words Assessment on current Baseline, plus widest prior until surpassed.
+    /// <summary>
+    /// The Selection name of a run that parsed words with no saved Baseline parse. Such a run is always retained: it holds
+    /// only words no other run held, so evicting it would have a later Trial parse them again.
+    /// </summary>
+    internal const string BaselineRowRepairSelection = "baseline-row-repair";
+
+    // Keeps the newest and widest words runs, a wider prior-Baseline run until surpassed, and every repair run.
     private static HashSet<string> ReadStandaloneRemovable(SqliteConnection connection, SqliteTransaction transaction,
         int keepPerKind)
     {
@@ -170,7 +176,8 @@ internal static class AssessmentRetention
                                   (SELECT b.OwnerAssessmentId FROM AssessmentWordSetBindings b WHERE b.AssessmentId = a.AssessmentId),
                                   a.AssessmentId))
                         ELSE 0
-                   END AS WordCount
+                   END AS WordCount,
+                   a.SelectionName
             FROM Assessments a
             WHERE a.ProposalId IS NULL
             ORDER BY a.SavedUtc DESC, a.AssessmentId DESC;
@@ -185,6 +192,8 @@ internal static class AssessmentRetention
                 var isCurrent = reader.GetInt64(3) != 0;
                 var wordCount = reader.GetInt64(4);
                 removable.Add(id);
+                if (!reader.IsDBNull(5) && reader.GetString(5) == BaselineRowRepairSelection)
+                    keep.Add(id);
                 if (isCurrent)
                 {
                     var count = keptPerKind.GetValueOrDefault(kind);

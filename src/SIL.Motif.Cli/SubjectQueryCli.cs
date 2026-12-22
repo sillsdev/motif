@@ -93,6 +93,8 @@ internal static class SubjectQueryCli
         text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}: {answer["total"]} matched\n");
         if (answer["warnings"] is JsonArray warnings)
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
+        if ((answer["affected"] as JsonObject)?["noBaselineRow"] is { } noRow)
+            text.Append(CultureInfo.InvariantCulture, $"# noBaselineRow: {noRow}\n");
         if (answer["out"] is JsonObject receipt)
             text.Append(CultureInfo.InvariantCulture, $"# wrote {receipt["rows"]} of {answer["total"]} rows to {receipt["path"]} ({receipt["format"]}) {receipt["sha256"]}\n");
         if (answer["expectations"] is JsonObject expectations)

@@ -30,6 +30,14 @@ public static class SelectionCommands
                 saved is null ? null : Project(saved), setupSkipped, parsimony is null ? null : Project(parsimony)));
         });
 
+    // Names a run is saved under for Motif's own use: retention treats those runs differently.
+    private static Refusal? ReservedName(string name) =>
+        name.Trim() is var trimmed && (trimmed == SIL.Motif.Worker.Store.NamedSelectionRepository.ReservedName ||
+            trimmed == SIL.Motif.Worker.Store.AssessmentRetention.BaselineRowRepairSelection)
+            ? new Refusal(RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
+                $"The name '{trimmed}' is reserved. Choose another name.")
+            : null;
+
     /// <summary>
     /// Saves the Selection that Parsimony's Text group measures. The Default Selection is neither read nor changed,
     /// so choosing evidence for Parsimony never moves what the project parses and times.
@@ -40,10 +48,7 @@ public static class SelectionCommands
         if (string.IsNullOrWhiteSpace(request.Name))
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.invalid", FailureReason.InvalidArgument, "A Selection name is required."));
-        if (string.Equals(request.Name.Trim(), SIL.Motif.Worker.Store.NamedSelectionRepository.ReservedName, StringComparison.Ordinal))
-            return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
-                RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
-                "The name 'regression' is reserved. Choose another name."));
+        if (ReservedName(request.Name) is { } reserved) return CommandOutcome<DefaultSelectionResponse>.Refused(reserved);
         if (request.TextIds is { Count: 0 })
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.empty", FailureReason.InvalidArgument,
@@ -104,10 +109,7 @@ public static class SelectionCommands
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
                 "selection.invalid", FailureReason.InvalidArgument,
                 "A Selection name and non-null Text and word lists are required."));
-        if (string.Equals(request.Name.Trim(), SIL.Motif.Worker.Store.NamedSelectionRepository.ReservedName, StringComparison.Ordinal))
-            return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(
-                RefusalCodes.SelectionInvalid, FailureReason.InvalidArgument,
-                "The name 'regression' is reserved. Choose another name."));
+        if (ReservedName(request.Name) is { } reserved) return CommandOutcome<DefaultSelectionResponse>.Refused(reserved);
         var invalidLimits = request.Limits?.ValidationError();
         if (request.Limits is null || invalidLimits is not null)
             return CommandOutcome<DefaultSelectionResponse>.Refused(new Refusal(

@@ -30,7 +30,9 @@ public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarn
     public string? AffectedNote => Affected is null ? null
         : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
             ? $"affected: the whole corpus, {Affected.Count:N0} words ({Affected.WholeCorpusReason})"
-            : $"affected: {Affected.Count:N0} of {Affected.UniverseWords:N0} words ({Affected.Digest})";
+            : $"affected: {Affected.Count:N0} of {Affected.UniverseWords:N0} words ({Affected.Digest})" +
+              (Affected.RepairedBaselineRows > 0 ? $"; parsed {Affected.RepairedBaselineRows:N0} words with no saved Baseline parse" : "") +
+              (Affected.NoBaselineRow > 0 ? $"; {Affected.NoBaselineRow:N0} words are UNMEASURED (no saved Baseline parse)" : "");
 }
 
 /// <summary>
@@ -70,7 +72,10 @@ public static class TrialWorkflow
                     return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
             }
             // The words are the Affected Set, computed once the Baseline is current.
-            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken);
+            TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
+                : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
+                    admission, screened, requireExplicitRefresh, cancellationToken);
+            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair);
             if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
             request = frozen.Value!;
             var resolved = JobCommands.ResolveTrialWords(request);

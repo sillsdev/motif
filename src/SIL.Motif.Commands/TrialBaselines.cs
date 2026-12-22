@@ -2,6 +2,7 @@ using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
@@ -46,6 +47,19 @@ public static class TrialBaselines
             admission: admission, reuseBefore: true, writingSystemId: writingSystemId, onPartial: onPartial,
             alsoProtect: alsoProtect, onDispatched: onDispatched, requireExplicitRefresh: requireExplicitRefresh,
             includeWordRows: includeWordRows);
+
+    /// <summary>
+    /// Parses words that have no saved Baseline parse under a Trial's limits and saves them as a standalone Assessment.
+    /// Nothing is reused: stored evidence that could serve them leaves them without a row the budget rule reads.
+    /// </summary>
+    internal static CommandOutcome<AssessCommandResponse> MeasureMissingRows(EnqueueTrialRequest request,
+        IReadOnlyList<string> words, string managedRoot, string? parserPath, TrialLimits? limits, ProjectParseLease? admission,
+        BaselineToken screened, bool requireExplicitRefresh, CancellationToken cancellationToken) =>
+        AssessCommand.AssessWithLimits(new AssessRequest(request.FwDataPath,
+            new SelectionRequest(false, [], words, false, null), NoBackground: request.NoBackground),
+            managedRoot, parserPath ?? PanGlossExecutable.TryLocate(), null, cancellationToken, limits, recordBudgetStop: false,
+            admission: admission, requireExplicitRefresh: requireExplicitRefresh, includeWordRows: false,
+            repair: new BaselineRowRepairRun(screened));
 
     /// <summary>
     /// Takes the project's parse admission for a Trial's before-side measurement, queuing behind a running parse for up to

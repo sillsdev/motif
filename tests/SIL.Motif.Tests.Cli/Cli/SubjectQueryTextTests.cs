@@ -57,4 +57,18 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
         Assert.Contains("  detail\t", text);
         Assert.Contains("id=" + CanonicalId.FromGuid(rich.Template).Value, text);
     }
+
+    [Fact]
+    public void AffectedPrintsTheWordsWithNoSavedBaselineParse()
+    {
+        var answer = new System.Text.Json.Nodes.JsonObject
+        {
+            ["subject"] = "affected", ["at"] = "proposal-1", ["total"] = 0, ["rows"] = new System.Text.Json.Nodes.JsonArray(),
+            ["affected"] = new System.Text.Json.Nodes.JsonObject { ["noBaselineRow"] = 7 },
+        };
+
+        var text = SubjectQueryCli.RenderText(answer, new Dictionary<string, string>(), ["affected"]);
+
+        Assert.Contains("# noBaselineRow: 7\n", text);
+    }
 }

@@ -289,6 +289,12 @@ public static class Trials
             .Select(trial => trial.Listing)
             .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(job.Sample));
 
+    /// <summary>The Proposal's completed Trials that are not working-set Trials, newest first.</summary>
+    internal static IEnumerable<TrialJobListing> CompletedGateJobs(MotifDatabase database, string projectKey, string proposalId) =>
+        IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true)
+            .Select(trial => trial.Listing)
+            .Where(job => job.Status == JobStatus.Completed && !TrialSampleKind.IsWorkingSet(job.Sample));
+
     /// <summary>The gating Trial a gate judges: the newest full-sample Trial, or the newest of any kind when only word-list Trials exist.</summary>
     public static TrialRecord? GateTrialFor(MotifDatabase database, ProjectLocator project, string proposalId,
         string? parserPath = null) =>

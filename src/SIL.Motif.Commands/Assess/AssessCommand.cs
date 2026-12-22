@@ -103,7 +103,7 @@ public static class AssessCommand
         ProjectParseLease? admission = null, bool reuseBefore = false, string? writingSystemId = null,
         Action<IReadOnlyList<ParseWordEvidence>>? onPartial = null, IReadOnlyCollection<string>? alsoProtect = null,
         Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, bool includeWordRows = true)
+        bool requireExplicitRefresh = false, bool includeWordRows = true, BaselineRowRepairRun? repair = null)
     {
         var ownership = WorkspaceOwnership.Bootstrap(managedRoot);
         using var invoker = new PanGlossInvoker(parserPath);
@@ -114,7 +114,7 @@ public static class AssessCommand
             onPartial, onDispatched);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission, limits, recordBudgetStop,
             reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath,
-            includeWordRows);
+            includeWordRows, repair);
     }
 
     /// <summary>
@@ -144,14 +144,14 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits = null, bool recordBudgetStop = true, string? reuseParserPath = null, string? writingSystemId = null,
         IReadOnlyCollection<string>? alsoProtect = null, Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true)
+        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true, BaselineRowRepairRun? repair = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
         {
             return RunMeasured(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
                 frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh,
-                limitParserPath, includeWordRows);
+                limitParserPath, includeWordRows, repair);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
         catch (OutOfMemoryException exception)
@@ -166,7 +166,7 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits, bool recordBudgetStop, string? reuseParserPath, string? writingSystemId,
         IReadOnlyCollection<string>? alsoProtect, Action<IReadOnlyList<string>, string?>? onDispatched,
-        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows)
+        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows, BaselineRowRepairRun? repair)
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
@@ -282,8 +282,10 @@ public static class AssessCommand
 
             onProgress?.Invoke(new AssessmentProgress(
                 AssessmentStage.Capturing, 0, null, "Ensuring a current Baseline exists..."));
-            var baselineOutcome = EnsureBaseline(request.ProjectPath, managedRoot, project, workspaceKey, baselines,
-                requireExplicitRefresh, request.NoBackground);
+            var baselineOutcome = repair is null
+                ? EnsureBaseline(request.ProjectPath, managedRoot, project, workspaceKey, baselines,
+                    requireExplicitRefresh, request.NoBackground)
+                : repair.ScreenedBaseline(project, baselines.GetCurrentPublished(workspaceKey));
             if (!baselineOutcome.Succeeded)
                 return CommandOutcome<AssessCommandResponse>.Refused(baselineOutcome.Refusal!);
             var baseline = baselineOutcome.Value!;
@@ -317,12 +319,13 @@ public static class AssessCommand
             {
                 var cache = baselineReader.Cache;
                 var composed = SelectionComposer.Compose(
-                    cache, selectionRequest, assessments, JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions()));
+                    cache, selectionRequest, assessments, JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions()),
+                    wordsAsSpelled: repair is not null);
                 if (!composed.Succeeded)
                     return CommandOutcome<AssessCommandResponse>.Refused(composed.Refusal!);
                 composition = composed.Value!;
-                if (namedSelection is not null)
-                    composition = composition with { Selection = composition.Selection with { Name = namedSelection } };
+                if ((repair is null ? namedSelection : AssessmentRetention.BaselineRowRepairSelection) is { } name)
+                    composition = composition with { Selection = composition.Selection with { Name = name } };
             }
 
             var population = WordPopulation.ForAssess(
@@ -865,14 +868,17 @@ public static class AssessCommand
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
                 try
                 {
-                    retainedInvocations.Record(retained, pendingRecords, cancellationToken);
+                    // A repair keeps its rows only: with no retained invocation, nothing holds its Baseline copy.
+                    if (repair is null) retainedInvocations.Record(retained, pendingRecords, cancellationToken);
+                    else assessments.RecordBatch(pendingRecords);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
                 }
-                // Retained before any housekeeping so a later failure cannot delete artifacts the saved Assessment uses.
-                foreach (var lease in artifactLeases) lease.Retain();
+                // Retained before housekeeping, so a later failure keeps saved artifacts; a repair's go with its lease.
+                if (repair is null)
+                    foreach (var lease in artifactLeases) lease.Retain();
                 try
                 {
                     var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,

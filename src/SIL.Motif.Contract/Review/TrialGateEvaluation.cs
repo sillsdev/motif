@@ -59,6 +59,12 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Loss,
                 unexpectedCount + " measured word(s) lost their analysis or a confirmed reading and were not listed as expected losses.",
                 lostCount, matched, unexpected, stopped);
+        if (result.Report.Affected is { NoBaselineRow: > 0 } gap)
+            return new TrialGate(TrialGateState.Unmeasured,
+                gap.NoBaselineRow + " word(s) have no saved Baseline parse and were not measured. " + (gap.UnmeasuredReason ??
+                    "Parse every corpus word on the current Baseline, then rerun the Trial. Run: " +
+                    "`motif assess <fwdata> --words <corpus-words-file> --all-wordforms --no-background`"),
+                lostCount, matched, [], stopped);
         if (UnusableReason(result) is { } unusable)
             return new TrialGate(TrialGateState.Unmeasured, unusable, lostCount, matched, unexpected, stopped);
         if (stopped.Length > 0 || stoppedUnknown)

@@ -50,8 +50,21 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// <summary>Words that stayed in the set only because their last Baseline parse stopped or used a limit's margin: <c>budget:*</c> fallbacks.</summary>
     public int BudgetWords { get; init; }
 
-    /// <summary>Words the screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</summary>
+    /// <summary>
+    /// Words the screen said no to that still have no saved Baseline parse once the Trial tried to parse them, so they are
+    /// unmeasured: the gate is not green and they block Apply.
+    /// </summary>
     public int NoBaselineRow { get; init; }
+
+    /// <summary>Words that had no saved Baseline parse and that the Trial parsed on the Before side and saved.</summary>
+    public int RepairedBaselineRows { get; init; }
+
+    /// <summary>
+    /// Why the unmeasured words cannot be measured by assessing them again, and what to do; null when an Assessment
+    /// of the corpus words can measure them.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? UnmeasuredReason { get; init; }
 
     /// <summary>
     /// Words of the declared <c>[gate] word-sets</c> that the Affected Set and the canary did not already hold; the Trial parses them
