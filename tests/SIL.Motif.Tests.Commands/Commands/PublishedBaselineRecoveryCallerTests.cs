@@ -376,6 +376,52 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
         Assert.True(guide.Succeeded, guide.Refusal?.Message);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ParsimonyRunsOnARelocatedCopyAfterItsOwnCapture(bool originalFilesRemoved)
+    {
+        var original = CaptureSeededProject();
+        var originalRoot = ManagedRootOf(original.Baseline.FwDataPath);
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRootsParent, "parser"));
+        var first = await RunParsimony(original.Path, originalRoot, parser);
+
+        var copyFolder = Path.Combine(_managedRootsParent, "copy");
+        CopyDirectory(Path.GetDirectoryName(original.Path)!, copyFolder);
+        var copy = Path.Combine(copyFolder, Path.GetFileName(original.Path));
+        var copyRoot = Path.Combine(_managedRootsParent, "copy-root");
+        var relocated = StoreRelocateCommand.Run(
+            new StoreRelocateRequest(copy, StoreRelocateCommand.ConfirmationPhrase), copyRoot);
+        Assert.True(relocated.Succeeded, relocated.Refusal?.Message);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(copy), copyRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        if (originalFilesRemoved) Directory.Delete(originalRoot, recursive: true);
+
+        var second = await RunParsimony(copy, copyRoot, parser);
+
+        if (originalFilesRemoved) Assert.NotEqual(first.Inputs.BundleId, second.Inputs.BundleId);
+        else Assert.Equal(first.Inputs.BundleId, second.Inputs.BundleId);
+    }
+
+    private static async Task<ParsimonyReportResponse> RunParsimony(string projectPath, string workerRoot,
+        string parserPath)
+    {
+        using var root = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = workerRoot,
+        });
+        var queued = ParsimonyCommands.Enqueue(new EnqueueParsimonyReportRequest(
+            projectPath, MotifProductVersion.CurrentText, "P-adhoc-duplicate"), parserPath);
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parserPath));
+        runner.Start(projectPath);
+        await runner.WhenIdleAsync();
+        var report = ParsimonyCommands.Wait(new WaitForParsimonyReportRequest(
+            projectPath, MotifProductVersion.CurrentText, queued.Value!.JobId, TimeSpan.FromSeconds(30)));
+        Assert.True(report.Succeeded, report.Refusal?.Message);
+        return report.Value!;
+    }
+
     [Fact]
     public void CapturingAProjectInPlaceAgainKeepsItsBaselineAndFolder()
     {
