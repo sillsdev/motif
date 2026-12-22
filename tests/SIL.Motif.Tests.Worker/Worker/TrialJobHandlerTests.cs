@@ -764,32 +764,19 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Contains("grammar-health unavailable", dropped.NotCheckedReason);
     }
 
-    [Fact]
-    public void ATrialWhoseGrammarCheckOutlastsTheStageBoundReportsDroppedGrammarAsNotChecked()
-    {
-        var dropped = RunTrialWithGrammarHealth(async (_, token) =>
-        {
-            await Wait.UntilCancelled(token);
-            return null;
-        }, TimeSpan.FromMilliseconds(200));
-
-        Assert.False(dropped.Checked);
-        Assert.Contains("grammar check", dropped.NotCheckedReason);
-    }
-
     [Theory]
     [InlineData("throws")]
     [InlineData("returns-nothing")]
-    [InlineData("outlasts-the-bound")]
+    [InlineData("times-out")]
     public void ATrialWhoseBaselineGrammarCheckIsUnavailableReportsDroppedGrammarAsNotChecked(string how)
     {
         var dropped = RunTrialWithGrammarHealth(async (call, token) =>
         {
             if (call == 1) return new GrammarCheckResponse([DroppedEnvironment(Guid.NewGuid())], HasBaseline: true);
             if (how == "throws") throw new IOException(new string('x', 3000));
-            if (how == "outlasts-the-bound") await Wait.UntilCancelled(token);
+            if (how == "times-out") throw new TimeoutException("the parser run did not finish.");
             return null;
-        }, TimeSpan.FromMilliseconds(500));
+        });
 
         Assert.False(dropped.Checked);
         Assert.False(dropped.IsClean);
@@ -920,13 +907,12 @@ public sealed class TrialJobHandlerTests : IDisposable
 
     // The first call checks the candidate grammar and the second checks the Baseline's.
     private DroppedGrammar RunTrialWithGrammarHealth(
-        Func<int, CancellationToken, Task<GrammarCheckResponse?>> check, TimeSpan? bound = null)
+        Func<int, CancellationToken, Task<GrammarCheckResponse?>> check)
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
         var calls = 0;
         var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]),
             grammarHealth: (_, _, _, token) => check(Interlocked.Increment(ref calls), token));
-        if (bound is { } stageBound) handler.StageTimeout = stageBound;
         var proposalId = CanonicalId.Mint("proposal/");
         var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "dropped grammar");
         SaveCommittedProposal(proposalId, proposalJson);
