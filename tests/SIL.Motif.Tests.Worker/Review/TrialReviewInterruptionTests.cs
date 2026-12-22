@@ -6,6 +6,7 @@ using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Runtime.Review;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker.Review;
@@ -29,6 +30,23 @@ public sealed class TrialReviewInterruptionTests
         var row = new TrialReviewObservation("a", "first", "capped", Row("first", capped: true, timedOut: true));
         Assert.Equal(Completion.Stopped, row.Completion);
         Assert.Equal(new[] { "time-limit", "work-limit" }, row.StopReasons);
+    }
+
+    [Fact]
+    public void ATimedOutWordThatAlsoHitTheWorkLimitNamesBothAndIsStillNotExcusedAsExpectedCapped()
+    {
+        // The assessor writes a word that hit both limits with the outcome "timed-out".
+        var word = new AssessedWord("first", "timed-out", []) { Morphology = Row("first", capped: true, timedOut: true) };
+        var observed = Assert.Single(TrialReviewEvidence.Observe(Inputs(), ["a"], [word]));
+        Assert.Equal(new[] { "time-limit", "work-limit" }, observed.StopReasons);
+
+        var side = ReviewCaseSideFacts.NotMeasured with { Completion = observed.Completion, StopReasons = observed.StopReasons };
+        var item = new ReviewCaseDelta("a", "first", "first", "ws", false, false, false, [], [], [], [])
+        {
+            Before = side with { Completion = Completion.Complete, StopReasons = [] },
+            After = side,
+        };
+        Assert.False(new TrialGateEvidence(["first"]).ExcusesIncomplete(item, beforeRejected: false));
     }
 
     [Fact]
