@@ -56,12 +56,13 @@ public sealed class MemoryBudgetTests(ITestOutputHelper output)
         Assert.Contains("reading the Trial review", text);
     }
 
-    private static (MemoryBudgetLedger Ledger, List<long> Applied, List<string> Warnings, IDisposable Scope) Configure(Func<long, bool>? applier = null)
+    private static (MemoryBudgetLedger Ledger, List<long> Applied, List<string> Warnings, IDisposable Scope) Configure(Func<long, bool>? applier = null,
+        Func<long>? measure = null)
     {
         var ledger = new MemoryBudgetLedger(1L << 30);
         var applied = new List<long>();
         var warnings = new List<string>();
-        var scope = MemoryBudget.ConfigureForTest(ledger, bytes => { lock (applied) applied.Add(bytes); return applier?.Invoke(bytes) ?? true; }, warnings.Add);
+        var scope = MemoryBudget.ConfigureForTest(ledger, bytes => { lock (applied) applied.Add(bytes); return applier?.Invoke(bytes) ?? true; }, warnings.Add, measure);
         return (ledger, applied, warnings, scope);
     }
 
@@ -119,6 +120,76 @@ public sealed class MemoryBudgetTests(ITestOutputHelper output)
         Assert.False(MemoryBudget.LowerPending);
         Assert.Equal(ledger.LimitBytes, applied[^1]);
         Assert.Single(warnings);
+    }
+
+    private static string ProjectFile(DirectoryInfo folder, string name, long bytes)
+    {
+        var path = Path.Combine(folder.FullName, name + ".fwdata");
+        using var file = File.Create(path);
+        file.SetLength(bytes);
+        return path;
+    }
+
+    [Fact]
+    public void SmallProjectsAreNotMeasuredAndEachAddsAnAllowanceForItsFileSize()
+    {
+        var measured = 0;
+        var (ledger, _, _, scope) = Configure(measure: () => ++measured);
+        using var _scope = scope;
+        var folder = Directory.CreateTempSubdirectory("budget-small");
+
+        MemoryBudget.Open(ProjectFile(folder, "first", 1 << 20), () => 1);
+        var first = ledger.LimitBytes - ledger.BaseBytes;
+        for (var i = 0; i < 5; i++) MemoryBudget.Open(ProjectFile(folder, "later" + i, 1 << 20), () => 1);
+
+        Assert.Equal(0, measured);
+        Assert.Equal((4L << 20) + 4 * (1L << 20) + (32L << 20), first);
+        Assert.Equal(first + 5 * (8L << 20), ledger.LimitBytes - ledger.BaseBytes);
+    }
+
+    [Fact]
+    public void ALargeProjectOpenedAfterSmallOnesAddsExactlyTheHeapItAdded()
+    {
+        var heap = new Queue<long>([1000, 1700]);
+        var (ledger, _, _, scope) = Configure(measure: heap.Dequeue);
+        using var _scope = scope;
+        var folder = Directory.CreateTempSubdirectory("budget-large");
+        MemoryBudget.Open(ProjectFile(folder, "small", 100), () => 1);
+        var afterSmall = ledger.LimitBytes;
+
+        MemoryBudget.Open(ProjectFile(folder, "large", MemoryBudgetLedger.SmallProjectBytes), () => 1);
+
+        Assert.Empty(heap);
+        Assert.Equal(afterSmall + 700, ledger.LimitBytes);
+    }
+
+    [Fact]
+    public void AProjectFileThatCannotBeReadIsMeasured()
+    {
+        var heap = new Queue<long>([1000, 1300]);
+        var (ledger, _, _, scope) = Configure(measure: heap.Dequeue);
+        using var _scope = scope;
+
+        var folder = Directory.CreateTempSubdirectory("budget-gone");
+        MemoryBudget.Open(Path.Combine(folder.FullName, "gone.fwdata"), () => 1);
+
+        Assert.Empty(heap);
+        Assert.Equal(ledger.BaseBytes + 300, ledger.LimitBytes);
+    }
+
+    [Fact]
+    public void ALimitRefusedOnceIsCollectedForAndLoweredWithoutAWarning()
+    {
+        var calls = 0;
+        var (ledger, applied, warnings, scope) = Configure(_ => ++calls != 2);
+        using var _scope = scope;
+
+        MemoryBudget.Open("/projects/garbage.fwdata", () => 1);
+
+        Assert.False(MemoryBudget.LowerPending);
+        Assert.Empty(warnings);
+        Assert.Equal(ledger.LimitBytes, applied[^1]);
+        Assert.Equal(3, applied.Count);
     }
 
     [Fact]

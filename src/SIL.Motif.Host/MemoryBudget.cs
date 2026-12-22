@@ -7,6 +7,7 @@ namespace SIL.Motif.Host;
 
 /// <summary>
 /// What a Motif process may use for its own work: <see cref="DefaultBudgetBytes"/> plus what the first open of each distinct project added.
+/// A large project adds its measured heap; a small one adds <see cref="SmallProjectAllowance"/>, so it costs no forced collection.
 /// Going over throws <see cref="OutOfMemoryException"/>, which the command or job boundary turns into <see cref="Refusal"/>.
 /// </summary>
 public sealed class MemoryBudgetLedger
@@ -16,6 +17,16 @@ public sealed class MemoryBudgetLedger
 
     /// <summary>The budget before any project is opened: 1 GB.</summary>
     public const long DefaultBudgetBytes = 1L << 30;
+
+    /// <summary>A project file below this size is not measured. FieldWorks grammars are larger and keep the exact measurement.</summary>
+    public const long SmallProjectBytes = 4L << 20;
+
+    /// <summary>Above measured first opens: 0.7 MB for a 49 KB file, 2.4 MB for 1 MB.</summary>
+    private const long SmallProjectFloorBytes = 4L << 20;
+    private const long SmallProjectBytesPerFileByte = 4;
+
+    /// <summary>A process's first open also loads what later opens share: about 20 MB.</summary>
+    private const long FirstSmallOpenExtraBytes = 32L << 20;
 
     private readonly object _gate = new();
     private readonly HashSet<string> _opened = new(StringComparer.Ordinal);
@@ -33,6 +44,17 @@ public sealed class MemoryBudgetLedger
 
     /// <summary>True the first time <paramref name="projectKey"/> is seen, so only that open may raise the budget.</summary>
     public bool IsFirstOpen(string projectKey) { lock (_gate) return !_opened.Contains(projectKey); }
+
+    /// <summary>
+    /// The bytes a first open of a small project adds to the budget, computed from its file size; more when no project has
+    /// been opened yet. Null when the file is <see cref="SmallProjectBytes"/> or more, so that open has to be measured.
+    /// </summary>
+    public long? SmallProjectAllowance(long fileBytes)
+    {
+        if (fileBytes >= SmallProjectBytes) return null;
+        lock (_gate)
+            return SmallProjectFloorBytes + SmallProjectBytesPerFileByte * fileBytes + (_opened.Count == 0 ? FirstSmallOpenExtraBytes : 0);
+    }
 
     /// <summary>Records the first open of a project and raises the budget by what it added; a repeat open adds nothing.</summary>
     public long RecordOpen(string projectKey, long addedBytes)
@@ -80,6 +102,7 @@ public static class MemoryBudget
     private static string _processCommand = "motif";
     private static readonly TestHook<Func<long, bool>> ApplierHook = new();
     private static readonly TestHook<Action<string>> WarnHook = new();
+    private static readonly TestHook<Func<long>> MeasureHook = new();
     private static int _observing;
 
     private static long _hostAvailableMemoryBytes;
@@ -178,7 +201,8 @@ public static class MemoryBudget
     private static long _pendingLowerSince;
 
     /// <summary>
-    /// Runs the first open of a project outside the budget and raises the budget by the live heap it added; a repeat open of the
+    /// Runs the first open of a project outside the budget and raises the budget by the live heap it added, or by
+    /// <see cref="MemoryBudgetLedger.SmallProjectAllowance"/> for a small project file; a repeat open of the
     /// same project runs inside the budget and adds nothing. First opens run one at a time, so one never lowers the limit under
     /// another that is still loading and never counts another's memory as its own.
     /// </summary>
@@ -191,12 +215,13 @@ public static class MemoryBudget
             var ledger = _ledger;
             if (!ledger.IsFirstOpen(key)) return open();
             RetryPendingLower();
-            var before = GC.GetTotalMemory(true);
+            var allowance = FileBytes(projectPath) is { } bytes ? ledger.SmallProjectAllowance(bytes) : null;
+            var before = allowance is null ? LiveHeapBytes() : 0;
             Apply(ledger.LimitBytes + AllowanceForFirstOpen());
             T opened;
             try { opened = open(); }
             catch { Lower(ledger.LimitBytes); throw; }
-            var added = GC.GetTotalMemory(true) - before;
+            var added = allowance ?? LiveHeapBytes() - before;
             Lower(ledger.RecordOpen(key, added));
             return opened;
         }
@@ -220,16 +245,32 @@ public static class MemoryBudget
         return _ledger.Refusal(flow?.Command ?? _processCommand, flow?.Operation ?? "running", GC.GetTotalMemory(false));
     }
 
-    /// <summary>Points the budget at a ledger and a limit setter for the returned scope, so a test controls the order and outcome of limit changes.</summary>
-    internal static IDisposable ConfigureForTest(MemoryBudgetLedger ledger, Func<long, bool> applier, Action<string> warn)
+    // A missing or unreadable file counts as large, so its open is measured.
+    private static long? FileBytes(string path)
+    {
+        try { return new FileInfo(path).Length; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // Forces blocking full collections, which is why small projects are not measured.
+    private static long LiveHeapBytes() => MeasureHook.Value is { } measure ? measure() : GC.GetTotalMemory(true);
+
+    /// <summary>
+    /// Points the budget at a ledger, a limit setter and optionally a live-heap reader for the returned scope, so a test
+    /// controls the order and outcome of limit changes and sees which opens are measured.
+    /// </summary>
+    internal static IDisposable ConfigureForTest(MemoryBudgetLedger ledger, Func<long, bool> applier, Action<string> warn,
+        Func<long>? measure = null)
     {
         var previous = _ledger;
         _ledger = ledger;
         Volatile.Write(ref _pendingLowerSince, 0);
         var applierScope = ApplierHook.Set(applier);
         var warnScope = WarnHook.Set(warn);
+        var measureScope = MeasureHook.Set(measure);
         return new ConfigureScope(() =>
         {
+            measureScope.Dispose();
             warnScope.Dispose();
             applierScope.Dispose();
             _ledger = previous;
@@ -269,10 +310,17 @@ public static class MemoryBudget
     /// <summary>Lowers the limit to the budget; if that fails it stays pending and is reported.</summary>
     private static void Lower(long target)
     {
-        if (Apply(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
+        if (Apply(target) || CollectAndApply(target)) { Volatile.Write(ref _pendingLowerSince, 0); return; }
         if (Interlocked.Exchange(ref _pendingLowerSince, Environment.TickCount64 | 1) == 0)
             Warn($"The memory budget could not be lowered to {target >> 20} MB after a project opened, because {GC.GetTotalMemory(false) >> 20} MB of managed memory is still in use; " +
                   "it is tried again at the next command and the next first project open, and until then the limit stays above the budget.");
+    }
+
+    /// <summary>Collects and retries: uncollected garbage can make the runtime refuse.</summary>
+    private static bool CollectAndApply(long target)
+    {
+        GC.Collect();
+        return Apply(target);
     }
 
     /// <summary>Retries a limit that could not be lowered.</summary>
