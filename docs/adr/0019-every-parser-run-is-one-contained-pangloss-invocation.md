@@ -35,7 +35,11 @@ reason is small Trials and Applies waiting 15-45 minutes behind other lanes' bat
 (Threads) is unchanged. The small lane adds no way to start PanGloss: a small run is still one admitted, contained
 invocation of the job that queued it, and only one runs at a time. A Trial's receipt records each run's slot wait and
 overlap seconds, with its class, job and word count in the note, as the parser-slot-wait and parser-overlap phases. One user worker orders projects through the durable queue;
-ordering across users is unspecified. A caller cannot bypass admission because a verb seems quick. Export a candidate's
+ordering across users is unspecified. A caller cannot bypass admission because a verb seems quick.
+The one exception is the parse index's `import` and `batch` for a query, which run beside a Trial or
+assessment: in seven days of invocation records, waiting would have stalled about one query in seven for a median of
+11 minutes, while a query and an assessment together were sampled at no more than 1.6 GiB and no memory kill fell in an
+overlap. `PanGlossIndexBuilderPrepareTests.OnlyTheParseIndexRunsPanGlossWithoutAMachineSlot` pins the single caller. Export a candidate's
 private interchange inputs, build fresh engines for Proposal Assessments, retain results/bounded logs rather than
 engines, and delete ephemeral exports on completion or startup recovery.
 

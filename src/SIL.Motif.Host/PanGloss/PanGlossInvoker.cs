@@ -109,7 +109,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         catch (ParserTerminationUnconfirmedException unconfirmed)
         {
             return new PanGlossOutcome.Incomplete(unconfirmed.Message, string.Empty)
-                { Cause = PanGlossIncompleteCause.Infrastructure };
+                { Cause = PanGlossIncompleteCause.Infrastructure, TerminationUnconfirmed = true };
         }
     }
 
@@ -163,7 +163,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         catch (ParserTerminationUnconfirmedException unconfirmed)
         {
             return [new PanGlossOutcome.Incomplete(unconfirmed.Message, string.Empty)
-                { Cause = PanGlossIncompleteCause.Infrastructure }];
+                { Cause = PanGlossIncompleteCause.Infrastructure, TerminationUnconfirmed = true }];
         }
     }
 
@@ -191,6 +191,11 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             outcome = new PanGlossOutcome.Cancelled();
+        }
+        catch (Exception exception)
+        {
+            frame.Append(Unfinished(note, label, request, exception));
+            throw;
         }
         frame.Append(note.ToRecord(label, request, outcome));
         return outcome;
@@ -227,9 +232,18 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             frame.Append(note.ToRecord(label, request, new PanGlossOutcome.Cancelled()));
             throw;
         }
+        catch (Exception exception)
+        {
+            frame.Append(Unfinished(note, label, request, exception));
+            throw;
+        }
         frame.Append(note.ToRecord(label, request, outcome));
         return outcome;
     }
+
+    private static PanGlossInvocation Unfinished(PanGlossInvocationNote note, string label, PanGlossRequest request,
+        Exception exception) => note.ToRecord(label, request.Subcommand, "incomplete", "failure", exception.Message,
+        (request as PanGlossRequest.Screen)?.KeptScratch);
 
     private async Task<PanGlossOutcome> ExecuteCoreAsync(PanGlossRequest request, PanGlossCleanupScope? cleanup,
         PanGlossContainmentJob containment, TimeSpan cap, CancellationToken token, PanGlossInvocationNote note)
@@ -466,7 +480,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     case ProcessOutcome.TerminationUnconfirmed:
                         return new PanGlossOutcome.Incomplete(
                             "Parser termination could not be confirmed after requesting cancellation.", string.Empty)
-                        { Cause = PanGlossIncompleteCause.Infrastructure };
+                        { Cause = PanGlossIncompleteCause.Infrastructure, TerminationUnconfirmed = true };
                     case ProcessOutcome.Cancelled when stall?.Stalled is { } silence && !cancellationToken.IsCancellationRequested:
                         var hung = (PanGlossRequest.Batch)request;
                         PublishPartial(hung, scratch);

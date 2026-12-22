@@ -571,7 +571,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     private PanGlossOutcome.Completed Run(PanGlossRequest request, string label, string product, TimeSpan cap,
         CancellationToken cancellationToken)
     {
-        var command = request.Subcommand;
         PanGlossOutcome outcome;
         try
         {
@@ -580,19 +579,26 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         catch (FileNotFoundException missing) { throw new RealizesIndexException(missing.Message); }
         if (outcome is PanGlossOutcome.Completed completed) return completed;
         if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
-        throw new RealizesIndexException(outcome switch
+        throw new RealizesIndexException(RefusalText(request, product, outcome));
+    }
+
+    /// <summary>What the index says about a parser run that did not complete.</summary>
+    internal static string RefusalText(PanGlossRequest request, string product, PanGlossOutcome outcome)
+    {
+        var command = request.Subcommand;
+        return outcome switch
         {
             PanGlossOutcome.Refused refused => $"pangloss {command} exited {refused.ExitCode} and wrote no {product}. " + Tail(refused.StandardError),
-            PanGlossOutcome.Incomplete { Cause: PanGlossIncompleteCause.Infrastructure } =>
+            PanGlossOutcome.Incomplete { TerminationUnconfirmed: true } =>
                 $"pangloss {command} was still running after it was stopped, so the cancel is not complete.",
-            PanGlossOutcome.Incomplete incomplete => $"pangloss {command} exited 0 and wrote no {product}. " + Tail(incomplete.StandardError),
+            PanGlossOutcome.Incomplete { Cause: PanGlossIncompleteCause.InvalidEvidence } incomplete => $"pangloss {command} exited 0 and wrote no {product}. " + Tail(incomplete.StandardError),
             PanGlossOutcome.MemoryLimit memory => $"pangloss {command} was stopped by the memory ceiling and wrote no result. " + memory.Kill.Describe(),
             // Only a batch can be stopped for silence, and that message names it; an import has only its deadline.
             PanGlossOutcome.TimedOut timedOut when request is not PanGlossRequest.Batch =>
                 $"pangloss {command} did not finish within {timedOut.Cap.TotalSeconds:0} s, so it was stopped and wrote no result.",
             PanGlossOutcome.Unavailable { StartFailure: { } reason } => $"pangloss {command} did not start: {reason}",
             _ => outcome.Message,
-        });
+        };
     }
 
     public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)

@@ -97,6 +97,9 @@ public abstract record PanGlossOutcome
     public sealed record Incomplete(string Detail, string StandardError) : PanGlossOutcome
     {
         public PanGlossIncompleteCause Cause { get; init; } = PanGlossIncompleteCause.InvalidEvidence;
+
+        /// <summary>Whether the parser was asked to stop and could not be shown gone.</summary>
+        public bool TerminationUnconfirmed { get; init; }
         public override string Message => Detail;
     }
 
