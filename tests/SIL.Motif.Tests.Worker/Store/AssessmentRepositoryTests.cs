@@ -1129,7 +1129,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
 
         using (var transaction = connection.BeginTransaction())
         {
-            AssessmentRepository.InsertRecords(connection, transaction, [record]);
+            AssessmentRepository.InsertRecords(connection, transaction, [record],
+                new Dictionary<string, AssessmentRepository.PlannedDelta>());
             transaction.Commit();
         }
 

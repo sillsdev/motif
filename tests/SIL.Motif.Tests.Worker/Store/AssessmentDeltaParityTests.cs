@@ -18,7 +18,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Store;
 
-/// <summary>A Trial after side kept as a delta reads back as the full copy of it would.</summary>
+/// <summary>A measurement kept as a delta reads back as the full copy of it would.</summary>
 public sealed class AssessmentDeltaParityTests : IDisposable
 {
     private const string Token = "{\"baseline\":true}";
@@ -87,7 +87,12 @@ public sealed class AssessmentDeltaParityTests : IDisposable
         })
         .Reverse().ToArray();
 
-    private void Record(string id, string? baseId, AssessedWord[] words, CanonicalId? proposal, string savedUtc)
+    private void Record(string id, string? baseId, AssessedWord[] words, CanonicalId? proposal, string savedUtc,
+        bool fullWhenMostlyChanged = false) =>
+        _repository.Record(Pending(id, baseId, words, proposal, savedUtc)
+            with { FullWhenMostlyChanged = fullWhenMostlyChanged });
+
+    private NewAssessmentRecord Pending(string id, string? baseId, AssessedWord[] words, CanonicalId? proposal, string savedUtc)
     {
         var forms = words.Select(word => word.Word).ToArray();
         var selection = Selection.Create("all", forms);
@@ -95,8 +100,8 @@ public sealed class AssessmentDeltaParityTests : IDisposable
             "all", forms, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
         var invocation = new BatchInvocationEvidence("inv/" + id, "source.fwdata", "sha256:source", "sha256:parser",
             "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
-        _repository.Record(ProposalCompareExports.NewTestAssessment(id, baseId, Token, scope, selection, invocation, words,
-            savedUtc, proposalId: proposal, intentDigest: proposal is null ? null : "sha256:intent"));
+        return ProposalCompareExports.NewTestAssessment(id, baseId, Token, scope, selection, invocation, words,
+            savedUtc, proposalId: proposal, intentDigest: proposal is null ? null : "sha256:intent");
     }
 
     private string Read(string id)
@@ -117,6 +122,7 @@ public sealed class AssessmentDeltaParityTests : IDisposable
             Totals = _repository.ReadNewestParserTotals(record.Kind).ToString(),
             Work = _repository.ReadWordWorkByPartition([(null, [id])]).OrderBy(item => item.Key.Word, StringComparer.Ordinal)
                 .Select(item => new { item.Key.Word, item.Value.IsIncomplete, item.Value.ParserWork }),
+            Incomplete = _repository.ReadIncompleteWords(id),
             reuse.Count,
             reuse.AnyIncomplete,
             Complete = reuse.CompleteWords?.Order(StringComparer.Ordinal),
@@ -195,4 +201,117 @@ public sealed class AssessmentDeltaParityTests : IDisposable
         write.Parameters.AddWithValue("$hash", hash);
         Assert.Equal(1, write.ExecuteNonQuery());
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void ABeforeSideKeptAsADeltaReadsAsTheFullCopyWouldInEveryField(int changedEvery)
+    {
+        Record("base", null, BaseForms.Select(Base).ToArray(), null, "2026-01-01T00:00:00Z");
+        var rows = BaseForms.Where(form => form != "w07").Append("w99").Select((form, i) => Base(form, i) with
+        {
+            ElapsedMs = 500 + i,
+            ProjectStanding = changedEvery == 4 && i % 8 == 0 ? "changed" : null,
+            ReadingGrades = i % 11 == 0 ? ["candidate"] : ["no-opinion"],
+        }).ToArray();
+        Record("full", null, rows, null, "2026-01-02T00:00:00Z");
+        var full = Read("full");
+        Record("delta", "base", rows, null, "2026-01-03T00:00:00Z", fullWhenMostlyChanged: true);
+
+        Assert.Equal("base", _repository.Get("delta").BaseAssessmentId);
+        Assert.Equal(full, Read("delta"));
+    }
+
+    [Fact]
+    public void AMeasurementMostlyUnlikeItsBaseIsStoredInFull()
+    {
+        Record("base", null, BaseForms.Select(Base).ToArray(), null, "2026-01-01T00:00:00Z");
+        var changed = BaseForms.Select(form => ProposalCompareExports.SyntheticWord(form, parsed: false, work: 1)).ToArray();
+        Record("next", "base", changed, null, "2026-01-02T00:00:00Z", fullWhenMostlyChanged: true);
+
+        Assert.Null(_repository.Get("next").BaseAssessmentId);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("damaged")]
+    public void ABaseThatCannotBeReadGivesAFullCopy(string fault)
+    {
+        var words = BaseForms.Select(Base).ToArray();
+        Record("base", null, words, null, "2026-01-01T00:00:00Z");
+        if (fault == "damaged") Damage("base", "w10");
+
+        Record("next", fault == "missing" ? "gone" : "base",
+            [.. words.Select(word => word.Word == "w10" ? Base("w11", 11) with { Word = "w10" } : word)],
+            null, "2026-01-02T00:00:00Z");
+
+        Assert.Null(_repository.Get("next").BaseAssessmentId);
+        Assert.Equal(words.Length, _repository.Get("next").Words!.Count);
+    }
+
+    [Fact]
+    public void ABaseThatChangedAfterItWasComparedGivesAFullCopy()
+    {
+        var words = BaseForms.Select(Base).ToArray();
+        Record("root", null, words, null, "2026-01-01T00:00:00Z");
+        Record("base", "root", words, null, "2026-01-02T00:00:00Z");
+        var pending = Pending("next", "base", words, null, "2026-01-03T00:00:00Z");
+        var plans = _repository.PlanDeltas([pending]);
+        _repository.PromoteToCurrent("base");
+        Execute("UPDATE Assessments SET BaseAssessmentId = NULL, WorkDeltaPayload = NULL WHERE AssessmentId = 'base';");
+
+        using (var connection = _database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            AssessmentRepository.InsertRecords(connection, transaction, [pending], plans);
+            transaction.Commit();
+        }
+
+        Assert.Null(_repository.Get("next").BaseAssessmentId);
+    }
+
+    [Fact]
+    public void TheDeltaBaseIsTheFullCopyBehindTheNewestMeasurementOfTheSameWords()
+    {
+        var kind = AssessmentKinds.Coverage;
+        Assert.Null(_repository.FindDeltaBase(kind, BaseForms));
+        Record("base", null, BaseForms.Select(Base).ToArray(), null, "2026-01-01T00:00:00Z");
+        Record("delta", "base", BaseForms.Select(Base).ToArray(), null, "2026-01-02T00:00:00Z");
+        Record("other", null, BaseForms.Take(3).Select(Base).ToArray(), null, "2026-01-03T00:00:00Z");
+
+        Assert.Equal("base", _repository.FindDeltaBase(kind, BaseForms));
+    }
+
+    [Fact]
+    public void PruningKeepsTheBaseOfAKeptDeltaAndTheDeltaReadsTheSame()
+    {
+        Record("base", null, BaseForms.Select(Base).ToArray(), null, "2026-01-01T00:00:00Z");
+        Record("delta", "base", BaseForms.Select(Base).ToArray(), null, "2026-01-02T00:00:00Z");
+        var before = Read("delta");
+
+        using (var lease = ProjectParseLease.TryAcquire(_database)!)
+        using (var connection = _database.OpenConnection())
+        using (var transaction = connection.BeginTransaction())
+        {
+            AssessmentRetention.SweepStandalone(connection, transaction, lease,
+                AssessmentRetention.StandaloneRetainedPerKind, []);
+            transaction.Commit();
+        }
+
+        Assert.Equal(before, Read("delta"));
+        Assert.NotNull(_repository.GetHeader("base"));
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    // Leaves one of the word's payloads undecodable.
+    private void Damage(string assessmentId, string form) => Execute(
+        "UPDATE AssessmentWordPayloads SET Payload = x'00FF00' WHERE Hash = (SELECT MorphologyJson FROM AssessedWords " +
+        $"WHERE AssessmentId = '{assessmentId}' AND Word = '{form}');");
 }

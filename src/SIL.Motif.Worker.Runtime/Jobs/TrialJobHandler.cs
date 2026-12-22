@@ -691,10 +691,14 @@ internal sealed class TrialJobHandler
                             };
                         }
                         var matchingBases = baseHeaders.Where(h => string.Equals(h.Kind, updated.Kind, StringComparison.Ordinal)).ToArray();
-                        // An unparsed base word counts as unmeasured only without an Affected Set.
-                        return matchingBases.Length == 1
-                            ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId, FullUnlessBaseCovered = input.Affected is null }
-                            : updated;
+                        var widest = matchingBases.MaxBy(header => ((AssessmentSubject.Words)header.Subject).Selection.Words.Count);
+                        if (widest is null || _assessments is not AssessmentRepository repo) return updated;
+                        // With one record an unparsed base word counts as unmeasured only without an Affected Set.
+                        return updated with
+                        {
+                            BaseAssessmentId = repo.ReadSnapshotOwner(widest.AssessmentId),
+                            FullUnlessBaseCovered = input.Affected is null || matchingBases.Length > 1,
+                        };
                     }).ToArray();
                     records.AddRange(part);
                     reviewAfter.Add(new(group.Partition.WritingSystemId, [],

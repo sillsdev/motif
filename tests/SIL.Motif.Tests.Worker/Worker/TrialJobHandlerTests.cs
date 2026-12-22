@@ -2895,6 +2895,27 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId, includeRestrictedRemoved: true).RemovedWords);
     }
 
+    [Fact]
+    public void TheAfterSideIsADeltaWhenTheBeforeSideIsTwoAssessmentsOfOneKind()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "two before records");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var wide = RecordBeforeSide("before-wide", UnanalysedWordform, "motifa");
+        var narrow = RecordBeforeSide("before-narrow", "motifb");
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness],
+            rawForScope: (scope, _, _) => new AssessmentRaw.WordMeasurements(
+                scope.WordForms.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray())));
+
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, [UnanalysedWordform, "motifa", "motifb"],
+            baselineAssessmentIds: [narrow, wide]));
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        var after = Assert.Single(_assessments.ListByProposal(proposalId));
+        Assert.Equal(wide, _assessments.Get(after.AssessmentId).BaseAssessmentId);
+    }
+
     private string RecordBeforeSide(string assessmentId, params string[] words)
     {
         var scope = ScopeCodec.Write(new StoredScope.Trial(
