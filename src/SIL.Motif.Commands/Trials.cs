@@ -364,8 +364,12 @@ public static class Trials
 
     /// <summary>The Trial job a read names, or the Proposal's newest when no id is given, as a payload-free listing.</summary>
     internal static TrialJobListing? SelectJob(MotifDatabase database, string projectKey, string proposalId, string? jobId = null) =>
-        IdentifyJobs(OrderedListings(database, projectKey).Where(job => jobId is null || job.JobId == jobId),
-            proposalId, requireIdentity: true).FirstOrDefault()?.Listing;
+        SelectJob(OrderedListings(database, projectKey), proposalId, jobId);
+
+    /// <summary>As above, from listings already read, newest first.</summary>
+    internal static TrialJobListing? SelectJob(IReadOnlyList<TrialJobListing> listings, string proposalId, string? jobId) =>
+        IdentifyJobs(listings.Where(job => jobId is null || job.JobId == jobId), proposalId, requireIdentity: true)
+            .FirstOrDefault()?.Listing;
 
     /// <summary>
     /// The Proposal's newest gating Trial: the newest one that is not a working-set Trial. A word-list Trial measures
@@ -373,8 +377,11 @@ public static class Trials
     /// Trial is never of this Proposal at all.
     /// </summary>
     internal static TrialJobListing? SelectGateJob(MotifDatabase database, string projectKey, string proposalId) =>
-        IdentifyJobs(OrderedListings(database, projectKey), proposalId, requireIdentity: true)
-            .Select(trial => trial.Listing)
+        SelectGateJob(OrderedListings(database, projectKey), proposalId);
+
+    /// <summary>As above, from listings already read, newest first.</summary>
+    internal static TrialJobListing? SelectGateJob(IReadOnlyList<TrialJobListing> listings, string proposalId) =>
+        IdentifyJobs(listings, proposalId, requireIdentity: true).Select(trial => trial.Listing)
             .FirstOrDefault(job => !TrialSampleKind.IsWorkingSet(job.Sample));
 
     /// <summary>The Proposal's completed Trials that are not working-set Trials, newest first.</summary>
@@ -580,7 +587,9 @@ public static class Trials
         var evidenceFreshness = !completed
             ? null
             : context.Review.EvidenceFreshness(job, proposalId, newest, context.ReadIntentDigest,
-                () => current?.Baseline.Token, context.GetSharedAssessmentHeader, (input, proposalId, intentDigest));
+                () => current?.Baseline.Token, context.GetSharedAssessmentHeader, (input, proposalId, intentDigest),
+                // Selecting a listing walks every Trial's stored result, so the list selects from those it holds.
+                context.Summaries is null ? null : context.Jobs);
         var freshness = evidenceFreshness is null ? TrialFreshness.Incomplete : ToTrialFreshness(evidenceFreshness);
         DateTimeOffset? completedUtc = JobStateMachine.IsTerminal(job.Status)
             ? DateTimeOffset.Parse(job.UpdatedUtc, System.Globalization.CultureInfo.InvariantCulture)

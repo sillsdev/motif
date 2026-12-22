@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -47,7 +48,14 @@ internal sealed class ProposalSummaries
     public static byte[] Hash(SqliteConnection store, string table, string column, long rowId)
     {
         using var blob = new SqliteBlob(store, table, column, rowId, readOnly: true);
-        return SHA256.HashData(blob);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = ArrayPool<byte>.Shared.Rent(1 << 17);
+        try
+        {
+            for (int read; (read = blob.Read(buffer, 0, buffer.Length)) > 0;) hash.AppendData(buffer, 0, read);
+            return hash.GetHashAndReset();
+        }
+        finally { ArrayPool<byte>.Shared.Return(buffer); }
     }
 
     /// <summary>The summary made from the text with this hash, or null when none can be trusted.</summary>
