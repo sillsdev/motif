@@ -42,6 +42,7 @@ public static class ScratchCopies
 
     private static bool TryShare(FileStream source, FileStream destination)
     {
+        if (!HostPlatform.IsLinux) return false;
         if (NativeFiles.TryShareBlocks(source.SafeFileHandle, destination.SafeFileHandle)) return true;
         // A refused clone can leave part of the file behind.
         destination.SetLength(0);

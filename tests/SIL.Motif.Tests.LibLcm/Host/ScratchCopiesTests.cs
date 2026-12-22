@@ -1,7 +1,38 @@
+using System.Diagnostics;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 
 namespace SIL.Motif.Tests.Host;
+
+/// <summary>Skips unless <c>cp</c>, which shares no code with Motif, can clone a file in the build output's folder.</summary>
+public sealed class CloneCapableFactAttribute : FactAttribute
+{
+    public CloneCapableFactAttribute()
+    {
+        if (!HostPlatform.IsLinux || !CanClone(AppContext.BaseDirectory))
+            Skip = "The build output's file system does not share file blocks (cp --reflink=always fails there).";
+    }
+
+    private static bool CanClone(string folder)
+    {
+        var source = Path.Combine(folder, "clone-probe-" + Guid.NewGuid().ToString("N"));
+        var copy = source + ".copy";
+        try
+        {
+            File.WriteAllBytes(source, new byte[8192]);
+            var start = new ProcessStartInfo("cp");
+            foreach (var argument in new[] { "--reflink=always", source, copy }) start.ArgumentList.Add(argument);
+            return ToolProcess.Run(start).ExitCode == 0;
+        }
+        finally
+        {
+            File.Delete(source);
+            File.Delete(copy);
+        }
+    }
+}
 
 /// <summary>
 /// Each case runs on the temporary folder's file system and on the build output's, so that where either one shares
@@ -46,6 +77,21 @@ public sealed class ScratchCopiesTests : IDisposable
 
         Assert.Equal(bytes, File.ReadAllBytes(copy));
         Assert.Equal(bytes, File.ReadAllBytes(fromHandle));
+    }
+
+    [CloneCapableFact]
+    public void AFolderThatSharesBlocksGivesACloneWithTheSourcesBytes()
+    {
+        var bytes = Bytes(200_003, 5);
+        var source = Path.Combine(_beside, "source");
+        var copy = Path.Combine(_beside, "copy");
+        File.WriteAllBytes(source, bytes);
+
+        using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (var output = new FileStream(copy, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            Assert.True(NativeFiles.TryShareBlocks(input.SafeFileHandle, output.SafeFileHandle));
+
+        Assert.Equal(bytes, File.ReadAllBytes(copy));
     }
 
     [Fact]

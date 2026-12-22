@@ -44,6 +44,7 @@ public static class NativeFiles
     [DllImport("libc", EntryPoint = "close")]
     private static extern int Close(int descriptor);
 
+    // ioctl is variadic: this fixed signature is safe only under the Linux guard, never on Apple arm64.
     [DllImport("libc", EntryPoint = "ioctl")]
     private static extern int Ioctl(SafeFileHandle descriptor, nuint request, SafeFileHandle argument);
 #pragma warning restore SYSLIB1054
