@@ -144,7 +144,7 @@ internal static class BaselineBudget
     private static BaselineWordBudget Of(string storedOutcome, long? parserWork, int? elapsedMs,
         bool morphologyTimedOut, bool morphologyCapped, TrialBudget trial, string? retryStopped)
     {
-        var ending = ParseEnding.Of(storedOutcome, morphologyCapped, morphologyTimedOut);
+        var ending = ParseEnding.Of(storedOutcome, timedOut: morphologyTimedOut, capped: morphologyCapped);
         var stopped = ending.HitMemoryLimit ? AffectedFallbacks.BaselineOom
             : ending.HitTimeLimit ? AffectedFallbacks.BaselineTimeout
             : ending.HitWorkLimit ? AffectedFallbacks.BaselineCap

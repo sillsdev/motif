@@ -139,12 +139,23 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     [InlineData("capped", true, false)]
     [InlineData("skipped", false, false)]
     [InlineData("timed-out", false, true)]
+    [InlineData("analysed", false, false, true)]
+    [InlineData("analysed", false, false, false, "no projection")]
     public void AcceptNewSetRefusesIncompleteOrSkippedWordsWithoutWriting(string outcome, bool capped,
-        bool timedOut)
+        bool timedOut, bool invalidShape = false, string? unavailable = null)
     {
-        var scenario = NewScenario("accept-" + outcome);
+        var scenario = NewScenario($"accept-{outcome}-{invalidShape}-{unavailable is not null}");
         var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario, [Word(scenario.Word, outcome, [reading], capped, timedOut)]);
+        var word = Word(scenario.Word, outcome, [reading], capped, timedOut);
+        word = word with
+        {
+            Morphology = word.Morphology! with
+            {
+                InvalidShape = invalidShape,
+                Unavailable = unavailable is null ? [] : [unavailable],
+            },
+        };
+        RecordAssessment(scenario, [word]);
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
 
         var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,

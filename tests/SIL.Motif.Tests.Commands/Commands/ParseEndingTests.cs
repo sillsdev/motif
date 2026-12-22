@@ -1,11 +1,15 @@
 using System.Linq;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -119,6 +123,21 @@ public sealed class ParseEndingTests
 
         Assert.Equal(incomplete, Assert.Single(AssessmentMaterial.From(new AssessmentRaw.Batch(batch))).IsIncomplete);
     }
+
+    // No assessor writes this pair; the time limit rule still reads it as a memory stop, not a time stop.
+    [Fact]
+    public void AMemoryStoppedWordWithATimedOutFlagDoesNotMakeAShorterTimeLimitIncomparable()
+    {
+        var word = new AssessedWord("w", "memory-capped", []) { Morphology = Evidence(timedOut: true) };
+
+        Assert.True(TrialWorkComparison.AreCompatible(Recorded(1_000, word), Recorded(3_000, word), sameBaseline: true));
+    }
+
+    private static AssessmentRecord Recorded(int timeoutMs, AssessedWord word) => new("a", null, null, "pangloss",
+        "Coverage", "{}", "scope", new AssessmentSubject.Words(Selection.Create("s", [word.Word]), "none", "1"), "token",
+        null, null, "source", null, null, null, "2020-01-01T00:00:00Z",
+        new AssessmentRecordDetails.Words([word], new BatchInvocationEvidence("i", null, "source", "parser", null,
+            "words", null, "tsv", null, "stderr", timeoutMs, ParserWorkLimit.Default, 1)));
 
     private static ParseWordEvidence Evidence(bool capped = false, bool timedOut = false, bool invalid = false,
         params string[] unavailable) =>
