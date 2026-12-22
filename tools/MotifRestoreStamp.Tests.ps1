@@ -14,7 +14,7 @@ function Test-RestoreSkipped {
     param([string] $Root, [string] $Target)
     $snapshot = Get-MotifTreeSnapshot -RepoRoot $Root
     $key = Get-MotifRestoreGateKey -Snapshot $snapshot -RelativeTarget $Target
-    return (Start-MotifGate -RepoRoot $Root -Name "restore-$($Target -replace '[/\\]', '_')" -Key $key -TreeHash $snapshot.Hash -Peek).Skip
+    return (Start-MotifGate -RepoRoot $Root -Name "restore-$($Target -replace '[/\\]', '_')" -Key $key -Snapshot $snapshot -Peek).Skip
 }
 
 $savedStamps = $env:MOTIF_GATE_STAMPS

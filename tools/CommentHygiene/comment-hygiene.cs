@@ -259,6 +259,7 @@ internal static class CommentHygiene
             : "." + Path.DirectorySeparatorChar + relative;
     }
 
+    // Anything read here or elsewhere must match this gate's inputs in tools/MotifGateStamp.psm1.
     private static List<string> CollectSourceFiles()
     {
         var files = new List<string>();

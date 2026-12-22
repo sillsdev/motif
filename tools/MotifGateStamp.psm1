@@ -79,14 +79,9 @@ function Get-MotifSha256 {
 
 <#
   .SYNOPSIS
-  The git blob hash of every file in the working tree that git tracks or would add (edits included), or $null.
-
-  .DESCRIPTION
-  Tracked files plus untracked files git does not ignore, minus tracked files deleted from disk. `git
-  hash-object` reads each file's current content, so an uncommitted edit changes the hash exactly as a commit
-  would. Returns $null when git cannot answer, so the caller runs its gate.
+  The repository-relative names of the files git tracks or would add, sorted, or $null when git cannot answer.
 #>
-function Get-MotifTreeSnapshot {
+function Get-MotifTreeNames {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot)
 
@@ -96,33 +91,175 @@ function Get-MotifTreeSnapshot {
         if ($LASTEXITCODE -ne 0) { return $null }
         $deletedText = (& git ls-files -z -d 2>$null) -join ''
         if ($LASTEXITCODE -ne 0) { return $null }
-        $deleted = [Collections.Generic.HashSet[string]]::new([string[]] @($deletedText -split "`0" | Where-Object { $_ }), [StringComparer]::Ordinal)
-        $names = @($listed -split "`0" | Where-Object { $_ -and -not $deleted.Contains($_) } | Sort-Object -Unique -CaseSensitive)
-        if ($names.Count -eq 0) { return $null }
-        $hashes = @($names | & git hash-object --stdin-paths 2>$null)
-        if ($LASTEXITCODE -ne 0 -or $hashes.Count -ne $names.Count) { return $null }
-        $files = [ordered]@{}
-        $builder = [Text.StringBuilder]::new()
-        for ($index = 0; $index -lt $names.Count; $index++) {
-            $files[$names[$index]] = $hashes[$index]
-            [void] $builder.Append($names[$index]).Append("`0").Append($hashes[$index]).Append("`n")
+        # .NET collections: a pipeline over thousands of names costs about a CPU second.
+        $deleted = [Collections.Generic.HashSet[string]]::new($deletedText.Split([char] 0), [StringComparer]::Ordinal)
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $names = [Collections.Generic.List[string]]::new()
+        foreach ($name in $listed.Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) {
+            if (-not $deleted.Contains($name) -and $seen.Add($name)) { $names.Add($name) }
         }
-        $ambient = Get-MotifAmbientInputs -RepoRoot $RepoRoot
-        return [pscustomobject]@{ Files = $files; Ambient = Get-MotifSha256 $ambient; Hash = Get-MotifSha256 ($builder.ToString() + "`nambient=$ambient") }
+        $names.Sort([StringComparer]::Ordinal)
+        return $names
     }
     finally { Pop-Location }
 }
 
-# The hash of the snapshot's files whose repository-relative path matches the pattern.
+<#
+  .SYNOPSIS
+  One line per named file that any write to it changes, in the order given, or $null when one cannot be read.
+
+  .DESCRIPTION
+  Size and last-write time; on Linux also the status-change time, which a tool that restores the last-write
+  time cannot set back.
+#>
+function Get-MotifWriteMarks {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $Name)
+
+    if ($Name.Count -eq 0) { return , @() }
+    if ($IsLinux) {
+        Push-Location -LiteralPath $RepoRoot
+        try {
+            $marks = @($Name | & xargs -d '\n' stat -L -c '%s|%.9Y|%.9Z' -- 2>$null)
+            $failed = $LASTEXITCODE -ne 0
+            $global:LASTEXITCODE = 0
+        }
+        finally { Pop-Location }
+        if ($failed -or $marks.Count -ne $Name.Count) { return $null }
+        return , $marks
+    }
+    $marks = [string[]]::new($Name.Count)
+    for ($index = 0; $index -lt $Name.Count; $index++) {
+        $info = [IO.FileInfo]::new([IO.Path]::Combine($RepoRoot, $Name[$index]))
+        if (-not $info.Exists) { return $null }
+        $marks[$index] = "$($info.Length)|$($info.LastWriteTimeUtc.Ticks)"
+    }
+    return , $marks
+}
+
+<#
+  .SYNOPSIS
+  The git blob hash of every file in the working tree that git tracks or would add (edits included), or $null.
+
+  .DESCRIPTION
+  Tracked files plus untracked files git does not ignore, minus tracked files deleted from disk. `git
+  hash-object` reads each file's current content, so an uncommitted edit changes the hash exactly as a commit
+  would. Each file's write mark is read before its content, so Test-MotifSnapshotCurrent sees any later write.
+  Returns $null when git cannot answer, so the caller runs its gate.
+#>
+function Get-MotifTreeSnapshot {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    $names = @(Get-MotifTreeNames -RepoRoot $RepoRoot)
+    if ($names.Count -eq 0 -or $null -eq $names[0]) { return $null }
+    $marks = Get-MotifWriteMarks -RepoRoot $RepoRoot -Name $names
+    if ($null -eq $marks) { return $null }
+    Push-Location -LiteralPath $RepoRoot
+    try {
+        $hashes = @($names | & git hash-object --stdin-paths 2>$null)
+        if ($LASTEXITCODE -ne 0 -or $hashes.Count -ne $names.Count) { return $null }
+    }
+    finally { Pop-Location }
+    $files = [ordered]@{}
+    $written = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+    $builder = [Text.StringBuilder]::new()
+    for ($index = 0; $index -lt $names.Count; $index++) {
+        $files[$names[$index]] = $hashes[$index]
+        $written[$names[$index]] = $marks[$index]
+        [void] $builder.Append($names[$index]).Append("`0").Append($hashes[$index]).Append("`n")
+    }
+    $ambient = Get-MotifAmbientInputs -RepoRoot $RepoRoot
+    return [pscustomobject]@{ Files = $files; Marks = $written; Ambient = Get-MotifSha256 $ambient; Hash = Get-MotifSha256 ($builder.ToString() + "`nambient=$ambient") }
+}
+
+<#
+  .SYNOPSIS
+  Whether nothing a gate reads was written, added or removed since the snapshot, without hashing the files again.
+
+  .DESCRIPTION
+  -Inputs is Get-MotifHygieneInputs' patterns; without it every file is one of the gate's inputs. A write that is
+  later reverted still counts, because the gate may have read the file in between.
+#>
+function Test-MotifSnapshotCurrent {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)] $Snapshot, $Inputs)
+
+    $content = if ($Inputs) { $Inputs.Content } else { '' }
+    $named = if ($Inputs -and $Inputs.Names) { $Inputs.Names } else { $content }
+    $now = @(Get-MotifTreeNames -RepoRoot $RepoRoot)
+    if ($now.Count -eq 0 -or $null -eq $now[0]) { return $false }
+    $listed = foreach ($name in $now) { if ($name -cmatch $content -or $name -cmatch $named) { $name } }
+    $then = foreach ($name in $Snapshot.Files.Keys) { if ($name -cmatch $content -or $name -cmatch $named) { $name } }
+    if ((@($listed) -join "`0") -cne (@($then) -join "`0")) { return $false }
+    $read = @(foreach ($name in $then) { if ($name -cmatch $content) { $name } })
+    $marks = Get-MotifWriteMarks -RepoRoot $RepoRoot -Name $read
+    if ($null -eq $marks) { return $false }
+    for ($index = 0; $index -lt $read.Count; $index++) {
+        if ($marks[$index] -cne $Snapshot.Marks[$read[$index]]) { return $false }
+    }
+    return (Get-MotifSha256 (Get-MotifAmbientInputs -RepoRoot $RepoRoot)) -ceq $Snapshot.Ambient
+}
+
+<#
+  .SYNOPSIS
+  The hash of the snapshot's files whose repository-relative path matches the pattern.
+
+  .DESCRIPTION
+  A path that matches only -NamePattern adds its name and not its content, for a reader that only asks whether
+  the file is there.
+#>
 function Get-MotifSubsetHash {
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Pattern)
+    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Pattern, [string] $NamePattern)
 
     $builder = [Text.StringBuilder]::new()
     foreach ($name in $Snapshot.Files.Keys) {
         if ($name -cmatch $Pattern) { [void] $builder.Append($name).Append("`0").Append($Snapshot.Files[$name]).Append("`n") }
+        elseif ($NamePattern -and $name -cmatch $NamePattern) { [void] $builder.Append($name).Append("`n") }
     }
     return Get-MotifSha256 $builder.ToString()
+}
+
+# What every hygiene gate runs from, besides what it scans: its callers, their modules and the SDK's config files.
+$script:HygieneRunner = '^build\.ps1$|^tools/[^/]*\.(ps1|psm1)$|^Motif\.sln$|(^|/)(global\.json|nuget\.config|\.editorconfig|Directory\.[^/]*|[^/]*\.(rsp|globalconfig))$'
+
+# The files each hygiene gate reads. A tool that starts reading something else must add it here.
+$script:HygieneInputs = @{
+    'comment-hygiene' = @{
+        Content = '^(src|tests|spikes|tools)/.*\.(cs|csproj|props|targets)$|^tools/.*\.ps1$|^[^/]*\.(ps1|csproj|props|targets)$'
+        Names = '\.md$' # a comment's Markdown path is only checked to exist
+    }
+    'docs-hygiene' = @{
+        Content = '\.(md|cs|ps1|psm1|json|mjs|ts|yml|yaml|props|targets|csproj|tsv|txt|sh|xml|axaml|astro|toml)$|^tools/DocsHygiene/'
+        Names = '.' # a Markdown link may name any file
+    }
+    'test-hygiene' = @{
+        Content = '^(src|tests|tools)/.*\.cs$|^tools/TestHygiene/'
+        Names = $null
+    }
+}
+
+# The content and name patterns of one hygiene gate's inputs, matched without regard to case.
+function Get-MotifHygieneInputs {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][ValidateSet('comment-hygiene', 'docs-hygiene', 'test-hygiene')][string] $Gate)
+
+    $entry = $script:HygieneInputs[$Gate]
+    [pscustomobject]@{
+        Content = "(?i)($($entry.Content)|$($script:HygieneRunner))"
+        Names = if ($entry.Names) { "(?i)($($entry.Names))" } else { $null }
+    }
+}
+
+# A hygiene gate's key: the files it reads and the ambient build inputs, so no other edit runs it again.
+function Get-MotifHygieneGateKey {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Gate)
+
+    $inputs = Get-MotifHygieneInputs -Gate $Gate
+    $hash = Get-MotifSubsetHash -Snapshot $Snapshot -Pattern $inputs.Content -NamePattern $inputs.Names
+    return Get-MotifGateKey -Part @($Gate, $hash, $Snapshot.Ambient)
 }
 
 # One key from the parts that, with the tree hash, decide a gate's verdict.
@@ -174,7 +311,7 @@ function Write-MotifRestoreStamps {
         $assets = if ($target -cmatch '\.csproj$') { if ($directory) { "$directory/obj/project.assets.json" } else { 'obj/project.assets.json' } } else { $null }
         if ($assets -and -not [IO.File]::Exists((Join-Path $RepoRoot $assets))) { continue }
         $key = Get-MotifRestoreGateKey -Snapshot $snapshot -RelativeTarget $target
-        $gate = Start-MotifGate -RepoRoot $RepoRoot -Name "restore-$($target -replace '[/\\]', '_')" -Key $key -Force -TreeHash $snapshot.Hash
+        $gate = Start-MotifGate -RepoRoot $RepoRoot -Name "restore-$($target -replace '[/\\]', '_')" -Key $key -Force -Snapshot $snapshot
         Complete-MotifGate $gate -State $state
         $written++
     }
@@ -228,13 +365,14 @@ function Start-MotifGate {
         [string] $Key,
         [switch] $Force,
         [switch] $Peek,
-        [string] $TreeHash
+        $Snapshot,
+        $Inputs
     )
 
     $enabled = Test-MotifGateStampsEnabled -RepoRoot $RepoRoot
     $directory = Join-Path $RepoRoot 'bin/.cache/gate-stamps'
     $path = Join-Path $directory ($Name -replace '[^A-Za-z0-9._-]', '_')
-    $gate = [pscustomobject]@{ Name = $Name; Key = $Key; Path = $path; Enabled = $enabled; Skip = $false; RepoRoot = $RepoRoot; TreeHash = $TreeHash }
+    $gate = [pscustomobject]@{ Name = $Name; Key = $Key; Path = $path; Enabled = $enabled; Skip = $false; RepoRoot = $RepoRoot; Snapshot = $Snapshot; Inputs = $Inputs }
     if (-not $enabled) { return $gate }
 
     if (-not $Force -and $Key -and [IO.File]::Exists($path)) {
@@ -280,7 +418,7 @@ function Get-MotifCompileGate {
         Get-MotifGateKey -Part @('compile', $Snapshot.Hash, $Configuration, $Target, $env:LOCAL_NUGET_REPO,
             "newest=$(Get-MotifNewestSourceTicks -RepoRoot $RepoRoot)")
     }
-    Start-MotifGate -RepoRoot $RepoRoot -Name "compile-$($Target -replace '[/\\]', '_')-$Configuration" -Key $key -Force:$Force -Peek:$Peek -TreeHash $Snapshot.Hash
+    Start-MotifGate -RepoRoot $RepoRoot -Name "compile-$($Target -replace '[/\\]', '_')-$Configuration" -Key $key -Force:$Force -Peek:$Peek -Snapshot $Snapshot
 }
 
 <#
@@ -321,11 +459,8 @@ function Complete-MotifGate {
     param([Parameter(Mandatory)] $Gate, [AllowEmptyCollection()][string[]] $State = @())
 
     if (-not $Gate.Enabled -or [string]::IsNullOrEmpty($Gate.Key)) { return }
-    # A tree edited during the run was not what the gate checked, so no stamp.
-    if ($Gate.TreeHash) {
-        $now = Get-MotifTreeSnapshot -RepoRoot $Gate.RepoRoot
-        if ($null -eq $now -or $now.Hash -cne $Gate.TreeHash) { return }
-    }
+    # A file written during the run was not what the gate checked, so no stamp.
+    if ($Gate.Snapshot -and -not (Test-MotifSnapshotCurrent -RepoRoot $Gate.RepoRoot -Snapshot $Gate.Snapshot -Inputs $Gate.Inputs)) { return }
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $Gate.Path) | Out-Null
     $temporary = "$($Gate.Path).tmp-$PID"
     [IO.File]::WriteAllText($temporary, ([ordered]@{ key = $Gate.Key; state = @($State) } | ConvertTo-Json -Compress))
@@ -345,7 +480,7 @@ function Get-MotifGrammarGuardGate {
     $mergeBase = "$(& git -C $RepoRoot merge-base HEAD origin/main 2>$null)".Trim() # "$()" is never null; [string] of no output is, and .Trim() then throws (a shallow CI checkout has no origin/main)
     $global:LASTEXITCODE = 0
     $key = if ($Snapshot) { Get-MotifGateKey -Part @('grammar-guard', $Snapshot.Hash, "full=$FullScan", "base=$mergeBase", "ci=$($env:CI)") }
-    Start-MotifGate -RepoRoot $RepoRoot -Name "grammar-guard-$(if ($FullScan) { 'full' } else { 'changed' })" -Key $key -Force:$Force -TreeHash $Snapshot.Hash
+    Start-MotifGate -RepoRoot $RepoRoot -Name "grammar-guard-$(if ($FullScan) { 'full' } else { 'changed' })" -Key $key -Force:$Force -Snapshot $Snapshot
 }
 
 <#
@@ -437,6 +572,6 @@ function Get-MotifSourceFiles {
     finally { Pop-Location }
 }
 
-Export-ModuleMember -Function Get-MotifRestoreGateKey, Write-MotifRestoreStamps, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash,
+Export-ModuleMember -Function Get-MotifRestoreGateKey, Write-MotifRestoreStamps, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey, Test-MotifSnapshotCurrent,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputAssemblies, Get-MotifAssetsFiles, Start-MotifGate,
     Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Enable-MotifGateStamps, Get-MotifAmbientInputs, Write-MotifSourceSet

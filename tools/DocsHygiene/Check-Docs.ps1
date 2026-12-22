@@ -1,6 +1,7 @@
 param([string]$Root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path)
 $ErrorActionPreference = 'Stop'
 $errors = [System.Collections.Generic.List[string]]::new()
+# Anything read here must match this gate's inputs in tools/MotifGateStamp.psm1.
 $adrDir = Join-Path $Root 'docs/adr'
 $definitions = @{}
 foreach ($file in Get-ChildItem $adrDir -Filter '*.md' | Where-Object Name -match '^\d{4}-') {

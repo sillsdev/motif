@@ -109,12 +109,12 @@ try {
     # An edit during the run leaves no stamp, so edit-then-revert reruns the gate.
     $racing = Get-MotifTreeSnapshot -RepoRoot $root
     $racingKey = Get-MotifGateKey -Part @('racing', $racing.Hash)
-    $racingGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -TreeHash $racing.Hash
+    $racingGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -Snapshot $racing
     Set-Content -LiteralPath (Join-Path $root 'src/b.cs') -Value 'class B { int during; }'
     Complete-MotifGate $racingGate
     Set-Content -LiteralPath (Join-Path $root 'src/b.cs') -Value 'class B {}'
     Assert-Equal $false (Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey).Skip 'An edit during the run, then a revert, reruns the gate.'
-    $steadyGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -TreeHash $racing.Hash
+    $steadyGate = Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey -Snapshot (Get-MotifTreeSnapshot -RepoRoot $root)
     Complete-MotifGate $steadyGate
     Assert-Equal $true (Start-MotifGate -RepoRoot $root -Name 'racing' -Key $racingKey).Skip 'An unchanged tree during the run is stamped.'
 
@@ -246,6 +246,116 @@ try {
         Assert-Equal $true (Test-MotifIdleClass -StatPath $idleStat) 'Policy 5 is SCHED_IDLE.'
         Assert-Equal $false (Test-MotifIdleClass -StatPath $normalStat) 'Policy 0 is normal.'
     }
+
+    # Each hygiene gate runs again for an edit to a file it reads, and not for any other.
+    $hygiene = Join-Path $root 'hygiene-fixture'
+    $gates = 'comment-hygiene', 'docs-hygiene', 'test-hygiene'
+    $fixture = @('src/a.cs', 'tests/t.cs', 'docs/note.md', 'data/table.json', 'data/picture.png', 'build.ps1', 'nuget.config',
+        'tools/CommentHygiene/comment-hygiene.cs', 'tools/DocsHygiene/Check-Docs.ps1', 'tools/TestHygiene/test-hygiene.cs',
+        'tools/MotifGateStamp.psm1', 'tools/TestHygiene/Directory.Build.props')
+    foreach ($relative in $fixture) {
+        $path = Join-Path $hygiene $relative
+        New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+        Set-Content -LiteralPath $path -Value 'one'
+    }
+    & git -C $hygiene init -q
+    function Get-Keys {
+        $snapshot = Get-MotifTreeSnapshot -RepoRoot $hygiene
+        $keys = @{}
+        foreach ($name in $gates) { $keys[$name] = Get-MotifHygieneGateKey -Snapshot $snapshot -Gate $name }
+        $keys
+    }
+    function Assert-Reruns([string] $Relative, [string[]] $Expected, [string] $Value = 'two') {
+        $path = Join-Path $hygiene $Relative
+        $existed = Test-Path -LiteralPath $path
+        $before = Get-Keys
+        New-Item -ItemType Directory -Force -Path (Split-Path $path) | Out-Null
+        Set-Content -LiteralPath $path -Value $Value
+        $after = Get-Keys
+        $changed = @($gates | Where-Object { $before[$_] -cne $after[$_] })
+        Assert-Equal ($Expected -join ',') ($changed -join ',') "Gates rerun after writing $Relative."
+        if ($existed) { Set-Content -LiteralPath $path -Value 'one' } else { Remove-Item -LiteralPath $path }
+    }
+    Assert-Reruns 'src/a.cs' $gates
+    Assert-Reruns 'tests/t.cs' $gates
+    Assert-Reruns 'docs/note.md' 'docs-hygiene'
+    Assert-Reruns 'docs/new.md' 'comment-hygiene', 'docs-hygiene'
+    Assert-Reruns 'data/table.json' 'docs-hygiene'
+    Assert-Reruns 'data/picture.png' @()
+    Assert-Reruns 'data/new.png' 'docs-hygiene'
+    Assert-Reruns 'build.ps1' $gates
+    Assert-Reruns 'nuget.config' $gates
+    Assert-Reruns 'tools/MotifGateStamp.psm1' $gates
+    Assert-Reruns 'tools/CommentHygiene/comment-hygiene.cs' $gates
+    Assert-Reruns 'tools/DocsHygiene/Check-Docs.ps1' 'comment-hygiene', 'docs-hygiene'
+    Assert-Reruns 'tools/TestHygiene/test-hygiene.cs' $gates
+    Assert-Reruns 'tools/TestHygiene/Directory.Build.props' $gates
+
+    # The keys name what each tool reads today. A new read in a tool fails here until its inputs are checked.
+    $repository = Split-Path -Parent $PSScriptRoot
+    $readCalls = '(File|Directory)(\.|\]::)(Read\w*|Open\w*|Exists|GetFiles|EnumerateFiles)\b|new (FileInfo|DirectoryInfo|StreamReader|FileStream)\b|GetEnvironmentVariable|Process\.Start|\bGet-(Content|ChildItem)\b|\bTest-Path\b|\bgit -C\b|\$env:'
+    $expectedReads = @{
+        'tools/CommentHygiene/comment-hygiene.cs' = 'Directory.Exists,Directory.Exists,Directory.GetFiles,File.Exists,File.Exists,File.ReadAllLines,File.ReadAllText,File.ReadLines,new DirectoryInfo'
+        'tools/DocsHygiene/Check-Docs.ps1' = 'File]::ReadAllText,File]::ReadAllText,File]::ReadAllText,Get-ChildItem,git -C,Test-Path,Test-Path,Test-Path'
+        'tools/TestHygiene/test-hygiene.cs' = 'Directory.EnumerateFiles,Directory.Exists,File.Exists,File.ReadAllText,new DirectoryInfo'
+    }
+    foreach ($tool in $expectedReads.Keys) {
+        $source = [IO.File]::ReadAllText((Join-Path $repository $tool))
+        # A token quoted in a rule or a comment is not a read.
+        if ($tool.EndsWith('.cs')) { $source = $source -replace '"(\\.|[^"\\\r\n])*"|(?m)//.*$', '' }
+        $found = @([regex]::Matches($source, $readCalls) | ForEach-Object Value | Sort-Object) -join ','
+        $wanted = @($expectedReads[$tool] -split ',' | Sort-Object) -join ','
+        Assert-Equal $wanted $found "$tool reads files another way; add any new input to its gate in MotifGateStamp.psm1, then update this list."
+    }
+    # Every extension the documentation gate reads is part of its key.
+    $docsSource = [IO.File]::ReadAllText((Join-Path $repository 'tools/DocsHygiene/Check-Docs.ps1'))
+    $listed = [regex]::Match($docsSource, '\$extension -notin @\(([^)]*)\)').Groups[1].Value
+    $extensions = @([regex]::Matches($listed, "'(\.\w+)'") | ForEach-Object { $_.Groups[1].Value })
+    if ($extensions.Count -eq 0) { throw 'Could not read the extension list of Check-Docs.ps1.' }
+    $docsInputs = Get-MotifHygieneInputs -Gate 'docs-hygiene'
+    foreach ($extension in $extensions) {
+        if ("any/file$extension" -cnotmatch $docsInputs.Content) { throw "Check-Docs.ps1 reads $extension files, which its key lacks." }
+    }
+
+    # A write during a gate leaves no stamp, even when undone; a write to a file the gate does not read keeps it.
+    Set-Content -LiteralPath (Join-Path $hygiene '.gitignore') -Value 'bin/'
+    function Get-Stamped([scriptblock] $During) {
+        $snapshot = Get-MotifTreeSnapshot -RepoRoot $hygiene
+        $gate = Start-MotifGate -RepoRoot $hygiene -Name 'test-hygiene' -Force -Snapshot $snapshot `
+            -Key (Get-MotifHygieneGateKey -Snapshot $snapshot -Gate 'test-hygiene') -Inputs (Get-MotifHygieneInputs -Gate 'test-hygiene')
+        & $During
+        Complete-MotifGate $gate
+        Test-Path -LiteralPath $gate.Path
+    }
+    $read = Join-Path $hygiene 'src/a.cs'
+    Assert-Equal $true (Get-Stamped {}) 'A gate over an untouched tree is stamped.'
+    Assert-Equal $false (Get-Stamped { Set-Content -LiteralPath $read -Value 'six' }) 'An edit during the gate leaves no stamp.'
+    Set-Content -LiteralPath $read -Value 'one'
+    Assert-Equal $false (Get-Stamped {
+            Set-Content -LiteralPath $read -Value 'six'
+            Set-Content -LiteralPath $read -Value 'one'
+        }) 'An edit undone during the gate leaves no stamp.'
+    if ($IsLinux) {
+        Assert-Equal $false (Get-Stamped {
+                $before = (Get-Item -LiteralPath $read).LastWriteTimeUtc
+                Set-Content -LiteralPath $read -Value 'six'
+                (Get-Item -LiteralPath $read).LastWriteTimeUtc = $before
+            }) 'A same-size edit that restores the write time leaves no stamp.'
+        Set-Content -LiteralPath $read -Value 'one'
+    }
+    $added = Join-Path $hygiene 'src/added.cs'
+    Assert-Equal $false (Get-Stamped { Set-Content -LiteralPath $added -Value 'new' }) 'A file added during the gate leaves no stamp.'
+    Assert-Equal $false (Get-Stamped { Remove-Item -LiteralPath $added }) 'A file removed during the gate leaves no stamp.'
+    Assert-Equal $true (Get-Stamped { Set-Content -LiteralPath (Join-Path $hygiene 'data/table.json') -Value 'six' }) 'An edit the gate does not read keeps its stamp.'
+
+    # CI never uses stamps, even in a worktree that opted in.
+    Enable-MotifGateStamps -RepoRoot $root
+    $env:MOTIF_GATE_STAMPS = $null
+    $env:CI = 'true'
+    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'CI turns stamps off.'
+    $env:CI = $null
+    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $root) 'The marker turns stamps on outside CI.'
+    $env:MOTIF_GATE_STAMPS = '1'
 }
 finally {
     $env:MOTIF_GATE_STAMPS = $savedStamps

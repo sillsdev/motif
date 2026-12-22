@@ -241,6 +241,11 @@ internal static class TestHygiene
             "src/|!src/SIL.Motif.Host/Store/SqliteConnections.cs"),
     ];
 
+    // Held per row: there are more rows than the static Regex cache holds, so it parsed them again on each line.
+    private static readonly Dictionary<string, Regex> BannedPatterns = BannedSymbols
+        .Where(row => row.Token.StartsWith('~')).Select(row => row.Token).Distinct()
+        .ToDictionary(token => token, token => new Regex(token[1..]));
+
     private static readonly TestAllowance[] BaseAllowlist =
     [
         new("src/SIL.Motif.Host/Output/InvocationOutput.cs", "internal static bool RequireScope { get; set; }",
@@ -827,20 +832,25 @@ internal static class TestHygiene
     /// <summary>Every violation in one file, in line order.</summary>
     internal static IEnumerable<TestViolation> ScanFile(string path, IReadOnlyList<string> lines)
     {
+        var isTool = path.StartsWith("tools/", StringComparison.Ordinal);
+        // Which rows and folder rules apply depends on the path alone, so it is decided once per file.
+        var banned = BannedSymbols.Where(row =>
+            !(row.Token == SetEverywhereToken && MayInstallDefaults(path)) && InScope(path, row.Scope) &&
+            (!isTool || row.Scope.StartsWith(PlatformRoots, StringComparison.Ordinal))).ToArray();
+        var inSource = InScope(path, "src/");
+        var holdsDataPaths = InScope(path, DataPathsScope);
+
         for (var index = 0; index < lines.Count; index++)
         {
             var line = lines[index];
             var number = index + 1;
             if (line.TrimStart().StartsWith("//", StringComparison.Ordinal)) continue;
-            var isTool = path.StartsWith("tools/", StringComparison.Ordinal);
+            var comment = CommentStart(line);
 
-            foreach (var (token, reason, scope) in BannedSymbols)
+            foreach (var (token, reason, _) in banned)
             {
-                if (token == SetEverywhereToken && MayInstallDefaults(path)) continue;
-                if (!InScope(path, scope) || (isTool && !scope.StartsWith(PlatformRoots, StringComparison.Ordinal))) continue;
-                var comment = CommentStart(line);
                 var hits = token.StartsWith('~')
-                    ? Regex.Matches(line, token[1..]).Select(match => match.Index)
+                    ? BannedPatterns[token].Matches(line).Select(match => match.Index)
                     : Occurrences(line, token);
                 foreach (var at in hits)
                 {
@@ -849,9 +859,8 @@ internal static class TestHygiene
                 }
             }
 
-            if (InScope(path, "src/"))
+            if (inSource)
             {
-                var comment = CommentStart(line);
                 if (FactoryGetInstanceAtEol.Match(line[..comment]) is { Success: true } eolFactory && !InsideString(line, eolFactory.Index))
                 {
                     var next = index + 1;
@@ -871,16 +880,17 @@ internal static class TestHygiene
                     "a file's device, inode or file id is read through FileIdentity.Read, the one reader of it");
 
             var osTerm = CaseOsTerm.Match(line);
-            var namedFlag = CaseNamedOsFlag.Match(line);
-            if ((osTerm.Success && osTerm.Index < CommentStart(line) && !InsideString(line, osTerm.Index) &&
+            // The literal test is what the pattern cannot match without; it spares the backtracking on every other line.
+            var namedFlag = line.Contains("OperatingSystem.", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("IsOSPlatform(", StringComparison.OrdinalIgnoreCase) ? CaseNamedOsFlag.Match(line) : Match.Empty;
+            if ((osTerm.Success && osTerm.Index < comment && !InsideString(line, osTerm.Index) &&
                     CaseFold.IsMatch(Statement(lines, index))) ||
-                (namedFlag.Success && namedFlag.Index < CommentStart(line) && !InsideString(line, namedFlag.Index)))
+                (namedFlag.Success && namedFlag.Index < comment && !InsideString(line, namedFlag.Index)))
                 yield return new(path, number, "path-case-policy",
                     "a path's case rule is chosen per OS here; use HostPaths.Comparison, HostPaths.Comparer or HostPaths.Key, which fold case on Windows and macOS");
 
-            if (InScope(path, DataPathsScope))
+            if (holdsDataPaths)
             {
-                var comment = CommentStart(line);
                 foreach (Match match in DataPathLiteral.Matches(line))
                     if (match.Index < comment)
                         yield return new(path, number, "data-path-literal",
@@ -889,19 +899,18 @@ internal static class TestHygiene
 
             if (!path.StartsWith("tests/", StringComparison.Ordinal)) continue;
 
-            var lineComment = CommentStart(line);
             if (path != WaitFixtureFile)
             {
                 foreach (Match wait in RawWait.Matches(line))
                 {
-                    if (wait.Index >= lineComment || InsideString(line, wait.Index)) continue;
+                    if (wait.Index >= comment || InsideString(line, wait.Index)) continue;
                     var arg = wait.Groups["args"].Value.Trim();
                     if (arg.Length == 0 || TokenOnlyWaitArg.IsMatch(arg)) continue;
                     yield return new(path, number, "test-raw-wait", $"a raw timeout wait ({wait.Value}); use Wait.Bound(task, why, timeout)");
                 }
 
                 var boundAt = line.IndexOf("Wait.Bound(", StringComparison.Ordinal);
-                if (boundAt >= 0 && boundAt < lineComment && !InsideString(line, boundAt))
+                if (boundAt >= 0 && boundAt < comment && !InsideString(line, boundAt))
                 {
                     var boundMatch = WaitBoundCall.Match(Statement(lines, index));
                     if (boundMatch.Success)
@@ -920,7 +929,7 @@ internal static class TestHygiene
             {
                 foreach (Match sleep in TestSleep.Matches(line))
                 {
-                    if (sleep.Index >= lineComment || InsideString(line, sleep.Index)) continue;
+                    if (sleep.Index >= comment || InsideString(line, sleep.Index)) continue;
                     if (InfiniteSleepArg.IsMatch(sleep.Groups["args"].Value)) continue;
                     yield return new(path, number, "test-sleep", $"'{sleep.Value}' uses a wall-clock sleep or delay; wait on a signal, SteppedClock, or Wait.Until/Wait.Bound");
                 }
@@ -936,8 +945,8 @@ internal static class TestHygiene
                     yield return new(path, number, "test-short-needle", $"DoesNotContain(\"{text}\") can match inside a random id; assert on a parsed field or a longer anchored needle");
             }
 
-            var jsonKey = JsonKeyNeedle.Match(Statement(lines, index));
-            if (jsonKey.Success && JsonKeyCall.IsMatch(line) && !InsideString(line, jsonKey.Index))
+            if (JsonKeyCall.IsMatch(line) && JsonKeyNeedle.Match(Statement(lines, index)) is { Success: true } jsonKey &&
+                    !InsideString(line, jsonKey.Index))
                 yield return new(path, number, "test-json-key-needle", "a substring match on a JSON key hides a wrong value or nesting; parse the text and assert with JsonAssert");
 
             if (SilentOsGuard.IsMatch(line))
@@ -973,6 +982,7 @@ internal static class TestHygiene
         return quotes % 2 == 1;
     }
 
+    // Anything read here or elsewhere must match this gate's inputs in tools/MotifGateStamp.psm1.
     private static List<TestSourceFile> CollectTestFiles(string repoRoot)
     {
         var files = new List<TestSourceFile>();
