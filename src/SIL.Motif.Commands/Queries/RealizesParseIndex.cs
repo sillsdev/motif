@@ -392,18 +392,47 @@ internal sealed class RealizesParseIndex
     }
 }
 
-/// <summary>The grammar one query parses: what the parser reads of it as a digest, and the input that was digested; disposing removes the private copy.</summary>
-internal sealed class PreparedGrammar(string digest, string path, string? folder) : IDisposable
+/// <summary>
+/// The grammar one query parses: what the parser reads of it as a digest, and the input that was digested, which a remembered digest takes only
+/// when a parse needs it; disposing removes the private copy.
+/// </summary>
+internal sealed class PreparedGrammar : IDisposable
 {
-    /// <summary>What the parser reads, as <c>sha256:</c> and hex.</summary>
-    public string Digest { get; } = digest;
+    private Func<PreparedGrammar>? _take;
+    private string? _path;
+    private string? _folder;
+
+    /// <summary>A grammar whose input is already at <paramref name="path"/>, inside <paramref name="folder"/> when it is a private copy.</summary>
+    public PreparedGrammar(string digest, string path, string? folder) => (Digest, _path, _folder) = (digest, path, folder);
+
+    /// <summary>A grammar known by its <paramref name="remembered"/> digest, whose input <paramref name="take"/> makes on demand.</summary>
+    public PreparedGrammar(string remembered, Func<PreparedGrammar> take) => (Digest, _take) = (remembered, take);
+
+    /// <summary>What the parser reads, as <c>sha256:</c> and hex; <see cref="Take"/> replaces a remembered one that the input does not hold.</summary>
+    public string Digest { get; private set; }
 
     /// <summary>The file the parser is run on.</summary>
-    public string Path { get; } = path;
+    public string Path
+    {
+        get
+        {
+            Take();
+            return _path!;
+        }
+    }
+
+    /// <summary>Makes the input now, so <see cref="Digest"/> is that of the very bytes the parser is given.</summary>
+    public void Take()
+    {
+        if (_take is null) return;
+        var taken = _take();
+        _take = null;
+        (Digest, _path, _folder) = (taken.Digest, taken._path, taken._folder);
+    }
 
     public void Dispose()
     {
-        if (folder is not null) PanGlossIndexBuilder.TryDelete(folder);
+        if (_folder is not null) PanGlossIndexBuilder.TryDelete(_folder);
     }
 }
 
@@ -416,9 +445,10 @@ internal interface IRealizesIndexBuilder
     /// <summary>
     /// Fixes the grammar one query parses: its <see cref="PreparedGrammar.Digest"/> names what the parser reads (never the texts or anything else
     /// in the project) and <see cref="PreparedGrammar.Path"/> is the very input that digest was taken of, which <see cref="Build"/> must be given.
+    /// <paramref name="cacheRoot"/> is the index cache, where a builder may remember digests.
     /// A builder with no parser to ask (a test's recording) answers with the digest of the file's bytes and its writing system store, and the file itself.
     /// </summary>
-    PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) =>
+    PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken) =>
         new(BatchInvocationEvidence.DigestSource(grammarPath), grammarPath, null);
 
     /// <summary>
@@ -463,46 +493,72 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     /// <summary>The parser's bytes, the batch options and the environment settings that shape an answer, so changing any rebuilds the index.</summary>
     public string Identity => _identity ??= "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-        BatchInvocationEvidence.DigestFile(executable) + "\n" + string.Join(' ', _answerOptions) + "\n" +
+        ParserDigest() + "\n" + string.Join(' ', _answerOptions) + "\n" +
         (limits.SecondPass is { } pass ? "second-pass --work-cap " + pass.Work.ToWorkCapArgument() + "\n" : "") +
         string.Join(' ', ParseSettingEnvironment.Select(name => name + "=" + Environment.GetEnvironmentVariable(name))))));
 
     private string? _identity;
 
+    private string? _parserDigest;
+
+    private string ParserDigest() => _parserDigest ??= BatchInvocationEvidence.DigestFile(executable);
+
     /// <summary>
     /// Imports the project with <c>pangloss import</c> into a private folder and digests that snapshot without the texts' import diagnostics and
-    /// the project's name; the snapshot is then the grammar the batch parses, so the key and the parse read the same bytes. A grammar that is already a
-    /// snapshot, or any other file, is copied into the folder as it was read, and digested from those bytes.
+    /// the project's name; the snapshot is then the grammar the batch parses, so the key and the parse read the same bytes. An unchanged project
+    /// gives the digest <see cref="GrammarDigestMemo"/> remembers, and is imported only when <see cref="PreparedGrammar.Take"/> needs its snapshot.
+    /// A grammar that is already a snapshot, or any other file, is copied into the folder as it was read, and digested from those bytes.
     /// </summary>
-    public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken)
+    public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
+    {
+        var extension = Path.GetExtension(grammarPath);
+        if (!extension.Equals(".fwdata", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".fwbackup", StringComparison.OrdinalIgnoreCase))
+            return IntoFolder(folder =>
+            {
+                var bytes = File.ReadAllBytes(grammarPath);
+                var input = Path.Combine(folder, "grammar" + extension);
+                File.WriteAllBytes(input, bytes);
+                return (extension == ".json" ? GrammarContentDigest.OfSnapshot(bytes) : Convert.ToHexStringLower(SHA256.HashData(bytes)), input);
+            });
+        var identity = SourceIdentity(grammarPath);
+        if (identity is null || GrammarDigestMemo.Read(cacheRoot, identity) is not { } remembered)
+            return Import(grammarPath, cacheRoot, cancellationToken).Snapshot;
+        return new PreparedGrammar(remembered, () =>
+        {
+            var (snapshot, stored) = Import(grammarPath, cacheRoot, cancellationToken);
+            // A wrong entry goes, unless this import has just written the right one over it.
+            if (snapshot.Digest != remembered && stored != identity) GrammarDigestMemo.Delete(cacheRoot, identity);
+            return snapshot;
+        });
+    }
+
+    private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());
+
+    /// <summary>A fresh snapshot, and the identity its digest was remembered under, if it was.</summary>
+    private (PreparedGrammar Snapshot, string? Stored) Import(string projectPath, string cacheRoot, CancellationToken cancellationToken)
+    {
+        var stamp = GrammarDigestMemo.StampOf(projectPath);
+        var before = SourceIdentity(projectPath);
+        var partial = false;
+        var snapshot = IntoFolder(folder =>
+        {
+            var input = Path.Combine(folder, "grammar.json");
+            partial = !ImportSnapshot(projectPath, input, cancellationToken);
+            return (GrammarContentDigest.OfSnapshot(File.ReadAllBytes(input)), input);
+        });
+        // A project saved during the import, or read only in part, has no snapshot that stands for these bytes.
+        if (partial || before is null || before != SourceIdentity(projectPath) || stamp != GrammarDigestMemo.StampOf(projectPath))
+            return (snapshot, null);
+        GrammarDigestMemo.Write(cacheRoot, before, snapshot.Digest);
+        return (snapshot, before);
+    }
+
+    private static PreparedGrammar IntoFolder(Func<string, (string Digest, string Input)> fill)
     {
         var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
         try
         {
-            var extension = Path.GetExtension(grammarPath);
-            var project = extension.Equals(".fwdata", StringComparison.OrdinalIgnoreCase) || extension.Equals(".fwbackup", StringComparison.OrdinalIgnoreCase);
-            string input;
-            string digest;
-            if (project)
-            {
-                input = Path.Combine(folder, "grammar.json");
-                ImportSnapshot(grammarPath, input, cancellationToken);
-                digest = GrammarContentDigest.OfSnapshot(File.ReadAllBytes(input));
-            }
-            else if (extension == ".json")
-            {
-                var bytes = File.ReadAllBytes(grammarPath);
-                input = Path.Combine(folder, "grammar.json");
-                File.WriteAllBytes(input, bytes);
-                digest = GrammarContentDigest.OfSnapshot(bytes);
-            }
-            else
-            {
-                var bytes = File.ReadAllBytes(grammarPath);
-                input = Path.Combine(folder, "grammar" + extension);
-                File.WriteAllBytes(input, bytes);
-                digest = Convert.ToHexStringLower(SHA256.HashData(bytes));
-            }
+            var (digest, input) = fill(folder);
             return new("sha256:" + digest, input, folder);
         }
         catch
@@ -512,7 +568,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         }
     }
 
-    private void ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
+    // False when the parser says it built the grammar without the writing systems.
+    private bool ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
     {
         var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { EnvironmentSet = ParseSettings(), Deadline = ParseRunLimits.SecondPassFallbackNet };
         using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", spec.ToStartInfo());
@@ -523,6 +580,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         var exited = RunToExit("import", spec, job, record, cancellationToken);
         if (exited.ExitCode != 0 || !File.Exists(output))
             throw new RealizesIndexException($"pangloss import exited {exited.ExitCode} and wrote no grammar. " + Tail(exited.StandardError));
+        return !exited.StandardError.Contains("Writing-system data for FieldWorks project", StringComparison.Ordinal);
     }
 
     /// <summary>Runs one contained child to its exit; any other ending is thrown once the record notes it.</summary>
@@ -760,7 +818,7 @@ internal static class RealizesParseIndexCache
     internal const string TwinsFolder = "twins";
 
     /// <summary>
-    /// Deletes the least recently used indexes until the cache (<paramref name="root"/> and its <see cref="TwinsFolder"/>, together) is within
+    /// Deletes all but the most recently used <paramref name="keep"/> digest entries, and the least recently used indexes until the cache (<paramref name="root"/> and its <see cref="TwinsFolder"/>, together) is within
     /// <see cref="KeepBytes"/> and <see cref="KeepIndexes"/>, never the one just <paramref name="written"/>, and stale temporary, lock and holder files
     /// of <paramref name="root"/>; each delete is its own best effort. Indexes named by an earlier key age out here like any other file.
     /// </summary>
@@ -789,6 +847,7 @@ internal static class RealizesParseIndexCache
                 }
                 else Try(other);
             }
+            foreach (var entry in pool.EnumerateFiles("*" + GrammarDigestMemo.Extension).OrderByDescending(file => file.LastWriteTimeUtc).Skip(keep).ToList()) Try(entry);
             foreach (var marker in directory.EnumerateFiles("*.retried").Concat(directory.EnumerateFiles("*.net")).Where(file => !File.Exists(file.FullName[..^(file.Extension.Length)])).ToList()) Try(marker);
             var stale = DateTime.UtcNow.AddDays(-1);
             foreach (var orphan in directory.EnumerateFiles("*.tmp").Concat(directory.EnumerateFiles("*.lock")).Concat(directory.EnumerateFiles("*.holder")).Concat(directory.EnumerateFiles("*.wait.*")).Where(file => file.LastWriteTimeUtc < stale).ToList())
@@ -893,7 +952,7 @@ internal static class RealizesParseIndexCache
         words = Keys(words);
         try
         {
-            using var grammar = builder.Prepare(grammarPath, cancellationToken);
+            using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
             var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
             if (!File.Exists(path)) return null;
             using var stream = File.OpenRead(path);
@@ -915,15 +974,30 @@ internal static class RealizesParseIndexCache
         words = Keys(words);
         var clock = Stopwatch.StartNew();
         var rateFile = Path.Combine(root, BuildRateFile);
-        using var grammar = builder.Prepare(grammarPath, cancellationToken);
-        var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
+        using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
+        string PathNow() => Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
+        var path = PathNow();
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
-        if (TryRead(path, notice) is { } hit0)
+        var stored = TryRead(path, notice);
+        // A parse is due, so take the input now and key on what it really holds.
+        var due = builder.CanBuild && (stored is null || HasWordsToParse(path, stored, builder));
+        if (due)
         {
-            var hit = builder.CanBuild ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
+            var keyed = grammar.Digest;
+            grammar.Take();
+            if (grammar.Digest != keyed)
+            {
+                path = PathNow();
+                stored = TryRead(path, notice);
+            }
+        }
+        if (stored is { } hit0)
+        {
+            // Only a grammar already taken is parsed again, so nothing is stored under a key it was not read for.
+            var hit = due ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
             // Widening has just parsed the timed-out words again; this load does not parse them twice.
             var timedOut = ReferenceEquals(hit, hit0);
-            return At(builder.CanBuild && TransientWords(hit, timedOut, !Retried(path)).Count > 0
+            return At(due && TransientWords(hit, timedOut, !Retried(path)).Count > 0
                 ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut)
                 : hit, false);
         }
@@ -950,6 +1024,10 @@ internal static class RealizesParseIndexCache
             try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
         }
     }
+
+    // Whether serving this stored index would run the parser over some of its words first.
+    private static bool HasWordsToParse(string path, RealizesParseIndex index, IRealizesIndexBuilder builder) =>
+        TimedOutUnderShorterNet(path, index, builder).Count > 0 || TransientWords(index, unanswered: !Retried(path)).Count > 0;
 
     private static void Store(string root, string path, RealizesParseIndex index)
     {
@@ -1273,7 +1351,8 @@ internal sealed class NoBuildIndexBuilder(Func<IRealizesIndexBuilder> inner) : I
 {
     public string Identity => inner().Identity;
 
-    public PreparedGrammar Prepare(string grammarPath, CancellationToken cancellationToken) => inner().Prepare(grammarPath, cancellationToken);
+    public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken) =>
+        inner().Prepare(grammarPath, cacheRoot, cancellationToken);
 
     public bool CanBuild => false;
 
