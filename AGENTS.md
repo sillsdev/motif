@@ -7,7 +7,7 @@
 ```
 ./build.ps1     # comment hygiene, then compile
 ./test.ps1      # the above, then only the tests the diff can affect (all levels)
-./test.ps1 -All # the above, then every test project at every level; this is the merge gate
+./test.ps1 -All # the above, then every test project at every level; CI runs this for you
 ```
 
 **Use them every time.** `./build.ps1` runs the comment gate before it compiles, so a violation fails
@@ -17,7 +17,7 @@ first, so one green run means clean comments, a clean compile, and a passing sui
 
 In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
-The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. Pass `-All` to run everything.
+The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. The gate is CI: green pull request checks, then the merge queue's full run.
 CI and release validation use `-All`; pull requests and the merge queue run Ubuntu 22.04 only, while Windows and macOS run once nightly (`schedule`) and on manual `workflow_dispatch` (Intel macOS on manual dispatch only; failures on main file issues).
 
 - **Permanent CI cost rule (2026-12-17):** macOS CI runners cost money and must only run once per night (`schedule`) and on manual `workflow_dispatch` — never on `pull_request`, `merge_group`, or `push` (enforced by `CiMacOsScheduleTests`).
@@ -26,10 +26,10 @@ In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test r
 (`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and fails on any failed
 test; `tools/Invoke-TestsClassifyingFailures.ps1` reruns each failed test once only to report it as flaky (passed on rerun) or broken (failed again). The merge queue runs the full suite.
 
-**Bare `./test.ps1` runs only the tests your diff can affect; `-All` stays the gate.** The rules, the shared map and when you
-must pass `-All` (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in
+**Bare `./test.ps1` runs only the tests your diff can affect; CI is the gate.** The rules, the shared map and the
+changes whose tests the map cannot always see, which CI covers (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in
 [docs/testing-changed-files.md](docs/testing-changed-files.md). It never runs a partial set it cannot vouch for: with no map it
-fetches one, then stops and says how to get one or to pass `-All`.
+fetches one, then stops and says how to get one. If you cannot get one, push and read CI.
 
 **Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**
 `.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs the six slow-scale App
@@ -41,28 +41,27 @@ also skips without the variable and is in no run: it is hand-only until a quiet-
 runner. The list, what each proves and how to run it by hand are in
 [docs/testing-slow-run.md](docs/testing-slow-run.md).
 
-**Landers run `./test.ps1 -All`.** Rebase onto the current `origin/main`, then run
-`pwsh -NoProfile -File ./test.ps1 -All` with no `-SkipBuild`, so the build is fresh and the counts come from the final SHA.
-It runs every test project plus the tooling regressions and process hygiene, so no lander has to work out which
-projects a change reaches; a hand-picked list of projects let breaks through to `main`. The pinned test inputs (the synthetic samples and the conformance
-fixture) are copied into each new worktree from one checksum-verified cache per user, and `test.ps1` provisions any that are
-missing before it builds; `pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand. A lander's report lists the
-passed, failed and skipped counts for each project.
+**Landers rely on CI, not on a full local run.** Locally, run the test classes you changed, the closest related ones and
+`./build.ps1 -HygieneOnly`, then push a draft pull request. It may land once it is reviewed and every check that ran on its
+exact head commit is green, the required one and any other such as `textediting`. Then mark it ready and land it through the
+merge queue only; never push code to `main`. The queue runs the full suite on the current `origin/main`, so no lander has to
+work out which projects a change reaches. Do not run `./test.ps1 -All` on a developer machine to land a change: it repeats CI
+and takes the CPU that other worktrees need. When a check is red, read which tests failed first; rerun the job only when every
+failed test is a known flake with an issue. A lander's report names the head commit and its CI run.
 
-**A clean rebase can land without a new gate.** A rebase with no file overlap with the new base, on a branch whose
-full gate already passed, lands without a new gate. If the rebased files overlap files changed on the base, rerun
-the affected projects' tests first. If the rebase had any conflict, rerun the full gate.
+The pinned test inputs (the synthetic samples and the conformance fixture) are copied into each new worktree from one
+checksum-verified cache per user, and `test.ps1` provisions any that are missing before it builds;
+`pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
 
-**Batch landing.** A queue of reviewed branches may land as one batch, so the gate runs once instead of once per branch.
+**A rebase needs green CI again.** The checks must be green on the new head commit. Do not rebase only to pick up `main`: the
+merge queue tests the change on the current `main`. Rebase when there is a conflict, or when the change depends on newer code.
+
+**Batch landing.** Several reviewed branches may land as one pull request, so CI runs once instead of once per branch.
 Stack the branches on one integration branch cut from the current `origin/main`, by cherry-pick, with no merge commits.
 Regenerate the goldens and counts (Help golden, Mcp goldens, registry counts, ADR numbers) in one separate commit
-labelled as a fixup. Run one fresh `-All` on that tip and fast-forward `main` to that exact SHA. If the gate is red, find
-the owning branch with targeted runs of the failing classes on each branch tip and on integration prefixes, then fix or drop it
-and run the gate again. After two red runs on one batch, split the batch and land the first half. If `origin/main` moves
-before the fast-forward, rebase and rerun, unless the only movement is direct-to-main documentation (ADRs, AGENTS, CLAUDE,
-CONTEXT, glossaries). Batching changes nothing else: `./test.ps1 -All` with a fresh build on the rebased tip, no
-`-SkipBuild`, and at most two suites at once (`MOTIF_TEST_SLOTS=2`) stay as they are. The report lists the branches with
-their commit SHAs and the passed, failed and skipped counts for each project.
+labelled as a fixup; the queue squashes the whole batch into one commit. If CI is red, find the owning branch with targeted
+runs of the failing classes on each branch tip and on integration prefixes, then fix or drop it. After two red runs on one
+batch, split the batch and land the first half. The report lists the branches with their commit SHAs.
 
 **The text editor library is the sealed folder `textediting/` (ADR 0006).** It has its own build, solution, rules (`textediting/AGENTS.md`) and ADRs, and its own CI job (`.github/workflows/textediting.yml`); `build.ps1` and `test.ps1` build only the textediting projects Motif references, at net10.0: `SIL.Motif.Host` uses `SIL.TextEditing.Project` (with `.LCModel` and `.Markdown`) for the `gdr` read verbs; `SIL.Motif.Runner` uses `SIL.TextEditing.LCModel` for liblcm's load-back rules on rich-text edits (ADR 0006); `SIL.Motif.RecordStore` uses `SIL.TextEditing.Markdown` to resolve native project links. Reference them with `SetTargetFramework="TargetFramework=net10.0"`, never `AdditionalProperties`: a global property reaches only some paths to a shared textediting project, and MSBuild then builds it twice into one `obj` folder at once. Nothing in it may reference Motif except `Directory.Build.Common.props` and `SilVersions.props`, and Motif projects are never added to its solution nor its projects to `Motif.sln`. Raising `SilVersions.props` re-tests its .NET Framework 4.8 line.
 
@@ -303,10 +302,9 @@ CI's Ubuntu or macOS jobs, read [`cross-platform`](.claude/skills/cross-platform
 run and nothing else. Documents written before that date use the old words — they are historical
 records, not counter-examples.
 
-**DONE requires final-source validation.** Run `pwsh ./test.ps1 -All -Configuration Release` with
-`MOTIF_PANGLOSS_EXE` set to the pinned executable from `pangloss-release.json`. Report the tested source SHA,
-parser path/version, all skipped test categories and any Windows-only follow-up. A missing parser, failed gate or
-missing final result means validation is incomplete.
+**DONE requires green CI on the final source: the pull request's checks and, for landed work, the merge queue's full run.** CI runs the suite in Release with the PanGloss pinned in
+`pangloss-release.json`. Report the tested commit, its CI run, the skipped test categories and any Windows-only or macOS-only
+follow-up, because those two run nightly. A failed or missing check means validation is incomplete.
 
 ## Comments
 
