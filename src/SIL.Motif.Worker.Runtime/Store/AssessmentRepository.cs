@@ -306,7 +306,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
         int? Attempts = null,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-        bool AttemptsChanged = false);
+        bool AttemptsChanged = false,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        int? ElapsedMs = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool ElapsedChanged = false);
 
     private sealed record DeltaManifest(
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -318,7 +322,9 @@ public sealed class AssessmentRepository : IAssessmentRepository
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         bool RestrictToSelection = false,
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-        IReadOnlyList<string>? KeptExtras = null);
+        IReadOnlyList<string>? KeptExtras = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+        bool ClearsEnrichment = false);
 
     private readonly record struct DeltaRow(int OrdinalIndex, AssessedWord Word);
 
@@ -783,16 +789,23 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 deltaRows.Add(new DeltaRow(i, word));
                 deltaOrdinals.Add((i, word.Word));
             }
-            else if (word.ParserWork != baseWord.ParserWork || word.Attempts != baseWord.Attempts)
+            else if (word.ParserWork != baseWord.ParserWork || word.Attempts != baseWord.Attempts ||
+                word.ElapsedMs != baseWord.ElapsedMs)
             {
                 var attemptsChanged = word.Attempts != baseWord.Attempts;
+                var elapsedChanged = word.ElapsedMs != baseWord.ElapsedMs;
                 workUpdates.Add(new WorkDeltaEntry(
                     word.Word,
                     word.ParserWork,
                     attemptsChanged ? word.Attempts : null,
-                    attemptsChanged && word.Attempts is null));
+                    attemptsChanged && word.Attempts is null,
+                    elapsedChanged ? word.ElapsedMs : null,
+                    elapsedChanged));
             }
         }
+
+        // A Trial row carries no enrichment, so words read through the base must not gain the base's.
+        var clearsEnrichment = !compareEnrichment && !rows.Any(HasEnrichment) && baseWords.Any(HasEnrichment);
 
         var removedWords = new List<string>();
         foreach (var bw in baseWords)
@@ -839,7 +852,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             ((removedWithinSelection?.Count ?? 0) + (keptExtras?.Count ?? 0)) < removedWords.Count;
 
         StoredPayload? workDeltaPayload = null;
-        if (workUpdates.Count > 0 || removedWords.Count > 0 || explicitOrder is not null)
+        if (workUpdates.Count > 0 || removedWords.Count > 0 || explicitOrder is not null || clearsEnrichment)
         {
             var manifest = new DeltaManifest(
                 workUpdates.Count > 0 ? workUpdates : null,
@@ -848,7 +861,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     : (removedWords.Count > 0 ? removedWords : null),
                 explicitOrder,
                 restrictToSelection,
-                restrictToSelection ? keptExtras : null);
+                restrictToSelection ? keptExtras : null,
+                clearsEnrichment);
             workDeltaPayload = new StoredPayload(CompressJson(manifest));
         }
         return new DeltaWritePlan(effectiveBaseId, workDeltaPayload, deltaRows, null);
@@ -884,6 +898,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }
         return result;
     }
+
+    private static bool HasEnrichment(AssessedWord word) =>
+        word.OccurrenceCount is not null || word.MissedApprovedCount is not null || word.ReadingGrades is not null ||
+        word.MissedApproved is not null || word.AnalysisComparison is not null;
 
     // Trial rows omit AssessCommand-only enrichments, so overlays compare parser-produced columns only.
     private static bool SameNonWorkColumns(AssessedWord a, AssessedWord b, bool compareEnrichment)
@@ -1284,7 +1302,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             ResolveChain(connection, transaction, assessmentId), null, ordered: true,
             hop => ReadWordTimingHop(connection, transaction, hop.OwnerAssessmentId),
             static item => item.Word,
-            static (item, entry) => (item.Word, item.ElapsedMs, entry.ParserWork));
+            static (item, entry) => (item.Word, entry.ElapsedChanged ? entry.ElapsedMs : item.ElapsedMs, entry.ParserWork));
         decimal parserWork = 0;
         decimal elapsedMs = 0;
         foreach (var (_, elapsed, work) in words)
@@ -1664,9 +1682,19 @@ public sealed class AssessmentRepository : IAssessmentRepository
             chain, null, ordered: true,
             hop => ReadCompactHopWords(connection, transaction, hop.OwnerAssessmentId),
             static data => data.Word,
-            static (data, entry) => entry.AttemptsChanged || entry.Attempts is not null
-                ? data with { ParserWork = entry.ParserWork, Attempts = entry.Attempts, AttemptsPatched = true }
-                : data with { ParserWork = entry.ParserWork });
+            static (data, entry) =>
+            {
+                var updated = data with { ParserWork = entry.ParserWork };
+                if (entry.ElapsedChanged) updated = updated with { ElapsedMs = entry.ElapsedMs };
+                return entry.AttemptsChanged || entry.Attempts is not null
+                    ? updated with { Attempts = entry.Attempts, AttemptsPatched = true }
+                    : updated;
+            },
+            static data => data with
+            {
+                OccurrenceCount = null, MissedApprovedCount = null, ReadingGradesHash = null, MissedApprovedHash = null,
+                AnalysisComparisonHash = null,
+            });
 
         using (var deleteAnalyses = connection.CreateCommand())
         {
@@ -2251,7 +2279,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
         bool ordered,
         Func<AssessmentChainHop, List<(int OrdinalIndex, TWord Item)>> readHop,
         Func<TWord, string> getWord,
-        Func<TWord, WorkDeltaEntry, TWord>? applyWorkUpdate = null)
+        Func<TWord, WorkDeltaEntry, TWord>? applyWorkUpdate = null,
+        Func<TWord, TWord>? clearEnrichment = null)
     {
         if (chain.Count == 1 && (wordForms is null || !ordered))
             return readHop(chain[0]).ConvertAll(item => item.Item);
@@ -2288,6 +2317,9 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     if ((wordForms is null || wordForms.Contains(entry.Word)) && byWord.TryGetValue(entry.Word, out var existing))
                         byWord[entry.Word] = applyWorkUpdate(existing, entry);
             }
+
+            if (clearEnrichment is not null && manifest is { ClearsEnrichment: true })
+                foreach (var word in byWord.Keys.ToArray()) byWord[word] = clearEnrichment(byWord[word]);
 
             var hopRows = readHop(hop);
             var deltaOrdinals = currentOrder is null ? null : new List<(int OrdinalIndex, string Word)>(hopRows.Count);
@@ -2341,12 +2373,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
             hop => ReadWordsDirect(connection, hop.OwnerAssessmentId, wordForms, transaction,
                 requireContiguous: ReferenceEquals(hop, chain[0]) && wordForms is null, projection: projection),
             static word => word.Word,
-            ApplyWorkUpdate);
+            ApplyWorkUpdate,
+            static word => word with
+            {
+                OccurrenceCount = null, MissedApprovedCount = null, ReadingGrades = null, MissedApproved = null,
+                AnalysisComparison = null,
+            });
     }
 
     private static AssessedWord ApplyWorkUpdate(AssessedWord word, WorkDeltaEntry entry)
     {
         var updated = word with { ParserWork = entry.ParserWork };
+        if (entry.ElapsedChanged) updated = updated with { ElapsedMs = entry.ElapsedMs };
         if (entry.AttemptsChanged || entry.Attempts is not null)
         {
             updated = updated with
