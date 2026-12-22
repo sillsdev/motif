@@ -71,7 +71,8 @@
 
   .PARAMETER Filter
   Run only matching tests in the selected projects, using the VSTest filter syntax. Each project prints how many
-  of its discovered tests the filter matched ("matched N of M"). A run in which the filter matches no test in any
+  tests ran under the filter ("filter matched N tests", from its results file); only a project with no results
+  lists its tests, to tell a filter that matches nothing from one that matches tests at other levels. A run in which the filter matches no test in any
   selected project fails: a typo must not read as green. A project that matches none while another matches some
   is reported and does not fail the run.
 
@@ -819,24 +820,11 @@ $jobs = foreach ($run in $testRuns) {
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
             $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
             $runSettings, $testThreads, $(if ($run.NeedsPortable) { $portablePrepare } else { $null }),
-            $mapDirectory, $classSelectionFile, ([bool] ($Filter -or $Quarantined)) -ScriptBlock {
+            $mapDirectory, $classSelectionFile -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
             $inputPath, $inputToken, $coverageAdapter, $coverageSettings, $threads, $portablePrepare,
-            $mapDirectory, $classSelectionFile, $countMatches)
+            $mapDirectory, $classSelectionFile)
         $projectClock = [Diagnostics.Stopwatch]::StartNew()
-        # A filtered run counts discovered tests with two list-only hosts (unfiltered, then filtered) beside the tests.
-        $listings = @()
-        if ($countMatches) {
-            foreach ($listFilter in @($null, $filter)) {
-                $listLog = "$log.list-$($listings.Count).txt"
-                $listArguments = @('test', ('"{0}"' -f $assemblyPath), '--configuration', $configuration, '--nologo', '--no-build', '--list-tests')
-                if ($listFilter) { $listArguments += @('--filter', ('"{0}"' -f $listFilter)) }
-                $listProcess = Start-Process -FilePath 'dotnet' -ArgumentList $listArguments -PassThru -NoNewWindow `
-                    -RedirectStandardInput $inputPath -RedirectStandardOutput $listLog -RedirectStandardError "$listLog.err"
-                [void] $listProcess.Handle
-                $listings += [pscustomobject]@{ Process = $listProcess; Log = $listLog }
-            }
-        }
         if ($portablePrepare) {
             $portablePrepare.WaitForExit()
             if ($portablePrepare.ExitCode -ne 0) {
@@ -915,21 +903,8 @@ $jobs = foreach ($run in $testRuns) {
             }
             [void] $process.WaitForExit(1000)
         }
-        $discovered = @($null, $null)
-        for ($listIndex = 0; $listIndex -lt $listings.Count; $listIndex++) {
-            $listing = $listings[$listIndex]
-            if ($listing.Process.WaitForExit(300000) -and $listing.Process.ExitCode -eq 0 -and (Test-Path -LiteralPath $listing.Log)) {
-                $listText = [IO.File]::ReadAllLines($listing.Log)
-                $header = [Array]::IndexOf($listText, 'The following Tests are available:')
-                # Zero matches prints no header; an unreadable listing stays null so the TRX results decide.
-                $discovered[$listIndex] = if ($header -ge 0) { @($listText[($header + 1)..($listText.Count - 1)] | Where-Object { $_ -match '^\s{4}\S' }).Count } else { 0 }
-            }
-            elseif (-not $listing.Process.HasExited) { try { $listing.Process.Kill($true) } catch { } }
-        }
         [pscustomobject]@{
             Name = $name
-            Total = $discovered[0]
-            Matched = $discovered[1]
             ExitCode = if ($stopReason) { 124 } elseif ($process.HasExited) { $process.ExitCode } else { 125 }
             Seconds = $projectClock.Elapsed.TotalSeconds
             Log = $log
@@ -992,16 +967,22 @@ foreach ($outcome in $outcomes) {
     }
     foreach ($key in @($totals.Keys)) { $totals[$key] += $counters[$key] }
 
-    # A filter that selects nothing is not a stale shard; the run-level rule below decides whether that fails.
-    $userFiltered = [bool] ($Filter -or $Quarantined)
-    $noneMatched = $userFiltered -and $counters.total -eq 0 -and ($null -eq $outcome.Matched -or $outcome.Matched -eq 0)
-    if ($noneMatched) { $emptyFilterProjects++ }
-    $stale = $counters.total -eq 0 -and -not $noneMatched
     # A host that Blame aborted still prints a passing summary for the tests that ran, so the evidence is read too.
     $abortReasons = @(Get-MotifShardAbortReasons -ResultsDirectory $outcome.ResultsDirectory `
         -LogPaths @($outcome.Log, $outcome.ErrorLog) -ExitCode $outcome.ExitCode)
     # A failed test still leaves full coverage; only crash evidence counts.
     $crashReasons = @($abortReasons | Where-Object { $_ -notmatch '^dotnet test exited with code' })
+    # A filter that selects nothing is not a stale shard; the run-level rule below decides whether that fails.
+    $userFiltered = [bool] ($Filter -or $Quarantined)
+    $empty = $null
+    if ($userFiltered -and $counters.total -eq 0) {
+        $empty = Get-MotifEmptyRunVerdict -ExitCode $outcome.ExitCode -CrashReasons $crashReasons -Filter $runFilter `
+            -Assembly ($testRuns | Where-Object Label -eq $outcome.Name).Assembly -Configuration $Configuration `
+            -InputPath (Join-Path $resultsRoot "$($outcome.Name).stdin") -LogPath "$($outcome.Log).list.txt"
+    }
+    $noneMatched = $null -ne $empty -and $empty.Verdict -eq 'none-matched'
+    if ($noneMatched) { $emptyFilterProjects++ }
+    $stale = $counters.total -eq 0 -and -not $noneMatched
     # A host that ran no test exits 0, or 8 under the testing platform.
     $exitOk = $outcome.ExitCode -eq 0 -or ($noneMatched -and $outcome.ExitCode -eq 8)
     if ($crashReasons.Count -gt 0 -or $stale -or (-not $exitOk -and $counters.failed -eq 0)) { $incompleteCoverage.Add($outcome.Name) }
@@ -1011,12 +992,11 @@ foreach ($outcome in $outcomes) {
     $line = '  {0,-36} {1,6:N1} s  passed {2,5}  failed {3,3}  skipped {4,3}' -f $outcome.Name, $outcome.Seconds,
         $counters.passed, $counters.failed, $counters.notExecuted
     Write-Host $line -ForegroundColor $(if ($ok) { 'Gray' } else { 'Red' })
-    if ($userFiltered) {
-        $matchedText = if ($null -ne $outcome.Matched) { "$($outcome.Matched) of $(if ($null -ne $outcome.Total) { $outcome.Total } else { '?' }) discovered tests" } else { 'an unknown number of the discovered tests' }
-        $levelHint = if ($counters.total -eq 0 -and $null -ne $outcome.Matched -and $outcome.Matched -gt 0) { '; none ran at the selected levels (-All or -System selects more)' } else { '' }
-        Write-Host ("    filter matched {0}; ran {1} results{2}" -f $matchedText, $counters.total, $levelHint) -ForegroundColor $(if ($counters.total -gt 0) { 'Gray' } else { 'Yellow' })
-    }
-    if ($stale -and $userFiltered) { Write-Host '    the filter matched tests but none ran at the selected levels' -ForegroundColor Red }
+    if ($userFiltered -and $counters.total -gt 0) { Write-Host "    filter matched $($counters.total) tests" }
+    elseif ($noneMatched) { Write-Host '    filter matched no test' -ForegroundColor Yellow }
+    elseif ($userFiltered -and $empty.Verdict -eq 'none-at-levels') { Write-Host "    filter matched $($empty.Matched) tests, but none ran at the selected levels (-All or -System selects more)" -ForegroundColor Red }
+    elseif ($userFiltered -and $empty.Verdict -eq 'run-failed') { Write-Host '    the run failed before reporting any result, so what the filter matches was not checked' -ForegroundColor Red }
+    elseif ($userFiltered) { Write-Host "    no results, and listing the tests failed, so what the filter matches is unknown; see $($outcome.Log).list.txt" -ForegroundColor Red }
     elseif ($stale) { Write-Host '    reported zero test results (a shard with none means too many shards)' -ForegroundColor Red }
     if (-not $ok) {
         $failed = $true

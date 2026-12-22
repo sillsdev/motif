@@ -69,7 +69,7 @@ batch, split the batch and land the first half. The report lists the branches wi
 `N = MOTIF_BUILD_NODES` or, on a developer machine, a quarter of the processors (minimum two). CI is uncapped: no `-m`, no slot, and xUnit keeps its own thread default.
 Under the idle scheduling class (`chrt -i 0`, or `MOTIF_IDLE_CLASS=1`; `0` denies it) the caps rise toward the core count, bounded by memory: build nodes, xUnit threads per host, and unhalved shards.
 `test.ps1` gives each xUnit host `MaxParallelThreads = MOTIF_TEST_THREADS` or its share of the processors (minimum
-two). `./test.ps1 -Project <name>` (with or without `-Filter`; a comma-separated list runs several in one call, and `-Filter` applies to each, printing `matched N of M` per project; a run that matches nothing fails unless `-AllowEmptyFilter`) builds the named test project and its
+two). `./test.ps1 -Project <name>` (with or without `-Filter`; a comma-separated list runs several in one call, and `-Filter` applies to each, printing `filter matched N tests` per project; a run that matches nothing fails unless `-AllowEmptyFilter`) builds the named test project and its
 references through `./build.ps1 -Project <name>`; the runtime interface gate separately builds
 `tools/SampleProjects` outside that reference graph to generate disposable probe projects. It skips the
 tooling regression scripts, which a run without `-Project` still runs.
