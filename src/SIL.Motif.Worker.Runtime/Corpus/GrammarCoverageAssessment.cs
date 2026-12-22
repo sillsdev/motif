@@ -153,8 +153,9 @@ internal sealed class GrammarCoverageAssessment
         if (!word.Outcome.TryParseStoredOutcome(out var outcome))
             return new(null, null, null, CheckLimitation.Incomplete);
         var morphology = word.Morphology;
-        var stopped = outcome == WordOutcome.TimedOut || morphology?.TimedOut == true;
-        var capped = outcome is WordOutcome.Capped or WordOutcome.MemoryCapped || morphology?.Capped == true;
+        var ending = ParseEnding.Of(word.Outcome, morphology);
+        var stopped = ending.HitTimeLimit;
+        var capped = ending.HitMemoryLimit || ending.HitWorkLimit;
         var nativePaths = morphology?.Analyses.Where(IsNative).ToArray();
         var foundPath = nativePaths is null ? word.Analyses.Count > 0 : nativePaths.Length > 0;
         var success = outcome != WordOutcome.Skipped && morphology?.InvalidShape != true && foundPath;

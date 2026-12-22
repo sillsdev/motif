@@ -71,7 +71,6 @@ public sealed class ParserWorkReadingTests : IDisposable
         Assert.Equal(1, batch.Capped);
         Assert.Equal(1, batch.Incomplete);
         Assert.Equal(0, batch.Adjudicated);
-        Assert.Equal(StopLimit.Memory, StopLimit.From("memory-capped", null));
     }
 
     [Fact]
@@ -112,9 +111,9 @@ public sealed class ParserWorkReadingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("capped", StopLimit.Work)]
-    [InlineData("memory-capped", StopLimit.Memory)]
-    [InlineData("timed-out", StopLimit.Time)]
+    [InlineData("capped", ParseEnding.Work)]
+    [InlineData("memory-capped", ParseEnding.Memory)]
+    [InlineData("timed-out", ParseEnding.Time)]
     [InlineData("analysed", null)]
     [InlineData("no-analysis", null)]
     [InlineData("skipped", null)]

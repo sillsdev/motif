@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
@@ -26,8 +27,7 @@ public static class AssessmentMaterial
                 Attempts = word.Morphology?.Attempts,
                 ParserWork = word.ParserWork,
                 LowercaseOf = word.LowercaseOf,
-                IsIncomplete = word.Outcome is WordOutcome.Capped or WordOutcome.MemoryCapped or WordOutcome.TimedOut ||
-                    word.Morphology is { Capped: true } or { TimedOut: true },
+                IsIncomplete = ParseEnding.Of(word.Outcome.ToStoredOutcome(), word.Morphology).Stopped,
             }).ToArray(),
         _ => throw new ArgumentOutOfRangeException(nameof(raw)),
     };

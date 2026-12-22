@@ -2767,7 +2767,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             {
                 var morphology = JsonSerializer.Deserialize<ParseWordEvidence>(
                     DecompressBytes((byte[])reader.GetValue(3)), ParseMorphEvidence.StoredJsonOptions);
-                timedOut = StopLimit.From(outcome, morphology) is StopLimit.Time or StopLimit.Both;
+                timedOut = ParseEnding.Of(outcome, morphology).HitTimeLimit;
             }
             list.Add((reader.GetInt32(0), (reader.GetString(1), timedOut)));
         }

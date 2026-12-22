@@ -75,7 +75,7 @@ internal static class OverviewUnparsedBuilder
         if (placed.MeaningCode == "refused")
             return (UnparsedKind.Refused, ParserRefusals.Of(word.Morphology, word.Outcome)?.Code);
         if (placed.Column == CompareColumnKind.Timeout)
-            return (StopLimit.From(word.Outcome, word.Morphology) ?? UnparsedKind.Stopped, null);
+            return (ParseEnding.Of(word.Outcome, word.Morphology).StoppedBy ?? UnparsedKind.Stopped, null);
         return (UnparsedKind.NoAnalysis, null);
     }
 }

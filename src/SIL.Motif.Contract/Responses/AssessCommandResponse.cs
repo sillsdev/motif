@@ -138,11 +138,11 @@ public sealed record AssessmentWordResult(
     public long? BaselineWorkUnits { get; init; }
     /// <summary>
     /// Which limit ended a stopped word's search, from its outcome and the parser's evidence together:
-    /// <see cref="StopLimit.Work"/> for the deterministic step or work cap, <see cref="StopLimit.Time"/> for the
-    /// wall-clock safety net, <see cref="StopLimit.Both"/> when both fired, or <see langword="null"/> for a word
+    /// <see cref="ParseEnding.Work"/> for the deterministic step or work cap, <see cref="ParseEnding.Time"/> for the
+    /// wall-clock safety net, <see cref="ParseEnding.Both"/> when both fired, or <see langword="null"/> for a word
     /// that was not stopped.
     /// </summary>
-    public string? StoppedBy => StopLimit.From(Outcome, Morphology);
+    public string? StoppedBy => ParseEnding.Of(Outcome, Morphology).StoppedBy;
     /// <summary>The run that measured this word; a composite result can have a different origin per word.</summary>
     public WordMeasurementOrigin? Origin { get; init; }
     /// <summary>How many chosen Text occurrences this word represents in the run's resolved Selection.</summary>
@@ -189,30 +189,73 @@ public enum FixFirstCategory
 /// <param name="Explanation">A single sentence explaining why the word is listed.</param>
 public sealed record FixFirstPriority(FixFirstCategory Category, int Rank, string Label, string Explanation);
 
-/// <summary>The names for which per-word limit stopped a search, as written into Assess and Trial JSON.</summary>
-public static class StopLimit
+/// <summary>
+/// How one word's parse ended, read once from its stored outcome and the parser's evidence: finished, stopped at the
+/// work, time or memory limit, or left without evidence to rely on. A word that returned readings before a limit
+/// fired still counts as stopped.
+/// </summary>
+public readonly record struct ParseEnding
 {
-    /// <summary>The deterministic analysis-attempt or search-work cap stopped the word.</summary>
+    /// <summary>The <see cref="StoppedBy"/> name of the deterministic analysis-attempt or search-work cap.</summary>
     public const string Work = "work-limit";
 
-    /// <summary>The parser reached its memory limit for the word.</summary>
+    /// <summary>The <see cref="StoppedBy"/> name of the parser's memory limit for the word.</summary>
     public const string Memory = "memory-limit";
 
-    /// <summary>The per-word wall-clock safety net stopped the word; it depends on this computer's speed.</summary>
+    /// <summary>The <see cref="StoppedBy"/> name of the per-word wall-clock safety net; it depends on this computer's speed.</summary>
     public const string Time = "time-safety-net";
 
-    /// <summary>The work limit and the time safety net both fired inside the word's search.</summary>
+    /// <summary>The <see cref="StoppedBy"/> name for the work limit and the time safety net both firing inside one search.</summary>
     public const string Both = "both";
 
-    /// <summary>
-    /// Maps a stored word outcome and the parser's evidence to the limits that stopped it, or null when it was not
-    /// stopped. A word that returned readings before a limit fired still counts as stopped.
-    /// </summary>
-    public static string? From(string outcome, ParseWordEvidence? morphology)
+    private ParseEnding(bool hitMemory, bool hitWork, bool hitTime, bool hasCompleteEvidence)
     {
-        if (outcome == "memory-capped") return Memory;
-        var work = outcome == "capped" || morphology is { Capped: true };
-        var time = outcome == "timed-out" || morphology is { TimedOut: true };
-        return work && time ? Both : work ? Work : time ? Time : null;
+        HitMemoryLimit = hitMemory;
+        HitWorkLimit = hitWork;
+        HitTimeLimit = hitTime;
+        HasCompleteEvidence = hasCompleteEvidence;
+    }
+
+    /// <summary>Whether the parser reached its memory limit for the word.</summary>
+    public bool HitMemoryLimit { get; }
+
+    /// <summary>Whether the work limit stopped the search; false for a memory stop, which the parser also reports as capped.</summary>
+    public bool HitWorkLimit { get; }
+
+    /// <summary>Whether the time safety net stopped the search.</summary>
+    public bool HitTimeLimit { get; }
+
+    /// <summary>
+    /// Whether the search finished and left evidence to rely on: analysed or not, with a readable shape and nothing
+    /// the parser reported unavailable. A refused, invalid or unevidenced word is not.
+    /// </summary>
+    public bool HasCompleteEvidence { get; }
+
+    /// <summary>Whether any limit stopped the search.</summary>
+    public bool Stopped => HitMemoryLimit || HitWorkLimit || HitTimeLimit;
+
+    /// <summary>The limit that stopped the search, as written into Assess and Trial JSON, or null when none did.</summary>
+    public string? StoppedBy => HitMemoryLimit ? Memory
+        : HitWorkLimit && HitTimeLimit ? Both : HitWorkLimit ? Work : HitTimeLimit ? Time : null;
+
+    /// <summary>Reads how a word's parse ended.</summary>
+    /// <param name="outcome">The word's stored outcome, such as <c>capped</c> or <c>analysed</c>.</param>
+    /// <param name="evidence">The parser's evidence for the word, when it returned any.</param>
+    public static ParseEnding Of(string outcome, ParseWordEvidence? evidence)
+    {
+        var limits = Of(outcome, evidence?.Capped == true, evidence?.TimedOut == true);
+        var complete = !limits.Stopped && outcome is "analysed" or "no-analysis" &&
+            evidence is { InvalidShape: false, Unavailable.Count: 0 };
+        return new(limits.HitMemoryLimit, limits.HitWorkLimit, limits.HitTimeLimit, complete);
+    }
+
+    /// <summary>
+    /// Reads the limits from a stored outcome and the two evidence flags alone, for a row read without its evidence;
+    /// <see cref="HasCompleteEvidence"/> is false.
+    /// </summary>
+    public static ParseEnding Of(string outcome, bool capped, bool timedOut)
+    {
+        var memory = outcome == "memory-capped";
+        return new(memory, !memory && (capped || outcome == "capped"), timedOut || outcome == "timed-out", false);
     }
 }

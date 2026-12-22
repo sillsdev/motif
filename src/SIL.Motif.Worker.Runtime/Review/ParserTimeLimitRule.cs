@@ -16,6 +16,6 @@ public static class ParserTimeLimitRule
     {
         if (storedMilliseconds == currentMilliseconds) return true;
         if (storedMilliseconds is not { } stored || currentMilliseconds is not { } current || stored > current) return false;
-        return !storedWords.Any(word => StopLimit.From(word.Outcome, word.Morphology) is StopLimit.Time or StopLimit.Both);
+        return !storedWords.Any(word => ParseEnding.Of(word.Outcome, word.Morphology).HitTimeLimit);
     }
 }
