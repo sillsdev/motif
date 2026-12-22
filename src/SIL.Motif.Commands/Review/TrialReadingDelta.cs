@@ -758,7 +758,8 @@ public static class TrialReadingDelta
             .Select(set => set.Id).ToArray();
         return empty.Length == 0 ? null
             : "The phoneme inventory rejects every word of a declared gate word set on both sides, so it proves nothing: " +
-                string.Join(", ", empty) + ".";
+                string.Join(", ", empty) + ". Add a word the new phoneme inventory can segment, or take the set out of [gate], " +
+                TrialGateEvaluation.NoLossWaiverRemedy;
     }
 
     private static string GainWord(string line) => line.Split('\t', 2)[0].Trim();

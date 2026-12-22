@@ -76,10 +76,7 @@ public sealed class ReviewSummaryAccumulator
         if (item.NewlyAcceptedNegative)
         {
             _negative.Add(item.WordKey);
-            var confirmed = item.Assertions.Where(assertion => assertion.Eligible && assertion.WholeWordNegative)
-                .Select(assertion => assertion.Id).ToHashSet(StringComparer.Ordinal);
-            foreach (var member in item.Memberships.Where(member => member.Role == "negative" &&
-                member.ExpectationIds.Any(confirmed.Contains)))
+            foreach (var member in item.Memberships.Where(member => member.Role == "negative"))
             {
                 _negativeMemberships.Add((member.SetId, member.CaseId));
                 _negativeSets.Add(member.SetId);
@@ -135,7 +132,7 @@ public sealed class ReviewSummaryAccumulator
             if (member.Role == "negative")
             {
                 _negativeCases.Add((member.SetId, member.CaseId));
-                AddNegative(item, member);
+                AddNegative(item);
             }
             if (member.Role == "sampled-tokens")
             {
@@ -229,14 +226,13 @@ public sealed class ReviewSummaryAccumulator
         };
     }
 
-    private void AddNegative(ReviewCaseDelta item, ReviewMembership member)
+    private void AddNegative(ReviewCaseDelta item)
     {
-        var confirmed = item.Assertions.Any(assertion => assertion.Eligible && assertion.WholeWordNegative &&
-            member.ExpectationIds.Contains(assertion.Id));
-        var before = ReviewCoverage.Observed(item.Before);
-        var after = ReviewCoverage.Observed(item.After);
-        if (!confirmed || before is null || (before == false && after is null)) _unknownNegative.Add(item.WordKey);
-        else if (before == true) _alreadyAcceptedNegative.Add(item.WordKey);
+        // Parsed is false for a side the inventory rejected: no Reading, though the search has no completion.
+        if (item.Before.Parsed == true) _alreadyAcceptedNegative.Add(item.WordKey);
+        else if (!item.NewlyAcceptedNegative && (item.Before.Parsed is null || item.After.Parsed is null ||
+                     item.Limitations.Contains(ReviewCaseClassifier.LowercaseUnmeasured, StringComparer.Ordinal)))
+            _unknownNegative.Add(item.WordKey);
     }
 
     private void AddControl(ReviewCaseDelta item, ReviewMembership member)

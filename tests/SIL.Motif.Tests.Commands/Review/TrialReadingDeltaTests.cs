@@ -544,6 +544,20 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Equal(state, held.State);
     }
 
+    [Fact]
+    public void ANegativeWordWithoutAnAssertionRejectedBeforeAndParsedAfterFailsTheGate()
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareGate(fixture.Project, ("set", "negative", ["turned"]), ("gold", "regression", ["same"]));
+        var turned = Form("turned", [], [8]) with { BeforeRejected = true };
+        var proposal = Publish(fixture.Project, Form("same", [8], [8]), turned);
+
+        // The added reading also differs from the empty manifest, so the set's own finding is what is read.
+        var held = Held(fixture.Project, proposal);
+
+        Assert.Equal("newly-parsing", Assert.Single(held.Sets.Single(set => set.Id == "set").Findings).Kind);
+    }
+
     private static void Change(string project, Action<SIL.Motif.Host.Store.MotifDatabase, SIL.Motif.Contract.Projects.ProjectLocator> action)
     {
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>

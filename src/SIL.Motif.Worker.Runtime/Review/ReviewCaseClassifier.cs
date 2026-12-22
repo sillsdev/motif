@@ -11,6 +11,7 @@ public static class ReviewCaseClassifier
 {
     internal const string ReadingIdentityUnavailable = "reading-identity-unavailable";
     internal const string AssertionIdentityUnavailable = "assertion-identity-unavailable";
+    internal const string LowercaseUnmeasured = "lowercase-unmeasured";
 
     /// <summary>Returns only observed losses; an unfinished search cannot prove an absence.</summary>
     public static ReviewCaseDelta Compare(ReviewCaseFacts facts)
@@ -67,10 +68,8 @@ public static class ReviewCaseClassifier
                 pair.Value.Ids.Order(StringComparer.Ordinal).ToArray())).ToArray();
         var noParse = before.Readings.Count > 0 && absenceKnown && after.Readings.Count == 0;
         var approvedLoss = lost.Any(item => item.Approved);
-        var negativeIds = facts.Assertions.Where(item => item.Eligible && item.WholeWordNegative)
-            .Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var negativeMembership = facts.Memberships.Any(item => item.Role == "negative" &&
-            item.ExpectationIds.Any(negativeIds.Contains));
+        // A negative word set comes from a list, so membership alone says the word should not parse.
+        var negativeMembership = facts.Memberships.Any(item => item.Role == "negative");
         var negative = negativeMembership && (before.Complete || beforeRejected) && before.Readings.Count == 0 && after.Readings.Count > 0;
         var flags = new List<ReviewFlagId>();
         if (noParse || approvedLoss) flags.Add(ReviewFlagId.NewWordFailures);

@@ -115,6 +115,96 @@ public sealed class AutonomousApplyGateMatrixTests
         Assert.True((allowed ? null : "apply.trial-gate") == refusal?.Code, refusal?.Message);
     }
 
+    // Before and After kinds: p parsed, n none, r rejected, t timed out, - no row.
+    private sealed record GateWord(string Text, string Kinds, string? Twin = null, bool Negative = false);
+
+    [Theory]
+    [InlineData("capitals-first-inventory", true)]
+    [InlineData("twin-lost", false)]
+    [InlineData("twin-missing-before", false)]
+    [InlineData("twin-missing-after", false)]
+    [InlineData("negative-quiet", true)]
+    [InlineData("negative-accepted", false)]
+    [InlineData("negative-first-inventory", false)]
+    [InlineData("negative-twin-accepted", false)]
+    [InlineData("negative-undeclared", true)]
+    [InlineData("negative-twin-rejected", true)]
+    [InlineData("negative-already", true)]
+    [InlineData("negative-unmeasured", false)]
+    [InlineData("proves-nothing", false)]
+    public async System.Threading.Tasks.Task AutonomousApplyJudgesTwinsAndNegativeSets(string scenario, bool allowed)
+    {
+        GateWord[] shape = scenario switch
+        {
+            "capitals-first-inventory" => [new("Alpha", "rr", "rp"), new("Beta", "rr", "rp")],
+            "twin-lost" => [new("Alpha", "rr", "pn"), new("beta", "pp")],
+            "twin-missing-before" => [new("Alpha", "rr", "-p"), new("beta", "pp")],
+            "twin-missing-after" => [new("Alpha", "rr", "r-"), new("beta", "pp")],
+            "negative-quiet" => [new("beta", "pp"), new("zzz", "nn", Negative: true)],
+            "negative-first-inventory" => [new("beta", "rp"), new("zzz", "rp", Negative: true)],
+            "negative-twin-accepted" => [new("beta", "pp"), new("Zzz", "rr", "rp", Negative: true)],
+            "negative-twin-rejected" => [new("beta", "pp"), new("Zzz", "rr", "pn", Negative: true)],
+            "negative-already" => [new("beta", "pp"), new("zzz", "pp", Negative: true)],
+            "negative-unmeasured" => [new("beta", "pp"), new("zzz", "nt", Negative: true)],
+            "proves-nothing" => [new("alpha", "rr"), new("beta", "rr")],
+            _ => [new("beta", "pp"), new("zzz", "np", Negative: true)],
+        };
+        using var fixture = new SqliteProjectFixture();
+        var fwDataPath = fixture.Project;
+        using var parser = StandInParserWhenAbsent(fwDataPath);
+        WriteGateConfiguration(fwDataPath, shape, declareNegative: scenario != "negative-undeclared");
+        var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
+        var key = ProjectWorkspaceKey.Compute(project);
+        var proposalId = SeedProposalAndBaseline(fwDataPath, project, key, realIntent: true);
+        RecordGate(fwDataPath, project, key, proposalId, "green", shape: shape);
+
+        using var database = ProjectMotifDatabase.Open(fwDataPath);
+        var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+        var refusal = AutonomousTrialGate.Check(database, project, proposal, out _);
+
+        Assert.True((allowed ? null : "apply.trial-gate") == refusal?.Code, refusal?.Message);
+        if (scenario.StartsWith("negative", StringComparison.Ordinal))
+        {
+            var report = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(database).Read(new ReviewReadRequest(key,
+                proposalId, Trials.SelectGateJob(database, key, proposalId)!.JobId)).Value).Report;
+            var accepted = scenario is "negative-accepted" or "negative-first-inventory" or "negative-twin-accepted" or "negative-undeclared"
+                ? 1 : 0;
+            Assert.Equal(accepted, report.Summary.Negatives.NewlyAcceptedWords);
+            Assert.Equal(accepted, report.Summary.Flags.Count(flag => flag.Id == ReviewFlagId.KnownNonwordsNowAccepted));
+            Assert.Equal(scenario == "negative-already" ? 1 : 0, report.Summary.Negatives.AlreadyAcceptedWords);
+            Assert.Equal(scenario == "negative-unmeasured" ? 1 : 0, report.Summary.Negatives.UnknownWords);
+            // A rejected side leaves the report's evidence partial, as any unfinished case does.
+            if (!shape.Any(word => word.Kinds.Contains('r') || word.Twin?.Contains('r') == true))
+                Assert.Equal(scenario == "negative-unmeasured", report.FlagEvidence.Single(flag =>
+                    flag.Id == ReviewFlagId.KnownNonwordsNowAccepted).State != EvidenceState.Complete);
+        }
+        if (refusal is null) return;
+        if (scenario == "negative-unmeasured")
+        {
+            Assert.Contains("not fully measured", refusal.Message, StringComparison.Ordinal);
+        }
+        else if (scenario.StartsWith("negative", StringComparison.Ordinal))
+        {
+            Assert.Contains("never (1 word(s): " + shape[1].Text + ")", refusal.Message, StringComparison.Ordinal);
+            Assert.Contains("out of the negative set", refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("--expect-loss", refusal.Message, StringComparison.Ordinal);
+            // No declared loss excuses a newly accepted word.
+            var job = Trials.SelectGateJob(database, key, proposalId)!;
+            var refreshed = await new TrialReviewCommands(database).ProduceAsync(new ReviewProduceRequest(key, proposalId, job.JobId,
+                null, [shape[1].Text], null));
+            Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+            var gate = Assert.IsType<AvailableTrialResult>(refreshed.Value).Gate!;
+            Assert.Equal(TrialGateState.Unmeasured, gate.State);
+            Assert.Contains("out of the negative set", gate.Reason, StringComparison.Ordinal);
+        }
+        else if (scenario == "proves-nothing")
+        {
+            Assert.Contains("add a word the new phoneme inventory can segment", refusal.Message, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("out of [gate]", refusal.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("--expect-loss", refusal.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Theory]
     [InlineData("current", "apply.trial-gate")]
     [InlineData("other-sha", "apply.trial-build-differs")]
@@ -188,20 +278,31 @@ public sealed class AutonomousApplyGateMatrixTests
         return proposalId.Value;
     }
 
-    private static void WriteGateConfiguration(string fwDataPath)
+    private static void WriteGateConfiguration(string fwDataPath, GateWord[]? shape = null, bool declareNegative = false)
     {
-        File.WriteAllText(Path.ChangeExtension(fwDataPath, ".motif.toml"),
-            "[gate]\nword-sets = [\"gold\"]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n");
-        var rows = new[] { "alpha", "beta" }.Select(word => JsonSerializer.Serialize(new
+        var negative = shape?.Where(word => word.Negative).ToArray() ?? [];
+        var toml = "[gate]\nword-sets = [\"gold\"" + (negative.Length > 0 && declareNegative ? ", \"never\"" : "") +
+            "]\n[[review-word-set]]\nid = \"gold\"\nname = \"Gold\"\nrole = \"regression\"\nmanifest = \"gold.jsonl\"\n";
+        if (negative.Length > 0)
+            toml += "[[review-word-set]]\nid = \"never\"\nname = \"Never\"\nrole = \"negative\"\nmanifest = \"never.jsonl\"\n";
+        File.WriteAllText(Path.ChangeExtension(fwDataPath, ".motif.toml"), toml);
+        WriteManifest("gold.jsonl", shape?.Where(word => !word.Negative).Select(word => word.Text).ToArray() ?? ["alpha", "beta"]);
+        if (negative.Length > 0) WriteManifest("never.jsonl", negative.Select(word => word.Text).ToArray());
+
+        void WriteManifest(string name, string[] words)
         {
-            caseId = "case-" + word, word, writingSystemId = "ws", source = new { citation = "Gold list" },
-            expectationRefs = Array.Empty<string>(),
-        }));
-        File.WriteAllLines(Path.Combine(Path.GetDirectoryName(fwDataPath)!, "gold.jsonl"),
-            new[] { "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}" }.Concat(rows));
+            var rows = words.Select(word => JsonSerializer.Serialize(new
+            {
+                caseId = "case-" + word, word, writingSystemId = "ws", source = new { citation = "Word list" },
+                expectationRefs = Array.Empty<string>(),
+            }));
+            File.WriteAllLines(Path.Combine(Path.GetDirectoryName(fwDataPath)!, name),
+                new[] { "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}" }.Concat(rows));
+        }
     }
 
-    private static void RecordGate(string fwDataPath, ProjectLocator project, string key, string proposalId, string scenario, string build = "current")
+    private static void RecordGate(string fwDataPath, ProjectLocator project, string key, string proposalId, string scenario, string build = "current",
+        GateWord[]? shape = null)
     {
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
@@ -213,13 +314,18 @@ public sealed class AutonomousApplyGateMatrixTests
         if (scenario == "old-baseline")
             baseline = new BaselineToken(baseline.ProjectIdentity,
                 "sha256:" + new string('f', 64), baseline.ProjectionVersion, baseline.CapturedUtc, baseline.BundleDigest);
-        string[] words = ["alpha", "beta"];
+        string[] words = shape?.Select(word => word.Text).ToArray() ?? ["alpha", "beta"];
         var configuration = new ProjectConfigurationReader().Read(project);
-        var manifest = ReviewWordSetManifestReader.Read(Path.Combine(Path.GetDirectoryName(fwDataPath)!, "gold.jsonl"), "regression");
-        var inputs = new FrozenReviewInputs(key, proposalId, "scope", "manifest", null,
-            [new ReviewSetBinding("gold", "Gold", "regression", "members", "expectations", manifest.SourceDigest, [])], [],
+        ReviewSetBinding Binding(string id, string name, string role) => new(id, name, role, "members", "expectations",
+            ReviewWordSetManifestReader.Read(Path.Combine(Path.GetDirectoryName(fwDataPath)!, id + ".jsonl"), role).SourceDigest, []);
+        var negatives = shape?.Where(word => word.Negative).Select(word => word.Text).ToHashSet(StringComparer.Ordinal) ?? [];
+        ReviewSetBinding[] sets = negatives.Count > 0
+            ? [Binding("gold", "Gold", "regression"), Binding("never", "Never", "negative")]
+            : [Binding("gold", "Gold", "regression")];
+        var inputs = new FrozenReviewInputs(key, proposalId, "scope", "manifest", null, sets, [],
             words.Select(word => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
-                [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])], [])).ToArray());
+                [negatives.Contains(word) ? new ReviewMembership("never", "case-" + word, "negative", 1, null, null, [])
+                    : new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])], [])).ToArray());
         inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs) };
         if (scenario == "undeclared-scope") inputs = inputs with { DeclaredGate = null };
         if (scenario == "omitted-required") inputs = inputs with
@@ -233,6 +339,8 @@ public sealed class AutonomousApplyGateMatrixTests
             {
                 Baseline = baseline,
                 BaselineSidecarDigest = ProgressSourceIdentity.CaptureSidecars(saved.FwDataPath)!.Digest,
+                BeforeExpansionForms = shape?.Where(word => word.Twin is not null)
+                    .ToDictionary(word => "case-" + word.Text, word => word.Text.ToLowerInvariant(), StringComparer.Ordinal),
             });
         var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
         {
@@ -255,14 +363,36 @@ public sealed class AutonomousApplyGateMatrixTests
         }).ToArray();
         if (scenario is "first-inventory" or "inventory-both") beforeObservations = Refused(beforeObservations);
         if (scenario is "inventory-lost" or "inventory-both") afterObservations = Refused(afterObservations);
+        ParseWordEvidence? Side(string word, char kind) => kind switch
+        {
+            'p' => Before(word),
+            'n' => Before(word) with { Analyses = [] },
+            'r' => Before(word) with { InvalidShape = true, Analyses = [] },
+            't' => Before(word) with { TimedOut = true, Analyses = [] },
+            _ => null,
+        };
+        TrialReviewObservation Row(string word, char kind) => new("case-" + word, word,
+            kind switch { 'p' => "analysed", 'n' => "no-analysis", 't' => "timed-out", _ => "skipped" }, Side(word, kind));
+        var twins = new List<AssessedWord>();
+        if (shape is not null)
+        {
+            beforeObservations = shape.Select(word => Row(word.Text, word.Kinds[0]) with
+            {
+                ExpandedForms = word.Twin is { } twin && Side(word.Text.ToLowerInvariant(), twin[0]) is { } lower ? [lower] : null,
+            }).ToArray();
+            afterObservations = shape.Select(word => Row(word.Text, word.Kinds[1])).ToArray();
+            foreach (var word in shape)
+                if (word.Twin is { } twin && Row(word.Text.ToLowerInvariant(), twin[1]) is { Morphology: { } lower } row)
+                    twins.Add(new AssessedWord(row.Word, row.Outcome, []) { Morphology = lower, LowercaseOf = word.Text });
+        }
         var beforePartial = TrialReviewEvidence.StoreBefore(database, beforeObservations);
         var afterAssessmentId = "assessment/" + Guid.NewGuid().ToString("N");
-        var selection = Selection.Create("scope", words);
+        var selection = Selection.Create("scope", [.. words, .. twins.Select(word => word.Word)]);
         new AssessmentRepository(database).Record(new NewAssessmentRecord(afterAssessmentId, null, null, "pangloss",
             "Coverage", "{}", "scope", new AssessmentSubject.Words(selection, "none", "1"),
             JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
             new AssessmentRecordMaterial.Words(afterObservations.Select(row =>
-                new AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology }).ToArray(), null)));
+                new AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology }).Concat(twins).ToArray(), null)));
         input = input with { ReviewBeforePartial = beforePartial };
         var jobs = new JobRepository(database);
         var job = jobs.Create("gate-" + Guid.NewGuid().ToString("N"), key, "trial",
