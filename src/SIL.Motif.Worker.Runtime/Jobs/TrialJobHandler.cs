@@ -522,6 +522,7 @@ internal sealed class TrialJobHandler
             string? grammarCheckWarning = null;
             PanGlossImportedSnapshot? importedSnapshot = null;
             string? ephemeralSnapshotPath = null;
+            RamScratch.Snapshot? ramSnapshot = null;
             DroppedGrammar droppedGrammar;
             if (_grammarHealth is not null)
             {
@@ -534,7 +535,9 @@ internal sealed class TrialJobHandler
                     if (waiting) grammarWait = claim.ObserveParserWait(grammarPhase);
                     grammarWait?.Observe(waiting);
                 }
-                var snapshotPath = Path.Combine(scratchRoot, "grammar-snapshot.json");
+                ramSnapshot = RamScratch.ForSnapshot(candidate.GrammarPath,
+                    Path.Combine(scratchRoot, "grammar-snapshot.json"));
+                var snapshotPath = ramSnapshot.FilePath;
                 ephemeralSnapshotPath = snapshotPath;
                 GrammarCheckResponse? pairedBaseline = null;
                 async Task<GrammarCheckResponse?> Check(string path, string name, Action<bool>? wait, CancellationToken token)
@@ -657,6 +660,7 @@ internal sealed class TrialJobHandler
                 finally
                 {
                     if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
+                    ramSnapshot?.Dispose();
                     importedSnapshot = null;
                 }
                 foreach (var admission in admissions.Entries)
@@ -799,6 +803,7 @@ internal sealed class TrialJobHandler
             finally
             {
                 if (ephemeralSnapshotPath is not null) TryDeleteFile(ephemeralSnapshotPath);
+                ramSnapshot?.Dispose();
                 if (!published && !preserveArtifacts)
                 {
                     foreach (var lease in artifactLeases)
