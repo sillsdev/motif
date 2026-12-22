@@ -34,6 +34,8 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "if [ \"$1\" = import ]; then\n" +
             "  form=$(head -n1 \"$2\")\n  ldml=$(tr -d '\"\\n' < \"$(dirname \"$2\")/WritingSystemStore/se.ldml\")\n" +
             "  printf '{\"schema\":\"pangloss.snapshot\",\"project\":{\"name\":\"p\",\"exemplars\":\"%s\"},\"lexicon\":{\"form\":\"%s\"}}' \"$ldml\" \"$form\" > \"$4\"\n" +
+            "  if [ -e \"" + _folder + "/warn\" ]; then echo \"  Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
+            "  if [ -e \"" + _folder + "/change-and-back\" ]; then f=$(cat \"" + _folder + "/change-and-back\"); rm \"" + _folder + "/change-and-back\"; cp \"$f\" \"$f.was\"; echo other >> \"$f\"; cat \"$f.was\" > \"$f\"; rm \"$f.was\"; fi\n" +
             "  if [ -e \"" + _folder + "/edit-during-import\" ]; then rm \"" + _folder + "/edit-during-import\"; echo edited >> \"$2\"; fi\n" +
             "  exit 0\nfi\n" +
             "words=\"$3\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n" +
@@ -109,13 +111,21 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         Assert.Equal(2, Runs("import"));
     }
 
+    // A render cannot build, so only an identity the memo missed imports before the refusal.
+    private void RenderRefusesAfterImporting(string? exe = null)
+    {
+        var render = new NoBuildIndexBuilder(() => new PanGlossIndexBuilder(exe ?? FakeParser(), Limits));
+        Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
+            RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, ["tikas"], render, _ => { }, default));
+        Assert.Equal(2, Runs("import"));
+    }
+
     [RequiresNonWindowsFact]
     public void AnotherParserBuildImportsAgain()
     {
         Project();
         Query();
-        Query(FakeParser("newer.sh", "a newer build"));
-        Assert.Equal(2, Runs("import"));
+        RenderRefusesAfterImporting(FakeParser("newer.sh", "a newer build"));
     }
 
     [RequiresNonWindowsFact]
@@ -123,8 +133,48 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     {
         Project();
         Query();
-        using (TestProcessEnvironment.Set("HC_RSL", "off")) Query();
-        Assert.Equal(2, Runs("import"));
+        using (TestProcessEnvironment.Set("HC_RSL", "off")) RenderRefusesAfterImporting();
+    }
+
+    [Fact]
+    public void ABackupAndAProjectOfTheSameBytesHaveDifferentIdentities()
+    {
+        Project();
+        var backup = Path.ChangeExtension(Fwdata, ".fwbackup");
+        File.Copy(Fwdata, backup);
+        var none = new Dictionary<string, string>();
+        Assert.NotEqual(GrammarDigestMemo.IdentityOf(Fwdata, () => "parser", none), GrammarDigestMemo.IdentityOf(backup, () => "parser", none));
+    }
+
+    [RequiresNonWindowsTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnInputChangedAndPutBackDuringTheImportStoresNothing(bool writingSystem)
+    {
+        Project();
+        var input = writingSystem ? Ldml : Fwdata;
+        File.SetLastWriteTimeUtc(input, DateTime.UtcNow.AddDays(-1));
+        File.WriteAllText(Path.Combine(_folder, "change-and-back"), input);
+        Query();
+        Assert.Empty(Entries());
+    }
+
+    [RequiresNonWindowsFact]
+    public void AnImportThatCouldNotReadTheWritingSystemsStoresNothing()
+    {
+        Project();
+        File.WriteAllText(Path.Combine(_folder, "warn"), "");
+        Query();
+        Assert.Empty(Entries());
+    }
+
+    [Fact]
+    public void HashingTheSourceLetsAnotherHandleWriteIt()
+    {
+        Project();
+        using var fwdata = new FileStream(Fwdata, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        using var ldml = new FileStream(Ldml, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+        Assert.StartsWith("sha256:", SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestSource(Fwdata));
     }
 
     [RequiresNonWindowsFact]

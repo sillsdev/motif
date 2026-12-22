@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 
 namespace SIL.Motif.Commands.Queries;
@@ -31,6 +32,22 @@ internal static partial class GrammarDigestMemo
                 .. settings.OrderBy(setting => setting.Key, StringComparer.Ordinal).Select(setting => setting.Key + "=" + setting.Value),
             ];
             return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', parts))));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The length and last write time of each input, which a change put back again still moves; null when one cannot be read.
+    /// Never part of the identity, so a restored project keeps its entry.
+    /// </summary>
+    public static string? StampOf(string projectPath)
+    {
+        try
+        {
+            var store = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(projectPath))!, "WritingSystemStore"));
+            FileInfo[] systems = store.Exists ? store.GetFiles("*.ldml") : [];
+            IEnumerable<FileInfo> inputs = [new(projectPath), .. systems.OrderBy(file => file.Name, StringComparer.Ordinal)];
+            return string.Join('\n', inputs.Select(file => FormattableString.Invariant($"{file.Name}|{file.Length}|{file.LastWriteTimeUtc.Ticks}")));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }

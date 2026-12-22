@@ -537,15 +537,18 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     /// <summary>A fresh snapshot, and the identity its digest was remembered under, if it was.</summary>
     private (PreparedGrammar Snapshot, string? Stored) Import(string projectPath, string cacheRoot, CancellationToken cancellationToken)
     {
+        var stamp = GrammarDigestMemo.StampOf(projectPath);
         var before = SourceIdentity(projectPath);
+        var partial = false;
         var snapshot = IntoFolder(folder =>
         {
             var input = Path.Combine(folder, "grammar.json");
-            ImportSnapshot(projectPath, input, cancellationToken);
+            partial = !ImportSnapshot(projectPath, input, cancellationToken);
             return (GrammarContentDigest.OfSnapshot(File.ReadAllBytes(input)), input);
         });
-        // A project saved during the import leaves no telling which of its bytes the snapshot holds.
-        if (before is null || before != SourceIdentity(projectPath)) return (snapshot, null);
+        // A project saved during the import, or read only in part, has no snapshot that stands for these bytes.
+        if (partial || before is null || before != SourceIdentity(projectPath) || stamp != GrammarDigestMemo.StampOf(projectPath))
+            return (snapshot, null);
         GrammarDigestMemo.Write(cacheRoot, before, snapshot.Digest);
         return (snapshot, before);
     }
@@ -565,7 +568,8 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         }
     }
 
-    private void ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
+    // False when the parser says it built the grammar without the writing systems.
+    private bool ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
     {
         var spec = new ProcessSpec(executable, ["import", grammarPath, "--out", output]) { EnvironmentSet = ParseSettings(), Deadline = ParseRunLimits.SecondPassFallbackNet };
         using var record = PanGlossSpawnRecord.Begin("realizes-import", "import", spec.ToStartInfo());
@@ -576,6 +580,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         var exited = RunToExit("import", spec, job, record, cancellationToken);
         if (exited.ExitCode != 0 || !File.Exists(output))
             throw new RealizesIndexException($"pangloss import exited {exited.ExitCode} and wrote no grammar. " + Tail(exited.StandardError));
+        return !exited.StandardError.Contains("Writing-system data for FieldWorks project", StringComparison.Ordinal);
     }
 
     /// <summary>Runs one contained child to its exit; any other ending is thrown once the record notes it.</summary>
@@ -975,7 +980,8 @@ internal static class RealizesParseIndexCache
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
         var stored = TryRead(path, notice);
         // A parse is due, so take the input now and key on what it really holds.
-        if (builder.CanBuild && (stored is null || HasWordsToParse(path, stored, builder)))
+        var due = builder.CanBuild && (stored is null || HasWordsToParse(path, stored, builder));
+        if (due)
         {
             var keyed = grammar.Digest;
             grammar.Take();
@@ -987,10 +993,11 @@ internal static class RealizesParseIndexCache
         }
         if (stored is { } hit0)
         {
-            var hit = builder.CanBuild ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
+            // Only a grammar already taken is parsed again, so nothing is stored under a key it was not read for.
+            var hit = due ? WidenTimeouts(root, path, hit0, grammar, grammarPath, project, builder, notice, waiting, cancellationToken) : hit0;
             // Widening has just parsed the timed-out words again; this load does not parse them twice.
             var timedOut = ReferenceEquals(hit, hit0);
-            return At(builder.CanBuild && TransientWords(hit, timedOut, !Retried(path)).Count > 0
+            return At(due && TransientWords(hit, timedOut, !Retried(path)).Count > 0
                 ? Reparse(root, path, hit, grammar, grammarPath, project, builder, notice, waiting, cancellationToken, timedOut)
                 : hit, false);
         }
