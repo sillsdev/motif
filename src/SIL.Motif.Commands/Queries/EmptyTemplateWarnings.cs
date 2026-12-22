@@ -66,7 +66,7 @@ internal static class EmptyTemplateWarnings
             Explanation = "A template with no slot holds no affix position, so it adds nothing the parser can use; " +
                 "a trial of a final template without slots made no difference to the parse.",
             Guidance = "Add a slot with compose-author-affix-slot and put the template's affixes in it. A slot that " +
-                "may be empty is an optional slot. If the template is not needed, leave it unused.",
+                "may be empty is an optional slot. If the template is not needed, delete it with compose-retire-affix-template.",
             Origin = GrammarFindingOrigin.Check,
             Scope = GrammarSubjectStatus.Object,
         };

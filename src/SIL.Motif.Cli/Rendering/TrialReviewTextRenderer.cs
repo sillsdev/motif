@@ -33,6 +33,7 @@ public static class TrialReviewTextRenderer
     private static string RenderReport(ReportView report)
     {
         var text = new StringBuilder();
+        if (report.ApplyRefusal is { } refusal) text.AppendLine($"Apply will refuse this Proposal ({refusal.Code}): {refusal.Reason}");
         if (report.Summary.Flags.Count == 0) text.AppendLine("No red flags observed.");
         else
             foreach (var flag in report.Summary.Flags)

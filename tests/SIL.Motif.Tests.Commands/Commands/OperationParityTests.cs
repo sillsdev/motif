@@ -936,6 +936,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures,
                 StemNameDeleteOperationKinds.DeleteRegions,
                 AffixSlotDeleteOperationKinds.DeleteAffixSlots,
+                AffixTemplateDeleteOperationKinds.DeleteAffixTemplates,
                 UnusedObjectDeleteOperationKinds.DeleteInflectionClass,
                 StemNameDeleteOperationKinds.DeleteStemNames,
                 AffixProcessMemberDeleteOperationKinds.DeleteContext,
@@ -969,6 +970,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 var stemNameToDelete = (IMoStemName)OwningFieldCapabilityTests.MakeOwner(cache, "MoStemName");
                 stemNameToDelete.Name.set_String(cache.DefaultAnalWs, "stem-b");
                 Attach(cache, pos, "AffixSlots", "MoInflAffixSlot");
+                Attach(cache, pos, "AffixTemplates", "MoInflAffixTemplate");
                 Attach(cache, pos, "InflectionClasses", "MoInflClass");
                 var ph = cache.LangProject.PhonologicalDataOA;
                 Attach(cache, ph, "Contexts", "PhSimpleContextSeg");
@@ -1048,6 +1050,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                     Op(MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures, Id(msaFs), after: new { }),
                     Op(StemNameDeleteOperationKinds.DeleteRegions, Id(stemWithRegion.RegionsOC.First()), after: new { expectedName = "stem-a" }),
                     Op(AffixSlotDeleteOperationKinds.DeleteAffixSlots, Id(slot), after: new { }),
+                    Op(AffixTemplateDeleteOperationKinds.DeleteAffixTemplates, Id(pos.AffixTemplatesOS.Last()), after: new { }),
                     Op(UnusedObjectDeleteOperationKinds.DeleteInflectionClass, Id(inflClass), after: new { }),
                     Op(StemNameDeleteOperationKinds.DeleteStemNames, Id(stemEmpty), after: new { expectedName = "stem-b" }),
                     Op(AffixProcessMemberDeleteOperationKinds.DeleteContext, Id(phCtx), after: new { }),

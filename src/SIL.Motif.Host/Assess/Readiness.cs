@@ -165,8 +165,7 @@ public static class Readiness
         if (hasDroppedGrammar) droppedReason = DescribeDroppedGrammar(droppedGrammar!);
         // Missing evidence, named once the Trial is otherwise ready so it is not buried among other reasons.
         else if (droppedGrammar is { Checked: false } && reasons.Count == 0)
-            droppedReason = $"dropped grammar was not checked ({droppedGrammar.NotCheckedReason?.TrimEnd('.')}); " +
-                "try the Proposal again";
+            droppedReason = DescribeUncheckedGrammar(droppedGrammar);
         if (droppedReason is not null) reasons.Add(droppedReason);
         return new Decision(reasons, isRegression, HasDroppedGrammar: hasDroppedGrammar,
             DroppedGrammarReason: droppedReason, Dropped: hasDroppedGrammar ? droppedGrammar : null)
@@ -221,8 +220,12 @@ public static class Readiness
                     ? "the parser stopped at its work or time limit before finishing; raise the limit or rerun the Trial when the machine is quieter"
                     : "an approved reading lacks a lexicon Form or MSA identity, or the parser reported its result unavailable; check the approved analysis";
 
-    // Names each dropped object; the way forward is to fix it, in the Proposal or in FieldWorks, and try again.
-    private static string DescribeDroppedGrammar(DroppedGrammar dropped) =>
+    /// <summary>Why a Trial that did not check for dropped grammar is not enough for Apply.</summary>
+    public static string DescribeUncheckedGrammar(DroppedGrammar dropped) =>
+        $"dropped grammar was not checked ({dropped.NotCheckedReason?.TrimEnd('.')}); try the Proposal again";
+
+    /// <summary>Why dropped grammar stops Apply, naming each dropped object and the way forward.</summary>
+    public static string DescribeDroppedGrammar(DroppedGrammar dropped) =>
         "its Trial found grammar the parser dropped with only a warning, in what the Proposal adds or edits: " +
         string.Join("; ", dropped.Introduced.Select(finding => finding.Code + " on " +
             (finding.Objects.Count == 0
@@ -230,5 +233,8 @@ public static class Readiness
                 : string.Join(", ", finding.Objects.Select(item =>
                     $"{item.Kind ?? "object"} {(item.Name is null ? "" : item.Name + " ")}({item.MotifId})"))))) +
         (dropped.OmittedFindings > 0 ? $"; and {dropped.OmittedFindings} more" : "") +
+        (dropped.Introduced.Any(finding => finding.Code == GrammarFindingCodes.TemplateHasNoSlots)
+            ? "; delete a template that has no slots with compose-retire-affix-template"
+            : "") +
         "; fix what it names, in the Proposal or in FieldWorks, then try the Proposal again";
 }

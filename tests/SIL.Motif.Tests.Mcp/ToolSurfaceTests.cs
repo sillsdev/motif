@@ -162,6 +162,7 @@ public sealed class ToolSurfaceTests
         "compose-remove-alternate-form",
         "compose-remove-exception-feature",
         "compose-retire-affix-slot",
+        "compose-retire-affix-template",
         "compose-retire-boundary-marker",
         "compose-set-stem-part-of-speech",
         "compose-set-stem-part-of-speech-by-query",
@@ -250,6 +251,7 @@ public sealed class ToolSurfaceTests
             "compose-remove-alternate-form",
             "compose-remove-exception-feature",
             "compose-retire-affix-slot",
+            "compose-retire-affix-template",
             "compose-retire-boundary-marker",
             "compose-set-stem-part-of-speech",
             "compose-set-stem-part-of-speech-by-query",
@@ -275,14 +277,14 @@ public sealed class ToolSurfaceTests
                 "compose-delete-sense" or "compose-remove-alternate-form" or "compose-delete-lexical-entry" or
                 "compose-move-example" or "compose-add-example" or
                 "compose-set-stem-part-of-speech" or "compose-record-source-validated-decision" or
-                "compose-retire-boundary-marker" or "compose-retire-affix-slot" or "compose-add-exception-features" or
+                "compose-retire-boundary-marker" or "compose-retire-affix-slot" or "compose-retire-affix-template" or "compose-add-exception-features" or
                 "compose-merge-boundary-markers" or "compose-edit-text-notes" or
                 "compose-delete-environment" or "compose-detach-environment" or "compose-edit-environment" or "compose-delete-exception-feature" or
                 "compose-delete-natural-class" or "compose-delete-text-segment-note" or "compose-delete-inflection-class" or
                 "compose-tag-stems-by-query" or "compose-remove-exception-feature" or "compose-author-wordform" or
                 "compose-delete-compound-rule" or "compose-edit-affix-part-of-speech" or
                 "compose-edit-part-of-speech-parent" or "compose-set-stem-part-of-speech-by-query").ToArray();
-        Assert.Equal(32, numeralEditors.Length);
+        Assert.Equal(33, numeralEditors.Length);
         Assert.All(numeralEditors, command =>
         {
             Assert.Equal(CommandSurface.Released, command.Surface);

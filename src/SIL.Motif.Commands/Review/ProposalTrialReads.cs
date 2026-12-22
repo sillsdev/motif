@@ -287,6 +287,7 @@ public static class ProposalTrialReads
             ["freshness"] = report["freshness"]?.DeepClone(),
             ["gate"] = new JsonObject { ["state"] = report["gate"]?["state"]?.DeepClone(), ["reason"] = report["gate"]?["reason"]?.DeepClone() },
         };
+        if (report["applyRefusal"] is { } applyRefusal) summary["applyRefusal"] = applyRefusal.DeepClone();
         foreach (var key in new[] { "jobStatus", "exportPath", "exportSha256", "latestWorkingSetTrial" })
             if (whole[key] is { } value) summary[key] = value.DeepClone();
         if (facts?.ComparisonComplete is { } comparisonComplete) summary["comparisonComplete"] = comparisonComplete;
