@@ -58,7 +58,7 @@ public sealed class AnswerGrammarDigestTests : IDisposable
         string GrammarDigest()
         {
             new FwDataProjectLoader().SavePrivate(_cache);
-            using var prepared = builder.Prepare(_cache.ProjectId.Path, default);
+            using var prepared = builder.Prepare(_cache.ProjectId.Path, SIL.Motif.Host.MachineScope.UniqueScratch("motif-digest-"), default);
             return prepared.Digest;
         }
         var before = GrammarDigest();

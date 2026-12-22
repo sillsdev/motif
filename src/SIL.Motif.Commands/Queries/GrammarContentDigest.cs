@@ -18,6 +18,9 @@ internal static class GrammarContentDigest
     /// <summary>The snapshot's top-level section that records how the import went and is not part of the grammar.</summary>
     internal const string ProvenanceSection = "conversionProvenance";
 
+    /// <summary>The version of the rule below; raise it with any change to the digest, so digests remembered under the old rule are not used.</summary>
+    internal const int RuleVersion = 1;
+
     /// <summary>The digest of a <c>pangloss.snapshot</c> JSON document, as lowercase hex.</summary>
     public static string OfSnapshot(ReadOnlyMemory<byte> json)
     {

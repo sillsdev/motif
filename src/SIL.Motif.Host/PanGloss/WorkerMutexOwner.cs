@@ -19,11 +19,11 @@ public sealed class WorkerMutexOwner : IDisposable
     {
     }
 
-    /// <summary>Creates a root owner that uses a lock file shared across temporary-directory overrides.</summary>
+    /// <summary>Creates a root owner that uses a lock file every user of the machine can open on Unix.</summary>
     public static WorkerMutexOwner ForRoot(string name) => new(name, machineWide: true);
 
     /// <summary>Creates a root owner whose lock file, on Unix, is removed when the lease is released.</summary>
-    /// <remarks>For names that are unique per resource, so lock files do not pile up in the temporary folder.</remarks>
+    /// <remarks>For names that are unique per resource, so lock files do not pile up.</remarks>
     public static WorkerMutexOwner ForTransientRoot(string name) => new(name, machineWide: true, deleteLockFile: true);
 
     internal WorkerMutexOwner(string name, bool machineWide, bool deleteLockFile = false)
@@ -170,6 +170,7 @@ internal sealed class WindowsFileLock : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_stream is not null) return true;
 
+        MachineScope.PrepareLockFolder(Path.GetDirectoryName(_path)!);
         try
         {
             _stream = new FileStream(_path, FileMode.OpenOrCreate, FileAccess.ReadWrite,

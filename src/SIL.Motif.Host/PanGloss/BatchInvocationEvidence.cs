@@ -125,14 +125,16 @@ public sealed record BatchInvocationEvidence(
         using var hash = SHA256.Create();
         using (var crypto = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write))
         {
-            using (var fwData = File.OpenRead(fwDataPath)) fwData.CopyTo(crypto);
+            using (var fwData = OpenWithoutBlockingWriters(fwDataPath)) fwData.CopyTo(crypto);
             var store = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!, "WritingSystemStore");
             if (Directory.Exists(store))
                 foreach (var file in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
                              .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
                 {
                     var name = System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(file));
-                    var bytes = File.ReadAllBytes(file);
+                    using var content = new MemoryStream();
+                    using (var stream = OpenWithoutBlockingWriters(file)) stream.CopyTo(content);
+                    var bytes = content.ToArray();
                     crypto.Write(BitConverter.GetBytes((long)name.Length));
                     crypto.Write(name);
                     crypto.Write(BitConverter.GetBytes((long)bytes.Length));
@@ -141,6 +143,10 @@ public sealed record BatchInvocationEvidence(
         }
         return "sha256:" + Convert.ToHexString(hash.Hash!).ToLowerInvariant();
     }
+
+    // On Windows any narrower share makes FieldWorks' save of the live project fail while it is being hashed.
+    private static FileStream OpenWithoutBlockingWriters(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>
     /// The digest of each <c>WritingSystemStore/*.ldml</c> by relative name. The <c>.fwdata</c> is left out so a

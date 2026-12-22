@@ -34,9 +34,9 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         return exe;
     }
 
-    private static string DigestOf(PanGlossIndexBuilder builder, string grammar)
+    private string DigestOf(PanGlossIndexBuilder builder, string grammar)
     {
-        using var prepared = builder.Prepare(grammar, default);
+        using var prepared = builder.Prepare(grammar, Path.Combine(_folder, "cache"), default);
         return prepared.Digest;
     }
 
@@ -81,7 +81,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     {
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var fwdata = Project("tika", "[a]");
-        using var prepared = builder.Prepare(fwdata, default);
+        using var prepared = builder.Prepare(fwdata, Path.Combine(_folder, "cache"), default);
         File.WriteAllText(fwdata, "tiki\n<texts/>");
         Assert.Equal("sha256:" + GrammarContentDigest.OfSnapshot(File.ReadAllBytes(prepared.Path)), prepared.Digest);
         Assert.Contains("tika", File.ReadAllText(prepared.Path));
