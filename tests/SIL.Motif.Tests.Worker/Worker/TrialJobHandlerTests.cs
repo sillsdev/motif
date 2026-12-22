@@ -646,6 +646,81 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_root, "assessment-sources")));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ATrialThatLeavesDuringItsGrammarCheckReleasesItsSnapshotFolder(bool cancel)
+    {
+        var memory = Path.Combine(_root, "memory");
+        using var ram = RamScratch.Use(memory);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        using var cancellation = new CancellationTokenSource();
+        var lent = false;
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]),
+            grammarHealth: (_, _, _, _) =>
+            {
+                lent = Directory.Exists(memory);
+                if (!cancel)
+                    throw new AssessorUnavailableException("pangloss", "out of memory")
+                        { MemoryKill = new PanGlossMemoryKill(1, 2) };
+                cancellation.Cancel();
+                throw new OperationCanceledException(cancellation.Token);
+            });
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "left early");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var claim = new ClaimedJob(_jobs, CreateTrialJob(proposalJson));
+
+        JobOutcome? outcome = null;
+        await Record.ExceptionAsync(async () => outcome = await handler.RunAsync(claim, _project, cancellation.Token));
+
+        Assert.True(lent);
+        Assert.NotEqual(JobStatus.Completed, outcome?.Status);
+        Assert.False(Directory.Exists(memory));
+    }
+
+    [Fact]
+    public async Task ATrialKeepsItsGrammarSnapshotAndItsDiscardedBatchInMemory()
+    {
+        var memory = Path.Combine(_root, "memory-" + Guid.NewGuid().ToString("N"));
+        using var ram = RamScratch.Use(memory);
+        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "memory-parser"));
+        using var parsing = new PanGlossInvoker(parserPath);
+        var invoker = new RecordingBatches(parsing);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var loop = ProjectJobHandlers.CreateLoop(_database, _baselines, ProjectWorkspaceKey.Compute(_project), _project,
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath },
+            invoker, "trial-memory", lanes, new FileDefaultProposalChecksStore(
+                Path.Combine(_root, "preferences", "default-proposal-checks.json")));
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "in memory");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, words: ["motifa"], startRunning: false);
+
+        await loop.RunUntilIdleAsync(CancellationToken.None);
+
+        Assert.Equal(JobStatus.Completed, _jobs.Get(job.JobId)!.Status);
+        // The Trial's batch is the one that is given the grammar check's snapshot.
+        var (snapshot, output) = Assert.Single(invoker.Discarded);
+        Assert.StartsWith(memory, snapshot, StringComparison.Ordinal);
+        Assert.StartsWith(memory, output, StringComparison.Ordinal);
+    }
+
+    private sealed class RecordingBatches(IPanGlossInvoker inner) : IPanGlossInvoker
+    {
+        public List<(string? Snapshot, string? Output)> Discarded { get; } = [];
+
+        public async Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            var outcome = await inner.RunAsync(request, label, cancellationToken, wallClockCap);
+            if (request is PanGlossRequest.Batch { Discarded: true } batch)
+                Discarded.Add((batch.ImportedSnapshot?.Path,
+                    (outcome as PanGlossOutcome.Completed)?.BatchEvidence?.TsvPath));
+            return outcome;
+        }
+    }
+
     [Fact]
     public void AReversedTrialOperationArrayPreparesItsScratchInDeclaredRuleOrder()
     {

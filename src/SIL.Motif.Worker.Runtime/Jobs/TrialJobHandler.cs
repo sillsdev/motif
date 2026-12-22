@@ -517,12 +517,13 @@ internal sealed class TrialJobHandler
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
+        // Released by the last cleanup below too: a cancel or a failure can leave before the parse that releases it.
+        RamScratch.Snapshot? ramSnapshot = null;
         try
         {
             string? grammarCheckWarning = null;
             PanGlossImportedSnapshot? importedSnapshot = null;
             string? ephemeralSnapshotPath = null;
-            RamScratch.Snapshot? ramSnapshot = null;
             DroppedGrammar droppedGrammar;
             if (_grammarHealth is not null)
             {
@@ -842,6 +843,7 @@ internal sealed class TrialJobHandler
         }
         finally
         {
+            ramSnapshot?.Dispose();
             if (TrialScratchRetention.IsMarkedForDeletion(scratchRoot)) TryDeleteDirectory(scratchRoot);
             scratchLease.Release();
             try { TrialScratchRetention.PruneProject(claim.Database, workspaceKey, claim.JobId); }
