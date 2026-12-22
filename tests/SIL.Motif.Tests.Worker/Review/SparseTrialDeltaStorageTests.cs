@@ -637,6 +637,205 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Throws<ReviewCursorInvalidException>(() => repo.ReadPage(maxIntRequest with { Cursor = maxIntCursor }));
     }
 
+    [Fact]
+    public async Task UnchangedWordsWithoutAWritingSystemAreNotStoredAndReadAsIfStored()
+    {
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var baselineDigest = "sha256:" + new string('9', 64);
+        var baseline = new BaselineToken("project", baselineDigest, "v1", "2026-01-01T00:00:00Z", baselineDigest);
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var assertion = new ReviewAssertion("assert-1", "reading-1", null, ReferenceAuthority.Human, "actor", "rev", true,
+            false, true, []);
+        ReviewPlannedCase Plain(string key, string word) => new(key, "wk-" + key, word, null, null, [], []);
+        ReviewMembership Member(string set, string role, string key) =>
+            new(set, "m-" + key, role, 2, role == "paradigm-cells" ? "cell-1" : null, null, []) { SourceLocator = "1:" + key };
+        var planned = new[]
+        {
+            Plain("case-same", "alpha"),
+            Plain("case-same-again", "alpha"),
+            Plain("case-noparse", "beta"),
+            Plain("case-lost", "gamma"),
+            Plain("case-gained", "delta"),
+            Plain("case-stopped", "epsilon"),
+            Plain("case-member", "zeta") with { Memberships = [Member("refset", "reference", "case-member")] },
+            Plain("case-negative", "eta") with { Memberships = [Member("negset", "negative", "case-negative")] },
+            Plain("case-sampled", "theta") with { Memberships = [Member("sample", "sampled-tokens", "case-sampled")] },
+            Plain("case-cell", "iota") with { Memberships = [Member("cells", "paradigm-cells", "case-cell")] },
+            Plain("case-asserted", "kappa") with { Assertions = [assertion] },
+            Plain("case-explicit", "lambda"),
+            Plain("case-other", "mu"),
+        };
+        var words = planned.Select(c => c.Word).Distinct(StringComparer.Ordinal).ToArray();
+        var sets = new[]
+        {
+            new ReviewSetBinding("refset", "Reference set", "reference", "m", "e", "s", []),
+            new ReviewSetBinding("negset", "Negatives", "negative", "m", "e", "s", []),
+            new ReviewSetBinding("sample", "Sample", "sampled-tokens", "m", "e", "s", []),
+            new ReviewSetBinding("cells", "Cells", "paradigm-cells", "m", "e", "s", []),
+        };
+        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, sets, [], planned)
+        {
+            ParserDigest = parserSha,
+        };
+        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
+        {
+            Baseline = baseline,
+        });
+        AssessedWord Side(string word, bool after) => word switch
+        {
+            "beta" => Word(word, parsed: false, work: 50),
+            "gamma" => Word(word, parsed: !after, work: 100),
+            "delta" => Word(word, parsed: after, work: 100),
+            "epsilon" => Word(word, parsed: true, work: 100, stopped: after),
+            _ => Word(word, parsed: true, work: 100),
+        };
+        var beforeWords = words.Select(w => Side(w, after: false)).ToArray();
+        var afterWords = words.Select(w => Side(w, after: true)).ToArray();
+        var scope = ScopeCodec.Write(new StoredScope.Trial("all", words, [AssessmentKind.Coverage],
+            TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
+        var selection = Selection.Create("all", words);
+        var invocation = new BatchInvocationEvidence("inv/nows", "source.fwdata", "sha256:source", parserSha,
+            "words.txt", "sha256:words", "rows.tsv", "sha256:rows", "stderr.txt", "sha256:stderr", 500, 5000, 1);
+        var assessments = new AssessmentRepository(_database);
+        assessments.Record(NewAssessment("nows-before", null, baselineJson, scope, selection, invocation, beforeWords));
+        assessments.Record(NewAssessment("nows-after", "nows-before", baselineJson, scope, selection,
+            invocation with { InvocationId = "inv/nows-after" }, afterWords) with
+        {
+            ProposalId = _proposal,
+            ProposalIntentDigest = "sha256:intent",
+        });
+        var proposalJson = JsonSerializer.Serialize(new
+        { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
+        var caseKeys = planned.Select(p => p.CaseKey).ToArray();
+        var resultJson = JsonSerializer.Serialize(new
+        {
+            assessmentIds = new[] { "nows-after" },
+            reviewCounterSemantics = 1,
+            reviewAfter = new[] { new ReviewAfterPartition(null, caseKeys, ["nows-after"]) },
+        }, MotifJson.CreateOptions());
+
+        async Task<ReviewReportId> Publish(string jobId, IReadOnlyList<string>? expectedCapped)
+        {
+            var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+            {
+                BaselineAssessmentIds = ["nows-before"],
+                ReviewCounterSemantics = 1,
+                ReviewBaselines = [new ReviewBaselinePartition(null, caseKeys, ["nows-before"])],
+                ExpectedCapped = expectedCapped,
+                ExpectedGain = ["lambda"],
+            };
+            new JobRepository(_database).Create(jobId, "project", "trial",
+                JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
+            Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;",
+                ("$p", _proposal.Value), ("$r", resultJson), ("$j", jobId));
+            TrialReviewObservation Observation(ReviewPlannedCase item, AssessedWord[] side)
+            {
+                var word = side.Single(w => w.Word == item.Word);
+                return new TrialReviewObservation(item.CaseKey, word.Word, word.Outcome, word.Morphology);
+            }
+            var ledger = new TrialReviewLedger(jobId, reference,
+                planned.Select(c => Observation(c, beforeWords)).ToArray(),
+                planned.Select(c => Observation(c, afterWords)).ToArray(), []);
+            return await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), ledger);
+        }
+
+        // Naming every word as expected-capped keeps every case, which is what was stored for these words before.
+        var full = await Publish("job/nows-full", words);
+        var sparse = await Publish("job/nows-sparse", null);
+
+        string[] Stored(ReviewReportId id) =>
+            ScalarList("SELECT CaseKey FROM ReviewReportCases WHERE ReportId=$r ORDER BY CaseKey;", ("$r", id.Value));
+        Assert.Equal(caseKeys.Order(StringComparer.Ordinal), Stored(full));
+        Assert.Equal(
+            ["case-asserted", "case-cell", "case-explicit", "case-gained", "case-lost", "case-member",
+                "case-negative", "case-sampled", "case-stopped"],
+            Stored(sparse));
+
+        var expected = ReadEverything(full, planned);
+        var actual = ReadEverything(sparse, planned);
+        Assert.Equal(expected.Count, actual.Count);
+        for (var i = 0; i < expected.Count; i++) Assert.Equal(expected[i], actual[i]);
+    }
+
+    /// <summary>One line per read of a report, its own id blanked so two reports can be compared.</summary>
+    private List<string> ReadEverything(ReviewReportId report, IReadOnlyList<ReviewPlannedCase> planned)
+    {
+        var repo = new ReviewReportRepository(_database);
+        var lines = new List<string>();
+        void Read(string name, Func<object?> read)
+        {
+            object? value;
+            try { value = read(); }
+            catch (Exception exception) when (exception is ReviewDetailUnavailableException or KeyNotFoundException or ArgumentException)
+            { value = exception.GetType().Name; }
+            lines.Add(name + " = " + JsonSerializer.Serialize(value, ReviewJson.Options).Replace(report.Value, "R")
+                .Replace(Uri.EscapeDataString(report.Value), "R"));
+        }
+        void Walk(string name, Func<string?, ReviewPage> page)
+        {
+            string? cursor = null;
+            var number = 0;
+            do
+            {
+                string? next = null;
+                Read(name + " page " + number++, () =>
+                {
+                    var result = page(cursor);
+                    next = result.NextCursor;
+                    return new { result.ListAvailability, result.TotalInSection, result.TotalMatching, result.Unit,
+                        More = result.NextCursor is not null, Items = result.Items.Cast<object>().ToArray() };
+                });
+                cursor = next;
+            } while (cursor is not null && number < 100);
+        }
+
+        string[] sections = ["wordforms", "controls", "negative-controls", "incomplete", "sampled-tokens", "paradigm-cells",
+            "parser-work", "evidence"];
+        string?[] filters = [null, "changed", "unchanged", "review", "incomplete"];
+        string?[] outcomes = [null, "parsed", "no-parse", "unknown", "new-no-parse", "work-unchanged"];
+        foreach (var section in sections)
+            foreach (var filter in filters)
+                foreach (var outcome in outcomes)
+                {
+                    var request = new ReviewPageRequest("project", report, section, Filter: filter, Outcome: outcome, Limit: 2);
+                    Walk($"{section}/{filter}/{outcome}", cursor => repo.ReadPage(request with { Cursor = cursor }));
+                    if (section == "sampled-tokens")
+                        Read($"sampled forms {filter}/{outcome}", () =>
+                        {
+                            var (forms, positions, samples) = repo.ReadSampledFailureForms(request, 5);
+                            return new { forms, positions, samples };
+                        });
+                }
+        // Failure samples are read only for these outcomes, none of which an unchanged case can have.
+        foreach (var (section, outcome) in new[]
+        {
+            ("wordforms", "new-no-parse"), ("wordforms", "approved-reading-lost"), ("controls", "reference-reading-lost"),
+            ("negative-controls", "negative-now-parsing"), ("incomplete", "incomplete/work-limit"),
+            ("incomplete", "incomplete/time-limit"), ("incomplete", "incomplete/not-measured"),
+            ("incomplete", "incomplete/invalid-evidence"),
+        })
+            Read($"samples {section}/{outcome}", () =>
+                repo.ReadFailureSamples(new ReviewPageRequest("project", report, section, Outcome: outcome), 30));
+        foreach (var item in planned)
+        {
+            Read("find word " + item.Word, () => repo.FindCases("project", report, item.Word, null));
+            Read("find case " + item.CaseKey, () => repo.FindCases("project", report, null, item.CaseKey));
+            Read("word " + item.CaseKey, () => repo.ReadWord("project", report, item.CaseKey));
+            foreach (var kind in new[] { "readings", "expectations", "sources", "memberships" })
+                Walk($"{kind} {item.CaseKey}", cursor =>
+                    repo.ReadChildren(new ReviewChildPageRequest("project", report, kind, item.CaseKey, cursor, 1)));
+            foreach (var side in new[] { SIL.Motif.Contract.Review.Side.Before, SIL.Motif.Contract.Review.Side.After })
+                Walk($"readings {side} {item.CaseKey}", cursor => repo.ReadChildren(
+                    new ReviewChildPageRequest("project", report, "readings", item.CaseKey, cursor, 1) { Side = side }));
+        }
+        Walk("variants", cursor => repo.ReadChildren(
+            new ReviewChildPageRequest("project", report, "variants", "cell-1", cursor, 1) { SetId = "cells" }));
+        Read("stopped", () => repo.StreamStoppedCases("project", report).ToArray());
+        Read("summary", () => repo.ReadManifest(report)!.Summary.Summary);
+        Read("limitations", () => repo.ReadManifest(report)!.Summary.Limitations);
+        return lines;
+    }
+
     private static AssessedWord Word(string form, bool parsed, long work, bool stopped = false, string? lowercaseOf = null) =>
         ProposalCompareExports.SyntheticWord(form, parsed, work, stopped, null, lowercaseOf);
 
