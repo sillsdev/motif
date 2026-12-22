@@ -1,6 +1,4 @@
-using SIL.Motif.Host.PanGloss;
-
-namespace SIL.Motif.Commands.Queries;
+namespace SIL.Motif.Host.PanGloss;
 
 /// <summary>
 /// Stops a <c>pangloss batch</c> that has gone silent: each check looks at whether the files it writes grew since the last one, and cancels

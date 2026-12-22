@@ -1,8 +1,10 @@
-using SIL.Motif.Host.Platform;
+﻿using SIL.Motif.Host.Platform;
 using System.Text;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Query.Corpus;
+using SIL.Motif.Generator;
+using SIL.Motif.Host.PanGloss;
 using Xunit;
 using SIL.Motif.Tests.TestFixtures;
 using System.Runtime.Versioning;
@@ -10,6 +12,8 @@ using System.Runtime.Versioning;
 namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>The real builder's grammar preparation, run against a fake <c>pangloss import</c> so no real parser is needed.</summary>
+// Both classes read and set HC_RSL, which is process-wide and part of the memo's key.
+[Collection("parse-setting-environment")]
 public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("prepare-grammar-").FullName;
@@ -101,6 +105,36 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
+    public void AnIndexRunsOnlyImportAndBatchWithItsOwnOptionsAndSettingsAndQueuesForNoParserSlot()
+    {
+        var calls = Path.Combine(_folder, "calls.txt");
+        var exe = FakeParser("if [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+            "echo \"$HC_RSL $*\" >> \"" + calls + "\"\n" +
+            "if [ \"$1\" = import ]; then echo '{\"schema\":\"pangloss.snapshot\"}' > \"$4\"; exit 0; fi\n" +
+            "while [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n");
+        using var admissions = PanGlossSlotWait.Collect();
+        using (TestProcessEnvironment.Set("HC_RSL", "7"))
+        {
+            var builder = new PanGlossIndexBuilder(exe, new ParseLimitsUsed(new ParserWorkLimit(500), 7000, "t"));
+            using var prepared = builder.Prepare(Project("tika", "a"), Path.Combine(_folder, "cache"), default);
+            var analyses = builder.Build(prepared.Path, ["tika"], null, default);
+            var work = Path.GetDirectoryName(analyses)!;
+            Assert.Equal(["analyses.jsonl", "words.txt"], Directory.GetFiles(work).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            Directory.Delete(work, true);
+        }
+
+        var lines = File.ReadAllLines(calls);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("7 import ", lines[0]);
+        Assert.StartsWith("7 batch ", lines[1]);
+        foreach (var option in new[] { "--work-cap 500", "--word-timeout-ms 7000", "--morph-spans", "--rules-fired",
+                     $"--threads {Math.Clamp(Environment.ProcessorCount / 2, 1, 4)}" })
+            Assert.Contains(option, lines[1]);
+        Assert.DoesNotContain("--work-columns", lines[1]);
+        Assert.Empty(admissions.Entries);
+    }
+
+    [RequiresNonWindowsFact]
     public void TheParserSettingEnvironmentIsPartOfTheParserIdentity()
     {
         var exe = FakeParser();
@@ -127,6 +161,45 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.NotEqual(new PanGlossIndexBuilder(exe, withSecond).Identity,
             new PanGlossIndexBuilder(exe, withSecond with { SecondPass = new ParsePassLimits(new ParserWorkLimit(300_000_000), 1_800_000) }).Identity);
         Assert.NotEqual(plain, new PanGlossIndexBuilder(exe, Limits with { Work = ParserWorkLimit.Unbounded, TimeoutMs = null }).Identity);
+    }
+
+    [Fact]
+    public void EveryRunThatDidNotCompleteIsRefusedInItsOwnWords()
+    {
+        var import = new PanGlossRequest.Import("p.fwdata", "out.json");
+        var batch = new PanGlossRequest.Batch("g.json", ["a"], null);
+        var kill = new PanGlossMemoryKill(1UL << 30, null);
+        (PanGlossRequest Request, PanGlossOutcome Outcome, string Expected)[] cases =
+        [
+            (import, new PanGlossOutcome.Unavailable("Could not start it.") { StartFailure = "no exec bit" },
+                "pangloss import did not start: no exec bit"),
+            (batch, new PanGlossOutcome.MemoryLimit(kill),
+                "pangloss batch was stopped by the memory ceiling and wrote no result. " + kill.Describe()),
+            (import, new PanGlossOutcome.Incomplete("nothing written", "why"),
+                "pangloss import exited 0 and wrote no grammar. why"),
+            (batch, new PanGlossOutcome.Incomplete("raw", "")
+                { Cause = PanGlossIncompleteCause.Infrastructure, TerminationUnconfirmed = true },
+                "pangloss batch was still running after it was stopped, so the cancel is not complete."),
+            (batch, new PanGlossOutcome.Incomplete("Could not retain invocation evidence: disk gone", "")
+                { Cause = PanGlossIncompleteCause.Infrastructure },
+                "Could not retain invocation evidence: disk gone"),
+        ];
+        foreach (var (request, outcome, expected) in cases)
+            Assert.Equal(expected, PanGlossIndexBuilder.RefusalText(request,
+                request is PanGlossRequest.Import ? "grammar" : "analyses", outcome).TrimEnd());
+    }
+
+    [Fact]
+    public void OnlyTheParseIndexRunsPanGlossWithoutAMachineSlot()
+    {
+        var source = Path.Combine(RepoPaths.FindRepoRoot(), "src");
+        var naming = Directory.EnumerateFiles(source, "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+            .SelectMany(file => Enumerable.Repeat(Path.GetFileName(file),
+                File.ReadAllText(file).Split("RunUnadmittedAsync").Length - 1))
+            .Order(StringComparer.Ordinal);
+        // The declaration and the one call.
+        Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], naming);
     }
 
     [Fact]

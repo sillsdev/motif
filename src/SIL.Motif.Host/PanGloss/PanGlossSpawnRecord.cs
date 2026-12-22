@@ -28,22 +28,12 @@ internal sealed class PanGlossSpawnRecord : IDisposable
         return record;
     }
 
-    /// <summary>The process ended with <paramref name="exitCode"/>.</summary>
-    internal void Ended(int exitCode, string? detail = null) =>
-        Write(exitCode == 0 ? "completed" : "refused", exitCode == 0 ? null : "failure", exitCode, detail);
-
     /// <summary>A resident process started; its requests are recorded by <see cref="PanGlossServeRequestRecord"/> under <paramref name="processId"/>.</summary>
     internal void Resident(int processId)
     {
         _processId = processId;
         Write("completed", null, null, "resident process started; each request it answers is recorded as a serve-request with this process id");
     }
-
-    /// <summary>The caller stopped the process.</summary>
-    internal void Cancelled() => Write("cancelled", "cancelled", null, null);
-
-    /// <summary>The wall-clock allowance ran out and the caller killed the process.</summary>
-    internal void TimedOut() => Write("timed-out", "deadline", null, null);
 
     /// <summary>The process did not start.</summary>
     internal void NotStarted(string detail) => Write("unavailable", "failure", null, detail);

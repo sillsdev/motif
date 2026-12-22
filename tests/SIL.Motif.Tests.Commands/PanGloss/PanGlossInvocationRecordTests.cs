@@ -242,21 +242,41 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     }
 
     [Fact]
-    public void ASpawnRecordNamesItsArgvAndHowTheProcessEnded_AndAnUnfinishedOneIsWrittenAsFailed()
+    public void AnUnfinishedSpawnRecordNamesItsArgvAndIsWrittenAsFailed()
     {
         using var relocated = Use();
         var project = File_("g.fwdata", "grammar");
         var start = new System.Diagnostics.ProcessStartInfo(FakeParser.ExecutablePath);
         start.ArgumentList.Add("import");
         start.ArgumentList.Add(project);
-        using (var record = PanGlossSpawnRecord.Begin("realizes-import", "import", start)) record.Ended(0);
-        using (PanGlossSpawnRecord.Begin("realizes-batch", "batch", start)) { }
-        var items = PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Items;
-        Assert.Equal(["realizes-batch", "realizes-import"], items.Select(item => item.Label));
-        Assert.Equal("incomplete", items[0].Status);
-        Assert.Equal("completed", items[1].Status);
-        Assert.Equal(0, items[1].ExitCode);
-        Assert.Equal(project, Assert.Single(items[1].Inputs).Path);
+        using (PanGlossSpawnRecord.Begin("serve", "serve", start)) { }
+        var item = Assert.Single(PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Items);
+        Assert.Equal("incomplete", item.Status);
+        Assert.Equal(project, Assert.Single(item.Inputs).Path);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ALaunchThatThrowsStillLeavesAnIncompleteRecord(bool admitted)
+    {
+        using var relocated = Use();
+        FakeParser.Behave(_root, new { });
+        var request = new PanGlossRequest.Batch(File_("g.fwdata", "grammar"), ["a"], null)
+        {
+            OnDispatched = (_, _) => throw new InvalidOperationException("dispatch broke"),
+        };
+        using var invoker = Invoker();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => admitted
+            ? invoker.RunAsync(request, "throwing", CancellationToken.None)
+            : PanGlossInvoker.RunUnadmittedAsync(FakeParser.ExecutablePath, request, "throwing", CancellationToken.None,
+                TimeSpan.FromMinutes(1)));
+
+        var run = Assert.Single(PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Items,
+            item => item.Label == "throwing");
+        Assert.Equal("incomplete", run.Status);
+        Assert.Equal("dispatch broke", run.Detail);
     }
 
     [Fact]

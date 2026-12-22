@@ -97,6 +97,9 @@ public abstract record PanGlossOutcome
     public sealed record Incomplete(string Detail, string StandardError) : PanGlossOutcome
     {
         public PanGlossIncompleteCause Cause { get; init; } = PanGlossIncompleteCause.InvalidEvidence;
+
+        /// <summary>Whether the parser was asked to stop and could not be shown gone.</summary>
+        public bool TerminationUnconfirmed { get; init; }
         public override string Message => Detail;
     }
 
@@ -104,6 +107,9 @@ public abstract record PanGlossOutcome
     public sealed record Unavailable(string Detail) : PanGlossOutcome
     {
         public override string Message => Detail;
+
+        /// <summary>The system's reason when the executable was there but its process did not start, else null.</summary>
+        public string? StartFailure { get; init; }
 
         /// <summary>Whether the cause is that no executable was found, rather than one that would not run.</summary>
         public bool ExecutableMissing { get; init; }

@@ -1,4 +1,5 @@
 using SIL.Motif.Commands.Queries;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 

@@ -9,6 +9,8 @@ namespace SIL.Motif.Tests.Commands.Queries;
 
 /// <summary>A project that did not change keys its parse index without another <c>pangloss import</c>; the fake parser logs each child.</summary>
 [UnsupportedOSPlatform("windows")]
+// Both classes read and set HC_RSL, which is process-wide and part of the memo's key.
+[Collection("parse-setting-environment")]
 public sealed class PanGlossIndexDigestMemoTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("digest-memo-").FullName;
