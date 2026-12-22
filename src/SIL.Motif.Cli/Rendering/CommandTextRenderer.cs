@@ -867,7 +867,8 @@ public static class CommandTextRenderer
         }
         text.AppendLine(dropped.IsClean
             ? "  Clean: the parser dropped no grammar that the Proposal adds or edits."
-            : "  NOT clean: PanGloss dropped grammar that the Proposal adds or edits, with only a warning.");
+            : "  NOT clean: PanGloss dropped grammar that the Proposal adds or edits, with only a warning. " +
+              $"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}).");
         foreach (var finding in dropped.Introduced)
         {
             var named = finding.Objects.Count == 0

@@ -22,27 +22,15 @@ public sealed class GrammarCheckCancellationTests
     }
 
     private static Task<(SIL.Motif.Contract.Responses.GrammarCheckResponse? Candidate, SIL.Motif.Contract.Responses.DroppedGrammar Result)>
-        Check(IPanGlossInvoker invoker, TimeSpan bound, CancellationToken token) =>
+        Check(IPanGlossInvoker invoker, CancellationToken token) =>
         DroppedGrammarCheck.CheckAsync(
             (path, name, wait, stage) => TrialGrammarCheck.RunAsync(invoker, "label", StoredAnalysisComparison.Budget, path, name, stage, wait),
-            null!, null!, "baseline.fwdata", "candidate.fwdata", "project", null!, null, bound, token);
+            null!, null!, "baseline.fwdata", "candidate.fwdata", "project", null!, null, token);
 
     [Fact]
-    public async Task ACheckStoppedByTheStageTimeLimitNamesTheLimitAndThatParsedWordsAreUnaffected()
+    public async Task ACheckCancelledByTheParserQueueClosingNamesTheQueueNotATimeLimit()
     {
-        var (_, result) = await Check(new CancellingInvoker(honourToken: true), TimeSpan.FromMilliseconds(200), CancellationToken.None);
-
-        Assert.False(result.Checked);
-        Assert.Contains("stage time limit", result.NotCheckedReason, StringComparison.Ordinal);
-        Assert.Contains("waiting for parser capacity", result.NotCheckedReason, StringComparison.Ordinal);
-        Assert.Contains("parsed are unaffected", result.NotCheckedReason, StringComparison.Ordinal);
-        Assert.DoesNotContain("The parser run was cancelled", result.NotCheckedReason, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ACheckCancelledByTheParserQueueClosingNamesTheQueueNotTheTimeLimit()
-    {
-        var (_, result) = await Check(new CancellingInvoker(honourToken: false), TimeSpan.FromMinutes(5), CancellationToken.None);
+        var (_, result) = await Check(new CancellingInvoker(honourToken: false), CancellationToken.None);
 
         Assert.False(result.Checked);
         Assert.Contains("parser queue closing", result.NotCheckedReason, StringComparison.Ordinal);
@@ -56,6 +44,6 @@ public sealed class GrammarCheckCancellationTests
         await cancel.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => Check(new CancellingInvoker(honourToken: true), TimeSpan.FromMinutes(5), cancel.Token));
+            () => Check(new CancellingInvoker(honourToken: true), cancel.Token));
     }
 }

@@ -222,6 +222,26 @@ public static class TrialReviewEvidence
     internal static bool OutranksWord(AssessedWord candidate, AssessedWord? held) =>
         held is null || IsWordComplete(candidate).CompareTo(IsWordComplete(held)) >= 0;
 
+    /// <summary>The better of a form's assessed row and the row a case's observation retained for it.</summary>
+    internal static AssessedWord? Best(AssessedWord? assessed, TrialReviewObservation? observation, string form) =>
+        ResolvePartialWord(observation, form) is { } retained && OutranksWord(retained, assessed) ? retained : assessed;
+
+    /// <summary>What both sides show of one lowercase form of a case's word.</summary>
+    internal readonly record struct LowercaseTwin(string Form, bool Measured, bool RejectedBoth, bool Lost, bool ParsedBefore,
+        bool Accepted)
+    {
+        internal static LowercaseTwin Of(string form, AssessedWord? before, AssessedWord? after)
+        {
+            var oldRejected = before is not null && ReviewCaseClassifier.InventoryRejected(before.Morphology, before.Word);
+            var newRejected = after is not null && ReviewCaseClassifier.InventoryRejected(after.Morphology, after.Word);
+            var oldCount = before?.Morphology?.Analyses?.Count ?? 0;
+            var newCount = after?.Morphology?.Analyses?.Count ?? 0;
+            return new LowercaseTwin(form, IsWordComplete(before) && IsWordComplete(after) && (!newRejected || oldRejected),
+                oldRejected && newRejected, oldCount > 0 && newCount == 0, oldCount > 0,
+                IsWordComplete(before) && oldCount == 0 && newCount > 0);
+        }
+    }
+
     internal static bool TryReadLexiconReadings(ParseWordEvidence? morphology, out List<ReadingCopy> readings)
     {
         readings = [];

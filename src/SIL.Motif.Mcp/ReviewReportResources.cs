@@ -64,7 +64,7 @@ internal static class ReviewReportResources
                 return CommandOutcome<object>.Refused(new Refusal("difference.no-trial", FailureReason.NotFound, "The report was not found."));
             object value;
             if (parts.Length == 3)
-                value = new TrialReviewCommands(database, parserPath).Read(new ReviewReadRequest(projectKey, pins.ProposalId,
+                value = TrialReviewReads.ReadReport(database, parserPath, new ReviewReadRequest(projectKey, pins.ProposalId,
                     ReportId: reportId.Value)).Value!;
             else if (parts.Length == 5 && parts[3] == "sections")
                 value = repository.ReadPage(new ReviewPageRequest(projectKey, reportId, parts[4], Cursor: cursor, Limit: limit));

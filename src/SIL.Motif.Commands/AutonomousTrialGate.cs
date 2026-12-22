@@ -136,9 +136,11 @@ internal static class AutonomousTrialGate
         string? jobId = null, declaredSets = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
             "Autonomous Apply requires the newest gating Trial of this Proposal revision and project state to have a green gate. " +
-            reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") + " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
-            "them with 'proposal trial --refresh-report --expect-loss <file>', which rebuilds the gate from the retained evidence " +
-            "without a new parse and excuses only the words named.",
+            reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
+            (reason.EndsWith(TrialGateEvaluation.NoLossWaiverRemedy, StringComparison.Ordinal) ? "" :
+                " Run a fresh Trial with --wait, review its named losses and stopped words. If every loss is intended, declare " +
+                "them with 'proposal trial --refresh-report --expect-loss <file>', which rebuilds the gate from the retained evidence " +
+                "without a new parse and excuses only the words named."),
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
         try
         {
@@ -197,7 +199,7 @@ internal static class AutonomousTrialGate
                 }
                 if (gate.State == TrialGateState.Green && (gate.ExpectedLosses.Count > 0 || available.Report.HeldWaivedWords is { Count: > 0 } || available.Report.ExpectedCappedWords is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
-                    gate.State.ToString().ToLowerInvariant() + ": " + (gate.Reason ?? "Read the Trial report."));
+                    gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."));
             }
             return Refuse("No Trial exists for this Proposal. Run: " + Queries.TrialAdvice.Command(project.FullFwDataPath, proposal.ProposalId.Value) + ".");
         }

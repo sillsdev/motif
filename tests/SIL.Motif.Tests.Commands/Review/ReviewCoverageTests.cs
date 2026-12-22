@@ -208,7 +208,7 @@ public sealed class ReviewCoverageTests
     }
 
     [Fact]
-    public void UnconfirmedNegativeIsUnknownAndPreexistingAcceptanceIsSeparate()
+    public void AnUnmeasuredNegativeIsUnknownAndPreexistingAcceptanceIsSeparate()
     {
         var confirmed = new ReviewAssertion("negative", "", null, ReferenceAuthority.Human,
             "actor", "revision", false, true, true, []);
@@ -216,7 +216,7 @@ public sealed class ReviewCoverageTests
         var unresolved = new ReviewMembership("neg", "unresolved", "negative", 1, null, null, []);
         var accumulator = new ReviewSummaryAccumulator();
         accumulator.Add(Case("accepted", true, false, [accepted]) with { Assertions = [confirmed] });
-        accumulator.Add(Case("unresolved", false, true, [unresolved]));
+        accumulator.Add(Case("unresolved", null, true, [unresolved]));
         var result = accumulator.Snapshot().Negatives;
         Assert.Equal(1, result.SetCount);
         Assert.Equal(1, result.AlreadyAcceptedWords);

@@ -95,6 +95,7 @@ internal static class ComposerDefinitions
         new RetireBoundaryMarkerDefinition(),
         new MergeBoundaryMarkersDefinition(),
         new RetireAffixSlotDefinition(),
+        new RetireAffixTemplateDefinition(),
         new DeleteExceptionFeatureDefinition(),
         new EditEnvironmentDefinition(),
         new DeleteEnvironmentDefinition(),

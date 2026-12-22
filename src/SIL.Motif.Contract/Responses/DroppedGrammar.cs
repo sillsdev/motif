@@ -52,6 +52,34 @@ public sealed record DroppedGrammar(
     public static DroppedGrammar NotChecked(string reason) =>
         new([], 0) { Checked = false, NotCheckedReason = reason };
 
+    /// <summary>The most findings a bounded answer shows.</summary>
+    public const int BriefFindings = 3;
+
+    /// <summary>The most objects a bounded answer shows for one finding.</summary>
+    public const int BriefObjects = 2;
+
+    /// <summary>The most UTF-16 characters of a name a bounded answer shows.</summary>
+    public const int BriefNameLength = 32;
+
+    /// <summary>The first findings, each with its first objects and their names cut, for an answer with a size bound.</summary>
+    public DroppedGrammar Brief()
+    {
+        var shown = Introduced.Take(BriefFindings).Select(finding => finding with
+        {
+            Objects = finding.Objects.Take(BriefObjects).Select(item => item with { Name = Cut(item.Name, BriefNameLength) }).ToArray(),
+        }).ToArray();
+        return this with { Introduced = shown, OmittedFindings = OmittedFindings + Introduced.Count - shown.Length };
+    }
+
+    /// <summary>Cuts text to at most <paramref name="length"/> characters without splitting a written character.</summary>
+    public static string? Cut(string? text, int length)
+    {
+        if (text is null || text.Length <= length) return text;
+        var starts = System.Globalization.StringInfo.ParseCombiningCharacters(text);
+        var end = starts.LastOrDefault(start => start <= length - 1);
+        return text[..end] + "\u2026";
+    }
+
     /// <summary>Whether the check ran and the Proposal introduced nothing PanGloss dropped.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsClean => Checked && Introduced.Count == 0;

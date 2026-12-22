@@ -43,10 +43,11 @@ public static class TrialReadingDelta
     /// any other state writes none, and a file left by an earlier run is removed so it cannot be mistaken for this one.
     /// With <paramref name="draftDirectory"/>, a state that fails only where a reviewed manifest would mend it writes draft
     /// manifests there, and any other state removes the drafts an earlier run left.
+    /// With <paramref name="withholdReceipt"/>, no receipt is written whatever the state; an earlier run's file is removed.
     /// </remarks>
     public static CommandOutcome<ReadingDelta> Check(ReadTrialDeltaRequest request, TrialExpectations expectations, Actor actor,
         ManifestOptions? options = null, string? receiptPath = null, string? draftDirectory = null,
-        Func<ReadingDelta, Refusal?>? vet = null)
+        Func<ReadingDelta, Refusal?>? vet = null, bool withholdReceipt = false)
     {
         ArgumentNullException.ThrowIfNull(expectations);
         ArgumentNullException.ThrowIfNull(actor);
@@ -56,7 +57,7 @@ public static class TrialReadingDelta
         if (receiptPath is not null && !expectations.Any)
             return Invalid("A receipt records what the Trial was held to: give --expect-retired, --expect-added, --max-doubled or --max-doubled-frac.");
         return Run(request, null, options ?? new ManifestOptions(), expectations.Any ? expectations : null, receiptPath,
-            draftDirectory: draftDirectory, vet: vet, actor: actor);
+            draftDirectory: draftDirectory, vet: vet, actor: actor, withholdReceipt: withholdReceipt);
     }
 
     /// <summary>Reads the delta and writes the two manifests into <paramref name="manifestDirectory"/>.</summary>
@@ -67,7 +68,7 @@ public static class TrialReadingDelta
     private static CommandOutcome<ReadingDelta> Run(ReadTrialDeltaRequest request, string? manifestDirectory,
         ManifestOptions? options = null, TrialExpectations? expectations = null, string? receiptPath = null,
         IReadingCauseSource? causes = null, string? draftDirectory = null, Func<ReadingDelta, Refusal?>? vet = null,
-        Actor? actor = null)
+        Actor? actor = null, bool withholdReceipt = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (receiptPath is not null) ArgumentNullException.ThrowIfNull(actor);
@@ -97,7 +98,7 @@ public static class TrialReadingDelta
                 if (handle is null)
                     return request.JobId is { } missing ? CommandOutcome<ReadingDelta>.Refused(NoExport(database, request.ProjectPath, missing))
                         : Unavailable("No retained evidence matches this Trial.");
-                return Build(database, handle, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet, actor);
+                return Build(database, handle, request, classes, manifestDirectory, options ?? new ManifestOptions(), expectations, receiptPath, causes, draftDirectory, vet, actor, withholdReceipt);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or
                 UnauthorizedAccessException or JsonException or AssessmentExpiredException)
@@ -274,6 +275,15 @@ public static class TrialReadingDelta
         internal (HashSet<string>, SortedSet<string>, HashSet<string>, IReadOnlyList<ResolvedGateSet>, string?, JobFacts,
             IReadOnlyList<ReadingDeltaForm>, ReadingDeltaCounts) Parts() =>
             (Unmeasured, Limitations, MeasuredWords, DeclaredSets, DeclaredProblem, Job, Forms, Counts);
+
+        /// <summary>Words rejected by the phoneme inventory on the after side only.</summary>
+        internal IReadOnlySet<string> RejectedByProposal { get; init; } = new HashSet<string>();
+
+        /// <summary>Words both inventories reject.</summary>
+        internal IReadOnlySet<string> RejectedBoth { get; init; } = new HashSet<string>();
+
+        /// <summary>Words with a side the inventories did not both reject.</summary>
+        internal IReadOnlySet<string> Segmented { get; init; } = new HashSet<string>();
     }
 
     private static Measured Measure(MotifDatabase database, TrialHandle handle, ManifestOptions options, bool patterns = true,
@@ -465,6 +475,9 @@ public static class TrialReadingDelta
         var unfinishedForms = new HashSet<string>(StringComparer.Ordinal);
         var identityUnavailableForms = new HashSet<string>(StringComparer.Ordinal);
         var limitations = new SortedSet<string>(StringComparer.Ordinal);
+        var rejectedByProposal = new HashSet<string>(StringComparer.Ordinal);
+        var rejectedBoth = new HashSet<string>(StringComparer.Ordinal);
+        var segmented = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var (wsKey, formsSet) in targetsByWs.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
@@ -515,6 +528,10 @@ public static class TrialReadingDelta
                 var isNegative = negativeByWsWord.Contains((ws, form)) ||
                     (bWord!.LowercaseOf is { } bOrig && negativeByWsWord.Contains((ws, bOrig))) ||
                     (aWord!.LowercaseOf is { } aOrig2 && negativeByWsWord.Contains((ws, aOrig2)));
+                var oldRejected = ReviewCaseClassifier.InventoryRejected(bWord!.Morphology, bWord.Word);
+                var newRejected = ReviewCaseClassifier.InventoryRejected(aWord!.Morphology, aWord.Word);
+                if (newRejected && !oldRejected) rejectedByProposal.Add(normalized);
+                (oldRejected && newRejected ? rejectedBoth : segmented).Add(normalized);
                 inputs.Add(new ReadingDeltaInput(normalized, caseKey, isNegative, oldReadings, currentReadings));
             }
         }
@@ -553,7 +570,8 @@ public static class TrialReadingDelta
             Count(forms, ReadingDeltaClasses.Rejected), forms.Sum(form => form.Retired.Sum(item => item.Count)),
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
         { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
-        return new Measured(unmeasured, limitations, measuredWords, declaredSets, declaredProblem, jobFacts, forms, counts);
+        return new Measured(unmeasured, limitations, measuredWords, declaredSets, declaredProblem, jobFacts, forms, counts)
+        { RejectedByProposal = rejectedByProposal, RejectedBoth = rejectedBoth, Segmented = segmented };
     }
 
     private static bool HoldsSparseDetail(MotifDatabase database, string reportId)
@@ -603,11 +621,11 @@ public static class TrialReadingDelta
     private static CommandOutcome<ReadingDelta> Build(MotifDatabase database, TrialHandle handle,
         ReadTrialDeltaRequest request, IReadOnlyList<string> classes, string? manifestDirectory, ManifestOptions options,
         TrialExpectations? expectations, string? receiptPath, IReadingCauseSource? causes, string? draftDirectory,
-        Func<ReadingDelta, Refusal?>? vet, Actor? actor)
+        Func<ReadingDelta, Refusal?>? vet, Actor? actor, bool withholdReceipt)
     {
         var extraWords = CollectTargetWords(database, handle, expectations, manifestDirectory);
-        var (unmeasured, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts) =
-            Measure(database, handle, options, patterns: true, extraWords).Parts();
+        var measured = Measure(database, handle, options, patterns: true, extraWords);
+        var (unmeasured, limitations, measuredWords, declaredSets, declaredProblem, job, forms, counts) = measured.Parts();
         var grouped = request.GroupBy is not null;
         // One alias table names the created ids in every row kind, the manifests and the expectations alike.
         var (aliases, aliasRefusal) = manifestDirectory is not null || expectations is not null
@@ -681,7 +699,8 @@ public static class TrialReadingDelta
             var declaredGaps = TrialCoverage.Gaps(declaredSets, folded, options.KeepCase);
             IReadOnlyList<ReadingCoverageGap> gaps = declaredGaps;
             var problem = NotCurrent(database, handle, request, counts) ?? declaredProblem ?? job.Problem;
-            var gate = new TrialExpectationCheck.GateContext(resolved, job.IntendedLosses, job.GoldDoubled);
+            var gate = new TrialExpectationCheck.GateContext(resolved, job.IntendedLosses, job.GoldDoubled,
+                InventoryGap(measured, options.KeepCase));
             var judged = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, aliases, options.KeepCase,
                 gaps, gate, problem, job.Sources);
             held = judged.Result;
@@ -698,7 +717,7 @@ public static class TrialReadingDelta
             // The receipt is not written yet, so the vetted result carries one of the size it will have.
             var placeholder = new string('0', 64);
             var provisional = new ReadingDelta(ReadingDelta.Version, handle.JobId, handle.ProposalRevision, counts, shown, manifests,
-                [.. limitations], held, receiptPath is null ? null : new TrialReceiptSummary(MachineScope.FullPath(receiptPath),
+                [.. limitations], held, receiptPath is null || withholdReceipt ? null : new TrialReceiptSummary(MachineScope.FullPath(receiptPath),
                     "sha256:" + placeholder, "sha256:" + placeholder), groups, remapped, GainTargetsOf(forms, job.GainTargets));
             if (vet(provisional) is { } tooBig) return CommandOutcome<ReadingDelta>.Refused(tooBig);
         }
@@ -707,7 +726,7 @@ public static class TrialReadingDelta
         {
             if (OutFileGuard.Check(receiptPath, true, request.ProjectPath, actor!) is { } receiptConfined) return CommandOutcome<ReadingDelta>.Refused(receiptConfined);
             if (File.Exists(receiptPath)) File.Delete(receiptPath);
-            if (held?.State == ReadingExpectationStates.Green)
+            if (held?.State == ReadingExpectationStates.Green && !withholdReceipt)
             {
                 if (TrialGateVerdict.Vacuous(forms, resolved, options.KeepCase))
                     return CommandOutcome<ReadingDelta>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
@@ -721,6 +740,27 @@ public static class TrialReadingDelta
         return CommandOutcome<ReadingDelta>.Success(new ReadingDelta(ReadingDelta.Version, handle.JobId,
             handle.ProposalRevision, counts, shown, manifests, [.. limitations], held, written, groups, remapped,
             GainTargetsOf(forms, job.GainTargets)));
+    }
+
+    // A declared word the delta counts as measured may still prove nothing about loss.
+    private static string? InventoryGap(Measured measured, bool keepCase)
+    {
+        var comparer = TrialCoverage.Comparer(keepCase);
+        var byProposal = measured.RejectedByProposal.ToHashSet(comparer);
+        var both = measured.RejectedBoth.ToHashSet(comparer);
+        var segmented = measured.Segmented.ToHashSet(comparer);
+        var sets = measured.DeclaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) is not null)
+            .Select(set => (set.Id, Words: set.Words.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToArray()))
+            .OrderBy(set => set.Id, StringComparer.Ordinal).ToArray();
+        var hidden = sets.SelectMany(set => set.Words).Where(byProposal.Contains).Distinct(comparer).Count();
+        if (hidden > 0)
+            return $"The Proposal's phoneme inventory rejects {hidden} declared gate word(s) the Baseline's accepted, so their loss is not measured.";
+        var empty = sets.Where(set => set.Words.Length > 0 && set.Words.All(word => both.Contains(word) && !segmented.Contains(word)))
+            .Select(set => set.Id).ToArray();
+        return empty.Length == 0 ? null
+            : "The phoneme inventory rejects every word of a declared gate word set on both sides, so it proves nothing: " +
+                string.Join(", ", empty) + ". Add a word the new phoneme inventory can segment, or take the set out of [gate], " +
+                TrialGateEvaluation.NoLossWaiverRemedy;
     }
 
     private static string GainWord(string line) => line.Split('\t', 2)[0].Trim();

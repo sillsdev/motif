@@ -1948,6 +1948,24 @@
     ],
     "redirect": "Use only if no affix or template uses the slot any more; otherwise move its affixes with compose-edit-inflectional-affix first. To rename it or make it optional, use compose-edit-affix-slot (guide suffix-prefix-slots)."
   },
+  "compose-retire-affix-template": {
+    "title": "Retire an affix template",
+    "description": "Deletes one inflectional affix template; its slots and affixes stay. It refuses a template something else still refers to; Motif stages a Draft for a person to review and Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "template": "Id of the affix template to delete."
+    },
+    "goals": [
+      "Delete an affix template",
+      "Retire a template after merging its slots into another",
+      "Delete a template that has no slots left"
+    ],
+    "guides": [
+      "suffix-prefix-slots"
+    ],
+    "redirect": "Use only if the template itself should go; otherwise add, remove or reorder its slots with compose-edit-affix-template, or delete an unused slot with compose-retire-affix-slot (guide suffix-prefix-slots)."
+  },
   "compose-retire-boundary-marker": {
     "title": "Retire a boundary marker",
     "description": "Removes a stray duplicate of the word or morpheme boundary marker from the first phoneme set, so a phonological rule with a boundary can be authored again. It refuses the standard marker and any marker a rule, environment or other object still uses; Motif stages a Draft for a person to review and Apply.",

@@ -221,6 +221,10 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GuideReaffirmations? Reaffirmations { get; init; }
 
+    /// <summary>What the parser left out of the candidate grammar, and whether that was checked; attached when the report is read.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DroppedGrammar? DroppedGrammar { get; init; }
+
     /// <summary>The verdict over this Trial's captured facts and expected losses.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialGate? Gate { get; init; }

@@ -11,6 +11,8 @@ public static class ReviewCaseClassifier
 {
     internal const string ReadingIdentityUnavailable = "reading-identity-unavailable";
     internal const string AssertionIdentityUnavailable = "assertion-identity-unavailable";
+    internal const string LowercaseUnmeasured = "lowercase-unmeasured";
+    internal const string LowercaseAcceptedBefore = "lowercase-accepted-before";
 
     /// <summary>Returns only observed losses; an unfinished search cannot prove an absence.</summary>
     public static ReviewCaseDelta Compare(ReviewCaseFacts facts)
@@ -24,6 +26,8 @@ public static class ReviewCaseClassifier
         if (!facts.IdentityAvailable) facts = facts with { Assertions = [] };
         var before = Observe(facts.Before, facts.Word);
         var after = Observe(facts.After, facts.Word);
+        // A grammar that cannot segment a word has no Reading of it, so nothing on that side can be lost.
+        var beforeRejected = InventoryRejected(facts.Before, facts.Word);
         var inventoryRejected = InventoryRejected(facts.After, facts.Word);
         var absenceKnown = after.Complete || inventoryRejected;
         var limitations = new List<string>();
@@ -65,11 +69,9 @@ public static class ReviewCaseClassifier
                 pair.Value.Ids.Order(StringComparer.Ordinal).ToArray())).ToArray();
         var noParse = before.Readings.Count > 0 && absenceKnown && after.Readings.Count == 0;
         var approvedLoss = lost.Any(item => item.Approved);
-        var negativeIds = facts.Assertions.Where(item => item.Eligible && item.WholeWordNegative)
-            .Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
-        var negativeMembership = facts.Memberships.Any(item => item.Role == "negative" &&
-            item.ExpectationIds.Any(negativeIds.Contains));
-        var negative = negativeMembership && before.Complete && before.Readings.Count == 0 && after.Readings.Count > 0;
+        // A negative word set comes from a list, so membership alone says the word should not parse.
+        var negativeMembership = facts.Memberships.Any(item => item.Role == "negative");
+        var negative = negativeMembership && (before.Complete || beforeRejected) && before.Readings.Count == 0 && after.Readings.Count > 0;
         var flags = new List<ReviewFlagId>();
         if (noParse || approvedLoss) flags.Add(ReviewFlagId.NewWordFailures);
         if (lost.Length > 0) flags.Add(ReviewFlagId.ConfirmedReadingsLost);
@@ -78,7 +80,7 @@ public static class ReviewCaseClassifier
             noParse, approvedLoss, negative, lost, flags, facts.Memberships,
             limitations.Distinct(StringComparer.Ordinal).ToArray())
         {
-            Before = SideFacts(facts.Before, before, facts.Assertions),
+            Before = SideFacts(facts.Before, before, facts.Assertions, beforeRejected),
             After = SideFacts(facts.After, after, facts.Assertions, inventoryRejected),
             Assertions = facts.Assertions,
             AssertionsCaptured = true,
