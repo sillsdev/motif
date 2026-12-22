@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Projection;
 using System;
@@ -114,18 +115,7 @@ public sealed class SavedProjectFileCopier
         var sourceLastWriteUtc = WindowsSavedFileMetadata.GetLastWriteTimeUtc(source.SafeFileHandle);
         if (afterHandleOpened is not null) await afterHandleOpened().ConfigureAwait(false);
 
-        using var destination = new FileStream(
-            destinationPath,
-            FileMode.Create,
-            FileAccess.Write,
-            FileShare.None,
-            CopyBufferSize,
-            FileOptions.Asynchronous | FileOptions.SequentialScan);
-        var buffer = new byte[CopyBufferSize];
-        int read;
-        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-        await destination.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await ScratchCopies.CopyFileAsync(source, destinationPath, cancellationToken).ConfigureAwait(false);
         return sourceLastWriteUtc;
     }
 
