@@ -38,11 +38,12 @@ public abstract partial class TrialSurfaceParityBase
     // The next-step commands name flags the old surface had; the one read names its own.
     protected static readonly string[] Commands = ["nextStep", "next", "traceTrial", "traceBaseline"];
 
-    // A rows file's size follows the length of the temp path written into it, so it differs by OS.
+    // A rows file's size follows its temp path's length; a build's names differ by checkout and configuration.
     protected static JsonNode? Mask(JsonNode? node) => node switch
     {
         JsonObject obj => new JsonObject(obj.Select(pair => KeyValuePair.Create(pair.Key,
             Commands.Contains(pair.Key) && pair.Value is JsonValue or JsonArray ? JsonValue.Create("<command>")
+                : pair.Value is JsonObject build && build.ContainsKey("motifVersion") ? JsonValue.Create("<build>")
                 : pair.Key == "bytes" && obj.ContainsKey("sha256") ? JsonValue.Create("<size>") : Mask(pair.Value)))),
         JsonArray array => new JsonArray(array.Select(Mask).ToArray()),
         JsonValue value when value.TryGetValue<string>(out var text) && (Volatile().IsMatch(text) || UnderTemp(text)) => JsonValue.Create("<id>"),
