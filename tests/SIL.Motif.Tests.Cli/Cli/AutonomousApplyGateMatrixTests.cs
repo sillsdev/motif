@@ -5,10 +5,12 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
@@ -91,6 +93,29 @@ public sealed class AutonomousApplyGateMatrixTests
     }
 
     [Theory]
+    [InlineData("first-inventory", true)]
+    [InlineData("inventory-lost", false)]
+    [InlineData("inventory-both", false)]
+    public void AutonomousApplyMeasuresWordsTheInventoryRejected(string scenario, bool allowed)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var fwDataPath = fixture.Project;
+        using var parser = StandInParserWhenAbsent(fwDataPath);
+        WriteGateConfiguration(fwDataPath);
+        var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
+        var key = ProjectWorkspaceKey.Compute(project);
+        // A green verdict needs the digest a real Trial pins, not this fixture's stand-in.
+        var proposalId = SeedProposalAndBaseline(fwDataPath, project, key, realIntent: true);
+        RecordGate(fwDataPath, project, key, proposalId, scenario);
+
+        using var database = ProjectMotifDatabase.Open(fwDataPath);
+        var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+        var refusal = AutonomousTrialGate.Check(database, project, proposal, out _);
+
+        Assert.True((allowed ? null : "apply.trial-gate") == refusal?.Code, refusal?.Message);
+    }
+
+    [Theory]
     [InlineData("current", "apply.trial-gate")]
     [InlineData("other-sha", "apply.trial-build-differs")]
     [InlineData("other-pangloss", "apply.trial-build-differs")]
@@ -121,7 +146,7 @@ public sealed class AutonomousApplyGateMatrixTests
         Assert.Contains("this build is " + TrialBuildCheck.Running(null).Describe(), refusal.Message, StringComparison.Ordinal);
     }
 
-    private static string SeedProposalAndBaseline(string fwDataPath, ProjectLocator project, string key)
+    private static string SeedProposalAndBaseline(string fwDataPath, ProjectLocator project, string key, bool realIntent = false)
     {
         var proposalId = CanonicalId.Mint();
         // A target-less operation keeps AutonomousTrialGate.ExemptOperations from touching .fwdata.
@@ -141,6 +166,7 @@ public sealed class AutonomousApplyGateMatrixTests
             },
         }, MotifJson.CreateOptions());
         var intentDigest = "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(proposalJson)));
+        if (realIntent) intentDigest = IntentDigest.Compute(ProposalJsonParser.Parse(proposalJson));
         var baseline = new BaselineToken(
             "00000000-0000-0000-0000-000000000001",
             "sha256:" + new string('1', 64),
@@ -223,6 +249,12 @@ public sealed class AutonomousApplyGateMatrixTests
             scenario == "unmeasured" ? "timed-out" : loses ? "no-analysis" : "analysed",
             scenario == "unmeasured" ? Before(word) with { TimedOut = true, Analyses = [] } :
             loses ? Before(word) with { Analyses = [] } : Before(word))).ToArray();
+        TrialReviewObservation[] Refused(TrialReviewObservation[] side) => side.Select(row => row with
+        {
+            Outcome = "skipped", Morphology = row.Morphology! with { InvalidShape = true, Analyses = [] },
+        }).ToArray();
+        if (scenario is "first-inventory" or "inventory-both") beforeObservations = Refused(beforeObservations);
+        if (scenario is "inventory-lost" or "inventory-both") afterObservations = Refused(afterObservations);
         var beforePartial = TrialReviewEvidence.StoreBefore(database, beforeObservations);
         var afterAssessmentId = "assessment/" + Guid.NewGuid().ToString("N");
         var selection = Selection.Create("scope", words);

@@ -56,6 +56,8 @@ A set's `role` is `regression` or `reference` for gold words, `negative` for kno
 
 The Trial freezes their source, membership, expectation and policy digests. Autonomous Apply requires complete measurement and the current declaration; changing a Selection, manifest or policy requires a fresh Trial.
 
+A word the Baseline's phoneme inventory cannot segment counts as measured with no Reading, so a project's first sound system can be applied; the report still counts it. A word only the Proposal's inventory rejects stays unmeasured, because that can hide a loss. A declared set whose every word is rejected on both sides proves nothing and is not green.
+
 The gate reuses these existing settings:
 
 ```toml

@@ -24,6 +24,8 @@ public static class ReviewCaseClassifier
         if (!facts.IdentityAvailable) facts = facts with { Assertions = [] };
         var before = Observe(facts.Before, facts.Word);
         var after = Observe(facts.After, facts.Word);
+        // A grammar that cannot segment a word has no Reading of it, so nothing on that side can be lost.
+        var beforeRejected = InventoryRejected(facts.Before, facts.Word);
         var inventoryRejected = InventoryRejected(facts.After, facts.Word);
         var absenceKnown = after.Complete || inventoryRejected;
         var limitations = new List<string>();
@@ -69,7 +71,7 @@ public static class ReviewCaseClassifier
             .Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var negativeMembership = facts.Memberships.Any(item => item.Role == "negative" &&
             item.ExpectationIds.Any(negativeIds.Contains));
-        var negative = negativeMembership && before.Complete && before.Readings.Count == 0 && after.Readings.Count > 0;
+        var negative = negativeMembership && (before.Complete || beforeRejected) && before.Readings.Count == 0 && after.Readings.Count > 0;
         var flags = new List<ReviewFlagId>();
         if (noParse || approvedLoss) flags.Add(ReviewFlagId.NewWordFailures);
         if (lost.Length > 0) flags.Add(ReviewFlagId.ConfirmedReadingsLost);
@@ -78,7 +80,7 @@ public static class ReviewCaseClassifier
             noParse, approvedLoss, negative, lost, flags, facts.Memberships,
             limitations.Distinct(StringComparer.Ordinal).ToArray())
         {
-            Before = SideFacts(facts.Before, before, facts.Assertions),
+            Before = SideFacts(facts.Before, before, facts.Assertions, beforeRejected),
             After = SideFacts(facts.After, after, facts.Assertions, inventoryRejected),
             Assertions = facts.Assertions,
             AssertionsCaptured = true,

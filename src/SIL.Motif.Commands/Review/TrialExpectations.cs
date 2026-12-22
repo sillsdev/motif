@@ -78,8 +78,9 @@ internal static class TrialExpectationCheck
     /// <param name="Sets">The resolved gold, negative and control sets.</param>
     /// <param name="IntendedLosses">The words the Trial declared as intended losses.</param>
     /// <param name="QueuedGoldDoubled">The expect-gold-doubled lines the Trial was queued with.</param>
+    /// <param name="InventoryGap">Why phoneme-inventory rejections leave the declared gate unproved, or null.</param>
     internal sealed record GateContext(IReadOnlyList<ResolvedGateSet> Sets, IReadOnlyCollection<string> IntendedLosses,
-        IReadOnlyList<string>? QueuedGoldDoubled = null);
+        IReadOnlyList<string>? QueuedGoldDoubled = null, string? InventoryGap = null);
 
     /// <summary>Evaluates the delta; the manifests are already parsed with <see cref="Parse"/>.</summary>
     internal static Held Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
@@ -178,6 +179,8 @@ internal static class TrialExpectationCheck
             state = ReadingExpectationStates.GateFailed;
             reason = TrialGateVerdict.Reason(verdict.Sets) + (capReason is null ? "." : "; " + capReason + ".");
         }
+        else if (gate.InventoryGap is not null)
+            (state, reason) = (ReadingExpectationStates.Unmeasured, gate.InventoryGap);
         else if (overCap)
         {
             state = ReadingExpectationStates.DoubledOverCap;

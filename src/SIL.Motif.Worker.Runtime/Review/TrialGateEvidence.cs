@@ -44,10 +44,12 @@ internal sealed class TrialGateEvidence
     private static bool CappedOnly(ReviewCaseSideFacts facts) =>
         facts.Completion == Completion.Stopped && facts.StopReasons.Count > 0 && facts.StopReasons.All(reason => reason is WorkLimitReason or MemoryLimitReason);
 
-    /// <summary>True when the word was declared expected-capped and every side that did not finish stopped on a parser budget (work or memory limit) alone.</summary>
-    internal bool ExcusesIncomplete(ReviewCaseDelta item) =>
+    /// <summary>True when the word was declared expected-capped and every unmeasured side stopped on a parser budget (work or memory limit) alone.</summary>
+    internal bool ExcusesIncomplete(ReviewCaseDelta item, bool beforeRejected) =>
         _declaredCapped.Contains(Key(item.Word)) &&
-        new[] { item.Before, item.After }.All(side => side.Completion == Completion.Complete || CappedOnly(side));
+        (beforeRejected || Finished(item.Before)) && Finished(item.After);
+
+    private static bool Finished(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || CappedOnly(side);
 
     internal void Add(ReviewCaseDelta item, IReadOnlySet<string>? declaredSets)
     {

@@ -5,7 +5,7 @@ namespace SIL.Motif.Worker.Runtime.Review;
 internal static class DeclaredTrialGateEvaluation
 {
     internal static string? Reason(FrozenReviewInputs inputs, ReviewSummary summary, bool incomplete,
-        TrialReviewParsimonySnapshot? parsimony)
+        IReadOnlySet<string> provingSets, TrialReviewParsimonySnapshot? parsimony)
     {
         if (inputs.DeclaredGate is not { } declaration) return null;
         if (declaration.WordSets.Any(pin => !inputs.Sets.Any(set => set.Id == pin.Id &&
@@ -14,6 +14,10 @@ internal static class DeclaredTrialGateEvaluation
             !inputs.Cases.Any(item => item.Memberships.Any(member => member.SetId == pin.Id))))
             return "A declared gate word set was omitted or has no captured cases.";
         if (incomplete) return "The declared gate word sets were not fully measured on both sides.";
+        var empty = declaration.WordSets.Select(set => set.Id).Where(id => !provingSets.Contains(id)).Order(StringComparer.Ordinal).ToArray();
+        if (empty.Length > 0)
+            return "The phoneme inventory rejects every word of a declared gate word set on both sides, so it proves nothing: " +
+                string.Join(", ", empty) + ".";
         if (summary.Gains?.Gate.Hold == true) return "The project's declared gain gate holds this Trial.";
         if (summary.RuleAttempts?.Hold == true) return "The opted-in Parsimony rule-attempt policy holds this Trial.";
         foreach (var id in (inputs.ParsimonyBlockOn ?? []).Where(id => id != "P-variant-same-shape"))

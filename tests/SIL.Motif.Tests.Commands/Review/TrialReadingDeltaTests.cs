@@ -527,6 +527,23 @@ public sealed partial class TrialReadingDeltaTests(
         Assert.Equal(["lost-negative"], held.Uncovered.Single(item => item.Set == "neg").Words);
     }
 
+    [Theory]
+    [InlineData(true, false, "regression", "green")]
+    [InlineData(false, true, "regression", "unmeasured")]
+    [InlineData(false, true, "negative", "unmeasured")]
+    [InlineData(true, true, "regression", "unmeasured")]
+    public void ADeclaredWordTheInventoryRejectedIsJudgedAsTheReportJudgesIt(bool before, bool after, string role, string state)
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareGate(fixture.Project, ("set", role, ["turned"]), ("gold", "regression", ["same"]));
+        var turned = new ProposalCompareExports.FormSpec("turned", [], []) { BeforeRejected = before, AfterRejected = after };
+        var proposal = Publish(fixture.Project, Form("same", [8], [8]), turned);
+
+        var held = Held(fixture.Project, proposal);
+
+        Assert.Equal(state, held.State);
+    }
+
     private static void Change(string project, Action<SIL.Motif.Host.Store.MotifDatabase, SIL.Motif.Contract.Projects.ProjectLocator> action)
     {
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>

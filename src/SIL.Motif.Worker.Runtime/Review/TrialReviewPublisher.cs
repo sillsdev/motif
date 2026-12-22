@@ -78,6 +78,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             .Where(item => !startKeys.Contains(item.Word)).ToArray();
         var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
         var requiredIncomplete = false;
+        var unmeasuredCases = false;
+        var provingSets = new HashSet<string>(StringComparer.Ordinal);
         var changedWords = new List<string>();
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
@@ -123,10 +125,19 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
             named.Add(item, required);
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
-            if (required is not null && item.Memberships.Any(member => required.Contains(member.SetId)) &&
-                (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete) &&
-                !named.ExcusesIncomplete(item))
-                requiredIncomplete = true;
+            var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
+            var rejectedBoth = beforeRejected && Rejected(after.GetValueOrDefault(item.CaseKey));
+            // A rejected Baseline side is a measured "no Reading"; a rejection by the Proposal alone can hide a loss.
+            var measured = (item.Before.Completion == Completion.Complete || beforeRejected) &&
+                (item.After.Completion == Completion.Complete || rejectedBoth);
+            unmeasuredCases |= !measured;
+            if (required is not null)
+            {
+                var declared = item.Memberships.Where(member => required.Contains(member.SetId)).Select(member => member.SetId).ToArray();
+                if (!rejectedBoth) provingSets.UnionWith(declared);
+                if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))
+                    requiredIncomplete = true;
+            }
             if (item.NewNoParse || item.NewApprovedLoss)
                 foreach (var loss in item.ReadingLosses) overlappingLosses.Add((item.WordKey, loss.ReadingIdentity));
             if (item.NewlyAcceptedNegative)
@@ -165,7 +176,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
             parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, Algorithm);
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings)
-            with { Gains = BuildGains(facts, inputs, proposal.Operations), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
+            with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = work is null ? null : ParseCostBuilder.Build(inputs, before, after, work) };
         summary = summary with { SectionCounts = summary.SectionCounts.Select(section => section.Section == "parser-work"
             ? new SectionCount("parser-work", work is null ? null : work.RequiredCases.Count, "rows",
@@ -253,7 +264,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords)) };
         if (report.Gate!.State == TrialGateState.Green &&
-            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, parsimony) is { } policyReason)
+            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, provingSets, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
         var workEstimateCount = 0;
         if (work is not null && !isDeltaIndexed)
@@ -311,9 +322,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         TrialReviewEvidence.LoadPartitionWords(repository, partitionsAfter, ws => extraFormsNeeded.GetValueOrDefault(ws ?? ""), extraAfterWords);
 
         static bool CompleteObs(TrialReviewObservation? obs) =>
-            obs is not null &&
-            (obs.Completion == Completion.Complete ||
-             (obs.Morphology is { } m && ReviewCaseClassifier.InventoryRejected(m, obs.Word)));
+            obs is not null && (obs.Completion == Completion.Complete || Rejected(obs));
 
         static bool ExpComplete(ParseWordEvidence? exp) =>
             exp is not null && !exp.TimedOut && !exp.Capped && !exp.InvalidShape && exp.Refusal is null;
@@ -541,6 +550,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         }
     }
 
+    private static bool Rejected(TrialReviewObservation? observation) =>
+        observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Morphology, observation.Word);
+
     private static bool ReadingsCaptured(TrialReviewObservation? observation) => observation?.Morphology is null ||
         observation.Morphology is { InvalidShape: false, Refusal: null, Analyses: { } analyses } &&
         analyses.All(ReviewCaseClassifier.Exact);
@@ -671,9 +683,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     }
 
     internal static GainSummary BuildGains(ReviewAccumulatedFacts facts, FrozenReviewInputs inputs,
-        IEnumerable<OperationEnvelope> operations) =>
+        IEnumerable<OperationEnvelope> operations, bool incomplete) =>
         GainSummary.Create(facts.AttestedGained, facts.GeneratedGained, GrammarSizeDeltaCounter.Count(operations),
-            inputs.GainGate ?? GainGatePolicy.Default, facts.IncompleteCases > 0, inputs.RecordImport);
+            inputs.GainGate ?? GainGatePolicy.Default, incomplete, inputs.RecordImport);
 
     internal static RuleAttemptSummary BuildRuleAttempts(FrozenReviewInputs inputs, IEnumerable<OperationEnvelope> operations,
         IRuleAttemptLedger ledger)
