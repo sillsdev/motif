@@ -87,8 +87,11 @@ public sealed partial class RecordStore : IAsyncDisposable
             }
             else if (storedFormat == 0 && File.Exists(path))
                 throw new InvalidDataException("Unsupported record store format.");
-            // A bounded index probe, not a scan of every change body, finds history authored by a newer model.
-            database.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_ChangeEntities_AuthoredModelVersion ON ChangeEntities (AuthoredModelVersion)");
+            // A bounded index probe finds newer-model history; the index's first build sorts every change on disk.
+            database.Database.OpenConnection();
+            using (MotifSqliteConnection.UseTemporaryFiles(EfConnection))
+                database.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_ChangeEntities_AuthoredModelVersion ON ChangeEntities (AuthoredModelVersion)");
+            database.Database.CloseConnection();
             var unsupported = database.Database.SqlQuery<int>($"""
                 SELECT AuthoredModelVersion AS Value FROM ChangeEntities WHERE AuthoredModelVersion < 0
                 UNION ALL SELECT AuthoredModelVersion AS Value FROM ChangeEntities WHERE AuthoredModelVersion > {ModelVersion} LIMIT 1
@@ -588,6 +591,9 @@ public sealed partial class RecordStore : IAsyncDisposable
     {
         if (readOnly && state.ContentDigest != content.Digest(ct)) await ReloadContentAsync(state, ct);
     }
+
+    /// <summary>The connection EF opens and closes around this store's statements.</summary>
+    internal SqliteConnection EfConnection => (SqliteConnection)database.Database.GetDbConnection();
 
     // A reader may fetch a content row by id, checked against the identity table.
     private void UseDemandedContent()

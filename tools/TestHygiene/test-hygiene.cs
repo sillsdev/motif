@@ -239,7 +239,7 @@ internal static class TestHygiene
         ("busy_timeout",
             "SQLite busy_timeout is configured through SqliteConnections (ConfigureConnection, ConfigureSession, SetBusyTimeout, TemporaryBusyTimeout)",
             "src/|!src/SIL.Motif.Host/Store/SqliteConnections.cs"),
-        ("~\\bnew\\s+(?:Microsoft\\.Data\\.Sqlite\\.)?SqliteConnection\\s*\\(|\\bSqliteConnection\\??\\s+\\w+\\s*=\\s*new\\s*\\(",
+        ("~\\bnew\\s+(?:Microsoft\\.Data\\.Sqlite\\.)?SqliteConnection\\s*(?:\\(|\\{|$)|\\bSqliteConnection\\??\\s+\\w+\\s*=\\s*new\\s*\\(",
             "a plain SqliteConnection spills sorts and temporary tables to files on disk; open a MotifSqliteConnection", "src/"),
     ];
 

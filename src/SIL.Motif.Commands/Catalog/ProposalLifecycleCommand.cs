@@ -61,6 +61,7 @@ public static class ProposalLifecycleCommand
         try
         {
             using var connection = database.OpenConnection();
+            using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection);
             using var transaction = connection.BeginTransaction(deferred: false);
             // The write lock is held, so no Trial can be enqueued between this read and the delete.
             trials = Trials.JobsFor(database, project, record.ProposalId);

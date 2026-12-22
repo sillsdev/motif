@@ -1800,22 +1800,25 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }
     }
 
+    internal const string CompactHopSql = """
+        SELECT aw.AssessedWordId, aw.OrdinalIndex, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature,
+               aw.MorphologyJson, aw.CorrectnessJson, aw.ProjectStanding, aw.OccurrenceCount,
+               aw.ReadingGradesJson, aw.MissedApprovedCount, aw.MissedApprovedJson,
+               aw.IsIncomplete, aw.Attempts, aw.AnalysisComparisonJson, aw.ParserWork, aw.LowercaseOf,
+               pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest
+        FROM AssessedWords aw
+        LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
+        WHERE aw.AssessmentId = $id
+        ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
+        """;
+
     private static List<(int Ordinal, CompactWordData Data)> ReadCompactHopWords(
         SqliteConnection connection, SqliteTransaction transaction, string ownerAssessmentId)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            SELECT aw.AssessedWordId, aw.OrdinalIndex, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature,
-                   aw.MorphologyJson, aw.CorrectnessJson, aw.ProjectStanding, aw.OccurrenceCount,
-                   aw.ReadingGradesJson, aw.MissedApprovedCount, aw.MissedApprovedJson,
-                   aw.IsIncomplete, aw.Attempts, aw.AnalysisComparisonJson, aw.ParserWork, aw.LowercaseOf,
-                   pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest
-            FROM AssessedWords aw
-            LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
-            WHERE aw.AssessmentId = $id
-            ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
-            """;
+        command.CommandText = CompactHopSql;
+
         command.Parameters.AddWithValue("$id", ownerAssessmentId);
         using var reader = command.ExecuteReader();
         var row = new NamedColumns(reader);
@@ -1880,6 +1883,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
     public void DeleteByProposal(CanonicalId proposalId, string? exceptAssessmentId)
     {
         using var connection = _database.OpenConnection();
+        using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection);
         using var transaction = connection.BeginTransaction();
         AssessmentRetention.SweepProposal(connection, transaction, proposalId.Value, exceptAssessmentId);
         transaction.Commit();
@@ -2354,6 +2358,69 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return updated;
     }
 
+    internal static string WordReadSql(WordProjection projection) => projection switch
+    {
+        WordProjection.MorphologyOnly => """
+          SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
+                 aw.IsIncomplete, aw.Attempts, aw.ParserWork, aw.LowercaseOf,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                 (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) AS PayloadMissing
+          FROM AssessedWords aw
+          WHERE aw.AssessmentId = $id
+            AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
+          ORDER BY aw.AssessedWordId;
+          """,
+        WordProjection.CorrectnessOnly => """
+          SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
+                 aw.IsIncomplete, aw.Attempts, aw.ParserWork, aw.LowercaseOf,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson) AS CorrectnessPayload,
+                 (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
+                 (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) AS PayloadMissing
+          FROM AssessedWords aw
+          WHERE aw.AssessmentId = $id
+            AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
+          ORDER BY aw.AssessedWordId;
+          """,
+        WordProjection.OverviewOnly => """
+          SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
+                 aw.ProjectStanding, aw.OccurrenceCount, aw.MissedApprovedCount, aw.IsIncomplete, aw.Attempts,
+                 aw.ParserWork, aw.LowercaseOf,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson) AS ReadingGradesPayload,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson) AS AnalysisComparisonPayload,
+                 (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
+                 (aw.ReadingGradesJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson)) OR
+                 (aw.AnalysisComparisonJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson)) AS PayloadMissing
+          FROM AssessedWords aw
+          WHERE aw.AssessmentId = $id
+            AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
+          ORDER BY aw.AssessedWordId;
+          """,
+        _ => """
+          SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
+                 pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest, aw.RawSignature,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson) AS CorrectnessPayload, aw.OrdinalIndex, aw.ProjectStanding, aw.OccurrenceCount,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson) AS ReadingGradesPayload,
+                 aw.MissedApprovedCount, aw.IsIncomplete,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson) AS MissedApprovedPayload, aw.Attempts,
+                 (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson) AS AnalysisComparisonPayload,
+                 aw.ParserWork,
+                 (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
+                 (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) OR
+                 (aw.ReadingGradesJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson)) OR
+                 (aw.AnalysisComparisonJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson)) OR
+                 (aw.MissedApprovedJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson)) AS PayloadMissing,
+                 aw.LowercaseOf
+          FROM AssessedWords aw
+          LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
+          WHERE aw.AssessmentId = $id
+            AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
+          ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
+          """,
+    };
+
     private static List<(int OrdinalIndex, AssessedWord Word)> ReadWordsDirect(
         SqliteConnection connection, string ownerAssessmentId,
         IReadOnlySet<string>? wordForms, SqliteTransaction? transaction, bool requireContiguous,
@@ -2361,68 +2428,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = projection switch
-        {
-            WordProjection.MorphologyOnly => """
-              SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
-                     aw.IsIncomplete, aw.Attempts, aw.ParserWork, aw.LowercaseOf,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
-                     (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) AS PayloadMissing
-              FROM AssessedWords aw
-              WHERE aw.AssessmentId = $id
-                AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.AssessedWordId;
-              """,
-            WordProjection.CorrectnessOnly => """
-              SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
-                     aw.IsIncomplete, aw.Attempts, aw.ParserWork, aw.LowercaseOf,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson) AS CorrectnessPayload,
-                     (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
-                     (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) AS PayloadMissing
-              FROM AssessedWords aw
-              WHERE aw.AssessmentId = $id
-                AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.AssessedWordId;
-              """,
-            WordProjection.OverviewOnly => """
-              SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs, aw.RawSignature, aw.OrdinalIndex,
-                     aw.ProjectStanding, aw.OccurrenceCount, aw.MissedApprovedCount, aw.IsIncomplete, aw.Attempts,
-                     aw.ParserWork, aw.LowercaseOf,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson) AS ReadingGradesPayload,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson) AS AnalysisComparisonPayload,
-                     (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
-                     (aw.ReadingGradesJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson)) OR
-                     (aw.AnalysisComparisonJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson)) AS PayloadMissing
-              FROM AssessedWords aw
-              WHERE aw.AssessmentId = $id
-                AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.AssessedWordId;
-              """,
-            _ => """
-              SELECT aw.AssessedWordId, aw.Word, aw.Outcome, aw.ElapsedMs,
-                     pa.CategoryGuid, pa.MorphemeGuidsJson, pa.RootIndex, pa.IdentityDigest, aw.RawSignature,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson) AS MorphologyPayload,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson) AS CorrectnessPayload, aw.OrdinalIndex, aw.ProjectStanding, aw.OccurrenceCount,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson) AS ReadingGradesPayload,
-                     aw.MissedApprovedCount, aw.IsIncomplete,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson) AS MissedApprovedPayload, aw.Attempts,
-                     (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson) AS AnalysisComparisonPayload,
-                     aw.ParserWork,
-                     (aw.MorphologyJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)) OR
-                     (aw.CorrectnessJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.CorrectnessJson)) OR
-                     (aw.ReadingGradesJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.ReadingGradesJson)) OR
-                     (aw.AnalysisComparisonJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.AnalysisComparisonJson)) OR
-                     (aw.MissedApprovedJson IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = aw.MissedApprovedJson)) AS PayloadMissing,
-                     aw.LowercaseOf
-              FROM AssessedWords aw
-              LEFT JOIN ParsedAnalyses pa ON pa.AssessedWordId = aw.AssessedWordId
-              WHERE aw.AssessmentId = $id
-                AND ($forms IS NULL OR aw.Word IN (SELECT value FROM json_each($forms)))
-              ORDER BY aw.AssessedWordId, pa.OrdinalIndex;
-              """,
-        };
+        command.CommandText = WordReadSql(projection);
         command.Parameters.AddWithValue("$id", ownerAssessmentId);
         command.Parameters.AddWithValue("$forms", wordForms is null ? DBNull.Value :
             JsonSerializer.Serialize(wordForms));
@@ -2745,20 +2751,23 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return rows.Any(static item => item.TimedOut);
     }
 
+    internal const string TimeoutHopSql = """
+        SELECT aw.OrdinalIndex, aw.Word, aw.Outcome,
+               CASE WHEN aw.Outcome NOT IN ('memory-capped', 'timed-out') AND aw.IsIncomplete != 0
+                    THEN (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)
+                    ELSE NULL END AS MorphologyPayload
+        FROM AssessedWords aw
+        WHERE aw.AssessmentId = $id
+        ORDER BY aw.AssessedWordId;
+        """;
+
     private static List<(int OrdinalIndex, (string Word, bool TimedOut) Item)> ReadWordTimeoutHop(
         SqliteConnection connection, SqliteTransaction transaction, string ownerAssessmentId)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = """
-            SELECT aw.OrdinalIndex, aw.Word, aw.Outcome,
-                   CASE WHEN aw.Outcome NOT IN ('memory-capped', 'timed-out') AND aw.IsIncomplete != 0
-                        THEN (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)
-                        ELSE NULL END AS MorphologyPayload
-            FROM AssessedWords aw
-            WHERE aw.AssessmentId = $id
-            ORDER BY aw.OrdinalIndex;
-            """;
+        command.CommandText = TimeoutHopSql;
+
         command.Parameters.AddWithValue("$id", ownerAssessmentId);
         RepositoryReadCounters.QueryExecuted();
         using var reader = command.ExecuteReader();
@@ -2775,7 +2784,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
             }
             list.Add((reader.GetInt32(0), (reader.GetString(1), timedOut)));
         }
-        return list;
+        return InOrdinalOrder(list);
     }
 
     internal Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)> ReadWordWorkByPartition(
@@ -2907,6 +2916,16 @@ public sealed class AssessmentRepository : IAssessmentRepository
     internal readonly record struct BaselineWordBudgetRow(
         string Word, string Outcome, int? ElapsedMs, long? ParserWork, bool MorphologyTimedOut, bool MorphologyCapped);
 
+    internal const string BaselineBudgetSql = """
+        SELECT aw.OrdinalIndex, aw.Word, aw.Outcome, aw.ElapsedMs, aw.ParserWork,
+               CASE WHEN aw.IsIncomplete != 0 AND aw.Outcome NOT IN ('timed-out', 'capped', 'memory-capped')
+                    THEN (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)
+                    ELSE NULL END AS MorphologyPayload
+        FROM AssessedWords aw
+        WHERE aw.AssessmentId = COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings WHERE AssessmentId = $id), $id)
+        ORDER BY aw.AssessedWordId;
+        """;
+
     /// <summary>Streams Baseline Assessments for budget projection without loading word JSON payloads.</summary>
     internal void ForEachBaselineBudget(
         IReadOnlyList<string> kinds,
@@ -2944,15 +2963,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
         using var wordCommand = connection.CreateCommand();
         wordCommand.Transaction = transaction;
-        wordCommand.CommandText = """
-            SELECT aw.Word, aw.Outcome, aw.ElapsedMs, aw.ParserWork,
-                   CASE WHEN aw.IsIncomplete != 0 AND aw.Outcome NOT IN ('timed-out', 'capped', 'memory-capped')
-                        THEN (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = aw.MorphologyJson)
-                        ELSE NULL END AS MorphologyPayload
-            FROM AssessedWords aw
-            WHERE aw.AssessmentId = COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings WHERE AssessmentId = $id), $id)
-            ORDER BY aw.OrdinalIndex;
-            """;
+        wordCommand.CommandText = BaselineBudgetSql;
         var idParameter = wordCommand.Parameters.Add("$id", SqliteType.Text);
         foreach (var header in headers)
         {
@@ -2963,6 +2974,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 RepositoryReadCounters.QueryExecuted();
                 using var reader = wordCommand.ExecuteReader();
                 var cols = new NamedColumns(reader);
+                var rows = new List<(int OrdinalIndex, BaselineWordBudgetRow Row)>();
                 while (reader.Read())
                 {
                     var timedOut = false;
@@ -2974,10 +2986,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         timedOut = morphology?.TimedOut == true;
                         capped = morphology?.Capped == true;
                     }
-                    visitWord(header, new BaselineWordBudgetRow(
+                    rows.Add((cols.Int("OrdinalIndex"), new BaselineWordBudgetRow(
                         cols.String("Word"), cols.String("Outcome"), cols.OptionalInt("ElapsedMs"),
-                        cols.OptionalLong("ParserWork"), timedOut, capped));
+                        cols.OptionalLong("ParserWork"), timedOut, capped)));
                 }
+                foreach (var (_, row) in InOrdinalOrder(rows)) visitWord(header, row);
             }
             else
             {

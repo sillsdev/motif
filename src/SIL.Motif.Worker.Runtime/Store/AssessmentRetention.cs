@@ -28,6 +28,20 @@ internal static class AssessmentRetention
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    // The most stored words a removal can take while its journals stay small enough for memory, about 6 MB.
+    internal const int LargeRemovalWords = 10_000;
+
+    /// <summary>
+    /// For a store of more than <see cref="LargeRemovalWords"/> words, keeps temporary data on disk until the result is
+    /// disposed; a smaller store gets null. It must come before the removal's transaction.
+    /// </summary>
+    internal static IDisposable? TemporaryFilesForRemoval(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT 1 FROM AssessedWords LIMIT 1 OFFSET {LargeRemovalWords};";
+        return command.ExecuteScalar() is null ? null : MotifSqliteConnection.UseTemporaryFiles(connection);
+    }
+
     /// <summary>Counts immutable phonology Example Set revisions that retain a Proposal.</summary>
     /// <param name="connection">The open connection that owns <paramref name="transaction"/>.</param>
     /// <param name="transaction">The transaction for reading retained Example Set revisions.</param>

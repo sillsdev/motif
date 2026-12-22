@@ -416,6 +416,7 @@ public sealed class ProposalRepository : IProposalRepository
     public void DeleteArchived(CanonicalId proposalId)
     {
         using var connection = _database.OpenConnection();
+        using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection);
         using var transaction = connection.BeginTransaction(deferred: false);
         ProposalDeletion.Delete(connection, transaction, proposalId);
         transaction.Commit();
@@ -1365,6 +1366,7 @@ public sealed class ProposalRepository : IProposalRepository
     {
         if (string.IsNullOrWhiteSpace(draftName)) throw new ArgumentException("A draft name is required.", nameof(draftName));
         using var connection = _database.OpenConnection();
+        using var onDisk = AssessmentRetention.TemporaryFilesForRemoval(connection);
         using var transaction = connection.BeginTransaction();
         bool wasReopened;
         CanonicalId proposalId;

@@ -366,6 +366,8 @@ internal sealed class MotifSqliteStore : IDisposable
     {
         using var connection = OpenInspectionConnection(pending);
         if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
+        // Carrying rows and building indexes can take as much temporary data as the store is large.
+        using var onDisk = MotifSqliteConnection.UseTemporaryFiles(connection);
         Execute(connection, "BEGIN IMMEDIATE;");
         try
         {
