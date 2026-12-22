@@ -165,8 +165,7 @@ public static class Readiness
         if (hasDroppedGrammar) droppedReason = DescribeDroppedGrammar(droppedGrammar!);
         // Missing evidence, named once the Trial is otherwise ready so it is not buried among other reasons.
         else if (droppedGrammar is { Checked: false } && reasons.Count == 0)
-            droppedReason = $"dropped grammar was not checked ({droppedGrammar.NotCheckedReason?.TrimEnd('.')}); " +
-                "try the Proposal again";
+            droppedReason = DescribeUncheckedGrammar(droppedGrammar);
         if (droppedReason is not null) reasons.Add(droppedReason);
         return new Decision(reasons, isRegression, HasDroppedGrammar: hasDroppedGrammar,
             DroppedGrammarReason: droppedReason, Dropped: hasDroppedGrammar ? droppedGrammar : null)
@@ -221,14 +220,34 @@ public static class Readiness
                     ? "the parser stopped at its work or time limit before finishing; raise the limit or rerun the Trial when the machine is quieter"
                     : "an approved reading lacks a lexicon Form or MSA identity, or the parser reported its result unavailable; check the approved analysis";
 
-    // Names each dropped object; the way forward is to fix it, in the Proposal or in FieldWorks, and try again.
-    private static string DescribeDroppedGrammar(DroppedGrammar dropped) =>
-        "its Trial found grammar the parser dropped with only a warning, in what the Proposal adds or edits: " +
-        string.Join("; ", dropped.Introduced.Select(finding => finding.Code + " on " +
-            (finding.Objects.Count == 0
+    /// <summary>Why a Trial that did not check for dropped grammar is not enough for Apply.</summary>
+    public static string DescribeUncheckedGrammar(DroppedGrammar dropped) =>
+        $"dropped grammar was not checked ({dropped.NotCheckedReason?.TrimEnd('.')}); try the Proposal again";
+
+    /// <summary>The dropped-grammar code for a template that has no slots.</summary>
+    public const string TemplateDroppedForNoSlots = "grammar.template.no-slots";
+
+    /// <summary>Why dropped grammar stops Apply, naming each dropped object and the way forward.</summary>
+    /// <param name="dropped">What the check found.</param>
+    /// <param name="brief">True for an answer with a size bound: the first findings only, with names cut.</param>
+    public static string DescribeDroppedGrammar(DroppedGrammar dropped, bool brief = false)
+    {
+        var shown = brief ? dropped.Brief() : dropped;
+        var findings = shown.Introduced.Select((finding, index) =>
+        {
+            var unnamed = dropped.Introduced[index].Objects.Count - finding.Objects.Count;
+            return finding.Code + " on " + (finding.Objects.Count == 0
                 ? "an object PanGloss did not identify"
                 : string.Join(", ", finding.Objects.Select(item =>
-                    $"{item.Kind ?? "object"} {(item.Name is null ? "" : item.Name + " ")}({item.MotifId})"))))) +
-        (dropped.OmittedFindings > 0 ? $"; and {dropped.OmittedFindings} more" : "") +
-        "; fix what it names, in the Proposal or in FieldWorks, then try the Proposal again";
+                    $"{item.Kind ?? "object"} {(item.Name is null ? "" : item.Name + " ")}({item.MotifId})")) +
+                (unnamed > 0 ? $" and {unnamed} more objects" : ""));
+        });
+        return "its Trial found grammar the parser dropped with only a warning, in what the Proposal adds or edits: " +
+            string.Join("; ", findings) +
+            (shown.OmittedFindings > 0 ? $"; and {shown.OmittedFindings} more" : "") +
+            (dropped.Introduced.Any(finding => finding.Code == TemplateDroppedForNoSlots)
+                ? "; delete a template that has no slots with compose-retire-affix-template"
+                : "") +
+            "; fix what it names, in the Proposal or in FieldWorks, then try the Proposal again";
+    }
 }

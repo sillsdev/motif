@@ -184,6 +184,17 @@ public static class Trials
         return null;
     }
 
+    /// <summary>The dropped-grammar result a completed Trial job stored; null when the job is not a completed Trial.</summary>
+    internal static DroppedGrammar? DroppedGrammarOfJob(MotifDatabase database, string jobId)
+    {
+        if (ReadFull(database, jobId) is not { Status: JobStatus.Completed } job) return null;
+        TrialCompletion? completion;
+        try { completion = ReadCompletion(job.ResultJson); }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException) { return null; }
+        return completion is null ? null
+            : completion.DroppedGrammar ?? DroppedGrammar.NotChecked("The Trial recorded no dropped-grammar check.");
+    }
+
     /// <summary>
     /// The Assessment ids that working-set Trials of this Proposal recorded: they measured only a chosen word list,
     /// so none of them can stand as the Proposal's evidence for Apply.
