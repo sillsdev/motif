@@ -28,7 +28,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// <see cref="JobCommands"/>, <see cref="PendingChangesWorkflow"/>, <see cref="ReadStateCommands"/>,
 /// <see cref="PhonologyExampleCommands"/>,
 /// <see cref="Queries.WordContextQuery"/>, <see cref="Queries.WordTraceQuery"/>, <see cref="Queries.ObjectUsesQuery"/>,
-/// <see cref="Queries.InspectQuery"/>, and <see cref="Diagnostics.ArtifactRetentionCommands"/>.
+/// and <see cref="Queries.InspectQuery"/>.
 /// The project setup group reaches <see cref="ProjectCreateCommand"/> and <see cref="ProjectInitializationCommand"/>.
 /// The person-only project tag commands reach <see cref="ProjectTagCommands"/>.
 /// </summary>
@@ -400,8 +400,6 @@ public static class CommandCatalog
         new CommandDescriptor("setup skip", typeof(SkipSetupRequest), typeof(ProjectSetupResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "setup", new[] { "setup skip --project <fwdata> [--json]" }) },
         new CommandDescriptor("store relocate", typeof(StoreRelocateRequest), typeof(StoreRelocateResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store relocate --project <fwdata> --confirm \"" + StoreRelocateCommand.ConfirmationPhrase + "\" [--match-by-name] [--json]" }) },
         new CommandDescriptor("store prune", typeof(StorePruneRequest), typeof(StorePruneResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]" }) },
-        new CommandDescriptor("store artifacts", typeof(ArtifactInventoryRequest), typeof(ArtifactInventoryResponse),
-            CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "store", new[] { "store artifacts --root <worker-root> --stores <stores.json> --json" }) },
         new CommandDescriptor("texts list", typeof(TextInventoryRequest), typeof(TextInventoryResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "texts", new[] { "texts list --project <fwdata> [--limit <n>] [--cursor <c>] [--json]" }) },
         new CommandDescriptor("word read-state", typeof(WordReadStateRequest), typeof(WordReadStateResponse), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "word", new[]
             {
