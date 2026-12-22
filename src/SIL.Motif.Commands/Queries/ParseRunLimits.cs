@@ -40,14 +40,15 @@ public static class ParseRunLimits
     /// <see cref="Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet"/>). Assess and Trial both call this, so for one
     /// Baseline, parser and work limit the time limit only grows and a later run lands on the earlier one's limit.
     /// </summary>
-    /// <param name="database">The project's store, for its measured rate and earlier measurements.</param>
+    /// <param name="database">The project's store, for earlier measurements.</param>
+    /// <param name="rate">The project's parser rate, from <see cref="ReadRate"/>.</param>
     /// <param name="baseline">The Baseline the run measures, or null when there is none to match earlier measurements to.</param>
     /// <param name="policy">The limit policy the run is held to.</param>
     /// <param name="parserPath">The parser the run measures with; only a measurement by the same bytes is followed.</param>
-    internal static Assess.BeforeAssessmentReuse.AdoptedSafetyNet ForRun(MotifDatabase database, BaselineToken? baseline,
-        SelectionParsingLimits policy, string? parserPath)
+    internal static Assess.BeforeAssessmentReuse.AdoptedSafetyNet ForRun(MotifDatabase database, ParserAttemptRate rate,
+        BaselineToken? baseline, SelectionParsingLimits policy, string? parserPath)
     {
-        var limits = Resolve(policy, ReadRate(new AssessmentRepository(database)));
+        var limits = Resolve(policy, rate);
         return policy.TimeMode != SelectionTimeLimitMode.Explicit && baseline is not null
             ? Assess.BeforeAssessmentReuse.AdoptEarlierSafetyNet(database, baseline, limits, parserPath)
             : new Assess.BeforeAssessmentReuse.AdoptedSafetyNet(limits, null);
@@ -58,10 +59,6 @@ public static class ParseRunLimits
     /// <c>[parser] second-pass-work-limit</c>, or <see cref="SecondPassFactor"/> times the first pass's work limit, with
     /// the estimated time safety net. An unbounded setting has no time net.
     /// </summary>
-    internal static TrialLimits SecondPass(MotifDatabase database, ParserWorkLimit? declared, ParserWorkLimit firstPass,
-        TimeSpan? firstPassNet) => SecondPass(ReadRate(new AssessmentRepository(database)), declared, firstPass, firstPassNet);
-
-    /// <summary><see cref="SecondPass(MotifDatabase, ParserWorkLimit?, ParserWorkLimit, TimeSpan?)"/> at a given parser rate, for a project with no store.</summary>
     internal static TrialLimits SecondPass(ParserAttemptRate rate, ParserWorkLimit? declared, ParserWorkLimit firstPass,
         TimeSpan? firstPassNet)
     {
@@ -110,7 +107,7 @@ public static class ParseRunLimits
     /// <summary>The parser rate the project's latest Coverage Assessment measured, or the typical rate.</summary>
     internal static ParserAttemptRate ReadRate(AssessmentRepository assessments)
     {
-        var latest = assessments.ListByKind(AssessmentKind.Coverage.ToStoredKind()).LastOrDefault();
-        return ParserWorkLimitEstimator.FromAssessment(latest is null ? null : assessments.Get(latest.AssessmentId));
+        var (parserWork, elapsedMs) = assessments.ReadNewestParserTotals(AssessmentKind.Coverage.ToStoredKind());
+        return ParserWorkLimitEstimator.FromTotals(parserWork, elapsedMs);
     }
 }

@@ -1242,6 +1242,76 @@ public sealed class AssessmentRepository : IAssessmentRepository
         return records;
     }
 
+    /// <summary>
+    /// The parser work and elapsed milliseconds summed over the words of the newest Assessment of one kind that have both,
+    /// without loading any word or payload. Both are zero when there is no such Assessment or word.
+    /// </summary>
+    internal (decimal ParserWork, decimal ElapsedMs) ReadNewestParserTotals(string kind)
+    {
+        if (string.IsNullOrWhiteSpace(kind)) throw new ArgumentException("A kind is required.", nameof(kind));
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        // Parser work is summed in two 32-bit halves, because SQLite's SUM fails beyond 64 bits.
+        command.CommandText = """
+            WITH latest(Id) AS (
+                SELECT AssessmentId FROM Assessments WHERE Kind = $kind ORDER BY SavedUtc DESC, AssessmentId DESC LIMIT 1),
+            owner(Id) AS (
+                SELECT COALESCE((SELECT OwnerAssessmentId FROM AssessmentWordSetBindings WHERE AssessmentId = latest.Id), latest.Id)
+                FROM latest)
+            SELECT a.AssessmentId, a.BaseAssessmentId IS NOT NULL,
+                   SUM(aw.ParserWork >> 32), SUM(aw.ParserWork & 4294967295), SUM(aw.ElapsedMs)
+            FROM owner
+            JOIN Assessments a ON a.AssessmentId = owner.Id
+            LEFT JOIN AssessedWords aw ON aw.AssessmentId = a.AssessmentId AND aw.ElapsedMs > 0 AND aw.ParserWork > 0
+            GROUP BY a.AssessmentId;
+            """;
+        command.Parameters.AddWithValue("$kind", kind);
+        RepositoryReadCounters.QueryExecuted();
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) return default;
+        if (reader.GetInt64(1) != 0) return SumMergedParserTotals(connection, transaction, reader.GetString(0));
+        return reader.IsDBNull(4) ? default
+            : (reader.GetInt64(2) * 4294967296m + reader.GetInt64(3), reader.GetInt64(4));
+    }
+
+    // A delta stores only its changed rows, so its totals follow from the same merge that reads its words.
+    private static (decimal ParserWork, decimal ElapsedMs) SumMergedParserTotals(
+        SqliteConnection connection, SqliteTransaction transaction, string assessmentId)
+    {
+        var words = MergeChain(
+            ResolveChain(connection, transaction, assessmentId), null, ordered: true,
+            hop => ReadWordTimingHop(connection, transaction, hop.OwnerAssessmentId),
+            static item => item.Word,
+            static (item, entry) => (item.Word, item.ElapsedMs, entry.ParserWork));
+        decimal parserWork = 0;
+        decimal elapsedMs = 0;
+        foreach (var (_, elapsed, work) in words)
+        {
+            if (elapsed is not > 0 || work is not > 0) continue;
+            parserWork += work.Value;
+            elapsedMs += elapsed.Value;
+        }
+        return (parserWork, elapsedMs);
+    }
+
+    private static List<(int OrdinalIndex, (string Word, int? ElapsedMs, long? ParserWork) Item)> ReadWordTimingHop(
+        SqliteConnection connection, SqliteTransaction transaction, string ownerAssessmentId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT OrdinalIndex, Word, ElapsedMs, ParserWork FROM AssessedWords WHERE AssessmentId = $id ORDER BY OrdinalIndex;";
+        command.Parameters.AddWithValue("$id", ownerAssessmentId);
+        RepositoryReadCounters.QueryExecuted();
+        using var reader = command.ExecuteReader();
+        var list = new List<(int OrdinalIndex, (string Word, int? ElapsedMs, long? ParserWork) Item)>();
+        while (reader.Read())
+            list.Add((reader.GetInt32(0), (reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetInt32(2),
+                reader.IsDBNull(3) ? null : reader.GetInt64(3))));
+        return list;
+    }
+
     /// <summary>Reads Assessment headers of one kind from a particular retained invocation.</summary>
     public IReadOnlyList<AssessmentRecord> ListByInvocationAndKind(string invocationId, string kind)
     {
