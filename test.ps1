@@ -168,7 +168,7 @@
   any tool that reads TRX afterwards set it. Without it, a Linux run keeps results and the fixture cache in its
   RAM scratch and removes them when it ends; bin/<Configuration>/test-results then holds only a note and, if the
   run failed or was interrupted, failure-report.txt. A run that is killed leaves them in /dev/shm until the next
-  test run removes them. Windows, macOS, -Coverage, -HangDump and a run whose scratch fell back to disk write
+  test run removes them. Windows, macOS, -Coverage, -HangDump and a run with MOTIF_TEST_NO_TMPFS=1 write
   bin/<Configuration>/test-results.
 
   On Linux the run records what it and the processes it waited for wrote to block devices (/proc/self/io).
@@ -654,8 +654,10 @@ $testThreads = Get-MotifTestThreadCount -ProjectConcurrency $(if ($idleClass) { 
 $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
 # Linux takes the slot while choosing the scratch folder, so no slot is held while it waits for memory.
 if ($IsLinux) {
+    # Result files are claimed only when they will lie in the run folder; a few MiB per shard were measured.
+    $resultBytes = if ($callerResultsRoot -or $Coverage -or $HangDump) { 0 } else { 64MB }
     try {
-        $scratch = Initialize-MotifLinuxScratchRoot -Processes $projectConcurrency `
+        $scratch = Initialize-MotifLinuxScratchRoot -Processes $projectConcurrency -ArtifactBytes $resultBytes `
             -EnterSlot { Enter-MotifTestSlot -Directory $testSlotDirectory }
     }
     catch {
