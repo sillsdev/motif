@@ -175,7 +175,7 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var refused = PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Person));
 
-        Assert.Equal("apply.trial-build-differs", refused.Refusal?.Code);
+        Assert.True("apply.trial-build-differs" == refused.Refusal?.Code, refused.Refusal?.Message);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
     }
 
