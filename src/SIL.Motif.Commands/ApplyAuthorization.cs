@@ -35,8 +35,8 @@ internal static class ApplyAuthorizationWords
 /// <param name="Candidate">The Correctness Assessment covering the Proposal's current content, if any.</param>
 /// <param name="BoundDryRun">The Dry Run the Proposal's anchor names, if one is still current.</param>
 /// <param name="HasAnchor">Whether a Dry Run is bound to the Proposal at all.</param>
-/// <param name="Considered">How many Correctness Assessments of the revision were weighed to find the candidate.</param>
-/// <param name="Unread">How many older Assessments of the revision were left unread past the newest ten.</param>
+/// <param name="Considered">How many Trials of the revision were weighed to find the candidate.</param>
+/// <param name="Unread">How many older Trials of the revision were left unread past the newest ten.</param>
 /// <param name="PendingRefusal">The pending changes that must be resolved before another Proposal can be applied.</param>
 internal sealed record ApplyAuthorizationDecision(
     Readiness.Decision Readiness, AssessmentRecord? Candidate, DryRunModel? BoundDryRun, bool HasAnchor,
@@ -44,6 +44,12 @@ internal sealed record ApplyAuthorizationDecision(
 {
     /// <summary>Why the Trial behind the required evidence cannot be relied on by this build; forcing sets that evidence aside.</summary>
     public Refusal? BuildRefusal { get; init; }
+
+    /// <summary>How many Assessments of the candidate's Trial were judged together.</summary>
+    public int JudgedTogether { get; init; } = 1;
+
+    /// <summary>Whether <see cref="Considered"/> and <see cref="Unread"/> count Trials rather than Assessments.</summary>
+    public bool CountsTrials { get; init; }
 
     /// <summary>Whether Apply may proceed: a bound Dry Run is required even with force, Readiness only without.</summary>
     public bool Authorized(bool force) =>
@@ -155,9 +161,10 @@ internal static class ApplyAuthorization
 
         var configuration = new ProjectConfigurationReader().Read(project);
         var assessments = new AssessmentRepository(database);
+        var headers = manifest.CurrentIntentDigest is null ? [] : assessments.ListByProposal(record.ProposalId);
         var candidateIds = manifest.CurrentIntentDigest is null
             ? []
-            : ProposalCommands.CandidateAssessmentIds(assessments, record.ProposalId, manifest.CurrentIntentDigest);
+            : ProposalCommands.CandidateAssessmentIds(headers, manifest.CurrentIntentDigest);
         IReadOnlySet<string> workingSetIds = candidateIds.Count == 0
             ? new HashSet<string>() : Trials.WorkingSetAssessmentIds(database, project, record.ProposalId);
         var workingSetOnly = candidateIds.Count > 0 && candidateIds.All(workingSetIds.Contains);
@@ -189,7 +196,7 @@ internal static class ApplyAuthorization
         var droppedByAssessment = new Lazy<IReadOnlyDictionary<string, DroppedGrammar>>(() =>
             Trials.DroppedGrammarByAssessment(database, project, record.ProposalId));
 
-        Readiness.Decision EvaluateFor(AssessmentRecord? candidate)
+        Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
             var current = currentAssessment;
             string? beforeIncomplete = null;
@@ -221,13 +228,17 @@ internal static class ApplyAuthorization
                 ?? DroppedGrammar.NotChecked("The Trial that made this Assessment is no longer stored.");
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
-                candidateBaselineToken, configuration.GateOnRegression, changedWords, exemptionReason, dropped,
+                candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word));
             return beforeIncomplete is null ? decision
                 : decision with { Reasons = [.. decision.Reasons, "its regression check could not cover every word: " + beforeIncomplete] };
         }
 
-        var choice = ProposalCommands.ChooseCandidate(candidateIds, assessments.Get, EvaluateFor);
+        var candidateTrials = candidateIds.Count == 0
+            ? []
+            : ProposalCommands.GroupByTrial(candidateIds, Trials.RecordedTrials(database, project, record.ProposalId),
+                headers.Select(header => header.AssessmentId).ToHashSet(StringComparer.Ordinal));
+        var choice = ProposalCommands.ChooseCandidate(candidateTrials, assessments.Get, EvaluateFor, changedWords);
         var candidate = choice.Candidate;
         var readiness = choice.Decision;
         if (boundDryRun is null && digestStale)
@@ -252,6 +263,8 @@ internal static class ApplyAuthorization
         return new ApplyAuthorizationDecision(readiness, candidate, boundDryRun, true, choice.Considered, choice.Unread, pendingRefusal)
         {
             BuildRefusal = buildRefusal,
+            JudgedTogether = choice.JudgedTogether,
+            CountsTrials = choice.CountsTrials,
         };
     }
 
