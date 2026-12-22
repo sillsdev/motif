@@ -30,7 +30,7 @@ For an authorized code fix:
    before claiming a fix. Add relevant negative,
    boundary, isolation, or related-path tests when the risk warrants them.
 3. Verify with `./build.ps1` and `./test.ps1` as applicable (bare `test.ps1` runs the tests the diff can affect; locally run the changed and closest test classes plus `./build.ps1 -HygieneOnly`; the full suite is CI's, and the change lands through the merge queue once reviewed and every check that ran on the head is green). These scripts are the repository commands;
-   `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>` runs a slice, and prints `matched N of M`.
+   `test.ps1 -Project <name>[,<name>] -Filter <vstest filter>` runs a slice, and prints `filter matched N tests`.
 4. Obtain an independent review when risk, ambiguity, or cross-boundary impact justifies it. Check LibLCM
    lifecycle/authority, atomic Proposal behavior, exact identity and normalization, Dry Run versus
    Assessment, CLI/JSON contracts, `net10.0`, and the pre-1.0 ban on migration/back-compat
