@@ -76,7 +76,7 @@ public static class KnownProjectRecorder
         ArgumentNullException.ThrowIfNull(project);
         var path = SIL.Motif.Host.MotifDataPaths.MachineDatabase(managedRoot);
         if (!File.Exists(path)) return null;
-        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(
+        using var connection = new MotifSqliteConnection(
             new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
             { DataSource = path, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();

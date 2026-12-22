@@ -532,6 +532,16 @@ public sealed class TestHygieneTests
     public void ParseLeaseBusyTimeoutAndIsBusyInChainAreBannedOutsideTheirSeams(string path, string line, bool refused) =>
         Assert.Equal(refused ? ["banned-symbol"] : [], RulesAt(path, line));
 
+    [Theory]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "using var c = new SqliteConnection(path);", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "using var c = new Microsoft.Data.Sqlite.SqliteConnection(path);", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "SqliteConnection c = new(path);", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "using var c = new SqliteConnection { ConnectionString = path };", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "using var c = new SqliteConnection", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "using var c = new MotifSqliteConnection(path);", false)]
+    public void SqliteConnectionsAreOpenedThroughTheMotifConnection(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], RulesAt(path, line));
+
     [Fact]
     public void ASrcFileIsNotHeldToTheTestWaitRules() =>
         Assert.Empty(TestHygiene.Check([new("src/SIL.Motif.Host/Sample.cs", "await task.WaitAsync(TimeSpan.FromSeconds(1));")], []));

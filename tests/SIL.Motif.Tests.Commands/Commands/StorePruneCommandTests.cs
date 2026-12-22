@@ -101,6 +101,54 @@ public sealed class StorePruneCommandTests : IDisposable
         Assert.Equal("assessment-22", remaining.Value);
     }
 
+    [Theory]
+    [InlineData(6_000, false, 1L)]
+    [InlineData(6_000, true, 1L)]
+    [InlineData(1, false, 2L)]
+    public void RemovingManyWordsUsesTemporaryFilesAndTheConnectionReturnsToMemory(int words, bool fail, long during)
+    {
+        var project = Path.Combine(_root, "large.fwdata");
+        File.WriteAllText(project, "fixture");
+        var names = Enumerable.Range(0, words).Select(index => "w" + index).ToArray();
+        var outcome = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
+        {
+            var repository = new AssessmentRepository(database);
+            foreach (var (id, age) in new[] { ("older", -2), ("newer", -1) })
+                repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
+                    "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", names), "none", "1"),
+                    "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
+                    new AssessmentRecordMaterial.Words(names.Select(name => new AssessedWord(name, "complete", [])).ToArray()),
+                    DateTimeOffset.UtcNow.AddMinutes(age).ToString("O")));
+            using var lease = ProjectParseLease.TryAcquire(database)!;
+            using var connection = database.OpenConnection();
+            var seen = new List<long>();
+            void Removing(string line)
+            {
+                seen.Add(TemporaryStore(connection));
+                if (fail) throw new IOException("stopped");
+            }
+
+            var release = () => StorePruneCommand.ReleaseRows(connection, database, locator, lease,
+                AssessmentRetention.StandaloneRetainedPerKind, [], fullPass: false, default, Removing,
+                largeRemovalWords: 10_000);
+            if (fail) Assert.Throws<IOException>(() => release());
+            else Assert.Equal(1, release().Removed);
+
+            Assert.NotEmpty(seen);
+            Assert.All(seen, value => Assert.Equal(during, value));
+            Assert.Equal(2L, TemporaryStore(connection));
+            return CommandOutcome<string>.Success("released");
+        });
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+
+        static long TemporaryStore(SqliteConnection connection)
+        {
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA temp_store;";
+            return (long)command.ExecuteScalar()!;
+        }
+    }
+
     [Fact]
     public void AStoreIsRewrittenWhenItWasNotInIncrementalMode()
     {

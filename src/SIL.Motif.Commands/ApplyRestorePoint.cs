@@ -239,7 +239,7 @@ public static class ApplyRestorePoint
         var committed = false;
         try
         {
-            using (var check = new SqliteConnection(new SqliteConnectionStringBuilder
+            using (var check = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = storePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30,
             }.ToString()))
@@ -271,7 +271,7 @@ public static class ApplyRestorePoint
             try
             {
                 FaultForTest.Value?.Invoke("rows");
-                using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
                 {
                     DataSource = storePath, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30,
                 }.ToString());

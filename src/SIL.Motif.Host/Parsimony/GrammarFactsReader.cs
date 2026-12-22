@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -43,7 +44,7 @@ internal static class GrammarFactsReader
         if (!File.Exists(path)) throw new InvalidDataException("PanGloss did not write the requested facts database.");
         try
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = ParsimonySqlitePath.DataSource(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false,
             }.ToString());
@@ -108,7 +109,7 @@ internal static class GrammarFactsReader
             if (artifact.SourceSha256 != DigestFile(snapshotPath))
                 throw new InvalidDataException("The facts database was built from a different grammar input than the one PanGloss was given.");
 
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = ParsimonySqlitePath.DataSource(path),
                 Mode = SqliteOpenMode.ReadOnly,

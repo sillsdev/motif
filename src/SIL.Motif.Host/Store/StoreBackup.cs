@@ -75,7 +75,7 @@ public sealed partial class MotifDatabase
         {
             using var source = OpenReadOnlyUnpooled(fullPath);
             var facts = Inspect(source);
-            using (var target = new SqliteConnection(new SqliteConnectionStringBuilder
+            using (var target = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = destination, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false,
             }.ToString()))
@@ -110,7 +110,7 @@ public sealed partial class MotifDatabase
         var fullPath = MachineScope.FullPath(path);
         try
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = fullPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30,
             }.ToString());
@@ -136,7 +136,7 @@ public sealed partial class MotifDatabase
     private static SqliteConnection OpenReadOnlyUnpooled(string fullPath)
     {
         var shortTimeout = MotifSqliteStore.HasShortTestTimeout(fullPath);
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = fullPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = shortTimeout ? 1 : 30,
         }.ToString());

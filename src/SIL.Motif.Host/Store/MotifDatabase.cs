@@ -133,7 +133,7 @@ public sealed partial class MotifDatabase : IDisposable
     {
         try
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = MachineScope.FullPath(path), Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1
             }.ToString());
@@ -163,7 +163,7 @@ public sealed partial class MotifDatabase : IDisposable
         ArgumentNullException.ThrowIfNull(read);
         var descriptor = Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
         using var lease = MotifSqliteStore.AcquireExistingReadLease(path);
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = MachineScope.FullPath(path),
             Mode = SqliteOpenMode.ReadOnly,

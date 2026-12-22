@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using SIL.Harmony;
 using SIL.Harmony.Core;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.RecordStore;
 
@@ -86,8 +87,11 @@ public sealed partial class RecordStore : IAsyncDisposable
             }
             else if (storedFormat == 0 && File.Exists(path))
                 throw new InvalidDataException("Unsupported record store format.");
-            // A bounded index probe, not a scan of every change body, finds history authored by a newer model.
-            database.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_ChangeEntities_AuthoredModelVersion ON ChangeEntities (AuthoredModelVersion)");
+            // A bounded index probe finds newer-model history; the index's first build sorts every change on disk.
+            database.Database.OpenConnection();
+            using (MotifSqliteConnection.UseTemporaryFiles(EfConnection))
+                database.Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_ChangeEntities_AuthoredModelVersion ON ChangeEntities (AuthoredModelVersion)");
+            database.Database.CloseConnection();
             var unsupported = database.Database.SqlQuery<int>($"""
                 SELECT AuthoredModelVersion AS Value FROM ChangeEntities WHERE AuthoredModelVersion < 0
                 UNION ALL SELECT AuthoredModelVersion AS Value FROM ChangeEntities WHERE AuthoredModelVersion > {ModelVersion} LIMIT 1
@@ -153,7 +157,7 @@ public sealed partial class RecordStore : IAsyncDisposable
 
     internal static bool IsPublishedPoint(string path, StoreState point)
     {
-        using var connection = new SqliteConnection(RecordSqlite.ConnectionString(path, SqliteOpenMode.ReadOnly));
+        using var connection = new MotifSqliteConnection(RecordSqlite.ConnectionString(path, SqliteOpenMode.ReadOnly));
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -172,7 +176,7 @@ public sealed partial class RecordStore : IAsyncDisposable
 
     private static int ReadFormat(string connectionString)
     {
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = new MotifSqliteConnection(connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA user_version";
@@ -588,6 +592,9 @@ public sealed partial class RecordStore : IAsyncDisposable
         if (readOnly && state.ContentDigest != content.Digest(ct)) await ReloadContentAsync(state, ct);
     }
 
+    /// <summary>The connection EF opens and closes around this store's statements.</summary>
+    internal SqliteConnection EfConnection => (SqliteConnection)database.Database.GetDbConnection();
+
     // A reader may fetch a content row by id, checked against the identity table.
     private void UseDemandedContent()
     {
@@ -705,7 +712,7 @@ public sealed partial class RecordStore : IAsyncDisposable
 
     private static async Task CopyDatabaseAsync(string sourcePath, string destinationPath)
     {
-        await using var source = new SqliteConnection(RecordSqlite.ConnectionString(sourcePath));
+        await using var source = new MotifSqliteConnection(RecordSqlite.ConnectionString(sourcePath));
         await source.OpenAsync();
         PublishedHomeConnection.KeepWal(source);
         RecordSqlite.BackupTo(source, destinationPath, PublishedHomeConnection.KeepWal);

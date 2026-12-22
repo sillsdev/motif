@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -15,7 +16,7 @@ public static class QueryFactsReader
     /// <summary>Returns the first vernacular writing system recorded in the artifact.</summary>
     public static string DefaultWritingSystem(string factsPath)
     {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             { DataSource = factsPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();
@@ -28,7 +29,7 @@ public static class QueryFactsReader
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(factsPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(writingSystem);
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = factsPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false
         }.ToString());

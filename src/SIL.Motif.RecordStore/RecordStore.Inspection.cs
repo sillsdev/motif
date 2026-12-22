@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.RecordStore;
 
@@ -22,7 +23,7 @@ public sealed partial class RecordStore
     /// </summary>
     internal static IReadOnlyList<TableState> InspectTables(string path)
     {
-        using var connection = new SqliteConnection(RecordSqlite.ConnectionString(path, SqliteOpenMode.ReadOnly));
+        using var connection = new MotifSqliteConnection(RecordSqlite.ConnectionString(path, SqliteOpenMode.ReadOnly));
         connection.Open();
         object? Scalar(string sql)
         {

@@ -28,6 +28,21 @@ internal static class AssessmentRetention
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
+    // Journals take about 0.5 KB of memory for each word removed, so about 50 MB at this many stored words.
+    internal const int LargeRemovalWords = 100_000;
+
+    /// <summary>
+    /// For a store of more than <paramref name="largeRemovalWords"/> words, keeps temporary data on disk until the result is
+    /// disposed; a smaller store gets null. It must come before the removal's transaction.
+    /// </summary>
+    internal static IDisposable? TemporaryFilesForRemoval(SqliteConnection connection,
+        int largeRemovalWords = LargeRemovalWords)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT 1 FROM AssessedWords LIMIT 1 OFFSET {largeRemovalWords};";
+        return command.ExecuteScalar() is null ? null : MotifSqliteConnection.UseTemporaryFiles(connection);
+    }
+
     /// <summary>Counts immutable phonology Example Set revisions that retain a Proposal.</summary>
     /// <param name="connection">The open connection that owns <paramref name="transaction"/>.</param>
     /// <param name="transaction">The transaction for reading retained Example Set revisions.</param>

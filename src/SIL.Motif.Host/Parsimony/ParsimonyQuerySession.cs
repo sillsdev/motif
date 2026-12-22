@@ -7,6 +7,7 @@ using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.HumanJudgments;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -54,7 +55,7 @@ public sealed partial class ParsimonyQuerySession : IDisposable
         _beforeCommand = beforeCommand;
         if (_leaseCancellationToken.IsCancellationRequested) throw new ParsimonyLeaseLostException();
         ProofKey = ProveBundle(grammarFactsPath, evidencePath, inputs);
-        _connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        _connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = ":memory:",
             Mode = SqliteOpenMode.Memory,

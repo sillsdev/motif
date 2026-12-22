@@ -21,7 +21,7 @@ internal static class SeededAssessment
 {
     public static string Record(
         string fwDataPath, StoredAssessment assessment, string assessmentId,
-        BatchInvocationEvidence? invocation = null)
+        BatchInvocationEvidence? invocation = null, string scopeJson = "{}")
     {
         ArgumentNullException.ThrowIfNull(assessment);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath));
@@ -36,7 +36,7 @@ internal static class SeededAssessment
             ProposalIntentDigest: null,
             Assessor: "test",
             Kind: "Coverage",
-            ScopeJson: "{}",
+            ScopeJson: scopeJson,
             ScopeDigest: "sha256:scope",
             Subject: new AssessmentSubject.Words(assessment.Selection, "whitespace-and-punctuation", "1"),
             BaselineToken: JsonSerializer.Serialize(captured.Value!.Token, MotifJson.CreateOptions()),

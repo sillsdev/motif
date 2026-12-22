@@ -1089,7 +1089,7 @@ public sealed class UserDataSweep
             return ReadFrom(held.Connection, held.Transaction, candidateKeys, onMatch, withIds);
         try
         {
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 5,
             }.ToString());

@@ -27,6 +27,7 @@ internal static class SupersededTrialRetention
         IReadOnlyList<string> invocations;
         ClosedEvidenceEviction closed;
         using (var connection = database.OpenConnection())
+        using (AssessmentRetention.TemporaryFilesForRemoval(connection))
         using (var transaction = connection.BeginTransaction())
         {
             removed = AssessmentRetention.SweepSupersededTrials(connection, transaction, lease, out invocations,

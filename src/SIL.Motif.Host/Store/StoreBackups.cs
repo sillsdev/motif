@@ -255,7 +255,7 @@ public static class StoreBackups
 
     private static Dictionary<string, long> Check(string path, int schema, bool integrity)
     {
-        using var connection = new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
         { DataSource = path, Mode = Microsoft.Data.Sqlite.SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
         object? Scalar(string sql)

@@ -1,5 +1,6 @@
 # Unreleased
 
+- SQLite temporary data now stays in memory, so reading and reporting on Assessments write much less to disk and use more memory when SQLite has temporary work; removing many stored words, compacting a store and building a new index over existing history still use temporary files.
 - Old and new builds run by one user do not see each other's locks for the runner wake, Baseline publication, the writing-system folder and updates, so stop the old build's commands and runners before using the new one.
 - `WordsExport` moves from layout version 1 to 2 and `query forms --at` (`QuerySidesResult`) moves from version 3 to 4: both now reuse `RowParse`, `WordReading`, and `ReadingMorph` (with `MorphPlace` serialized via its `"kind"` discriminator) instead of duplicate export/query morph and reading records. Layout version 1 exports are refused (`query.export-version`); re-export with `query words --format export`.
 
