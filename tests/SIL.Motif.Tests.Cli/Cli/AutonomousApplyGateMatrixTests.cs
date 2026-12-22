@@ -38,7 +38,7 @@ namespace SIL.Motif.Tests.Cli;
 /// and <see cref="AutonomousTrialGate.Check"/> directly without booting <c>LcmCache</c> or running a dry-run.
 /// Three representative end-to-end <c>.fwdata</c> cases stay in <see cref="ApplyPromotionGatingAndSweepTests"/>.
 /// </summary>
-public sealed class AutonomousApplyGateMatrixTests
+public sealed partial class AutonomousApplyGateMatrixTests
 {
     private const string ProductVersion = "1.0";
 
@@ -227,7 +227,7 @@ public sealed class AutonomousApplyGateMatrixTests
             // No declared loss excuses a newly accepted word.
             var job = Trials.SelectGateJob(database, key, proposalId)!;
             var refreshed = await new TrialReviewCommands(database).ProduceAsync(new ReviewProduceRequest(key, proposalId, job.JobId,
-                null, [shape[1].Text], null));
+                null, [shape[1].Text], null, DeclaredBy: "cli:test"));
             Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
             var gate = Assert.IsType<AvailableTrialResult>(refreshed.Value).Gate!;
             Assert.Equal(TrialGateState.Unmeasured, gate.State);
@@ -342,12 +342,12 @@ public sealed class AutonomousApplyGateMatrixTests
     {
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
-        var proposalJson = scenario == "old-revision"
+        var proposalJson = scenario.Split('+').Contains("old-revision")
             ? JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId, operations = Array.Empty<object>() })
             : proposal.ProposalJson!;
         var saved = new BaselineRepository(database).GetCurrent(key)!;
         var baseline = saved.Token;
-        if (scenario == "old-baseline")
+        if (scenario.Split('+').Contains("old-baseline"))
             baseline = new BaselineToken(baseline.ProjectIdentity,
                 "sha256:" + new string('f', 64), baseline.ProjectionVersion, baseline.CapturedUtc, baseline.BundleDigest);
         string[] words = shape?.Select(word => word.Text).ToArray() ?? ["alpha", "beta"];
@@ -420,6 +420,31 @@ public sealed class AutonomousApplyGateMatrixTests
             foreach (var word in shape)
                 if (word.Twin is { } twin && Row(word.Text.ToLowerInvariant(), twin[1]) is { Morphology: { } lower } row)
                     twins.Add(new AssessedWord(row.Word, row.Outcome, []) { Morphology = lower, LowercaseOf = word.Text });
+        }
+        // Only a signed Reading can be held as a second reading.
+        ParseAnalysis Signed(string form) => new ReadingSignatureReader(null).Capture(
+            new ParseAnalysis([new ParseMorph(form, "33333333-3333-3333-3333-333333333333", null, null)]));
+        var changes = scenario.Split('+');
+        if (changes.Any(change => change is "doubled" or "capped" or "lost"))
+        {
+            // alpha gains a second reading, beta stops on the work limit, and gamma (else beta) loses its analysis.
+            var first = Signed("11111111-1111-1111-1111-111111111111");
+            var second = Signed("22222222-2222-2222-2222-222222222222");
+            var lost = words.Contains("gamma") ? "gamma" : "beta";
+            bool Changeable(TrialReviewObservation row) => row.Word is "alpha" or "beta" or "gamma";
+            beforeObservations = beforeObservations.Select(row => Changeable(row)
+                ? row with { Outcome = "analysed", Morphology = Before(row.Word) with { Analyses = [first] } }
+                : row).ToArray();
+            afterObservations = afterObservations.Select(row =>
+            {
+                if (!Changeable(row)) return row;
+                var (outcome, morphology) =
+                    row.Word == "alpha" && changes.Contains("doubled") ? ("analysed", Before(row.Word) with { Analyses = [first, second] })
+                    : row.Word == "beta" && changes.Contains("capped") ? ("capped", Before(row.Word) with { Capped = true, Analyses = [first] })
+                    : row.Word == lost && changes.Contains("lost") ? ("no-analysis", Before(row.Word) with { Analyses = [] })
+                    : ("analysed", Before(row.Word) with { Analyses = [first] });
+                return row with { Outcome = outcome, Morphology = morphology };
+            }).ToArray();
         }
         var beforePartial = TrialReviewEvidence.StoreBefore(database, beforeObservations);
         var afterAssessmentId = "assessment/" + Guid.NewGuid().ToString("N");

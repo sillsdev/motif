@@ -34,7 +34,17 @@ Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, 
 
 ## Refresh the report
 
-`--refresh-report` rebuilds the report from the retained evidence with no new parse. `--expect-loss <file>` declares intended losses after the Trial (one word per line, or a word, a TAB and an analysis id); an empty file declares nothing, and `--expect-declared-sets <digest>` refuses a Trial that gated other sets. It takes no check flag. `--out` writes the refreshed report as above, and its line 1 carries `lossDeclarations` whole.
+`--refresh-report` rebuilds the report from the retained evidence with no new parse, so what you intended can be declared after the Trial has finished:
+
+- `--expect-loss <file>` declares intended losses: one word per line, or a word, a TAB and an analysis id.
+- `--expect-gold-doubled <file>` declares intended second readings: word, TAB, reason lines, as `motif trial` reads them. Here it is a declaration, not a check.
+- `--expect-capped <file>` declares words expected to stop on a parser budget: one word per line.
+
+Each excuses only the words it names, as the same flag of `motif trial` does, and the report still counts and lists every such word. A declared word that neither doubled nor stopped excuses nothing; a declared capped word that parsed is listed in `declaredCappedButParsed`. No declaration here excuses a lowercase form that stopped parsing or was not measured, or a negative-set word that newly parses; those need a new Trial ([declared gate](cmd:config%20show)). An empty file declares nothing. Anyone who may read the Trial this way, a person or an agent, on the CLI or through MCP, may declare.
+
+A refresh replaces the after-Trial list of each kind it names and keeps the other kinds, so a refresh with only `--expect-capped` keeps earlier losses and second readings; give an empty file to withdraw a kind. What the Trial was queued with always stands. The report's `laterDeclarations` records each kind's lines, who declared them, when, and any declared word the Trial did not measure; the summary counts them, and Apply's result and Receipt carry them.
+
+A declaration is refused for a Trial that measured only a chosen word list, one made by another Motif or PanGloss build, one whose retained evidence is gone, or, with `--expect-declared-sets <digest>`, one that gated other sets. `--refresh-report` takes no other check flag. `--out` writes the refreshed report as above, and its line 1 carries `lossDeclarations` and `laterDeclarations` whole.
 
 ## Refusals
 

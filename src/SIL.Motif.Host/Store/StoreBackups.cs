@@ -303,10 +303,5 @@ public static class StoreBackups
     }
 
     /// <summary>Copies a file that another process may have open.</summary>
-    public static void CopyShared(string source, string destination)
-    {
-        using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
-        input.CopyTo(output);
-    }
+    public static void CopyShared(string source, string destination) => ScratchCopies.CopyFile(source, destination);
 }

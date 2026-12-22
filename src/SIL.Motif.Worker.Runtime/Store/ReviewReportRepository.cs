@@ -63,7 +63,17 @@ public sealed record ReviewReportPublication(string ProjectKey, string ProposalI
 
     /// <summary>Compact assessment and denominator provenance persisted on the report header.</summary>
     public ReviewReportProvenance? Provenance { get; init; }
+
+    /// <summary>When set, storing is refused unless the Trial's newest report is still this one.</summary>
+    public LatestReport? CombinedFrom { get; init; }
 }
+
+/// <summary>The newest report of a Trial as a publication read it; <paramref name="ReportId"/> is null when it had none.</summary>
+public sealed record LatestReport(string? ReportId);
+
+/// <summary>The Trial's newest report changed after the publication read it, so nothing was stored.</summary>
+public sealed class ReviewReportMovedException() : Exception(
+    "The Trial's report changed while this one was being built. Run the command again.");
 
 /// <summary>One retained section row and the scalar selectors used to find it.</summary>
 public sealed record ReviewSectionItem(string Section, ReviewRow Row, string? Set = null, string? Outcome = null,
@@ -149,6 +159,13 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         ArgumentOutOfRangeException.ThrowIfNegative(publication.EstimatedDetailBytes);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
+        if (publication.CombinedFrom is { } read)
+        {
+            using var newest = Command(connection, transaction,
+                $"SELECT ReportId FROM ReviewReports WHERE TrialJobId=$job ORDER BY {JudgedAtSql()} DESC, ReportId DESC LIMIT 1;",
+                ("$job", publication.TrialJobId));
+            if (newest.ExecuteScalar() as string != read.ReportId) throw new ReviewReportMovedException();
+        }
         using (var existing = Command(connection, transaction,
             "SELECT ReportId FROM ReviewReports WHERE ProjectKey=$project AND ManifestDigest=$digest;",
             ("$project", publication.ProjectKey), ("$digest", publication.ManifestDigest)))

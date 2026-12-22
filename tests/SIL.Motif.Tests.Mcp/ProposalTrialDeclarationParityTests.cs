@@ -1,0 +1,150 @@
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Commands;
+using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Canonicalization;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Jobs;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Contract;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Config;
+using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Host;
+using SIL.Motif.Mcp;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Baselines;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
+using SIL.Motif.Worker;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using System.Text.Json;
+using System.Text;
+using Xunit;
+
+namespace SIL.Motif.Tests.Mcp;
+
+/// <summary><c>motif_proposal_trial</c> takes the declarations of <c>proposal trial --refresh-report</c> under the same rules.</summary>
+[Collection(LcmCacheParallelCollections.Group3)]
+public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture pristine)
+{
+    private const string Proposal = "00000000-0000-4000-8000-000000000001";
+
+    [Fact]
+    public async Task ADeclarationOverMcpIsRecordedUnderTheMcpCaller()
+    {
+        var projectPath = pristine.CopyProjectFile();
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        var locator = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
+        var key = ProjectWorkspaceKey.Compute(locator);
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(key, projectPath, DateTimeOffset.UtcNow);
+        RecordCappedTrial(projectPath, key);
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var tool = AgentTools.All.Single(item => item.Name == "motif_proposal_trial");
+        var file = Path.Combine(Path.GetDirectoryName(projectPath)!, "capped.txt");
+        File.WriteAllText(file, "beta\n");
+        var arguments = new JsonObject { ["proposal_id"] = Proposal, ["project"] = projectPath, ["refresh_report"] = true, ["expect_capped"] = file };
+
+        var outcome = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
+
+        Assert.Null(outcome.Refusal);
+        using var database = ProjectMotifDatabase.Open(projectPath);
+        var read = new TrialReviewCommands(database).Read(new ReviewReadRequest(key, Proposal));
+        var declared = Assert.Single(Assert.IsType<AvailableTrialResult>(read.Value).Report.LaterDeclarations!);
+        Assert.Equal(TestActors.Mcp.Identity, declared.DeclaredBy);
+        Assert.Equal(["beta"], declared.Lines);
+    }
+
+    /// <summary>A finished Trial of one word that stopped at the work limit, with no report yet.</summary>
+    private static void RecordCappedTrial(string projectPath, string key)
+    {
+        using var database = ProjectMotifDatabase.Open(projectPath);
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO Proposals (ProposalId,CurrentIntentDigest,Status) VALUES ($id,'intent','proposed');";
+            command.Parameters.AddWithValue("$id", Proposal);
+            command.ExecuteNonQuery();
+        }
+        var digest = "sha256:" + new string('a', 64);
+        var baseline = new BaselineToken("00000000-0000-0000-0000-000000000001", digest, "1", "2026-01-01T00:00:00Z", digest);
+        var inputs = new FrozenReviewInputs(key, Proposal, "scope", "manifest", null, [], [],
+            [new ReviewPlannedCase("beta", "beta", "beta", "ws", null, [], [])]);
+        var reference = ReviewInputArtifacts.Store(database,
+            new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
+        var proposalJson = JsonSerializer.Serialize(new
+        { contractVersions = new Dictionary<string, string>(), proposalId = Proposal, operations = Array.Empty<object>() });
+        var analysis = new ParseAnalysis([new ParseMorph("11111111-1111-1111-1111-111111111111",
+            "33333333-3333-3333-3333-333333333333", null, null)]);
+        var word = new ParseWordEvidence("pangloss.parse-analysis", 0, "beta", 0, false, false, false, [analysis], []);
+        var after = word with { Capped = true };
+        var assessment = "assessment/" + Guid.NewGuid().ToString("N");
+        new AssessmentRepository(database).Record(new NewAssessmentRecord(assessment, null, null, "pangloss", "Coverage", "{}",
+            "scope", new AssessmentSubject.Words(Selection.Create("scope", ["beta"]), "none", "1"),
+            JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null, "grammar", null, null, null,
+            new AssessmentRecordMaterial.Words([new AssessedWord("beta", "capped", []) { Morphology = after }], null)));
+        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
+        {
+            Build = TrialBuildCheck.Running(null),
+            ReviewBeforePartial = TrialReviewEvidence.StoreBefore(database, [new TrialReviewObservation("beta", "beta", "analysed", word)]),
+        };
+        var jobs = new JobRepository(database);
+        var job = jobs.Create("declare-" + Guid.NewGuid().ToString("N"), key, "trial",
+            JsonSerializer.Serialize(input, MotifJson.CreateOptions()), JobTimestamp.FormatUtc(DateTimeOffset.UtcNow));
+        jobs.Transition(jobs.Transition(job.JobId, JobStatus.Running).JobId, JobStatus.Completed, JsonSerializer.Serialize(new
+        {
+            build = input.Build,
+            baselineToken = baseline,
+            assessmentIds = Array.Empty<string>(),
+            allWords = false,
+            droppedGrammar = new DroppedGrammar([], 0),
+            reviewAfter = new[] { new ReviewAfterPartition("ws", ["beta"], [assessment]) },
+        }, MotifJson.CreateOptions()));
+    }
+
+    [Theory]
+    [InlineData(false, "expect_capped")]
+    [InlineData(true, "expect_capped")]
+    [InlineData(true, "expect_gold_doubled")]
+    public async Task ARefusedDeclarationReadsAsItDoesInTheSharedCommand(bool refresh, string argument)
+    {
+        var projectPath = pristine.CopyProjectFile();
+        using var privateRoot = PrivateManagedRoot.UseTemporary("SIL.Motif.Tests.ReadTools");
+        var managedRoot = RunnerOptions.ResolveRoot();
+        using (var machine = MachineDatabase.Open(managedRoot))
+            new KnownProjectRegistry(machine).Record(ProjectWorkspaceKey.Compute(
+                new SIL.Motif.Contract.Projects.ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath))),
+                projectPath, DateTimeOffset.UtcNow);
+        var context = new ServerContext(projectPath, "1.0", new NoRunnerLauncher(new JobRunnerLaunchOptions(managedRoot, null)),
+            new ActivityLog(), ToolProfile.Builtin, TextWriter.Null).ForActor(TestActors.Mcp);
+        var tool = AgentTools.All.Single(item => item.Name == "motif_proposal_trial");
+        var missing = Path.Combine(Path.GetDirectoryName(projectPath)!, "absent.txt");
+        var arguments = new JsonObject { ["proposal_id"] = Proposal, ["project"] = projectPath, ["refresh_report"] = refresh, [argument] = missing };
+
+        var outcome = await tool.Run(context, new ToolArgs(arguments, tool.ArgumentNames), CancellationToken.None);
+
+        var request = new ProposalTrialRequest(projectPath, Proposal, RefreshReport: refresh,
+            ExpectCapped: argument == "expect_capped" ? missing : null,
+            ExpectGoldDoubled: argument == "expect_gold_doubled" ? missing : null);
+        var shared = ProposalTrialReads.Run(request, TestActors.Mcp);
+        Assert.False(shared.Succeeded);
+        Assert.Contains(refresh ? "--" + argument.Replace('_', '-') : "--refresh-report", shared.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Equal((shared.Refusal.Code, shared.Refusal.Message), (outcome.Refusal?.Code, outcome.Refusal?.Message));
+    }
+}
