@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using SIL.Harmony;
 using SIL.Harmony.Core;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.RecordStore;
 
@@ -153,7 +154,7 @@ public sealed partial class RecordStore : IAsyncDisposable
 
     internal static bool IsPublishedPoint(string path, StoreState point)
     {
-        using var connection = new SqliteConnection(RecordSqlite.ConnectionString(path, SqliteOpenMode.ReadOnly));
+        using var connection = new MotifSqliteConnection(RecordSqlite.ConnectionString(path, SqliteOpenMode.ReadOnly));
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -172,7 +173,7 @@ public sealed partial class RecordStore : IAsyncDisposable
 
     private static int ReadFormat(string connectionString)
     {
-        using var connection = new SqliteConnection(connectionString);
+        using var connection = new MotifSqliteConnection(connectionString);
         connection.Open();
         using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA user_version";
@@ -705,7 +706,7 @@ public sealed partial class RecordStore : IAsyncDisposable
 
     private static async Task CopyDatabaseAsync(string sourcePath, string destinationPath)
     {
-        await using var source = new SqliteConnection(RecordSqlite.ConnectionString(sourcePath));
+        await using var source = new MotifSqliteConnection(RecordSqlite.ConnectionString(sourcePath));
         await source.OpenAsync();
         PublishedHomeConnection.KeepWal(source);
         RecordSqlite.BackupTo(source, destinationPath, PublishedHomeConnection.KeepWal);

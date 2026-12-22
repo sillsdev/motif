@@ -338,7 +338,7 @@ public sealed class AssessmentRunStore : IAssessorCachePathResolver
         try
         {
             if (!Path.IsPathFullyQualified(storePath) || !File.Exists(storePath)) return ReferenceState.Unknown;
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = storePath, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 1,
             }.ToString());

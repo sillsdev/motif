@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -13,7 +14,7 @@ public static class ParsimonyFactsIntegrity
     public static void Verify(string factsPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(factsPath);
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = ParsimonySqlitePath.DataSource(factsPath),
             Mode = SqliteOpenMode.ReadOnly,

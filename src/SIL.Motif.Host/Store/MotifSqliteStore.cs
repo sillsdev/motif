@@ -456,7 +456,7 @@ internal sealed class MotifSqliteStore : IDisposable
 
     private static SqliteConnection OpenReadOnly(string path)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = new Uri(path).AbsoluteUri, Mode = SqliteOpenMode.ReadOnly, Pooling = false
         }.ToString());
@@ -615,7 +615,7 @@ internal sealed class MotifSqliteStore : IDisposable
         if (!readOnly) ReadVerbStoreAccess.ThrowIfWriteForbidden();
         var connectionString = StoreFiles.ConnectionString(path, pooled, readOnly);
         var connection = onDisposed is null
-            ? new SqliteConnection(connectionString)
+            ? new MotifSqliteConnection(connectionString)
             : new OwnedSqliteConnection(connectionString, onDisposed);
         try
         {
@@ -654,7 +654,7 @@ internal sealed class MotifSqliteStore : IDisposable
             _connections.Remove(connection);
     }
 
-    private sealed class OwnedSqliteConnection : SqliteConnection
+    private sealed class OwnedSqliteConnection : MotifSqliteConnection
     {
         private readonly Action<SqliteConnection> _onDisposed;
         private bool _disposedByOwner;

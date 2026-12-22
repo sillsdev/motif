@@ -84,7 +84,7 @@ public sealed class MachineDatabase : IDisposable
         {
             Directory.CreateDirectory(destination);
             var copy = Path.Combine(destination, StoreBackups.StoreName);
-            using (var source = new SqliteConnection(new SqliteConnectionStringBuilder
+            using (var source = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             { DataSource = path, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 30 }.ToString()))
             {
                 source.Open();
@@ -93,7 +93,7 @@ public sealed class MachineDatabase : IDisposable
                     checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
                     checkpoint.ExecuteNonQuery();
                 }
-                using var target = new SqliteConnection(new SqliteConnectionStringBuilder
+                using var target = new MotifSqliteConnection(new SqliteConnectionStringBuilder
                 { DataSource = copy, Mode = SqliteOpenMode.ReadWriteCreate, Pooling = false }.ToString());
                 target.Open();
                 source.BackupDatabase(target);
@@ -126,7 +126,7 @@ public sealed class MachineDatabase : IDisposable
     // Copies every KnownProjects row for the columns both schemas have.
     private static IReadOnlyDictionary<string, long>? CarryKnownProjects(SqliteConnection target, string backupStore)
     {
-        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var source = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = backupStore, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         source.Open();
         var oldColumns = Columns(source, "KnownProjects");
@@ -159,7 +159,7 @@ public sealed class MachineDatabase : IDisposable
 
     private static int ReadSchema(string path)
     {
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
         using var command = connection.CreateCommand();

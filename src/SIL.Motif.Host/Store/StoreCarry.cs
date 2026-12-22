@@ -69,7 +69,7 @@ internal static class StoreCarry
     internal static IReadOnlyDictionary<string, long>? Copy(SqliteConnection target, string oldStore)
     {
         var kept = new Dictionary<string, long>(StringComparer.Ordinal);
-        using var source = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var source = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = oldStore, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         source.Open();
         using (var defer = target.CreateCommand())

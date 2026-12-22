@@ -312,7 +312,7 @@ public static class ArtifactRetentionCommands
         }
 
         using (CreatePrivateSnapshotFile(databasePath + ".use.lock")) { }
-        using (var recovery = new SqliteConnection(new SqliteConnectionStringBuilder
+        using (var recovery = new MotifSqliteConnection(new SqliteConnectionStringBuilder
                {
                    DataSource = databasePath,
                    Mode = SqliteOpenMode.ReadWrite,

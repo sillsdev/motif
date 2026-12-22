@@ -114,7 +114,7 @@ internal static class MissingBaselineRecapture
 
         internal static WriteWatch Begin(MotifDatabase database)
         {
-            var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = database.FullPath, Mode = SqliteOpenMode.ReadOnly, Pooling = false,
             }.ToString());

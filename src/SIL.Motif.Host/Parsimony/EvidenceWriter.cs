@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Parsimony;
 
@@ -27,7 +28,7 @@ public static class EvidenceWriter
 
         try
         {
-            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using (var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
             {
                 DataSource = ParsimonySqlitePath.DataSource(path),
                 ForeignKeys = true,
@@ -889,7 +890,7 @@ public static class EvidenceWriter
 
     private static SqliteConnection OpenReadOnly(string path)
     {
-        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = ParsimonySqlitePath.DataSource(path),
             Mode = SqliteOpenMode.ReadOnly,

@@ -44,6 +44,8 @@ public static class StoreCompaction
             var root = Path.GetPathRoot(MachineScope.FullPath(path));
             if (root is null || new DriveInfo(root).AvailableFreeSpace < used * copies + MinimumFreeBytes) return false;
             SqliteConnections.SetBusyTimeout(connection, SqliteConnections.NoWaitBusyTimeoutMilliseconds);
+            // VACUUM builds a copy of the whole database, which must not be held in memory.
+            using var onDisk = MotifSqliteConnection.UseTemporaryFiles(connection);
             using var vacuum = connection.CreateCommand();
             vacuum.CommandText = "PRAGMA auto_vacuum = INCREMENTAL; VACUUM;";
             vacuum.ExecuteNonQuery();

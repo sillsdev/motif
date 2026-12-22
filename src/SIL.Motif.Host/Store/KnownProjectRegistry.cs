@@ -198,7 +198,7 @@ public sealed class KnownProjectRegistry
         ArgumentException.ThrowIfNullOrWhiteSpace(managedRoot);
         var path = MotifDataPaths.MachineDatabase(managedRoot);
         if (!File.Exists(path)) return [];
-        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
         connection.Open();
         return List(connection);

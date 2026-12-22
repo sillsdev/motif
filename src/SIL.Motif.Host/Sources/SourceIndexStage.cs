@@ -48,7 +48,7 @@ public sealed class SourceIndexStage : IDisposable
             _stage = new SourceIndexStage(path, state);
             try
             {
-                _connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                _connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
                     { DataSource = path, Pooling = false, ForeignKeys = true }.ToString());
                 _connection.Open();
                 // The file is private and thrown away on any failure, so durability buys nothing here.

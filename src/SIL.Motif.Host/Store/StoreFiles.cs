@@ -82,7 +82,7 @@ internal static class StoreFiles
 
     private static void ClearPool(string connectionString)
     {
-        using var pooled = new SqliteConnection(connectionString);
+        using var pooled = new MotifSqliteConnection(connectionString);
         SqliteConnection.ClearPool(pooled);
     }
 }

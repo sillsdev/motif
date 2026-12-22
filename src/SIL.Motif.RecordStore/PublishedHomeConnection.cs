@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Store;
 using SQLitePCL;
 
 namespace SIL.Motif.RecordStore;
@@ -12,15 +13,14 @@ internal static class PublishedHomeConnection
     internal static void ConfigureReader(object? sender, StateChangeEventArgs state)
     {
         if (state.CurrentState != ConnectionState.Open || sender is not SqliteConnection connection) return;
-        using var command = connection.CreateCommand();
-        command.CommandText = "PRAGMA temp_store=MEMORY";
-        command.ExecuteNonQuery();
+        MotifSqliteConnection.Configure(connection);
     }
 
     internal static void ConfigureWriter(object? sender, StateChangeEventArgs state)
     {
-        if (state.CurrentState == ConnectionState.Open && sender is SqliteConnection connection)
-            KeepWal(connection);
+        if (state.CurrentState != ConnectionState.Open || sender is not SqliteConnection connection) return;
+        MotifSqliteConnection.Configure(connection);
+        KeepWal(connection);
     }
 
     internal static void KeepWal(SqliteConnection connection)
