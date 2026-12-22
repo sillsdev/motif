@@ -8,6 +8,8 @@ Set-StrictMode -Version Latest
   Receipts are JSON lines under <git common dir>/motif-build-receipts/ (restore.jsonl, runs.jsonl), shared by every
   worktree of the clone. Writing one never throws: a receipt is a measurement, never a reason to fail a build.
   Get-BuildReceipts.ps1 prints the median and p90 of what they hold.
+  A test run's diskWrites (bytes) counts test.ps1 and the descendants that were waited for. It does not count an
+  orphan (a process whose parent exited first), a process still running, or filesystem journal and metadata writes.
   Each log keeps its newest 1000 lines once it passes 2000; writes and the trim share one lock file.
   Admission belongs to whoever runs the script: `stile run --class normal -- pwsh ./build.ps1`.
 #>
@@ -63,4 +65,136 @@ function Get-MotifHeadSha {
     try { return ((& git -C $RepoRoot rev-parse HEAD 2>$null) | Select-Object -First 1) } catch { return '' }
 }
 
-Export-ModuleMember -Function Get-MotifReceiptDirectory, Add-MotifReceipt, Get-MotifHeadSha
+<#
+  .SYNOPSIS
+  This process's write_bytes and cancelled_write_bytes from /proc/<pid>/io; $null where there is no /proc.
+
+  .DESCRIPTION
+  Linux adds a child's counters to its parent when the parent reaps it, so the figures cover every descendant that
+  was waited for. A process that outlived its parent, one still running, and filesystem journal and metadata writes
+  are not counted. Writes to tmpfs do not count.
+#>
+function Get-MotifProcessIo {
+    param([string] $Path = '/proc/self/io')
+
+    if (-not (Test-Path -LiteralPath $Path)) { return $null }
+    $values = @{}
+    foreach ($line in [IO.File]::ReadAllLines($Path)) {
+        $name, $value = $line -split ':', 2
+        $values[$name] = [long] $value
+    }
+    return [pscustomobject]@{ WriteBytes = [long] $values['write_bytes']; CancelledBytes = [long] $values['cancelled_write_bytes'] }
+}
+
+<#
+  .SYNOPSIS
+  The receipt record of what a run wrote to block devices, the build gate's share apart; $null without counters.
+#>
+function Get-MotifDiskWrites {
+    param($Start, $AfterBuild, $End)
+
+    if ($null -eq $Start -or $null -eq $End) { return $null }
+    $built = if ($null -ne $AfterBuild) { $AfterBuild } else { $Start }
+    return [ordered]@{
+        grossBytes = $End.WriteBytes - $Start.WriteBytes
+        cancelledBytes = $End.CancelledBytes - $Start.CancelledBytes
+        buildGrossBytes = $built.WriteBytes - $Start.WriteBytes
+        buildCancelledBytes = $built.CancelledBytes - $Start.CancelledBytes
+    }
+}
+
+<#
+  .SYNOPSIS
+  The folder test.ps1 writes a run's results to when they are kept: under MOTIF_TEST_RESULTS_ROOT, else bin/<Configuration>.
+#>
+function Get-MotifTestResultsDirectory {
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [string] $Configuration = 'Debug',
+        [string] $Suffix,
+        [string] $Root = $env:MOTIF_TEST_RESULTS_ROOT
+    )
+
+    $name = if ($Suffix) { "test-results-$Suffix" } else { 'test-results' }
+    $parent = if ($Root) { [IO.Path]::GetFullPath($Root, $RepoRoot) } else { Join-Path (Join-Path $RepoRoot 'bin') $Configuration }
+    return [IO.Path]::GetFullPath((Join-Path $parent $name))
+}
+
+function Get-MotifTextTail {
+    param([string] $Path, [int] $Lines = 40)
+    $tail = @(Get-Content -LiteralPath $Path -Tail $Lines -ErrorAction SilentlyContinue)
+    return (@($tail | ForEach-Object { if ($_.Length -gt 400) { $_.Substring(0, 400) + ' ...' } else { $_ } }) -join "`n")
+}
+
+<#
+  .SYNOPSIS
+  Write what a person needs from a run whose results are about to be removed: failed tests, their messages, log tails.
+
+  .DESCRIPTION
+  The report never passes -MaxBytes. -LogPath names the logs whose tails to add; a run that did not finish passes
+  -AllLogs, since no verdict says which process mattered.
+#>
+function Write-MotifTestFailureReport {
+    param(
+        [Parameter(Mandatory)][string] $ResultsDirectory,
+        [Parameter(Mandatory)][string] $ReportPath,
+        [Parameter(Mandatory)][string] $Status,
+        [string[]] $LogPath,
+        [switch] $AllLogs,
+        [int] $MaxBytes = 1MB
+    )
+
+    $report = [Text.StringBuilder]::new()
+    # Room kept for the closing line that says what did not fit.
+    $script:reportLeft = $MaxBytes - 200
+    $script:reportOmitted = 0
+    function Add-Section([string] $Text) {
+        $bytes = [Text.Encoding]::UTF8.GetByteCount($Text) + 1
+        if ($bytes -gt $script:reportLeft) { $script:reportOmitted++; return }
+        $script:reportLeft -= $bytes
+        [void] $report.Append($Text).Append("`n")
+    }
+    function Limit-Text([string] $Text, [int] $Length) {
+        if ($Text.Length -le $Length) { return $Text }
+        return $Text.Substring(0, $Length) + ' ...'
+    }
+
+    Add-Section "Test run $Status."
+    foreach ($trx in Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.trx' -File -Recurse -ErrorAction SilentlyContinue) {
+        try { [xml] $document = Get-Content -LiteralPath $trx.FullName -Raw }
+        catch { Add-Section "`n## $($trx.Name) could not be read (the process may have died while writing it)"; continue }
+        foreach ($result in $document.SelectNodes("//*[local-name()='UnitTestResult']")) {
+            if ($result.GetAttribute('outcome') -in @('Passed', 'NotExecuted')) { continue }
+            $section = "`n## $($result.GetAttribute('outcome')): $($result.GetAttribute('testName'))  [$($trx.BaseName)]"
+            foreach ($part in @(@('Message', 4000), @('StackTrace', 3000), @('StdOut', 3000))) {
+                $node = $result.SelectSingleNode(".//*[local-name()='$($part[0])']")
+                if ($node -and $node.InnerText) { $section += "`n$($part[0]):`n$(Limit-Text $node.InnerText $part[1])" }
+            }
+            Add-Section $section
+        }
+    }
+    $logs = @($LogPath | Where-Object { $_ })
+    if ($AllLogs) { $logs = @(Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.log' -File | ForEach-Object FullName) }
+    foreach ($log in $logs) {
+        if (-not (Test-Path -LiteralPath $log -PathType Leaf)) { continue }
+        $tail = Get-MotifTextTail -Path $log
+        if ($tail) { Add-Section "`n## Last lines of $(Split-Path -Leaf $log)`n$tail" }
+    }
+    if ($script:reportOmitted) { [void] $report.Append("`n$($script:reportOmitted) section(s) left out to keep this report under $MaxBytes bytes.`n") }
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $ReportPath) | Out-Null
+    [IO.File]::WriteAllText($ReportPath, $report.ToString())
+}
+
+<#
+  .SYNOPSIS
+  The bytes a folder occupies, 0 when it is missing; Linux and macOS only.
+#>
+function Get-MotifDirectoryBytes {
+    param([string] $Path)
+    if ($IsWindows -or -not $Path -or -not (Test-Path -LiteralPath $Path)) { return [long] 0 }
+    if ("$(& du -sk -- $Path 2>$null)" -match '^(\d+)') { return [long] $Matches[1] * 1024 }
+    return [long] 0
+}
+
+Export-ModuleMember -Function Get-MotifReceiptDirectory, Add-MotifReceipt, Get-MotifHeadSha, Get-MotifProcessIo, Get-MotifDiskWrites,
+    Get-MotifTestResultsDirectory, Write-MotifTestFailureReport, Get-MotifDirectoryBytes

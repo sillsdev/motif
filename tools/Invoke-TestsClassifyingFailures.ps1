@@ -39,7 +39,12 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $PSScriptRoot 'MotifFailureClassifier.psm1') -Force
-$resultsDirectory = Join-Path $repoRoot "bin/$Configuration/test-results"
+Import-Module (Join-Path $PSScriptRoot 'MotifBuildReceipts.psm1') -Force
+# The TRX are read after test.ps1 exits, so they must outlive it.
+$callerResultsRoot = $env:MOTIF_TEST_RESULTS_ROOT
+if (-not $callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = Join-Path $repoRoot "bin/$Configuration" }
+try {
+$resultsDirectory = Get-MotifTestResultsDirectory -RepoRoot $repoRoot -Configuration $Configuration
 $log = [IO.Path]::GetTempFileName()
 
 function Add-Summary([string[]] $Line) {
@@ -68,7 +73,7 @@ foreach ($group in $failed | Group-Object Project) {
     $suffix = "rerun-$index"
     $filter = Get-MotifRerunFilter -BaseName @($group.Group.BaseName)
     & pwsh -NoProfile -File $TestScript -Configuration $Configuration -SkipBuild -All -Project $group.Name -Filter $filter -ResultsSuffix $suffix
-    $rerunResults += @(Get-MotifTrxResults -ResultsDirectory (Join-Path $repoRoot "bin/$Configuration/test-results-$suffix"))
+    $rerunResults += @(Get-MotifTrxResults -ResultsDirectory (Get-MotifTestResultsDirectory -RepoRoot $repoRoot -Configuration $Configuration -Suffix $suffix))
 }
 
 $still = @(Get-MotifStillFailing -Failed $failed -RerunResult $rerunResults)
@@ -92,3 +97,5 @@ if ($flaky.Count -gt 0) {
     }
 }
 exit 1
+}
+finally { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }

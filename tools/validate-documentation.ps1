@@ -54,12 +54,14 @@ try {
     }
     $env:MOTIF_SITE_CLI_EXE = $cliPath
 
+    # Release validation reads the TRX after test.ps1 exits, so they must outlive it.
+    if ($ReleaseValidation -and -not $env:MOTIF_TEST_RESULTS_ROOT) { $env:MOTIF_TEST_RESULTS_ROOT = Join-Path $repoRoot "bin/$Configuration" }
     $testArguments = @{ Configuration = $Configuration; SkipBuild = $true; All = $true }
     if (-not [string]::IsNullOrWhiteSpace($AllHere)) { $testArguments.AllHere = $AllHere }
     & (Join-Path $repoRoot 'test.ps1') @testArguments
     if ($LASTEXITCODE -ne 0) { throw 'The repository test wrapper failed.' }
     if ($ReleaseValidation) {
-        & (Join-Path $repoRoot 'tools/Assert-RequiredPanGloss.ps1') -ResultsDirectory (Join-Path $repoRoot "bin/$Configuration/test-results")
+        & (Join-Path $repoRoot 'tools/Assert-RequiredPanGloss.ps1') -ResultsDirectory (Join-Path $env:MOTIF_TEST_RESULTS_ROOT 'test-results')
     }
 
     $nodeVersionText = (& node --version).Trim().TrimStart('v')

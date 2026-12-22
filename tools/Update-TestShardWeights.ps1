@@ -30,7 +30,8 @@
   (a folder or file named for each project, shard folders included), as the run of the whole suite does.
 
   .PARAMETER ResultsDirectory
-  The folder holding the TRX files. Defaults to bin/<Configuration>/test-results.
+  The folder holding the TRX files. Defaults to test-results under MOTIF_TEST_RESULTS_ROOT, else under
+  bin/<Configuration>. A Linux run keeps its TRX only when MOTIF_TEST_RESULTS_ROOT is set.
 
   .PARAMETER RepoRoot
   The repository whose tests/ folder lists the test projects -Replace checks. Defaults to this checkout.
@@ -57,10 +58,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = if ($RepoRoot) { $RepoRoot } else { Split-Path -Parent $PSScriptRoot }
-$results = if ($ResultsDirectory) { $ResultsDirectory } else { Join-Path $repoRoot (Join-Path 'bin' (Join-Path $Configuration 'test-results')) }
+Import-Module (Join-Path $PSScriptRoot 'MotifBuildReceipts.psm1') -Force
+$results = if ($ResultsDirectory) { $ResultsDirectory } else { Get-MotifTestResultsDirectory -RepoRoot $repoRoot -Configuration $Configuration }
 $target = if ($Target) { $Target } else { Join-Path $repoRoot 'tests/test-shard-weights.json' }
 $files = @(Get-ChildItem $results -Filter '*.trx' -Recurse -ErrorAction SilentlyContinue)
-if ($files.Count -eq 0) { throw "No TRX files under $results. Run ./test.ps1 first." }
+if ($files.Count -eq 0) { throw "No TRX files under $results. Run ./test.ps1 first, with MOTIF_TEST_RESULTS_ROOT set to the same folder for both on Linux." }
 
 if ($Replace) {
     $testProjects = foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repoRoot 'tests') -Filter '*.csproj' -File -Recurse) {

@@ -24,6 +24,8 @@ jobs:
       UseSharedCompilation: 'false'
       ICU_RID: linux-x64
       MOTIF_SLOW_SCALE: '1'
+      # In RAM, and kept past test.ps1 so each selection's results can be collected.
+      MOTIF_TEST_RESULTS_ROOT: /dev/shm/motif-test-results
 
     steps:
       - uses: actions/checkout@v4
@@ -76,7 +78,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed = $true }
             $destination = Join-Path $kept $selection.Project
             New-Item -ItemType Directory -Force $destination | Out-Null
-            Copy-Item -Path 'bin/Release/test-results/*' -Destination $destination -Recurse -Force
+            Copy-Item -Path (Join-Path $env:MOTIF_TEST_RESULTS_ROOT 'test-results/*') -Destination $destination -Recurse -Force
           }
           if ($failed) { exit 1 }
 

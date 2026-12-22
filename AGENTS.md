@@ -132,9 +132,12 @@ renew it with `tools/Update-TestShardWeights.ps1` and commit it. The tool merges
 runs every test.
 `test.ps1` appends every failed test's name and first message line to `test-failures.tsv` in the machine-wide slot folder
 (`MOTIF_TEST_FAILURE_LOG` names another file), which no run wipes, so a flake rate is a count of lines.
-Each process writes its console log to `bin/<Configuration>/test-results/<run>.log` and its TRX to
-`bin/<Configuration>/test-results/<run>/<run>.trx`, where `<run>` is the project name, or
-`<project>.shard<i>` for a sharded project. When a run fails, open that process's log first.
+Each process writes its console log to `<results>/<run>.log` and its TRX to `<results>/<run>/<run>.trx`, where
+`<run>` is the project name, or `<project>.shard<i>` for a sharded project. `<results>` is
+`$MOTIF_TEST_RESULTS_ROOT/test-results` when that variable is set, and then stays. Otherwise it is
+`bin/<Configuration>/test-results` on Windows and macOS, and on Linux a folder in the run's RAM scratch that is
+removed when the run ends. A failed or interrupted Linux run leaves `bin/<Configuration>/test-results/failure-report.txt`
+(failed tests, messages, log tails); to keep the logs and TRX, set `MOTIF_TEST_RESULTS_ROOT`.
 Every test process gets a private writing-system repository (`ProcessWritingSystemRepository`). Tests set
 `MOTIF_WRITING_SYSTEM_REPOSITORY_PATH` at module load, and child processes inherit it. In production,
 Motif serializes access to the shared writing-system repository across processes with a lock keyed to its
