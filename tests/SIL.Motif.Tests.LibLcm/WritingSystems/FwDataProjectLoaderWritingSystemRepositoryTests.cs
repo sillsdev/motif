@@ -38,7 +38,7 @@ public sealed class FwDataProjectLoaderWritingSystemRepositoryTests
             ProcessWritingSystemRepository.CurrentOutsideScratchLoads());
         var lockName = SerializedGlobalWritingSystemRepository.GetRepositoryLockName(repository.PathToWritingSystems);
         var inheritedPath = MachineScope.GetLockPath(lockName, machineWide: false);
-        var unscopedPath = MachineScope.Scratch(Path.GetFileName(inheritedPath));
+        var unscopedPath = Path.Combine(MachineScope.UserLockFolder, Path.GetFileName(inheritedPath));
 
         Assert.True(unscopedPath == inheritedPath || !File.Exists(unscopedPath),
             $"The test host initialized the repository lock outside its namespace: {unscopedPath}");

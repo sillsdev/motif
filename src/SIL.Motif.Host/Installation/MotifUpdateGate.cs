@@ -65,6 +65,7 @@ public static class MotifUpdateGate
         Func<string, IReadOnlyList<WorkerProcessInfo>> findWorkers)
     {
         var marker = MachineScope.UpdateRetirementMarker(gateName);
+        MachineScope.PrepareLockFolder(Path.GetDirectoryName(marker)!);
         File.WriteAllText(marker, DateTime.UtcNow.ToString("O"));
         try
         {
