@@ -134,7 +134,7 @@ internal static class TrialAffectedFreeze
             return "The project changed while the Trial was measuring them. Run the Trial again.";
         return repair.Succeeded && unmeasured.All(asked.Contains)
             ? "They were parsed, but no saved result matches their spelling (first: " +
-              string.Join(", ", unmeasured.Order(StringComparer.Ordinal).Take(3)) +
+              string.Join(", ", unmeasured.Order(StringComparer.Ordinal).Take(3).Select(OutputText.Nfc)) +
               "), so another parse cannot measure them. Correct those spellings in the project's Sources, then run the Trial again."
             : null;
     }

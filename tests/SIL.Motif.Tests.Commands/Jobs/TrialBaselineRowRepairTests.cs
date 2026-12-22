@@ -1,3 +1,4 @@
+using System.Text;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Baselines;
@@ -67,10 +68,11 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    private sealed class AllNoSource : IMarkedScreenSource
+    private sealed class AllNoSource(params string[] maybe) : IMarkedScreenSource
     {
         public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken) =>
-            new([.. input.Words.Select(word => new MarkedWord(word, "no", [], null))], [], null, MarkedScreenSource.Name, 0.1);
+            new([.. input.Words.Select(word => new MarkedWord(word, maybe.Contains(word) ? "maybe" : "no", [], null))], [], null,
+                MarkedScreenSource.Name, 0.1);
     }
 
     [Fact]
@@ -297,6 +299,108 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Equal(current.Count - universe.Count, affected.RepairedBaselineRows);
     }
 
+    // S with cedilla, a with acute and the Tamil vowel sign O each decompose in NFD.
+    private static readonly string[] Composed = ["\u015fana", "k\u00e1pa", "\u0b95\u0bca"];
+
+    [Fact]
+    public async Task WordsWithComposedLettersAreRepairedGatedAndNotParsedAgain()
+    {
+        foreach (var form in Composed) AddWordform(form);
+        var universe = Universe();
+        var keys = Composed.Select(AffectedSet.Normalize).ToArray();
+        Assert.All(keys, key => Assert.Contains(key, universe));
+        Assert.All(Composed, form => Assert.NotEqual(form, AffectedSet.Normalize(form)));
+        AssessWords([universe.First(word => !keys.Contains(word))]);
+        // One composed word is in the set by the screen; the others need their saved rows.
+        using var screen = AffectedSubject.Source.Set(() => new AllNoSource(keys[1]));
+        var version = MotifProductVersion.CurrentText;
+        var proposalId = NewProposal("composed");
+        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "composed")).Succeeded);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
+
+        var (first, gate) = RunTrialToGate(runner, proposalId);
+
+        Assert.Equal(0, first.NoBaselineRow);
+        // The word the screen keeps in the set needs no saved row.
+        Assert.Equal(universe.Count - 1, first.RepairedBaselineRows);
+        Assert.Equal(1, first.Count);
+        Assert.True(gate.State == TrialGateState.Green, gate.State + ": " + gate.Reason);
+
+        var saved = StandaloneAssessments();
+        var (second, secondGate) = RunTrialToGate(runner, proposalId);
+
+        Assert.Equal(0, second.NoBaselineRow);
+        Assert.Equal(0, second.RepairedBaselineRows);
+        Assert.Equal(TrialGateState.Green, secondGate.State);
+        var parsedAgain = StandaloneAssessments().Except(saved).SelectMany(WordsOf).ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(keys[0], parsedAgain);
+        Assert.DoesNotContain(keys[2], parsedAgain);
+    }
+
+    [Fact]
+    public void AWordSpelledComposedInOneSourceAndDecomposedInAnotherIsOneWord()
+    {
+        const string inTextAndSource = "\u015fana";
+        const string inTwoSources = "k\u00e1pa";
+        AddWordform(inTextAndSource);
+        AddSources([inTextAndSource.Normalize(NormalizationForm.FormC), inTwoSources.Normalize(NormalizationForm.FormC)],
+            [inTwoSources.Normalize(NormalizationForm.FormD)]);
+        var universe = Universe();
+        AssessWords([universe.First(word => word != AffectedSet.Normalize(inTextAndSource))]);
+
+        var affected = Enqueue(NewProposal("spellings"));
+
+        Assert.Equal(universe.Count + 1, affected.UniverseWords);
+        Assert.Equal(0, affected.NoBaselineRow);
+        Assert.Equal(universe.Count + 1, affected.RepairedBaselineRows);
+    }
+
+    [Fact]
+    public void AComposedWordOnlyAnExcludedTextHoldsIsStillLeftOut()
+    {
+        const string excluded = "\u015fana";
+        const string held = "k\u00e1pa";
+        var extra = Guid.Empty;
+        Edit(cache => { }, cache =>
+        {
+            extra = SeededProject.SeedExtraText(cache, "Extra Text", excluded);
+            SeededProject.SeedExtraText(cache, "Kept Text", held);
+        });
+        var current = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(_fwDataPath));
+        var saved = SelectionCommands.SetDefault(new SetDefaultSelectionRequest(_fwDataPath, "Default", [], [],
+            SelectionLimitPolicy.Estimated(ParserWorkLimit.Default), current.Value!.Selection!.Revision) { ExcludedTextIds = [extra] });
+        Assert.True(saved.Succeeded, saved.Refusal?.Message);
+        var universe = Universe();
+        var (left, kept) = (AffectedSet.Normalize(excluded), AffectedSet.Normalize(held));
+        Assert.Contains(left, universe);
+        AssessWords([universe.First(word => word != left && word != kept)]);
+
+        var affected = Enqueue(NewProposal("excluded"));
+
+        Assert.Equal(0, affected.NoBaselineRow);
+        var parsed = StandaloneAssessments().SelectMany(WordsOf).ToHashSet(StringComparer.Ordinal);
+        Assert.Contains(kept, parsed);
+        Assert.DoesNotContain(left, parsed);
+        Assert.Equal(affected.UniverseWords, affected.RepairedBaselineRows);
+    }
+
+    [Fact]
+    public void TheWordsNamedAsUnmeasurableAreWrittenComposed()
+    {
+        const string word = "\u015fana";
+        AddWordform(word);
+        var universe = Universe();
+        var key = AffectedSet.Normalize(word);
+        AssessWords([universe.First(other => other != key)]);
+        using var dropping = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(repair => (words, limits, screened) =>
+            repair(words.Where(other => other != key).DefaultIfEmpty(universe.First(other => other != key)).ToArray(), limits, screened));
+
+        var affected = Enqueue(NewProposal("unmeasurable"));
+
+        Assert.Equal(1, affected.NoBaselineRow);
+        Assert.Contains("(first: " + word.Normalize(NormalizationForm.FormC) + ")", affected.UnmeasuredReason, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheRepairSelectionNameIsReserved()
     {
@@ -305,6 +409,35 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
 
         Assert.Equal(RefusalCodes.SelectionInvalid, saved.Refusal?.Code);
         Assert.Contains("reserved", saved.Refusal!.Message);
+    }
+
+    private (TrialAffected Affected, TrialGate Gate) RunTrialToGate(InProcessRunnerLauncher runner, string proposalId)
+    {
+        var version = MotifProductVersion.CurrentText;
+        var trial = TrialWorkflow.Enqueue(new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true),
+            _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+        Assert.True(trial.Succeeded, trial.Refusal?.Message);
+        runner.Start(_fwDataPath);
+        var waited = JobCommands.WaitForJob(new WaitForJobRequest(_fwDataPath, trial.Value!.Job.JobId, version,
+            TimeSpan.FromMinutes(5)), () => runner.Start(_fwDataPath));
+        Assert.Equal(JobStatus.Completed, waited.Value!.Status);
+        var read = SIL.Motif.Commands.Review.TrialReviewReads.ReadJobAfterWait(_fwDataPath, version, proposalId,
+            trial.Value.Job.JobId, TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return (trial.Value.Affected!, Assert.IsType<AvailableTrialResult>(read.Value).Gate!);
+    }
+
+    // One word-list Source per list of spellings.
+    private void AddSources(params string[][] lists)
+    {
+        Edit(cache => { }, cache => SIL.Motif.Tests.Scripture.SeededSourceList.AddList(cache, lists.Select((_, i) =>
+            new SIL.Motif.Tests.Scripture.SeededSourceList.Item("W" + i, "W" + i, "", "word-list", null, null, "words" + i + ".tsv"))
+            .ToArray()));
+        var corpora = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        for (var i = 0; i < lists.Length; i++)
+            File.WriteAllText(Path.Combine(corpora, "words" + i + ".tsv"),
+                "form\tcount\n" + string.Concat(lists[i].Select(form => form + "\t1\n")));
     }
 
     private static CommandOutcome<AssessCommandResponse> FailedRepair(IReadOnlyList<string> words, TrialLimits? limits,
