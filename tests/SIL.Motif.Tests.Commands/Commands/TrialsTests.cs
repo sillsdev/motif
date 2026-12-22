@@ -951,6 +951,7 @@ public sealed class TrialsTests : IDisposable
                 baselineAssessmentIds,
                 sample,
                 limits = (TrialLimits?)null,
+                build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             }, MotifJson.CreateOptions());
             var job = _jobs.Create(jobId, ProjectWorkspaceKey.Compute(Project), TrialJobHandler.TrialKind,
                 input, createdUtc);

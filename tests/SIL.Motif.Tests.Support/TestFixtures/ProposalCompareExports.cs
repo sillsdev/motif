@@ -91,6 +91,7 @@ public static class ProposalCompareExports
         });
         var input = new TrialJobInput(proposalJson, null)
         {
+            Build = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()),
             Sample = sample,
             WordListDigest = wordListDigest,
             ExpectedLosses = expectedLosses,
