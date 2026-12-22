@@ -175,9 +175,13 @@ yourself is kept. Three things stay outside, by design:
   tree's TEMP and TMP to `bin/t` in the checkout (or `MOTIF_TEST_TEMP`), because Windows Defender scans
   every file the suite churns through the user's Temp folder: the Worker, Commands and LibLcm suites took
   two to three times as long there as in a checkout excluded from scanning.
-  On Linux `test.ps1` puts the run's TMPDIR (and a per-run XDG_CACHE_HOME) under `/dev/shm/motif-run-<pid>` when
-  /dev/shm has room for the test slots x 1.5 GB (measured peak 1.01 GB) plus 1 GB, prints which root it chose, and
-  removes the folder at the end; otherwise it keeps /tmp. MemAvailable must also cover that plus 6 GB. A run holds a lock in its folder, so the sweep never removes a live run.
+  On Linux `test.ps1` puts the run's TMPDIR (and a per-run XDG_CACHE_HOME) under `/dev/shm/motif-run-<pid>`, chosen
+  after the build. One run needs its test processes x 0.25 GB, at least 1.5 GB (measured: 1.01 GB over 6 processes),
+  plus 1 GB and what other live runs claim and have not yet written; MemAvailable must also cover that plus 6 GB.
+  Short of room it waits up to three minutes (not on CI, holding no test slot), then runs the test processes that fit,
+  and keeps /tmp when one run's 1.5 GB does not fit, the claim lock stays taken for 5 s, or /dev/shm cannot be
+  written. The run receipt records the folder and the reason under
+  `scratch`. A run holds a lock in its folder, so the sweep never removes a live run.
 
 `tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu jobs: linux-build runs the build, and
 linux-hermetic-test runs one test project against it, each with `HOME` read-only, so a tool that starts writing a new per-user cache fails there and

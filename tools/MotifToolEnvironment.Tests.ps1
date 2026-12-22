@@ -52,39 +52,166 @@ try {
         $savedTmpDir = $env:TMPDIR
         try {
             $env:TMPDIR = $link
-            # Linux: tmpfs only when the shared-memory folder has room for slots x peak + margin.
+            # Linux: tmpfs only when the shared-memory folder and RAM have room. The clock and memory are faked.
             $shm = Join-Path $root 'shm'
             [IO.Directory]::CreateDirectory($shm) | Out-Null
-            $freeMb = [long] ((& df -B1 --output=avail $shm | Select-Object -Last 1)) / 1MB
-            $short = Initialize-MotifLinuxScratchRoot -Slots 1000000 -SharedMemoryRoot $shm -PeakBytesPerSlot 1GB -MarginBytes 0
-            Assert-Equal $null $short 'Too little room keeps the system temporary folder.'
-            Assert-Equal $link $env:TMPDIR 'Linux TMPDIR is untouched when tmpfs has no room.'
+            $script:now = 0.0
+            $script:reads = 0
+            $script:memory = @(64GB)
+            $place = @{
+                SharedMemoryRoot = $shm; MinimumBytes = 2MB; BytesPerProcess = 1MB; MarginBytes = 0; MemoryReserveBytes = 6GB
+                WaitSeconds = 20; PollSeconds = 5; CI = $false
+                Clock = { $script:now }
+                Sleep = { param($Seconds) $script:now += $Seconds }
+                ReadMemAvailable = { $script:memory[[Math]::Min($script:reads++, $script:memory.Count - 1)] }
+            }
+            function Invoke-Placement {
+                param([int] $Processes = 1, [long[]] $Memory = @(64GB), [hashtable] $Extra = @{})
+                $script:now = 0.0; $script:reads = 0; $script:memory = $Memory
+                $arguments = $place.Clone()
+                foreach ($key in $Extra.Keys) { $arguments[$key] = $Extra[$key] }
+                Initialize-MotifLinuxScratchRoot -Processes $Processes @arguments
+            }
             $savedXdg = $env:XDG_CACHE_HOME
             $env:XDG_CACHE_HOME = '/tmp/motif-xdg-cache-abc123'
             $stale = Join-Path $shm 'motif-run-2147483000'
             [IO.Directory]::CreateDirectory($stale) | Out-Null
             [IO.File]::WriteAllText((Join-Path $stale '.run.lock'), '')
-            # A live run in another PID namespace: its lock is held, so the sweep must keep its folder.
-            $live = Join-Path $shm 'motif-run-2147483001'
-            [IO.Directory]::CreateDirectory($live) | Out-Null
-            $liveLock = [IO.File]::Open((Join-Path $live '.run.lock'), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
-            $lowRam = Initialize-MotifLinuxScratchRoot -Slots 1 -SharedMemoryRoot $shm -PeakBytesPerSlot 1MB -MarginBytes 0 -MemoryReserveBytes 6GB -MemAvailableBytes 5GB
-            Assert-Equal $null $lowRam 'Too little available RAM keeps the system temporary folder.'
-            $run = Initialize-MotifLinuxScratchRoot -Slots 1 -SharedMemoryRoot $shm -PeakBytesPerSlot 1MB -MarginBytes 0 -MemoryReserveBytes 0 -MemAvailableBytes 64GB
+            [IO.File]::WriteAllText((Join-Path $stale '.claim'), [string] 1PB)
+
+            $placed = Invoke-Placement
+            $run = $placed.Directory
+            Assert-Equal (Join-Path $shm "motif-run-$PID") $run 'Room at once gives the run folder.'
+            Assert-Equal 'memory-fine' $placed.Record.reason 'Room at once is recorded.'
+            Assert-Equal 0 $placed.Record.waitedSeconds 'Room at once waits for nothing.'
             $mode = [IO.File]::GetUnixFileMode($run)
             Assert-Equal ([IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) $mode 'The run folder is mode 0700.'
-            Assert-Equal (Join-Path $shm "motif-run-$PID") $run 'Room gives the run folder.'
+            Assert-Equal ([string] 2MB) (Get-Content -LiteralPath (Join-Path $run '.claim') -Raw) 'The run folder holds its claim.'
             Assert-Equal $run $env:TMPDIR 'TMPDIR names the run folder.'
             Assert-Equal (Join-Path $run 'xdg-cache') $env:XDG_CACHE_HOME 'The default pwsh cache moves into the run folder.'
-            if (Test-Path -LiteralPath $stale) { throw 'The folder of a dead run is swept.' }
-            if (-not (Test-Path -LiteralPath $live)) { throw 'The folder of a run that holds its lock is kept.' }
-            $liveLock.Dispose()
+            if (Test-Path -LiteralPath $stale) { throw 'The folder of a dead run is swept and its claim is not counted.' }
+            foreach ($field in 'folder', 'reason', 'waitedSeconds', 'processesWanted', 'processes', 'freeBytes', 'memAvailableBytes', 'claimedBytes', 'neededBytes', 'reserveBytes') {
+                if (-not $placed.Record.Contains($field) -or $null -eq $placed.Record[$field]) { throw "The receipt record lacks $field." }
+            }
+            Assert-Equal $run $placed.Record.folder 'The record names the folder.'
             Remove-MotifLinuxScratchRoot -Directory $run
             if (Test-Path -LiteralPath $run) { throw 'The run folder is removed at the end.' }
+            $env:TMPDIR = $link
+
+            # Room after a wait: the slot is taken only once there is room.
+            $script:slotTaken = [Collections.Generic.List[double]]::new()
+            $enter = { $script:slotTaken.Add($script:now); $null }
+            $placed = Invoke-Placement -Memory 5GB, 5GB, 64GB -Extra @{ EnterSlot = $enter }
+            Assert-Equal 'waited' $placed.Record.reason 'Room after a wait is recorded.'
+            Assert-Equal 10 $placed.Record.waitedSeconds 'Two polls of five seconds.'
+            Assert-Equal '10' ($script:slotTaken -join ',') 'No slot is taken while memory is short.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+
+            # Memory that goes away during the slot wait: the slot is given back before waiting again.
+            $script:released = 0
+            $giveBack = { [pscustomobject]@{} | Add-Member -PassThru -MemberType ScriptMethod -Name Dispose -Value { $script:released++ } }
+            $placed = Invoke-Placement -Memory 64GB, 5GB, 64GB -Extra @{ EnterSlot = $giveBack }
+            Assert-Equal 1 $script:released 'A slot is not held while waiting for memory.'
+            Assert-Equal 'waited' $placed.Record.reason 'The run waits again after giving the slot back.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+
+            # Never room for twelve processes, room for eight.
+            $placed = Invoke-Placement -Processes 12 -Memory (6GB + 8MB)
+            Assert-Equal 'fewer-processes' $placed.Record.reason 'Room for fewer processes is recorded.'
+            Assert-Equal 8 $placed.Processes 'The count that fits is returned.'
+            Assert-Equal 12 $placed.Record.processesWanted 'The wanted count is recorded.'
+            Assert-Equal 20 $placed.Record.waitedSeconds 'The wait is bounded.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+
+            $placed = Invoke-Placement -Processes 12 -Memory 5GB
+            Assert-Equal $null $placed.Directory 'Never room keeps the system temporary folder.'
+            Assert-Equal 'disk' $placed.Record.reason 'The fallback is recorded.'
+            Assert-Equal 20 $placed.Record.waitedSeconds 'The fallback comes after the wait.'
+            Assert-Equal ([IO.Path]::GetTempPath()) $placed.Record.folder 'The record names the system folder.'
+            Assert-Equal $link $env:TMPDIR 'Linux TMPDIR is untouched when tmpfs has no room.'
+
+            $placed = Invoke-Placement -Memory 5GB -Extra @{ CI = $true }
+            Assert-Equal 'disk' $placed.Record.reason 'CI takes what there is.'
+            Assert-Equal 0 $placed.Record.waitedSeconds 'CI does not wait.'
+
+            $placed = Invoke-Placement -Extra @{ MinimumBytes = 1PB }
+            Assert-Equal 'disk' $placed.Record.reason 'A full shared-memory folder keeps the system temporary folder.'
+
+            # Two live claims (runs in other PID namespaces hold their locks): what they have not written is counted.
+            $live = foreach ($id in 2147483001, 2147483002) {
+                $folder = Join-Path $shm "motif-run-$id"
+                [IO.Directory]::CreateDirectory($folder) | Out-Null
+                [IO.File]::WriteAllText((Join-Path $folder '.claim'), [string] 4MB)
+                [IO.File]::Open((Join-Path $folder '.run.lock'), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            }
+            # A run that wrote no claim (an older test.ps1) is kept and counts as nothing.
+            $unclaimed = Join-Path $shm 'motif-run-2147483003'
+            [IO.Directory]::CreateDirectory($unclaimed) | Out-Null
+            $unclaimedLock = [IO.File]::Open((Join-Path $unclaimed '.run.lock'), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            $placed = Invoke-Placement -Processes 4 -Memory (6GB + 11MB)
+            $unwritten = $placed.Record.claimedBytes
+            if ($unwritten -gt 8MB -or $unwritten -lt 7MB) { throw "Both live claims are counted; got $unwritten." }
+            Assert-Equal 3 $placed.Processes 'Claimed memory is not counted again.'
+            if (@(Get-ChildItem -LiteralPath $shm -Directory -Filter 'motif-run-214748300*').Count -ne 3) { throw 'The folders of runs that hold their locks are kept.' }
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+
+            # Bytes a live run has written are already out of MemAvailable, so they come off its claim.
+            [IO.File]::WriteAllBytes((Join-Path $shm 'motif-run-2147483001/data'), [byte[]]::new(3MB))
+            [IO.File]::WriteAllBytes((Join-Path $shm 'motif-run-2147483002/data'), [byte[]]::new(5MB))
+            $placed = Invoke-Placement
+            $unwritten = $placed.Record.claimedBytes
+            if ($unwritten -gt 1MB -or $unwritten -lt 512KB) { throw "Only the unwritten part of a claim counts, never below zero; got $unwritten." }
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+            $unclaimedLock.Dispose()
+            $live.Dispose()
+
+            # The real sizes: a run alone with 10 GB, and a second run beside one full run with 14.4 GB.
+            $real = @{ MinimumBytes = 1.5GB; BytesPerProcess = 0.25GB; MarginBytes = 1GB }
+            $placed = Invoke-Placement -Processes 12 -Memory 10GB -Extra $real
+            Assert-Equal 'memory-fine' $placed.Record.reason 'A run alone with 10 GB gets memory at once.'
+            Assert-Equal 12 $placed.Processes 'A run alone with 10 GB keeps its processes.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+            $full = Join-Path $shm 'motif-run-2147483004'
+            [IO.Directory]::CreateDirectory($full) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $full '.claim'), [string] 3GB)
+            $fullLock = [IO.File]::Open((Join-Path $full '.run.lock'), [IO.FileMode]::CreateNew, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            $placed = Invoke-Placement -Processes 12 -Memory 14.4GB -Extra $real
+            Assert-Equal 'memory-fine' $placed.Record.reason 'A second run beside a full one with 14.4 GB gets memory at once.'
+            Assert-Equal 12 $placed.Processes 'The second run keeps its processes.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
+            $env:TMPDIR = $link
+            $fullLock.Dispose()
+
+            # A claim lock that stays taken sends the run to disk and says so; nothing is claimed unlocked.
+            $gate = [IO.File]::Open((Join-Path $shm ".motif-scratch-$([Environment]::UserName).lock"), [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+            try { $placed = Invoke-Placement }
+            finally { $gate.Dispose() }
+            Assert-Equal 'disk' $placed.Record.reason 'A lock timeout keeps the system temporary folder.'
+            Assert-Equal 'lock-timeout' $placed.Record.problem 'The lock timeout is recorded.'
+            if ($script:now -lt 5 -or $script:now -ge 6) { throw "The lock is tried for five seconds of the clock; got $($script:now)." }
+            Assert-Equal $link $env:TMPDIR 'No folder is used without the claim lock.'
+
+            # A shared-memory folder that cannot be written.
+            $closed = Join-Path $root 'closed-shm'
+            [IO.Directory]::CreateDirectory($closed) | Out-Null
+            [IO.File]::SetUnixFileMode($closed, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserExecute)
+            try { $placed = Invoke-Placement -Extra @{ SharedMemoryRoot = $closed } }
+            finally { [IO.File]::SetUnixFileMode($closed, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) }
+            Assert-Equal 'disk' $placed.Record.reason 'An unwritable shared-memory folder keeps the system temporary folder.'
+            Assert-Equal 'not-writable' $placed.Record.problem 'The refusal is recorded.'
+            Assert-Equal $link $env:TMPDIR 'TMPDIR is untouched.'
+
             $env:XDG_CACHE_HOME = '/preset/cache'
-            $run = Initialize-MotifLinuxScratchRoot -Slots 1 -SharedMemoryRoot $shm -PeakBytesPerSlot 1MB -MarginBytes 0 -MemoryReserveBytes 0 -MemAvailableBytes 64GB
+            $placed = Invoke-Placement
             Assert-Equal '/preset/cache' $env:XDG_CACHE_HOME 'A preset XDG_CACHE_HOME is kept.'
-            Remove-MotifLinuxScratchRoot -Directory $run
+            Assert-Equal 0 $placed.Record.claimedBytes 'Claims of runs that ended are swept.'
+            Remove-MotifLinuxScratchRoot -Directory $placed.Directory
             $env:XDG_CACHE_HOME = $savedXdg
         }
         finally { $env:TMPDIR = $savedTmpDir }
