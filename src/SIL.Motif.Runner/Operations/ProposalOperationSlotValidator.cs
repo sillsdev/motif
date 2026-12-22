@@ -50,7 +50,12 @@ public static class ProposalOperationSlotValidator
             foreach (var slot in slots)
             {
                 if (deletions.TryGetValue(slot.Target, out var existing)) return (existing, operation);
-                if (slot.Field is null)
+                if (slot.SupersedesEdits)
+                {
+                    if (fields.TryGetValue((slot.Target, OperationSlot.IdentityField), out existing))
+                        return (existing, operation);
+                }
+                else if (slot.Field is null)
                 {
                     if (targets.TryGetValue(slot.Target, out existing)) return (existing, operation);
                 }

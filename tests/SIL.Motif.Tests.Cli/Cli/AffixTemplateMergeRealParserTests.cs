@@ -84,7 +84,7 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
             Assert.Contains("apply.dropped-grammar", blocked.Output + blocked.Error, StringComparison.Ordinal);
 
             var (retired, passed, clean) = await TrialOf(runner, path, "merge-retired",
-                [.. merge, ("compose-retire-affix-template", new { template = emptied.Value })]);
+                [.. merge, ("compose-retire-affix-template", new { template = emptied.Value })], asBatch: true);
             Assert.Equal(0, passed);
             Assert.DoesNotContain("apply.dropped-grammar", clean, StringComparison.Ordinal);
             await Succeeds(runner, "apply", "--proposal", retired, "--project", path);
@@ -105,11 +105,19 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
 
     // Returns the Proposal id, the waited Trial's exit code and what it and a later read of it printed.
     private async Task<(string Proposal, int TrialExit, string Said)> TrialOf(JobRunnerLaunchOptions runner, string path,
-        string draft, IReadOnlyList<(string Verb, object Intent)> steps)
+        string draft, IReadOnlyList<(string Verb, object Intent)> steps, bool asBatch = false)
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, draft, "Merge two templates"), TestActors.Person).Succeeded);
-        foreach (var (verb, intent) in steps)
-            await Succeeds(runner, verb, "--project", path, "--draft", draft, "--intent", JsonSerializer.Serialize(intent));
+        if (asBatch)
+        {
+            var intents = Path.Combine(Path.GetDirectoryName(path)!, draft + ".json");
+            File.WriteAllText(intents, JsonSerializer.Serialize(
+                new { intents = steps.Select(step => new { verb = step.Verb, intent = step.Intent }) }));
+            await Succeeds(runner, "compose-batch", "--project", path, "--draft", draft, "--intents", intents);
+        }
+        else
+            foreach (var (verb, intent) in steps)
+                await Succeeds(runner, verb, "--project", path, "--draft", draft, "--intent", JsonSerializer.Serialize(intent));
         Assert.True(ProposalCommands.Label(new LabelRequest(path, ProductVersion, draft, "Merge two templates")).Succeeded);
         Assert.True(DraftRationale.Write(path, ProductVersion, draft, "The two patterns are one.").Succeeded);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion, draft));

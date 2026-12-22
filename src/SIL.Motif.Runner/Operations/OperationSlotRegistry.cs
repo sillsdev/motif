@@ -8,11 +8,15 @@ namespace SIL.Motif.Runner.Operations;
 /// <summary>
 /// An addressed field value, entire field, or deleted entity. A null field denotes entity deletion. A slot that
 /// <paramref name="ReleasesMember"/> takes a member out of the target's list and leaves the target itself alone,
-/// so deleting the target afterwards is safe; it still conflicts with every other slot on the same member.
+/// so deleting the target afterwards is safe; it still conflicts with every other slot on the same member. A deletion
+/// that <paramref name="SupersedesEdits"/> may follow edits of the deleted entity, though not its creation.
 /// </summary>
 public readonly record struct OperationSlot(
-    CanonicalId Target, string? Field, string? Discriminator = null, bool WholeField = false, bool ReleasesMember = false)
+    CanonicalId Target, string? Field, string? Discriminator = null, bool WholeField = false, bool ReleasesMember = false,
+    bool SupersedesEdits = false)
 {
+    internal const string IdentityField = "$identity";
+
     /// <summary>The slot without its release flag, which is how two operations on the same member are matched.</summary>
     internal OperationSlot Key => this with { ReleasesMember = false };
 }
@@ -76,11 +80,15 @@ public static class OperationSlotRegistry
         {
             var member = operation.EntityId ?? throw new ContractParseException($"'{kind}' requires 'entityId'.");
             return [new OperationSlot(Target(operation), field, atomic ? null : MemberKey(member)),
-                new OperationSlot(member, "$identity")];
+                new OperationSlot(member, OperationSlot.IdentityField)];
         });
 
     public static void RegisterEntityDeletion(string kind) =>
         Register(kind, operation => new OperationSlot(Target(operation), null));
+
+    /// <summary>A deletion whose effect makes every earlier edit of the deleted entity moot.</summary>
+    public static void RegisterSupersedingDeletion(string kind) =>
+        Register(kind, operation => new OperationSlot(Target(operation), null, SupersedesEdits: true));
 
     public static CanonicalId Target(OperationEnvelope operation) => operation.Target ??
         throw new InvalidOperationException(

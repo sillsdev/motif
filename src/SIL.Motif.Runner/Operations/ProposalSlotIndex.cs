@@ -53,7 +53,11 @@ public sealed class ProposalSlotIndex
         foreach (var slot in slots)
         {
             if (_deletions.TryGetValue(slot.Target, out var hit)) Consider(hit);
-            if (slot.Field is null)
+            if (slot.SupersedesEdits)
+            {
+                if (_fields.TryGetValue((slot.Target, OperationSlot.IdentityField), out hit)) Consider(hit);
+            }
+            else if (slot.Field is null)
             {
                 if (_targets.TryGetValue(slot.Target, out hit)) Consider(hit);
             }

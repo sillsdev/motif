@@ -25,7 +25,7 @@ public static class AffixTemplateDeleteOperationKinds
         OperationHandlerRegistry.Register(DeleteAffixTemplates, new AffixTemplateDeleteHandler(),
             new FieldWriteCapability("PartOfSpeech", "AffixTemplates", RecordWriteVerb.RemoveObject)
             { Payload = FieldWritePayload.Generic, ChildClasses = ["MoInflAffixTemplate"] });
-        OperationSlotRegistry.RegisterEntityDeletion(DeleteAffixTemplates);
+        OperationSlotRegistry.RegisterSupersedingDeletion(DeleteAffixTemplates);
     }
 #pragma warning restore CA2255
 }
