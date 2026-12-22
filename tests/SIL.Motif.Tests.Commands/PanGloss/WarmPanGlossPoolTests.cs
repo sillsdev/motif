@@ -380,6 +380,43 @@ public sealed class WarmPanGlossPoolTests : IDisposable
         Assert.False(Alive(int.Parse(Lines(slowLog)[0])));
     }
 
+    [Fact]
+    public async Task ALoadLimitThatPassesAsTheSessionTurnsReadyLeavesTheParserRunning()
+    {
+        using var stepped = new SteppedLane(DateTimeOffset.UnixEpoch);
+        var lane = new LoadLimitAtReadyLane(stepped);
+        using var installed = TimingLanes.Use(lane);
+        var (grammar, startLog, _) = Project("ready-at-limit");
+        using var pool = Pool();
+
+        Assert.Equal(WarmSessionState.Ready, await pool.Prewarm(grammar, "t1", grammar));
+        Assert.True(lane.LimitPassed);
+
+        Assert.True(Alive(int.Parse(Assert.Single(Lines(startLog)))), "The load limit killed a parser that was already ready.");
+        Assert.IsType<WarmParseResult.Completed>(
+            await pool.TryWordAsync(grammar, "t1", grammar, "motifa", true, CancellationToken.None));
+        Assert.Single(Lines(startLog));
+    }
+
+    // The idle timer is armed after Ready and before the load returns; the load limit passes there.
+    private sealed class LoadLimitAtReadyLane(SteppedLane inner) : ITimingLane
+    {
+        public bool LimitPassed { get; private set; }
+        public TimeProvider Clock => ((ITimingLane)inner).Clock;
+        public Task Watch(string name, TimeSpan interval, Func<bool> tick, CancellationToken stop, bool tickFirst = true,
+            Action? last = null) => inner.Watch(name, interval, tick, stop, tickFirst, last);
+        public Task<T> Block<T>(string name, Func<T> call) => inner.Block(name, call);
+        public IDisposable After(TimeSpan delay, Action fire)
+        {
+            if (delay == WarmPanGlossPool.IdleClose && !LimitPassed)
+            {
+                LimitPassed = true;
+                inner.Advance(WarmPanGlossPool.HangStop);
+            }
+            return inner.After(delay, fire);
+        }
+    }
+
     [Trait("Quarantine", "#513")]
     [Fact]
     public async Task AParserPastTheMemoryCeilingIsKilledAndTheWordFallsBackToCold()
