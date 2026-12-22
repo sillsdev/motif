@@ -1,5 +1,6 @@
 # Unreleased
 
+- On a project copied with its store, `baseline capture` with a different worker root now records the folder it wrote, so later reads no longer use the original project's Baseline files.
 - SQLite temporary data now stays in memory, so reading and reporting on Assessments write much less to disk and use more memory when SQLite has temporary work; removing many stored words, compacting a store and building a new index over existing history still use temporary files.
 - `query words --vs approved:<file>` parses only the approved words that occur in the source, not every word of it, when nothing else in the query reads a parse (#2030). `readingsInfo` (`types`, `capped`, `timedOut`, `complete`) and `approved.complete` now describe those words only.
 - Old and new builds run by one user do not see each other's locks for the runner wake, Baseline publication, the writing-system folder and updates, so stop the old build's commands and runners before using the new one.
