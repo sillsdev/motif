@@ -45,7 +45,7 @@ public static class TrialReviewTextRenderer
         text.AppendLine(report.Summary.Notice);
         if (report.Gate is { } gate)
         {
-            text.AppendLine("Gate: " + gate.State.ToString().ToLowerInvariant() + (gate.Reason is null ? "" : "; " + gate.Reason));
+            text.AppendLine("Gate: " + gate.State.Name() + (gate.Reason is null ? "" : "; " + gate.Reason));
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
         }

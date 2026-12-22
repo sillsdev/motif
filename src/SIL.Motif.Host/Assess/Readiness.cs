@@ -224,6 +224,9 @@ public static class Readiness
     public static string DescribeUncheckedGrammar(DroppedGrammar dropped) =>
         $"dropped grammar was not checked ({dropped.NotCheckedReason?.TrimEnd('.')}); try the Proposal again";
 
+    /// <summary>The dropped-grammar code for a template that has no slots.</summary>
+    public const string TemplateDroppedForNoSlots = "grammar.template.no-slots";
+
     /// <summary>Why dropped grammar stops Apply, naming each dropped object and the way forward.</summary>
     public static string DescribeDroppedGrammar(DroppedGrammar dropped) =>
         "its Trial found grammar the parser dropped with only a warning, in what the Proposal adds or edits: " +
@@ -233,7 +236,7 @@ public static class Readiness
                 : string.Join(", ", finding.Objects.Select(item =>
                     $"{item.Kind ?? "object"} {(item.Name is null ? "" : item.Name + " ")}({item.MotifId})"))))) +
         (dropped.OmittedFindings > 0 ? $"; and {dropped.OmittedFindings} more" : "") +
-        (dropped.Introduced.Any(finding => finding.Code == GrammarFindingCodes.TemplateHasNoSlots)
+        (dropped.Introduced.Any(finding => finding.Code == TemplateDroppedForNoSlots)
             ? "; delete a template that has no slots with compose-retire-affix-template"
             : "") +
         "; fix what it names, in the Proposal or in FieldWorks, then try the Proposal again";

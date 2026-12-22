@@ -15,6 +15,14 @@ public enum TrialGateState
     [JsonStringEnumMemberName("dropped-grammar")] DroppedGrammar,
 }
 
+/// <summary>The spelling a gate state has on the wire and in text.</summary>
+public static class TrialGateStateNames
+{
+    /// <summary>The state as <c>gate.state</c> writes it.</summary>
+    public static string Name(this TrialGateState state) =>
+        state == TrialGateState.DroppedGrammar ? "dropped-grammar" : state.ToString().ToLowerInvariant();
+}
+
 /// <summary>
 /// The gate of a Trial report. <see cref="TrialGateState.Loss"/> means a measured word went from analysed to
 /// no analysis, or lost a confirmed reading, and the author did not list it as an expected loss; the gate reads the retained evidence, so

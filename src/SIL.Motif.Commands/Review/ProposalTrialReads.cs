@@ -277,7 +277,7 @@ public static class ProposalTrialReads
     {
         if (report.DroppedGrammar is not { Introduced: { Count: > 0 } introduced }) yield break;
         yield return "motif warnings --project <fwdata> --proposal " + report.Pins.ProposalId;
-        if (introduced.Any(finding => finding.Code == GrammarFindingCodes.TemplateHasNoSlots))
+        if (introduced.Any(finding => finding.Code == SIL.Motif.Host.Assess.Readiness.TemplateDroppedForNoSlots))
             yield return "motif compose-retire-affix-template --project <fwdata> --draft <draft> --intent '{\"template\":\"<id>\"}'";
     }
 

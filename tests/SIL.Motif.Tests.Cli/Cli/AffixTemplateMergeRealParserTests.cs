@@ -74,11 +74,12 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
             };
             var (unretired, exit, refused) = await TrialOf(runner, path, "merge-unretired", merge);
             Assert.Equal(2, exit);
-            Assert.Contains("dropped-grammar", refused, StringComparison.Ordinal);
+            Assert.Contains("Gate: dropped-grammar", refused, StringComparison.Ordinal);
             Assert.Contains("apply.dropped-grammar", refused, StringComparison.Ordinal);
             Assert.Contains("grammar.template.no-slots", refused, StringComparison.Ordinal);
             Assert.Contains("PastOnly", refused, StringComparison.Ordinal);
             Assert.Contains("compose-retire-affix-template", refused, StringComparison.Ordinal);
+            Assert.Contains("\"droppedGrammar\":{\"introduced\":[{\"code\":\"grammar.template.no-slots\"", refused, StringComparison.Ordinal);
             var blocked = await RunAsync(runner, "apply", "--proposal", unretired, "--project", path, "--json");
             Assert.NotEqual(0, blocked.ExitCode);
             Assert.Contains("apply.dropped-grammar", blocked.Output + blocked.Error, StringComparison.Ordinal);
