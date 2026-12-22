@@ -1159,7 +1159,6 @@
   "SIL.Motif.Tests.Mcp.AssessWordsFileIngressTests": 4.8,
   "SIL.Motif.Tests.Mcp.AssessWordsFileToolTests": 0.0,
   "SIL.Motif.Tests.Mcp.AuthorTextStageTests": 1.5,
-  "SIL.Motif.Tests.Mcp.BaselineReadCacheSweepTests": 6.0,
   "SIL.Motif.Tests.Mcp.BaselineReadCacheTests": 3.0,
   "SIL.Motif.Tests.Mcp.CallLogTests": 0.5,
   "SIL.Motif.Tests.Mcp.CaptureBaselineNoBackgroundToolTests": 0.3,

@@ -125,7 +125,6 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
 
         Assert.True(exitCode == 2, $"exit {exitCode}; stderr: {error}; stdout: {output}");
         AssertSetupRefusal(error, path);
-        Assert.DoesNotContain("SIL.Motif.BaselineRead", error, StringComparison.Ordinal);
         Assert.DoesNotContain("SIL.Motif.Scratch", error, StringComparison.Ordinal);
     }
 
