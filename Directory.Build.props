@@ -97,6 +97,14 @@
     </ItemGroup>
   </Target>
 
+  <!--
+    Motif's processes are mostly short: tiered PGO instruments code that then ends before it pays back. Written into
+    each executable's runtimeconfig.json; a caller's DOTNET_TieredPGO still wins.
+  -->
+  <PropertyGroup>
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions"
                       Version="$(MicrosoftExtensionsDependencyInjectionAbstractionsVersion)" />
