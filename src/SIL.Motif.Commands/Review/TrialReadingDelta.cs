@@ -483,6 +483,10 @@ public static class TrialReadingDelta
         var rejectedBoth = new HashSet<string>(StringComparer.Ordinal);
         var segmented = new HashSet<string>(StringComparer.Ordinal);
 
+        var approvedWords = declaredSets.SelectMany(set => set.Words)
+            .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+        var absent = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (var (wsKey, formsSet) in targetsByWs.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             var ws = wsKey.Length == 0 ? null : wsKey;
@@ -506,9 +510,13 @@ public static class TrialReadingDelta
                 afterWords.TryGetValue((ws, form), out var aWord);
                 var aDispatched = aWord is not null;
 
-                if (!bDispatched && !aDispatched) continue;
-
                 var normalized = form.Normalize(NormalizationForm.FormC);
+                if (!bDispatched && !aDispatched)
+                {
+                    if (approvedWords.Contains(normalized)) absent.Add(normalized);
+                    continue;
+                }
+
                 if (!bDispatched || !TrialReviewEvidence.IsWordComplete(bWord) || !aDispatched || !TrialReviewEvidence.IsWordComplete(aWord))
                 {
                     unjudged.Add(normalized);
@@ -547,6 +555,8 @@ public static class TrialReadingDelta
         }
 
         var measuredWords = inputsByWs.SelectMany(inputs => inputs).Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
+        // An approved word one writing system holds no row for is unmeasured, though another measured it.
+        unmeasured.UnionWith(absent.Intersect(measuredWords));
         if (unfinishedForms.Overlaps(unmeasured)) limitations.Add("form-unfinished");
         if (identityUnavailableForms.Overlaps(unmeasured)) limitations.Add("reading-identity-unavailable");
 

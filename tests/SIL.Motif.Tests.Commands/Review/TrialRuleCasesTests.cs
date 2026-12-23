@@ -98,6 +98,8 @@ public sealed class TrialRuleCasesTests
         new("shared-spelling-both-lost", Two("1", "n", "1", "n"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
         new("shared-spelling-second-changed", Two("1", "1", "1", "2"), "green | mismatch/green | ready"),
         new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | unmeasured/unmeasured | stopped"),
+        new("shared-spelling-second-absent-approved", Two("1", "1", "-", "-", true),
+            "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
         new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | unmeasured/unmeasured | ready", "delta alone blocks"),
     ];
 

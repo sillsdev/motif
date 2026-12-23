@@ -98,8 +98,9 @@ internal static class TrialExpectationCheck
     {
         // A manifest row names a word, so it holds the joined delta; the declared sets judge each writing system.
         var sides = gate.Sides ?? [forms];
-        // A known non-word that stopped parsing needs no manifest row.
-        var judged = forms.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))
+        // A known non-word that stopped parsing needs no manifest row, which excuses its own writing system alone.
+        var judged = SharedSpelling.Join([.. sides.SelectMany(side => side)
+                .Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))])
             .Select(form => (Word: keepCase ? form.Word : ManifestWriter.ManifestWord(form.Word), Form: form))
             .GroupBy(item => item.Word, StringComparer.Ordinal).Select(group => group.First()).ToArray();
         var measured = forms.Select(form => keepCase ? form.Word : ManifestWriter.ManifestWord(form.Word))

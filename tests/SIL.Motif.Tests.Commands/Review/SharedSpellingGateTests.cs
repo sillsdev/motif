@@ -53,6 +53,17 @@ public sealed class SharedSpellingGateTests
         Assert.True(lenient.Count == 0, $"{lenient.Count} lenient pairs:\n" + string.Join('\n', lenient.Take(20)));
     }
 
+    [Fact]
+    public void AStoppedNonWordInOneWritingSystemStillLeavesTheOthersManifestRowsChecked()
+    {
+        var expected = new TrialExpectations([], [ReadingManifestFormat.Row(Word, TrialReadingDeltaTests.Sig(9), 1)]);
+        var stopped = new Case("stopped-non-word", [1], []);
+
+        var result = Hold(["negative"], expected, new Case("unchanged", [], []), stopped);
+
+        Assert.Equal(ReadingExpectationStates.Mismatch, result.State);
+    }
+
     private static IEnumerable<string> Blocking(ReadingExpectationResult result) =>
         result.Sets.SelectMany(set => set.Findings).Where(finding => finding.Blocks).Select(finding => finding.Kind);
 
@@ -73,7 +84,7 @@ public sealed class SharedSpellingGateTests
     private static string[] Rows(IReadOnlyList<ReadingDeltaForm> forms,
         Func<ReadingDeltaForm, IReadOnlyList<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, long Count)>> pick) =>
         [.. forms.SelectMany(form => pick(form).Select(item =>
-            $"{form.Word}\t{ReadingManifestFormat.Key(item.Signature, null)}\t{item.Count}"))];
+            ReadingManifestFormat.Row(form.Word, item.Signature, item.Count)))];
 
     private static IReadOnlyList<ReadingDeltaForm> Join(IEnumerable<IReadOnlyList<ReadingDeltaForm>> sides) =>
         SharedSpelling.Join([.. sides.SelectMany(side => side)]);
@@ -97,10 +108,16 @@ public sealed class SharedSpellingGateTests
         var forms = Join(sides);
         var counts = new ReadingDeltaCounts(forms.Count, forms.Count(form => form.BeforeCount > 0), 0, 0, 0, 0, 0, 0, 0,
             items.Any(item => item.Unmeasured) ? 1 : 0, 0);
-        var retired = expectations.RetiredRows is { } r
-            ? TrialExpectationCheck.Parse(ReadingExpectationKinds.Retired, r, keepCase: false).Rows : null;
-        var added = expectations.AddedRows is { } a
-            ? TrialExpectationCheck.Parse(ReadingExpectationKinds.Added, a, keepCase: false).Rows : null;
+        Dictionary<string, Dictionary<string, long>>? Parsed(string kind, IReadOnlyList<string>? rows)
+        {
+            if (rows is null) return null;
+            var parsed = TrialExpectationCheck.Parse(kind, rows, keepCase: false);
+            Assert.Null(parsed.Error);
+            return parsed.Rows;
+        }
+
+        var retired = Parsed(ReadingExpectationKinds.Retired, expectations.RetiredRows);
+        var added = Parsed(ReadingExpectationKinds.Added, expectations.AddedRows);
         ResolvedGateSet[] sets = [.. roles.Select(role => new ResolvedGateSet(role, role, [Word]))];
         var gate = new TrialExpectationCheck.GateContext(sets, [])
             { Sides = sides, Unjudged = items.Any(item => item.Unmeasured) ? [Word] : [] };
