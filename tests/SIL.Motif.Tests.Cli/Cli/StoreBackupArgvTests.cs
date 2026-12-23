@@ -91,7 +91,8 @@ public sealed class StoreBackupArgvTests : IDisposable
         SpinWait.SpinUntil(() => Volatile.Read(ref written) > 20, TimeSpan.FromSeconds(30));
 
         var folder = Path.Combine(_root, "live-backup");
-        var backup = Run($"store backup --project \"{Project}\" --to \"{folder}\" --json");
+        var backup = TestChildren.Run(Start($"store backup --project \"{Project}\" --to \"{folder}\" --json"),
+            TestChildren.CliDeadline);
         stop.Cancel();
         await writer;
 
@@ -158,7 +159,9 @@ public sealed class StoreBackupArgvTests : IDisposable
         Assert.Contains(CommandCatalog.All, command => command.Name == "store restore");
     }
 
-    private CliProcessResult Run(string arguments)
+    private CliProcessResult Run(string arguments) => CliInProcess.RunStart(Start(arguments));
+
+    private ProcessStartInfo Start(string arguments)
     {
         var start = CliProcess.NewStart();
         start.Arguments = arguments;
@@ -168,7 +171,7 @@ public sealed class StoreBackupArgvTests : IDisposable
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
-        return CliInProcess.RunStart(start);
+        return start;
     }
 
     public void Dispose()

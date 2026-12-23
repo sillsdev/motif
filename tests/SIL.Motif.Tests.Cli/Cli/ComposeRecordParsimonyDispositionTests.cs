@@ -943,7 +943,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         }
 
         using var owner = new FieldWorksSimulator(_projectPath).Hold();
-        var cli = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(
+        var cli = await CliProcess.RunAsync(CliProcess.CreateStartInfo(
             _workerRoot, null, developerCommands: true,
             "apply", "--proposal", proposal.ProposalId.Value, "--project", _projectPath, "--force", "--json"));
 

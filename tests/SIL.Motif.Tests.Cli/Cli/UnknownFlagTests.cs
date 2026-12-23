@@ -54,7 +54,6 @@ public sealed class UnknownFlagTests : IDisposable
     [Fact]
     public async Task ANearMissSuggestsTheDeclaredFlag()
     {
-        // Subprocess smoke test: verifies real exit code, stderr suggestion, and usage line.
         var result = await CliInProcess.RunAsync(_root, null, true, "guide", "list", "--projet", "x");
 
         Assert.Contains("has no flag --projet", result.Error, StringComparison.Ordinal);
@@ -74,7 +73,6 @@ public sealed class UnknownFlagTests : IDisposable
     [Fact]
     public async Task AFlagWrittenWithAnEqualsSignIsToldToUseTwoWords()
     {
-        // Subprocess smoke test: verifies real JSON error envelope on stderr and empty stdout.
         var result = await CliInProcess.RunAsync(_root, null, true, "guide", "list", "--limit=5", "--json");
 
         Assert.Contains("Write --limit 5, not --limit=5.", result.Error, StringComparison.Ordinal);

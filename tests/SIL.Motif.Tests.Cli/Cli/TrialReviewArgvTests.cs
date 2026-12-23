@@ -47,7 +47,6 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [Fact]
     public async Task NoTrialReturnsTheTypedResultAndAnExplicitStartTarget()
     {
-        // Subprocess smoke test: verifies real exit code, JSON stdout, and developer commands env.
         var root = MachineScope.UniqueScratch("motif-cli-review-");
         Directory.CreateDirectory(root);
         try
@@ -2114,9 +2113,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Fact]
-    public async Task SubprocessInvalidSelectorCombinationExitsNonZero()
+    public async Task AJobAndAReportSelectorTogetherExitNonZero()
     {
-        // Subprocess smoke test: verifies real non-zero exit code on invalid argv combinations.
         var start = CliProcess.NewStart();
         start.UseShellExecute = false;
         start.RedirectStandardOutput = true;
