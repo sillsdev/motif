@@ -1,0 +1,245 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Core.KernelInterfaces;
+using SIL.LCModel.Core.Text;
+using SIL.LCModel.Infrastructure;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Execution;
+using SIL.Motif.Runner.Operations;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+
+namespace SIL.Motif.Tests.Apply;
+
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDisposable
+{
+    private const string Digest = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
+    private readonly LcmCache _cache = pristine.NewScratch();
+
+    public void Dispose()
+    {
+        if (!_cache.IsDisposed) _cache.Dispose();
+    }
+
+    // Kinds whose name says deletion and which delete no object.
+    private static readonly Dictionary<string, string> DeletesNothing = new()
+    {
+        ["guide/pattern/retire"] = "marks the pattern retired and keeps it",
+    };
+
+    private sealed record Probe(ILexEntry Entry, ILexEntry Other, IMoMorphSynAnalysis Msa, IFsFeatStruc Features);
+
+    private sealed record Case(Func<Probe, ICmObject> Target, Func<Probe, object> After, Func<Probe, ICmObject> Deleted);
+
+    private static Case Named(Func<Probe, object>? after = null) =>
+        new(probe => probe.Entry, after ?? (_ => new { }), probe => probe.Entry);
+
+    private static readonly Dictionary<string, Case> Cases = new()
+    {
+        [AdhocReferenceOperationKinds.Delete] = Named(),
+        [AffixProcessDeleteOperationKinds.Delete] = Named(p => new
+        {
+            entry = Id(p.Other), lexeme = true, replacement = (string?)null, graphDigest = Digest, members = new[] { Id(p.Entry) },
+        }),
+        [AffixProcessMemberDeleteOperationKinds.DeleteContext] = Named(),
+        [AffixProcessMemberDeleteOperationKinds.DeleteInput] = Named(),
+        [AffixProcessMemberDeleteOperationKinds.DeleteOutput] = Named(),
+        [AffixSlotDeleteOperationKinds.DeleteAffixSlots] = Named(),
+        [AffixTemplateDeleteOperationKinds.DeleteAffixTemplates] = Named(),
+        [AlternateFormRemoveOperationKinds.Remove] = new(p => p.Other, p => new { form = Id(p.Entry) }, p => p.Entry),
+        [AlternateFormRetirementOperationKinds.DeleteAlternateForm] = new(p => p.Other, p => new
+        {
+            forms = new[] { Id(p.Entry.LexemeFormOA) }, duplicateSurvivors = new[] { Id(p.Other) },
+            formWitnesses = new[] { Id(p.Entry.LexemeFormOA), Id(p.Other) }.Select(form => new { form, semanticDigest = Digest }),
+            before = new[] { Id(p.Entry.LexemeFormOA) }, after = Array.Empty<string>(),
+        }, p => p.Entry.LexemeFormOA),
+        [BoundaryMarkerDeleteOperationKinds.DeleteBoundaryMarkers] = Named(),
+        [CompoundRuleDeleteOperationKinds.Delete] = Named(),
+        [FsFeatStrucFeatureSpecsOperationKinds.DeleteFeatureSpecs] = Named(),
+        [LexEntryLexemeFormOperationKinds.DeleteLexemeForm] = new(p => p.Entry, _ => new { }, p => p.Entry.LexemeFormOA),
+        [LexEntryMergeOperationKinds.Merge] = Named(p => new { lexicon = Id(p.Other), into = Id(p.Other) }),
+        [LexEntryRemoveOperationKinds.Remove] = Named(p => new { lexicon = Id(p.Other) }),
+        [LexSenseDeleteOperationKinds.DeleteSense] = Named(_ => new { msa = (string?)null }),
+        [LexSenseMergeOperationKinds.Merge] = Named(p => new { owner = Id(p.Other), topLevel = true, into = Id(p.Other), force = false }),
+        [LexSenseRemoveOperationKinds.Remove] = Named(p => new { owner = Id(p.Other), topLevel = true, entry = Id(p.Other), msas = Array.Empty<string>() }),
+        [MorphoSyntaxAnalysisDeleteOperationKinds.Delete] = Named(),
+        [MoStemMsaMsFeaturesOperationKinds.DeleteMsFeatures] = new(p => p.Msa, _ => new { }, p => p.Features),
+        [PhonemeDeleteOperationKinds.DeleteCodes] = Named(),
+        [PhonemeDeleteOperationKinds.DeletePhonemes] = Named(),
+        [PhonologicalRuleDeleteOperationKinds.CollectUnusedFeatConstraints] = new(p => p.Other, p => new { constraints = new[] { Id(p.Entry) } }, p => p.Entry),
+        [PhonologicalRuleDeleteOperationKinds.DeleteContexts] = Named(),
+        [PhonologicalRuleDeleteOperationKinds.DeletePhonRules] = Named(),
+        [PhonologicalRuleDeleteOperationKinds.DeleteRightHandSides] = Named(),
+        [RetireRedundantZeroAffixOperationKinds.DeleteGraph] = Named(),
+        [StemNameDeleteOperationKinds.DeleteRegions] = Named(),
+        [StemNameDeleteOperationKinds.DeleteStemNames] = Named(),
+        [UnusedObjectDeleteOperationKinds.DeleteEnvironment] = Named(),
+        [UnusedObjectDeleteOperationKinds.DeleteExceptionFeature] = Named(),
+        [UnusedObjectDeleteOperationKinds.DeleteInflectionClass] = Named(),
+        [UnusedObjectDeleteOperationKinds.DeleteNaturalClass] = Named(),
+        [UnusedObjectDeleteOperationKinds.DeleteTextSegmentNote] = Named(),
+        [WfiAnalysisOperationKinds.DeleteAnalysis] = Named(),
+    };
+
+    public static TheoryData<string> DeletingKinds()
+    {
+        RuntimeHelpers.RunModuleConstructor(typeof(DeletedObjectFootprint).Module.ModuleHandle);
+        var named = OperationHandlerRegistry.RegisteredKinds.Where(kind =>
+        {
+            var verb = kind.Split('/')[^1];
+            return verb.StartsWith("delete", StringComparison.Ordinal) || verb.StartsWith("merge", StringComparison.Ordinal) ||
+                verb.StartsWith("retire", StringComparison.Ordinal) ||
+                verb.StartsWith("remove", StringComparison.Ordinal) && !verb.StartsWith("removeRef", StringComparison.Ordinal);
+        });
+        var data = new TheoryData<string>();
+        foreach (var kind in named.Union(Cases.Keys).Except(DeletesNothing.Keys).Order(StringComparer.Ordinal)) data.Add(kind);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(DeletingKinds))]
+    public void EveryDeletingKindBindsWhatItDeletes(string kind)
+    {
+        Assert.True(Cases.TryGetValue(kind, out var test),
+            $"'{kind}' is new: add a case here, or list it in DeletesNothing with the reason.");
+        var probe = Seed();
+        var deleted = test!.Deleted(probe);
+        var proposal = Proposal(Operation(kind, test.Target(probe), test.After(probe)));
+
+        var before = Bound(proposal, deleted);
+        NonUndo(() => Edit(deleted));
+
+        Assert.NotEqual(before, Bound(proposal, deleted));
+    }
+
+    [Theory]
+    [InlineData("environment")]
+    [InlineData("lexemeForm")]
+    [InlineData("entry")]
+    public void AnEditAfterTheDryRunIsDriftAndTheProjectKeepsIt(string what)
+    {
+        var (proposal, edited) = Deletion(what);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(edited));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(edited.IsValidObject);
+    }
+
+    [Theory]
+    [InlineData("environment")]
+    [InlineData("lexemeForm")]
+    [InlineData("entry")]
+    public void AnUnchangedObjectIsStillDeleted(string what)
+    {
+        var (proposal, deleted) = Deletion(what);
+        var id = deleted.Guid;
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+    }
+
+    [Fact]
+    public void AParagraphStyleIsPartOfAnOwnedGraph()
+    {
+        IStText contents = null!;
+        IStTxtPara paragraph = null!;
+        NonUndo(() =>
+        {
+            var text = _cache.ServiceLocator.GetInstance<ITextFactory>().Create();
+            contents = _cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
+            text.ContentsOA = contents;
+            paragraph = _cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+        });
+        var before = OwnedGraphGuard.Digest(_cache, contents);
+
+        var style = TsStringUtils.MakePropsBldr();
+        style.SetStrPropValue((int)FwTextPropType.ktptNamedStyle, "Normal");
+        NonUndo(() => paragraph.StyleRules = style.GetTextProps());
+
+        Assert.NotEqual(before, OwnedGraphGuard.Digest(_cache, contents));
+    }
+
+    private (Proposal, ICmObject) Deletion(string what)
+    {
+        var probe = Seed();
+        switch (what)
+        {
+            case "environment":
+                IPhEnvironment environment = null!;
+                NonUndo(() =>
+                {
+                    environment = _cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+                    _cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+                });
+                return (Proposal(Operation(UnusedObjectDeleteOperationKinds.DeleteEnvironment, environment, new { })), environment);
+            case "lexemeForm":
+                return (Proposal(Operation(LexEntryLexemeFormOperationKinds.DeleteLexemeForm, probe.Entry, new { })), probe.Entry.LexemeFormOA);
+            default:
+                return (Proposal(Operation(LexEntryRemoveOperationKinds.Remove, probe.Entry,
+                    new { lexicon = Id(_cache.LangProject.LexDbOA) })), probe.Entry);
+        }
+    }
+
+    private Probe Seed()
+    {
+        Probe probe = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var entry = services.GetInstance<ILexEntryFactory>().Create();
+            entry.LexemeFormOA = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            probe = new Probe(entry, services.GetInstance<ILexEntryFactory>().Create(), msa, msa.MsFeaturesOA);
+        });
+        return probe;
+    }
+
+    private void Edit(ICmObject item)
+    {
+        var ws = _cache.DefaultVernWs;
+        var text = TsStringUtils.MakeString("edited", ws);
+        switch (item)
+        {
+            case ILexEntry entry: entry.CitationForm.set_String(ws, text); break;
+            case IMoForm form: form.Form.set_String(ws, text); break;
+            case IPhEnvironment environment: environment.Name.set_String(ws, text); break;
+            case IFsFeatStruc features:
+                features.FeatureSpecsOC.Add(_cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create());
+                break;
+            default: throw new InvalidOperationException(item.ClassName);
+        }
+    }
+
+    private string Bound(Proposal proposal, ICmObject deleted)
+    {
+        var effect = Assert.Single(DeletedObjectFootprint.Read(_cache, proposal), item => item.CanonicalId.ToGuid() == deleted.Guid);
+        return JsonSerializer.Serialize(effect.Before);
+    }
+
+    private static string Id(ICmObject item) => CanonicalId.FromGuid(item.Guid).Value;
+
+    private static OperationEnvelope Operation(string kind, ICmObject target, object after)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(after));
+        return new OperationEnvelope(CanonicalId.Mint(), kind, null, CanonicalId.FromGuid(target.Guid), document.RootElement.Clone());
+    }
+
+    private static Proposal Proposal(OperationEnvelope operation) =>
+        new(new Dictionary<string, string> { ["lexical"] = "1.0" }, CanonicalId.Mint(), null, [operation]);
+
+    private void NonUndo(Action action) => NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, action);
+}

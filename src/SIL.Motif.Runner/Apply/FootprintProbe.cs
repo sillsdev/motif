@@ -63,6 +63,7 @@ public static class FootprintProbe
                 : OperationEffectCapture.ReadFootprint(handler, cache, operation));
         }
 
+        entries.AddRange(DeletedObjectFootprint.Read(cache, proposal));
         entries.AddRange(AffixAuthoringPrerequisites.Read(cache, proposal));
         entries.AddRange(AffixProcessPrerequisiteFootprint.Read(cache, proposal));
         return FootprintDigest.Compute(entries);
