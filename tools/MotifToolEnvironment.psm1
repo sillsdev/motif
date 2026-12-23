@@ -194,7 +194,7 @@ function Assert-MotifStagedIcu {
 
 <#
   .SYNOPSIS
-  Copy the staged SIL ICU libraries beside the product, the test hosts and the fault host, off Windows.
+  Copy the staged SIL ICU libraries beside the product and the test hosts, off Windows.
 
   .DESCRIPTION
   On Windows the SIL ICU package supplies its libraries through the build. On Linux and macOS they
@@ -218,8 +218,7 @@ function Copy-MotifStagedIcu {
     $pattern = if ($IsMacOS) { 'libicu*.dylib' } else { 'libicu*.so*' }
     foreach ($destination in @(
             (Join-Path $RepoRoot "bin/$Configuration/$($payload.nativeOutputDirectory)"),
-            (Join-Path $RepoRoot "bin/$Configuration/tests/$($payload.nativeOutputDirectory)"),
-            (Join-Path $RepoRoot "bin/$Configuration/tests/fault-host/$($payload.nativeOutputDirectory)"))) {
+            (Join-Path $RepoRoot "bin/$Configuration/tests/$($payload.nativeOutputDirectory)"))) {
         [System.IO.Directory]::CreateDirectory($destination) | Out-Null
         # cp -a keeps the version symlinks the loader resolves.
         & cp -a (Get-ChildItem -LiteralPath $stage -Filter $pattern).FullName $destination

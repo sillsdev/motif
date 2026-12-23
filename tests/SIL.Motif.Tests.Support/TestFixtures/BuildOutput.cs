@@ -19,7 +19,7 @@ internal static class BuildOutput
     internal static string Cli { get; } = InProductDirectory("motif");
 
     /// <summary>Runs the CLI in its own process with named test faults set; see <see cref="CliProcess.UnderFaultHost"/>.</summary>
-    internal static string FaultHost { get; } = Path.Combine(AppContext.BaseDirectory, "fault-host",
+    internal static string FaultHost { get; } = Path.Combine(AppContext.BaseDirectory,
         HostPlatform.IsWindows ? "fault-host.exe" : "fault-host");
 
     /// <summary>The background job runner, started directly by the integration suites.</summary>

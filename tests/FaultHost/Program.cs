@@ -1,5 +1,6 @@
 using SIL.Motif.Host;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.FaultHost;
 
@@ -61,6 +62,11 @@ internal static class Program
                         return 64;
                 }
             }
+
+            // The product's runner is a level up: this program's own folder holds none.
+            if (!faults.Contains("--worker-exe"))
+                scopes.Add(TestPoints.WorkerExecutable.Set(Path.GetFullPath(Path.Combine(
+                    AppContext.BaseDirectory, "..", InstallLayout.ExecutableName("SIL.Motif.Worker")))));
 
             if (asWorker) return SIL.Motif.Worker.Program.Main(args).GetAwaiter().GetResult();
             if (separator < 0)
