@@ -47,14 +47,8 @@ internal static class FakeParser
     internal static IDisposable? WhenNonePinned()
     {
         if (PinnedHere() || PanGlossExecutable.TryLocate() is not null) return null;
-        StandIn.Value = true;
         return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = ExecutablePath });
     }
-
-    /// <summary>Whether this test's parser is the fake only because none is pinned or found.</summary>
-    internal static bool IsStandingIn => StandIn.Value;
-
-    private static readonly AsyncLocal<bool> StandIn = new();
 
     // A pinned parser that is missing is a broken setup, which the tests must report.
     private static bool PinnedHere()

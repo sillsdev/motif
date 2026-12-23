@@ -1,6 +1,4 @@
 using SIL.Motif.Commands;
-using SIL.Motif.Host.Parser;
-using SIL.Motif.Host.Platform;
 using SIL.Motif.Worker;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -23,27 +21,13 @@ internal static class IsolatedRunner
         new(Options(root, parserPath));
 
     /// <summary>The settings <see cref="Process"/> launches with.</summary>
-    public static JobRunnerLaunchOptions Options(string root, string? parserPath = null)
-    {
-        var parser = parserPath ?? FakeParser.ExecutablePath;
-        return new(root, parser)
+    public static JobRunnerLaunchOptions Options(string root, string? parserPath = null) =>
+        new(root, parserPath ?? FakeParser.ExecutablePath)
         {
-            WorkerExecutable = Worker(root, parser),
+            WorkerExecutable = BuildOutput.Worker,
             OwnerNamespace = "motif-test-" + Guid.NewGuid().ToString("N"),
             IdleTimeout = TimeSpan.FromSeconds(1),
         };
-    }
-
-    // A runner stamps the parser its own environment names, which never holds a flow's stand-in.
-    private static string Worker(string root, string parser)
-    {
-        if (HostPlatform.IsWindows || !FakeParser.IsStandingIn) return BuildOutput.Worker;
-        Directory.CreateDirectory(root);
-        var script = Path.Combine(root, "runner-with-parser-" + Guid.NewGuid().ToString("N"));
-        File.WriteAllText(script, $"#!/bin/sh\n{PanGlossExecutable.PathVariable}='{parser}' exec '{BuildOutput.Worker}' \"$@\"\n");
-        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return script;
-    }
 
     /// <summary>
     /// Waits until the runner process started for <paramref name="root"/> has exited, so a test deletes the
