@@ -138,20 +138,17 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
         Assert.True(ProposalCommands.ComposeEditAnalysisDecision(new(world.Path, Version, draft, StoredAnalysis(world)), TestActors.Person).Succeeded);
     }
 
-    [Theory]
-    [InlineData("person")]
-    [InlineData("autonomous")]
-    [InlineData("mcp")]
-    public void ImportingAForgedApprovalsRowStagesNothingForItWhoeverImports(string who)
+    [Fact]
+    public void ImportingAForgedApprovalsRowStagesNothingForItWhoeverImports()
     {
         var world = World_();
         Stage(world, "MAT 1:1#2", world.LampA);
         Applied(world.Path);
-        var folder = Path.Combine(world.Folder, "items-" + who);
+        var folder = Path.Combine(world.Folder, "items");
         var exported = SIL.Motif.Commands.Records.RecordExportCommand.Run(new(world.Path, folder, Kind: "lists/item", All: true), TestActors.Person);
         Assert.True(exported.Succeeded, exported.Refusal?.Message);
         var source = Directory.GetFiles(folder).Single(path => File.ReadAllText(path).Contains("custom-CmPossibility-MotifApprovals"));
-        var single = Path.Combine(world.Folder, who + "-source.fw.md");
+        var single = Path.Combine(world.Folder, "source.fw.md");
         var text = File.ReadAllText(source);
         var edited = text.Replace(world.LampA.ToGuid().ToString("D"), world.LampB.ToGuid().ToString("D"))
             .Replace("    en: \"Test\"\n", "    en: \"Test renamed\"\n");
@@ -159,15 +156,19 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
         File.WriteAllText(single, edited);
 
         using var guide = GuideCitation.Enter(["GDR-1"]);
-        var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(
-            new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"),
-            who == "mcp" ? TestActors.McpAs("lane/agent/session") : TestActors.Person);
+        foreach (var who in new[] { "person", "autonomous", "mcp" })
+        {
+            var imported = SIL.Motif.Commands.Records.RecordImportCommand.Run(
+                new RecordImportRequest(world.Path, single, DraftName: who + "-draft", Autonomous: who == "autonomous"),
+                who == "mcp" ? TestActors.McpAs("lane/agent/session") : TestActors.Person);
 
-        Assert.True(imported.Succeeded, imported.Refusal?.Code + ": " + imported.Refusal?.Message);
-        var kinds = JsonSerializer.Serialize(imported.Value!.OperationsByKind);
-        Assert.DoesNotContain("customField/setString", kinds);
-        Assert.Contains("record-import.change-refused", JsonSerializer.Serialize(imported.Value.RefusalsByCode));
-        Assert.Contains("setName", kinds);
+            Assert.True(imported.Succeeded, who + ": " + imported.Refusal?.Code + ": " + imported.Refusal?.Message);
+            var kinds = JsonSerializer.Serialize(imported.Value!.OperationsByKind);
+            var refusals = JsonSerializer.Serialize(imported.Value.RefusalsByCode);
+            Assert.False(kinds.Contains("customField/setString", StringComparison.Ordinal), who + ": " + kinds);
+            Assert.True(refusals.Contains("record-import.change-refused", StringComparison.Ordinal), who + ": " + refusals);
+            Assert.True(kinds.Contains("setName", StringComparison.Ordinal), who + ": " + kinds);
+        }
     }
 
     [Fact]

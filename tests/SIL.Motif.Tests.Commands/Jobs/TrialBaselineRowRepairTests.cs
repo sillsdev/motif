@@ -116,7 +116,7 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
     }
 
     [Fact]
-    public async Task ARepairThatFailsLeavesTheTrialUnmeasuredAndApplyRefuses()
+    public async Task ARepairThatFailsLeavesApplyRefusingWhateverNewerTrialDidNotMeasureTheCorpus()
     {
         var universe = Universe();
         AssessWords([universe[0]]);
@@ -156,38 +156,26 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Contains("motif assess ", applied.Refusal!.Message);
         Assert.Contains("--all-wordforms --no-background", applied.Refusal.Message);
         Assert.Contains("motif trial --project", applied.Refusal.Message);
-    }
 
-    [Theory]
-    [InlineData("queued")]
-    [InlineData("failed")]
-    [InlineData("cancelled")]
-    [InlineData("chosen-words")]
-    public async Task ANewerTrialThatDidNotMeasureTheCorpusLeavesApplyRefusing(string newer)
-    {
-        var universe = Universe();
-        AssessWords([universe[0]]);
-        var proposalId = NewProposal("broken");
-        using var failing = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(_ => FailedRepair);
-        var version = MotifProductVersion.CurrentText;
-        Assert.True(ProposalCommands.Finalize(new FinalizeRequest(_fwDataPath, version, "broken")).Succeeded);
-        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(_managedRoot));
-        RunTrial(runner, new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true));
-        DryRunOf(runner, proposalId);
-        var request = new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true,
-            Words: newer == "chosen-words" ? [universe[0]] : null);
-        if (newer == "chosen-words") RunTrial(runner, request);
-        else
+        void StillRefuses(string newer)
         {
-            await runner.DisposeAsync();
-            var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
-            Assert.True(queued.Succeeded, queued.Refusal?.Message);
-            if (newer != "queued") EndJob(queued.Value!.Job.JobId, newer);
+            var again = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, version, proposalId, TestActors.Person, Force: true));
+            Assert.True(again.Refusal?.Code == RefusalCodes.ApplyUnmeasuredWords,
+                $"after a newer {newer} Trial: {again.Refusal?.Code ?? "Apply succeeded"}");
         }
 
-        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, version, proposalId, TestActors.Person, Force: true));
-
-        Assert.Equal(RefusalCodes.ApplyUnmeasuredWords, applied.Refusal?.Code);
+        var request = new EnqueueTrialRequest(_fwDataPath, version, proposalId, NoBackground: true);
+        RunTrial(runner, request with { Words = [universe[0]] });
+        StillRefuses("chosen-words");
+        await runner.DisposeAsync();
+        foreach (var how in new[] { "failed", "cancelled" })
+        {
+            var queued = TrialWorkflow.Enqueue(request, _managedRoot, _parser, BaselineMode.Required, CancellationToken.None);
+            Assert.True(queued.Succeeded, how + ": " + queued.Refusal?.Message);
+            StillRefuses("queued");
+            EndJob(queued.Value!.Job.JobId, how);
+            StillRefuses(how);
+        }
     }
 
     [Fact]
@@ -221,13 +209,15 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
     [InlineData(true)]
     public void APartlySuccessfulRepairCountsTheWordStillUnmeasured(bool fails)
     {
+        const string word = "\u015fana";
+        AddWordform(word);
         var universe = Universe();
-        AssessWords([universe[0]]);
-        var dropped = universe[^1];
+        var dropped = AffectedSet.Normalize(word);
+        AssessWords([universe.First(other => other != dropped)]);
         var passes = 0;
         using var partial = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(repair => (words, limits, screened) =>
         {
-            var rest = words.Where(word => word != dropped).DefaultIfEmpty(universe[0]).ToArray();
+            var rest = words.Where(other => other != dropped).DefaultIfEmpty(universe.First(other => other != dropped)).ToArray();
             var parsed = repair(rest, limits, screened);
             return fails && ++passes > 1 ? FailedRepair(words, limits, screened) : parsed;
         });
@@ -237,8 +227,14 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Equal(1, affected.NoBaselineRow);
         Assert.Equal(universe.Count - 1, affected.RepairedBaselineRows);
         // A repair that failed leaves assessing the words as the remedy; one that returned no row for a word does not.
-        if (fails) Assert.Null(affected.UnmeasuredReason);
-        else Assert.Contains("another parse cannot measure them", affected.UnmeasuredReason);
+        if (fails)
+        {
+            Assert.Null(affected.UnmeasuredReason);
+            return;
+        }
+        Assert.Contains("another parse cannot measure them", affected.UnmeasuredReason);
+        // The word is named composed, however its wordform stores it.
+        Assert.Contains("(first: " + word.Normalize(NormalizationForm.FormC) + ")", affected.UnmeasuredReason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -382,23 +378,6 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         Assert.Contains(kept, parsed);
         Assert.DoesNotContain(left, parsed);
         Assert.Equal(affected.UniverseWords, affected.RepairedBaselineRows);
-    }
-
-    [Fact]
-    public void TheWordsNamedAsUnmeasurableAreWrittenComposed()
-    {
-        const string word = "\u015fana";
-        AddWordform(word);
-        var universe = Universe();
-        var key = AffectedSet.Normalize(word);
-        AssessWords([universe.First(other => other != key)]);
-        using var dropping = SIL.Motif.Commands.Review.TrialAffectedFreeze.RepairOverride.Set(repair => (words, limits, screened) =>
-            repair(words.Where(other => other != key).DefaultIfEmpty(universe.First(other => other != key)).ToArray(), limits, screened));
-
-        var affected = Enqueue(NewProposal("unmeasurable"));
-
-        Assert.Equal(1, affected.NoBaselineRow);
-        Assert.Contains("(first: " + word.Normalize(NormalizationForm.FormC) + ")", affected.UnmeasuredReason, StringComparison.Ordinal);
     }
 
     [Fact]

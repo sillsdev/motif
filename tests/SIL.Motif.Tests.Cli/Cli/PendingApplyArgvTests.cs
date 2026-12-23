@@ -213,59 +213,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ApplyAllPendingWritesOneReceiptWithOptionalRevision(bool includeRevision)
-    {
-        var (path, wordformId) = ReleasedProjectWithWord("review-word");
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "pending-apply-worker");
-        var parser = FakeParser.Copy(root);
-        var runner = IsolatedRunner.Process(root, parser);
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, "1.0"));
-        var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0", initial.Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(added.Succeeded, added.Refusal?.Message);
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            path, added.Value!.DraftId!, added.Value.Revision, ["review-word"]),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        Assert.True(measured.Value!.EvidenceComplete);
-
-        // `apply --all-pending` calls FromEnvironment internally, so run both variants via CliProcess.
-        var apply = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path);
-        if (includeRevision)
-        {
-            apply.ArgumentList.Add("--revision");
-            apply.ArgumentList.Add(added.Value.Revision);
-        }
-        apply.ArgumentList.Add("--json");
-        var (exitCode, output, error) = await CliProcess.RunAsync(apply);
-
-        Assert.True(exitCode == 0, $"CLI failed with {exitCode}: {error}{output}");
-        ApplyAllPendingContract.Match("applied", exitCode, output, error);
-        using var response = JsonDocument.Parse(output);
-        Assert.True(response.RootElement.GetProperty("ok").GetBoolean());
-        Assert.True(response.RootElement.GetProperty("applied").GetBoolean());
-        Assert.Equal(added.Value.DraftId,
-            response.RootElement.GetProperty("receipt").GetProperty("proposalId").GetString());
-        Assert.Equal("Marked 1 word as incorrectly spelled.",
-            response.RootElement.GetProperty("summary").GetString());
-
-        using var database = ProjectMotifDatabase.Open(path);
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM Receipts WHERE ProposalId = $proposal;";
-        command.Parameters.AddWithValue("$proposal", added.Value.DraftId);
-        Assert.Equal(1L, (long)command.ExecuteScalar()!);
-
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
-            Assert.Contains("review-word", ApprovedMorphologyReader.ReadIncorrectSpellings(cache));
-    }
-
     [Fact]
     public async Task AfterMotifsOwnApplyTheCliDryRunAndTrialRecaptureByThemselvesButAnOutsideSaveIsRefused()
     {
@@ -297,11 +244,26 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         Task<(int ExitCode, string Output, string Error)> ReadCli(params string[] arguments) =>
             CliInProcess.RunAsync(CliProcess.CreateStartInfo(runner.Options.Root, runner.Options.ParserPath, false, arguments));
 
-        var apply = await Cli("apply", "--all-pending", "--project", path, "--json");
+        var apply = await Cli("apply", "--all-pending", "--project", path, "--revision", added.Value.Revision, "--json");
         Assert.True(apply.ExitCode == 0, apply.Error + apply.Output);
+        ApplyAllPendingContract.Match("applied", apply.ExitCode, apply.Output, apply.Error);
+        using (var database = ProjectMotifDatabase.Open(path))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT COUNT(*) FROM Receipts WHERE ProposalId = $proposal;";
+            command.Parameters.AddWithValue("$proposal", added.Value.DraftId);
+            Assert.Equal(1L, (long)command.ExecuteScalar()!);
+        }
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+            Assert.Contains("review-word", ApprovedMorphologyReader.ReadIncorrectSpellings(cache));
         using (var applied = JsonDocument.Parse(apply.Output))
         {
+            Assert.True(applied.RootElement.GetProperty("ok").GetBoolean());
+            Assert.True(applied.RootElement.GetProperty("applied").GetBoolean());
+            Assert.Equal("Marked 1 word as incorrectly spelled.", applied.RootElement.GetProperty("summary").GetString());
             var receipt = applied.RootElement.GetProperty("receipt");
+            Assert.Equal(added.Value.DraftId, receipt.GetProperty("proposalId").GetString());
             Assert.True(receipt.GetProperty("effectsSummary").GetProperty("operationCount").GetInt32() > 0);
             Assert.True(File.Exists(receipt.GetProperty("effectsSummary").GetProperty("effectsFile").GetString()));
             Assert.True(receipt.GetProperty("effects").GetArrayLength() > 0);
@@ -639,6 +601,10 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
                 using var success = JsonDocument.Parse(output);
                 Assert.True(success.RootElement.GetProperty("ok").GetBoolean());
                 Assert.True(success.RootElement.GetProperty("applied").GetBoolean());
+                Assert.Equal(added.Value.DraftId,
+                    success.RootElement.GetProperty("receipt").GetProperty("proposalId").GetString());
+                Assert.Equal("Marked 1 word as incorrectly spelled.",
+                    success.RootElement.GetProperty("summary").GetString());
                 Assert.Empty(error);
             }
             else

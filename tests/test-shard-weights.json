@@ -98,7 +98,6 @@
   "SIL.Motif.Tests.Cli.FormsTransduceGuideTests": 2.5,
   "SIL.Motif.Tests.Cli.FormsTransducePrintExampleTests": 0.3,
   "SIL.Motif.Tests.Cli.GdrScriptsRoundTripPart2Tests": 40.2,
-  "SIL.Motif.Tests.Cli.GdrScriptsRoundTripPart3Tests": 21.9,
   "SIL.Motif.Tests.Cli.GdrScriptsRoundTripTests": 28.3,
   "SIL.Motif.Tests.Cli.GrammarCheckArgvTests": 19.4,
   "SIL.Motif.Tests.Cli.GrammarProgressArgvTests": 1.6,
