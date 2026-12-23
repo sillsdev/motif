@@ -58,7 +58,11 @@ missing before it builds; `pwsh ./evals/Get-PinnedInputs.ps1` does the same by h
 **A rebase needs green CI again.** The checks must be green on the new head commit. Do not rebase only to pick up `main`: the
 merge queue tests the change on the current `main`. Rebase when there is a conflict, or when the change depends on newer code.
 
-**Batch landing.** Several reviewed branches may land as one pull request, so CI runs once instead of once per branch.
+**Land small and early.** Open the draft pull request at the first commit that is useful by itself, so that CI and the review
+run at the same time. A finished change does not wait for others. A change that depends on an open pull request is stacked on it
+and says so in its first line; once the lower one is squashed, move it with `git rebase --onto origin/main <old tip of the lower branch>`.
+
+**Batch landing.** Branches that conflict with each other, and are all reviewed, may land as one pull request.
 Stack the branches on one integration branch cut from the current `origin/main`, by cherry-pick, with no merge commits.
 Regenerate the goldens and counts (command list, Mcp goldens, registry counts, ADR numbers) in one separate commit
 labelled as a fixup; the queue squashes the whole batch into one commit. If CI is red, find the owning branch with targeted
