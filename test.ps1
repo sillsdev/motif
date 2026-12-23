@@ -1048,7 +1048,7 @@ foreach ($run in $regressionRuns) {
 $failed = $regressionFailed
 $emptyFilterProjects = 0
 $totals = @{ total = 0; passed = 0; failed = 0; notExecuted = 0 }
-$skipCategories = [ordered]@{ platform = 0; capture = 0; harness = 0; 'parser-absent' = 0; capability = 0; other = 0 }
+$skipCategories = [ordered]@{ platform = 0; harness = 0; 'parser-absent' = 0; capability = 0; other = 0 }
 $incompleteCoverage = [System.Collections.Generic.List[string]]::new()
 $missingParserTests = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 foreach ($outcome in $outcomes) {
@@ -1067,7 +1067,6 @@ foreach ($outcome in $outcomes) {
                     $counters.notExecuted++
                     $skipText = $result.OuterXml
                     $skipCategory = if ($skipText -match '(?i)pangloss not found|RealParserFactAttribute|RealParserTheoryAttribute') { 'parser-absent' }
-                    elseif ($skipText -match '(?i)screen.?shot|walkthrough capture|MOTIF_(?:SCREENSHOTS|WALKTHROUGH)') { 'capture' }
                     elseif ($skipText -match '(?i)not available on (?:Windows|Linux|macOS)|only available on (?:Windows|Linux|macOS)|requires Administrator elevation') { 'platform' }
                     elseif ($skipText -match '(?i)No Python 3 interpreter|helper.*(?:missing|not found)|tool.*not installed') { 'harness' }
                     elseif ($skipText -match '(?i)capabilit|not supported|requires .* feature') { 'capability' }
