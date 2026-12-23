@@ -12,7 +12,7 @@ public sealed class BaselineReadScope : IDisposable
 {
     private static readonly AsyncLocal<BaselineReadScope?> CurrentScope = new();
     private readonly BaselineReadScope? _outer;
-    private BaselineReadCache? _cache;
+    private SharedBaselineRead? _shared;
     private string? _path;
     private bool _disposed;
 
@@ -33,30 +33,39 @@ public sealed class BaselineReadScope : IDisposable
     public static BaselineReadLease Open(string fwDataPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
-        if (CurrentScope.Value is not { } scope) return new BaselineReadLease(BaselineReadCache.Open(fwDataPath), owned: true);
+        if (CurrentScope.Value is not { } scope)
+        {
+            var alone = new SharedBaselineRead(BaselineReadCache.Open(fwDataPath));
+            var only = new BaselineReadLease(alone);
+            alone.Retire();
+            return only;
+        }
         return scope.Lease(fwDataPath);
     }
 
     private BaselineReadLease Lease(string fwDataPath)
     {
         var full = MachineScope.FullPath(fwDataPath);
-        if (_cache is null || !string.Equals(_path, full, HostPaths.Comparison))
+        if (_shared is null || !string.Equals(_path, full, HostPaths.Comparison))
         {
-            _cache?.Dispose();
-            _cache = null;
-            _cache = BaselineReadCache.Open(fwDataPath);
+            Drop();
+            _shared = new SharedBaselineRead(BaselineReadCache.Open(fwDataPath));
             _path = full;
         }
-        return new BaselineReadLease(_cache, owned: false);
+        return new BaselineReadLease(_shared);
     }
 
-    /// <summary>Releases any cached project copy held by the active scope so a later stage does not hold two caches at once.</summary>
-    internal static void ReleaseActiveCache()
+    /// <summary>
+    /// Lets go of the copy the active scope holds, so a later read of another file does not hold two at once. A read
+    /// still in use keeps the copy until it ends.
+    /// </summary>
+    internal static void ReleaseActiveCache() => CurrentScope.Value?.Drop();
+
+    private void Drop()
     {
-        if (CurrentScope.Value is not { } scope) return;
-        scope._cache?.Dispose();
-        scope._cache = null;
-        scope._path = null;
+        _shared?.Retire();
+        _shared = null;
+        _path = null;
     }
 
     /// <inheritdoc />
@@ -66,29 +75,58 @@ public sealed class BaselineReadScope : IDisposable
         _disposed = true;
         if (_outer is not null) return;
         CurrentScope.Value = null;
-        _cache?.Dispose();
-        _cache = null;
+        Drop();
     }
 }
 
-/// <summary>One read of a Baseline: the cache to read, and a release that frees only what this read opened.</summary>
+// Disposed once the scope has retired it and every lease is back.
+internal sealed class SharedBaselineRead(BaselineReadCache reader)
+{
+    private int _leases;
+    private bool _retired;
+
+    internal BaselineReadCache Reader => reader;
+
+    internal void Take() => _leases++;
+
+    internal void Return()
+    {
+        _leases--;
+        DisposeIfUnheld();
+    }
+
+    internal void Retire()
+    {
+        _retired = true;
+        DisposeIfUnheld();
+    }
+
+    private void DisposeIfUnheld()
+    {
+        if (_retired && _leases == 0) reader.Dispose();
+    }
+}
+
+/// <summary>One read of a Baseline: the cache to read, held until the lease is disposed.</summary>
 public sealed class BaselineReadLease : IDisposable
 {
-    private readonly BaselineReadCache _reader;
-    private readonly bool _owned;
+    private readonly SharedBaselineRead _shared;
+    private bool _returned;
 
-    internal BaselineReadLease(BaselineReadCache reader, bool owned)
+    internal BaselineReadLease(SharedBaselineRead shared)
     {
-        _reader = reader;
-        _owned = owned;
+        _shared = shared;
+        shared.Take();
     }
 
     /// <summary>The cache to read; callers project values and never save it.</summary>
-    public LcmCache Cache => _reader.Cache;
+    public LcmCache Cache => _shared.Reader.Cache;
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_owned) _reader.Dispose();
+        if (_returned) return;
+        _returned = true;
+        _shared.Return();
     }
 }
