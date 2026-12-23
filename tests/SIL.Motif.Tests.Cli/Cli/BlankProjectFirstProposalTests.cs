@@ -103,6 +103,8 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
                 proposalId, "--wait", "--wait-timeout-ms", "180000", "--json");
             Report("trial", trial);
             Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
+            using (var answer = JsonDocument.Parse(trial.Output))
+                Assert.Equal("available", answer.RootElement.GetProperty("alerts").GetProperty("status").GetString());
             // A waited Trial prints its review summary, so the job's own status is read back.
             var shown = await RunAsync(runner, "jobs", "show", JobProgress.LatestJobId(projectPath, JobCommands.TrialKind)!,
                 "--project", projectPath, "--json");

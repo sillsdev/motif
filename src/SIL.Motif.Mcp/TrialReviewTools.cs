@@ -13,7 +13,7 @@ internal static class TrialReviewTools
         var read = TrialReviewReads.ReadJobAfterWait(context.ProjectPath, context.ProductVersion, proposal, job,
             busyPatience, cancellation, context.JobParserPath);
         if (!read.Succeeded) return ToolOutcome.Refused(read.Refusal!);
-        var answer = ProposalTrialReads.Summarize(read.Value!);
+        var answer = ProposalTrialReads.Summarize(context.ProjectPath, read.Value!);
         return answer.Succeeded ? ToolOutcome.Ok(JsonNode.Parse(answer.Value!.Json)!, jobId: job) : ToolOutcome.Refused(answer.Refusal!);
     }
 }

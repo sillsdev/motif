@@ -40,6 +40,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("signal-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "signal-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "signal-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -87,6 +88,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("probe-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "probe-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "probe-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -131,6 +133,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("grammar-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "grammar-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "grammar-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -175,6 +178,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("retention-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "retention-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "retention-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);

@@ -64,6 +64,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
         SeededGdrs.Seed(scratch);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, _fwDataPath, "registered");
         new FwDataProjectLoader().Save(scratch);
     }
 
@@ -76,6 +77,9 @@ public sealed class ProposalWorkflowTests : IDisposable
     [Fact]
     public void CliCompletesDraftAuthoringAndEvaluationWithoutDeveloperOptIn()
     {
+        // With a registered corpus the Trial needs a before side, which only the fake parser can give this fixture.
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
         const string draft = "cli-draft";
         var intentsPath = Path.Combine(_workerRoot, "intents.json");
         File.WriteAllText(intentsPath, JsonSerializer.Serialize(new

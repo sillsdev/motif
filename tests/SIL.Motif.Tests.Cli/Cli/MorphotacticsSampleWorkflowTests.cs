@@ -62,6 +62,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 SelectEditsAndWords(projectPath);
             File.WriteAllLines(wordsPath, words);
 
+            RegisterSource(projectPath);
             var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
             var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
@@ -207,6 +208,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
             Assert.NotEmpty(words);
             File.WriteAllLines(wordsPath, words);
 
+            RegisterSource(projectPath);
             var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
             var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
@@ -356,6 +358,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
                 .Distinct(StringComparer.Ordinal).Take(16).ToArray();
             Assert.NotEmpty(words);
             File.WriteAllLines(wordsPath, words);
+            RegisterSource(projectPath);
             var baseline = await RunAsync(runner, "baseline", "capture", "--project", projectPath, "--json");
             Assert.True(baseline.ExitCode == 0, baseline.Error + Environment.NewLine + baseline.Output);
             var before = await RunAsync(runner, "assess", projectPath, "--words", wordsPath, "--json");
@@ -550,6 +553,14 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
         var start = CliProcess.Start(runner, arguments);
         start.Environment[MotifSettings.DeveloperCommands] = "1";
         return CliProcess.RunAsync(start);
+    }
+
+    // A Trial is refused without a registered corpus.
+    private static void RegisterSource(string projectPath)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(projectPath);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, projectPath, "sample");
+        new FwDataProjectLoader().Save(cache);
     }
 
     private static void CopyTree(string source, string destination)

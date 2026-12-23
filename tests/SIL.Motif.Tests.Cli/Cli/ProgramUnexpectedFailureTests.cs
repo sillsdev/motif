@@ -147,6 +147,9 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     private FailureEnvelope WaitForATrialWhoseStatusReadsFail(
         int code, string timeoutMilliseconds, out int exitCode, bool onlyOnce = false)
     {
+        // With a registered corpus the Trial needs a before side, which only the fake parser can give this fixture.
+        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
         var (path, proposalId) = CreateProposal();
         var workerRoot = MachineScope.UniqueScratch("motif-cli-wait-failure-");
         Directory.CreateDirectory(workerRoot);
@@ -281,7 +284,12 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     {
         var seed = pristine.Seed;
         string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
+        using (var scratch = pristine.NewScratch())
+        {
+            path = scratch.ProjectId.Path;
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "registered");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(scratch);
+        }
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", "cli-exception", "CLI exception handling"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, "1.0", "cli-exception",
             "Exercise CLI failures after a valid Proposal is finalized.").Succeeded);

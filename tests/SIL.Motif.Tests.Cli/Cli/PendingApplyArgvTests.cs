@@ -714,6 +714,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             sense = lexSense.Guid;
         });
         senseId = sense;
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, word);
         new FwDataProjectLoader().Save(cache);
         return (cache.ProjectId.Path, wordformId);
     }

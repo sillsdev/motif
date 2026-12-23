@@ -15,13 +15,59 @@ public static class TrialGateEvaluation
     public const string BaselineReplaced = "reading-baseline-replaced";
 
     /// <summary>Named losses and Baseline-parsed words whose candidate search stopped.</summary>
-    public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords);
+    public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords)
+    {
+        /// <summary>Canary words that had an analysis in the Baseline and changed it.</summary>
+        public IReadOnlyList<string> ChangedCanaryWords { get; init; } = [];
+
+        /// <summary>Canary words that had an analysis in the Baseline and could not be compared with it.</summary>
+        public IReadOnlyList<string> UncomparableCanaryWords { get; init; } = [];
+    }
+
+    /// <summary>The most changed canary words the gate reason names.</summary>
+    public const int MaxNamedCanaryWords = 5;
+
+    /// <summary>How the reason of a canary hold ends: the whole-project Trial has no canary, so nothing else is needed.</summary>
+    public const string CanaryRemedy =
+        "Run `motif trial --project <fwdata> <proposalId> --scope all --wait`, which parses every word and draws no canary; " +
+        "Apply reads that Trial.";
+
+    private const string NothingMeasured = "No text was measured:";
+
+    private const string ChangedCanary = " canary word(s) changed their analyses: ";
+
+    private const string UncomparableCanary = " canary word(s) could not be compared with their Baseline analyses: ";
+
+    /// <summary>
+    /// Whether a gate reason holds the Trial for what was or was not measured: no words at all, or a canary word.
+    /// Expected rows and limits on readings say nothing about either, so a check cannot pass over such a gate.
+    /// </summary>
+    /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
+    public static bool HoldsOnMeasurement(string? reason) => reason is not null &&
+        (reason.Contains(NothingMeasured, StringComparison.Ordinal) || reason.Contains(ChangedCanary, StringComparison.Ordinal) ||
+         reason.Contains(UncomparableCanary, StringComparison.Ordinal));
+
+    private static string CanaryReason(IReadOnlyList<string> words, string what)
+    {
+        var named = words.Order(StringComparer.Ordinal).Take(MaxNamedCanaryWords).ToArray();
+        var more = words.Count - named.Length;
+        return words.Count + what + string.Join(", ", named) +
+               (more > 0 ? " and " + more + " more (the canary-changed Alerts of `motif proposal trial --json`)" : "") +
+               ". The Affected Set said this change could not touch them, so other words outside it may have changed unmeasured. " +
+               CanaryRemedy;
+    }
+
+    private static string? NothingMeasuredReason(AvailableTrialResult result) =>
+        result.Report.Affected is { UniverseWords: 0 }
+            ? NothingMeasured + " the project's Texts and corpus hold no words, so a lost word outside the declared sets " +
+              "would not be seen. Add words to the registered Source (`motif source list --project <fwdata>`), " + NoLossWaiverRemedy
+            : null;
 
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, a word that had a Baseline analysis stopped before it finished, or an approved word has a
-    /// confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
+    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline analysis
+    /// stopped before it finished, or an approved word has a confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
     /// </summary>
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
@@ -29,6 +75,13 @@ public static class TrialGateEvaluation
     public static TrialGate GateOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
         var gate = JudgeOf(result, expectedLosses, words);
+        // A loss or a stop is named first; a measurement hold behind it is still named, so no later reading misses it.
+        if (gate.State != TrialGateState.Green && !HoldsOnMeasurement(gate.Reason) &&
+            (NothingMeasuredReason(result) ?? (words.ChangedCanaryWords.Count > 0
+                ? CanaryReason(words.ChangedCanaryWords, ChangedCanary)
+                : words.UncomparableCanaryWords.Count > 0
+                    ? CanaryReason(words.UncomparableCanaryWords, UncomparableCanary) : null)) is { } alsoHeld)
+            gate = gate with { Reason = gate.Reason + " " + alsoHeld };
         // The stored gate names only the first stopped words, so it does not grow with them.
         return gate.StoppedWords.Count <= ReportView.StoppedWordsShown ? gate : gate with
         {
@@ -62,6 +115,8 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Loss,
                 unexpectedCount + " measured word(s) lost their analysis or a confirmed reading and were not listed as expected losses.",
                 lostCount, matched, unexpected, stopped);
+        if (NothingMeasuredReason(result) is { } nothing)
+            return new TrialGate(TrialGateState.Unmeasured, nothing, lostCount, matched, [], stopped);
         if (result.Report.Affected is { NoBaselineRow: > 0 } gap)
             return new TrialGate(TrialGateState.Unmeasured,
                 gap.NoBaselineRow + " word(s) have no saved Baseline parse and were not measured. " + (gap.UnmeasuredReason ??
@@ -70,6 +125,9 @@ public static class TrialGateEvaluation
                 lostCount, matched, [], stopped);
         if (UnusableReason(result) is { } unusable)
             return new TrialGate(TrialGateState.Unmeasured, unusable, lostCount, matched, unexpected, stopped);
+        if (words.ChangedCanaryWords.Count > 0)
+            return new TrialGate(TrialGateState.Unmeasured, CanaryReason(words.ChangedCanaryWords, ChangedCanary),
+                lostCount, matched, [], stopped);
         if (stopped.Length > 0 || stoppedUnknown)
             return new TrialGate(TrialGateState.Unmeasured,
                 (stopped.Length > 0 ? stopped.Length + " word(s)" : "Some words") +
@@ -78,6 +136,9 @@ public static class TrialGateEvaluation
                     word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true
                     ? " Declare an intended stop on a parser budget with " +
                       "`motif proposal trial --refresh-report --expect-capped <file>`, which parses nothing again." : ""),
+                lostCount, matched, [], stopped);
+        if (words.UncomparableCanaryWords.Count > 0)
+            return new TrialGate(TrialGateState.Unmeasured, CanaryReason(words.UncomparableCanaryWords, UncomparableCanary),
                 lostCount, matched, [], stopped);
         if (result.Report.HeldWords is { Count: > 0 } held)
             return new TrialGate(TrialGateState.Unmeasured,
