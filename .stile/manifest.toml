@@ -16,6 +16,7 @@ clean = [
     "site/src/content/docs/developers/**", "site/src/content/docs/guide/**", "site/src/content/docs/learn/**",
     "site/src/content/docs/reference/api/**", "site/src/content/docs/reference/commands/**",
     "site/src/content/docs/reference/terms/**", "site/src/content/docs/samples/**",
+    "textediting/src/SIL.TextEditing.LCModel/SIL.LCModel.Core.dll.config",
 ]
 
 [[tools]]
