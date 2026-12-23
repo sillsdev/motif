@@ -3,7 +3,7 @@ namespace SIL.Motif.Host.Parsimony;
 public sealed partial class ParsimonyQuerySession
 {
     internal MeasureContext ReadMeasureContext(string bundleId) =>
-        new(bundleId, MeasureDigestContext.From(_inputs), DescribeObject);
+        new(bundleId, _digests, DescribeObject);
 
     internal DuplicateProhibitionInput ReadDuplicateProhibitionInput()
     {

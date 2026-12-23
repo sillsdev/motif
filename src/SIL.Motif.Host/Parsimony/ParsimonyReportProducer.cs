@@ -157,7 +157,7 @@ public sealed class ParsimonyReportProducer : IReportProducer
         };
     }
 
-    private static string Caption(ParsimonyQuerySession session, ParsimonyFinding finding,
+    internal static string Caption(ParsimonyQuerySession session, ParsimonyFinding finding,
         IReadOnlyDictionary<string, string> familyDescriptions)
     {
         if (finding.GroupKey is { } groupKey && familyDescriptions.TryGetValue(groupKey, out var description))
