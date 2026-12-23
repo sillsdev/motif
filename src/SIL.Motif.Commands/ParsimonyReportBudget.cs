@@ -1,5 +1,6 @@
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Query.Subjects;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Commands;
@@ -8,34 +9,53 @@ namespace SIL.Motif.Commands;
 public static class ParsimonyReportBudget
 {
     /// <summary>
-    /// The Report itself when it fits the budget; otherwise its header, run counts and the first findings that fit, with the number left out
-    /// and the commands that read the whole Report to a file or page its findings.
+    /// The answer to a finished wait: with <paramref name="outPath"/> every finding is written to that file and only the
+    /// header and receipt are returned; otherwise the answer cut to the read budget, ending with <paramref name="next"/>.
     /// </summary>
-    public static ParsimonyReportResponse Bound(ParsimonyReportResponse whole)
+    public static CommandOutcome<ParsimonyReportResponse> Deliver(CommandOutcome<ParsimonyReportResponse> read, string? outPath,
+        bool force, string project, Actor actor, string next)
+    {
+        if (!read.Succeeded) return read;
+        var whole = read.Value!;
+        if (outPath is null) return CommandOutcome<ParsimonyReportResponse>.Success(Bound(whole, next));
+        var written = OutFileGuard.WriteJson(outPath, force, whole, whole.Findings.Count, project, actor);
+        return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
+            : CommandOutcome<ParsimonyReportResponse>.Success(whole with
+            {
+                Findings = [], Text = "", MeasureRuns = [], DispositionProjection = null, Notes = [], Out = written.Receipt,
+            });
+    }
+
+    /// <summary>As <see cref="Deliver(CommandOutcome{ParsimonyReportResponse}, string?, bool, string, Actor, string)"/>, for a set of Reports.</summary>
+    public static CommandOutcome<ParsimonyReportSetResponse> Deliver(CommandOutcome<ParsimonyReportSetResponse> read, string? outPath,
+        bool force, string project, Actor actor, string next)
+    {
+        if (!read.Succeeded) return read;
+        var whole = read.Value!;
+        if (outPath is null) return CommandOutcome<ParsimonyReportSetResponse>.Success(Bound(whole, next));
+        var written = OutFileGuard.WriteJson(outPath, force, whole, whole.Reports.Sum(report => report.Findings.Count), project, actor);
+        return written.Refusal is not null ? CommandOutcome<ParsimonyReportSetResponse>.Refused(written.Refusal)
+            : CommandOutcome<ParsimonyReportSetResponse>.Success(whole with { Reports = [], Out = written.Receipt });
+    }
+
+    // A Report over the budget keeps the findings that fit; next says how to read the rest.
+    internal static ParsimonyReportResponse Bound(ParsimonyReportResponse whole, string next)
     {
         ArgumentNullException.ThrowIfNull(whole);
         if (ReadBudget.EmittedBytes(whole) <= ReadBudget.Bytes) return whole;
-        return ReadBudget.Fit(Math.Max(1, whole.Findings.Count), count => Cut(whole, count));
+        return ReadBudget.Fit(Math.Max(1, whole.Findings.Count), count => Cut(whole, count, next));
     }
 
-    /// <summary>The set itself when it fits the budget; otherwise every Report in it keeps the same number of findings, as many as fit together.</summary>
-    public static ParsimonyReportSetResponse Bound(ParsimonyReportSetResponse whole)
+    // Every Report of an over-budget set keeps the same number of findings.
+    internal static ParsimonyReportSetResponse Bound(ParsimonyReportSetResponse whole, string next)
     {
         ArgumentNullException.ThrowIfNull(whole);
         if (ReadBudget.EmittedBytes(whole) <= ReadBudget.Bytes) return whole;
         var most = Math.Max(1, whole.Reports.Max(report => report.Findings.Count));
-        return ReadBudget.Fit(most, count => whole with { Reports = [.. whole.Reports.Select(report => Cut(report, count))] });
+        return ReadBudget.Fit(most, count => whole with { Reports = [.. whole.Reports.Select(report => Cut(report, count, next))] });
     }
 
-    /// <summary>The outcome with its Report cut to the budget; a refusal passes through.</summary>
-    public static CommandOutcome<ParsimonyReportResponse> Bound(CommandOutcome<ParsimonyReportResponse> outcome) =>
-        outcome.Succeeded ? CommandOutcome<ParsimonyReportResponse>.Success(Bound(outcome.Value!)) : outcome;
-
-    /// <summary>The outcome with its Report set cut to the budget; a refusal passes through.</summary>
-    public static CommandOutcome<ParsimonyReportSetResponse> Bound(CommandOutcome<ParsimonyReportSetResponse> outcome) =>
-        outcome.Succeeded ? CommandOutcome<ParsimonyReportSetResponse>.Success(Bound(outcome.Value!)) : outcome;
-
-    private static ParsimonyReportResponse Cut(ParsimonyReportResponse whole, int count) => whole with
+    private static ParsimonyReportResponse Cut(ParsimonyReportResponse whole, int count, string next) => whole with
     {
         Findings = [.. whole.Findings.Take(count)],
         Text = "",
@@ -44,6 +64,6 @@ public static class ParsimonyReportBudget
         NotesOmitted = whole.Notes.Count,
         FindingsTotal = whole.Findings.Count,
         FindingsOmitted = Math.Max(0, whole.Findings.Count - count),
-        NextStep = "Only the findings that fit the read budget are listed here; the counts are for the whole Report.",
+        NextStep = "Only the findings that fit the read budget are listed here; the counts are for the whole Report. " + next,
     };
 }

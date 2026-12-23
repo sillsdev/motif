@@ -30,7 +30,6 @@ namespace SIL.Motif.Contract.Parsimony
         public const string ParsimonySelectionNotConfigured = "parsimony.parsimony-selection-not-configured";
         public const string InvalidAssessment = "parsimony.invalid-assessment";
         public const string InvalidCatalogRequest = "parsimony.invalid-catalog-request";
-        public const string InvalidLatestRequest = "parsimony.invalid-latest-request";
         public const string InvalidMeasure = "parsimony.invalid-measure";
         public const string InvalidScope = "parsimony.invalid-scope";
         public const string InvalidViewRequest = "parsimony.invalid-view-request";
@@ -39,12 +38,10 @@ namespace SIL.Motif.Contract.Parsimony
         public const string MeasureUnavailable = "parsimony.measure-unavailable";
         public const string NegativeConfirmationRequired = "parsimony.negative-confirmation-required";
         public const string NegativeRequestInvalid = "parsimony.negative-request-invalid";
-        public const string NoReport = "parsimony.no-report";
         public const string RecordTypeIdInvalid = "parsimony.record-type-id-invalid";
         public const string ReportBaselineMismatch = "parsimony.report-baseline-mismatch";
         public const string ReportBundleMismatch = "parsimony.report-bundle-mismatch";
         public const string ReportDamaged = "parsimony.report-damaged";
-        public const string ReportIdRequired = "parsimony.report-id-required";
         public const string ReportNotFound = "parsimony.report-not-found";
         public const string ResultInvalid = "parsimony.result-invalid";
         public const string ResultMissing = "parsimony.result-missing";
@@ -78,7 +75,6 @@ namespace SIL.Motif.Contract.Commands
             Spec(ParsimonyRefusalCodes.FindingNotInReport, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.InvalidAssessment, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.InvalidCatalogRequest, FailureReason.InvalidArgument),
-            Spec(ParsimonyRefusalCodes.InvalidLatestRequest, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.InvalidGroup, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.MeasureOutsideGroup, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.ParsimonySelectionNotConfigured, FailureReason.Refused),
@@ -90,12 +86,10 @@ namespace SIL.Motif.Contract.Commands
             Spec(ParsimonyRefusalCodes.MeasureUnavailable, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.NegativeConfirmationRequired, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.NegativeRequestInvalid, FailureReason.InvalidArgument),
-            Spec(ParsimonyRefusalCodes.NoReport, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.RecordTypeIdInvalid, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.ReportBaselineMismatch, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ReportBundleMismatch, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ReportDamaged, FailureReason.StoreInconsistent),
-            Spec(ParsimonyRefusalCodes.ReportIdRequired, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.ReportNotFound, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.ResultInvalid, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ResultMissing, FailureReason.StoreInconsistent),

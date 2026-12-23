@@ -35,10 +35,12 @@ motif parsimony --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --measure R-
 
 ## What it reports
 
+An answer over the 8 KB read budget lists only the findings that fit and ends with `nextStep`. Add `--out <file>` to a `--wait`, `--group` or `--measure all` run to write every finding to that file; the answer then holds the header and an `out` receipt (`--force` replaces a file). Each CLI run measures again. The MCP tool `motif_run_parsimony_measure` takes `out` with the `job` of a finished run and writes the stored Report without a new run.
+
 Each finding is advisory and remains tied to its exact evidence. Use `parsimony measures` to inspect registered checks. An incomplete parser case cannot produce a completed parser finding or enter a completed-case denominator. The Report also names project and selected-scope counts for wordforms, readings and lexemes; it does not recommend an edit or change the project.
 
 ## Related commands
 
 - [Run every Parsimony measure](cmd:parsimony%20--measure%20all%20--wait) waits for one Report per measure.
-- [List Parsimony measures](cmd:parsimony%20measures) shows registered checks and views.
+- [List Parsimony measures](cmd:parsimony%20measures) shows registered checks.
 - [Capture a Baseline](cmd:baseline%20capture) records the saved project state used by this review.

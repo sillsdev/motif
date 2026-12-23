@@ -251,13 +251,13 @@ public static class CommandCatalog
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--json]" }) },
         new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> [--measure <measure-id>] --wait " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--json]" }) },
+                "[--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --measure all --wait " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--trend <tsv>] [--json]" }) },
+                "[--wait-timeout-ms <ms>] [--trend <tsv>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.RuleAttemptSummary), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" }) },
         new CommandDescriptor("parsimony --group", typeof(EnqueueParsimonyGroupRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --group grammar|text|all [--measure <measure-id>] " +
-                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]" }) },
+                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
                 "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" }) },
         new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +

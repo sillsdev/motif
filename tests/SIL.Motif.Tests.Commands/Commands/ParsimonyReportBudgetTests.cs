@@ -43,8 +43,9 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
         var fwDataPath = CreateProject();
         var jobId = CompleteJob(fwDataPath, "report/first", "report/second");
 
-        var set = ParsimonyReportBudget.Bound(ParsimonyCommands.WaitAll(
-            new WaitForParsimonyReportSetRequest(fwDataPath, "1.0", jobId, TimeSpan.FromSeconds(5))));
+        var set = ParsimonyReportBudget.Deliver(ParsimonyCommands.WaitAll(
+            new WaitForParsimonyReportSetRequest(fwDataPath, "1.0", jobId, TimeSpan.FromSeconds(5))),
+            null, false, fwDataPath, TestActors.Person, "Read the rest.");
 
         Assert.True(set.Succeeded, set.Refusal?.Message);
         Assert.True(ReadBudget.EmittedBytes(set.Value!) <= ReadBudget.Bytes);
@@ -58,8 +59,9 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
         });
 
         var singleJob = CompleteJob(fwDataPath, "report/third");
-        var single = ParsimonyReportBudget.Bound(ParsimonyCommands.Wait(
-            new WaitForParsimonyReportRequest(fwDataPath, "1.0", singleJob, TimeSpan.FromSeconds(5))));
+        var single = ParsimonyReportBudget.Deliver(ParsimonyCommands.Wait(
+            new WaitForParsimonyReportRequest(fwDataPath, "1.0", singleJob, TimeSpan.FromSeconds(5))),
+            null, false, fwDataPath, TestActors.Person, "Read the rest.");
         Assert.True(single.Succeeded, single.Refusal?.Message);
         AssertCut(single.Value!, "report/third");
     }
@@ -69,7 +71,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
     {
         var response = Report("report/small", "bundle/small", 2);
 
-        Assert.Same(response, ParsimonyReportBudget.Bound(response));
+        Assert.Same(response, ParsimonyReportBudget.Bound(response, "Read the rest."));
     }
 
     private static void AssertCut(ParsimonyReportResponse report, string reportId)

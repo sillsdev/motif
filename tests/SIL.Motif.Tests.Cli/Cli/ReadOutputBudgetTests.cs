@@ -327,7 +327,7 @@ public sealed class ReadOutputBudgetTests(
     }
 
     [Fact]
-    public void ParsimonyMeasuresPagesByCursorThroughMeasuresThenViewsAndOutWritesThemAll()
+    public void ParsimonyMeasuresPagesByCursorAndOutWritesThemAll()
     {
         Directory.CreateDirectory(_root);
         var project = prepared.ProjectPath;
@@ -335,10 +335,8 @@ public sealed class ReadOutputBudgetTests(
         var first = JsonNode.Parse(prepared.Run("parsimony", "measures", "--project", project, "--out", outFile, "--json").Output)!;
         var written = JsonNode.Parse(File.ReadAllText(outFile))!;
         var measures = written["measures"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()).ToList();
-        var views = written["views"]!.AsArray().Select(row => "view:" + row!["code"]!.GetValue<string>()).ToList();
         Assert.Equal(measures.Count, first["measuresTotal"]!.GetValue<int>());
-        Assert.Equal(views.Count, first["viewsTotal"]!.GetValue<int>());
-        Assert.Equal(measures.Count + views.Count, first["out"]!["rows"]!.GetValue<int>());
+        Assert.Equal(measures.Count, first["out"]!["rows"]!.GetValue<int>());
         Assert.True(first["measures"]!.AsArray().Count < measures.Count, "the first page must be shorter than the catalog");
         Assert.DoesNotContain("--out", first["nextStep"]!.GetValue<string>(), StringComparison.Ordinal);
 
@@ -349,14 +347,13 @@ public sealed class ReadOutputBudgetTests(
             var arguments = new List<string> { "parsimony", "measures", "--project", project, "--limit", "7", "--json" };
             if (cursor is not null) arguments.AddRange(["--cursor", cursor]);
             var page = JsonNode.Parse(prepared.Run([.. arguments]).Output)!;
-            Assert.True(page["measures"]!.AsArray().Count + page["views"]!.AsArray().Count <= 7);
+            Assert.True(page["measures"]!.AsArray().Count <= 7);
             seen.AddRange(page["measures"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()));
-            seen.AddRange(page["views"]!.AsArray().Select(row => "view:" + row!["code"]!.GetValue<string>()));
             cursor = page["nextCursor"]?.GetValue<string>();
         }
         while (cursor is not null);
 
-        Assert.Equal(measures.Concat(views), seen);
+        Assert.Equal(measures, seen);
         Assert.NotEqual(0, prepared.Run("parsimony", "measures", "--project", project, "--cursor", "nonsense", "--json").ExitCode);
         Assert.NotEqual(0, prepared.Run("parsimony", "measures", "--project", project, "--limit", "0", "--json").ExitCode);
         var text = prepared.Run("parsimony", "measures", "--project", project).Output;

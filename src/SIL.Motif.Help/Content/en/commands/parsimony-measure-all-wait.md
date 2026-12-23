@@ -20,7 +20,9 @@ Motif installs no scheduled task. To run the sweep weekly, schedule the same com
 
 `--measure all` applies to a Baseline review only. With `--dry-run`, name one measure.
 
+Add `--out <file>` to write every finding to a file when the answer is over the 8 KB read budget; `--force` replaces one.
+
 ## Related commands
 
 - [Review grammar parsimony](cmd:parsimony) queues a single measure without waiting.
-- [List Parsimony measures](cmd:parsimony%20measures) shows registered checks and views.
+- [List Parsimony measures](cmd:parsimony%20measures) shows registered checks.

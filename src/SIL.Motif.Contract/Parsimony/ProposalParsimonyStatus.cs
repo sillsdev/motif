@@ -73,16 +73,6 @@ public enum ProposalParsimonyStaleReason
     [JsonStringEnumMemberName("parser-changed")]
     ParserChanged,
 
-    /// <summary>The Parsimony Selection changed.</summary>
-    [JsonStringEnumMemberName("selection-changed")]
-    SelectionChanged,
-
-    /// <summary>
-    /// A human judgment that changes evidence changed. Reading it needs the project, so a status query does not
-    /// report it; a run records it in the candidate's identity.
-    /// </summary>
-    [JsonStringEnumMemberName("judgments-changed")]
-    JudgmentsChanged,
 }
 
 /// <summary>Why a Parsimony job did not finish, in a closed set a window can word.</summary>

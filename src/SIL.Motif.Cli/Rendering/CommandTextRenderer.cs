@@ -423,8 +423,7 @@ public static class CommandTextRenderer
     private static string RenderParsimonyMeasureCatalog(ParsimonyMeasureCatalogResponse response)
     {
         var text = new StringBuilder();
-        text.AppendLine($"Parsimony measure set {response.MeasureSetVersion}: {response.MeasuresTotal ?? response.Measures.Count:N0} measure(s), " +
-            $"{response.ViewsTotal ?? response.Views.Count:N0} view(s).");
+        text.AppendLine($"Parsimony measure set {response.MeasureSetVersion}: {response.MeasuresTotal ?? response.Measures.Count:N0} measure(s).");
         foreach (var measure in response.Measures)
         {
             text.AppendLine($"  {measure.Id}: {measure.Axis}; {measure.Tier} tier; counts {measure.Unit}; " +
@@ -439,15 +438,9 @@ public static class CommandTextRenderer
                 $"({measure.Threshold.Version})."));
             RenderLimitedValues(text, "    required capabilities", measure.RequiredCapabilities, capability => capability);
             RenderLimitedValues(text, "    citations", measure.CitationKeys, citation => citation);
-            RenderLimitedValues(text, "    evidence views", measure.EvidenceViews, view => view);
-        }
-        foreach (var view in response.Views)
-        {
-            text.AppendLine($"  View {view.Code} v{view.Version}: {view.Description}; filter {view.FilterShape}.");
-            RenderLimitedValues(text, "    required capabilities", view.RequiredCapabilities, capability => capability);
         }
         AppendPageFooter(text, response.Out, response.NextCursor, response.NextStep,
-            response.Measures.Count + response.Views.Count, response.RowTotal);
+            response.Measures.Count, response.RowTotal);
         return text.ToString();
     }
 
@@ -1267,6 +1260,12 @@ public static class CommandTextRenderer
         text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0
             ? "(none)" : string.Join(", ", response.AssessmentIds)));
         text.Append(response.Text);
+        if (response.NextStep is { } next)
+        {
+            text.AppendLine($"  {response.Findings.Count:N0} of {response.FindingsTotal:N0} findings: " +
+                string.Join(", ", response.Findings.Select(finding => finding.FindingId)));
+            text.AppendLine(next);
+        }
         if (response.Out is { } written) text.AppendLine($"Wrote the whole report to {written.Path} ({written.Rows:N0} findings, {written.Sha256}).");
         return text.ToString();
     }
@@ -1280,6 +1279,8 @@ public static class CommandTextRenderer
             text.AppendLine();
             text.AppendLine(RenderParsimonyReport(report).TrimEnd());
         }
+        if (response.Out is { } written)
+            text.AppendLine($"Wrote every Report to {written.Path} ({written.Rows:N0} findings, {written.Sha256}).");
         if (response.Note is { } note)
         {
             text.AppendLine();

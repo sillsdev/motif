@@ -127,7 +127,9 @@ internal static class ParsimonyTools
                 ("evidence_scope", Schema.String("Which approved-word evidence to use.",
                     "default-selection", "project-approved"), false),
                 ("job", Schema.String("Job id from a previous running result; omit to start a new measure."), false),
-                ("wait_seconds", Schema.Integer("How long to wait for a result. Default 40.", 1, 300), false)),
+                ("wait_seconds", Schema.Integer("How long to wait for a result. Default 40.", 1, 300), false),
+                ("out", Schema.String("A file to write every finding to. Without it an answer over the 8 KB read budget lists only the findings that fit."), false),
+                ("force", Schema.Boolean("Whether out may replace an existing file."), false)),
             false,
             false,
             false,
@@ -203,8 +205,8 @@ internal static class ParsimonyTools
                 {
                     Uri = MeasuresResourceUri,
                     Name = "parsimony-measures",
-                    Title = "Parsimony measures and views",
-                    Description = "The fixed measure and evidence-view catalog available to this MCP profile.",
+                    Title = "Parsimony measures",
+                    Description = "The fixed measure catalog available to this MCP profile.",
                     MimeType = "application/json",
                 } }
                 .Concat(EncodingGuides.Resources).ToList()
@@ -213,8 +215,7 @@ internal static class ParsimonyTools
 
     internal static ReadResourceResult ReadMeasuresResource(string projectPath, string productVersion)
     {
-        var catalog = new ParsimonyMeasureCatalogResponse(MeasureCatalog.MeasureSetVersion, MeasureCatalog.All,
-            ParsimonyViewCatalog.All);
+        var catalog = new ParsimonyMeasureCatalogResponse(MeasureCatalog.MeasureSetVersion, MeasureCatalog.All);
         return new ReadResourceResult
         {
             Contents =
@@ -244,6 +245,10 @@ internal static class ParsimonyTools
             _ => throw new ToolArgumentException("tool.invalid-argument",
                 "evidence_scope must be 'default-selection' or 'project-approved'."),
         };
+        var outPath = args.Optional("out");
+        var force = args.Flag("force");
+        if (outPath is not null && OutFileGuard.Check(outPath, force, context.ProjectPath, context.Actor) is { } outRefusal)
+            return ToolOutcome.Refused(outRefusal);
         var jobId = args.Optional("job");
         if (jobId is null)
         {
@@ -265,13 +270,19 @@ internal static class ParsimonyTools
             var all = await ParsimonyCommands.WaitAllAsync(new WaitForParsimonyReportSetRequest(
                 context.ProjectPath, context.ProductVersion, jobId, timeout), cancellation, context.StartRunner)
                 .ConfigureAwait(false);
-            return all.Succeeded ? ToolOutcome.From(ParsimonyReportBudget.Bound(all)) : StillRunningOrRefused(context, all.Refusal!, jobId, measureId);
+            return all.Succeeded ? ToolOutcome.From(ParsimonyReportBudget.Deliver(all, outPath, force, context.ProjectPath,
+                context.Actor, WholeReportStep(jobId))) : StillRunningOrRefused(context, all.Refusal!, jobId, measureId);
         }
         var waited = await ParsimonyCommands.WaitAsync(new WaitForParsimonyReportRequest(
             context.ProjectPath, context.ProductVersion, jobId, timeout), cancellation, context.StartRunner)
                 .ConfigureAwait(false);
-        return waited.Succeeded ? ToolOutcome.From(ParsimonyReportBudget.Bound(waited)) : StillRunningOrRefused(context, waited.Refusal!, jobId, measureId);
+        return waited.Succeeded ? ToolOutcome.From(ParsimonyReportBudget.Deliver(waited, outPath, force, context.ProjectPath,
+            context.Actor, WholeReportStep(jobId))) : StillRunningOrRefused(context, waited.Refusal!, jobId, measureId);
     }
+
+    private static string WholeReportStep(string jobId) =>
+        $"To write every finding to a file without a new run, call motif_run_parsimony_measure again with job '{jobId}', " +
+        "the same measure_id or group, and out.";
 
     private static ToolOutcome StillRunningOrRefused(ServerContext context, Refusal refusal, string jobId,
         string measureId)

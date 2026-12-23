@@ -49,6 +49,15 @@ public sealed class ParsimonyReportBudgetToolTests : IDisposable
         var waited = await Call(context, tools, "motif_run_parsimony_measure",
             new() { ["measure_id"] = "P-adhoc-duplicate", ["job"] = jobId, ["wait_seconds"] = 5 });
         AssertCut(waited);
+
+        var outFile = Path.Combine(RunnerOptions.ResolveRoot(), "whole.json");
+        var written = await Call(context, tools, "motif_run_parsimony_measure",
+            new() { ["measure_id"] = "P-adhoc-duplicate", ["job"] = jobId, ["wait_seconds"] = 5, ["out"] = outFile });
+        Assert.Equal(Findings, written.GetProperty("out").GetProperty("rows").GetInt32());
+        Assert.Equal(0, written.GetProperty("findings").GetArrayLength());
+        var whole = JsonDocument.Parse(File.ReadAllText(outFile)).RootElement.GetProperty("findings");
+        Assert.Equal(Enumerable.Range(1, Findings).Select(number => $"finding-{number}"),
+            whole.EnumerateArray().Select(finding => finding.GetProperty("findingId").GetString()));
     }
 
     private static void AssertCut(JsonElement text)

@@ -16,7 +16,7 @@ the tools below (`motif_run_parsimony_measure`, `motif_dispose_parsimony_finding
    finding identity.
 2. Read the recipe for the measure from `motif://parsimony/recipes/<measureId>`. The recipe names
    supported semantic actions, verification criteria, and known limits.
-3. For parser findings, confirm that each case completed and its morph identities are available. An
+3. For parser findings, run `motif_explain` with `show: paths` on the word, and confirm that its search completed and its morph identities are available. An
    incomplete, missing, or unattributable case is not proof of an empty result.
 4. Keep restrictiveness and parsimony as separate axes. Within the same evidence tier, consider
    restrictiveness before parsimony. Do not combine them into a score.

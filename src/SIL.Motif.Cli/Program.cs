@@ -1720,6 +1720,11 @@ try
                     return Usage("--evidence-scope is not used with --group; the group names its own evidence. " +
                         groupUsage, asJson);
                 var groupTimeout = JobCommands.DefaultWaitTimeout;
+                if (ParsimonyOutRefusal(flags, groupProject, actor) is { } groupOutRefusal)
+                {
+                    result = RenderCommand(CommandOutcome<ParsimonyReportSetResponse>.Refused(groupOutRefusal));
+                    break;
+                }
                 if (flags.ContainsKey("wait-timeout-ms") &&
                     ParseWaitTimeout(flags, groupUsage, asJson, out groupTimeout) is { } groupWaitUsage)
                     return groupWaitUsage;
@@ -1732,9 +1737,11 @@ try
                     startRunner(groupProject, Warn);
                     var groupJobId = enqueuedGroup.Value!.JobId;
                     var groupWarnings = RunnerWarnings.Once(Warn);
-                    result = RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Bound(ParsimonyCommands.WaitAll(
-                        new WaitForParsimonyReportSetRequest(groupProject, CliProductVersion(), groupJobId,
-                            groupTimeout), cancellationToken, () => startRunner(groupProject, groupWarnings)))));
+                    result = RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Deliver(
+                        ParsimonyCommands.WaitAll(new WaitForParsimonyReportSetRequest(groupProject, CliProductVersion(),
+                            groupJobId, groupTimeout), cancellationToken, () => startRunner(groupProject, groupWarnings)),
+                        flags.GetValueOrDefault("out"), flags.ContainsKey("force"), groupProject, actor,
+                        ParsimonyWholeReportStep(flags))));
                 }
                 break;
             }
@@ -1750,6 +1757,13 @@ try
             };
             if (evidenceScope is null)
                 return Usage("--evidence-scope must be 'default-selection' or 'project-approved'.", asJson);
+            if ((flags.ContainsKey("out") || flags.ContainsKey("force")) && !flags.ContainsKey("wait"))
+                return Usage("--out writes a finished Report, so it needs --wait or --group.", asJson);
+            if (ParsimonyOutRefusal(flags, parsimonyProject, actor) is { } outRefusal)
+            {
+                result = RenderCommand(CommandOutcome<ParsimonyReportResponse>.Refused(outRefusal));
+                break;
+            }
             var parsimonyWaitTimeout = JobCommands.DefaultWaitTimeout;
             if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
                 "Usage: motif parsimony --project <fwdata> [--measure <measure-id>] --wait " +
@@ -1786,12 +1800,15 @@ try
                                 }
                                 if (trendRefusal is not null) return RenderCommand(CommandOutcome<ParsimonyReportSetResponse>.Refused(trendRefusal));
                             }
-                            return RenderCommand(ParsimonyReportBudget.Bound(waitedAll));
+                            return RenderCommand(ParsimonyReportBudget.Deliver(waitedAll, flags.GetValueOrDefault("out"),
+                                flags.ContainsKey("force"), parsimonyProject, actor, ParsimonyWholeReportStep(flags)));
                         })
-                        : RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Bound(ParsimonyCommands.Wait(
-                            new WaitForParsimonyReportRequest(parsimonyProject, CliProductVersion(),
+                        : RunWithConsoleCancellation(cancellationToken => RenderCommand(ParsimonyReportBudget.Deliver(
+                            ParsimonyCommands.Wait(new WaitForParsimonyReportRequest(parsimonyProject, CliProductVersion(),
                                 parsimonyJobId, parsimonyWaitTimeout), cancellationToken,
-                            () => startRunner(parsimonyProject, parsimonyWakeWarnings)))));
+                                () => startRunner(parsimonyProject, parsimonyWakeWarnings)),
+                            flags.GetValueOrDefault("out"), flags.ContainsKey("force"), parsimonyProject, actor,
+                            ParsimonyWholeReportStep(flags))));
                 }
             }
             break;
@@ -4259,6 +4276,13 @@ static bool HasProjectTagValue(string[] tokens)
 
 // The version this CLI negotiates with; the worker decides compatibility from the protocol range, not this.
 static string CliProductVersion() => MotifProductVersion.CurrentText;
+
+// Checked before the run, so a file that cannot be written is refused without measuring anything.
+static Refusal? ParsimonyOutRefusal(IReadOnlyDictionary<string, string> flags, string project, Actor actor) =>
+    flags.TryGetValue("out", out var path) ? OutFileGuard.Check(path, flags.ContainsKey("force"), project, actor) : null;
+
+static string ParsimonyWholeReportStep(IReadOnlyDictionary<string, string> flags) =>
+    "To write every finding to a file, which runs the measures again: " + PagingFlags.OutCommand("parsimony", flags);
 
 // The command's words without --cursor, --out and --force, so a next-page step starts from the same query.
 static IEnumerable<string> WithoutPageFlags(IReadOnlyList<string> words)

@@ -2936,7 +2936,7 @@
   },
   "parsimony measures": {
     "title": "List Parsimony measures",
-    "description": "Lists registered grammar checks, their axes, evidence tiers, citations, and fixed views. It reads the catalog without invoking PanGloss. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.",
+    "description": "Lists registered grammar checks, their axes, evidence tiers, and citations. It reads the catalog without invoking PanGloss. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.",
     "source": "Hand-written from command behavior."
   },
   "parsimony negative confirm": {

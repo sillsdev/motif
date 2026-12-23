@@ -161,6 +161,25 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Equal(response.FindingsTotal - response.Findings.Count, response.FindingsOmitted);
         Assert.NotNull(response.NotesOmitted);
         Assert.Contains("counts are for the whole Report", response.NextStep);
+        Assert.Contains("--measure P-adhoc-duplicate", response.NextStep);
+        Assert.Contains("--wait --out <file>", response.NextStep);
+
+        var outFile = Path.Combine(_root, "whole-report.json");
+        var written = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
+            "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
+            "project-approved", "--wait", "--out", outFile, "--json"));
+
+        Assert.True(written.ExitCode == 0, written.Error + written.Output);
+        var header = JsonSerializer.Deserialize<ParsimonyReportResponse>(written.Output,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Empty(header.Findings);
+        Assert.NotNull(header.Out);
+        var whole = JsonSerializer.Deserialize<ParsimonyReportResponse>(File.ReadAllText(outFile),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Equal(response.FindingsTotal, whole.Findings.Count);
+        var listed = response.Findings.Select(finding => finding.FindingId).ToHashSet();
+        Assert.Contains(whole.Findings, finding => !listed.Contains(finding.FindingId));
+        Assert.Equal(header.ReportId, whole.ReportId);
     }
 
     [Fact]

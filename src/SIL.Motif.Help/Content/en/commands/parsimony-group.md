@@ -18,6 +18,8 @@ motif parsimony --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --group all 
 
 The Parsimony Selection is saved once and reused on every later run; `selection show` lists it beside the Default Selection. Name one measure of the group with `--measure` to run only that measure. `--evidence-scope` is not used with `--group`. Use `--wait-timeout-ms` to set the wait bound. Press Ctrl-C while waiting to cancel the job.
 
+Add `--out <file>` to write every finding to a file when the answer is over the 8 KB read budget; `--force` replaces one.
+
 ## Related commands
 
 - [Review grammar parsimony](cmd:parsimony) queues a single measure without waiting.

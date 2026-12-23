@@ -172,15 +172,12 @@ public sealed class CommandTextRendererReviewFindingsTests
             ["capability/one"], "guide:recipe/one", "query/one",
             new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 3, "threshold/one"),
             ["view/one"], ["citation/one"], "prohibitions");
-        var definition = new ParsimonyViewDefinition("view/one", 4, "view-description", ["capability/one"], "object-guid");
-        var catalog = new ParsimonyMeasureCatalogResponse(7, [measure], [definition]);
+        var catalog = new ParsimonyMeasureCatalogResponse(7, [measure]);
         var catalogText = CommandTextRenderer.Render(CommandOutcome<ParsimonyMeasureCatalogResponse>.Success(catalog),
             asJson: false).Output;
         Assert.Contains("AuthoredObject", catalogText, StringComparison.Ordinal);
         Assert.Contains("threshold/one", catalogText, StringComparison.Ordinal);
         Assert.Contains("> 3", catalogText, StringComparison.Ordinal);
-        Assert.Contains("v4", catalogText, StringComparison.Ordinal);
-        Assert.Contains("object-guid", catalogText, StringComparison.Ordinal);
     }
 
     private static ParsimonyFinding CandidateFinding(string description, string digest, long count) =>

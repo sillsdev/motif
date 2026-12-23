@@ -8,7 +8,7 @@ This measure reads a saved parser run bound to the exact Baseline or proposed so
 
 Compare the ordered Form, MSA, and inflection-type identities under ADR 0020. The finding says that PanGloss produced the same morphology as a Disapproved analysis; it does not declare the whole word impossible. Approved and Unknown readings stay separate.
 
-Inspect the finding's parser case. Incomplete searches and surfaces that cannot be joined to one writing-system wordform do not count as completed evidence.
+Inspect the word's readings with `motif explain --word <word> --project <fwdata>`. Incomplete searches and surfaces that cannot be joined to one writing-system wordform do not count as completed evidence.
 
 ## Ruling
 

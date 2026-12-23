@@ -478,6 +478,21 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Fact]
+    public void AFindingCutFromTheAnswerCanStillBeDisposed()
+    {
+        var reportId = SaveReport(_fixture.BaseBaselineToken, findingCopies: 200, distinctIds: true);
+        const string cut = "P-allo-duplicate-form:exact-finding-200";
+        Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "cut-finding",
+            "Rule a cut finding"), TestActors.Person).Succeeded);
+
+        var result = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            _projectPath, ProductVersion, reportId, cut, "keep", _recordTypeId.Value,
+            "cut-finding", "Intentional."), TestActors.Person);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+    }
+
+    [Fact]
     public void NotebookRecordTypesListReadableNamesAndPortableIds()
     {
         var result = ParsimonyCommands.ListNotebookRecordTypes(
@@ -1303,7 +1318,8 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             "Defer until the compiler confirms that the authored zero marker is loaded as a final morphology output.", false),
     ];
 
-    private string SaveReport(SIL.Motif.Contract.Baselines.BaselineToken baseline, int findingCopies = 1)
+    private string SaveReport(SIL.Motif.Contract.Baselines.BaselineToken baseline, int findingCopies = 1,
+        bool distinctIds = false)
     {
         var measure = MeasureCatalog.Find("P-allo-duplicate-form")!;
         var bundleId = "bundle/disposition-test";
@@ -1322,7 +1338,9 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
             measure.RecipeLink, [], ParsimonyVerification.NotRun);
         var reportId = CanonicalId.Mint("report/").Value;
         var response = new ParsimonyReportResponse(reportId, inputs,
-            Enumerable.Repeat(finding, findingCopies).ToArray(), "Two duplicate forms.")
+            Enumerable.Range(1, findingCopies).Select(number => distinctIds
+                ? finding with { FindingId = finding.FindingId + "-" + number }
+                : finding).ToArray(), "Two duplicate forms.")
         {
             Notes = [],
             JoinQuality = new ParsimonyJoinQuality("project-approved", true, 0, 0, 0, 0, 0, 0, 0,
