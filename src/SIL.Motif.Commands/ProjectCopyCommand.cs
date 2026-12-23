@@ -11,6 +11,7 @@ using SIL.Motif.Scripture;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -21,12 +22,17 @@ namespace SIL.Motif.Commands;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The copy gets a fresh Motif store of its own, created when the Baseline is captured, so it is a different
-/// project to Motif (own path, own workspace key, own tag) and never collides with the source. Nothing from the
-/// source's store is carried: no Proposal, Draft, Trial, Job, lease or Baseline row. A Baseline row is keyed by
+/// Unless a store is asked for, the copy gets a fresh Motif store of its own, created when the Baseline is
+/// captured, so it is a different project to Motif (own path, own workspace key, own tag) and never collides with the
+/// source. Nothing from the source's store is carried: no Proposal, Draft, Trial, Job, lease or Baseline row. A Baseline row is keyed by
 /// the project's path (<see cref="SIL.Motif.Worker.Projects.ProjectWorkspaceKey"/>), so a carried one would need re-keying across its tables; capturing from the copy's own
 /// bytes costs seconds and cannot disagree with them. A caller that needs a Proposal on the copy composes it
 /// there again.
+/// </para>
+/// <para>
+/// With <see cref="ProjectCopyRequest.WithStore"/> the source store is copied as <c>store backup</c> copies it, at the
+/// schema it is at, and <see cref="MotifDatabase.DetachCopiedStore"/> makes the copy its own. No Baseline is captured,
+/// because opening the store would upgrade it, and the project file is placed last.
 /// </para>
 /// <para>
 /// The source is read by <see cref="SavedProjectFileCopier"/>, with delete sharing, so a project FieldWorks holds can
@@ -101,6 +107,13 @@ public static class ProjectCopyCommand
                 ("to", destination), ("inTheWay", inTheWay), ("projectPath", suggestedTag is null ? null : destination),
                 ("suggestedTag", suggestedTag));
 
+        string? sourceStore = null;
+        if (request.WithStore)
+        {
+            sourceStore = ProjectDatabaseCatalog.DatabasePathFor(located.Value!);
+            if (RefuseSourceStore(located.Value!, sourceStore, destinationFolder) is { } storeRefusal) return storeRefusal;
+        }
+
         // The tag is chosen before any copying.
         string? tag = null;
         try
@@ -133,24 +146,35 @@ public static class ProjectCopyCommand
         var written = new List<string>();
         var rollback = new Rollback(storePath, root, copyLocator, deleteFile);
         IReadOnlyList<string> leftovers = [];
-        void Undo() => leftovers = rollback.Run();
+        // The staging folder goes first, so the folders this run made are empty when they are removed.
+        using var staged = new StagingFolder(staging);
+        void Undo()
+        {
+            staged.Dispose();
+            leftovers = rollback.Run();
+        }
         CommandOutcome<ProjectCopiedResponse> Fail(CommandOutcome<ProjectCopiedResponse> refusal) => WithRollbackNote(refusal, leftovers);
         try
         {
             rollback.NoteNewFolders(destinationFolder);
             Directory.CreateDirectory(destinationFolder);
             var copy = new SavedProjectFileCopier().CopyAsync(source, staging, CancellationToken.None).GetAwaiter().GetResult();
-            File.Move(copy.FwDataPath, destination);
-            rollback.Files.Add(destination);
-            written.Add(Path.GetFileName(destination));
+            // With a store, the project file is placed last, so a copy stopped half way is no project.
+            void PlaceProject()
+            {
+                File.Move(copy.FwDataPath, destination);
+                rollback.Files.Add(destination);
+                written.Add(Path.GetFileName(destination));
+            }
+            if (!request.WithStore) PlaceProject();
             foreach (var folder in new[] { "WritingSystemStore", "SharedSettings" })
             {
-                var staged = Path.Combine(staging, folder);
-                if (!Directory.Exists(staged)) continue;
+                var from = Path.Combine(staging, folder);
+                if (!Directory.Exists(from)) continue;
                 var target = Path.Combine(destinationFolder, folder);
                 rollback.NoteNewFolders(target);
                 Directory.CreateDirectory(target);
-                foreach (var file in Directory.EnumerateFiles(staged))
+                foreach (var file in Directory.EnumerateFiles(from))
                 {
                     var moved = Path.Combine(target, Path.GetFileName(file));
                     File.Move(file, moved, overwrite: false);
@@ -174,6 +198,25 @@ public static class ProjectCopyCommand
                 rollback.Files.Add(to);
                 written.Add(name);
             }
+            if (sourceStore is not null)
+            {
+                var stagedStore = Path.Combine(staging, stem + ".motif.db");
+                MotifDatabase.BackUpExisting(sourceStore, stagedStore);
+                MotifDatabase.DetachCopiedStore(stagedStore, copyLocator, ProjectWorkspaceKey.Compute);
+                rollback.NoteCorpora(corpora);
+                if (CopyCorpora(source, destination, corpora, written, () => SavedSources(located.Value!)) is { } refused)
+                {
+                    Undo();
+                    return Fail(refused);
+                }
+                rollback.StoreStarted = true;
+                File.Move(stagedStore, storePath);
+                written.Add(Path.GetFileName(storePath));
+                // A read takes its lease on this file and will not create it.
+                File.WriteAllBytes(storePath + ".use.lock", []);
+                MotifSqliteStore.StepHook.Value?.Invoke("project-copy-store-placed");
+                PlaceProject();
+            }
             tag = RegisterTag(root, copyLocator, tag, destination);
             rollback.Tag = tag;
             rollback.Registered = true;
@@ -195,7 +238,8 @@ public static class ProjectCopyCommand
             Undo();
             return Fail(Refused("baseline.source-incomplete", FailureReason.InvalidArgument, exception.Message, ("projectPath", source)));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or MotifStoreLockException or Microsoft.Data.Sqlite.SqliteException)
         {
             Undo();
             return Fail(Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
@@ -207,10 +251,15 @@ public static class ProjectCopyCommand
             Undo();
             throw;
         }
-        finally
+        staged.Dispose();
+
+        if (sourceStore is not null)
         {
-            try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            var bytes = rollback.Files.Append(storePath).Concat(Directory.Exists(corpora)
+                    ? Directory.EnumerateFiles(corpora, "*", SearchOption.AllDirectories) : [])
+                .Sum(file => new FileInfo(file).Length);
+            return CommandOutcome<ProjectCopiedResponse>.Success(
+                new ProjectCopiedResponse(source, destination, null, written, tag!) { CopiedBytes = bytes });
         }
 
         rollback.StoreStarted = true;
@@ -230,13 +279,14 @@ public static class ProjectCopyCommand
                 "The copy was stopped because its registration failed: " + registration.Message,
                 ("projectPath", source), ("to", destination)));
         }
-        rollback.CorporaFolder = corpora;
-        rollback.CorporaExisted = Directory.Exists(corpora);
+        rollback.NoteCorpora(corpora);
         var corporaDone = false;
         CommandOutcome<ProjectCopiedResponse>? corporaRefusal;
         try
         {
-            corporaRefusal = CopyCorpora(source, destination, corpora, written);
+            corporaRefusal = CopyCorpora(source, destination, corpora, written,
+                () => SourceQuery.Read<IReadOnlyList<SourceListEntry>>(destination, null,
+                    (context, _, _) => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(context.Entries)));
             corporaDone = corporaRefusal is null;
         }
         finally
@@ -361,15 +411,15 @@ public static class ProjectCopyCommand
     }
 
     // Copies the corpora folder, after checking each Source has its file.
-    private static CommandOutcome<ProjectCopiedResponse>? CopyCorpora(string source, string destination, string corpora, List<string> written)
+    private static CommandOutcome<ProjectCopiedResponse>? CopyCorpora(string source, string destination, string corpora, List<string> written,
+        Func<CommandOutcome<IReadOnlyList<SourceListEntry>>> readSources)
     {
         var facts = new[] { ("projectPath", (string?)source), ("to", destination) };
         var located = ProjectStoreCommand.LocateProject(source);
         if (!located.Succeeded)
             return Refused(RefusalCodes.ProjectCopySourcesUnreadable, FailureReason.Refused,
                 $"The copy's Sources could not be checked because the source project could not be located: {located.Refusal!.Message}", facts);
-        var entries = SourceQuery.Read<IReadOnlyList<SourceListEntry>>(destination, null,
-            (context, _, _) => CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(context.Entries));
+        var entries = readSources();
         if (!entries.Succeeded)
             return Refused(RefusalCodes.ProjectCopySourcesUnreadable, FailureReason.Refused,
                 $"The copy's Sources could not be read ({entries.Refusal!.Code}: {entries.Refusal.Message}), so the copy cannot be checked for missing files.", facts);
@@ -411,6 +461,63 @@ public static class ProjectCopyCommand
         }
     }
 
+    // A source store that cannot be copied, or would not fit on the disk.
+    private static CommandOutcome<ProjectCopiedResponse>? RefuseSourceStore(
+        SIL.Motif.Contract.Projects.ProjectLocator source, string storePath, string destinationFolder)
+    {
+        if (!File.Exists(storePath))
+            return Refused(RefusalCodes.StoreBackupNoStore, FailureReason.NotFound,
+                $"There is no Motif store, '{Path.GetFileName(storePath)}', beside this project to copy. Copy without --with-store.",
+                ("projectPath", source.FullFwDataPath), (RefusalFactNames.StorePath, storePath));
+        try
+        {
+            var schema = MotifDatabase.ReadStoreFileFacts(storePath).SchemaVersion;
+            if (schema > MotifSchema.CurrentSchema)
+                return CommandOutcome<ProjectCopiedResponse>.Refused(ProjectStoreCommand.VersionRefusal(
+                    new MotifStoreVersionException(storePath, "A newer Motif wrote this store; install it to copy the store.")
+                    { Newer = true }, source.FullFwDataPath));
+            MotifDatabase.RefuseOtherProjectOrNewerWorker(storePath, source, MotifProductVersion.Current);
+            var bytes = new[] { storePath, storePath + "-wal", source.FullFwDataPath }
+                .Where(File.Exists).Sum(file => new FileInfo(file).Length);
+            if (!MotifSqliteStore.HasRoom(destinationFolder, bytes, out var neededMb, out var freeMb))
+                return Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,
+                    $"The copy needs about {neededMb} MiB and the disk has {freeMb} MiB free. Nothing was written.",
+                    ("projectPath", source.FullFwDataPath), ("to", destinationFolder));
+            return null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or NotSupportedException)
+        {
+            return CommandOutcome<ProjectCopiedResponse>.Refused(
+                ProjectStoreCommand.StoreRefusal(exception, "project.operation-io", source.FullFwDataPath));
+        }
+    }
+
+    // The copy of a store has no Baseline yet, so its Sources are read from the saved source project.
+    private static CommandOutcome<IReadOnlyList<SourceListEntry>> SavedSources(SIL.Motif.Contract.Projects.ProjectLocator source)
+    {
+        try
+        {
+            return ProjectReadCache.ReadSaved(source, (_, cache) =>
+                CommandOutcome<IReadOnlyList<SourceListEntry>>.Success(SourceList.Read(cache)));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or SavedProjectChangedException)
+        {
+            return CommandOutcome<IReadOnlyList<SourceListEntry>>.Refused(new Refusal(RefusalCodes.ProjectCopySourcesUnreadable,
+                FailureReason.Refused, exception.Message, new Dictionary<string, string>()));
+        }
+    }
+
+    private sealed class StagingFolder(string path) : IDisposable
+    {
+        public void Dispose()
+        {
+            try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     // Undoes one copy. It deletes only the paths this run recorded, and names whatever it cannot delete.
     private sealed class Rollback(string storePath, string managedRoot,
         SIL.Motif.Contract.Projects.ProjectLocator locator, Action<string> deleteFile)
@@ -421,8 +528,14 @@ public static class ProjectCopyCommand
         public bool StoreStarted { get; set; }
         public bool Registered { get; set; }
         public string? Tag { get; set; }
-        public string? CorporaFolder { get; set; }
-        public bool CorporaExisted { get; set; }
+        public string? CorporaFolder { get; private set; }
+        public bool CorporaExisted { get; private set; }
+
+        public void NoteCorpora(string folder)
+        {
+            CorporaFolder = folder;
+            CorporaExisted = Directory.Exists(folder);
+        }
 
         // Records the folders a later CreateDirectory will make: the path and its missing parents.
         public void NoteNewFolders(string folder)

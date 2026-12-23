@@ -372,14 +372,32 @@ internal sealed class MotifSqliteStore : IDisposable
     private static void RefuseWithoutRoom(string path, int schema, int next)
     {
         var wal = new FileInfo(path + "-wal");
-        var needed = new FileInfo(path).Length + (wal.Exists ? wal.Length : 0) + UpgradeSpaceMarginBytes;
-        long free;
-        try { free = FreeSpaceHook.Value?.Invoke() ?? new DriveInfo(Path.GetDirectoryName(path)!).AvailableFreeSpace; }
-        // A network share has no drive to ask; a full one still fails the build and keeps the old store.
-        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException) { return; }
-        if (free >= needed) return;
+        var bytes = new FileInfo(path).Length + (wal.Exists ? wal.Length : 0);
+        if (HasRoom(Path.GetDirectoryName(path)!, bytes, out var neededMb, out var freeMb)) return;
         throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.SpaceStep, schema, next, null,
-            new IOException(StoreUpgradeMessages.Format("NoSpace", (needed >> 20) + 1, free >> 20)));
+            new IOException(StoreUpgradeMessages.Format("NoSpace", neededMb, freeMb)));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="folder"/>'s disk has room for <paramref name="bytes"/> and a margin, with both figures
+    /// in MiB when it has not. A folder whose free space cannot be asked counts as having room.
+    /// </summary>
+    internal static bool HasRoom(string folder, long bytes, out long neededMb, out long freeMb)
+    {
+        var needed = bytes + UpgradeSpaceMarginBytes;
+        neededMb = (needed >> 20) + 1;
+        freeMb = 0;
+        long free;
+        try
+        {
+            var existing = folder;
+            while (!Directory.Exists(existing) && Path.GetDirectoryName(existing) is { } parent) existing = parent;
+            free = FreeSpaceHook.Value?.Invoke() ?? new DriveInfo(existing).AvailableFreeSpace;
+        }
+        // A network share has no drive to ask; a full one still fails the write itself.
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException) { return true; }
+        freeMb = free >> 20;
+        return free >= needed;
     }
 
     private static IReadOnlyDictionary<string, long>? BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)

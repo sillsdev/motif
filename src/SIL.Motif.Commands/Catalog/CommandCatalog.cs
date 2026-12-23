@@ -369,7 +369,7 @@ public static class CommandCatalog
         new CommandDescriptor("project tag --set", typeof(SetProjectTagRequest),
             typeof(ProjectTagResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "project tag", new[] { "project tag --set <new-tag> --project <fwdata> [--json]" }) },
         new CommandDescriptor("project copy", typeof(ProjectCopyRequest),
-            typeof(ProjectCopiedResponse), CommandSurface.Released, AgentClass.Draft) { ExposeAsAgentTool = false, Cli = new CliCommandMetadata("Project", "project copy", new[] { "project copy --project <fwdata> --to <new-fwdata> [--json]" }) },
+            typeof(ProjectCopiedResponse), CommandSurface.Released, AgentClass.Draft) { ExposeAsAgentTool = false, Cli = new CliCommandMetadata("Project", "project copy", new[] { "project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]" }) },
         new CommandDescriptor("project export", typeof(ProjectExportRequest),
             typeof(ProjectExportedResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "project export", new[]
             {

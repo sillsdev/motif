@@ -1243,10 +1243,12 @@ public static class CommandTextRenderer
     private static string RenderProjectCopied(ProjectCopiedResponse r)
     {
         var sb = new StringBuilder();
-        sb.AppendLine($"Copied '{r.SourcePath}' to '{r.FwDataPath}' and captured its Baseline.");
+        sb.AppendLine(r.Baseline is null
+            ? $"Copied '{r.SourcePath}' and its Motif store to '{r.FwDataPath}' ({r.CopiedBytes:N0} bytes)."
+            : $"Copied '{r.SourcePath}' to '{r.FwDataPath}' and captured its Baseline.");
         sb.AppendLine($"  Tag: {r.Tag}");
         sb.AppendLine($"  Files: {string.Join(", ", r.CopiedFiles)}");
-        sb.AppendLine($"  Baseline: {r.Baseline.BundleDigest}");
+        if (r.Baseline is { } baseline) sb.AppendLine($"  Baseline: {baseline.BundleDigest}");
         sb.AppendLine();
         sb.AppendLine("Next: motif overview --project \"" + r.FwDataPath + "\"");
         return sb.ToString();

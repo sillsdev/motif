@@ -13,6 +13,8 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Worker.Projects;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -39,6 +41,161 @@ public sealed class ProjectCopyCommandTests : IDisposable
     }
 
     private string Destination => Path.Combine(_root, "scratch", "copy", "copy.fwdata");
+
+    private CommandOutcome<ProjectCopiedResponse> CopyWithStore(string source) =>
+        ProjectCopyCommand.Copy(new ProjectCopyRequest(source, Destination, WithStore: true), TestActors.Person, _managedRoot);
+
+    private static string StoreOf(string fwData) => Path.ChangeExtension(fwData, ".motif.db");
+
+    // A store with a Baseline, a Proposal bound to a Dry Run, and one job in each state a copy must treat.
+    private string SourceWithStore()
+    {
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project, NoBackground: true), _managedRoot);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
+        var sql = "INSERT INTO Proposals (ProposalId, Status, AnchorJson) VALUES ('p1', 'proposed', '{}');" +
+            "INSERT INTO ProposalComments (ProposalId, PersonName, Text, CreatedUtc) VALUES ('p1', 'A', 'kept', '2026-01-01T00:00:00Z');";
+        foreach (var (id, status, failure) in new[]
+        {
+            ("queued", "queued", "none"), ("running", "running", "none"), ("waiting", "waiting-for-baseline", "none"),
+            ("host", "waiting-for-project-host", "none"), ("stopped", "interrupted", "infrastructure"), ("done", "completed", "none"),
+        })
+            sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, FailureCategory) " +
+                $"VALUES ('{id}', '{key}', 'trial', '{status}', '{id}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '{failure}');" +
+                $"INSERT INTO JobPayloads (JobId, InputJson) VALUES ('{id}', '{{}}');";
+        Execute(StoreOf(project), sql);
+        return project;
+    }
+
+    private static void Execute(string store, string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={store};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    // Reading a WAL store leaves an empty log and a shared-memory index beside it, as store backup does.
+    private static Dictionary<string, string> Snapshot(string project) =>
+        Directory.EnumerateFiles(Path.GetDirectoryName(project)!, "*", SearchOption.AllDirectories)
+            .Where(file => !file.EndsWith(".lock", StringComparison.Ordinal) && !file.EndsWith("-shm", StringComparison.Ordinal) &&
+                !(file.EndsWith("-wal", StringComparison.Ordinal) && new FileInfo(file).Length == 0))
+            .ToDictionary(file => file, file => StoreBackups.Measure(file).Sha256);
+
+    [Fact]
+    public void ACopyWithItsStoreCarriesTheRowsAsItsOwnAndLeavesTheOriginalUnchanged()
+    {
+        var project = SourceWithStore();
+        var before = Snapshot(project);
+        var storeId = Scalar(StoreOf(project), "SELECT StoreId FROM MotifStoreIdentity;");
+
+        var copied = CopyWithStore(project);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.Equal(before, Snapshot(project));
+        var store = StoreOf(Destination);
+        Assert.Null(copied.Value!.Baseline);
+        Assert.True(copied.Value.CopiedBytes > new FileInfo(store).Length);
+        Assert.True(File.Exists(Path.Combine(DestinationFolder, "corpora", "words.tsv")));
+        Assert.Equal("kept", Scalar(store, "SELECT Text FROM ProposalComments;"));
+        Assert.Equal(Path.GetFullPath(Destination), Scalar(store, "SELECT FullFwDataPath FROM MotifMetadata;"));
+        Assert.Equal("copy", Scalar(store, "SELECT FieldWorksProjectIdentity FROM MotifMetadata;"));
+        Assert.NotEqual(storeId, Scalar(store, "SELECT StoreId FROM MotifStoreIdentity;"));
+        Assert.Equal(1L, Scalar(store, "SELECT COUNT(*) FROM Proposals WHERE AnchorJson IS NULL;"));
+        Assert.Equal(0L, Scalar(store, "SELECT COUNT(*) FROM Baselines;"));
+        Assert.Equal(1L, MotifDatabase.ReadExisting(store, new ProjectLocator(Path.GetFullPath(Destination), "copy"), (_, _) => 1L));
+    }
+
+    [Fact]
+    public void NoUnfinishedJobOfTheOriginalRunsFromTheCopy()
+    {
+        var project = SourceWithStore();
+
+        var copied = CopyWithStore(project);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        var store = StoreOf(Destination);
+        var key = ProjectWorkspaceKey.Compute(new ProjectLocator(Path.GetFullPath(Destination), "copy"));
+        Assert.Equal("done", Scalar(store, "SELECT group_concat(JobId) FROM Jobs;"));
+        Assert.Equal(key, Scalar(store, "SELECT ProjectKey FROM Jobs;"));
+        Assert.Equal(1L, Scalar(store, "SELECT COUNT(*) FROM JobPayloads;"));
+    }
+
+    [Fact]
+    public void AStoreAlreadyAtTheDestinationRefusesACopyWithItsStore()
+    {
+        var project = SourceWithStore();
+        Directory.CreateDirectory(DestinationFolder);
+        File.WriteAllText(StoreOf(Destination), "someone's store");
+
+        var copied = CopyWithStore(project);
+
+        Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, copied.Refusal?.Code);
+        Assert.Equal("someone's store", File.ReadAllText(StoreOf(Destination)));
+        Assert.Equal([StoreOf(Path.GetFullPath(Destination))], Directory.EnumerateFileSystemEntries(DestinationFolder));
+    }
+
+    [Fact]
+    public void AnOlderStoreIsCopiedAsItIsAndUpgradesWhenTheCopyIsOpened()
+    {
+        var project = SourceWithStore();
+        var older = MotifSchema.CurrentSchema - 1;
+        Execute(StoreOf(project), $"PRAGMA user_version = {older};");
+        var before = Snapshot(project);
+
+        var copied = CopyWithStore(project);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        Assert.Equal(before, Snapshot(project));
+        Assert.Equal((long)older, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
+        MotifDatabase.OpenOwned(StoreOf(Destination), new ProjectLocator(Path.GetFullPath(Destination), "copy"),
+            MotifSchema.CurrentSchema, MotifProductVersion.Current).Dispose();
+        Assert.Equal((long)MotifSchema.CurrentSchema, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
+        Assert.Equal("kept", Scalar(StoreOf(Destination), "SELECT Text FROM ProposalComments;"));
+        Assert.Equal((long)older, Scalar(StoreOf(project), "PRAGMA user_version;"));
+    }
+
+    [Fact]
+    public void ACopyWithItsStoreThatFailsHalfWayLeavesNothing()
+    {
+        var project = SourceWithStore();
+        var placed = false;
+        using var hook = MotifSqliteStore.StepHook.Set(step =>
+        {
+            if (step != "project-copy-store-placed") return;
+            placed = File.Exists(StoreOf(Destination)) && !File.Exists(Destination);
+            throw new IOException("stopped");
+        });
+
+        var copied = CopyWithStore(project);
+
+        Assert.Equal(RefusalCodes.ProjectCopyFailed, copied.Refusal?.Code);
+        Assert.True(placed);
+        AssertNothingLeft();
+    }
+
+    [Fact]
+    public void ADiskWithoutRoomRefusesACopyWithItsStoreBeforeAnythingIsWritten()
+    {
+        var project = SourceWithStore();
+        using var hook = MotifSqliteStore.FreeSpaceHook.Set(() => 0L);
+
+        var copied = CopyWithStore(project);
+
+        Assert.Equal(RefusalCodes.ProjectCopyFailed, copied.Refusal?.Code);
+        Assert.False(Directory.Exists(DestinationFolder));
+    }
+
+    [Fact]
+    public void ASourceWithNoStoreRefusesACopyWithItsStore()
+    {
+        var copied = CopyWithStore(_source);
+
+        Assert.Equal(RefusalCodes.StoreBackupNoStore, copied.Refusal?.Code);
+        Assert.False(Directory.Exists(DestinationFolder));
+    }
 
     [Fact]
     public void ACopyHasItsFilesItsOwnStoreAndABaselineAtOnce()
