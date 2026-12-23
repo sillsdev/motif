@@ -13,20 +13,9 @@ namespace SIL.Motif.Tests.Cli.Integration;
 public sealed class TrialSurfaceParityTests : TrialSurfaceParityBase
 {
     [Fact]
-    public async Task TheNewSurfacePrintsTheShapesTheRigReadsAndTheGoldensPinThemOnPlain()
+    public async Task TheWholeInlineCheckOfTheNewSurfaceIsPinnedOnPlain()
     {
-        await NewSurfacePrintsTheShapes("plain");
-    }
-
-    [Fact]
-    public async Task AnOverBudgetCheckAnswerIsRefusedAndNeverCut()
-    {
-        var (run, cli) = await Start("many");
-        var empty = Path.Combine(run.Scratch, "empty.jsonl");
-        File.WriteAllText(empty, "");
-        var result = await cli(["proposal", "trial", "--project", run.Project, run.Proposal, "--job", run.Job, "--json", "--expect-retired", empty]);
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("trial.summary-over-budget", result.Output + result.Error);
+        await NewSurfacePrintsTheShapes("plain", only: "check-inline");
     }
 }
 

@@ -167,46 +167,51 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         static string Id(Guid guid) => CanonicalId.FromGuid(guid).Value;
     }
 
-    [Theory]
-    [InlineData("fail", "", "assess.parser-killed")]
-    [InlineData("success", "", "assess.parser-killed")]
-    [InlineData("fail", "memory allocation of 4096 bytes failed", "assess.out-of-memory")]
-    public async Task AssessReportsAKilledParserAsARefusalAndStoresNothing(
-        string mode, string standardError, string expectedCode)
+    [Fact]
+    public async Task AssessReportsAKilledParserAsARefusalAndStoresNothing()
     {
         var project = _pristine.CopyProjectFile();
         await CaptureBaseline(project);
-        var memory = expectedCode == "assess.out-of-memory";
-        var exitCode = memory ? 1 : HostPlatform.IsWindows ? -1 : 137;
-        var parser = CopyFakeParser(new
-        {
-            mode = !memory && mode == "fail" ? "killed" : mode,
-            killOnExit = !memory && mode == "success", exitCode = memory ? 1 : 0, standardError,
-        });
         var words = Path.Combine(_root, "killed-words.txt");
         File.WriteAllText(words, "motifa\n");
 
-        var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
-            "assess", project, "--words", words, "--json");
-        start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
-        var result = await CliProcess.RunAsync(start);
+        foreach (var (mode, standardError, expectedCode) in new[]
+        {
+            ("fail", "", "assess.parser-killed"),
+            ("success", "", "assess.parser-killed"),
+            ("fail", "memory allocation of 4096 bytes failed", "assess.out-of-memory"),
+        })
+        {
+            var scenario = $"{mode} '{standardError}': ";
+            var memory = expectedCode == "assess.out-of-memory";
+            var exitCode = memory ? 1 : HostPlatform.IsWindows ? -1 : 137;
+            var parser = CopyFakeParser(new
+            {
+                mode = !memory && mode == "fail" ? "killed" : mode,
+                killOnExit = !memory && mode == "success", exitCode = memory ? 1 : 0, standardError,
+            });
+            var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
+                "assess", project, "--words", words, "--json");
+            start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
+            var result = await CliProcess.RunAsync(start);
 
-        Assert.True(result.ExitCode == 2, result.Error + result.Output);
-        Assert.True(string.IsNullOrWhiteSpace(result.Output), result.Output);
-        FailureEnvelope failure;
-        try
-        {
-            failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+            Assert.True(result.ExitCode == 2, scenario + result.Error + result.Output);
+            Assert.True(string.IsNullOrWhiteSpace(result.Output), scenario + result.Output);
+            FailureEnvelope failure;
+            try
+            {
+                failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+            }
+            catch (System.Text.Json.JsonException exception)
+            {
+                throw new Xunit.Sdk.XunitException(
+                    $"{scenario}Standard error was not a failure envelope ({exception.Message}). It was: [{result.Error}]");
+            }
+            Assert.True(expectedCode == failure.Code, scenario + result.Error);
+            Assert.Equal(FailureReason.Refused, failure.Reason);
+            Assert.Equal(exitCode.ToString(CultureInfo.InvariantCulture), failure.Detail!["exitCode"]);
+            Assert.True(ReadAssessmentCount(project) == 0L, scenario + "an Assessment was stored");
         }
-        catch (System.Text.Json.JsonException exception)
-        {
-            throw new Xunit.Sdk.XunitException(
-                $"Standard error was not a failure envelope ({exception.Message}). It was: [{result.Error}]");
-        }
-        Assert.Equal(expectedCode, failure.Code);
-        Assert.Equal(FailureReason.Refused, failure.Reason);
-        Assert.Equal(exitCode.ToString(CultureInfo.InvariantCulture), failure.Detail!["exitCode"]);
-        Assert.Equal(0L, ReadAssessmentCount(project));
     }
 
     private static System.Text.Json.JsonElement ReadOneEnvelope(string standardError)

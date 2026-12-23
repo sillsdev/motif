@@ -342,35 +342,42 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
     }
 
     [Theory]
-    [MemberData(nameof(RecipeDispositionRoutes))]
-    public void AFirstWaveRecipeDispositionUsesItsExactFindingWithoutEditingGrammar(
-        string measureId, string disposition)
+    [InlineData("keep")]
+    [InlineData("ask")]
+    [InlineData("defer")]
+    public void EveryFirstWaveRecipeDispositionUsesItsExactFindingWithoutEditingGrammar(string disposition)
     {
         _fixture.RestoreRecipe();
-        var recipe = RecipeRouteDefinitions.Single(item => item.MeasureId == measureId);
-        var report = SaveRecipeReport(_fixture.RecipeBaselineToken, recipe);
-
-        var draft = "recipe-disposition-" + measureId.Replace('-', '_') + "-" + disposition;
+        var recipes = RecipeRouteDefinitions
+            .Where(item => disposition != "keep" || !item.KeepAlreadyCovered).ToArray();
+        var draft = "recipe-disposition-" + disposition;
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, draft,
             "Record a recipe disposition against its exact finding"), TestActors.Person).Succeeded);
-        var reason = recipe.ReasonFor(disposition);
-        var arguments = new List<string>
+        var reports = new Dictionary<string, RecipeReport>(StringComparer.Ordinal);
+        foreach (var recipe in recipes)
         {
-            "parsimony", "dispose", "--project", _projectPath, "--report", report.ReportId,
-            "--finding", report.Finding.FindingId, "--disposition", disposition,
-            "--record-type", _recordTypeId.Value, "--draft", draft, "--reason", reason,
-        };
-        if (disposition == "ask") arguments.AddRange(["--question", recipe.Question]);
-        arguments.Add("--json");
-        var start = CliProcess.CreateStartInfo(
-            _workerRoot, null, developerCommands: false, [.. arguments]);
-        var cli = CliInProcess.Run(start, [.. arguments]);
+            var report = reports[recipe.MeasureId] = SaveRecipeReport(_fixture.RecipeBaselineToken, recipe);
+            var reason = recipe.ReasonFor(disposition);
+            var arguments = new List<string>
+            {
+                "parsimony", "dispose", "--project", _projectPath, "--report", report.ReportId,
+                "--finding", report.Finding.FindingId, "--disposition", disposition,
+                "--record-type", _recordTypeId.Value, "--draft", draft, "--reason", reason,
+            };
+            if (disposition == "ask") arguments.AddRange(["--question", recipe.Question]);
+            arguments.Add("--json");
+            var start = CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: false, [.. arguments]);
+            var cli = CliInProcess.Run(start, [.. arguments]);
 
-        Assert.True(cli.ExitCode == 0, cli.Error + Environment.NewLine + cli.Output);
-        var composed = ProjectionJson.Deserialize<ComposedOperationsResponse>(cli.Output);
-        Assert.NotNull(composed);
-        var reasonLines = HumanJudgmentCodec.ReasonParagraphs(reason).Count;
-        Assert.Equal(7 + 2 * reasonLines, composed.Operations.Count);
+            ForMeasure(recipe.MeasureId, () =>
+            {
+                Assert.True(cli.ExitCode == 0, cli.Error + Environment.NewLine + cli.Output);
+                var composed = ProjectionJson.Deserialize<ComposedOperationsResponse>(cli.Output);
+                Assert.NotNull(composed);
+                Assert.Equal(7 + 2 * HumanJudgmentCodec.ReasonParagraphs(reason).Count, composed.Operations.Count);
+            });
+        }
+
         Assert.True(DraftRationale.Write(_projectPath, ProductVersion, draft,
             "Retain the exact recipe finding and its evidence in the Notebook judgment.").Succeeded);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(_projectPath, ProductVersion, draft));
@@ -386,75 +393,87 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
                 negative.CaseId == _negativeCaseId);
             Assert.DoesNotContain(existingJudgments, item => item.Judgment.Body is DispositionJudgment);
             var dryRun = ScratchDryRun.Of(live, proposal);
-            Assert.Equal(7 + 2 * reasonLines, dryRun.ExpectedEffects.Count);
-            var effect = Assert.Single(dryRun.ExpectedEffects,
-                item => item.Field == SnapshotFields.RnGenericRecMotifHumanJudgment);
-            Assert.Equal(new[]
+            Assert.Equal(recipes.SelectMany(recipe =>
             {
-                SnapshotFields.RnResearchNbkRecords,
-                SnapshotFields.RnGenericRecType,
-                SnapshotFields.RnGenericRecTitle,
-                SnapshotFields.RnGenericRecDescription,
-                SnapshotFields.StTextParagraphs,
-                SnapshotFields.StTxtParaContents,
-                SnapshotFields.RnGenericRecMotifHumanJudgment,
-            }.Concat(Enumerable.Repeat(SnapshotFields.StTextParagraphs, reasonLines))
-                .Concat(Enumerable.Repeat(SnapshotFields.StTxtParaContents, reasonLines)).Order(StringComparer.Ordinal),
+                var reasonLines = HumanJudgmentCodec.ReasonParagraphs(recipe.ReasonFor(disposition)).Count;
+                return new[]
+                {
+                    SnapshotFields.RnResearchNbkRecords,
+                    SnapshotFields.RnGenericRecType,
+                    SnapshotFields.RnGenericRecTitle,
+                    SnapshotFields.RnGenericRecDescription,
+                    SnapshotFields.StTextParagraphs,
+                    SnapshotFields.StTxtParaContents,
+                    SnapshotFields.RnGenericRecMotifHumanJudgment,
+                }.Concat(Enumerable.Repeat(SnapshotFields.StTextParagraphs, reasonLines))
+                    .Concat(Enumerable.Repeat(SnapshotFields.StTxtParaContents, reasonLines));
+            }).Order(StringComparer.Ordinal),
                 dryRun.ExpectedEffects.Select(item => item.Field).Order(StringComparer.Ordinal));
-            Assert.Empty(effect.Before);
-            Assert.Contains("text", effect.After.Keys);
+            var effects = dryRun.ExpectedEffects
+                .Where(item => item.Field == SnapshotFields.RnGenericRecMotifHumanJudgment).ToArray();
+            Assert.Equal(recipes.Length, effects.Length);
+            Assert.All(effects, effect => Assert.Empty(effect.Before));
+            Assert.All(effects, effect => Assert.Contains("text", effect.After.Keys));
             var receipt = ProposalApplier.Apply(live, proposal, dryRun.Anchor, "reviewer", "", ApplyModes.Person);
             Assert.False(receipt.AlreadyApplied);
-            var judgment = Assert.Single(HumanJudgmentReader.Read(live).Judgments,
-                item => item.Judgment.Body is DispositionJudgment).Judgment;
-            var body = Assert.IsType<DispositionJudgment>(judgment.Body);
-            Assert.Equal(measureId, body.MeasureId);
-            Assert.Equal(ParseDisposition(disposition), body.Disposition);
-            Assert.Equal("sha256:" + report.Finding.EvidenceDigest, body.EvidenceDigest);
-            Assert.Equal(MeasureCatalog.Find(measureId)!.QueryId, body.EvidenceContract);
-            Assert.Equal(recipe.Question is not null && disposition == "ask" ? recipe.Question : null, body.Question);
-            Assert.Equal(reason, judgment.Reason);
-            Assert.Equal(report.ReportId, judgment.Source!.ReportId);
-            AssertRecipeSubject(body.Subject, report.Finding);
+            var saved = HumanJudgmentReader.Read(live).Judgments;
+            foreach (var recipe in recipes)
+                ForMeasure(recipe.MeasureId, () =>
+                {
+                    var judgment = DispositionFor(saved, recipe.MeasureId);
+                    var body = Assert.IsType<DispositionJudgment>(judgment.Body);
+                    var report = reports[recipe.MeasureId];
+                    Assert.Equal(ParseDisposition(disposition), body.Disposition);
+                    Assert.Equal("sha256:" + report.Finding.EvidenceDigest, body.EvidenceDigest);
+                    Assert.Equal(MeasureCatalog.Find(recipe.MeasureId)!.QueryId, body.EvidenceContract);
+                    Assert.Equal(disposition == "ask" ? recipe.Question : null, body.Question);
+                    Assert.Equal(recipe.ReasonFor(disposition), judgment.Reason);
+                    Assert.Equal(report.ReportId, judgment.Source!.ReportId);
+                    AssertRecipeSubject(body.Subject, report.Finding);
+                });
             new FwDataProjectLoader().Save(live);
         }
 
         var refreshed = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(_projectPath), _workerRoot);
         Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
-        var refreshedReport = SaveRecipeReport(refreshed.Value!.Token, recipe);
         using var reopened = new FwDataProjectLoader().LoadPrivateCache(_projectPath);
-        var reopenedJudgments = HumanJudgmentReader.Read(reopened).Judgments;
-        var persisted = Assert.Single(reopenedJudgments,
-            item => item.Judgment.Body is DispositionJudgment).Judgment;
-        var projection = SIL.Motif.Host.Parsimony.ParsimonyDispositionQuery.Project(
-            refreshedReport.BundleId, refreshedReport.ReportId, refreshed.Value.Token.BundleDigest,
-            [refreshedReport.Finding], JudgmentLineageResolver.Resolve(HumanJudgmentReader.Read(reopened)));
-        var row = Assert.Single(projection.Findings);
-        Assert.Equal(disposition == "ask" ? "active" : "suppressed", row.State);
-        Assert.Equal(persisted.Reason, row.Reason);
+        var reopenedJudgments = HumanJudgmentReader.Read(reopened);
+        var lineage = JudgmentLineageResolver.Resolve(reopenedJudgments);
+        foreach (var recipe in recipes)
+            ForMeasure(recipe.MeasureId, () =>
+            {
+                var refreshedReport = SaveRecipeReport(refreshed.Value!.Token, recipe);
+                var persisted = DispositionFor(reopenedJudgments.Judgments, recipe.MeasureId);
+                var projection = SIL.Motif.Host.Parsimony.ParsimonyDispositionQuery.Project(
+                    refreshedReport.BundleId, refreshedReport.ReportId, refreshed.Value.Token.BundleDigest,
+                    [refreshedReport.Finding], lineage);
+                var row = Assert.Single(projection.Findings);
+                Assert.Equal(disposition == "ask" ? "active" : "suppressed", row.State);
+                Assert.Equal(persisted.Reason, row.Reason);
+                if (disposition != "keep") return;
 
-        if (disposition == "keep")
-        {
-            var changed = refreshedReport.Finding with { EvidenceDigest = new string('e', 64) };
-            var resurfaced = SIL.Motif.Host.Parsimony.ParsimonyDispositionQuery.Project(
-                refreshedReport.BundleId, refreshedReport.ReportId, refreshed.Value.Token.BundleDigest,
-                [changed], JudgmentLineageResolver.Resolve(HumanJudgmentReader.Read(reopened)));
-            var resurfacedFinding = Assert.Single(resurfaced.Findings);
-            Assert.Equal("resurfaced", resurfacedFinding.State);
-            Assert.Equal(recipe.KeepReason, resurfacedFinding.Reason);
-            Assert.Equal(1, resurfaced.ResurfacedCount);
-        }
+                var changed = refreshedReport.Finding with { EvidenceDigest = new string('e', 64) };
+                var resurfaced = SIL.Motif.Host.Parsimony.ParsimonyDispositionQuery.Project(
+                    refreshedReport.BundleId, refreshedReport.ReportId, refreshed.Value.Token.BundleDigest,
+                    [changed], lineage);
+                var resurfacedFinding = Assert.Single(resurfaced.Findings);
+                Assert.Equal("resurfaced", resurfacedFinding.State);
+                Assert.Equal(recipe.KeepReason, resurfacedFinding.Reason);
+                Assert.Equal(1, resurfaced.ResurfacedCount);
+            });
     }
 
-    public static IEnumerable<object[]> RecipeDispositionRoutes()
+    private static HumanJudgment DispositionFor(
+        IEnumerable<StoredHumanJudgment> judgments, string measureId) =>
+        Assert.Single(judgments, item =>
+            item.Judgment.Body is DispositionJudgment body && body.MeasureId == measureId).Judgment;
+
+    private static void ForMeasure(string measureId, Action assertions)
     {
-        foreach (var recipe in RecipeRouteDefinitions)
+        try { assertions(); }
+        catch (Exception exception)
         {
-            foreach (var disposition in new[] { "keep", "ask", "defer" })
-            {
-                if (disposition == "keep" && recipe.KeepAlreadyCovered) continue;
-                yield return [recipe.MeasureId, disposition];
-            }
+            throw new Xunit.Sdk.XunitException($"{measureId}: {exception.Message}");
         }
     }
 
@@ -1226,7 +1245,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         public string ReasonFor(string disposition) => disposition switch
         {
             "keep" => KeepReason,
-            "ask" => "The question is pending; no grammar change is proposed.",
+            "ask" => $"The question on {MeasureId} is pending; no grammar change is proposed.",
             "defer" => DeferReason,
             _ => throw new ArgumentOutOfRangeException(nameof(disposition)),
         };

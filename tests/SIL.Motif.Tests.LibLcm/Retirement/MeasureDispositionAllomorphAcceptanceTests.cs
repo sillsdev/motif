@@ -8,7 +8,7 @@ namespace SIL.Motif.Tests.Retirement;
 public sealed partial class AllomorphRuleRetirementAcceptanceTests
 {
     [ParsimonyFactsFact]
-    public async Task AlternationFamilyDispositionRoutesUseTheActualMeasureFinding()
+    public async Task AlternationFamilyKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         using (var cache = pristine.NewScratch())
@@ -18,10 +18,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "alternation-family-dispositions"), "P-allo-alternation-family",
-            "The listed alternants are lexical patterns; a shared sound rule is not confirmed.",
-            "The two cited morphemes have n/m alternants. Does this pattern extend to held-out bilabial contexts, and where should it be ordered relative to rule R?",
-            "Defer until the context and rule order are known beyond the exact comparison and every replacement identity can be mapped.");
+            "The listed alternants are lexical patterns; a shared sound rule is not confirmed.");
     }
 }

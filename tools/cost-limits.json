@@ -3,10 +3,10 @@
   "testProjects": 25,
   "packagingStepsOnOrdinaryPullRequest": 0,
   "ciDiskWriteBytes": 10000000,
-  "allTestSeconds": 12500,
+  "allTestSeconds": 12100,
   "testGoalSeconds": { "withoutProject": 1, "withProject": 5 },
   "testsOverGoalWithoutProject": 105,
-  "testsOverGoalWithProject": 260,
+  "testsOverGoalWithProject": 237,
   "buildOutputBytes": 870000000,
   "duplicateLibraryBytes": 562000000,
   "commands": {

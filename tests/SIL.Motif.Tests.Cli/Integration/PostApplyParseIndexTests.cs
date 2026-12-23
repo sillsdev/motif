@@ -22,47 +22,6 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
 {
     private delegate Task<(int ExitCode, string Output, string Error)> Cli(params string[] arguments);
 
-    [RealParserFact]
-    public Task APhonemeProposalAppliedThenCapturedIsTheNextBaselinesParseIndex() =>
-        AssertBaselineReusesIndex(async (run, project) => await Author(run, project, "second", "s"));
-
-    [RealParserFact]
-    public Task AnEntryWithAllomorphAndSenseAndAPhonologicalRuleAreTheNextBaselinesParseIndex() =>
-        AssertBaselineReusesIndex(async (run, project) =>
-        {
-            var stem = CanonicalId.FromGuid(new Guid("d7f713e8-e8cf-11d3-9764-00c04f186933")).Value;
-            var batch = JsonSerializer.Serialize(new
-            {
-                intents = new object[]
-                {
-                    new { verb = "compose-author-phoneme", @as = "s", intent = new { name = "s", representations = new[] { "s" } } },
-                    new { verb = "compose-author-phoneme", @as = "z", intent = new { name = "z", representations = new[] { "z" } } },
-                    new { verb = "compose-author-part-of-speech", @as = "noun", intent = new { name = "noun", ws = "en", abbreviation = "n" } },
-                    new
-                    {
-                        verb = "compose-author-lexical-entry", @as = "entry",
-                        intent = new { form = "kiti", formWs = "swh", morphType = stem, gloss = "chair", analysisWs = "en", msa = new { kind = "stem", category = "@noun" } },
-                    },
-                    new { verb = "compose-author-alternate-form", intent = new { entry = "@entry", form = "kitis", formWs = "swh", morphType = stem } },
-                    new { verb = "compose-add-sense", intent = new { entry = "@entry", gloss = "seat", analysisWs = "en" } },
-                    new
-                    {
-                        verb = "compose-author-phonological-rule",
-                        intent = new
-                        {
-                            name = "s becomes z", direction = "left-to-right",
-                            input = new[] { new { phoneme = "@s" } }, output = new[] { new { phoneme = "@z" } },
-                            left = new[] { new { boundary = "word" } },
-                        },
-                    },
-                },
-            });
-            Assert.Equal(0, (await run("new", "--project", project, "--draft", "lexicon")).ExitCode);
-            var composed = ProposalCommands.ComposeBatch(new(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "lexicon", batch), TestActors.Person);
-            Assert.True(composed.Succeeded, composed.Refusal?.Message);
-            return await Finalize(run, project, "lexicon");
-        });
-
     private static async Task<string> Finalize(Cli run, string project, string draft)
     {
         Assert.Equal(0, (await run("label", "--project", project, "--draft", draft, "Add to the grammar")).ExitCode);
@@ -87,7 +46,43 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
         return await Finalize(run, project, draft);
     }
 
-    private async Task AssertBaselineReusesIndex(Func<Cli, string, Task<string>> authorProposal)
+    private static async Task<string> AuthorEntry(Cli run, string project)
+    {
+        var stem = CanonicalId.FromGuid(new Guid("d7f713e8-e8cf-11d3-9764-00c04f186933")).Value;
+        var batch = JsonSerializer.Serialize(new
+        {
+            intents = new object[]
+            {
+                new { verb = "compose-author-phoneme", @as = "s", intent = new { name = "s", representations = new[] { "s" } } },
+                new { verb = "compose-author-phoneme", @as = "z", intent = new { name = "z", representations = new[] { "z" } } },
+                new { verb = "compose-author-part-of-speech", @as = "noun", intent = new { name = "noun", ws = "en", abbreviation = "n" } },
+                new
+                {
+                    verb = "compose-author-lexical-entry", @as = "entry",
+                    intent = new { form = "kiti", formWs = "swh", morphType = stem, gloss = "chair", analysisWs = "en", msa = new { kind = "stem", category = "@noun" } },
+                },
+                new { verb = "compose-author-alternate-form", intent = new { entry = "@entry", form = "kitis", formWs = "swh", morphType = stem } },
+                new { verb = "compose-add-sense", intent = new { entry = "@entry", gloss = "seat", analysisWs = "en" } },
+                new
+                {
+                    verb = "compose-author-phonological-rule",
+                    intent = new
+                    {
+                        name = "s becomes z", direction = "left-to-right",
+                        input = new[] { new { phoneme = "@s" } }, output = new[] { new { phoneme = "@z" } },
+                        left = new[] { new { boundary = "word" } },
+                    },
+                },
+            },
+        });
+        Assert.Equal(0, (await run("new", "--project", project, "--draft", "lexicon")).ExitCode);
+        var composed = ProposalCommands.ComposeBatch(new(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "lexicon", batch), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        return await Finalize(run, project, "lexicon");
+    }
+
+    [RealParserFact]
+    public async Task AnAppliedProposalsParseIndexIsTheNextBaselinesForPhonemesAndThenForAWholeEntry()
     {
         var root = MachineScope.UniqueScratch("motif-post-apply-index-");
         var projectRoot = Path.Combine(root, "project");
@@ -113,21 +108,31 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
             Assert.Equal(0, created.ExitCode);
             var project = JsonDocument.Parse(created.Output).RootElement.GetProperty("fwDataPath").GetString()!;
             Assert.Equal(0, (await Run("baseline", "capture", "--project", project, "--json")).ExitCode);
-            var setup = await Author(Run, project, "setup", "k", "w", "a", "h", "e", "r", "i", "t");
-            Assert.Equal(0, (await Run("dry-run", setup, "--project", project, "--wait", "--wait-timeout-ms", "60000", "--json")).ExitCode);
-            Assert.Equal(0, (await Run("apply", "--proposal", setup, "--project", project, "--force", "--json")).ExitCode);
-            Assert.Equal(0, (await Run("baseline", "capture", "--project", project, "--json")).ExitCode);
 
-            var proposal = await authorProposal(Run, project);
-            Assert.Equal(0, (await Run("query", "words", "--in", "corpus:" + corpus, "--project", project, "--at", proposal, "--vs", "baseline", "--json")).ExitCode);
-            Assert.Equal(0, (await Run("dry-run", proposal, "--project", project, "--wait", "--wait-timeout-ms", "60000", "--json")).ExitCode);
-            Assert.Equal(0, (await Run("apply", "--proposal", proposal, "--project", project, "--force", "--json")).ExitCode);
-            var stale = await Run("query", "words", "--in", "corpus:" + corpus, "--project", project, "--at", "baseline", "--where", "tokens > 0", "--json");
-            Assert.Equal("query.state-unavailable", JsonDocument.Parse(stale.Error).RootElement.GetProperty("code").GetString());
-            Assert.Equal(0, (await Run("baseline", "capture", "--project", project, "--json")).ExitCode);
-            var after = await Run("query", "words", "--in", "corpus:" + corpus, "--project", project, "--at", "baseline", "--where", "tokens > 0", "--json");
-            Assert.Equal(0, after.ExitCode);
-            Assert.DoesNotContain("building parse index", after.Error);
+            async Task ApplyThenCapture(string cycle, string proposal)
+            {
+                async Task Succeeds(params string[] arguments)
+                {
+                    var result = await Run(arguments);
+                    Assert.True(result.ExitCode == 0, $"{cycle}: {arguments[0]} {arguments[1]}: {result.Output}{result.Error}");
+                }
+
+                var query = new[] { "query", "words", "--in", "corpus:" + corpus, "--project", project };
+                await Succeeds([.. query, "--at", proposal, "--vs", "baseline", "--json"]);
+                await Succeeds("dry-run", proposal, "--project", project, "--wait", "--wait-timeout-ms", "60000", "--json");
+                await Succeeds("apply", "--proposal", proposal, "--project", project, "--force", "--json");
+                string[] atBaseline = [.. query, "--at", "baseline", "--where", "parse.state not none", "--json"];
+                var stale = await Run(atBaseline);
+                Assert.True(stale.Error.Contains("query.state-unavailable", StringComparison.Ordinal), $"{cycle}: {stale.Output}{stale.Error}");
+                await Succeeds("baseline", "capture", "--project", project, "--json");
+                var after = await Run(atBaseline);
+                Assert.True(after.ExitCode == 0, $"{cycle}: {after.Output}{after.Error}");
+                Assert.True(after.Output.Contains("its parse index was already cached", StringComparison.Ordinal), $"{cycle}: {after.Output}");
+            }
+
+            await ApplyThenCapture("phonemes",
+                await Author(Run, project, "setup", "k", "w", "a", "h", "e", "r", "i", "t"));
+            await ApplyThenCapture("lexical entry", await AuthorEntry(Run, project));
         }
         finally
         {
