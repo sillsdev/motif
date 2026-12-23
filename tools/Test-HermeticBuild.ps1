@@ -67,7 +67,8 @@ $failed = $null
 try {
     if (-not $TestOnly) {
         Write-Host "==> build.ps1 with HOME=$fakeHome (read-only)" -ForegroundColor Cyan
-        $buildArguments = @('-Configuration', $Configuration)
+        # -Force: a skipped build would write nothing and prove nothing.
+        $buildArguments = @('-Configuration', $Configuration, '-Force')
         if ($SkipHygiene) { $buildArguments += '-SkipHygiene' }
         & pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') @buildArguments
         if ($LASTEXITCODE -ne 0) { $failed = 'build.ps1' }

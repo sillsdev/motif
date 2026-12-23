@@ -24,14 +24,16 @@ function Get-MotifCompilerPipePrefix {
 }
 
 # The compiler the SDK resolved here brings, or nothing.
+$script:CompilerPath = $null
 function Get-MotifCompilerPath {
+    if ($script:CompilerPath) { return $script:CompilerPath }
     $version = "$(& dotnet --version)".Trim()
     $sdkRoot = @(& dotnet --list-sdks) |
         ForEach-Object { if ($_ -match "^$([regex]::Escape($version)) \[(.+)\]$") { $Matches[1] } } |
         Select-Object -First 1
     $global:LASTEXITCODE = 0
     $compiler = if ($sdkRoot) { Join-Path $sdkRoot "$version/Roslyn/bincore/csc.dll" }
-    if ($compiler -and (Test-Path -LiteralPath $compiler)) { return $compiler }
+    if ($compiler -and (Test-Path -LiteralPath $compiler)) { return $script:CompilerPath = $compiler }
 }
 
 function Get-MotifAvailableMemoryBytes {
@@ -113,7 +115,13 @@ function Start-MotifCompilerServer {
         $output = & dotnet $compiler "/shared:$PipeName" "/keepalive:$(if ($warm) { 600 } else { 120 })" /version 2>&1
         if ($LASTEXITCODE -ne 0) { Write-Warning "The compiler server did not start: $output" }
     }
-    finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $callers[$name]) } }
+    finally {
+        # Passing $null to SetEnvironmentVariable would leave an empty variable where there was none.
+        foreach ($name in $names) {
+            if ($null -eq $callers[$name]) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+            else { [Environment]::SetEnvironmentVariable($name, $callers[$name]) }
+        }
+    }
     $global:LASTEXITCODE = 0
 }
 

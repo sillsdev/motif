@@ -23,10 +23,36 @@ function Test-MotifGateStampsEnabled {
 
 $script:SdkVersions = @{}
 
+# Where projects' globs and includes read from, and the folders in them that hold output.
+$script:SourceFolders = '^(src|tests|tools|textediting|profiles|manifest|evals)/'
+$script:OutputFolders = '(^|/)(bin|obj|node_modules|__pycache__|\.tmp)/|^evals/results/'
+
+# The ignored files a build can read: under the source folders, and per-user or Directory.* MSBuild files anywhere.
+function Get-MotifIgnoredInputNames {
+    param([Parameter(Mandatory)][string] $RepoRoot)
+
+    # --directory names an ignored folder once, so build output is never walked.
+    $listed = (& git -C $RepoRoot ls-files -z -o -i --exclude-standard --directory 2>$null) -join ''
+    $global:LASTEXITCODE = 0
+    $names = foreach ($entry in $listed.Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) {
+        if (-not $entry.EndsWith('/')) { $entry; continue }
+        if ($entry -match $script:OutputFolders -or $entry -notmatch $script:SourceFolders) { continue }
+        $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; AttributesToSkip = [IO.FileAttributes]::ReparsePoint }
+        foreach ($file in [IO.Directory]::EnumerateFiles([IO.Path]::Combine($RepoRoot, $entry), '*', $options)) {
+            $file.Substring($RepoRoot.TrimEnd('/', '\').Length + 1).Replace('\', '/')
+        }
+    }
+    $names | Where-Object {
+        $_ -notmatch $script:OutputFolders -and
+        ($_ -match $script:SourceFolders -or $_ -match '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)')
+    } | Sort-Object -Unique -CaseSensitive
+}
+
 <#
   .SYNOPSIS
   A hash of the build inputs git does not list: the SDK that global.json resolves to here, the intermediate-output
-  root, ignored per-user MSBuild files, and Directory.Build files in the folders above the repository.
+  root, ignored per-user MSBuild files, ignored files under the source folders (a project's globs compile and embed
+  them), and Directory.Build files in the folders above the repository.
 #>
 function Get-MotifAmbientInputs {
     [CmdletBinding()]
@@ -40,10 +66,7 @@ function Get-MotifAmbientInputs {
     $parts = [Collections.Generic.List[string]]::new()
     $parts.Add("sdk=$($script:SdkVersions[$RepoRoot])")
     $parts.Add("intermediate=$($env:MOTIF_PACKAGE_INTERMEDIATE_ROOT)")
-    $ignored = @(& git -C $RepoRoot ls-files -z -o -i --exclude-standard 2>$null) -join ''
-    $global:LASTEXITCODE = 0
-    $pattern = '(?i)(\.user$|(^|/)Directory\.(Build|Packages)\.[^/]*$)'
-    $named = @($ignored -split "`0" | Where-Object { $_ -and $_ -match $pattern -and $_ -notmatch '^(bin|obj)/|/(bin|obj)/' } | Sort-Object -Unique -CaseSensitive)
+    $named = @(Get-MotifIgnoredInputNames -RepoRoot $RepoRoot)
     $folder = Split-Path -Parent $RepoRoot
     while ($folder) {
         foreach ($leaf in 'Directory.Build.props', 'Directory.Build.targets', 'Directory.Packages.props') {
@@ -265,16 +288,16 @@ function Get-MotifGateKey {
 #>
 function Get-MotifRestoreGateKey {
     [CmdletBinding()]
-    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $RelativeTarget)
+    param([Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $RelativeTarget, [string] $Switches)
 
+    if (-not $PSBoundParameters.ContainsKey('Switches')) { $Switches = Get-MotifEnvironmentSwitches -Snapshot $Snapshot }
     $restoreInputsHash = Get-MotifSubsetHash -Snapshot $Snapshot -Pattern '(?i)(\.(csproj|props|targets)|(^|/)(nuget\.config|global\.json|packages\.lock\.json))$'
     $profileRoot = $env:USERPROFILE
     if ([string]::IsNullOrWhiteSpace($profileRoot)) { $profileRoot = $env:HOME }
     if ([string]::IsNullOrWhiteSpace($profileRoot)) { $profileRoot = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile) }
     $userNuGetConfig = Join-Path $profileRoot '.nuget/NuGet/NuGet.Config'
     $userNuGetHash = if (Test-Path -LiteralPath $userNuGetConfig -PathType Leaf) { (Get-FileHash -LiteralPath $userNuGetConfig).Hash } else { '' }
-    return Get-MotifGateKey -Part @('restore', $restoreInputsHash, $RelativeTarget, $env:NUGET_PACKAGES, $userNuGetHash, $Snapshot.Ambient,
-        (Get-MotifEnvironmentSwitches -Snapshot $Snapshot))
+    return Get-MotifGateKey -Part @('restore', $restoreInputsHash, $RelativeTarget, $env:NUGET_PACKAGES, $userNuGetHash, $Snapshot.Ambient, $Switches)
 }
 
 # Size and last-write ticks of the named files, as "relative|size|ticks" lines; a missing file has no line.
@@ -362,7 +385,8 @@ $script:MSBuildSwitches = @('CI', 'Configuration', 'Platform', 'Version', 'Versi
     'FileVersion', 'InformationalVersion', 'SourceRevisionId', 'DefineConstants', 'TreatWarningsAsErrors', 'WarningLevel',
     'LangVersion', 'Nullable', 'Optimize', 'DebugType', 'Deterministic', 'ContinuousIntegrationBuild', 'RuntimeIdentifier',
     'SelfContained', 'RunAnalyzers', 'RunAnalyzersDuringBuild', 'DirectoryBuildPropsPath', 'DirectoryBuildTargetsPath',
-    'CustomBeforeMicrosoftCommonTargets', 'CustomAfterMicrosoftCommonTargets', 'DOTNET_ROOT', 'LOCAL_NUGET_REPO')
+    'CustomBeforeMicrosoftCommonTargets', 'CustomAfterMicrosoftCommonTargets', 'DOTNET_ROOT', 'LOCAL_NUGET_REPO',
+    'EnforceCodeStyleInBuild', 'RestoreSources', 'MSBuildSDKsPath')
 $script:RunOnlySwitches = '^MOTIF_(TEST_|WORKTREE_|GATE_|DEVELOPER_|BUILD_NODES$|IDLE_CLASS$)'
 
 # The environment a build reads, with the size and time of the files that three of those variables name.
@@ -400,14 +424,16 @@ function Get-MotifEnvironmentSwitches {
 
 # What decides a compile, beside its target.
 function Get-MotifCompileInputs {
-    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Configuration)
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)] $Snapshot, [Parameter(Mandatory)][string] $Configuration,
+        [string] $Switches)
 
+    if (-not $PSBoundParameters.ContainsKey('Switches')) { $Switches = Get-MotifEnvironmentSwitches -Snapshot $Snapshot }
     $Snapshot.Hash
     $Configuration
     "newest=$(Get-MotifNewestSourceTicks -RepoRoot $RepoRoot -Snapshot $Snapshot)"
     # Only these builds write the commit into their version.
     if ($Configuration -eq 'Release' -or $env:MOTIF_DEBUG_SOURCE_SHA -or $env:CI) { "head=$(& git -C $RepoRoot rev-parse HEAD 2>$null)" }
-    Get-MotifEnvironmentSwitches -Snapshot $Snapshot
+    $Switches
 }
 
 <#
@@ -433,8 +459,10 @@ function Get-MotifBuildGate {
     $key = if ($Snapshot) {
         $mergeBase = "$(& git -C $RepoRoot merge-base HEAD origin/main 2>$null)".Trim()
         $global:LASTEXITCODE = 0
-        Get-MotifGateKey -Part (@('build', $identity, "base=$mergeBase", (Get-MotifRestoreGateKey -Snapshot $Snapshot -RelativeTarget $targets)) +
-            @(Get-MotifCompileInputs -RepoRoot $RepoRoot -Snapshot $Snapshot -Configuration $Configuration))
+        $switches = Get-MotifEnvironmentSwitches -Snapshot $Snapshot
+        Get-MotifGateKey -Part (@('build', $identity, "base=$mergeBase",
+                (Get-MotifRestoreGateKey -Snapshot $Snapshot -RelativeTarget $targets -Switches $switches)) +
+            @(Get-MotifCompileInputs -RepoRoot $RepoRoot -Snapshot $Snapshot -Configuration $Configuration -Switches $switches))
     }
     $name = "build-$Configuration-$((Get-MotifSha256 $identity).Substring(0, 12))"
     Start-MotifGate -RepoRoot $RepoRoot -Name $name -Key $key -Force:$Force -Snapshot $Snapshot

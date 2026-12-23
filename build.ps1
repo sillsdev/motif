@@ -57,11 +57,11 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   than a few compiles win back) and otherwise a quarter of the processors, at least two.
 
   Compiler server: a developer's Debug build leaves one running, shared by every worktree of the user with the same
-  compiler and CPU priority, which exits after ten idle minutes. Its GC conserves memory (DOTNET_GCConserveMemory=9, and
+  compiler and CPU priority, started only by a run that compiles, which exits after ten idle minutes. Its GC conserves memory (DOTNET_GCConserveMemory=9, and
   workstation GC: DOTNET_gcServer=0, which compiles slower by the clock and uses less CPU and memory). CI, a Release
   build, and a machine with under 6 GiB available and no such server use one server per build, on a pipe named for the
   worktree and the build, stopped when the build ends. Setting UseSharedCompilation or SharedCompilationId replaces
-  all of this.
+  all of this. The server lives under the memory cap of the run that started it and ends when that run is stopped.
 
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
@@ -133,9 +133,15 @@ Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
-# Before the process policy, which turns shared compilation off wherever nothing has chosen.
-$compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot -Configuration $Configuration
 Set-MotifBuildProcessPolicy
+$compilerPipe = $null
+# Only a run that compiles starts a server, which keeps that run's memory cap. A caller's own choice stands.
+$startCompilerServer = {
+    if ($callerSharedCompilation -or $callerCompilationId) { return }
+    $env:UseSharedCompilation = $env:SharedCompilationId = $null
+    $script:compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot -Configuration $Configuration
+    if ($script:compilerPipe) { Start-MotifCompilerServer -PipeName $script:compilerPipe }
+}
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
 
 try {
@@ -156,7 +162,6 @@ try {
     }
     # A killed build leaves its server behind; the lock says no other build of this worktree is using one.
     $null = Stop-MotifCompilerServer -PipeName (Get-MotifCompilerPipePrefix -RepoRoot $repoRoot)
-    if ($compilerPipe) { Start-MotifCompilerServer -PipeName $compilerPipe }
 
 $stepTimes = [System.Collections.Generic.List[object]]::new()
 $stepClock = $null
@@ -313,11 +318,9 @@ if ($Project) {
     Invoke-StampedRestore -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects restore failed.'
     $buildTargets = @($buildTargets) + $sampleProjectsTarget
 }
-# Restore can outlast the idle limit.
-if ($compilerPipe) { Start-MotifCompilerServer -PipeName $compilerPipe }
 Invoke-MotifStampedCompile -RepoRoot $repoRoot -Configuration $Configuration -Target $buildTargets -Snapshot $treeSnapshot `
     -Force:$Force -BuildArgument $nodeArguments -OnSkip { param($label) Write-GateSkipped "dotnet build $label" } `
-    -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)" }
+    -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)"; . $startCompilerServer }
 if ($LASTEXITCODE -ne 0) { Exit-Run 1 }
 
 $script:buildSeconds = [Math]::Round($buildClock.Elapsed.TotalSeconds, 1)
