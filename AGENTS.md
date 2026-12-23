@@ -6,7 +6,7 @@
 
 ```
 ./build.ps1     # comment hygiene, then compile
-./test.ps1      # the above, then only the tests the diff can affect (all levels)
+./test.ps1      # the above, then a small set picked from the diff by name (all levels)
 ./test.ps1 -All # the above, then every test project at every level; CI runs this for you
 ```
 

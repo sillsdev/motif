@@ -38,13 +38,13 @@
   .PARAMETER All
   Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
   refused unless a -Filter narrows it, the -Project list is recorded at 1000 test-seconds or less
-  (tests/test-project-seconds.json), or -AllHere gives a reason. -Coverage, -RunShard and a -Project
+  (tests/test-project-seconds.json), or -AllHere gives a reason. -RunShard and a -Project
   list above that limit are refused the same way. No run builds the portable package: its one test,
   PortableWorkerPackageTests, is skipped with a line saying so, unless -Filter names it, as the package workflow does.
 
   .PARAMETER AllHere
   Run a refused selection on a developer machine, saying why: -AllHere "<reason>". Alone it implies -All; beside
-  -Project, -Coverage, -RunShard or -System it keeps their levels. The reason is printed and recorded in the receipt.
+  -Project, -RunShard or -System it keeps their levels. The reason is printed and recorded in the receipt.
 
   .PARAMETER Quarantined
   Run only the quarantined tests, at every level. A known flake is tagged [Trait("Quarantine", "#NNN")], or [Trait("QuarantineOffLinux", "#NNN")] when it fails only on
@@ -86,19 +86,8 @@
   nobody else wants. MSBuild nodes, xUnit threads per host and the halved shards are raised toward the core count,
   bounded by the memory budget; at normal priority the caps stay as they were. MOTIF_IDLE_CLASS=0 turns this off.
 
-  .PARAMETER Coverage
-  Collect line coverage with coverlet (restored on demand into the shared NuGet packages folder; no project
-  references it) and write coverage-summary.md and coverage-summary.json under
-  bin/<Configuration>/test-results/coverage/: one row per Motif assembly, plus a subtotal over every source file
-  in a Parsimony or Retirement folder. Off by default, and a normal run pays nothing for it. Instrumented
-  tests run slower, and the summary covers only the projects this run selected, so pair it with -Project.
-  Coverlet instruments the product assemblies in place and its trackers use machine-wide mutexes, so concurrent
-  test processes corrupt each other. -Coverage therefore runs one process per project and one project at a time
-  (no shards). If a process aborts or reports no results, no percentage is printed: the coverage is incomplete
-  and the process is named.
-
   .PARAMETER Changed
-  The default when no other scope switch (-All, -System, -Project, -Filter, -Coverage, -Quarantined, -RunShard,
+  The default when no other scope switch (-All, -System, -Project, -Filter, -Quarantined, -RunShard,
   -PlanShards) is given. Runs the test classes the diff adds or changes, the classes named after a changed source file
   (Foo.cs selects FooTests) and tests/test-smoke-classes.txt, at every level, one process per project; the diff runs to the
   working tree, untracked files included. The tooling regressions run when a tool, script or workflow changed. It misses
@@ -147,7 +136,7 @@
   any tool that reads TRX afterwards set it. Without it, a Linux run keeps results and the fixture cache in its
   RAM scratch and removes them when it ends; bin/<Configuration>/test-results then holds only a note and, if the
   run failed or was interrupted, failure-report.txt. A run that is killed leaves them in /dev/shm until the next
-  test run removes them. Windows, macOS, -Coverage, -HangDump and a run with MOTIF_TEST_NO_TMPFS=1 write
+  test run removes them. Windows, macOS, -HangDump and a run with MOTIF_TEST_NO_TMPFS=1 write
   bin/<Configuration>/test-results.
 
   On Linux the run records what it and the processes it waited for wrote to block devices (/proc/self/io).
@@ -169,7 +158,6 @@ param(
     [string[]] $Project,
     [string] $Filter,
     [switch] $AllowEmptyFilter,
-    [switch] $Coverage,
     [switch] $Changed,
     [string] $Base,
     [string] $PullRequestBase,
@@ -193,7 +181,7 @@ $Project = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $
 if ($PSBoundParameters.ContainsKey('Project') -and $Project.Count -eq 0) { throw '-Project names no test project.' }
 if ($PSBoundParameters.ContainsKey('AllHere')) {
     if (-not $AllHere.Trim()) { throw '-AllHere needs a reason: -AllHere "<why this machine must run it>".' }
-    if (-not ($Project -or $Coverage -or $RunShard -or $System)) { $All = [switch]::Present }
+    if (-not ($Project -or $RunShard -or $System)) { $All = [switch]::Present }
 }
 $gateClock = [Diagnostics.Stopwatch]::StartNew()
 $phaseClocks = @{}
@@ -232,7 +220,7 @@ $notMeasured = [Collections.Generic.List[string]]::new()
 Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
 $ciRun = Test-MotifCiRun
 # Refused before anything is locked, swept or built.
-if (-not (Confirm-MotifFullRun -All:$All -Coverage:$Coverage -RunShard $RunShard -Quarantined:$Quarantined `
+if (-not (Confirm-MotifFullRun -All:$All -RunShard $RunShard -Quarantined:$Quarantined `
         -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun `
         -ProjectSecondsPath (Join-Path $repoRoot 'tests/test-project-seconds.json'))) { exit 1 }
 $solution = Join-Path $repoRoot 'Motif.sln'
@@ -292,20 +280,20 @@ if ($All -and $System) { throw 'Choose either -All or -System.' }
 if ($Changed -and ($All -or $System -or $Project -or $Filter)) {
     throw '-Changed selects its own classes; do not combine it with -All, -System, -Project or -Filter.'
 }
-# A bare run tests what the diff can affect; every other scope switch names its own.
-if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $Coverage -or $Quarantined -or $RunShard -or $PlanShards -or $PullRequestBase)) {
+# A bare run tests classes picked from the diff by name; every other scope switch names its own.
+if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $Quarantined -or $RunShard -or $PlanShards -or $PullRequestBase)) {
     $Changed = [switch]::Present
 }
 if ($Explain -and -not $Changed) { throw '-Explain belongs to -Changed.' }
 if ($RunShard -and $PlanShards) { throw 'Choose either -RunShard or -PlanShards.' }
-if ($PullRequestBase -and ($Changed -or $System -or $Project -or $Filter -or $Coverage -or $Quarantined)) {
-    throw '-PullRequestBase selects its own classes; do not combine it with -Changed, -System, -Project, -Filter, -Coverage or -Quarantined.'
+if ($PullRequestBase -and ($Changed -or $System -or $Project -or $Filter -or $Quarantined)) {
+    throw '-PullRequestBase selects its own classes; do not combine it with -Changed, -System, -Project, -Filter or -Quarantined.'
 }
 if ($PullRequestBase -and -not ($PlanShards -or $RunShard)) { throw '-PullRequestBase is CI''s selection; give it with -PlanShards or -RunShard.' }
 # A pull request's selection is small, so more than two jobs would mostly repeat the host setup.
 if ($PullRequestBase -and $PlanShards -gt 2) { $PlanShards = 2 }
-if (($RunShard -or $PlanShards) -and ($Changed -or $Coverage)) {
-    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed or -Coverage.'
+if (($RunShard -or $PlanShards) -and $Changed) {
+    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed.'
 }
 $runShardIndex = $null
 $runShardCount = 0
@@ -550,11 +538,6 @@ $availableProcessors = [Environment]::ProcessorCount
 # 0.6 of the processors, one per 2 GB, at most twelve; see the help text. MOTIF_TEST_PROCESSES overrides.
 $projectConcurrency = Get-MotifTestProcessConcurrency -ProcessorCount $availableProcessors
 $projectConcurrencyCap = $projectConcurrency
-# Coverlet instruments the product directory in place: one instrumented process at a time.
-if ($Coverage) {
-    $projectConcurrency = 1
-    Write-Host '-Coverage: one test process at a time, no shards, so coverlet instruments the product assemblies once.'
-}
 # Longest shards first, by seconds per shard from tests/test-project-seconds.json.
 $projectSeconds = @{}
 $projectSecondsPath = Join-Path $repoRoot 'tests/test-project-seconds.json'
@@ -574,14 +557,12 @@ $testRuns = @(foreach ($testProject in $startOrder) {
     if ($changedClasses) { $runShards = [Math]::Min($runShards, $changedPlan.Projects[$testProject.Name].Shards) }
     elseif ($Filter -or $Quarantined) { $runShards = 1 }
     elseif (-not $All -and -not $idleClass) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
-    # With one project selected, shards past the process cap would only run as a short second wave.
-    if ($Coverage) { $runShards = 1 }
-    # A CI deal caps at six (TEST_SHARDS_MAX) so every runner derives the same labels.
+    # One project: no second wave past the process cap; a CI deal caps at six (TEST_SHARDS_MAX).
     if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $(if ($PlanShards -gt 0 -or $RunShard) { 6 } else { $projectConcurrency })) }
     for ($index = 0; $index -lt $runShards; $index++) {
         $label = if ($runShards -eq 1) { $testProject.Name } else { "$($testProject.Name).shard$index" }
         [pscustomobject]@{
-            Project = $testProject.Name; Label = $label; Assembly = $testProject.Assembly; CoverageSettings = ''
+            Project = $testProject.Name; Label = $label; Assembly = $testProject.Assembly
             Shard = if ($runShards -eq 1) { '' } else { "$index/$runShards" }
         }
     }
@@ -641,7 +622,7 @@ $phaseClocks['test slot wait'] = [Diagnostics.Stopwatch]::StartNew()
 # Linux takes the slot while choosing the scratch folder, so no slot is held while it waits for memory.
 if ($IsLinux) {
     # Result files are claimed only when they will lie in the run folder; a few MiB per shard were measured.
-    $resultBytes = if ($callerResultsRoot -or $Coverage -or $HangDump) { 0 } else { 64MB }
+    $resultBytes = if ($callerResultsRoot -or $HangDump) { 0 } else { 64MB }
     try {
         $scratch = Initialize-MotifLinuxScratchRoot -Processes $projectConcurrency -ArtifactBytes $resultBytes `
             -EnterSlot { Enter-MotifTestSlot -Directory $testSlotDirectory }
@@ -665,7 +646,7 @@ if (-not $diskResultsRoot.StartsWith($binRoot, [StringComparison]::OrdinalIgnore
     throw "Results path must stay under the repository bin directory: $diskResultsRoot"
 }
 $ramScratch = if ($IsLinux) { $testTemporaryDirectory }
-$resultsInRam = [bool] ($ramScratch -and -not $callerResultsRoot -and -not $Coverage -and -not $HangDump)
+$resultsInRam = [bool] ($ramScratch -and -not $callerResultsRoot -and -not $HangDump)
 $resultsRoot = if ($callerResultsRoot) {
     Get-MotifTestResultsDirectory -RepoRoot $repoRoot -Configuration $Configuration -Suffix $ResultsSuffix -Root $callerResultsRoot
 }
@@ -724,19 +705,11 @@ if (-not $env:MOTIF_PANGLOSS_EXE) {
     }
 }
 
-$coverageAdapter = ''
-$coverageSettings = ''
 $classSelectionFile = ''
 if ($changedClasses) {
     $classSelectionFile = Join-Path $resultsRoot 'class-selection.txt'
     Set-Content -LiteralPath $classSelectionFile -Value @($changedPlan.SelectionEntries)
     if ($capped) { Set-Content -LiteralPath (Join-Path $resultsRoot 'left-out-classes.txt') -Value $capped.LeftOut }
-}
-if ($Coverage) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifCoverage.psm1') -Force
-    Write-Step 'coverage collector'
-    $coverageAdapter = Install-MotifCoverageCollector -RepoRoot $repoRoot
-    $coverageSettings = Join-Path $repoRoot 'tools/coverage/coverage.runsettings'
 }
 
 # This one sweeps processes and kills the test run's, so it finishes first.
@@ -808,16 +781,15 @@ $jobs = foreach ($run in $testRuns) {
     $projectInput = Join-Path $resultsRoot "$($run.Label).stdin"
     $inputToken = "$($run.Label)-$([guid]::NewGuid().ToString('N'))"
     [IO.File]::WriteAllText($projectInput, $inputToken)
-    $runSettings = $coverageSettings
     $runAssembly = $run.Assembly
     Start-ThreadJob -Name $run.Label -ThrottleLimit $projectConcurrency `
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
-            $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
-            $runSettings, $testThreads, $(if ($run.Project -eq 'SIL.Motif.Tests.Cli') { $portablePrepare } else { $null }),
+            $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken,
+            $testThreads, $(if ($run.Project -eq 'SIL.Motif.Tests.Cli') { $portablePrepare } else { $null }),
             $classSelectionFile, $HangDump.IsPresent, $countingPython, $counterScript,
             (Join-Path $stepIoDirectory "$($run.Label).io") -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
-            $inputPath, $inputToken, $coverageAdapter, $coverageSettings, $threads, $portablePrepare,
+            $inputPath, $inputToken, $threads, $portablePrepare,
             $classSelectionFile, $hangDump, $countingPython, $counterScript, $counter)
         $projectClock = [Diagnostics.Stopwatch]::StartNew()
         if ($portablePrepare) {
@@ -864,10 +836,6 @@ $jobs = foreach ($run in $testRuns) {
         if ($IsLinux) { $arguments += ('"--Blame:CollectHangDump;TestTimeout={0}m;HangDumpType={1}"' -f $blameHangMinutes, $dumpType) }
         else { $arguments += @('--blame-hang-timeout', ('{0}m' -f $blameHangMinutes), '--blame-hang-dump-type', $dumpType) }
         if ($filter) { $arguments += @('--filter', ('"{0}"' -f $filter)) }
-        if ($coverageAdapter) {
-            $arguments += @('--collect', '"XPlat Code Coverage"', '--test-adapter-path', ('"{0}"' -f $coverageAdapter),
-                '--settings', ('"{0}"' -f $coverageSettings))
-        }
         # Passed to the test host alone: a thread job's own environment is shared with every other job.
         if ($shard) { $arguments += @('--environment', ('"MOTIF_TEST_SHARD={0}"' -f $shard)) }
         $arguments += @('--environment', ('"MOTIF_TEST_LEVELS={0}"' -f $levels))
@@ -939,7 +907,6 @@ $failed = $regressionFailed
 $emptyFilterProjects = 0
 $totals = @{ total = 0; passed = 0; failed = 0; notExecuted = 0 }
 $skipCategories = [ordered]@{ platform = 0; capture = 0; harness = 0; 'parser-absent' = 0; capability = 0; other = 0 }
-$incompleteCoverage = [System.Collections.Generic.List[string]]::new()
 $missingParserTests = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 foreach ($outcome in $outcomes) {
     $counters = @{ total = 0; passed = 0; failed = 0; notExecuted = 0 }
@@ -973,7 +940,7 @@ foreach ($outcome in $outcomes) {
     # A host that Blame aborted still prints a passing summary for the tests that ran, so the evidence is read too.
     $abortReasons = @(Get-MotifShardAbortReasons -ResultsDirectory $outcome.ResultsDirectory `
         -LogPaths @($outcome.Log, $outcome.ErrorLog) -ExitCode $outcome.ExitCode)
-    # A failed test still leaves full coverage; only crash evidence counts.
+    # A nonzero exit alone is what a failed test leaves; anything else here is crash evidence.
     $crashReasons = @($abortReasons | Where-Object { $_ -notmatch '^dotnet test exited with code' })
     # A filter that selects nothing is not a stale shard; the run-level rule below decides whether that fails.
     $userFiltered = [bool] ($Filter -or $Quarantined)
@@ -989,7 +956,6 @@ foreach ($outcome in $outcomes) {
     $stale = $counters.total -eq 0 -and -not $noneMatched
     # A host that ran no test exits 0, or 8 under the testing platform.
     $exitOk = $outcome.ExitCode -eq 0 -or ($noneMatched -and $outcome.ExitCode -eq 8)
-    if ($crashReasons.Count -gt 0 -or $stale -or (-not $exitOk -and $counters.failed -eq 0)) { $incompleteCoverage.Add($outcome.Name) }
     $ok = $exitOk -and -not $stale -and $abortReasons.Count -eq 0
     # The tests that never ran cannot be counted, so an aborted shard counts as one failure at least.
     if ($abortReasons.Count -gt 0 -and $counters.failed -eq 0) { $counters.failed = 1; $totals.failed++; $totals.total++ }
@@ -1049,16 +1015,6 @@ if ($packageLeftOut) {
 if ($missingParserTests.Count -gt 0) {
     Write-Host "Parser validation incomplete: $($missingParserTests.Count) PanGloss-dependent test(s) skipped because pangloss was not found." -ForegroundColor Yellow
 }
-if ($Coverage) {
-    $coverageSummary = Merge-MotifCoverage -ResultsDirectory $resultsRoot -OutputDirectory (Join-Path $resultsRoot 'coverage')
-    if ($incompleteCoverage.Count -gt 0) {
-        Write-Host ('  line coverage is incomplete, so no percentage is printed: {0} aborted or reported no results; partial per-assembly rows are in {1}' -f
-            ($incompleteCoverage -join ', '), (Join-Path $resultsRoot 'coverage/coverage-summary.md')) -ForegroundColor Red
-    }
-    else { Write-Host ('  line coverage: Parsimony and Retirement folders {0}% ({1} of {2} lines); per assembly in {3}' -f
-        $coverageSummary.parsimony.percent, $coverageSummary.parsimony.covered, $coverageSummary.parsimony.total,
-        (Join-Path $resultsRoot 'coverage/coverage-summary.md')) }
-}
 Write-PhaseDuration 'whole gate'
 $script:testSeconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
 
@@ -1081,7 +1037,7 @@ if ($failed) {
 Write-Host ''
 if ($capped) { Write-Host "Capped run passed: $($changedPlan.ClassCount) classes. NOT a full check; CI must pass before this merges." -ForegroundColor Yellow }
 elseif ($PullRequestBase) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (pull-request selection); the merge queue runs the full suite." -ForegroundColor Green }
-elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (-Changed, the default); CI runs the full suite." -ForegroundColor Green }
+elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (-Changed, the default). NOT the full suite; CI runs that." -ForegroundColor Green }
 elseif ($Project -and $All) { Write-Host "Tests OK: $($Project -join ', '), all levels; not the whole suite (no tooling regressions)." -ForegroundColor Green }
 elseif ($All) { Write-Host 'Tests OK: full suite.' -ForegroundColor Green }
 elseif ($System) { Write-Host 'Tests OK: System subset.' -ForegroundColor Green }

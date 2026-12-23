@@ -71,6 +71,11 @@ try {
     $shown = (Write-MotifSelection -Selection $tiny 6>&1 | Out-String)
     Assert-True ($shown -match 'NOT A FULL CHECK' -and $shown -match 'changed test classes alone') "the output says it plainly: $shown"
 
+    # More changed classes than one git command line takes.
+    1..250 | ForEach-Object { Write-TestClass "Bulk${_}Tests" }
+    Assert-True (@((Select-Now HEAD).Classes.Keys -like 'T.Bulk*').Count -eq 250) 'every class of a very large diff is selected'
+    Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/Bulk*')
+
     Write-RepoFile 'tools/Some.ps1' 'x'
     Assert-True ((Select-Now).Tooling) 'a changed tool runs the tooling regressions'
     Remove-Item (Join-Path $root 'tools/Some.ps1')
@@ -90,7 +95,7 @@ try {
     Assert-True ((Get-Refusal @{ All = $true; Project = 'P.Big' }) -match '2000 recorded') 'a whole project over the cap is refused'
     Assert-True ((Get-Refusal @{ All = $true; Project = 'P.Small', 'P.Other' }) -match '1100 recorded') 'listed projects add up'
     Assert-True ([bool] (Get-Refusal @{ All = $true; AllHere = '  ' })) 'a blank reason is no reason'
-    foreach ($refused in @(@{ Project = 'P.Big' }, @{ Project = 'p.big' }, @{ Coverage = $true }, @{ RunShard = '0/1' })) {
+    foreach ($refused in @(@{ Project = 'P.Big' }, @{ Project = 'p.big' }, @{ RunShard = '0/1' })) {
         Assert-True ((Get-Refusal $refused) -match '-AllHere "<reason>"') "refused: $($refused.Keys) $($refused.Values)"
     }
     Assert-True (((Confirm-MotifFullRun -All -CI $true 6>&1) | Out-String) -match 'CI is set') 'CI lifting the limit says so'
@@ -98,8 +103,8 @@ try {
         @{ All = $true; CI = $true }, @{ All = $true; Project = 'P.Big'; CI = $true },
         @{ All = $true; AllHere = 'CI is down' }, @{ All = $true; Project = 'P.Big'; Filter = 'FullyQualifiedName~X' },
         @{ All = $true; Project = 'P.Small' }, @{ All = $true; Quarantined = $true }, @{ All = $true; PlanShards = 4 },
-        @{ Project = 'P.Small' }, @{ Project = 'P.Big'; Filter = 'FullyQualifiedName~X' }, @{ Coverage = $true; Project = 'P.Small' },
-        @{ RunShard = '0/2'; Project = 'P.Small' }, @{ Coverage = $true; CI = $true }, @{ RunShard = '0/2'; CI = $true },
+        @{ Project = 'P.Small' }, @{ Project = 'P.Big'; Filter = 'FullyQualifiedName~X' },
+        @{ RunShard = '0/2'; Project = 'P.Small' }, @{ RunShard = '0/2'; CI = $true },
         @{ Project = 'P.Big'; AllHere = 'why' }, @{})) {
         Assert-True (-not (Get-Refusal $allowed)) "allowed: $(($allowed.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ' ')"
     }

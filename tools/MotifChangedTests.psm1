@@ -22,14 +22,13 @@ function Test-MotifCiRun { return [string] $env:CI -match '^(?i:true|1|yes)$' }
   Why test.ps1 must not start this run on a developer machine; empty when it may.
 
   .DESCRIPTION
-  -All, -Coverage, -RunShard and -Project are refused when what they select is recorded above the cap.
+  -All, -RunShard and -Project are refused when what they select is recorded above the cap.
   CI, a stated -AllHere reason, a -Filter run, -Quarantined and -PlanShards (which runs nothing) are allowed.
 #>
 function Get-MotifFullRunRefusal {
     [CmdletBinding()]
     param(
         [switch] $All,
-        [switch] $Coverage,
         [string] $RunShard,
         [switch] $Quarantined,
         [int] $PlanShards,
@@ -41,10 +40,9 @@ function Get-MotifFullRunRefusal {
         [double] $CapSeconds = $script:LocalCapSeconds
     )
     if ($CI -or "$AllHere".Trim() -or $Quarantined -or $PlanShards -gt 0 -or $Filter) { return '' }
-    if (-not ($All -or $Coverage -or $RunShard -or $Project)) { return '' }
+    if (-not ($All -or $RunShard -or $Project)) { return '' }
     $switches = @(
         if ($All) { '-All' }
-        if ($Coverage) { '-Coverage' }
         if ($RunShard) { "-RunShard $RunShard" }
         if ($Project) { "-Project $($Project -join ',')" }
     ) -join ' '
@@ -73,7 +71,6 @@ function Confirm-MotifFullRun {
     [CmdletBinding()]
     param(
         [switch] $All,
-        [switch] $Coverage,
         [string] $RunShard,
         [switch] $Quarantined,
         [int] $PlanShards,
@@ -118,10 +115,11 @@ function Get-MotifSourceTestClasses {
     param([Parameter(Mandatory)][string] $RepoRoot, [string[]] $Pathspec = @('tests/*.cs'))
     $attribute = '\[\s*(?:\w+\.)*\w*(?:Fact|Theory)\w*\s*[\(\]]'
     $candidate = '\[[^]]*(Fact|Theory)'
-    $grep = @('grep', '-l', '-E', '--untracked', '-e', $candidate, '--') + $Pathspec
+    $grep = @('grep', '-l', '-E', '--untracked', '-e', $candidate, '--')
     $result = [System.Collections.Generic.List[object]]::new()
     $inactive = @{}
-    foreach ($line in @(& git -C $RepoRoot @grep 2>$null)) {
+    $found = @(for ($i = 0; $i -lt $Pathspec.Count; $i += 100) { & git -C $RepoRoot @grep @($Pathspec | Select-Object -Skip $i -First 100) 2>$null })
+    foreach ($line in $found) {
         $path = [string] $line
         if ($path -notmatch '^tests/(SIL\.Motif\.Tests\.(?!Support$)[^/]+)/') { continue }
         $project = $Matches[1]
@@ -194,8 +192,11 @@ function Select-MotifTests {
         @($present | Where-Object { $_ -notmatch '^tests/' } | ForEach-Object { "$(([IO.Path]::GetFileName($_) -split '\.')[0])Tests" }) |
         Where-Object { $_ -match '^\w+$' } | Sort-Object -Unique)
     $declaring = @(if ($wanted) {
-            & git -C $RepoRoot grep -l -w --untracked -E -e "class[[:space:]]+($($wanted -join '|'))" -- 'tests/*.cs' 2>$null |
-                ForEach-Object { [string] $_ }
+            # In batches: Windows limits a command line to 32,767 characters.
+            for ($i = 0; $i -lt $wanted.Count; $i += 100) {
+                & git -C $RepoRoot grep -l -w --untracked -E -e "class[[:space:]]+($(($wanted | Select-Object -Skip $i -First 100) -join '|'))" -- 'tests/*.cs' 2>$null |
+                    ForEach-Object { [string] $_ }
+            }
         })
     $files = @(@($declared.Keys) + $declaring | Sort-Object -Unique)
     $testClasses = @(if ($files) { Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Pathspec @($files | ForEach-Object { ":(literal)$_" }) })
