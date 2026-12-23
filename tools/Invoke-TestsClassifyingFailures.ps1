@@ -12,6 +12,13 @@
   .PARAMETER Project
   Test projects to run, passed to test.ps1 -Project. Omit for the whole suite.
 
+  .PARAMETER PullRequestBase
+  Passed to test.ps1 -PullRequestBase: run the pull-request selection against this commit instead of the whole suite.
+
+  .PARAMETER MissBase
+  A merge-queue run's base commit. Failed test classes that the pull-request selection of the same diff leaves out are named
+  in one step-summary line, so the selection's miss rate can be counted.
+
   .PARAMETER RunShard
   Run only shard K of N of the selected test runs (test.ps1 -RunShard K/N). The rerun runs only the failed tests, whatever the shard.
 
@@ -29,6 +36,8 @@ param(
     [string] $Configuration = 'Release',
     [string[]] $Project,
     [string] $RunShard,
+    [string] $PullRequestBase,
+    [string] $MissBase,
     [switch] $FileIssues,
     [switch] $FileBroken,
     [int] $MaxRerun = 25,
@@ -51,13 +60,23 @@ function Add-Summary([string[]] $Line) {
     if ($env:GITHUB_STEP_SUMMARY) { $Line | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY }
 }
 
-$arguments = @('-NoProfile', '-File', $TestScript, '-Configuration', $Configuration, '-SkipBuild', '-All')
+$arguments = @('-NoProfile', '-File', $TestScript, '-Configuration', $Configuration, '-SkipBuild')
+$arguments += if ($PullRequestBase) { @('-PullRequestBase', $PullRequestBase) } else { @('-All') }
 if ($Project) { $arguments += @('-Project', ($Project -join ',')) }
 if ($RunShard) { $arguments += @('-RunShard', $RunShard) }
 & pwsh @arguments 2>&1 | Tee-Object -FilePath $log
 if ($LASTEXITCODE -eq 0) { exit 0 }
 
 $failed = @(Get-MotifFailedTests -ResultsDirectory $resultsDirectory)
+if ($MissBase -and $failed.Count -gt 0) {
+    try {
+        Import-Module (Join-Path $PSScriptRoot 'MotifChangedTests.psm1') -Force
+        $selection = Select-MotifPullRequestTests -RepoRoot $repoRoot -Base $MissBase -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt')
+        $missed = @(Get-MotifMissedClasses -Selection $selection -FailedTest @($failed.BaseName))
+        if ($missed) { Add-Summary "Pull-request selection miss: $($missed -join ', ') failed here and was not selected for the pull request." }
+    }
+    catch { Write-Host "::warning title=pull-request selection::The miss could not be worked out: $($_.Exception.Message)" }
+}
 if (Test-MotifNonTestFailure -LogLine @(Get-Content -LiteralPath $log)) {
     Write-Host 'The run failed for a reason other than failed tests (crashed or hung host, tooling regression); no rerun.'
     exit 1
