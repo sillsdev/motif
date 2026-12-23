@@ -128,26 +128,24 @@ public static class ReadStateCommands
             request.AssessmentIds);
         if (request.IsRead is null)
         {
-            var valid = ValidateReadRecords(current.Projection, text, assessmentDigests, saved);
+            var valid = ValidateReadRecords(current.Projection, text, assessmentDigests, saved, out var waiting);
             if (pruneInvalidReads)
             {
-                Revalidate(repository, saved, valid);
-                return Complete(Success(repository.GetForText(request.TextId)
-                    .Select(record => record.Occurrence).ToArray(), hasBaseline: true));
+                Revalidate(repository, saved, valid, waiting);
+                return Complete(Success(Shown(waiting), hasBaseline: true));
             }
             return Complete(Success(valid.Select(item => item.Occurrence).Distinct().ToArray(),
                 hasBaseline: true));
         }
 
-        Revalidate(repository, saved,
-            ValidateReadRecords(current.Projection, text, assessmentDigests, saved));
+        var checkedReads = ValidateReadRecords(current.Projection, text, assessmentDigests, saved, out var unmeasured);
+        Revalidate(repository, saved, checkedReads, unmeasured);
 
         var targets = request.Occurrences ?? AllOccurrences(text);
         if (request.IsRead == false)
         {
             foreach (var target in targets) repository.Delete(target);
-            return Complete(Success(repository.GetForText(request.TextId)
-                .Select(record => record.Occurrence).ToArray(), hasBaseline: true));
+            return Complete(Success(Shown(unmeasured), hasBaseline: true));
         }
 
         var fingerprints = new List<(OccurrenceAnchor Occurrence, ReadOccurrenceFingerprint Fingerprint)>();
@@ -167,18 +165,22 @@ public static class ReadStateCommands
         foreach (var (occurrence, fingerprint) in fingerprints)
             repository.Upsert(new ReadOccurrenceRecord(occurrence, JsonSerializer.Serialize(fingerprint, JsonOptions)));
 
-        return Complete(Success(repository.GetForText(request.TextId)
-            .Select(record => record.Occurrence).ToArray(), hasBaseline: true, skipped));
+        unmeasured.ExceptWith(targets);
+        return Complete(Success(Shown(unmeasured), hasBaseline: true, skipped));
+
+        OccurrenceAnchor[] Shown(HashSet<OccurrenceAnchor> hidden) => repository.GetForText(request.TextId)
+            .Select(record => record.Occurrence).Where(occurrence => !hidden.Contains(occurrence)).ToArray();
     }
 
     private static void Revalidate(ReadStateRepository repository, IReadOnlyList<ReadOccurrenceRecord> saved,
-        IReadOnlyList<ReadOccurrenceValidation> valid)
+        IReadOnlyList<ReadOccurrenceValidation> valid, IReadOnlySet<OccurrenceAnchor> unmeasured)
     {
         var byOriginal = valid.ToDictionary(item => item.Original);
         foreach (var record in saved)
         {
             if (!byOriginal.TryGetValue(record.Occurrence, out var current))
             {
+                if (unmeasured.Contains(record.Occurrence)) continue;
                 repository.Delete(record.Occurrence);
                 continue;
             }
@@ -193,8 +195,10 @@ public static class ReadStateCommands
 
     private static IReadOnlyList<ReadOccurrenceValidation> ValidateReadRecords(TextWordsProjection projection,
         TextWordsProjectedText text, IReadOnlyDictionary<string, string> assessmentDigests,
-        IReadOnlyList<ReadOccurrenceRecord> saved)
+        IReadOnlyList<ReadOccurrenceRecord> saved, out HashSet<OccurrenceAnchor> unmeasured)
     {
+        // A mark whose words have no result on this Baseline cannot be judged yet, so it is hidden but not deleted.
+        unmeasured = [];
         var valid = new List<ReadOccurrenceValidation>(saved.Count);
         foreach (var record in saved)
         {
@@ -206,9 +210,15 @@ public static class ReadStateCommands
                     !OccurrenceFitEvidenceResolver.TryReanchor(expected.Occurrence, projection, out var anchor) ||
                     CaptureFingerprint(projection, text, anchor, assessmentDigests,
                         out var current) != FingerprintStatus.Current ||
-                    expected.WordformDigest != current.WordformDigest ||
-                    !expected.Assessments.SequenceEqual(current.Assessments))
+                    expected.WordformDigest != current.WordformDigest)
                 {
+                    continue;
+                }
+                if (!expected.Assessments.SequenceEqual(current.Assessments))
+                {
+                    if (expected.Assessments.Select(item => item.Form).SequenceEqual(current.Assessments.Select(item => item.Form)) &&
+                        expected.Assessments.Zip(current.Assessments).All(pair => pair.Second.Digest is null || pair.First == pair.Second))
+                        unmeasured.Add(record.Occurrence);
                     continue;
                 }
                 valid.Add(new ReadOccurrenceValidation(record.Occurrence, anchor, current));

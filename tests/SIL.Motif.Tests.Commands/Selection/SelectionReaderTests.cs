@@ -1095,6 +1095,61 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(hasCachedFits, ReadPendingFitRows(database).Count > 0);
     }
 
+    [Fact]
+    public void ReadMarksSurviveAStoreUpgradeAndReturnOnceTheWordsAreMeasuredAgain()
+    {
+        Directory.CreateDirectory(_root);
+        using var cache = pristine.NewScratch();
+        var text = SeededProject.SeedText(cache, pristine.Seed);
+        var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(text.FirstParagraphId);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = true);
+        new FwDataProjectLoader().SavePrivate(cache);
+        var projectPath = cache.ProjectId.Path;
+        var managedRoot = Path.Combine(_root, "managed");
+        Directory.CreateDirectory(managedRoot);
+        var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
+        var catalog = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0));
+        using (var database = catalog.OpenOwned(project))
+            new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
+                new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
+
+        BaselineToken Measure(string? id)
+        {
+            var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
+            Assert.True(capture.Succeeded, capture.Refusal?.Message);
+            if (id is null) return capture.Value!.Token;
+            using var database = catalog.OpenOwned(project);
+            RecordSelectionAssessment(database, project, capture.Value!.Token, id, null, DateTimeOffset.UtcNow);
+            return capture.Value.Token;
+        }
+
+        CommandOutcome<WordReadStateResponse> ReadState(BaselineToken token, bool? isRead = null,
+            IReadOnlyList<OccurrenceAnchor>? occurrences = null) => ReadStateCommands.Execute(
+                new WordReadStateRequest(projectPath, text.TextId, IsRead: isRead, Occurrences: occurrences)
+                { ExpectedContext = new ExpectedContext(token) });
+
+        var before = Measure("before-upgrade");
+        var marked = ReadState(before, isRead: true);
+        Assert.True(marked.Succeeded, marked.Refusal?.Message);
+        Assert.NotEmpty(marked.Value!.ReadOccurrences);
+        var store = ProjectDatabaseCatalog.DatabasePathFor(project);
+        StoreFiles.Quiesce(store);
+        using (var db = OlderStoreFixture.Open(store))
+            OlderStoreFixture.Execute(db, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
+        catalog.OpenOwned(project).Dispose();
+
+        // Unmeasured words cannot be checked yet, and editing another mark must not erase theirs.
+        var unmeasured = Measure(null);
+        var another = marked.Value.ReadOccurrences[0] with { Index = 999 };
+        var other = ReadState(unmeasured, isRead: false, occurrences: [another]);
+        Assert.True(other.Succeeded, other.Refusal?.Message);
+
+        var after = Measure("after-upgrade");
+        var read = ReadState(after);
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(marked.Value.ReadOccurrences, read.Value!.ReadOccurrences);
+    }
+
     [Theory]
     [InlineData("incomplete")]
     [InlineData("missing")]

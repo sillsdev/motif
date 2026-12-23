@@ -17,6 +17,7 @@ internal static class StoreCarry
         "NamedSelections", "DefaultSelection", "ParsimonySelection",
         "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
         "Corpora", "CorpusDocuments",
+        "ReadOccurrences",
     ];
 
     /// <summary>One-row tables whose authored columns are copied onto the row a fresh store already has.</summary>
@@ -32,7 +33,7 @@ internal static class StoreCarry
             "IndexedCorpusDocuments", "IndexedCorpusForms", "IndexedCorpusOccurrences", "IndexedCorpusShardWeights", "IndexedCorpusWeights"),
         Group("Re-reading the Source passages from the project", "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces"),
         Group("Running the parser again over the words", "ParserRefusals", "GrammarCoverageSegmentations", "GrammarCoverageMeasurements",
-            "GrammarCoverageNoAnalysisRank", "CorpusScreenSummaries", "ReadOccurrences"),
+            "GrammarCoverageNoAnalysisRank", "CorpusScreenSummaries"),
         Group("Running a Trial or Baseline again, which makes the Assessments", "AssessmentInvocations", "Assessments", "AssessmentWordPayloads",
             "AssessmentWordSetBindings", "AssessedWords", "ParsedAnalyses", "AssessmentPins",
             "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies",
