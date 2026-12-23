@@ -28,6 +28,10 @@ internal sealed record SourceIndexIdentity(string Folder, string Context, string
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SourceFolderInputs? UnavailableInputs { get; init; }
 
+    /// <summary>Everything this generation was built from (<see cref="SourceIndexInputs"/>); null forces a rebuild.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? InputDigest { get; init; }
+
     public static SourceFileStamp[] Metadata(string folder) => Directory.EnumerateFiles(folder)
         .OrderBy(Path.GetFileName, StringComparer.Ordinal).Select(path => ReadStamp(path, observeFailure: false)).ToArray();
 

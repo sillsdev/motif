@@ -40,14 +40,16 @@ internal static class FieldWorksTextsIndex
 
     /// <summary>Builds from the supplied saved cache and publishes only if the project is still the one captured.</summary>
     public static bool Build(MotifDatabase database, LcmCache cache, string writingSystem,
-        ProgressSourceIdentity projectIdentity, CancellationToken cancellationToken = default)
+        ProgressSourceIdentity projectIdentity, CancellationToken cancellationToken = default,
+        string? inputDigest = null)
     {
         var repository = new SourceIndexRepository(database);
         var previous = repository.ReadState(SourceId);
         var earlier = previous is { } p && p.Kind == Kind && p.TokenizerVersion == TokenizerVersion && p.AnchorVersion == AnchorVersion
             ? repository.ReadPassages(SourceId).ToDictionary(passage => passage.PassageId, StringComparer.Ordinal)
             : null;
-        var identity = new SourceIndexIdentity("", "", "", "Active", writingSystem, projectIdentity.Serialize(), []);
+        var identity = new SourceIndexIdentity("", "", "", "Active", writingSystem, projectIdentity.Serialize(), [])
+            { InputDigest = inputDigest };
         var state = new SourceIndexState(SourceId, Kind, Guid.NewGuid().ToString("N"), "", identity.Serialize(),
             "ready", TokenizerVersion, AnchorVersion);
         using var builder = SourceIndexStage.Begin(state, earlier is null ? null : database.FullPath);

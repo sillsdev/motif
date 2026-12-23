@@ -146,33 +146,50 @@ public sealed class SourceIndexRepository(MotifDatabase database)
         return Publish(stage, expectedGeneration);
     }
 
-    /// <summary>Copies an already built stage under one short publication transaction.</summary>
+    /// <summary>Runs inside the publication transaction once it has started to change rows.</summary>
+    internal static readonly AsyncLocal<Action?> Publishing = new();
+
+    /// <summary>
+    /// Makes the Source's rows equal to an already built stage under one short transaction, writing only the rows
+    /// that differ.
+    /// </summary>
     public bool Publish(SourceIndexStage stage, string? expectedGeneration = null)
     {
         using var connection = database.OpenConnection();
         using (var attach = connection.CreateCommand())
         {
-            attach.CommandText = "ATTACH DATABASE $path AS source_stage;";
-            attach.Parameters.AddWithValue("$path", stage.Path);
+            attach.CommandText = "ATTACH DATABASE ':memory:' AS source_stage;";
             attach.ExecuteNonQuery();
         }
         try
         {
+            stage.Connection.BackupDatabase(connection, "source_stage", "main");
             using var transaction = connection.BeginTransaction();
             var old = ReadState(connection, transaction, stage.State.SourceId);
             if (expectedGeneration is not null && (old?.Generation ?? "") != expectedGeneration) return false;
-            foreach (var table in new[] { "SourceWordPlaces", "SourcePassages", "SourceWordforms", "SourceIndexState" })
+            void Run(string sql)
             {
-                using var delete = Command(connection, transaction, $"DELETE FROM {table} WHERE SourceId=$source;", stage.State.SourceId);
-                delete.ExecuteNonQuery();
+                using var command = Command(connection, transaction, sql, stage.State.SourceId);
+                command.ExecuteNonQuery();
             }
-            foreach (var table in new[] { "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces" })
-            {
-                using var copy = connection.CreateCommand();
-                copy.Transaction = transaction;
-                copy.CommandText = $"INSERT INTO main.{table} SELECT * FROM source_stage.{table};";
-                copy.ExecuteNonQuery();
-            }
+            // Children go before parents; a changed place is deleted and inserted again, so no anchor collides.
+            Run("DELETE FROM main.SourceWordPlaces AS m WHERE m.SourceId=$source AND NOT EXISTS (" +
+                "SELECT 1 FROM source_stage.SourceWordPlaces s WHERE s.SourceId=m.SourceId AND s.PassageId=m.PassageId " +
+                "AND s.Ordinal=m.Ordinal AND s.Anchor=m.Anchor AND s.Verse=m.Verse AND s.Surface=m.Surface " +
+                "AND s.WordformKey=m.WordformKey AND s.ReadingKey IS m.ReadingKey AND s.Signature IS m.Signature " +
+                "AND s.State=m.State);");
+            Publishing.Value?.Invoke();
+            Run("DELETE FROM main.SourcePassages AS m WHERE m.SourceId=$source AND NOT EXISTS (" +
+                "SELECT 1 FROM source_stage.SourcePassages s WHERE s.SourceId=m.SourceId AND s.PassageId=m.PassageId);");
+            Run("DELETE FROM main.SourceWordforms AS m WHERE m.SourceId=$source AND NOT EXISTS (" +
+                "SELECT 1 FROM source_stage.SourceWordforms s WHERE s.SourceId=m.SourceId AND s.WordformKey=m.WordformKey);");
+            Run(Upsert("SourcePassages", "SourceId,PassageId", "Locator", "ContentHash", "TotalPlaces", "EligiblePlaces"));
+            Run(Upsert("SourceWordforms", "SourceId,WordformKey", "WritingSystem", "Normalized", "Display", "FieldWorksId"));
+            Run("INSERT INTO main.SourceWordPlaces SELECT * FROM source_stage.SourceWordPlaces AS s WHERE " +
+                "s.SourceId=$source AND NOT EXISTS (SELECT 1 FROM main.SourceWordPlaces m WHERE m.SourceId=s.SourceId " +
+                "AND m.PassageId=s.PassageId AND m.Ordinal=s.Ordinal);");
+            Run("DELETE FROM main.SourceIndexState WHERE SourceId=$source;");
+            Run("INSERT INTO main.SourceIndexState SELECT * FROM source_stage.SourceIndexState WHERE SourceId=$source;");
             transaction.Commit();
             return true;
         }
@@ -183,6 +200,11 @@ public sealed class SourceIndexRepository(MotifDatabase database)
             detach.ExecuteNonQuery();
         }
     }
+
+    private static string Upsert(string table, string key, params string[] columns) =>
+        $"INSERT INTO main.{table} SELECT * FROM source_stage.{table} WHERE SourceId=$source " +
+        $"ON CONFLICT({key}) DO UPDATE SET " + string.Join(",", columns.Select(c => $"{c}=excluded.{c}")) +
+        " WHERE " + string.Join(" OR ", columns.Select(c => $"{table}.{c} IS NOT excluded.{c}")) + ";";
 
     private static string? Nullable(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
 

@@ -527,6 +527,21 @@ public sealed class SourceIndexRefreshTests : IDisposable
         Assert.Equal(new[] { limit }, observed);
     }
 
+    [Fact]
+    public void AReusedChapterSpellsItsWordformsAsAFullRebuildWould()
+    {
+        var book = Path.Combine(_source.Folder, "41MAT.SFM");
+        const string second = "\\c 2\n\\p\n\\v 1 zorble\n";
+        File.WriteAllText(book, "\\id MAT Invented\n\\c 1\n\\p\n\\v 1 Zorble\n" + second);
+        Assert.True(Build());
+
+        File.WriteAllText(book, "\\id MAT Invented\n\\c 1\n\\p\n\\v 1 plimsy\n" + second);
+        Assert.True(Build());
+
+        var place = Assert.Single(new SourceIndexRepository(_database).ReadPage(_entry.Id, "MAT 2", 0, 10));
+        Assert.Equal("zorble", place.Wordform.Display);
+    }
+
     private static readonly string[] Digits = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 
     private bool Build() => SourceIndexRefresh.Build(_database, _entry, _source.Folder, "qaa",
