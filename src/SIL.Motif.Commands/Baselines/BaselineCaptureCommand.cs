@@ -42,7 +42,7 @@ public sealed record BaselineCaptureRequest(string ProjectPath, bool NoBackgroun
 /// </para>
 /// <para>
 /// This command is synchronous: it captures, publishes, and returns within one call. By default it also
-/// queues the Source index refresh, and each front end then queues the Parsimony Baseline bundle prebuild and
+/// queues the Source index refresh, and each front end then queues the Baseline's Parsimony summary and
 /// wakes the runner. With <see cref="BaselineCaptureRequest.NoBackground"/> it queues nothing, and the front ends
 /// queue and wake nothing, so no job commits after the call returns.
 /// </para>

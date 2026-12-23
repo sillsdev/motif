@@ -124,8 +124,8 @@ internal static class AgentTools
                 var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(c.ProjectPath, noBackground));
                 if (captured.Succeeded && !noBackground)
                 {
-                    _ = BaselineBundlePrebuild.QueueAfterCapture(c.ProjectPath, c.JobParserPath);
-                    if (BaselineBundlePrebuild.NeedsRunner(c.ProjectPath, captured.Value!)) c.StartRunner();
+                    _ = BaselineSummaryPrebuild.QueueAfterCapture(c.ProjectPath, c.JobParserPath);
+                    if (BaselineSummaryPrebuild.NeedsRunner(c.ProjectPath, captured.Value!)) c.StartRunner();
                 }
                 return Task.FromResult(ToolOutcome.From(captured,
                     _ => "Now read with motif_query or motif_overview."));
@@ -847,7 +847,7 @@ internal static class AgentTools
                 ("wait_seconds", Schema.Integer("How long to wait for the result. Default 40.", 1, 300), false),
                 ("wait_terminal", Schema.Boolean("Cancel the job on timeout and wait for its execution to end."), false),
                 ("effects", Schema.Boolean("Include the complete operation and effects lists in the result."), false),
-                ("no_background", Schema.Boolean("True queues no Parsimony Baseline bundle job when the Dry Run runs, so nothing commits after the tool returns."), false),
+                ("no_background", Schema.Boolean("True keeps the Dry Run foreground only, so nothing commits after the tool returns."), false),
                 ..Schema.Verbosity()]),
             false,
             false,

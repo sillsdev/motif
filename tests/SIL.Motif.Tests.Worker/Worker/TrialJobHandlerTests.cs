@@ -706,6 +706,40 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.StartsWith(memory, output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task TheQueuedSummaryJobKeepsTheSummaryWritesNoBundleAndWaitsBehindATrial()
+    {
+        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "summary-parser"));
+        using var invoker = new PanGlossInvoker(parserPath);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var workspaceKey = ProjectWorkspaceKey.Compute(_project);
+        var loop = ProjectJobHandlers.CreateLoop(_database, _baselines, workspaceKey, _project,
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath },
+            invoker, "summary", lanes, new FileDefaultProposalChecksStore(
+                Path.Combine(_root, "preferences", "default-proposal-checks.json")));
+        var baseline = _baselines.GetCurrentPublished(workspaceKey)!;
+        var summary = BaselineSummaryJob.Enqueue(_database, workspaceKey, baseline.Token, parserPath)!;
+        await loop.RunUntilIdleAsync(CancellationToken.None);
+
+        Assert.Equal(JobStatus.Completed, _jobs.Get(summary)!.Status);
+        Assert.NotNull(BaselineParsimonyFile.Read(baseline.FwDataPath, baseline.Token, parserPath));
+        using var connection = _database.OpenConnection();
+        using var count = connection.CreateCommand();
+        count.CommandText = "SELECT (SELECT COUNT(*) FROM ParsimonyBundles) + " +
+            "(SELECT COUNT(*) FROM Jobs WHERE Kind = 'parsimony-report');";
+        Assert.Equal(0L, count.ExecuteScalar());
+
+        var later = new BaselineToken(baseline.Token.ProjectIdentity, "sha256:" + new string('3', 64),
+            baseline.Token.ProjectionVersion, baseline.Token.CapturedUtc, "sha256:" + new string('4', 64));
+        Assert.NotNull(BaselineSummaryJob.Enqueue(_database, workspaceKey, later, parserPath));
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "summary");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var trial = CreateTrialJob(proposalJson, words: [], startRunning: false);
+        Assert.Equal(trial.JobId, new JobClaims(_database, parserKey: ParserIdentity.KeyOf(parserPath))
+            .PeekHead(workspaceKey, DateTimeOffset.UtcNow.ToString("O"))!.Value.JobId);
+    }
+
     private sealed class RecordingBatches(IPanGlossInvoker inner) : IPanGlossInvoker
     {
         public List<(string? Snapshot, string? Output)> Discarded { get; } = [];

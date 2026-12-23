@@ -1854,9 +1854,9 @@ try
                     result = RenderCommand(captured);
                     if (result.ExitCode == 0 && !captureNoBackground)
                     {
-                        _ = BaselineBundlePrebuild.QueueAfterCapture(
+                        _ = BaselineSummaryPrebuild.QueueAfterCapture(
                             captureProject, JobRunnerLaunchOptions.FromEnvironment().ParserPath);
-                        if (BaselineBundlePrebuild.NeedsRunner(captureProject, captured.Value!))
+                        if (BaselineSummaryPrebuild.NeedsRunner(captureProject, captured.Value!))
                             startRunner(captureProject, Warn);
                     }
                     break;

@@ -80,22 +80,22 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.Equal("baseline.owned-root-violation", outcome.Refusal!.Code);
     }
 
-    // The prebuild is queued right after Capture, with no not-before, once per Baseline, and only with a parser.
+    // No wait for the summary: one small job, once per Baseline, and only with a parser.
     [Fact]
-    public void ACaptureQueuesTheBaselineBundlePrebuildOnceWithNoDelay()
+    public void ACaptureQueuesOnlyTheSmallSummaryJobAndOnce()
     {
         var fwDataPath = _pristine.CopyProjectFile();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), NewManagedRoot()).Succeeded);
 
-        Assert.False(BaselineBundlePrebuild.QueueAfterCapture(fwDataPath, parserPath: null));
-        Assert.True(BaselineBundlePrebuild.QueueAfterCapture(fwDataPath, "/parser/pangloss"));
-        Assert.False(BaselineBundlePrebuild.QueueAfterCapture(fwDataPath, "/parser/pangloss"));
+        Assert.False(BaselineSummaryPrebuild.QueueAfterCapture(fwDataPath, parserPath: null));
+        Assert.True(BaselineSummaryPrebuild.QueueAfterCapture(fwDataPath, "/parser/pangloss"));
+        Assert.False(BaselineSummaryPrebuild.QueueAfterCapture(fwDataPath, "/parser/pangloss"));
 
         var queued = ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, project) =>
             SIL.Motif.Contract.Commands.CommandOutcome<string>.Success(string.Join(",",
-                new JobRepository(database).ListByProjectAndKind(ProjectWorkspaceKey.Compute(project), "parsimony-report")
-                    .Select(job => job.Status + ":" + (job.NotBeforeUtc ?? "none")))));
-        Assert.Equal("Queued:none", queued.Value);
+                new JobRepository(database).ListActive(ProjectWorkspaceKey.Compute(project))
+                    .Select(job => job.Kind).Where(kind => kind.StartsWith("parsimony", StringComparison.Ordinal)))));
+        Assert.Equal("parsimony-summary", queued.Value);
     }
 
     // The window lists Known projects from the same store the CLI fills, so capture itself must fill it.
