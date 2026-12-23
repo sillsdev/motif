@@ -370,6 +370,7 @@ public class FwDataProjectLoader
                 if (HoldsProjectFileForTest(fwDataFilePath))
                     throw new IOException("Injected sharing violation.", unchecked((int)0x80070020));
                 var cache = ExclusiveXmlCache.Open(MachineScope.FullPath(fwDataFilePath), lcmDirectories, progress, allowMigration);
+                CostTally.CountProjectLoad();
                 OpenedProjects.Add(cache, new OpenedProject(MachineScope.FullPath(fwDataFilePath), mode, lease));
                 return cache;
             }, Thread.Sleep);
