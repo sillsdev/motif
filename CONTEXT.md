@@ -568,7 +568,7 @@ know, at no cost to the Proposal's state: a Trial freezes nothing, edits continu
 Proposal may have many at different points in its life. What a Trial measured is identified by the
 content it ran against, so two Trials either side of an edit are distinguishable and comparable.
 A Trial parses the Proposal's Affected Set and a seeded canary from outside it, or every word of the Texts and the corpus:
-with `--scope all`, and by default when finding the set would cost half as much as parsing everything or more. It freezes which universe it parsed, how many words and why, and never silently parses fewer; a set
+with `--scope all`, and by default when the project's records do not say that finding the set pays for itself. It freezes which universe it parsed, how many words and why, and never silently parses fewer; a set
 Motif cannot compute soundly falls back to the whole corpus and says so.
 _Avoid_: run, attempt, test, experiment, evaluation
 
