@@ -31,7 +31,7 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>The window's Review and <c>motif apply</c> must reach the same Readiness verdict from the same store.</summary>
 public sealed class ReviewReadinessParityTests : IDisposable
 {
-    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private static readonly string[] ReadinessRefusals = ["apply.not-ready", "apply.regression", "apply.dry-run-missing", "apply.dropped-grammar"];
 
     private readonly string _root = MachineScope.Scratch("SIL.Motif.ReviewReadinessParityTests",

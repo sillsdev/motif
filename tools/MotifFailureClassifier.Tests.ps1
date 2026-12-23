@@ -53,7 +53,7 @@ try {
     Assert-True (@($calls | Where-Object { $_ -like 'issue create --title Failing test: N.C.Fails --label failing-test*' }).Count -eq 1) 'A new broken test did not create an issue.'
     $calls.Clear()
     Publish-MotifTestIssue -Kind Nightly -TestName 'package-windows' -RunUrl 'https://run' -Gh $none
-    Assert-True (@($calls | Where-Object { $_ -like 'issue create --title Nightly failure: package-windows --label failing-test --body The nightly job failed: package-windows*https://run' }).Count -eq 1) 'A failed nightly job did not create an issue.'
+    Assert-True (@($calls | Where-Object { $_ -like 'issue create --title Nightly failure: package-windows --label failing-test --body The nightly job failed: package-windows*https://run*a person closes it*' }).Count -eq 1) 'A failed nightly job did not create an issue.'
     $calls.Clear()
     $open = { param($a) $calls.Add($a -join ' '); if ($a[1] -eq 'list') { '[{"number":7,"title":"Flaky test: N.C.Fails"},{"number":8,"title":"Flaky test: N.C.Fails2"}]' } }
     Publish-MotifTestIssue -Kind Flaky -TestName 'N.C.Fails' -RunUrl 'https://run' -Gh $open
@@ -65,7 +65,11 @@ try {
     New-Trx (Join-Path $artifacts 'test-results-macos-15/test-results/P.Mac/P.Mac.trx') $many
     New-Trx (Join-Path $artifacts 'test-results-macos-15/test-results-rerun-1/P.Mac/P.Mac.trx') @{ 'N.C.Rerun' = 'Failed' }
     New-Item -ItemType Directory -Path (Join-Path $artifacts 'shard-results-2') -Force | Out-Null
-    Set-Content -LiteralPath (Join-Path $artifacts 'shard-results-2/non-test-failures.txt') 'offline restore FAILED with exit code 1'
+    Set-Content -LiteralPath (Join-Path $artifacts 'shard-results-2/non-test-failures.txt') @(
+        'offline restore FAILED with exit code 1'
+        'P.One did not finish cleanly: aborted in /home/runner/work/a b/x.dll; see D:\a\repo\y.log https://host/run')
+    New-Item -ItemType Directory -Path (Join-Path $artifacts 'test-results-windows-latest/test-results/P.Win') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $artifacts 'test-results-windows-latest/test-results/P.Win/P.Win.trx') '<TestRun><Results>'
     function New-Job($name, $conclusion, $step) {
         @{ name = $name; conclusion = $conclusion; steps = @(@{ name = $step; conclusion = $conclusion }) } | ConvertTo-Json -Depth 3 -Compress
     }
@@ -74,6 +78,7 @@ try {
         New-Job 'build-and-test (windows-latest, win-x64)' 'timed_out' 'Build'
         New-Job 'build-and-test (ubuntu-22.04, linux-x64)' 'failure' 'Require the build and every shard'
         New-Job 'linux-test (shard 2)' 'failure' 'Test (shard)'
+        New-Job 'linux-hermetic-test' 'cancelled' 'Test under a read-only home'
         New-Job 'linux-checks' 'success' 'Hygiene gates'
     )
     $filed = @{}
@@ -93,6 +98,10 @@ try {
     Assert-True ($filed['comment 9'] -match 'win-x64\): Build' -and $filed['comment 9'] -match 'No failed test result') 'A failure before tests did not update the open issue.'
     $linuxBody = $filed['Nightly failure: build-and-test (ubuntu-22.04, linux-x64)']
     Assert-True ($linuxBody -match 'linux-test \(shard 2\): Test \(shard\)' -and $linuxBody -match 'offline restore FAILED') "Linux lacks its cause: $linuxBody"
+    Assert-True ($linuxBody -match 'linux-hermetic-test: Test under') "The hermetic run is not in the Linux issue: $linuxBody"
+    Assert-True ($linuxBody -match 'aborted in <path>; see <path> https://host/run' -and $linuxBody -notmatch 'runner|x\.dll|y\.log') "A path reached the issue: $linuxBody"
+    Assert-True ($filed['comment 9'] -match 'unreadable results file: test-results-windows-latest.*P\.Win\.trx') "The half-written results are not named: $($filed['comment 9'])"
+    Assert-True ($mac -match 'a person closes it after a green night') "The issue does not say who closes it: $mac"
 
     # The driver, with a fake test script: first run fails one test, the rerun classifies it.
     $fake = Join-Path $scratch 'fake-test.ps1'

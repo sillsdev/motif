@@ -43,7 +43,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Shared project setup and helpers for the Apply promotion and gating tests, in the deterministic and real-parser classes.</summary>
 public abstract class ApplyPromotionGatingFixtureBase
 {
-    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     protected const string ProductVersion = "1.0";
     protected const string GrammarSha = "sha256:" + "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 

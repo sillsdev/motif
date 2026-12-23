@@ -13,10 +13,19 @@ function Get-MotifTestBaseName {
 # Results from every TRX under a results folder. The project is the folder name without its `.shardN` suffix.
 function Get-MotifTrxResults {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $ResultsDirectory)
+    param(
+        [Parameter(Mandatory)][string] $ResultsDirectory,
+        # Collects the files a killed host left half written; without it such a file is an error.
+        [System.Collections.Generic.List[string]] $Unreadable
+    )
     foreach ($trx in Get-ChildItem -LiteralPath $ResultsDirectory -Filter '*.trx' -Recurse -ErrorAction SilentlyContinue) {
         $project = (Split-Path -Leaf $trx.Directory.FullName) -replace '\.shard\d+$', ''
-        [xml] $document = Get-Content -LiteralPath $trx.FullName -Raw
+        try { [xml] $document = Get-Content -LiteralPath $trx.FullName -Raw }
+        catch {
+            if ($null -eq $Unreadable) { throw }
+            $Unreadable.Add($trx.FullName)
+            continue
+        }
         foreach ($result in $document.SelectNodes("//*[local-name()='UnitTestResult']")) {
             [pscustomobject]@{
                 Project = $project
@@ -31,8 +40,11 @@ function Get-MotifTrxResults {
 # test.ps1 counts every outcome but Passed and NotExecuted (a skip) as a failure; so does this.
 function Get-MotifFailedTests {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $ResultsDirectory)
-    @(Get-MotifTrxResults -ResultsDirectory $ResultsDirectory |
+    param(
+        [Parameter(Mandatory)][string] $ResultsDirectory,
+        [System.Collections.Generic.List[string]] $Unreadable
+    )
+    @(Get-MotifTrxResults -ResultsDirectory $ResultsDirectory -Unreadable $Unreadable |
         Where-Object { $_.Outcome -notin 'Passed', 'NotExecuted' } |
         Sort-Object Project, BaseName -Unique |
         ForEach-Object { [pscustomobject]@{ Project = $_.Project; BaseName = $_.BaseName } })
@@ -91,6 +103,7 @@ function Publish-MotifTestIssue {
         $found = (& $Gh @('issue', 'list', '--label', $label, '--state', 'open', '--search', "in:title `"$title`"", '--json', 'number,title', '--limit', '30')) | ConvertFrom-Json
         $existing = @($found | Where-Object { $_.title -ceq $title }) | Select-Object -First 1
         $body = "${what}: $TestName`n`nRun: $RunUrl"
+        if ($Kind -eq 'Nightly') { $body += "`n`nNothing closes this issue; a person closes it after a green night." }
         if ($Detail) { $body += "`n`n$Detail" }
         if ($existing) {
             & $Gh @('issue', 'comment', [string] $existing.number, '--body', $body) | Out-Null
@@ -101,6 +114,12 @@ function Publish-MotifTestIssue {
         }
     }
     catch { Write-Host "::warning::could not file the $label issue for ${TestName}: $($_.Exception.Message)" }
+}
+
+# A log line goes into a public issue, so its absolute paths are dropped and its length bounded.
+function Hide-MotifPath([string] $Line) {
+    $shown = $Line -replace '(?<![\w.:/\\])(?:[A-Za-z]:[\\/]|/)(?:[^\\/:''"]+[\\/])+[^\s:;''"]*', '<path>'
+    if ($shown.Length -gt 300) { $shown.Substring(0, 300) + '...' } else { $shown }
 }
 
 # One entry per platform whose nightly did not pass, from the run's jobs and the results those jobs uploaded.
@@ -129,8 +148,13 @@ function Get-MotifNightlyFailure {
                 if (Test-Path -LiteralPath $nested) { $nested } else { $_.FullName }
             })
         $tooling = @($folders | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter 'non-test-failures.txt' -File } |
-            ForEach-Object { Get-Content -LiteralPath $_.FullName } | Select-Object -Unique -First $First)
-        $tests = @($folders | ForEach-Object { Get-MotifFailedTests -ResultsDirectory $_ })
+            ForEach-Object { Get-Content -LiteralPath $_.FullName } | Select-Object -Unique -First $First |
+            ForEach-Object { Hide-MotifPath $_ })
+        $unreadable = [System.Collections.Generic.List[string]]::new()
+        $tests = @($folders | ForEach-Object { Get-MotifFailedTests -ResultsDirectory $_ -Unreadable $unreadable })
+        $tooling += @($unreadable | ForEach-Object {
+                "unreadable results file: $([IO.Path]::GetRelativePath((Resolve-Path -LiteralPath $ArtifactDirectory).Path, $_))"
+            })
         $detail = @(
             if ($steps) { "Failed steps:"; $steps | Select-Object -First $First; '' }
             if ($tooling) { 'Failures that are not test results:'; $tooling | ForEach-Object { "- $_" }; '' }

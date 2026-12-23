@@ -394,25 +394,6 @@ jobs:
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -TestOnly
 
-  # A job of its own, so that a timed-out or cancelled read-only-home run files the issue too.
-  report-hermetic-failure:
-    name: report-hermetic-failure
-    needs: [linux-hermetic-test]
-    if: always() && github.event_name == 'schedule' && (needs.linux-hermetic-test.result == 'failure' || needs.linux-hermetic-test.result == 'cancelled')
-    runs-on: ubuntu-22.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: File an issue for the failed nightly job
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/Publish-NightlyFailure.ps1 -Name 'linux-hermetic-test'
-
   linux-test:
     name: linux-test (shard ${{ matrix.shard }})
     needs: [changes, linux-build]

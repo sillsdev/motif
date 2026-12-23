@@ -41,7 +41,7 @@ namespace SIL.Motif.Tests.Mcp;
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProposalTrialDeclarationParityTests(PristineProjectFixture pristine)
 {
-    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private const string Proposal = "00000000-0000-4000-8000-000000000001";
 
     [Fact]

@@ -40,7 +40,7 @@ namespace SIL.Motif.Tests.Cli;
 /// </summary>
 public sealed partial class AutonomousApplyGateMatrixTests
 {
-    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private const string ProductVersion = "1.0";
 
     [Theory]

@@ -174,7 +174,7 @@ public sealed class UserLockLocationTests : IDisposable
     }
 
     [Fact]
-    public void AScopedMachineExcludesAcrossTempRootsAndNotTheRealMachine()
+    public void AScopedMachineExcludesItsPeersAcrossTempRoots()
     {
         var name = Track(_unique);
         using var scoped = OnTempRoot("a", () => new WorkerMutexOwner(name), _unique);

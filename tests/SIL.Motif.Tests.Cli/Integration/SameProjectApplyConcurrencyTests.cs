@@ -26,7 +26,7 @@ namespace SIL.Motif.Tests.Cli;
 [Trait("MotifTestLevel", "Integration")]
 public sealed class SameProjectApplyConcurrencyTests(PristineProjectFixture pristine)
 {
-    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     [Fact]
     public async Task ConcurrentApplyProcessesWriteOneReceiptAndOneAppliedProjectChange()
     {

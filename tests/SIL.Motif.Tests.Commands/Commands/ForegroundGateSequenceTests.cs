@@ -29,7 +29,7 @@ namespace SIL.Motif.Tests.Commands;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class ForegroundGateSequenceTests(PristineProjectFixture pristine)
 {
-    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
     private static string Version => MotifProductVersion.CurrentText;
 
