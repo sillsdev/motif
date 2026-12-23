@@ -250,7 +250,7 @@ while ($true) {
     $both = 'conformance fixture,synthetic samples'
     Assert-True ((Needs @{}) -eq $both) 'a full run reads both sets'
     Assert-True ((Needs @{ Project = 'SIL.Motif.Tests.LibLcm' }) -eq 'synthetic samples') 'LibLcm reads the samples'
-    Assert-True ((Needs @{ Project = 'SIL.Motif.Tests.Commands' }) -eq 'conformance fixture') 'Commands reads the fixture'
+    Assert-True ((Needs @{ Project = 'SIL.Motif.Tests.Commands' }) -eq $both) 'Commands reads the fixture, and the samples through its motif check tests'
     Assert-True ((Needs @{ Filter = 'FullyQualifiedName~SyntheticBantuSampleTests' }) -eq 'synthetic samples') 'a class filter'
     Assert-True ((Needs @{ Filter = 'FullyQualifiedName~ConformanceProjectFixtureTests|Name=SyntheticSampleWordsParseThroughMotifAssess' }) -eq $both) 'a filter of two names'
     Assert-True ((Needs @{ Filter = 'FullyQualifiedName~NoSuchThing' }) -eq '') 'an unrelated filter reads neither'
