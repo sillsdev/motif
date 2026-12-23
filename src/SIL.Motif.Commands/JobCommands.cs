@@ -326,6 +326,7 @@ public static class JobCommands
                     ExpectedGoldDoubled = request.ExpectedGoldDoubled?.ToArray(),
                     ExpectedCapped = request.ExpectedCapped?.ToArray(),
                     ExpectedGain = request.ExpectedGain?.ToArray(),
+                    ExpectedOpen = request.ExpectedOpen?.ToArray(),
                     NoBackground = request.NoBackground,
                     BudgetSeconds = request.BudgetSeconds,
                     Sample = request.Affected is not null ? TrialSampleKind.Affected : TrialSampleKind.Stratified,
@@ -498,7 +499,7 @@ public static class JobCommands
     /// <summary>The frozen default words plus the declared words, each listed once.</summary>
     private static string[] AddDeclaredWords(EnqueueTrialRequest request, IEnumerable<string> defaultWords)
     {
-        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain)
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen)
             .Select(word => word.Normalize(System.Text.NormalizationForm.FormD));
         return [.. TrialDeclaredWords.Merge(defaultWords, declared)];
     }

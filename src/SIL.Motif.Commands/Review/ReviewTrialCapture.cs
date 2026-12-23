@@ -106,7 +106,7 @@ internal static class ReviewTrialCapture
                 var ordinary = ordinaryWords ?? (request.AllWords
                     ? WordQueryResolver.Resolve(WordQueryResolver.AllWordformsQueryText, cache).ToArray()
                     : evidence.Selection?.Selection.Words ?? WordQueryResolver.Resolve(scope.Query, cache).ToArray());
-                if (TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain) is { Count: > 0 } declared)
+                if (TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen) is { Count: > 0 } declared)
                     ordinary = [.. TrialDeclaredWords.Merge(ordinary, declared.Select(word => word.Normalize(NormalizationForm.FormD)))];
                 var policyBytes = JsonSerializer.SerializeToUtf8Bytes(new
                 {
@@ -236,7 +236,7 @@ internal static class ReviewTrialCapture
     private static CommandOutcome<EnqueueTrialRequest> WithDeclaredOnly(EnqueueTrialRequest request,
         IReadOnlyList<string>? ordinaryWords, IReadOnlyList<string>? selectionWords)
     {
-        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain);
+        var declared = TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled, request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen);
         if (declared.Count == 0) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         var sample = ordinaryWords ?? (request.AllWords ? null : selectionWords);
         if (sample is null)

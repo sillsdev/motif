@@ -29,9 +29,9 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
     private void OpenCurrent() => MotifDatabase.OpenOwned(Store, Project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
 
     private static string Input(string proposalId, string[]? losses = null, string[]? gold = null, string[]? capped = null,
-        string[]? gain = null) => JsonSerializer.Serialize(
+        string[]? gain = null, string[]? open = null) => JsonSerializer.Serialize(
             new TrialJobInput($$"""{"proposalId":"{{proposalId}}"}""", null)
-            { ExpectedLosses = losses, ExpectedGoldDoubled = gold, ExpectedCapped = capped, ExpectedGain = gain },
+            { ExpectedLosses = losses, ExpectedGoldDoubled = gold, ExpectedCapped = capped, ExpectedGain = gain, ExpectedOpen = open },
             SIL.Motif.Contract.MotifJson.CreateOptions());
 
     private static void Trial(SqliteConnection db, string jobId, string proposalId, string created, string input)
@@ -96,6 +96,7 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
     private const string Gold = "Expected second readings (--expect-gold-doubled) | ";
     private const string Capped = "Words expected to stop on a parser budget (--expect-capped) | ";
     private const string Gains = "Expected gains (--expect-gain) | ";
+    private const string StayOpen = "Words meant to stay without a reading (--expect-open) | ";
 
     private static string AtStart(params string[] days) =>
         "Given when the Trial started. " + (days.Length == 1 ? "Trial of " : "Trials of ") + string.Join(", ", days) + ".";
@@ -105,7 +106,7 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
         Create(Store, Project);
         using var old = Open(Store);
         Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", Input("p-open", losses: ["mutu", "kitabu\tanalysis-1"],
-            gold: ["maji\ttwo senses"], capped: ["ndefu"], gain: ["vitu"]));
+            gold: ["maji\ttwo senses"], capped: ["ndefu"], gain: ["vitu"], open: ["kimya\tno root yet"]));
         // The same lists again are written once, naming both Trials.
         Trial(old, "t2", "p-open", "2026-03-02T09:00:00Z", Input("p-open", losses: ["mutu", "kitabu\tanalysis-1"]));
         Trial(old, "t3", "p-open", "2026-03-03T09:00:00Z", Input("p-open"));
@@ -121,6 +122,7 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
         [Gold + AtStart("2026-03-01")] = ["maji\ttwo senses"],
         [Capped + AtStart("2026-03-01")] = ["ndefu"],
         [Gains + AtStart("2026-03-01")] = ["vitu"],
+        [StayOpen + AtStart("2026-03-01")] = ["kimya\tno root yet"],
         [Losses + "Declared later by Ana on 2026-03-04. Trial of 2026-03-02."] = ["baadaye"],
         [Capped + "Declared later by Ana on 2026-03-04. Trial of 2026-03-02."] = ["refu"],
     };
@@ -178,6 +180,21 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
         Assert.Equal(2, blocks.Count);
         Assert.Contains("The start-time lists of the Trial of 2026-03-02 could not be recovered in full. " +
             "The backup made by this upgrade has them if the old store did.", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWordDeclaredOpenAtTheStartIsReadFromTheReportWhenItsTrialJobIsGone()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Saved(old, "r", "purged", "p-open", "2026-03-02T10:00:00Z",
+                new { openWaivedWords = new[] { "kimya\tno root yet" } });
+
+        OpenCurrent();
+
+        var block = Assert.Single(Blocks(Assert.Single(Notes())));
+        Assert.Equal(StayOpen + AtStart("2026-03-02"), block.Key);
+        Assert.Equal(["kimya\tno root yet"], block.Value);
     }
 
     private const string NotListed = "; a newer report of this Trial does not list it";

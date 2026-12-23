@@ -22,6 +22,12 @@ public static class TrialGateEvaluation
 
         /// <summary>Canary words that had an analysis in the Baseline and could not be compared with it.</summary>
         public IReadOnlyList<string> UncomparableCanaryWords { get; init; } = [];
+
+        /// <summary>Approved or gold words with no reading whose parse, before or after the change, did not finish.</summary>
+        public IReadOnlyList<string> UnjudgedOpenWords { get; init; } = [];
+
+        /// <summary>Why the project's declared gate sets or gate policy hold the Trial; named ahead of words with no reading.</summary>
+        public string? PolicyReason { get; init; }
     }
 
     /// <summary>The most changed canary words the gate reason names.</summary>
@@ -66,8 +72,10 @@ public static class TrialGateEvaluation
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline analysis
-    /// stopped before it finished, or an approved word has a confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
+    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline
+    /// analysis stopped before it finished, an approved word has a confirmed or unresolved hold for an unapproved second Reading,
+    /// the declared gate sets or policy hold it, or an approved or gold word has no reading and is not declared open.
+    /// Otherwise the gate is <c>green</c>.
     /// </summary>
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
@@ -80,7 +88,9 @@ public static class TrialGateEvaluation
             (NothingMeasuredReason(result) ?? (words.ChangedCanaryWords.Count > 0
                 ? CanaryReason(words.ChangedCanaryWords, ChangedCanary)
                 : words.UncomparableCanaryWords.Count > 0
-                    ? CanaryReason(words.UncomparableCanaryWords, UncomparableCanary) : null)) is { } alsoHeld)
+                    ? CanaryReason(words.UncomparableCanaryWords, UncomparableCanary)
+                    : words.UnjudgedOpenWords.Count > 0 && !HoldsOnUnjudgedOpenWords(gate.Reason)
+                        ? UnjudgedOpenReason(words.UnjudgedOpenWords) : null)) is { } alsoHeld)
             gate = gate with { Reason = gate.Reason + " " + alsoHeld };
         // The stored gate names only the first stopped words, so it does not grow with them.
         return gate.StoppedWords.Count <= ReportView.StoppedWordsShown ? gate : gate with
@@ -147,6 +157,14 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
             return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
+        // A policy hold says why the sets cannot pass, so it comes before the words that merely have no reading.
+        if (words.PolicyReason is { } policy)
+            return new TrialGate(TrialGateState.Unmeasured, policy, lostCount, matched, [], stopped);
+        if (words.UnjudgedOpenWords.Count > 0)
+            return new TrialGate(TrialGateState.Unmeasured, UnjudgedOpenReason(words.UnjudgedOpenWords),
+                lostCount, matched, [], stopped);
+        if (result.Report.OpenWords is { Count: > 0 } open)
+            return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
 
@@ -165,6 +183,33 @@ public static class TrialGateEvaluation
                ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines): on this finished Trial with " +
                "`motif proposal trial --refresh-report --expect-gold-doubled <file>`, which parses nothing again.";
     }
+
+    private static string Named(IReadOnlyList<string> words)
+    {
+        var named = words.Order(StringComparer.Ordinal).Take(MaxNamedHeldWords).ToArray();
+        var more = words.Count - named.Length;
+        return string.Join(", ", named) + (more > 0 ? " and " + more + " more" : "");
+    }
+
+    private const string UnjudgedOpen = " parse of each did not finish, so they are not judged and cannot be declared open: ";
+
+    private static string UnjudgedOpenReason(IReadOnlyList<string> words) =>
+        words.Count + " approved or gold word(s) have no reading and a Baseline or changed" + UnjudgedOpen +
+        Named(words) + ". Declare an intended budget stop with --expect-capped, or parse them with a larger limit, " +
+        NoLossWaiverRemedy;
+
+    /// <summary>Whether a gate reason names words with no reading whose parse did not finish.</summary>
+    /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
+    public static bool HoldsOnUnjudgedOpenWords(string? reason) =>
+        reason is not null && reason.Contains(UnjudgedOpen, StringComparison.Ordinal);
+
+    /// <summary>The gate reason for words with no reading: names them and the two commands that clear the hold.</summary>
+    /// <param name="open">The open words of the report.</param>
+    public static string OpenReason(IReadOnlyList<string> open) =>
+        open.Count + " approved or gold word(s) have no reading after this change: " + Named(open) +
+        ". Give each a reading, or declare those meant to stay without one with --expect-open <file> (word<TAB>reason lines). " +
+        "`motif proposal trial --project <fwdata> <proposalId> --out <file> --select open` writes them all in that form; then " +
+        "`motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-open <file>` parses nothing again.";
 
     private static string Key(string word) => Dispositions.WordTypeKey.Of(word);
 

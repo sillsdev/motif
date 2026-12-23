@@ -10,7 +10,7 @@ With no selector the command reads the gate Trial for this Proposal: the newest 
 
 ## Read
 
-The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relation`, `gate` (`state`, `reason`), `declaredGate`, `retirementAttestation`, `lossDeclarations` and the counts. `counts.stopped` is the exact stopped count, and `top.stopped` names at most 25 of them whatever `--limit` is. Each `top.*` list (`unexpectedLosses`, `stopped`, `lost`, `held`) shows its first `--limit` words (1 to 200, default 5) and `omitted`, the count left out. A header that alone passes 8 KB is refused as `trial.summary-over-budget`; write the whole report instead.
+The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relation`, `gate` (`state`, `reason`), `declaredGate`, `retirementAttestation`, `lossDeclarations` and the counts. `counts.stopped` is the exact stopped count, and `top.stopped` names at most 25 of them whatever `--limit` is. Each `top.*` list (`unexpectedLosses`, `stopped`, `lost`, `held`, `open`, `noLongerOpen`) shows its first `--limit` words (1 to 200, default 5) and `omitted`, the count left out. A header that alone passes 8 KB is refused as `trial.summary-over-budget`; write the whole report instead.
 
 ## Write the whole report
 
@@ -23,6 +23,17 @@ The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relati
 
 The file is written to a temporary name and renamed into place, so a failure leaves no partial file. `--limit` is refused with `--out`.
 
+## Keep a list of words that stay open
+
+The gate holds while an approved or gold word has no reading before or after the change. For words that are meant to stay that way, keep one `--expect-open` file and give it to every Trial:
+
+1. Once, write the file from a finished Trial: `motif proposal trial --project <fwdata> <proposalId> --out open.txt --select open`.
+2. Review it. Delete each word that ought to parse, and give each other line its reason after the TAB.
+3. Clear that Trial without a parse: `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-open open.txt`.
+4. Give the same file to each later Trial: `motif trial --project <fwdata> <proposalId> --wait --expect-open open.txt`.
+
+A listed word that now has a reading does not hold. The report names it under `noLongerOpen` (`declaredOpenButRead` in the whole report); delete its line, so the file only shrinks. A new open word holds until you add its line.
+
 ## Check against what you expected
 
 Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, `--max-doubled-frac <0 to 1>` or `--expect-gold-doubled <file>` judges the Trial's Reading changes against them, from the evidence the Trial retained. `--keep-case` keeps words as measured, and `--write-receipt <file>` writes the Apply receipt when the state is `green`. The manifests are the `expect-retired.jsonl` and `expect-added.jsonl` that [Read grammar and Trial rows](cmd:query%20subject) writes with `--format manifests`.
@@ -30,7 +41,7 @@ Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, 
 - With `--out` and no `--select` the file holds only the check line, `{"kind":"check","row":...}`, whose `gate` gives the report's own gate `state` and `reason`; with `--select` that line follows the chosen parts. The receipt carries a `check` object, and `written` includes `check`. Without it the answer is the check object, whole lists included, and a result over 8 KB is refused as `trial.summary-over-budget`.
 - `--max-doubled-frac` counts only doubled words nobody declared and no approved ambiguity pattern accepts; `--max-doubled` counts every doubled word no approved pattern accepts. The answer gives `doubledDeclared`, `doubledUndeclared` and `doubledPatterned`.
 - A doubled word is accepted by a pattern only when its readings map one to one onto the forms of one approved pattern of the current Baseline (a third reading, even one that differs only in allomorph, leaves it flagged) and no person has disapproved an analysis of it and the assistant has not objected to one that no person approved. `patterns` has one row per pattern with the words accepted, how many are new to it, how many it covered in the Baseline. When the Baseline's patterns cannot be read the limitation `patterns-unavailable` is named and every double stays flagged.
-- The state is `green`, `mismatch`, `gate-failed`, `doubled-over-cap` or `unmeasured`. The command prints the whole answer and exits 0 only for `green`; any other state exits 6. A check also exits 6, with `droppedGrammar` beside the state, when the Trial's grammar check found grammar that Apply will refuse or did not run.
+- The state is `green`, `mismatch`, `gate-failed`, `doubled-over-cap` or `unmeasured`. The command prints the whole answer and exits 0 only for `green`; any other state exits 6. A check also exits 6 and writes no receipt, with `gateHold` beside the state, while the Trial's gate holds on nothing measured, on a canary word, or on words with no reading; for those words `gateHold` names them and the two commands that clear the hold. A check also exits 6, with `droppedGrammar` beside the state, when the Trial's grammar check found grammar that Apply will refuse or did not run.
 
 ```powershell
 motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --max-doubled 0 --out check.jsonl --json
@@ -41,6 +52,7 @@ motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <propos
 `--refresh-report` rebuilds the report from the retained evidence with no new parse, so what you intended can be declared after the Trial has finished:
 
 - `--expect-loss <file>` declares intended losses: one word per line, or a word, a TAB and an analysis id.
+- `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines. `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours.
 - `--expect-gold-doubled <file>` declares intended second readings: word, TAB, reason lines, as `motif trial` reads them. Here it is a declaration, not a check.
 - `--expect-capped <file>` declares words expected to stop on a parser budget: one word per line.
 

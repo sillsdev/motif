@@ -55,6 +55,10 @@ internal static class LaterDeclarations
             : AfterTrialLossDeclaration.Parse(request.ExpectedLosses).Select(item => item.Line), queued.ExpectedLosses);
         Declare(TrialDeclarationKinds.GoldDoubled, request.ExpectedGoldDoubled is null ? null
             : gold.Select(item => item.Word + "\t" + item.Reason), queued.ExpectedGoldDoubled);
+        var (open, openError) = CompetingParse.ParseWaivers(request.ExpectedOpen, "--expect-open");
+        if (openError is not null) throw new TrialGoldDoubledWaiversUnreadableException(openError);
+        Declare(TrialDeclarationKinds.Open, request.ExpectedOpen is null ? null
+            : open.Select(item => item.Word + "\t" + item.Reason), queued.ExpectedOpen);
         Declare(TrialDeclarationKinds.ExpectedCapped, request.ExpectedCapped is null ? null
             : Words(request.ExpectedCapped), queued.ExpectedCapped);
         return result;

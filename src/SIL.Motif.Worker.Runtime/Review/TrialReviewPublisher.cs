@@ -25,9 +25,11 @@ namespace SIL.Motif.Worker.Runtime.Review;
 /// <param name="ExpectedGoldDoubled">Lines of word, TAB and reason declared now as intended second readings; null when none.</param>
 /// <param name="ExpectedCapped">Words declared now as expected to stop on a parser budget; null when none.</param>
 /// <param name="DeclaredBy">The identity making these declarations; needed when there are any.</param>
+/// <param name="ExpectedOpen">Lines of word, TAB and reason declared now as words meant to stay without a reading; null when none.</param>
 /// <remarks>Each kind given replaces that kind on the newest report; the queued Trial's declarations always stand.</remarks>
 public sealed record ReviewPublishRequest(string JobId, IReadOnlyList<string>? ExpectedLosses = null,
-    IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null);
+    IReadOnlyList<string>? ExpectedGoldDoubled = null, IReadOnlyList<string>? ExpectedCapped = null, string? DeclaredBy = null,
+    IReadOnlyList<string>? ExpectedOpen = null);
 
 /// <summary>Produces a frozen report from the exact input and evidence retained by one Trial.</summary>
 public sealed class TrialReviewPublisher(MotifDatabase database)
@@ -105,6 +107,13 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var cappedWords = LaterDeclarations.Words((input.ExpectedCapped ?? [])
             .Concat(LaterDeclarations.Lines(later, TrialDeclarationKinds.ExpectedCapped)));
         var laterGoldWords = LaterDeclarations.Words(LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled));
+        var (openLines, openError) = CompetingParse.ParseWaivers(
+            [.. input.ExpectedOpen ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.Open)], "--expect-open");
+        if (openError is not null) throw new TrialGoldDoubledWaiversUnreadableException("The Trial's open words are unreadable: " + openError);
+        var declaredOpen = openLines.ToDictionary(item => item.Word, item => item.Reason, StringComparer.Ordinal);
+        var unread = new SortedSet<string>(StringComparer.Ordinal);
+        var unjudgedOpen = new SortedSet<string>(StringComparer.Ordinal);
+        var openButRead = new SortedSet<string>(StringComparer.Ordinal);
         var named = new TrialGateEvidence(cappedWords,
             (input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()));
         // Later lines excuse a word only when the evidence shows a planned removal.
@@ -125,7 +134,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var uncomparableCanary = new SortedSet<string>(StringComparer.Ordinal);
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
-            cappedWords.Concat(laterGoldWords)
+            cappedWords.Concat(laterGoldWords).Concat(declaredOpen.Keys)
                 .Concat((input.ExpectedGain ?? []).Select(line => line.Split('\t', 2)[0].Trim()))
                 .Concat(startLosses)
                 .Concat(declaredAfter.Select(item => item.Word)),
@@ -247,6 +256,32 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     goldParsedBeforeCount++;
             }
             named.Add(item, required);
+            // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
+            var meantToParse = item.Memberships.All(member => member.Role != "negative") &&
+                (item.Assertions.Any(a => a.Approved && !a.WholeWordNegative) ||
+                 item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role)));
+            var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
+            if (meantToParse || declaredAsOpen)
+            {
+                var spellings = Twins(item.CaseKey, item.WritingSystemId, item.Word);
+                if (item.After.Parsed == true || spellings.Any(twin => twin.Accepted || twin.ParsedBefore && !twin.Lost))
+                {
+                    if (declaredAsOpen) openButRead.Add(item.Word);
+                }
+                else if (meantToParse && item.Before.Parsed != true && !spellings.Any(twin => twin.ParsedBefore))
+                {
+                    // An unfinished parse on either side leaves the word unjudged; only a declared budget stop excuses it.
+                    if (item.After.Parsed is null)
+                    {
+                        if (!named.ExpectsCapped(item)) unjudgedOpen.Add(item.Word);
+                    }
+                    else if (item.After.Parsed == false)
+                    {
+                        if (item.Before.Parsed == false) unread.Add(item.Word);
+                        else unjudgedOpen.Add(item.Word);
+                    }
+                }
+            }
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
             var rejectedBoth = beforeRejected && Rejected(after.GetValueOrDefault(item.CaseKey));
@@ -386,11 +421,20 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + goldWaivers[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
+        // A spelling still open in one writing system must keep its line, whatever another writing system read.
+        openButRead.ExceptWith(unread);
+        openButRead.ExceptWith(unjudgedOpen);
+        var openWords = unread.Where(word => !declaredOpen.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
+        var openWaived = unread.Where(word => declaredOpen.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
+            .Select(word => word + "\t" + declaredOpen[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
         var report = new ReportView("motif.proposal-review-report", 1, "pending", digest, DetailLevel.Summary,
             pins, new Freshness(FreshnessRelation.Unknown, ["freshness-not-checked"]), summary, evidence,
             limitations, DetailAvailability.Available, [], null, null, null, [])
         { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
+            OpenWords = openWords.Length == 0 ? null : openWords,
+            OpenWaivedWords = openWaived.Length == 0 ? null : openWaived,
+            DeclaredOpenButRead = openButRead.Count == 0 ? null : [.. openButRead],
             ExpectedCappedWords = named.ExpectedCappedWords is { Count: > 0 } capped ? capped : null,
             GainTargets = named.GainTargetRows,
             DeclaredCappedButParsed = named.DeclaredCappedButParsed is { Count: > 0 } parsed ? parsed : null, DeclaredGate = inputs.DeclaredGate,
@@ -402,10 +446,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc)!),
             LaterDeclarations = later.Count == 0 ? null : later };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
-            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary] }) };
-        if (report.Gate!.State == TrialGateState.Green &&
-            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted, provingSets, parsimony) is { } policyReason)
-            report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
+            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
+                UnjudgedOpenWords = [.. unjudgedOpen],
+                PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
+                    provingSets, parsimony) }) };
         var workEstimateCount = 0;
         if (work is not null && !isDeltaIndexed)
         {

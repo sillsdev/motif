@@ -34,12 +34,18 @@ public sealed class DeclaredReadingChanges
     public static CommandOutcome<IReadOnlyList<string>> ReadWordList(string? file) => WordListFile.ResolveExpectation(file);
 
     /// <summary>The lines of an <c>--expect-gold-doubled</c> file (<c>word</c> TAB <c>reason</c>), or the message of what is wrong with it.</summary>
-    public static (IReadOnlyList<string>? Lines, string? Problem) ReadGoldDoubled(string? file)
+    public static (IReadOnlyList<string>? Lines, string? Problem) ReadGoldDoubled(string? file) =>
+        ReadReasoned(file, "--expect-gold-doubled");
+
+    /// <summary>The lines of an <c>--expect-open</c> file, in the same form, or the message of what is wrong with it.</summary>
+    public static (IReadOnlyList<string>? Lines, string? Problem) ReadOpen(string? file) => ReadReasoned(file, "--expect-open");
+
+    private static (IReadOnlyList<string>? Lines, string? Problem) ReadReasoned(string? file, string flag)
     {
         if (file is null or "true" or "" || !File.Exists(file))
-            return (null, "--expect-gold-doubled names a file of word<TAB>reason lines that exists.");
+            return (null, flag + " names a file of word<TAB>reason lines that exists.");
         var lines = File.ReadAllLines(file);
-        return CompetingParse.ParseWaivers(lines).Error is { } problem ? (null, problem) : (lines, null);
+        return CompetingParse.ParseWaivers(lines, flag).Error is { } problem ? (null, problem) : (lines, null);
     }
 
     /// <summary>Reads the three files; each is optional. The refusal message names the flag whose file is wrong.</summary>

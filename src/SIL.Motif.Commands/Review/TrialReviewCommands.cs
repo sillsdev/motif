@@ -171,7 +171,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         if (!JobStateMachine.IsTerminal(job.Status))
             return CommandOutcome<TrialReviewResult>.Success(new PendingTrialResult(request.ProposalId, job.JobId, job.Status.ToString(), null, []));
         var declares = request.ExpectedLosses is { Count: > 0 } || request.ExpectedGoldDoubled is { Count: > 0 } ||
-            request.ExpectedCapped is { Count: > 0 };
+            request.ExpectedCapped is { Count: > 0 } || request.ExpectedOpen is { Count: > 0 };
         if (declares && string.IsNullOrWhiteSpace(request.DeclaredBy)) return Invalid("A declaration needs the identity that makes it.");
         if (declares && TrialSampleKind.IsWorkingSet(job.Sample))
             return Refused(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
@@ -198,7 +198,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         try
         {
             var id = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(job.JobId, request.ExpectedLosses,
-                request.ExpectedGoldDoubled, request.ExpectedCapped, request.DeclaredBy), ct).ConfigureAwait(false);
+                request.ExpectedGoldDoubled, request.ExpectedCapped, request.DeclaredBy, request.ExpectedOpen), ct).ConfigureAwait(false);
             return Read(new ReviewReadRequest(request.ProjectKey, request.ProposalId, ReportId: id.Value));
         }
         catch (ReviewReportMovedException exception)

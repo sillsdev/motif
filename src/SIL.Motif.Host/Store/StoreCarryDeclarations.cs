@@ -19,6 +19,7 @@ internal static class StoreCarryDeclarations
         ("expectedGoldDoubled", TrialDeclarationKinds.GoldDoubled),
         ("expectedCapped", TrialDeclarationKinds.ExpectedCapped),
         ("expectedGain", Gain),
+        ("expectedOpen", TrialDeclarationKinds.Open),
     ];
 
     private const string Gain = "gain";
@@ -156,7 +157,7 @@ internal static class StoreCarryDeclarations
             SELECT TrialJobId, ProposalId, MIN(CreatedUtc) OVER (PARTITION BY TrialJobId),
                 CASE WHEN json_valid(SummaryJson) THEN json_extract(SummaryJson, '$.laterDeclarations',
                     '$.lossDeclarations', '$.gate.expectedLosses', '$.expectedCappedWords', '$.heldWaivedWords',
-                    '$.gainTargets') END
+                    '$.gainTargets', '$.openWaivedWords') END
             FROM old.ReviewReports WHERE ProposalId IN ({OpenProposals})
             ORDER BY TrialJobId, COALESCE(json_extract({summary}, '$.judgedUtc'), CreatedUtc) DESC, ReportId DESC;
             """;
@@ -231,6 +232,7 @@ internal static class StoreCarryDeclarations
         Add(TrialDeclarationKinds.ExpectedCapped, Strings(root[3]).Select(line => line.Split('\t', 2)[0]),
             Since(TrialDeclarationKinds.ExpectedCapped));
         Add(TrialDeclarationKinds.GoldDoubled, Strings(root[4]), Since(TrialDeclarationKinds.GoldDoubled));
+        Add(TrialDeclarationKinds.Open, Strings(root[6]), Since(TrialDeclarationKinds.Open));
         if (root[5].ValueKind != JsonValueKind.Null)
             note.Add(Gain, root[5].Deserialize<IReadOnlyList<GainTarget>>(ReviewJson.Options)!
                 .Select(target => target.Word), AtStart, date);
@@ -255,6 +257,7 @@ internal static class StoreCarryDeclarations
         TrialDeclarationKinds.GoldDoubled => "Expected second readings (--expect-gold-doubled)",
         TrialDeclarationKinds.ExpectedCapped => "Words expected to stop on a parser budget (--expect-capped)",
         Gain => "Expected gains (--expect-gain)",
+        TrialDeclarationKinds.Open => "Words meant to stay without a reading (--expect-open)",
         _ => kind,
     };
 
