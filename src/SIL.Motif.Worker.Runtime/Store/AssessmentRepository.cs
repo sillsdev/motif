@@ -479,16 +479,23 @@ public sealed class AssessmentRepository : IAssessmentRepository
         foreach (var assessment in assessments) ValidateRecord(assessment);
     }
 
-    internal static void InsertRecords(
-        SqliteConnection connection, SqliteTransaction transaction,
-        IReadOnlyList<NewAssessmentRecord> assessments, CancellationToken cancellationToken = default)
+    /// <summary>Encodes records for <see cref="InsertPrepared"/>, before the caller takes the write lock.</summary>
+    internal static PreparedRecords PrepareRecords(IReadOnlyList<NewAssessmentRecord> assessments) =>
+        new(PrepareBatchItems(PrepareBatchHeaders(assessments)));
+
+    /// <summary>Inserts prepared records inside the caller's transaction, releasing each once it is written.</summary>
+    internal static void InsertPrepared(SqliteConnection connection, SqliteTransaction transaction,
+        PreparedRecords prepared, CancellationToken cancellationToken = default) =>
+        InsertItems(connection, transaction, prepared.Items, cancellationToken);
+
+    internal sealed class PreparedRecords
     {
-        ValidateRecords(assessments);
-        InsertItems(connection, transaction, PrepareBatchItems([.. assessments.Select(PrepareHeader)]), cancellationToken);
+        internal PreparedRecords(PreparedBatchItem[] items) => Items = items;
+        internal PreparedBatchItem[] Items { get; }
     }
 
     // A word layer is encoded before the transaction; SharedWith names an earlier item with the same words.
-    private sealed record PreparedBatchItem(
+    internal sealed record PreparedBatchItem(
         PreparedAssessmentHeader Header,
         WordLayers.PreparedLayer? Words = null,
         int? SharedWith = null);
@@ -626,7 +633,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
     }
 
     // Header metadata serialized once per Assessment; word rows are prepared and inserted in bounded chunks.
-    private sealed record PreparedAssessmentHeader(
+    internal sealed record PreparedAssessmentHeader(
         NewAssessmentRecord Record,
         string? InvocationJson,
         string? SelectionWordsJson,

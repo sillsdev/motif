@@ -65,7 +65,8 @@ internal static class WordLayers
             var index = order[i].Ordinal;
             var word = words[index];
             var (ending, readings, extra) = Encode(word, morphs);
-            rows[i] = new PreparedRow(word.Word, index, ending, word.ElapsedMs, word.ParserWork, readings,
+            rows[i] = new PreparedRow(word.Word, index, ending, word.ElapsedMs, word.ParserWork,
+                readings is null ? null : EncodeReadings(readings),
                 judgements.Id(Serialize(Judgement.Of(word), ParseMorphEvidence.JsonOptions)), extra);
         }
 
@@ -77,7 +78,8 @@ internal static class WordLayers
     /// <exception cref="ArgumentException">A word is listed twice.</exception>
     public static long Insert(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
         PreparedLayer prepared) =>
-        InsertRows(connection, transaction, baseLayerId, Number(connection, transaction, prepared));
+        InsertRows(connection, transaction, baseLayerId,
+            prepared.Rows.Select(Numbered(connection, transaction, prepared)));
 
     /// <summary>
     /// Stores a whole word list over <paramref name="baseLayerId"/>: only the rows that differ from the base's, when the
@@ -89,31 +91,61 @@ internal static class WordLayers
     public static (long LayerId, bool CoversBase) Append(SqliteConnection connection, SqliteTransaction transaction,
         long baseLayerId, PreparedLayer prepared)
     {
-        var rows = Number(connection, transaction, prepared);
-        var held = new Dictionary<string, Row>(StringComparer.Ordinal);
-        var order = new List<string>();
-        foreach (var row in Winners(connection, transaction, Chain(connection, transaction, baseLayerId), null))
-        {
-            held.Add(row.Word, row);
-            order.Add(row.Word);
-        }
-
-        var listed = new string[rows.Length];
-        foreach (var row in rows) listed[row.Ordinal] = row.Word;
-        var covered = listed.Count(held.ContainsKey);
+        var numbered = Numbered(connection, transaction, prepared);
+        var order = WordOrder(connection, transaction, Chain(connection, transaction, baseLayerId));
+        var listed = new string[prepared.Rows.Length];
+        foreach (var row in prepared.Rows) listed[row.Ordinal] = row.Word;
+        var held = order.ToHashSet(StringComparer.Ordinal);
+        var covered = listed.Count(held.Contains);
         var covers = covered == held.Count;
         // The base's words first and in its order, so that the layer's new words follow them.
         if (!covers || !listed.Take(covered).SequenceEqual(order, StringComparer.Ordinal))
-            return (InsertRows(connection, transaction, null, rows), covers);
+            return (InsertRows(connection, transaction, null, prepared.Rows.Select(numbered)), covers);
 
-        var differing = rows.Where(row => !held.TryGetValue(row.Word, out var old) || old.Ending != row.Ending ||
-            old.ElapsedMs != row.ElapsedMs || old.ParserWork != row.ParserWork || old.JudgementId != row.JudgementId ||
-            old.ExtraJson != row.ExtraJson || !old.Readings.AsSpan().SequenceEqual(row.Readings)).ToArray();
-        return (InsertRows(connection, transaction, baseLayerId, differing), true);
+        return (InsertRows(connection, transaction, baseLayerId,
+            Differing(connection, transaction, baseLayerId, prepared.Rows.Select(numbered))), true);
     }
 
-    // The prepared rows with the store's own morph and judgement numbers, in primary key order.
-    private static Row[] Number(SqliteConnection connection, SqliteTransaction transaction, PreparedLayer prepared)
+    // The base's rows are read a batch at a time, never all beside the new ones.
+    private static IEnumerable<Row> Differing(SqliteConnection connection, SqliteTransaction transaction,
+        long baseLayerId, IEnumerable<Row> rows)
+    {
+        var chain = Chain(connection, transaction, baseLayerId);
+        foreach (var batch in rows.Chunk(1000))
+        {
+            var held = Winners(connection, transaction, chain, [.. batch.Select(row => row.Word)])
+                .ToDictionary(row => row.Word, StringComparer.Ordinal);
+            foreach (var row in batch)
+                if (!held.TryGetValue(row.Word, out var old) || old.Ending != row.Ending ||
+                    old.ElapsedMs != row.ElapsedMs || old.ParserWork != row.ParserWork ||
+                    old.JudgementId != row.JudgementId || old.ExtraJson != row.ExtraJson ||
+                    !old.Readings.AsSpan().SequenceEqual(row.Readings))
+                    yield return row;
+        }
+    }
+
+    // The chain's words in the order a whole read gives them.
+    private static List<string> WordOrder(SqliteConnection connection, SqliteTransaction transaction, List<long> chain)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT Word FROM WordResults WHERE LayerId = $layer ORDER BY Ordinal;");
+        var layer = command.Parameters.Add("$layer", SqliteType.Integer);
+        var order = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in chain)
+        {
+            layer.Value = id;
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                if (seen.Add(reader.GetString(0))) order.Add(reader.GetString(0));
+        }
+
+        return order;
+    }
+
+    // Gives a prepared row the store's own morph and judgement numbers, adding the ones it lacks.
+    private static Func<PreparedRow, Row> Numbered(SqliteConnection connection, SqliteTransaction transaction,
+        PreparedLayer prepared)
     {
         for (var i = 1; i < prepared.Rows.Length; i++)
             if (prepared.Rows[i].Word == prepared.Rows[i - 1].Word)
@@ -122,15 +154,14 @@ internal static class WordLayers
         var morphIds = prepared.Morphs.Select(morphNumbers.Id).ToArray();
         var judgementNumbers = new Numbering(connection, transaction, "Judgements", "JudgementId", "JudgementJson");
         var judgementIds = prepared.Judgements.Select(judgementNumbers.Id).ToArray();
-        return [.. prepared.Rows.Select(word => new Row(word.Word, word.Ordinal, word.Ending, word.ElapsedMs,
-            word.ParserWork,
-            word.Readings is null ? null : EncodeReadings([.. word.Readings.Select(reading =>
+        return word => new Row(word.Word, word.Ordinal, word.Ending, word.ElapsedMs, word.ParserWork,
+            word.Readings is null ? null : EncodeReadings([.. DecodeReadings(word.Readings).Select(reading =>
                 new Reading(reading.Flags, [.. reading.MorphIds.Select(local => morphIds[local])]))]),
-            judgementIds[word.Judgement], word.ExtraJson, null))];
+            judgementIds[word.Judgement], word.ExtraJson, null);
     }
 
     private static long InsertRows(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
-        Row[] rows)
+        IEnumerable<Row> rows)
     {
         long layerId;
         using (var insert = Command(connection, transaction,
@@ -781,7 +812,7 @@ internal static class WordLayers
 
     // MorphIds and Judgement are positions in the layer's own lists.
     internal sealed record PreparedRow(string Word, int Ordinal, int Ending, int? ElapsedMs, long? ParserWork,
-        List<Reading>? Readings, int Judgement, string? ExtraJson);
+        byte[]? Readings, int Judgement, string? ExtraJson);
 
     // A dictionary table: equal text has one number. It is loaded whole, so the table needs no unique index.
     private sealed class Numbering
