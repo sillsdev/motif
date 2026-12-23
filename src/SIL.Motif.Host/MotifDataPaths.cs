@@ -21,6 +21,9 @@ public static class MotifDataPaths
     /// <summary>Worker-root family holding published Baseline directories.</summary>
     public const string BaselinesFolder = "baselines";
 
+    /// <summary>Suffix of the files beside a published Baseline that hold what the Guide reads print from it.</summary>
+    public const string GuideReadSuffix = ".guide-read";
+
     /// <summary>Worker-root folder holding disposable PanGloss workspace trees.</summary>
     public const string PanGlossFolder = "pangloss";
 

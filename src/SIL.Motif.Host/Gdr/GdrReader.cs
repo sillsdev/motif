@@ -311,12 +311,13 @@ public static class GdrReader
         entry.Parent is null ? null : CanonicalId.FromGuid(entry.Parent.Guid).Value);
 
     // The id arrives in NFD; the stored abbreviation may be composed either way.
-    private static bool Matches(LcmCache cache, ICmPossibility record, string id)
-    {
-        var abbreviation = Real(cache, record.Abbreviation).Normalize(NormalizationForm.FormD);
-        return (abbreviation.Length > 0 && string.Equals(abbreviation, id, StringComparison.OrdinalIgnoreCase)) ||
-               string.Equals(CanonicalId.FromGuid(record.Guid).Value, id, StringComparison.Ordinal);
-    }
+    private static bool Matches(LcmCache cache, ICmPossibility record, string id) =>
+        Matches(Real(cache, record.Abbreviation), CanonicalId.FromGuid(record.Guid).Value, id);
+
+    /// <summary>Whether <paramref name="wanted"/>, in NFD, names the section with this number and canonical id.</summary>
+    internal static bool Matches(string abbreviation, string canonicalId, string wanted) =>
+        (abbreviation.Length > 0 && string.Equals(abbreviation.Normalize(NormalizationForm.FormD), wanted, StringComparison.OrdinalIgnoreCase)) ||
+        string.Equals(canonicalId, wanted, StringComparison.Ordinal);
 
     internal static IReadOnlyList<GdrStyle> ReadStyles(ProjectStyles styles,
         SortedDictionary<string, GdrStyleKind> kinds, SortedSet<string> tags)

@@ -330,6 +330,8 @@ public sealed class UserDataSweep
             try
             {
                 Delete(entry);
+                if (family == MotifDataPaths.BaselinesFolder)
+                    foreach (var file in GuideReads(entry)) Delete(file);
                 EntryOwners.Remove(_root, family, key);
                 removed++;
             }
@@ -709,12 +711,13 @@ public sealed class UserDataSweep
                         return;
                     }
                 }
-                var runSidecars = new List<string>();
+                var sidecars = new List<string>();
                 if (entry.Family == MotifDataPaths.AssessmentRunsFolder)
                 {
-                    runSidecars.Add(entry.Path + ".owner");
-                    runSidecars.Add(entry.Path + ".prune");
+                    sidecars.Add(entry.Path + ".owner");
+                    sidecars.Add(entry.Path + ".prune");
                 }
+                else if (entry.Family == MotifDataPaths.BaselinesFolder) sidecars.AddRange(GuideReads(entry.Path));
                 var ownerMarker = EntryOwners.MarkerPathIfPresent(_root, entry.Family, entry.Key);
                 if (_allowed is not null && !_allowed.Contains(entry.Path))
                 {
@@ -724,7 +727,7 @@ public sealed class UserDataSweep
                 if (!_dryRun)
                 {
                     Delete(entry.Path);
-                    foreach (var sidecar in runSidecars)
+                    foreach (var sidecar in sidecars)
                         if (File.Exists(sidecar) && (_allowed is null || _allowed.Contains(sidecar))) File.Delete(sidecar);
                     EntryOwners.Remove(_root, entry.Family, entry.Key, _allowed);
                 }
@@ -732,7 +735,7 @@ public sealed class UserDataSweep
                 paths.Add(entry.Path);
                 if (_dryRun)
                 {
-                    foreach (var sidecar in runSidecars)
+                    foreach (var sidecar in sidecars)
                         if (File.Exists(sidecar)) paths.Add(sidecar);
                     if (ownerMarker is not null) paths.Add(ownerMarker);
                 }
@@ -920,7 +923,11 @@ public sealed class UserDataSweep
     }
 
     private static bool IsSidecar(string path) => path.EndsWith(".owner", StringComparison.Ordinal) ||
-        path.EndsWith(".prune", StringComparison.Ordinal);
+        path.EndsWith(".prune", StringComparison.Ordinal) || path.EndsWith(MotifDataPaths.GuideReadSuffix, StringComparison.Ordinal);
+
+    // The files the Guide reads keep beside a Baseline folder go with it.
+    private static string[] GuideReads(string baseline) => Directory.GetFiles(Path.GetDirectoryName(baseline)!, Path.GetFileName(baseline) + ".*")
+        .Where(file => file.EndsWith(MotifDataPaths.GuideReadSuffix, StringComparison.Ordinal)).ToArray();
 
     private Entry Describe(string family, string path, DateTime now)
     {

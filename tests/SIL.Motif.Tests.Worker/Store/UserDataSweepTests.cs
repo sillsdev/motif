@@ -346,6 +346,11 @@ public sealed class UserDataSweepTests : IDisposable
         File.WriteAllText(Path.Combine(Data, "baselines", digest, "x.fwdata"), "kept");
         Directory.CreateDirectory(Path.Combine(Data, "baselines", orphanDigest));
         File.WriteAllText(Path.Combine(Data, "baselines", orphanDigest, "x.fwdata"), "gone");
+        // What the Guide reads keep beside a Baseline is part of it, and is not counted as another.
+        var keptReads = Path.Combine(Data, "baselines", digest + MotifDataPaths.GuideReadSuffix);
+        var goneReads = Path.Combine(Data, "baselines", orphanDigest + MotifDataPaths.GuideReadSuffix);
+        File.WriteAllText(keptReads, "kept");
+        File.WriteAllText(goneReads, "gone");
         Directory.CreateDirectory(Path.Combine(Data, "assessment-sources"));
         var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), orphanDigest, ".fwdata", "gone");
         Age(Path.Combine(Data, "baselines", digest), 30);
@@ -355,6 +360,8 @@ public sealed class UserDataSweepTests : IDisposable
 
         Assert.True(Directory.Exists(Path.Combine(Data, "baselines", digest)));
         Assert.False(Directory.Exists(Path.Combine(Data, "baselines", orphanDigest)));
+        Assert.True(File.Exists(keptReads));
+        Assert.False(File.Exists(goneReads));
         Assert.False(File.Exists(source));
         Assert.False(Directory.Exists(Path.GetDirectoryName(source)));
         Assert.Equal(1, result.BaselinesRemoved);
