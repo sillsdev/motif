@@ -630,12 +630,15 @@ public sealed class BaselineRepository
             renew.Parameters.AddWithValue("$published", publishedUtc.ToString("O", CultureInfo.InvariantCulture));
             renew.ExecuteNonQuery();
         }
-        // Identical bytes saved again take the newer save time, or Dry Run stays refused; an older time never wins.
+        // Stale-Baseline checks compare save times; an older one wins only while the project file still has it.
+        var source = _database.Project.FullFwDataPath;
+        var onDisk = File.Exists(source) && File.GetLastWriteTimeUtc(source) == sourceLastWriteUtc.UtcDateTime;
         using (var restamp = connection.CreateCommand())
         {
             restamp.Transaction = transaction;
             restamp.CommandText = "UPDATE Baselines SET SourceLastWriteUtc = $sourceLastWrite " +
-                "WHERE ProjectKey = $project AND BundleDigest = $bundle AND SourceLastWriteUtc < $sourceLastWrite;";
+                "WHERE ProjectKey = $project AND BundleDigest = $bundle AND (SourceLastWriteUtc < $sourceLastWrite OR $onDisk);";
+            restamp.Parameters.AddWithValue("$onDisk", onDisk);
             restamp.Parameters.AddWithValue("$project", projectKey);
             restamp.Parameters.AddWithValue("$bundle", publication.Token.BundleDigest);
             restamp.Parameters.AddWithValue("$sourceLastWrite", sourceLastWriteUtc.ToString("O", CultureInfo.InvariantCulture));

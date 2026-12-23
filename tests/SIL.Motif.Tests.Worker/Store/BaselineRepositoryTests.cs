@@ -212,6 +212,26 @@ public sealed class BaselineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void ARecaptureOfARestoredFileRecordsItsOlderSaveTime()
+    {
+        var project = Project("restored");
+        var restored = DateTimeOffset.Parse("2026-08-23T10:00:00Z");
+        File.WriteAllText(project.FullFwDataPath, "model");
+        File.SetLastWriteTimeUtc(project.FullFwDataPath, restored.UtcDateTime);
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "restored.motif.db"), project,
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new BaselineRepository(database);
+        var publication = Publication("restored", "sha256:" + new string('a', 64));
+        repository.Record("workspace", publication, DateTimeOffset.Parse("2026-08-23T12:00:00Z"),
+            DateTimeOffset.Parse("2026-08-23T11:00:00Z"), TestTextWords.Empty);
+
+        repository.Record("workspace", publication, DateTimeOffset.Parse("2026-08-23T13:00:00Z"), restored,
+            TestTextWords.Empty);
+
+        Assert.Equal(restored, repository.GetCurrent("workspace")!.SourceLastWriteUtc);
+    }
+
+    [Fact]
     public void GetCurrentEvidenceReturnsTheCurrentBaselineAndStoredSummary()
     {
         using var database = OpenDatabase("evidence");
