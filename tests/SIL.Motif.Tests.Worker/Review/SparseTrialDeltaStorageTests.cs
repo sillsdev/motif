@@ -178,6 +178,13 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(1L, controlsPage.TotalInSection);
         Assert.Equal(["epsilon"], controlsPage.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
 
+        // A stored case's row is read without the frozen inputs, so it survives their loss.
+        var heldInput = ScalarList("SELECT InputJson FROM JobPayloads WHERE JobId=$j;", ("$j", jobId)).Single();
+        Execute("UPDATE JobPayloads SET InputJson=$i WHERE JobId=$j;",
+            ("$i", JsonSerializer.Serialize(input with { ReviewInputs = null }, MotifJson.CreateOptions())), ("$j", jobId));
+        Assert.Equal("gamma", repo.ReadWord("project", reportId, "case-02").Row.Word);
+        Execute("UPDATE JobPayloads SET InputJson=$i WHERE JobId=$j;", ("$i", heldInput), ("$j", jobId));
+
         // Full unfiltered wordforms paging merges stored and omitted cases in WordSort order across cursors.
         var allPaged = new List<ReviewWordRow>();
         string? cursor = null;
@@ -751,6 +758,14 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
                 "case-negative", "case-sampled", "case-stopped"],
             Stored(sparse));
 
+        // The two cases of "alpha" are one listed word, whether their rows were stored or are read from the inputs.
+        foreach (var id in new[] { full, sparse })
+        {
+            var page = new ReviewReportRepository(_database).ReadPage(new ReviewPageRequest("project", id, "wordforms", Limit: 50));
+            Assert.Equal((12L, 12L, 12), (page.TotalInSection, page.TotalMatching, page.Items.Count));
+            var alpha = Assert.Single(page.Items.Cast<ReviewWordRow>(), row => row.Word == "alpha");
+            Assert.Single(alpha.OtherCases!);
+        }
         var expected = ReadEverything(full, planned);
         var actual = ReadEverything(sparse, planned);
         Assert.Equal(expected.Count, actual.Count);

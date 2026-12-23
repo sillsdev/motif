@@ -170,7 +170,8 @@ public static class TrialReviewReads
             else lostListed = false;
         }
         var stopped = PageWords(commands, key, proposal, available, null, "incomplete")?
-            .Where(row => row.After.Completion == Completion.Stopped && row.Before.ObservedReadingCount > 0)
+            .Where(row => (row.OtherCases ?? []).Select(other => (other.Before, other.After)).Prepend((row.Before, row.After))
+                .Any(one => one.After.Completion == Completion.Stopped && one.Before.ObservedReadingCount > 0))
             .Select(row => row.Word).ToArray();
         return new GateWords(lostListed ? lost : null, stopped);
     }

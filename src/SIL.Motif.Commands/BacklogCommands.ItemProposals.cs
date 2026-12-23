@@ -27,9 +27,11 @@ public static partial class BacklogCommands
                 try { record = repository.Get(CanonicalId.Parse(id)); }
                 catch (KeyNotFoundException) { continue; }
                 var trial = trials.GetValueOrDefault(id);
-                var log = applied.TryGetValue(id, out var entry) ? ((string By, string Utc, string Mode)?)entry : null;
+                var log = applied.GetValueOrDefault(id);
+                // Apply releases the Trial jobs; the Receipt still says whether there was one.
+                var released = trial is null && ProposalLifecycle.Parse(record.Status) == ProposalStatus.Applied && log is { Tried: true };
                 items[id] = new BacklogProposalItem(id, record.DraftName, record.Label, StateOf(record.Status), record.Status,
-                    TrialStanding.Of(trial), trial?.JobId, trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode);
+                    released ? null : TrialStanding.Of(trial), trial?.JobId, trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode);
             }
         }
         return views.Select(view => view with

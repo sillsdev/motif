@@ -9,6 +9,8 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.LCModel;
@@ -378,12 +380,16 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         Assert.Equal((ReconciliationBoundary.ReceiptRecording, proposalId), Assert.Single(entries));
         Assert.True(ProjectReconciliationMarker.ClearableByCommand(projectPath, out _));
         Assert.Equal("proposed", StoredStatus(projectPath, proposalId));
+        const string tried = "2026-01-02T03:04:05.0000000Z";
+        RecordTrialJob(projectPath, proposalId, tried);
 
         var recovered = ProposalCommands.Apply(new ApplyRequest(projectPath, "1.0", proposalId, TestActors.Person, Force: true));
 
         Assert.True(recovered.Succeeded, recovered.Refusal?.Message);
         Assert.True(recovered.Value!.AlreadyApplied);
         Assert.Contains("recorded", recovered.Value.ResultNote, StringComparison.Ordinal);
+        // A Receipt recorded from the applied log still says the Proposal was tried.
+        Assert.Equal(tried, ReceiptValue(projectPath, proposalId, "$.firstTrialUtc"));
         Assert.False(ProjectReconciliationMarker.Exists(projectPath));
         Assert.Equal("applied", StoredStatus(projectPath, proposalId));
         AssertGlossOnDisk(projectPath, seed.FirstSenseId, NewLangProjFixture.AnalysisTag, gloss);
@@ -703,6 +709,29 @@ public sealed class ApplyReconciliationTests(PristineProjectFixture pristine)
         var dry = DryRunJobRunner.Run(projectPath, "1.0", finalized.Value!.ProposalId);
         Assert.True(dry.Succeeded, dry.Refusal?.Message);
         return finalized.Value.ProposalId;
+    }
+
+    private static void RecordTrialJob(string projectPath, string proposalId, string createdUtc)
+    {
+        using var database = ProjectMotifDatabase.Open(projectPath);
+        new JobRepository(database).Create("job/tried", ProjectWorkspaceKey.Compute(database.Project), "trial", "{}", createdUtc);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc=$at, TrialProposalId=$p WHERE JobId='job/tried';";
+        command.Parameters.AddWithValue("$at", createdUtc);
+        command.Parameters.AddWithValue("$p", proposalId);
+        Assert.Equal(1, command.ExecuteNonQuery());
+    }
+
+    private static string? ReceiptValue(string projectPath, string proposalId, string path)
+    {
+        using var database = ProjectMotifDatabase.Open(projectPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json_extract(ReceiptJson, $path) FROM Receipts WHERE ProposalId = $p;";
+        command.Parameters.AddWithValue("$path", path);
+        command.Parameters.AddWithValue("$p", proposalId);
+        return command.ExecuteScalar() as string;
     }
 
     private static void AssertGlossOnDisk(string projectPath, Guid senseGuid, string writingSystem, string expected)

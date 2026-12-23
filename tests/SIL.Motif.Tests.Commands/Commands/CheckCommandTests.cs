@@ -101,6 +101,19 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(RefusalCodes.CheckWordsInvalid, outcome.Refusal!.Code);
     }
 
+    [Fact]
+    public void EveryRowIsAnsweredPastTheCountTheTextShows()
+    {
+        var words = Enumerable.Range(0, 150).Select(i => "w" + i).ToArray();
+        var before = words.ToDictionary(word => word, _ => new CheckCommand.Answer([], null, null));
+        var after = words.ToDictionary(word => word,
+            _ => new CheckCommand.Answer([new("k1", "a:one"), new("k2", "a:two")], null, null));
+        var response = CheckCommand.Compare(words, [], LowercasePass.None, before, after);
+
+        Assert.Equal(150, response.Gained.Rows.Count);
+        Assert.Equal(150, response.Doubled.Rows.Count);
+    }
+
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
     internal static IReadOnlyList<string> Snapshot(string folder) => Directory
         .EnumerateFiles(folder, "*", SearchOption.AllDirectories)
