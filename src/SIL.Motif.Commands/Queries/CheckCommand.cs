@@ -243,8 +243,7 @@ public static class CheckCommand
         var project = proposed.FwDataPath;
         switch (outcome)
         {
-            case PanGlossOutcome.Completed completed when completed.StandardError.Contains(
-                     "Writing-system data for FieldWorks project", StringComparison.Ordinal):
+            case PanGlossOutcome.Completed completed when completed.ReadInPart:
                 throw Failed(RefusalCodes.CheckParserRefused,
                     "pangloss could not read the project's writing systems, so its answers are not used.");
             case PanGlossOutcome.Completed completed:
