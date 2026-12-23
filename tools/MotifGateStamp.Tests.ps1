@@ -28,6 +28,22 @@ try {
 
     $one = Get-MotifTreeSnapshot -RepoRoot $root
     Assert-Equal (Get-MotifTreeSnapshot -RepoRoot $root).Hash $one.Hash 'An unchanged tree hashes the same.'
+
+    # A snapshot's newest source time is the listing's, and the analyzer switch is part of a compile's key.
+    $held = Get-MotifTreeSnapshot -RepoRoot $root
+    Assert-Equal (Get-MotifNewestSourceTicks -RepoRoot $root) (Get-MotifNewestSourceTicks -RepoRoot $root -Snapshot $held) 'One snapshot, the same newest time.'
+    (Get-Item -LiteralPath (Join-Path $root 'src/a.cs')).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(1)
+    Assert-Equal (Get-MotifNewestSourceTicks -RepoRoot $root) (Get-MotifNewestSourceTicks -RepoRoot $root -Snapshot (Get-MotifTreeSnapshot -RepoRoot $root)) 'A new snapshot sees a touched file.'
+    function Get-CompileKey { (Get-MotifCompileGate -RepoRoot $root -Configuration Debug -Target 'Motif.sln' -Snapshot (Get-MotifTreeSnapshot -RepoRoot $root) -Peek).Key }
+    $savedAnalyzers = $env:MOTIF_ANALYZERS
+    try {
+        $env:MOTIF_ANALYZERS = $null
+        $without = Get-CompileKey
+        $env:MOTIF_ANALYZERS = '1'
+        if ((Get-CompileKey) -ceq $without) { throw 'Turning analyzers on must not be answered by a stamp from a build without them.' }
+    }
+    finally { $env:MOTIF_ANALYZERS = $savedAnalyzers }
+
     $noMain = Get-MotifGrammarGuardGate -RepoRoot $root -Snapshot $one
     Assert-Equal 'grammar-guard-changed' $noMain.Name 'The grammar-guard gate builds in a checkout with no origin/main (shallow CI clone).'
 

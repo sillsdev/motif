@@ -1,0 +1,9 @@
+<Project>
+  <!--
+    A developer's Debug build runs the compiler and its source generators but no analyzers, which run as errors in CI's
+    linux-build job. MOTIF_ANALYZERS=1 turns them on locally; CI and Release builds always run them.
+  -->
+  <PropertyGroup Condition="'$(RunAnalyzersDuringBuild)' == '' and '$(Configuration)' != 'Release' and '$(MOTIF_ANALYZERS)' != '1' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(CI)', '^(?i:true|1|yes)$'))">
+    <RunAnalyzersDuringBuild>false</RunAnalyzersDuringBuild>
+  </PropertyGroup>
+</Project>

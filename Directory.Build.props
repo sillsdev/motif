@@ -112,4 +112,6 @@
     <MotifLocalPalasoActive Condition="'$(LOCAL_NUGET_REPO)' != '' and Exists('$(LOCAL_NUGET_REPO)')">true</MotifLocalPalasoActive>
     <RestoreAdditionalProjectSources Condition="'$(MotifLocalPalasoActive)' == 'true'">$(RestoreAdditionalProjectSources);$(LOCAL_NUGET_REPO)</RestoreAdditionalProjectSources>
   </PropertyGroup>
+
+  <Import Project="$(MSBuildThisFileDirectory)Directory.Build.Analyzers.props" />
 </Project>

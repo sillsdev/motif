@@ -201,6 +201,15 @@ added nothing measurable. `build.ps1` ends the server on that pipe in a `finally
 (`Stop-MotifSeedCompiler` kills only the `VBCSCompiler` whose command line names that pipe). Every other build keeps the sandbox policy:
 `Set-MotifBuildProcessPolicy` sets no compiler server and no node reuse. A caller-set `UseSharedCompilation` or `SharedCompilationId` wins in both; a caller-set `SharedCompilationId` names a server the caller owns, so `build.ps1` does not shut it down.
 
+## Analyzers and generated documentation
+
+A developer's Debug build runs the compiler and its source generators but no analyzers
+(`Directory.Build.Analyzers.props`). CI's `linux-build` job runs every analyzer as an error on each pull request, and Release
+builds always run them. `MOTIF_ANALYZERS=1` runs them locally and compiles again whatever was built without them.
+
+The MCP assembly embeds the Contract and Commands documentation files through a staged copy under its `obj` directory
+(`src/SIL.Motif.Mcp/RequestFieldDocs.targets`), so it compiles again only when their text or a public surface changes.
+
 ## What a filtered build runs
 
 `build.ps1 -Project <names>` restores each named test project and `tools/SampleProjects`, then builds those that no compile stamp

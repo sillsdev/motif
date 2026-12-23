@@ -78,6 +78,9 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
 
+  Analyzers: a local Debug build runs no analyzers (Directory.Build.Analyzers.props); CI and Release builds run them all
+  as errors. MOTIF_ANALYZERS=1 turns them on, and compiles again what was built without them.
+
   .PARAMETER BinaryLog
   Write an MSBuild binary log of the compile to this path (relative paths are under the repository root). stile's seed
   no-op check (`[build.incremental]` in .stile/manifest.toml) replays it and counts CoreCompile executions.

@@ -1,0 +1,41 @@
+<Project>
+  <!--
+    Tool descriptions quote request-field docs, so the documentation files ride inside this assembly. The compiler rewrites
+    them on every build of their project, so the resource is a staged copy that changes only when the text does.
+  -->
+  <Target Name="MotifCollectRequestFieldDocs" DependsOnTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_RequestFieldDocs Include="@(ReferenceCopyLocalPaths)"
+        Condition="'%(Extension)' == '.xml' and ('%(Filename)' == 'SIL.Motif.Contract' or '%(Filename)' == 'SIL.Motif.Commands')" />
+    </ItemGroup>
+    <Error Condition="'@(_RequestFieldDocs->Count())' != '2'"
+      Text="The MCP tool descriptions need the Contract and Commands documentation files; found '@(_RequestFieldDocs)'." />
+  </Target>
+
+  <!-- A copy keeps its source's time, so a changed one is touched: the compile must see it as newer than its output. -->
+  <Target Name="MotifStageRequestFieldDocs" DependsOnTargets="MotifCollectRequestFieldDocs" Outputs="%(_RequestFieldDocs.Identity)">
+    <PropertyGroup>
+      <_FieldDocSource>%(_RequestFieldDocs.FullPath)</_FieldDocSource>
+      <_FieldDocStaged>$(IntermediateOutputPath)field-docs/%(_RequestFieldDocs.Filename).xml</_FieldDocStaged>
+      <_FieldDocStagedHash></_FieldDocStagedHash>
+    </PropertyGroup>
+    <GetFileHash Files="$(_FieldDocSource)">
+      <Output TaskParameter="Hash" PropertyName="_FieldDocSourceHash" />
+    </GetFileHash>
+    <GetFileHash Files="$(_FieldDocStaged)" Condition="Exists('$(_FieldDocStaged)')">
+      <Output TaskParameter="Hash" PropertyName="_FieldDocStagedHash" />
+    </GetFileHash>
+    <Copy SourceFiles="$(_FieldDocSource)" DestinationFiles="$(_FieldDocStaged)"
+      Condition="'$(_FieldDocSourceHash)' != '$(_FieldDocStagedHash)'" />
+    <Touch Files="$(_FieldDocStaged)" Condition="'$(_FieldDocSourceHash)' != '$(_FieldDocStagedHash)'" />
+  </Target>
+
+  <Target Name="EmbedRequestFieldDocs" DependsOnTargets="MotifStageRequestFieldDocs"
+    AfterTargets="ResolveAssemblyReferences" BeforeTargets="PrepareResources">
+    <ItemGroup>
+      <_StagedFieldDocs Include="@(_RequestFieldDocs->'$(IntermediateOutputPath)field-docs/%(Filename)%(Extension)')" />
+      <EmbeddedResource Include="@(_StagedFieldDocs)" LogicalName="motif-field-docs/%(Filename)%(Extension)" />
+      <FileWrites Include="@(_StagedFieldDocs)" />
+    </ItemGroup>
+  </Target>
+</Project>
