@@ -493,6 +493,7 @@ public static class TrialReadingDelta
             var hasExactDispatch = partitionsWithDispatch.Contains(wsKey);
             var inputs = new List<ReadingDeltaInput>();
             var unjudged = new HashSet<string>(StringComparer.Ordinal);
+            var missing = new List<string>();
             foreach (var form in formsSet.Order(StringComparer.Ordinal))
             {
                 beforeWords.TryGetValue((ws, form), out var bWord);
@@ -514,7 +515,7 @@ public static class TrialReadingDelta
                 if (!bDispatched && !aDispatched)
                 {
                     // Only the report's own case says a writing system should hold the word; declared words are sought in all.
-                    if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) absent.Add(normalized);
+                    if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) missing.Add(normalized);
                     continue;
                 }
 
@@ -552,12 +553,16 @@ public static class TrialReadingDelta
             // Another spelling of this writing system may cover a word; another writing system never does.
             unjudged.ExceptWith(inputs.Select(item => item.Word));
             unmeasured.UnionWith(unjudged);
+            var covered = inputs.Select(item => item.Word).ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+            absent.UnionWith(missing.Where(word => !covered.Contains(word)));
             inputsByWs.Add(inputs);
         }
 
         var measuredWords = inputsByWs.SelectMany(inputs => inputs).Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
         // An approved word one writing system holds no row for is unmeasured, though another measured it.
-        unmeasured.UnionWith(absent.Intersect(measuredWords));
+        // Coverage folds case, so it would count such a word as measured through the other writing system's spelling.
+        var measuredFolded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+        unmeasured.UnionWith(absent.Where(measuredFolded.Contains));
         if (unfinishedForms.Overlaps(unmeasured)) limitations.Add("form-unfinished");
         if (identityUnavailableForms.Overlaps(unmeasured)) limitations.Add("reading-identity-unavailable");
 

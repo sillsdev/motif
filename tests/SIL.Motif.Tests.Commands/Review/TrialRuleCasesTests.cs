@@ -100,6 +100,9 @@ public sealed class TrialRuleCasesTests
         new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | unmeasured/unmeasured | stopped"),
         new("shared-spelling-second-absent-approved", Two("1", "1", "-", "-", true),
             "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
+        new("second-writing-system-capitalised-absent-approved",
+            [new("1", "1", true, "cat"), new("-", "-", true, "Cat", SecondWritingSystem)],
+            "unmeasured | unmeasured/unmeasured | ready", "Readiness passes"),
         new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | unmeasured/unmeasured | ready", "delta alone blocks"),
     ];
 
