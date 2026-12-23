@@ -7,6 +7,7 @@ using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Worker.Store;
 
@@ -22,8 +23,9 @@ namespace SIL.Motif.Worker.Store;
 internal static class WordLayers
 {
     private const int OutcomeMask = 7;
-    private const int Incomplete = 8, Capped = 16, TimedOut = 32, InvalidShape = 64, HasEvidence = 128;
-    private const int WithSignature = 1, WithAcceptance = 2, Whole = 4;
+    private const int Incomplete = 8, Capped = 16, TimedOut = 32, InvalidShape = 64, HasEvidence = 128, Unfinished = 256;
+    // The last two say how a comparison takes the reading, so that it needs no morph.
+    private const int WithSignature = 1, WithAcceptance = 2, Whole = 4, NotCounted = 8, Unidentified = 16;
 
     // The position is the stored number; append only.
     private static readonly string[] Outcomes =
@@ -42,7 +44,37 @@ internal static class WordLayers
     /// <returns>The new layer's id, above every earlier one.</returns>
     /// <exception cref="ArgumentException">A word is listed twice, has analyses or has an unknown outcome.</exception>
     public static long Write(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
-        IReadOnlyList<AssessedWord> words)
+        IReadOnlyList<AssessedWord> words) => Insert(connection, transaction, baseLayerId, Prepare(words));
+
+    /// <summary>Sorts and encodes words for <see cref="Insert"/>, touching no database, so no lock is held.</summary>
+    /// <exception cref="ArgumentException">A word has analyses or has an unknown outcome.</exception>
+    public static PreparedLayer Prepare(IReadOnlyList<AssessedWord> words)
+    {
+        var order = new (byte[] Key, int Ordinal)[words.Count];
+        for (var i = 0; i < words.Count; i++) order[i] = (Encoding.UTF8.GetBytes(words[i].Word), i);
+        // Rows arrive in primary key order, so the table's pages fill once.
+        Array.Sort(order, static (a, b) => a.Key.AsSpan().SequenceCompareTo(b.Key));
+
+        var morphs = new Interned();
+        var judgements = new Interned();
+        var rows = new PreparedRow[words.Count];
+        for (var i = 0; i < order.Length; i++)
+        {
+            var index = order[i].Ordinal;
+            var word = words[index];
+            var (ending, readings, extra) = Encode(word, morphs);
+            rows[i] = new PreparedRow(word.Word, index, ending, word.ElapsedMs, word.ParserWork, readings,
+                judgements.Id(Serialize(Judgement.Of(word), ParseMorphEvidence.JsonOptions)), extra);
+        }
+
+        return new PreparedLayer(rows, morphs.Values, judgements.Values);
+    }
+
+    /// <summary>Numbers a prepared layer's morphs and judgements and inserts it.</summary>
+    /// <returns>The new layer's id, above every earlier one.</returns>
+    /// <exception cref="ArgumentException">A word is listed twice.</exception>
+    public static long Insert(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
+        PreparedLayer prepared)
     {
         long layerId;
         using (var insert = Command(connection, transaction,
@@ -52,12 +84,10 @@ internal static class WordLayers
             layerId = (long)insert.ExecuteScalar()!;
         }
 
-        var morphs = new Numbering(connection, transaction, "Morphs", "MorphId", "MorphJson");
-        var judgements = new Numbering(connection, transaction, "Judgements", "JudgementId", "JudgementJson");
-        var order = new (byte[] Key, int Ordinal)[words.Count];
-        for (var i = 0; i < words.Count; i++) order[i] = (Encoding.UTF8.GetBytes(words[i].Word), i);
-        // Rows arrive in primary key order, so the table's pages fill once.
-        Array.Sort(order, static (a, b) => a.Key.AsSpan().SequenceCompareTo(b.Key));
+        var morphNumbers = new Numbering(connection, transaction, "Morphs", "MorphId", "MorphJson");
+        var morphIds = prepared.Morphs.Select(morphNumbers.Id).ToArray();
+        var judgementNumbers = new Numbering(connection, transaction, "Judgements", "JudgementId", "JudgementJson");
+        var judgementIds = prepared.Judgements.Select(judgementNumbers.Id).ToArray();
 
         using var row = Command(connection, transaction, """
             INSERT INTO WordResults (LayerId, Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings, JudgementId, ExtraJson)
@@ -73,25 +103,25 @@ internal static class WordLayers
         var judgement = row.Parameters.Add("$judgement", SqliteType.Integer);
         var extra = row.Parameters.Add("$extra", SqliteType.Text);
         layer.Value = layerId;
-        foreach (var (_, index) in order)
+        foreach (var word in prepared.Rows)
         {
-            var word = words[index];
-            var encoded = Encode(word, morphs);
             wordParameter.Value = word.Word;
-            ordinalParameter.Value = index;
-            ending.Value = encoded.Ending;
+            ordinalParameter.Value = word.Ordinal;
+            ending.Value = word.Ending;
             elapsed.Value = (object?)word.ElapsedMs ?? DBNull.Value;
             work.Value = (object?)word.ParserWork ?? DBNull.Value;
-            readings.Value = (object?)encoded.Readings ?? DBNull.Value;
-            judgement.Value = judgements.Id(Serialize(Judgement.Of(word), ParseMorphEvidence.JsonOptions));
-            extra.Value = (object?)encoded.ExtraJson ?? DBNull.Value;
+            readings.Value = word.Readings is null ? DBNull.Value
+                : EncodeReadings([.. word.Readings.Select(reading =>
+                    new Reading(reading.Flags, [.. reading.MorphIds.Select(local => morphIds[local])]))]);
+            judgement.Value = judgementIds[word.Judgement];
+            extra.Value = (object?)word.ExtraJson ?? DBNull.Value;
             try
             {
                 row.ExecuteNonQuery();
             }
             catch (SqliteException failure) when (failure.SqliteExtendedErrorCode == 1555)
             {
-                throw new ArgumentException($"A layer lists each word once: '{word.Word}'.", nameof(words), failure);
+                throw new ArgumentException($"A layer lists each word once: '{word.Word}'.", nameof(prepared), failure);
             }
         }
 
@@ -284,20 +314,21 @@ internal static class WordLayers
         return words;
     }
 
-    private static (int Ending, byte[]? Readings, string? ExtraJson) Encode(AssessedWord word, Numbering morphs)
+    private static (int Ending, List<Reading>? Readings, string? ExtraJson) Encode(AssessedWord word, Interned morphs)
     {
         if (word.Analyses.Count != 0)
             throw new ArgumentException($"Stored words hold no parsed analyses: '{word.Word}'.", nameof(word));
         var ending = Array.IndexOf(Outcomes, word.Outcome);
         if (ending < 0) throw new ArgumentException($"Unknown outcome '{word.Outcome}'.", nameof(word));
         if (word.IsIncomplete) ending |= Incomplete;
+        if (!TrialReviewEvidence.IsWordComplete(word)) ending |= Unfinished;
 
         // Elapsed time and batch position belong to the run, not to the evidence.
         var evidence = AssessmentRepository.CanonicalizeMorphology(word.Morphology);
         var derivable = evidence is null || (evidence.Schema == ParseMorphEvidence.Schema &&
             evidence.SchemaVersion == ParseMorphEvidence.SchemaVersion && evidence.Word == word.Word &&
             evidence.ElapsedMs == 0);
-        byte[]? readings = null;
+        List<Reading>? readings = null;
         if (evidence is not null)
         {
             ending |= HasEvidence;
@@ -305,7 +336,7 @@ internal static class WordLayers
             if (evidence.TimedOut) ending |= TimedOut;
             if (evidence.InvalidShape) ending |= InvalidShape;
             if (derivable && evidence.Analyses.Count > 0)
-                readings = EncodeReadings([.. evidence.Analyses.Select(analysis => ToReading(analysis, morphs))]);
+                readings = [.. evidence.Analyses.Select(analysis => ToReading(analysis, morphs))];
         }
 
         var extra = new Extra
@@ -322,14 +353,20 @@ internal static class WordLayers
         return (ending, readings, json == "{}" ? null : json);
     }
 
-    private static Reading ToReading(ParseAnalysis analysis, Numbering morphs)
+    private static Reading ToReading(ParseAnalysis analysis, Interned morphs)
     {
+        var counts = TrialReviewEvidence.Classify(analysis, out _) switch
+        {
+            TrialReviewEvidence.ReadingIdentity.Ignored => NotCounted,
+            TrialReviewEvidence.ReadingIdentity.Unidentified => Unidentified,
+            _ => 0,
+        };
         var signature = analysis.Signature?.Morphemes;
         var acceptance = analysis.MorphemeAcceptance;
         var count = analysis.Morphs.Count;
         // A reading whose lists do not run in step with its morphs is kept as it is.
         if (count == 0 || (signature is { } s && s.Length != count) || (acceptance is not null && acceptance.Count != count))
-            return new Reading(Whole, [morphs.Id(Serialize(analysis, ParseMorphEvidence.StoredJsonOptions))]);
+            return new Reading(Whole | counts, [morphs.Id(Serialize(analysis, ParseMorphEvidence.StoredJsonOptions))]);
         var ids = new long[count];
         for (var i = 0; i < count; i++)
         {
@@ -337,10 +374,10 @@ internal static class WordLayers
             ids[i] = morphs.Id(Serialize(entry, EntryJson));
         }
 
-        return new Reading((signature is null ? 0 : WithSignature) | (acceptance is null ? 0 : WithAcceptance), ids);
+        return new Reading(counts | (signature is null ? 0 : WithSignature) | (acceptance is null ? 0 : WithAcceptance), ids);
     }
 
-    private readonly record struct Reading(int Flags, long[] MorphIds);
+    internal readonly record struct Reading(int Flags, long[] MorphIds);
 
     // Unsigned LEB128: the reading count, then per reading its flags, morph count and morph ids.
     private static byte[] EncodeReadings(List<Reading> readings)
@@ -421,6 +458,35 @@ internal static class WordLayers
 
     private static T Deserialize<T>(string json, JsonSerializerOptions options) =>
         JsonSerializer.Deserialize<T>(json, options) ?? throw new InvalidDataException("A stored word value is null.");
+
+    private sealed class Interned
+    {
+        private readonly Dictionary<string, int> _ids = new(StringComparer.Ordinal);
+
+        public List<string> Values { get; } = [];
+
+        public int Id(string json)
+        {
+            if (_ids.TryGetValue(json, out var id)) return id;
+            Values.Add(json);
+            return _ids[json] = Values.Count - 1;
+        }
+    }
+
+    /// <summary>A layer sorted and encoded, its morphs and judgements not yet numbered.</summary>
+    public sealed class PreparedLayer
+    {
+        internal PreparedLayer(PreparedRow[] rows, List<string> morphs, List<string> judgements) =>
+            (Rows, Morphs, Judgements) = (rows, morphs, judgements);
+
+        internal PreparedRow[] Rows { get; }
+        internal List<string> Morphs { get; }
+        internal List<string> Judgements { get; }
+    }
+
+    // MorphIds and Judgement are positions in the layer's own lists.
+    internal sealed record PreparedRow(string Word, int Ordinal, int Ending, int? ElapsedMs, long? ParserWork,
+        List<Reading>? Readings, int Judgement, string? ExtraJson);
 
     // A dictionary table: equal text has one number. It is loaded whole, so the table needs no unique index.
     private sealed class Numbering

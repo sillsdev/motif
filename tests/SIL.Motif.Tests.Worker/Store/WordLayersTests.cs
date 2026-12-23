@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
@@ -238,6 +239,31 @@ public sealed class WordLayersTests : IDisposable
         _output.WriteLine($"{perWord} bytes a word over {count} words");
         if (perWord > warnAbove) _output.WriteLine($"warning: above the {warnAbove} bytes a word bound");
     }
+
+    [Fact]
+    public void APreparedLayerIsNumberedWhenItIsInserted()
+    {
+        var prepared = WordLayers.Prepare([Word("b", 2), Word("a", 1)]);
+        var first = Write(null, Word("c", 1));
+        using var connection = Open();
+        using (var transaction = connection.BeginTransaction())
+        {
+            var second = WordLayers.Insert(connection, transaction, first, prepared);
+            Assert.Equal(["c", "b", "a"], WordLayers.Read(connection, transaction, second).Select(word => word.Word));
+            transaction.Commit();
+        }
+
+        Assert.Equal(2, Count("Morphs"));
+    }
+
+    private static AssessedWord Word(string word, params int[] readings) =>
+        new(word, "analysed", [])
+        {
+            Morphology = Evidence(word) with
+            {
+                Analyses = [.. readings.Select(number => Reading(Signed(number), ReadingAcceptance.LexiconBacked))],
+            },
+        };
 
     private long FileBytes()
     {
