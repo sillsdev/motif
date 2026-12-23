@@ -62,7 +62,7 @@
   slot instead of adding their times together; each listed project is built, as a run of that project alone would.
   -Filter applies to every listed project, so one call builds once and filters them all. A -Project run also skips the tooling regression scripts (offline
   restore, tool environment, resource sizing, test artifact plan, process hygiene, release version, publication
-  policy, capture screens); a run without -Project is the full run that CI and landing batches use, and runs them.
+  policy); a run without -Project is the full run that CI and landing batches use, and runs them.
 
   Order of waits: on Linux, room in memory for the test scratch (at most three minutes, on CI too, no slot held),
   then the test slot, then the test processes start. Short of room the run takes fewer test processes, and it fails
