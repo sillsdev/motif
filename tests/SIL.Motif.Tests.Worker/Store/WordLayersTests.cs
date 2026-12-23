@@ -4,6 +4,7 @@ using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
@@ -265,6 +266,45 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
+    public void ComparingTwoLayersAgreesWithTheDeltaOfTheirFullReads()
+    {
+        var (first, second, empty) = TwoSides();
+        using var connection = Open();
+        var before = WordLayers.Read(connection, null, first).ToDictionary(word => word.Word);
+        var after = WordLayers.Read(connection, null, second).ToDictionary(word => word.Word);
+
+        var changes = WordLayers.Compare(connection, null, first, second);
+
+        Assert.Equal(["changed", "doubled", "gained", "lost", "new", "replaced", "unfinished", "unidentified"],
+            changes.Select(change => change.Word));
+        foreach (var change in changes)
+        {
+            var old = before.GetValueOrDefault(change.Word);
+            var now = after.GetValueOrDefault(change.Word);
+            var measured = old is not null && now is not null && TrialReviewEvidence.IsWordComplete(old) &&
+                TrialReviewEvidence.IsWordComplete(now) && SignatureIds(old) is not null && SignatureIds(now) is not null;
+            Assert.Equal(!measured, change.Unfinished);
+            if (!measured) continue;
+            var form = Assert.Single(ReadingDeltaBuilder.Compute(
+                [new ReadingDeltaInput(change.Word, change.Word, false, Copies(old!), Copies(now!))]));
+            Assert.Equal(form.Classes.Contains(ReadingDeltaClasses.Lost), change.Lost);
+            Assert.Equal(form.Classes.Contains(ReadingDeltaClasses.Gained), change.Gained);
+            Assert.Equal(form.Classes.Contains(ReadingDeltaClasses.Changed), change.Changed);
+            Assert.Equal(form.BeforeCount > 0 && form.AfterCount > form.BeforeCount, change.Doubled);
+        }
+
+        // One reading replaced by two is doubled, although no old reading is kept.
+        var replaced = changes.Single(change => change.Word == "replaced");
+        Assert.True(replaced.Doubled && replaced.Changed);
+        Assert.Empty(WordLayers.Compare(connection, null, second, empty));
+        Assert.Empty(WordLayers.Compare(connection, null, first, first));
+        // Sides with no layer in common are compared whole.
+        var apart = Write(null, Word("a", 1), Word("doubled", 2, 3));
+        Assert.Equal(["doubled"], WordLayers.Compare(connection, null, first, apart)
+            .Where(change => change.After is not null).Select(change => change.Word));
+    }
+
+    [Fact]
     public void BatchesGiveTheFullReadAndShareEachMorph()
     {
         var (_, second, empty) = TwoSides();
@@ -345,6 +385,12 @@ public sealed class WordLayersTests : IDisposable
             !TrialReviewEvidence.IsWordComplete(word), word.LowercaseOf, word.Correctness is not null, analyses.Count,
             analyses.Count(analysis => TrialReviewEvidence.Classify(analysis, out _) !=
                 TrialReviewEvidence.ReadingIdentity.Ignored), null);
+    }
+
+    private static List<ReadingCopy> Copies(AssessedWord word)
+    {
+        Assert.True(TrialReviewEvidence.TryReadLexiconReadings(word.Morphology, out var readings));
+        return readings;
     }
 
     // Null where a counted reading has no identity.
