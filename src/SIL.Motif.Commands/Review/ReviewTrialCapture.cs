@@ -1,4 +1,7 @@
 using System.Text;
+using SIL.LCModel;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Texts;
 using System.Text.Json;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
@@ -47,60 +50,14 @@ internal static class ReviewTrialCapture
                     throw new InvalidOperationException("A published Baseline is required to capture review inputs.");
                 using var reader = BaselineReadScope.Open(evidence.Baseline.FwDataPath);
                 var cache = reader.Cache;
-                var identities = ReviewWordIdentityProjection.Read(cache);
-                var approved = ReviewExpectationProjection.ReadApproved(cache).Values.SelectMany(value => value).ToArray();
-                var applied = SourceValidatedDecisions.Read(database);
-                var decisions = ExcludingCandidate(applied.ReviewDecisions, request.ProposalId);
-                var source = ReviewExpectationProjection.ReadSourceValidated(cache, decisions)
-                    .Values.SelectMany(value => value).ToArray();
-                var assertions = approved.Concat(source).ToArray();
-                var negatives = ReviewExpectationProjection.ReadReviewedNegatives(ParsimonyExpectationProjectionBuilder.Build(cache));
+                var expectations = ReadExpectations(database, cache, request.ProposalId);
+                var (identities, assertions, negatives, applied) = expectations;
                 var sets = new List<ReviewCaptureSet>();
                 var sources = new Dictionary<string, byte[]>(StringComparer.Ordinal);
                 var manifestChecks = new List<(ReviewWordSetManifest Manifest, string Path)>();
                 var selectionChecks = new List<(string Name, long Revision)>();
-                var configurationPath = ProjectConfigurationReader.PathFor(project);
-                foreach (var set in configuration.ReviewWordSets)
-                {
-                    if (!selected.Contains(set.Id)) continue;
-                    if (set.Manifest is not null)
-                    {
-                        var path = set.ResolveManifestPath(configurationPath)!;
-                        var manifest = ReviewWordSetManifestReader.Read(path, set.Role);
-                        sources.Add(set.Id, manifest.SourceBytes);
-                        manifestChecks.Add((manifest, path));
-                        sets.Add(new(set.Id, set.Name, set.Role, manifest.SourceDigest, manifest.Members.ToArray()));
-                        continue;
-                    }
-                    var selection = new NamedSelectionRepository(database).Get(set.Selection!)
-                        ?? throw new InvalidOperationException($"Review set '{set.Id}' names a missing Selection.");
-                    selectionChecks.Add((selection.Name, selection.Revision));
-                    var resolved = CurrentEvidenceQuery.ResolveSelection(evidence.ProjectSummary, selection);
-                    if (!resolved.Succeeded) throw new InvalidOperationException(resolved.Refusal!.Message);
-                    var members = resolved.Value!.Selection.Words.SelectMany(word =>
-                    {
-                        var matches = identities.Where(item => item.Word == word).ToArray();
-                        IEnumerable<ReviewProjectWordIdentity?> candidates = matches.Length == 0
-                            ? new ReviewProjectWordIdentity?[] { null } : matches.Cast<ReviewProjectWordIdentity?>();
-                        return candidates.Select(identity =>
-                        {
-                            var expectationIds = identity is null ? [] : assertions.Where(item =>
-                                Guid.TryParse(item.Morphology?.SourceWordformGuid, out var guid) &&
-                                SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guid).Value == identity.WordformId)
-                                .Select(item => item.Id).Distinct(StringComparer.Ordinal).ToArray();
-                            var caseId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-                                Encoding.UTF8.GetBytes((identity?.WritingSystemId ?? string.Empty) + "\0" + word +
-                                    "\0" + (identity?.WordformId ?? string.Empty))));
-                            return new ReviewWordSetMember(caseId, word, identity?.WritingSystemId ?? string.Empty,
-                                identity?.WordformId, new ReviewWordSetSource("selection:" + selection.Name, null),
-                                expectationIds, null, null);
-                        });
-                    }).ToArray();
-                    var selectionBytes = JsonSerializer.SerializeToUtf8Bytes(selection);
-                    sources.Add(set.Id, selectionBytes);
-                    var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(selectionBytes));
-                    sets.Add(new(set.Id, set.Name, set.Role, digest, members));
-                }
+                ReadGateSets(database, project, configuration, evidence.ProjectSummary, expectations, sets, sources,
+                    manifestChecks, selectionChecks);
                 var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, null)?.Limits;
                 var scope = configuration.Scopes.FirstOrDefault(item => item.Name == AssessmentScopeConfiguration.DefaultName) ?? configuration.Scopes[0];
                 var ordinary = ordinaryWords ?? (request.AllWords
@@ -227,6 +184,76 @@ internal static class ReviewTrialCapture
                     RefusalCodes.TrialReviewInputUnavailable, FailureReason.Refused, exception.Message));
             }
         });
+    }
+
+    /// <summary>The words' identities and the assertions a Trial judges their readings against.</summary>
+    internal sealed record Expectations(IReadOnlyList<ReviewProjectWordIdentity> Identities,
+        IReadOnlyList<ReviewAssertion> Assertions, IReadOnlyList<ReviewNegativeExpectation> Negatives,
+        SourceValidatedDecisions Applied);
+
+    internal static Expectations ReadExpectations(MotifDatabase database, LcmCache cache, string proposalId)
+    {
+        var identities = ReviewWordIdentityProjection.Read(cache);
+        var approved = ReviewExpectationProjection.ReadApproved(cache).Values.SelectMany(value => value).ToArray();
+        var applied = SourceValidatedDecisions.Read(database);
+        var decisions = ExcludingCandidate(applied.ReviewDecisions, proposalId);
+        var source = ReviewExpectationProjection.ReadSourceValidated(cache, decisions)
+            .Values.SelectMany(value => value).ToArray();
+        var negatives = ReviewExpectationProjection.ReadReviewedNegatives(ParsimonyExpectationProjectionBuilder.Build(cache));
+        return new Expectations(identities, approved.Concat(source).ToArray(), negatives, applied);
+    }
+
+    // The declared [gate] word-sets, with the files and Selections read so a caller can see whether they moved.
+    internal static void ReadGateSets(MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,
+        ProjectSummarySnapshot? projectSummary, Expectations expectations, List<ReviewCaptureSet> sets,
+        Dictionary<string, byte[]> sources, List<(ReviewWordSetManifest Manifest, string Path)> manifestChecks,
+        List<(string Name, long Revision)> selectionChecks)
+    {
+        var (identities, assertions, _, _) = expectations;
+        var selected = new HashSet<string>(configuration.GateWordSets ?? [], StringComparer.Ordinal);
+        var configurationPath = ProjectConfigurationReader.PathFor(project);
+        foreach (var set in configuration.ReviewWordSets)
+        {
+            if (!selected.Contains(set.Id)) continue;
+            if (set.Manifest is not null)
+            {
+                var path = set.ResolveManifestPath(configurationPath)!;
+                var manifest = ReviewWordSetManifestReader.Read(path, set.Role);
+                sources.Add(set.Id, manifest.SourceBytes);
+                manifestChecks.Add((manifest, path));
+                sets.Add(new(set.Id, set.Name, set.Role, manifest.SourceDigest, manifest.Members.ToArray()));
+                continue;
+            }
+            var selection = new NamedSelectionRepository(database).Get(set.Selection!)
+                ?? throw new InvalidOperationException($"Review set '{set.Id}' names a missing Selection.");
+            selectionChecks.Add((selection.Name, selection.Revision));
+            var resolved = CurrentEvidenceQuery.ResolveSelection(projectSummary ??
+                throw new InvalidOperationException("A published Baseline is required to capture review inputs."), selection);
+            if (!resolved.Succeeded) throw new InvalidOperationException(resolved.Refusal!.Message);
+            var members = resolved.Value!.Selection.Words.SelectMany(word =>
+            {
+                var matches = identities.Where(item => item.Word == word).ToArray();
+                IEnumerable<ReviewProjectWordIdentity?> candidates = matches.Length == 0
+                    ? new ReviewProjectWordIdentity?[] { null } : matches.Cast<ReviewProjectWordIdentity?>();
+                return candidates.Select(identity =>
+                {
+                    var expectationIds = identity is null ? [] : assertions.Where(item =>
+                        Guid.TryParse(item.Morphology?.SourceWordformGuid, out var guid) &&
+                        SIL.Motif.Contract.Ids.CanonicalId.FromGuid(guid).Value == identity.WordformId)
+                        .Select(item => item.Id).Distinct(StringComparer.Ordinal).ToArray();
+                    var caseId = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+                        Encoding.UTF8.GetBytes((identity?.WritingSystemId ?? string.Empty) + "\0" + word +
+                            "\0" + (identity?.WordformId ?? string.Empty))));
+                    return new ReviewWordSetMember(caseId, word, identity?.WritingSystemId ?? string.Empty,
+                        identity?.WordformId, new ReviewWordSetSource("selection:" + selection.Name, null),
+                        expectationIds, null, null);
+                });
+            }).ToArray();
+            var selectionBytes = JsonSerializer.SerializeToUtf8Bytes(selection);
+            sources.Add(set.Id, selectionBytes);
+            var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(selectionBytes));
+            sets.Add(new(set.Id, set.Name, set.Role, digest, members));
+        }
     }
 
     private static IEnumerable<string> GainWords(IEnumerable<string>? lines) =>

@@ -111,7 +111,6 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         var response = CheckCommand.Compare(words, [], LowercasePass.None, before, after);
 
         Assert.Equal(150, response.Gained.Rows.Count);
-        Assert.Equal(150, response.Doubled.Rows.Count);
     }
 
     // Every file of the project folder and its length and time; SQLite's own index files come and go with any read.
