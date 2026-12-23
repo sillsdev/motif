@@ -92,6 +92,20 @@ public sealed class ReviewWordListTests : IDisposable
         var failures = TrialReviewTextRenderer.Render(Read(DetailLevel.Failures));
         Assert.Contains("no-parse: 2 words", failures, StringComparison.Ordinal);
         Assert.Contains("also case cat/", failures, StringComparison.Ordinal);
+
+        // "same result" is claimed only of a case that differs in nothing, its Reference result included.
+        var cat = rows["cat"];
+        var twin = cat.OtherCases![0] with { Before = cat.Before, After = cat.After, FlagIds = cat.FlagIds };
+        var lost = twin with { CaseKey = "cat/lost", After = cat.After with { ReferenceMissing = 1 } };
+        var listed = TrialReviewTextRenderer.Render(read with
+        {
+            Report = read.Report with { Page = all with { Items = [cat with { OtherCases = [twin, lost] }] } },
+        });
+        Assert.Contains(twin.CaseKey + (twin.SetIds.Count > 0 ? " in " + string.Join(", ", twin.SetIds) : "") + ": same result",
+            listed, StringComparison.Ordinal);
+        var lostText = listed[listed.IndexOf("also case cat/lost", StringComparison.Ordinal)..];
+        Assert.Contains("missing 1", lostText, StringComparison.Ordinal);
+        Assert.DoesNotContain("same result", lostText, StringComparison.Ordinal);
     }
 
     [Fact]

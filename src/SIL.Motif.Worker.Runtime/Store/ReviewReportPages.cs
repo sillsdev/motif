@@ -89,7 +89,7 @@ public sealed partial class ReviewReportRepository
         using (var transaction = connection.BeginTransaction())
         {
             var header = RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
-            var words = WordsOf(connection, transaction, header, request.ReportId);
+            var words = WordsOf(connection, transaction, DeltaInputs(connection, transaction, header), request.ReportId);
             var args = FilterArguments(request).ToList();
             args.Add(("$report", request.ReportId.Value));
             var sql = "SELECT c.CaseKey,c.Word,c.WritingSystemId FROM ReviewReportCases c WHERE c.ReportId=$report" + WordFilter(request) +
@@ -111,7 +111,7 @@ public sealed partial class ReviewReportRepository
             }
         }
         return order.Take(limit).Select(word => OneRow(found[word]
-            .Select(key => ReadWord(request.ProjectKey, request.ReportId, key, 1).Row).ToArray())).ToArray();
+            .Select(key => ReadCaseRow(request.ProjectKey, request.ReportId, key)).ToArray())).ToArray();
     }
 
     /// <summary>Shortlists distinct affected forms by their sampled weight and retains bounded positions.</summary>
@@ -125,7 +125,7 @@ public sealed partial class ReviewReportRepository
         using (var transaction = connection.BeginTransaction())
         {
             var header = RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
-            var words = WordsOf(connection, transaction, header, request.ReportId);
+            var words = WordsOf(connection, transaction, DeltaInputs(connection, transaction, header), request.ReportId);
             var args = FilterArguments(request).ToList();
             args.Add(("$report", request.ReportId.Value));
             var setFilter = request.Set is null ? "" : " AND m.SetId IN (SELECT value FROM json_each($set))";
@@ -149,7 +149,7 @@ public sealed partial class ReviewReportRepository
         foreach (var (keys, total, _) in forms.OrderByDescending(item => item.Weight)
                      .ThenByDescending(item => item.Positions).Take(limit))
         {
-            var word = OneRow(keys.Select(key => ReadWord(request.ProjectKey, request.ReportId, key, 1).Row).ToArray());
+            var word = OneRow(keys.Select(key => ReadCaseRow(request.ProjectKey, request.ReportId, key)).ToArray());
             var examples = new List<TokenRow>();
             using var connection = _database.OpenConnection();
             using var command = connection.CreateCommand();
@@ -239,12 +239,7 @@ public sealed partial class ReviewReportRepository
         using (var transaction = connection.BeginTransaction())
         {
             var header = RequireDetail(connection, transaction, project, report);
-            var request = new ReviewPageRequest(project, report, "wordforms", Limit: 1);
-            var page = ReadWords(connection, transaction, header, request, ReviewReportCursor.FilterDigest(request), null, caseKey);
-            row = page.Items.OfType<ReviewWordRow>().SingleOrDefault()
-                ?? (header.IsDeltaIndexed ? SparseReportHydrator.TryBuildOmittedWordRow(
-                    _database, connection, transaction, header, project, report, caseKey) : null)
-                ?? throw new KeyNotFoundException("The report case was not found.");
+            row = ReadExactCase(connection, transaction, header, project, report, caseKey);
         }
         ReviewPage Child(string kind) => ReadChildren(new ReviewChildPageRequest(project, report, kind, caseKey, Limit: limit));
         return new WordView(row, Child("memberships"), Child("expectations"), Child("readings"), Child("sources"), null);
@@ -753,23 +748,21 @@ public sealed partial class ReviewReportRepository
     private ReviewPage ReadWords(SqliteConnection connection, SqliteTransaction transaction, SparseReportHydrator.DeltaHeader header,
         ReviewPageRequest request, string digest, string? last, string? exactCase = null)
     {
-        if (header.IsDeltaIndexed && exactCase is null && SparseReportHydrator.CanUseOmittedWordPage(request))
-        {
-            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
-                ?? throw new ReviewDetailUnavailableException();
+        var inputs = exactCase is null ? DeltaInputs(connection, transaction, header) : null;
+        if (inputs is not null && SparseReportHydrator.CanUseOmittedWordPage(request))
             return ReadDeltaMergedWords(connection, transaction, header, inputs, request, digest, last);
-        }
         var exact = exactCase is null ? "" : " AND c.CaseKey=$exact";
         var filter = WordFilter(request) + exact;
         var args = FilterArguments(request).ToList();
         if (exactCase is not null) args.Add(("$exact", exactCase));
         args.Add(("$report", request.ReportId.Value));
         var sectionFilter = WordFilter(request with { Set = null, Flag = null, Filter = null, Outcome = null }) + exact;
-        var words = WordsOf(connection, transaction, header, request.ReportId);
-        // An indexed report keeps rows only for the cases that changed, so its whole list comes from the inputs.
-        var total = header.IsDeltaIndexed && exactCase is null && request.Section == "wordforms"
-            ? (SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
-                ?? throw new ReviewDetailUnavailableException()).Cases
+        // A single case is its own word.
+        var words = exactCase is null
+            ? WordsOf(connection, transaction, inputs, request.ReportId)
+            : new ReviewWordIdentity([]);
+        var total = inputs is not null && request.Section == "wordforms"
+            ? inputs.Cases
                 .Select(item => words.Of(item.Word, item.WritingSystemId)).Distinct(StringComparer.Ordinal).LongCount()
             : CountWords(connection, transaction, sectionFilter, args, words);
         var matching = CountWords(connection, transaction, filter, args, words);

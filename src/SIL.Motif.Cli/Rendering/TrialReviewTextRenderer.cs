@@ -300,11 +300,23 @@ public static class TrialReviewTextRenderer
         $"missing {Count(side.ApprovedMissing)}, unknown {Count(side.ApprovedUnknown)}" +
         (side.StopDetails is { Count: > 0 } details ? "; " + string.Join("; ", details) : "");
 
+    // Everything two cases of a word can differ in, so that "same result" is true of all of it.
+    private static string CaseResult(WordSide before, WordSide after, IReadOnlyList<ReviewFlagId> flags)
+    {
+        static string Side(WordSide side) => SideSummary(side) +
+            (side.ReferenceMatched is null && side.ReferenceMissing is null && side.ReferenceUnknown is null ? ""
+                : $"; Reference matched {Count(side.ReferenceMatched)}, missing {Count(side.ReferenceMissing)}, " +
+                  $"unknown {Count(side.ReferenceUnknown)}") +
+            (side.DisapprovedReturned is > 0 ? $"; Disapproved returned {side.DisapprovedReturned}" : "");
+        return Side(before) + " before; " + Side(after) + " after" +
+            (flags.Count > 0 ? "; flags " + string.Join(", ", flags) : "");
+    }
+
     // Every other case of the word is named, with its own result where that differs from the row's.
     private static string OtherCases(WordRow word) => word.OtherCases is not { } others ? "" : string.Concat(others.Select(other =>
     {
-        var own = SideSummary(word.Before) + " before; " + SideSummary(word.After) + " after";
-        var result = SideSummary(other.Before) + " before; " + SideSummary(other.After) + " after";
+        var own = CaseResult(word.Before, word.After, word.FlagIds);
+        var result = CaseResult(other.Before, other.After, other.FlagIds);
         return "; also case " + other.CaseKey + (other.SetIds.Count > 0 ? " in " + string.Join(", ", other.SetIds) : "") +
             ": " + (result == own ? "same result" : result);
     }));

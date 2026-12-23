@@ -8,20 +8,42 @@ namespace SIL.Motif.Worker.Store;
 public sealed partial class ReviewReportRepository
 {
     // A list names a word once, though a report keeps a case for each wordform and set member.
-    private ReviewWordIdentity WordsOf(SqliteConnection connection, SqliteTransaction transaction,
-        SparseReportHydrator.DeltaHeader header, ReviewReportId report)
+    private static ReviewWordIdentity WordsOf(SqliteConnection connection, SqliteTransaction transaction,
+        FrozenReviewInputs? inputs, ReviewReportId report)
     {
-        if (header.IsDeltaIndexed)
-        {
-            var inputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
-                ?? throw new ReviewDetailUnavailableException();
+        if (inputs is not null)
             return new ReviewWordIdentity(inputs.Cases.Select(item => (item.Word, item.WritingSystemId)));
-        }
         // Only a spelling with cases both in one writing system and in none needs naming, so a long list is not read.
         return new ReviewWordIdentity(Spellings(connection, transaction,
             "SELECT c.Word,MIN(c.WritingSystemId) FROM ReviewReportCases c WHERE c.ReportId=$report GROUP BY c.WordSort " +
             "HAVING MIN(c.WritingSystemId)=MAX(c.WritingSystemId) AND COUNT(c.WritingSystemId)<COUNT(*)",
             [("$report", report.Value)]));
+    }
+
+    // An indexed report keeps rows only for the cases that changed, so its word list needs the inputs, loaded once.
+    private FrozenReviewInputs? DeltaInputs(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header) => !header.IsDeltaIndexed ? null
+        : SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+            ?? throw new ReviewDetailUnavailableException();
+
+    // One case's row by itself needs neither the other cases of its word nor the inputs.
+    private ReviewWordRow ReadCaseRow(string project, ReviewReportId report, string caseKey)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        var header = RequireDetail(connection, transaction, project, report);
+        return ReadExactCase(connection, transaction, header, project, report, caseKey);
+    }
+
+    private ReviewWordRow ReadExactCase(SqliteConnection connection, SqliteTransaction transaction,
+        SparseReportHydrator.DeltaHeader header, string project, ReviewReportId report, string caseKey)
+    {
+        var request = new ReviewPageRequest(project, report, "wordforms", Limit: 1);
+        var page = ReadWords(connection, transaction, header, request, ReviewReportCursor.FilterDigest(request), null, caseKey);
+        return page.Items.OfType<ReviewWordRow>().SingleOrDefault()
+            ?? (header.IsDeltaIndexed ? SparseReportHydrator.TryBuildOmittedWordRow(
+                _database, connection, transaction, header, project, report, caseKey) : null)
+            ?? throw new KeyNotFoundException("The report case was not found.");
     }
 
     // Counted as the rows are read: the report's order puts the cases of one word next to each other.

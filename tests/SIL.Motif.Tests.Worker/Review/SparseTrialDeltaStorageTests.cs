@@ -178,6 +178,13 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(1L, controlsPage.TotalInSection);
         Assert.Equal(["epsilon"], controlsPage.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
 
+        // A stored case's row is read without the frozen inputs, so it survives their loss.
+        var heldInput = ScalarList("SELECT InputJson FROM JobPayloads WHERE JobId=$j;", ("$j", jobId)).Single();
+        Execute("UPDATE JobPayloads SET InputJson=$i WHERE JobId=$j;",
+            ("$i", JsonSerializer.Serialize(input with { ReviewInputs = null }, MotifJson.CreateOptions())), ("$j", jobId));
+        Assert.Equal("gamma", repo.ReadWord("project", reportId, "case-02").Row.Word);
+        Execute("UPDATE JobPayloads SET InputJson=$i WHERE JobId=$j;", ("$i", heldInput), ("$j", jobId));
+
         // Full unfiltered wordforms paging merges stored and omitted cases in WordSort order across cursors.
         var allPaged = new List<ReviewWordRow>();
         string? cursor = null;
