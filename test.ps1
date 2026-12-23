@@ -1254,7 +1254,7 @@ finally {
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     if ($callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }
     $env:MOTIF_TEST_PREPARED_ROOT = $callerPreparedRoot
-    # CI adds the shards' records up and holds the total to its limit (tools/Assert-DiskWrites.ps1).
+    # CI adds the shards' records up and reports the total against its limit (tools/Report-Costs.ps1).
     if ($diskWrites -and $callerResultsRoot -and $resultsRoot -and (Test-Path -LiteralPath $resultsRoot)) {
         $diskWrites | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $resultsRoot 'disk-writes.json')
     }

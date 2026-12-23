@@ -72,22 +72,46 @@ try {
         $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
         Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
 
-        # The CI limit counts every step, and a figure that is not whole only warns.
+        # The cost report counts every step, names what is over, and only ever warns (ADR 0050).
         $shards = Join-Path $base 'shards'
-        function Test-Limit([object[]] $Uncounted, [long] $Gross, [int] $Expected = 1) {
-            New-Item -ItemType Directory -Force -Path (Join-Path $shards 'shard-results-0') | Out-Null
-            @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(
-                    @{ step = 'the big one'; grossBytes = 4MB }) } |
+        $figures = Join-Path $base 'cost-figures.json'
+        New-Item -ItemType Directory -Force -Path (Join-Path $shards 'shard-results-0') | Out-Null
+        function Write-Run([long] $Gross, [double] $Seconds, [object[]] $Uncounted = @()) {
+            @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(@{ step = 'the big one'; grossBytes = 4MB }) } |
                 ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
-            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitBytes 10000000
-            return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $said -join "`n" }
+            $took = [TimeSpan]::FromSeconds($Seconds).ToString('c')
+            Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/run.trx') -Value (
+                "<TestRun><Results><UnitTestResult testName=`"N.Fast.Grows`" duration=`"$took`" /></Results></TestRun>")
         }
-        Assert-Equal 0 (Test-Limit @() 9MB).Code 'Under the limit.'
-        $over = Test-Limit @() 11MB
-        if ($over.Code -ne 1 -or $over.Text -notmatch 'largest writer is the big one') { throw "Over the limit names the largest writer: $($over.Text)" }
-        $partial = Test-Limit @('a step: no receipt') 1MB
-        if ($partial.Code -ne 0 -or $partial.Text -notmatch '::warning::INCOMPLETE') { throw "An incomplete figure only warns: $($partial.Text)" }
-        Assert-Equal 1 (Test-Limit @() 1MB -Expected 2).Code 'A shard without a record fails.'
+        function Invoke-Report([hashtable] $Arguments) {
+            $Arguments.ResultsDirectory = $shards
+            $Arguments.OutputPath = $figures
+            $said = & { $env:CI = 'true'; & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Report-Costs.ps1') @Arguments }
+            Assert-Equal 0 $LASTEXITCODE 'The cost report never fails.'
+            return $said -join "`n"
+        }
+        Write-Run 9MB 0.2
+        if ((Invoke-Report @{ Shards = 1 }) -match '::warning::') { throw 'A run within its limits warned.' }
+        $earlier = New-Item -ItemType Directory -Path (Join-Path $base 'earlier/1')
+        Copy-Item -LiteralPath $figures -Destination $earlier
+        Write-Run 11MB 30
+        $said = Invoke-Report @{ Shards = 1; EarlierDirectory = Split-Path $earlier; AffectedOnly = $false }
+        if ($said -notmatch '::warning::ciDiskWriteBytes grew from 9,437,184 to 11,534,336, over the limit of 10,000,000') {
+            throw "Over the disk-write limit warns with from and to: $said"
+        }
+        Write-Run 1MB 30
+        $said = Invoke-Report @{ Shards = 1; EarlierDirectory = Split-Path $earlier; AffectedOnly = $true }
+        if ($said -notmatch '::warning::N\.Fast\.Grows grew from 0\.2 s to 30\.0 s') { throw "A test that grew clearly is named: $said" }
+        Write-Run 1MB 0.2 @('a step: no receipt')
+        if ((Invoke-Report @{ Shards = 1 }) -notmatch '::warning::Disk writes are incomplete') { throw 'An incomplete figure warns.' }
+        if ((Invoke-Report @{ Shards = 2 }) -notmatch '::warning::Disk writes not checked') { throw 'A shard without a record warns.' }
+        Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/run.trx') -Value 'not xml'
+        if ((Invoke-Report @{ Shards = 1 }) -notmatch '::warning::The cost report could not finish') { throw 'A crash warns.' }
+
+        $body = Join-Path $base 'issue.md'
+        @{ figures = @{ ciDiskWriteBytes = 11MB }; tests = @{} } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $earlier 'cost-figures.json')
+        & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Report-Costs.ps1') -Nightly -EarlierDirectory (Split-Path $earlier) -IssueBodyPath $body
+        if ((Get-Content -LiteralPath $body -Raw) -notmatch 'ciDiskWriteBytes: 11,534,336, limit 10,000,000') { throw 'The nightly issue lists what is over.' }
 
         # On disk on purpose: a write to tmpfs is not counted.
         $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")

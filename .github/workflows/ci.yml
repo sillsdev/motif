@@ -153,6 +153,7 @@ jobs:
       matrix: ${{ steps.plan.outputs.matrix }}
       all: ${{ steps.affected.outputs.all || 'true' }}
       projects: ${{ steps.affected.outputs.projects }}
+      cost_figures: ${{ steps.cost.outputs.figures }}
     env:
       MSBUILDDISABLENODEREUSE: '1'
       UseSharedCompilation: 'false'
@@ -276,6 +277,12 @@ jobs:
           $shards = [int] (Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json).shards
           "shards=$shards" >> $env:GITHUB_OUTPUT
           "matrix=[$((0..($shards - 1) | Where-Object { $shards -gt 0 }) -join ',')]" >> $env:GITHUB_OUTPUT
+
+      - name: Measure the build output
+        id: cost
+        continue-on-error: true
+        shell: pwsh
+        run: ./tools/Report-Costs.ps1 -BuildDirectory bin/Release
 
       - name: Pack the build
         shell: bash
@@ -534,6 +541,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
     env:
       CODE: ${{ needs.changes.outputs.code }}
     steps:
@@ -599,15 +607,29 @@ jobs:
           ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -MinimumTotal $floor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # What the shards together wrote to disk stays within 10 MB (#2014).
-      - name: Hold the run to its disk-write limit
+      # Disk writes, test time and build output against tools/cost-limits.json (ADR 0050). It only warns.
+      - name: Report costs
         if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        continue-on-error: true
         shell: pwsh
         env:
+          GH_TOKEN: ${{ github.token }}
           SHARDS: ${{ needs.linux-build.outputs.shards }}
+          ALL: ${{ needs.linux-build.outputs.all }}
+          BUILD_FIGURES: ${{ needs.linux-build.outputs.cost_figures }}
         run: |
-          ./tools/Assert-DiskWrites.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -Shards $env:SHARDS -LimitBytes 10000000
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./tools/Get-CostFigures.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'earlier') -Runs 7
+          ./tools/Report-Costs.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -Shards $env:SHARDS -AffectedOnly:($env:ALL -eq 'false') `
+            -BuildFigures $env:BUILD_FIGURES -EarlierDirectory (Join-Path $env:RUNNER_TEMP 'earlier') -OutputPath (Join-Path $env:RUNNER_TEMP 'cost-figures.json')
+
+      - name: Upload the cost figures
+        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: cost-figures
+          path: ${{ runner.temp }}/cost-figures.json
+          retention-days: 30
 
       # Needs the whole suite's results: its critical tests live in several projects.
       - name: Require released PanGloss integration results

@@ -1,0 +1,31 @@
+# Keeps one issue listing the costs over their limit (ADR 0050). It reads what merge-queue runs uploaded and builds nothing.
+name: Cost report
+
+on:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  report:
+    if: github.repository == 'sillsdev/motif'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update the cost issue
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $now = Join-Path $env:RUNNER_TEMP 'now'
+          $lastWeek = Join-Path $env:RUNNER_TEMP 'last-week'
+          ./tools/Get-CostFigures.ps1 -Directory $now
+          ./tools/Get-CostFigures.ps1 -Directory $lastWeek -Before (Get-Date).AddDays(-7).ToString('yyyy-MM-dd')
+          ./tools/Report-Costs.ps1 -Nightly -EarlierDirectory $now -LastWeekDirectory $lastWeek
