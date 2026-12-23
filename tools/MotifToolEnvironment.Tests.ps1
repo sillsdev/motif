@@ -332,6 +332,30 @@ try {
             [IO.Directory]::CreateDirectory($empty) | Out-Null
             $env:MOTIF_SIL_ICU_STAGE = $empty
             Assert-IcuRefusal 'lacks' 'A stage without the libraries throws with the fix.'
+
+            # A stage holds version links and unlisted libraries; the output gets the listed names only, as files.
+            $fakeRepo = Join-Path $root 'icu-repo'
+            [IO.Directory]::CreateDirectory((Join-Path $fakeRepo 'tools')) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $repoRoot 'tools/icu-payload.json') -Destination (Join-Path $fakeRepo 'tools')
+            $rid = if (-not $IsMacOS) { 'linux-x64' }
+                elseif ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'osx-arm64' }
+                else { 'osx-x64' }
+            $listed = @((Get-Content -LiteralPath (Join-Path $repoRoot 'tools/icu-payload.json') -Raw |
+                ConvertFrom-Json).rids.PSObject.Properties[$rid].Value.libraries)
+            $full = Join-Path $root 'full-stage'
+            [IO.Directory]::CreateDirectory($full) | Out-Null
+            foreach ($library in $listed) {
+                [IO.File]::WriteAllText((Join-Path $full "real-$library"), $library)
+                New-Item -ItemType SymbolicLink -Path (Join-Path $full $library) -Target "real-$library" | Out-Null
+            }
+            [IO.File]::WriteAllText((Join-Path $full 'libicutest.unlisted'), 'unlisted')
+            $env:MOTIF_SIL_ICU_STAGE = $full
+            if (-not (Copy-MotifStagedIcu -RepoRoot $fakeRepo -Configuration 'Debug')) { throw 'Copying a complete stage failed.' }
+            foreach ($output in 'bin/Debug', 'bin/Debug/tests') {
+                $copied = @(Get-ChildItem -LiteralPath (Join-Path $fakeRepo $output) -File)
+                Assert-Equal (($listed | Sort-Object) -join ' ') (($copied.Name | Sort-Object) -join ' ') "The names in $output."
+                Assert-Equal 0 @($copied | Where-Object LinkType).Count "No copied library in $output is a link."
+            }
         }
         finally { $env:MOTIF_SIL_ICU_STAGE = $savedStage }
     }

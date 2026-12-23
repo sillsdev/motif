@@ -215,19 +215,17 @@ function Copy-MotifStagedIcu {
     $libraries = @($payload.libraries | ForEach-Object { [string] $_ })
     $stage = $env:MOTIF_SIL_ICU_STAGE
 
-    $pattern = if ($IsMacOS) { 'libicu*.dylib' } else { 'libicu*.so*' }
+    $sources = @($libraries | ForEach-Object { Join-Path $stage $_ })
     foreach ($destination in @(
             (Join-Path $RepoRoot "bin/$Configuration/$($payload.nativeOutputDirectory)"),
             (Join-Path $RepoRoot "bin/$Configuration/tests/$($payload.nativeOutputDirectory)"))) {
         [System.IO.Directory]::CreateDirectory($destination) | Out-Null
-        # cp -a keeps the version symlinks the loader resolves.
-        & cp -a (Get-ChildItem -LiteralPath $stage -Filter $pattern).FullName $destination
-        if ($LASTEXITCODE -ne 0) { return $false }
-        foreach ($library in $libraries) {
-            if (-not (Test-Path -LiteralPath (Join-Path $destination $library))) {
-                Write-Host "The staged SIL ICU folder $stage has no $library." -ForegroundColor Red
-                return $false
-            }
+        # Only the names the payload lists: every load and dependency asks by those. -L turns a stage's version
+        # links into the files they name.
+        & cp -pL $sources $destination
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host "Copying SIL ICU from $stage to $destination failed." -ForegroundColor Red
+            return $false
         }
     }
     return $true
