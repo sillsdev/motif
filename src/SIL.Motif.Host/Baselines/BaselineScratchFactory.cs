@@ -132,12 +132,28 @@ public sealed class BaselineScratchFactory
                     ["staging"] = staging,
                 });
         }
+        CopyWritableFolders(baselineDirectory, staging);
+        return new PrivateProjectCopy(staged);
+    }
+
+    /// <summary>
+    /// Copies the files a load reads — the project file, its writing systems and its shared settings — so that
+    /// <paramref name="copyFwDataPath"/> can be opened and saved without the rest of the project folder.
+    /// </summary>
+    internal static void CopyProjectFiles(string sourceFwDataPath, string copyFwDataPath)
+    {
+        File.Copy(sourceFwDataPath, copyFwDataPath);
+        CopyWritableFolders(Path.GetDirectoryName(sourceFwDataPath)!, Path.GetDirectoryName(copyFwDataPath)!);
+    }
+
+    // The two folders LibLCM writes into.
+    private static void CopyWritableFolders(string sourceDirectory, string destinationDirectory)
+    {
         foreach (var folder in new[] { "WritingSystemStore", "SharedSettings" })
         {
-            var source = Path.Combine(baselineDirectory, folder);
-            if (Directory.Exists(source)) CopyFolder(source, Path.Combine(staging, folder));
+            var source = Path.Combine(sourceDirectory, folder);
+            if (Directory.Exists(source)) CopyFolder(source, Path.Combine(destinationDirectory, folder));
         }
-        return new PrivateProjectCopy(staged);
     }
 
     private static void CopyFolder(string source, string destination)

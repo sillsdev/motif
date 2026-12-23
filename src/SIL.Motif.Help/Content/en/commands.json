@@ -4,6 +4,11 @@
     "description": "Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.",
     "source": "Authored from the agent activity log contract."
   },
+  "check": {
+    "title": "Try a Draft on words",
+    "description": "Applies a Draft to a copy of the project in memory and says which readings of the named words are gained or lost, which never-forms parse, and what parser work changes. Stores and authorizes nothing.",
+    "source": "Hand-written from command behavior."
+  },
   "add-document": {
     "title": "Add a Corpus Document",
     "description": "Reads one source file or URL into a named Corpus Document and records its origin and licence details. Use it to preserve where an individual Document came from.",

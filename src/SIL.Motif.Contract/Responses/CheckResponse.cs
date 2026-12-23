@@ -1,0 +1,56 @@
+using System.Collections.Generic;
+
+namespace SIL.Motif.Contract.Responses;
+
+/// <summary>What one word's readings did; each reading is written as <c>form:gloss + form:gloss</c>.</summary>
+public sealed record CheckReadings(string Word, IReadOnlyList<string> Readings);
+
+/// <summary>A word that now has two or more readings and had at most one before.</summary>
+public sealed record CheckDoubled(string Word, int Before, int After);
+
+/// <summary>A word whose answer is not known on one side.</summary>
+/// <param name="Word">The word.</param>
+/// <param name="Side"><c>before</c>, <c>after</c> or <c>both</c>.</param>
+/// <param name="Why"><c>capped</c>, <c>timed-out</c>, <c>not-segmentable</c> or <c>no-answer</c>.</param>
+public sealed record CheckUnknown(string Word, string Side, string Why);
+
+/// <summary>The forms that must not parse.</summary>
+/// <param name="Named">How many were named.</param>
+/// <param name="Judged">How many the parser finished, so their answer is known.</param>
+/// <param name="Parsing">Those that parse with the Draft in.</param>
+/// <param name="Unknown">Those whose answer is not known; none of them counts as rejected.</param>
+public sealed record CheckNever(int Named, int Judged, IReadOnlyList<CheckReadings> Parsing,
+    IReadOnlyList<CheckUnknown> Unknown);
+
+/// <summary>Parser work over the words that reported it both before and after.</summary>
+public sealed record CheckParserWork(long Before, long After, int Words);
+
+/// <summary>One list of a check, cut to <see cref="CheckResponse.RowsShown"/> rows, with its whole count.</summary>
+public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
+
+/// <summary>The result of <c>check</c>. It is not evidence: nothing is stored and nothing may be applied from it.</summary>
+/// <param name="Draft">The Draft name or Proposal id checked.</param>
+/// <param name="Revision">The digest of the Draft's content as checked.</param>
+/// <param name="ComparedWith"><c>baseline</c>, or <c>saved-project</c> when the project was saved after the Baseline.</param>
+/// <param name="Words">How many distinct words were named.</param>
+/// <param name="BeforeFromStore">How many words took their before readings from stored evidence.</param>
+/// <param name="Gained">Readings a word has with the Draft and had not before.</param>
+/// <param name="Lost">Readings a word had before and has not with the Draft.</param>
+/// <param name="SameTextOtherObjects">Words whose readings read the same but now name other project objects, as after a merge.</param>
+/// <param name="Doubled">Words that newly have more than one reading.</param>
+/// <param name="Never">The forms that must not parse.</param>
+/// <param name="Unknown">Named words with no complete answer on some side; they are in neither Gained nor Lost.</param>
+/// <param name="ParserWork">Parser work before and after.</param>
+/// <param name="Seconds">How long the check took.</param>
+/// <param name="MegabytesWritten">What this process and the parsers it ran wrote to disk; null where the system does not say.</param>
+public sealed record CheckResponse(string Draft, string Revision, string ComparedWith, int Words, int BeforeFromStore,
+    CheckRows<CheckReadings> Gained, CheckRows<CheckReadings> Lost, int SameTextOtherObjects,
+    CheckRows<CheckDoubled> Doubled, CheckNever Never, CheckRows<CheckUnknown> Unknown, CheckParserWork ParserWork,
+    double Seconds, double? MegabytesWritten)
+{
+    /// <summary>The most rows any list carries.</summary>
+    public const int RowsShown = 100;
+
+    /// <summary>The line every check ends on.</summary>
+    public string Authorizes { get; init; } = "Nothing was stored; this check authorizes nothing.";
+}

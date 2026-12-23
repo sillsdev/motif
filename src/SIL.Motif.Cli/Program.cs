@@ -1295,6 +1295,18 @@ try
                 preflightProject, CliProductVersion(), positionals[0])));
             break;
 
+        case "check":
+            if (positionals.Count != 1 || !flags.TryGetValue("project", out var checkProject))
+                return Usage(UsageLineFor("check"), asJson);
+            var checkWords = WordsOrFile(flags.GetValueOrDefault("words"));
+            var checkNever = WordsOrFile(flags.GetValueOrDefault("never"));
+            if (!checkWords.Succeeded || !checkNever.Succeeded)
+                result = RenderCommand(CommandOutcome<CheckResponse>.Refused((checkWords.Refusal ?? checkNever.Refusal)!));
+            else
+                result = WaitWithConsoleCancellation(true, token => RenderCommand(CheckCommand.Run(
+                    new CheckRequest(checkProject, positionals[0], checkWords.Value!, checkNever.Value), token)));
+            break;
+
         case "dry-run":
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var dryRunProject))
             {
@@ -4465,6 +4477,15 @@ static bool TryParseExpectedContext(string? value, out ExpectedContext? expected
     {
         return false;
     }
+}
+
+// An existing file is a word list; anything else is the words themselves, unless it can only be a path.
+static CommandOutcome<IReadOnlyList<string>> WordsOrFile(string? value)
+{
+    if (value is null) return CommandOutcome<IReadOnlyList<string>>.Success([]);
+    if (File.Exists(value) || value.IndexOfAny(['/', '\\']) >= 0 || value.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        return WordListFile.Resolve(null, value);
+    return WordListFile.Resolve(value.Split(',', StringSplitOptions.RemoveEmptyEntries), null);
 }
 
 static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded) ParseArgs(
