@@ -234,6 +234,50 @@ internal static class ObjectMarks
         return covered.Unmarkable.Count == 0 && covered.Marks.Keys.Any(key => key.Kind is MarkKind.Root or MarkKind.Affix);
     }
 
+    /// <summary>
+    /// The templates using a slot that <paramref name="ids"/> reach and that starts or stops loading. HCLoader loads only
+    /// the slots that have a loaded affix, so the first affix of an obligatory slot takes readings from words that hold
+    /// no affix of it, and removing the last one gives them back. A slot that is optional where it loads does neither.
+    /// </summary>
+    public static IReadOnlyList<Guid> TemplatesOfSlotsStartingOrStoppingToLoad(IEnumerable<Guid> ids, LcmCache before, LcmCache after)
+    {
+        LcmCache[] sides = [before, after];
+        var slots = new HashSet<Guid>();
+        foreach (var cache in sides)
+            foreach (var id in ids)
+                if (cache.ServiceLocator.ObjectRepository.TryGetObject(id, out var obj))
+                    slots.UnionWith(SlotsReached(obj).Select(slot => slot.Guid));
+        var templates = new HashSet<Guid>();
+        foreach (var id in slots)
+        {
+            var found = sides.Select(cache =>
+                cache.ServiceLocator.ObjectRepository.TryGetObject(id, out var obj) ? obj as IMoInflAffixSlot : null).ToArray();
+            var loaded = found.Select(slot => slot is not null && HasLoadedAffix(slot)).ToArray();
+            if (loaded[0] == loaded[1] || found[loaded[0] ? 0 : 1]!.Optional) continue;
+            templates.UnionWith(found.OfType<IMoInflAffixSlot>()
+                .SelectMany(slot => slot.ReferringObjects.OfType<IMoInflAffixTemplate>()).Select(template => template.Guid));
+        }
+        return [.. templates];
+    }
+
+    // The slots whose loaded affixes an edit of this object can change.
+    private static IEnumerable<IMoInflAffixSlot> SlotsReached(ICmObject obj) => obj switch
+    {
+        IMoInflAffixSlot slot => [slot],
+        IMoInflAffMsa msa => msa.SlotsRC,
+        ILexEntry entry => entry.MorphoSyntaxAnalysesOC.OfType<IMoInflAffMsa>().SelectMany(msa => msa.SlotsRC),
+        ILexSense { MorphoSyntaxAnalysisRA: IMoInflAffMsa msa } => msa.SlotsRC,
+        IMoForm { Owner: ILexEntry entry } => SlotsReached(entry),
+        _ => [],
+    };
+
+    // As HCLoader.IsValidRuleForm without the environment text: a parsed entry with a usable form.
+    private static bool HasLoadedAffix(IMoInflAffixSlot slot) => slot.ReferringObjects.OfType<IMoInflAffMsa>().Any(msa =>
+        msa.Owner is ILexEntry { DoNotUseForParsing: false } entry &&
+        entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(form => form is IMoAffixProcess ||
+            form is { IsAbstract: false, MorphTypeRA: not null } &&
+            !string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty))));
+
     // An object with no rule of its own stands for its owner.
     private static void Climb(LcmCache cache, ICmObject obj, Collector found, WalkMode mode, HashSet<Guid> seen)
     {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
+using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Affected;
@@ -997,6 +998,50 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         }
         Assert.Equal(OperationDisposition.Inert, marks.Operations[4].Disposition);
         Assert.Null(marks.Operations[4].Query);
+    }
+
+    [Theory]
+    [InlineData(0, false, true)]
+    [InlineData(0, true, false)]
+    [InlineData(1, false, false)]
+    public void OnlyTheFirstAffixOfAnObligatorySlotMarksItsTemplates(int affixesBefore, bool optional, bool marksTemplate)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (slotId, templateId) = (Guid.NewGuid(), Guid.NewGuid());
+        Guid Build(LcmCache cache, int affixes)
+        {
+            var added = Guid.Empty;
+            Edit(cache, () =>
+            {
+                var services = cache.ServiceLocator;
+                var pos = services.GetInstance<IPartOfSpeechRepository>().GetObject(pristine.Seed.PartOfSpeechId);
+                var slot = services.GetInstance<IMoInflAffixSlotFactory>().Create(slotId);
+                pos.AffixSlotsOC.Add(slot);
+                slot.Optional = optional;
+                var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create(templateId);
+                pos.AffixTemplatesOS.Add(template);
+                template.SuffixSlotsRS.Add(slot);
+                var suffix = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                for (var index = 0; index < affixes; index++)
+                {
+                    var entry = services.GetInstance<ILexEntryFactory>().Create(suffix,
+                        TsStringUtils.MakeString("a", cache.DefaultVernWs), "suffix", SandboxGenericMSA.Create(MsaType.kInfl, pos));
+                    var msa = (IMoInflAffMsa)entry.MorphoSyntaxAnalysesOC.Single();
+                    msa.SlotsRC.Add(slot);
+                    added = msa.Guid;
+                }
+            });
+            return added;
+        }
+        Build(before, affixesBefore);
+        var msaId = Build(after, affixesBefore + 1);
+
+        var marks = Single(AffectedMarks.Compute(
+            [Op("grammar/moInflAffMsa/addRefSlots", msaId, after: new { member = Id(slotId) })], before, after));
+
+        var query = marks.Query!;
+        Assert.Equal(marksTemplate, query.Before.Concat(query.After).Any(item => item.Kind == "template" && item.Id == templateId.ToString("D")));
     }
 
     [Fact]
