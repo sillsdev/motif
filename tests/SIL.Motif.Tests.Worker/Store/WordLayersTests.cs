@@ -241,6 +241,22 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
+    public void BatchesGiveTheFullReadAndShareEachMorph()
+    {
+        var (_, second, empty) = TwoSides();
+        using var connection = Open();
+
+        var batches = WordLayers.ReadBatches(connection, null, empty, batchSize: 3).ToList();
+
+        Assert.All(batches.SkipLast(1), batch => Assert.Equal(3, batch.Count));
+        Assert.Equal(WordLayers.Read(connection, null, second).Select(word => JsonSerializer.Serialize(word)),
+            batches.SelectMany(batch => batch).Select(word => JsonSerializer.Serialize(word)));
+        // "a" and "unfinished" have the same morph and fall in different batches.
+        var words = batches.SelectMany(batch => batch).ToDictionary(word => word.Word);
+        Assert.Same(words["a"].Morphology!.Analyses[0].Morphs[0], words["unfinished"].Morphology!.Analyses[0].Morphs[0]);
+    }
+
+    [Fact]
     public void APreparedLayerIsNumberedWhenItIsInserted()
     {
         var prepared = WordLayers.Prepare([Word("b", 2), Word("a", 1)]);
@@ -254,6 +270,38 @@ public sealed class WordLayersTests : IDisposable
         }
 
         Assert.Equal(2, Count("Morphs"));
+    }
+
+    // A base and a layer over it that changes some of its words, then an empty layer over that.
+    private (long First, long Second, long Empty) TwoSides()
+    {
+        var guessed = new ParseAnalysis([new ParseMorph(Native(40), Native(41), null, "guess")])
+        {
+            MorphemeAcceptance = [ReadingAcceptance.Guessed],
+        };
+        var first = Write(null,
+            Word("a", 1), Word("lost", 2), Word("gained"), Word("changed", 3), Word("doubled", 2),
+            Word("replaced", 4), Word("order", 1, 2), Word("none"), Word("unfinished", 1),
+            Word("unidentified", 1), new AssessedWord("bare", "analysed", []),
+            Word("lower", 5) with
+            {
+                LowercaseOf = "Lower", Correctness = new WordCorrectness(1, 0, "matched", [], []),
+            });
+        var second = Write(first,
+            Word("a", 1) with { ElapsedMs = 99 }, Word("lost"), Word("gained", 2), Word("changed", 30),
+            Word("doubled", 2, 3), Word("replaced", 40, 41), Word("order", 2, 1),
+            Word("unfinished", 1) with { Outcome = "capped", IsIncomplete = true },
+            Word("unidentified") with
+            {
+                Morphology = Evidence("unidentified") with
+                {
+                    Analyses = [Reading(Signed(1), ReadingAcceptance.Unresolved), guessed],
+                },
+            },
+            Word("new", 6), Word("none") with { Morphology = Evidence("none") with { Analyses = [guessed] } });
+        // "none" differs only by a guessed reading, which no count includes, so it is put back.
+        var third = Write(second, Word("none"));
+        return (first, third, Write(third));
     }
 
     private static AssessedWord Word(string word, params int[] readings) =>

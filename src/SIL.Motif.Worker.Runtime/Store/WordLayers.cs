@@ -135,7 +135,27 @@ internal static class WordLayers
     /// </param>
     public static List<AssessedWord> Read(SqliteConnection connection, SqliteTransaction? transaction, long layerId,
         IReadOnlyList<string>? words = null) =>
-        Decode(connection, transaction, Winners(connection, transaction, Chain(connection, transaction, layerId), words));
+        [.. ReadBatches(connection, transaction, layerId, words).SelectMany(batch => batch)];
+
+    /// <summary>
+    /// The words <see cref="Read"/> gives, <paramref name="batchSize"/> at a time, so that a whole corpus is never held
+    /// as objects at once. A morph is decoded once for all batches.
+    /// </summary>
+    public static IEnumerable<IReadOnlyList<AssessedWord>> ReadBatches(SqliteConnection connection,
+        SqliteTransaction? transaction, long layerId, IReadOnlyList<string>? words = null, int batchSize = 1000)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        // The rows are read before the first batch, so a later write does not change what follows.
+        var rows = Winners(connection, transaction, Chain(connection, transaction, layerId), words).ToArray();
+        var decoder = new Decoder(connection, transaction);
+        for (var start = 0; start < rows.Length; start += batchSize)
+        {
+            var count = Math.Min(batchSize, rows.Length - start);
+            var batch = decoder.Decode(new ArraySegment<Row>(rows, start, count));
+            Array.Clear(rows, start, count);
+            yield return batch;
+        }
+    }
 
     /// <summary>The word as the newest layer of the chain that holds it has it, or null.</summary>
     public static AssessedWord? Find(SqliteConnection connection, SqliteTransaction? transaction, long layerId,
@@ -235,84 +255,113 @@ internal static class WordLayers
         return ordered;
     }
 
-    private static List<AssessedWord> Decode(SqliteConnection connection, SqliteTransaction? transaction,
-        IEnumerable<Row> rows)
+    // Where each reading lies in a readings blob, with its flags.
+    private static List<(int Start, int Length, int Flags)> Spans(byte[] bytes)
     {
-        var list = rows.ToList();
-        var readings = list.ConvertAll(row => row.Readings is null ? [] : DecodeReadings(row.Readings));
-        var morphs = Entries(connection, transaction, "SELECT MorphId, MorphJson FROM Morphs WHERE MorphId IN",
-            readings.SelectMany(word => word).SelectMany(reading => reading.MorphIds));
-        var judgements = Entries(connection, transaction,
-                "SELECT JudgementId, JudgementJson FROM Judgements WHERE JudgementId IN",
-                list.Select(row => row.JudgementId))
-            .ToDictionary(pair => pair.Key, pair => Deserialize<Judgement>(pair.Value, ParseMorphEvidence.JsonOptions));
-        var parsed = new Dictionary<long, MorphEntry>();
-        var signatures = new Dictionary<string, ReadingSignature>(StringComparer.Ordinal);
-
-        MorphEntry Morph(long id)
+        var at = 0;
+        var count = Count(bytes, ref at);
+        var spans = new List<(int, int, int)>(count);
+        for (var i = 0; i < count; i++)
         {
-            if (parsed.TryGetValue(id, out var entry)) return entry;
-            return parsed[id] = Deserialize<MorphEntry>(Stored(morphs, id), EntryJson);
+            var start = at;
+            var flags = (int)Next(bytes, ref at);
+            for (var left = Count(bytes, ref at); left > 0; left--) Next(bytes, ref at);
+            spans.Add((start, at - start, flags));
         }
 
-        ParseAnalysis Analysis(Reading reading)
+        return at == bytes.Length ? spans : throw new InvalidDataException("Stored readings have extra bytes.");
+    }
+
+    // Decodes rows of one store, keeping each morph and judgement it has decoded.
+    private sealed class Decoder(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        private readonly Dictionary<long, string> _morphJson = [];
+        private readonly Dictionary<long, Morph> _morphs = [];
+        private readonly Dictionary<long, Judgement> _judgements = [];
+
+        private Morph MorphAt(long id)
         {
-            if ((reading.Flags & Whole) != 0)
-                return Deserialize<ParseAnalysis>(Stored(morphs, reading.MorphIds[0]), ParseMorphEvidence.StoredJsonOptions);
-            var entries = reading.MorphIds.Select(Morph).ToArray();
-            ReadingSignature? signature = null;
-            if ((reading.Flags & WithSignature) != 0)
+            if (_morphs.TryGetValue(id, out var morph)) return morph;
+            var entry = Deserialize<MorphEntry>(Stored(_morphJson, id), EntryJson);
+            return _morphs[id] = new Morph(entry.ToParseMorph(), entry.Signature?.ToMorpheme(), entry.Acceptance);
+        }
+
+        public List<AssessedWord> Decode(IReadOnlyList<Row> list)
+        {
+            var readings = list.Select(row => row.Readings is null ? [] : DecodeReadings(row.Readings)).ToList();
+            var morphIds = readings.SelectMany(word => word).SelectMany(reading => reading.MorphIds)
+                .Where(id => !_morphJson.ContainsKey(id)).ToList();
+            foreach (var (id, json) in Entries(connection, transaction,
+                "SELECT MorphId, MorphJson FROM Morphs WHERE MorphId IN", morphIds)) _morphJson[id] = json;
+            foreach (var (id, json) in Entries(connection, transaction,
+                "SELECT JudgementId, JudgementJson FROM Judgements WHERE JudgementId IN",
+                list.Select(row => row.JudgementId).Where(id => !_judgements.ContainsKey(id))))
+                _judgements[id] = Deserialize<Judgement>(json, ParseMorphEvidence.JsonOptions);
+            // Kept for one batch only: most readings belong to one word.
+            var signatures = new Dictionary<string, ReadingSignature>(StringComparer.Ordinal);
+
+            ParseAnalysis Analysis(Reading reading)
             {
-                var key = string.Join(',', reading.MorphIds);
-                if (!signatures.TryGetValue(key, out signature))
-                    signatures[key] = signature = new ReadingSignature([.. entries.Select(entry => entry.Signature!.ToMorpheme())]);
+                if ((reading.Flags & Whole) != 0)
+                    return Deserialize<ParseAnalysis>(Stored(_morphJson, reading.MorphIds[0]),
+                        ParseMorphEvidence.StoredJsonOptions);
+                var morphs = reading.MorphIds.Select(MorphAt).ToArray();
+                ReadingSignature? signature = null;
+                if ((reading.Flags & WithSignature) != 0)
+                {
+                    var key = string.Join(',', reading.MorphIds);
+                    if (!signatures.TryGetValue(key, out signature))
+                        signatures[key] = signature = new ReadingSignature([.. morphs.Select(morph => morph.Signature!)]);
+                }
+
+                return new ParseAnalysis([.. morphs.Select(morph => morph.Parse)])
+                {
+                    Signature = signature,
+                    MorphemeAcceptance = (reading.Flags & WithAcceptance) == 0 ? null
+                        : [.. morphs.Select(morph => morph.Acceptance!.Value)],
+                };
             }
 
-            return new ParseAnalysis([.. entries.Select(entry => entry.ToParseMorph())])
+            var words = new List<AssessedWord>(list.Count);
+            for (var i = 0; i < list.Count; i++)
             {
-                Signature = signature,
-                MorphemeAcceptance = (reading.Flags & WithAcceptance) == 0 ? null
-                    : [.. entries.Select(entry => entry.Acceptance!.Value)],
-            };
-        }
-
-        var words = new List<AssessedWord>(list.Count);
-        for (var i = 0; i < list.Count; i++)
-        {
-            var row = list[i];
-            var extra = row.ExtraJson is null ? new Extra() : Deserialize<Extra>(row.ExtraJson, ParseMorphEvidence.StoredJsonOptions);
-            var outcome = row.Ending & OutcomeMask;
-            if (outcome >= Outcomes.Length) throw new InvalidDataException($"Unknown stored outcome {outcome}.");
-            var evidence = extra.Whole ?? ((row.Ending & HasEvidence) == 0 ? null
-                : new ParseWordEvidence(ParseMorphEvidence.Schema, 0, row.Word, 0, (row.Ending & Capped) != 0,
-                    (row.Ending & TimedOut) != 0, (row.Ending & InvalidShape) != 0,
-                    [.. readings[i].Select(Analysis)], extra.Unavailable ?? [])
+                var row = list[i];
+                var extra = row.ExtraJson is null ? new Extra() : Deserialize<Extra>(row.ExtraJson, ParseMorphEvidence.StoredJsonOptions);
+                var outcome = row.Ending & OutcomeMask;
+                if (outcome >= Outcomes.Length) throw new InvalidDataException($"Unknown stored outcome {outcome}.");
+                var evidence = extra.Whole ?? ((row.Ending & HasEvidence) == 0 ? null
+                    : new ParseWordEvidence(ParseMorphEvidence.Schema, 0, row.Word, 0, (row.Ending & Capped) != 0,
+                        (row.Ending & TimedOut) != 0, (row.Ending & InvalidShape) != 0,
+                        [.. readings[i].Select(Analysis)], extra.Unavailable ?? [])
+                    {
+                        SchemaVersion = ParseMorphEvidence.SchemaVersion,
+                        Refusal = extra.Refusal,
+                        Attempts = extra.EvidenceAttempts,
+                    });
+                if (!_judgements.TryGetValue(row.JudgementId, out var judgement))
+                    throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
+                words.Add(new AssessedWord(row.Word, Outcomes[outcome], [], row.ElapsedMs)
                 {
-                    SchemaVersion = ParseMorphEvidence.SchemaVersion,
-                    Refusal = extra.Refusal,
-                    Attempts = extra.EvidenceAttempts,
+                    Morphology = evidence,
+                    ParserWork = row.ParserWork,
+                    IsIncomplete = (row.Ending & Incomplete) != 0,
+                    Attempts = extra.Attempts,
+                    OccurrenceCount = extra.Occurrences,
+                    LowercaseOf = extra.LowercaseOf,
+                    Correctness = judgement.Correctness,
+                    ReadingGrades = judgement.Grades,
+                    AnalysisComparison = judgement.Comparison,
+                    ProjectStanding = judgement.Standing,
+                    MissedApprovedCount = judgement.MissedCount,
+                    MissedApproved = judgement.Missed,
                 });
-            if (!judgements.TryGetValue(row.JudgementId, out var judgement))
-                throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
-            words.Add(new AssessedWord(row.Word, Outcomes[outcome], [], row.ElapsedMs)
-            {
-                Morphology = evidence,
-                ParserWork = row.ParserWork,
-                IsIncomplete = (row.Ending & Incomplete) != 0,
-                Attempts = extra.Attempts,
-                OccurrenceCount = extra.Occurrences,
-                LowercaseOf = extra.LowercaseOf,
-                Correctness = judgement.Correctness,
-                ReadingGrades = judgement.Grades,
-                AnalysisComparison = judgement.Comparison,
-                ProjectStanding = judgement.Standing,
-                MissedApprovedCount = judgement.MissedCount,
-                MissedApproved = judgement.Missed,
-            });
-        }
+            }
 
-        return words;
+            return words;
+        }
     }
+
+    private sealed record Morph(ParseMorph Parse, ReadingMorpheme? Signature, ReadingAcceptance? Acceptance);
 
     private static (int Ending, List<Reading>? Readings, string? ExtraJson) Encode(AssessedWord word, Interned morphs)
     {
@@ -400,37 +449,32 @@ internal static class WordLayers
         return bytes.ToArray();
     }
 
-    private static List<Reading> DecodeReadings(byte[] bytes)
+    private static long Next(byte[] bytes, ref int at)
     {
-        var at = 0;
-        long Next()
+        long value = 0;
+        for (var shift = 0; shift < 63; shift += 7)
         {
-            long value = 0;
-            for (var shift = 0; shift < 63; shift += 7)
-            {
-                if (at >= bytes.Length) break;
-                var part = bytes[at++];
-                value |= (long)(part & 0x7F) << shift;
-                if (part < 0x80) return value;
-            }
-
-            throw new InvalidDataException("Stored readings are cut short.");
+            if (at >= bytes.Length) break;
+            var part = bytes[at++];
+            value |= (long)(part & 0x7F) << shift;
+            if (part < 0x80) return value;
         }
 
-        int Count() => Next() is var count && count <= bytes.Length
-            ? (int)count : throw new InvalidDataException("Stored readings are cut short.");
-
-        var readings = new List<Reading>(Count());
-        for (var left = readings.Capacity; left > 0; left--)
-        {
-            var flags = (int)Next();
-            var ids = new long[Count()];
-            for (var i = 0; i < ids.Length; i++) ids[i] = Next();
-            readings.Add(new Reading(flags, ids));
-        }
-
-        return at == bytes.Length ? readings : throw new InvalidDataException("Stored readings have extra bytes.");
+        throw new InvalidDataException("Stored readings are cut short.");
     }
+
+    private static int Count(byte[] bytes, ref int at) => Next(bytes, ref at) is var count && count <= bytes.Length
+        ? (int)count : throw new InvalidDataException("Stored readings are cut short.");
+
+    private static List<Reading> DecodeReadings(byte[] bytes) =>
+        [.. Spans(bytes).Select(span =>
+        {
+            var at = span.Start;
+            var flags = (int)Next(bytes, ref at);
+            var ids = new long[Count(bytes, ref at)];
+            for (var i = 0; i < ids.Length; i++) ids[i] = Next(bytes, ref at);
+            return new Reading(flags, ids);
+        })];
 
     private static Dictionary<long, string> Entries(SqliteConnection connection, SqliteTransaction? transaction,
         string select, IEnumerable<long> ids)
