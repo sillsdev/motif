@@ -312,6 +312,7 @@ public static class MarkRules
             verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal);
         var baseline = sides[0].Cache.ServiceLocator.ObjectRepository;
         var environmentOnly = ObjectMarks.EnvironmentListEdit(operation, sides.Select(side => side.Cache).ToArray());
+        var newEntryPart = ObjectMarks.IsPartOfNewEntry(targetId, sides[0].Cache, sides[1].Cache);
         foreach (var (cache, found) in sides)
         {
             var repository = cache.ServiceLocator.ObjectRepository;
@@ -326,6 +327,8 @@ public static class MarkRules
                 }
                 // The allomorph itself stands for its environment list edit: the environment's own mark covers it.
                 if (id == environmentOnly) continue;
+                // The new entry's mark covers every word a link on its new form can change.
+                if (newEntryPart && !deep && obj is IPhEnvironment) continue;
                 if (id == targetId && containerVerb && IsContainer(obj))
                 {
                     if (obj is IPartOfSpeech { DefaultInflectionClassRA: { } current } && verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal))
