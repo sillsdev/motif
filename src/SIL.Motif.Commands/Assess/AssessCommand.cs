@@ -514,8 +514,8 @@ public static class AssessCommand
                     }
                 }
                 var timeLimit = limits.PerWordLimit;
+                // Outside a shared scope this frees the copy before the parse; a scope keeps it for the naming after.
                 baselineReader.Dispose();
-                BaselineReadScope.ReleaseActiveCache();
                 var latestWordProgress = new TrialWordProgress(0, parsedWords.Count, null);
                 onProgress?.Invoke(new AssessmentProgress(
                     AssessmentStage.Parsing, 0, parsedWords.Count, "Parsing the Selection...")
