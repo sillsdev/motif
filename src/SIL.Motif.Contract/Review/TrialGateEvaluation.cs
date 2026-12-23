@@ -15,13 +15,30 @@ public static class TrialGateEvaluation
     public const string BaselineReplaced = "reading-baseline-replaced";
 
     /// <summary>Named losses and Baseline-parsed words whose candidate search stopped.</summary>
-    public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords);
+    public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords)
+    {
+        /// <summary>Canary words that had an analysis in the Baseline and changed it.</summary>
+        public IReadOnlyList<string> ChangedCanaryWords { get; init; } = [];
+    }
+
+    /// <summary>The most changed canary words the gate reason names.</summary>
+    public const int MaxNamedCanaryWords = 5;
+
+    private static string CanaryReason(IReadOnlyList<string> changed)
+    {
+        var named = changed.Order(StringComparer.Ordinal).Take(MaxNamedCanaryWords).ToArray();
+        var more = changed.Count - named.Length;
+        return changed.Count + " canary word(s) changed their analyses: " + string.Join(", ", named) +
+               (more > 0 ? " and " + more + " more (the canary-changed Alerts of `motif proposal trial --json`)" : "") +
+               ". The Affected Set said this change could not touch them, so other words outside it may have changed unmeasured. " +
+               "Run `motif trial --project <fwdata> <proposalId> --scope all --wait`, which parses every word, " + NoLossWaiverRemedy;
+    }
 
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, a word that had a Baseline analysis stopped before it finished, or an approved word has a
-    /// confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
+    /// measured, the Texts and corpus hold no words, a canary word changed, a word that had a Baseline analysis
+    /// stopped before it finished, or an approved word has a confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
     /// </summary>
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
@@ -62,6 +79,11 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Loss,
                 unexpectedCount + " measured word(s) lost their analysis or a confirmed reading and were not listed as expected losses.",
                 lostCount, matched, unexpected, stopped);
+        if (result.Report.Affected is { UniverseWords: 0 })
+            return new TrialGate(TrialGateState.Unmeasured,
+                "No text was measured: the project's Texts and corpus hold no words, so a lost word outside the declared sets " +
+                "would not be seen. Add words to the registered Source (`motif source list --project <fwdata>`), " + NoLossWaiverRemedy,
+                lostCount, matched, [], stopped);
         if (result.Report.Affected is { NoBaselineRow: > 0 } gap)
             return new TrialGate(TrialGateState.Unmeasured,
                 gap.NoBaselineRow + " word(s) have no saved Baseline parse and were not measured. " + (gap.UnmeasuredReason ??
@@ -70,6 +92,8 @@ public static class TrialGateEvaluation
                 lostCount, matched, [], stopped);
         if (UnusableReason(result) is { } unusable)
             return new TrialGate(TrialGateState.Unmeasured, unusable, lostCount, matched, unexpected, stopped);
+        if (words.ChangedCanaryWords.Count > 0)
+            return new TrialGate(TrialGateState.Unmeasured, CanaryReason(words.ChangedCanaryWords), lostCount, matched, [], stopped);
         if (stopped.Length > 0 || stoppedUnknown)
             return new TrialGate(TrialGateState.Unmeasured,
                 (stopped.Length > 0 ? stopped.Length + " word(s)" : "Some words") +

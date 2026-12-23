@@ -5,6 +5,8 @@ using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Config;
@@ -57,6 +59,9 @@ internal static class TrialAffectedFreeze
             // No Baseline to read the Texts from: the Trial measures the Default Selection and freezes no Affected Set.
             if (baseline is null || !File.Exists(baseline.FwDataPath))
                 return CommandOutcome<EnqueueTrialRequest>.Success(request with { Scope = null });
+            // A project with no Baseline has no readable Source list, so this stands after that answer.
+            if (!corpus.Value!.Any(source => source.Kind == AffectedSet.Corpus) && NeedsATrial(database, project, request.ProposalId))
+                return CommandOutcome<EnqueueTrialRequest>.Refused(NoCorpus());
             // The limits the Trial runs under, frozen once: the budget rule and the parse read the same ones.
             var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits;
             string intent;
@@ -176,13 +181,37 @@ internal static class TrialAffectedFreeze
         return kept2 with { Set = kept2.Set with { NoRowForms = stillHeld, NoRowWords = stillHeld.Length } };
     }
 
-    private static string ProposalIntent(MotifDatabase database, string proposalId)
+    // Without text no loss shows outside the declared sets, so only a Trial-exempt Proposal runs without it.
+    private static bool NeedsATrial(MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project, string proposalId)
+    {
+        try
+        {
+            var proposal = ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(ReadProposal(database, proposalId)));
+            return !AutonomousTrialGate.ExemptOperations(project, proposal.Operations);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or KeyNotFoundException or ArgumentException or
+            FormatException or ContractParseException or System.Text.Json.JsonException)
+        {
+            // A Proposal that cannot be read is refused as such by the steps that follow.
+            return false;
+        }
+    }
+
+    private static Refusal NoCorpus() => new(RefusalCodes.CorpusNoSource, FailureReason.InvalidArgument,
+        "The project registers no text corpus, so a Trial could not see a word the change loses outside the declared word sets. " +
+        "Next: register its words or texts with `motif source add <id> --name <name> --kind word-list --path <file> " +
+        "--project <fwdata> --apply` (--kind corpus for a folder of texts), then run the Trial again.");
+
+    private static ProposalRecord ReadProposal(MotifDatabase database, string proposalId)
     {
         var repository = new ProposalRepository(database);
-        var record = repository.Get(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId)));
-        if (record.DraftName is null) (record, _) = repository.GetFinalized(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId)));
-        return Trials.ReadCurrentIntentDigest(record) ?? proposalId;
+        var id = CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId));
+        var record = repository.Get(id);
+        return record.DraftName is null ? repository.GetFinalized(id).Item1 : record;
     }
+
+    private static string ProposalIntent(MotifDatabase database, string proposalId) =>
+        Trials.ReadCurrentIntentDigest(ReadProposal(database, proposalId)) ?? proposalId;
 
     private static int ReadCanarySize(SIL.Motif.Contract.Projects.ProjectLocator project) =>
         new ProjectConfigurationReader().Read(project).TrialCanary;

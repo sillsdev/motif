@@ -35,10 +35,19 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
-    public static CommandOutcome<ProposalTrialAnswer> Summarize(TrialReviewResult result)
+    public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result)
     {
-        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit);
+        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, null, AlertsFor(projectPath, result));
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+    }
+
+    /// <summary>The result with the Trial's Alerts beside it, rows and all, as the report's summary carries them.</summary>
+    public static CommandOutcome<TrialReviewResult> WithAlerts(string projectPath, CommandOutcome<TrialReviewResult> read)
+    {
+        if (read.Value is not AvailableTrialResult available) return read;
+        var alerts = AlertsOf(AlertsFor(projectPath, available), out var rows);
+        if (rows is not null) alerts["rows"] = rows;
+        return CommandOutcome<TrialReviewResult>.Success(available with { Alerts = alerts });
     }
 
     /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
@@ -356,7 +365,7 @@ public static class ProposalTrialReads
         if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
         if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
         if (report["build"] is { } build) summary["build"] = build.DeepClone();
-        if (report["declaredGate"] is { } declaredGate) summary["declaredGate"] = declaredGate.DeepClone();
+        if (report["declaredGate"] is JsonObject declaredGate) summary["declaredGate"] = FirstSetsOf(declaredGate);
         if (report["losses"]?["retirementAttestation"] is JsonObject attestation)
             summary["retirementAttestation"] = new JsonObject
             {
@@ -433,6 +442,22 @@ public static class ProposalTrialReads
             if (longest.Value == 0) return (null, OverBudget("top", System.Text.Encoding.UTF8.GetByteCount(json)));
             shown[longest.Key] = longest.Value / 2;
         }
+    }
+
+    /// <summary>The most declared word sets a summary names; the report names them all.</summary>
+    private const int NamedSets = 5;
+
+    // A project can declare many word sets, so the summary names the first few and counts the rest.
+    private static JsonObject FirstSetsOf(JsonObject declaredGate)
+    {
+        var brief = declaredGate.DeepClone().AsObject();
+        foreach (var (owner, key, omitted) in new[] { (brief, "wordSets", "wordSetsOmitted"), (brief["declaredSets"] as JsonObject, "sets", "setsOmitted") })
+        {
+            if (owner?[key] is not JsonArray all || all.Count <= NamedSets) continue;
+            owner[key] = new JsonArray([.. all.Take(NamedSets).Select(item => item?.DeepClone())]);
+            owner[omitted] = all.Count - NamedSets;
+        }
+        return brief;
     }
 
     private static JsonObject WithAlertsFirst(JsonObject summary, JsonObject alerts)

@@ -49,6 +49,8 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
                     cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
                         TsStringUtils.MakeString(form, cache.DefaultVernWs));
             });
+            // A Trial needs a registered corpus; a word the Texts already hold leaves the universe as it was.
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, "gamma");
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             _fwDataPath = cache.ProjectId.Path;
         }

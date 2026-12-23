@@ -1413,6 +1413,10 @@ public sealed record AvailableTrialResult(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? LatestWorkingSetTrial { get; init; }
 
+    /// <summary>The Trial's Alerts, raised from the project as it stands when read; set only on a waited Trial's answer.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public System.Text.Json.Nodes.JsonObject? Alerts { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 

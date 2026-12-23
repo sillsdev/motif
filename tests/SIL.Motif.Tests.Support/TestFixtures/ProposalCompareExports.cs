@@ -88,7 +88,9 @@ public static class ProposalCompareExports
         IReadOnlyList<string>? expectedLosses = null,
         IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null,
         IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false,
-        IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null)
+        IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null,
+        IReadOnlyList<string>? canaryWords = null,
+        SIL.Motif.Contract.Responses.TrialAffected? affected = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -108,8 +110,9 @@ public static class ProposalCompareExports
             ExpectedGoldDoubled = expectedGoldDoubled,
             ExpectedGain = expectedGain,
             ExpectedCapped = expectedCapped,
-            Affected = frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null,
+            Affected = affected ?? (frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null),
             Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
+            CanaryList = canaryWords is null ? null : SIL.Motif.Worker.Jobs.JobWordLists.Store(database, canaryWords),
         };
         var created = new DateTimeOffset(2026, 1, 1, 0, minute, second, TimeSpan.Zero).ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ");
         new JobRepository(database).RecordInterrupted(jobId, key, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),

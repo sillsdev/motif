@@ -1540,6 +1540,7 @@ public sealed class McpRoundTripTests(
     public async Task TryWordParsesAWordWithADraftsChangesAndNamesTheDraftItTracedAgainst()
     {
         using var project = seeded.CopyProject();
+        RegisterCorpus(project.FwDataPath);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
             new JobRunnerLaunchOptions(project.ManagedRoot, FakeParser.ExecutablePath));
@@ -1620,6 +1621,7 @@ public sealed class McpRoundTripTests(
     public async Task AnAgentMeasuresADraftBeforeFinalizingItsUnchangedContent()
     {
         using var project = seeded.CopyProject();
+        RegisterCorpus(project.FwDataPath);
         var callLogDirectory = Path.Combine(project.ManagedRoot, "calls");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project.FwDataPath), project.ManagedRoot).Succeeded);
         await using var runner = new InProcessRunnerLauncher(
@@ -2495,6 +2497,16 @@ public sealed class McpRoundTripTests(
         });
         loader.Save(cache);
         return ids.ToArray();
+    }
+
+    // A Trial needs a registered corpus, which the walkthrough project does not have.
+    private static void RegisterCorpus(string fwDataPath)
+    {
+        var loader = new FwDataProjectLoader();
+        using var lease = ProjectApplyLease.TryAcquire(fwDataPath)!;
+        using var cache = loader.LoadCacheForWrite(fwDataPath, lease);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, fwDataPath, SeededProject.FirstForm);
+        loader.Save(cache);
     }
 
     private static SavedDispositionPair SeedSavedDispositions(CopiedWalkthroughProject project)

@@ -1508,7 +1508,9 @@ try
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
                         trialProject, CliProductVersion(), positionals[0], trialJobId, trialWaitTimeout, cancellationToken);
-                    var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
+                    var shownReview = TrialCostCli.Apply(trialReview, trialCostTop);
+                    if (asJson) shownReview = ProposalTrialReads.WithAlerts(trialProject, shownReview);
+                    var rendered = RenderCommand(shownReview);
                     if (flags.ContainsKey("verbose"))
                         WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));
                     if (rendered.ExitCode == 0 && trialReview.Value is AvailableTrialResult { Gate: { } gate } &&

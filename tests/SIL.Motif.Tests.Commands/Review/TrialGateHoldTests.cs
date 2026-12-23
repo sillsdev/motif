@@ -1,0 +1,231 @@
+using System.Text;
+using System.Text.Json.Nodes;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Config;
+using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
+using Xunit;
+
+namespace SIL.Motif.Tests.Commands.Review;
+
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
+public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
+{
+    private static ProposalCompareExports.FormSpec Word(string form, int[] before, int[] after) =>
+        TrialReadingDeltaTests.Form(form, before, after);
+
+    [Fact]
+    public void AChangedCanaryWordIsNotGreenAndTheReasonSaysHowToGoOn()
+    {
+        var gate = GateOf([Word("kept", [1], [1]), Word("moved", [2], [2, 3])], canary: ["moved"]);
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Contains("1 canary word(s) changed their analyses: moved.", gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("--scope all", gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ManyChangedCanaryWordsAreCountedAndOnlyTheFirstFewNamed()
+    {
+        var words = Enumerable.Range(10, 8).Select(number => "w" + number).ToArray();
+
+        var gate = GateOf([.. words.Select(word => Word(word, [1], [1, 2]))], canary: words);
+
+        Assert.Contains("8 canary word(s) changed their analyses: w10, w11, w12, w13, w14 and 3 more",
+            gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("outside the canary")]
+    [InlineData("unparsed before")]
+    public void AChangeTheCanaryCannotHoldLeavesTheGateGreen(string which)
+    {
+        var gate = which == "unparsed before"
+            ? GateOf([Word("kept", [1], [1]), Word("new", [], [2])], canary: ["new"])
+            : GateOf([Word("kept", [1], [1]), Word("moved", [2], [2, 3])], canary: ["kept"]);
+
+        Assert.Equal(TrialGateState.Green, gate.State);
+    }
+
+    [Fact]
+    public void ATrialWhoseTextsAndCorpusHoldNoWordsIsNotGreen()
+    {
+        var none = ReviewAcceptanceFixture.SampleAffected with { UniverseWords = 0, NoBaselineRow = 0 };
+
+        var gate = GateOf([Word("gold", [1], [1])], affected: none);
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Contains("No text was measured", gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("motif source list", gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASummaryNamesTheFirstFewDeclaredSetsAndCountsTheRestInsideItsBudget()
+    {
+        using var fixture = new SqliteProjectFixture();
+        DeclareSets(fixture.Project, 30);
+        var proposal = Publish(fixture.Project, [Word("same", [1], [1])], freeze: true);
+
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        Assert.True(Encoding.UTF8.GetByteCount(answer.Value!.Json) <= ProposalTrialRequest.BudgetBytes);
+        var summary = JsonNode.Parse(answer.Value.Json)!;
+        Assert.Equal(5, summary["declaredGate"]!["declaredSets"]!["sets"]!.AsArray().Count);
+        Assert.Equal(25, summary["declaredGate"]!["declaredSets"]!["setsOmitted"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void AWaitedAnswerAndTheMcpSummaryCarryTheAlerts()
+    {
+        string project;
+        using (var cache = pristine.NewScratch())
+        {
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            project = cache.ProjectId.Path;
+        }
+        var proposal = Publish(project, [Word("same", [1], [1])]);
+        var read = TrialReviewReads.ReadJobAfterWait(project, MotifProductVersion.CurrentText, proposal, "job/held",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+
+        var waited = ProposalTrialReads.WithAlerts(project, read);
+        var summarized = ProposalTrialReads.Summarize(project, read.Value!);
+
+        var alerts = Assert.IsType<AvailableTrialResult>(waited.Value).Alerts!;
+        Assert.True(alerts["status"]!.GetValue<string>() == "available", alerts.ToJsonString());
+        Assert.Empty(alerts["rows"]!.AsArray());
+        Assert.Equal("available", JsonNode.Parse(summarized.Value!.Json)!["alerts"]!["status"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void ATrialWithNoRegisteredCorpusIsRefusedAndNamesTheStep()
+    {
+        var project = TextsOnlyProject(out var root);
+        try
+        {
+            var version = MotifProductVersion.CurrentText;
+            Assert.True(ProposalCommands.New(new NewDraftRequest(project, version, "drop", "drop"), TestActors.Person).Succeeded);
+            Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(project, version, "drop",
+                CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
+            DraftRationale.Author(project, "drop", "drop", "Why drop is right.");
+            var finalized = DraftRationale.Finalize(new FinalizeRequest(project, version, "drop"));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+            var refused = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(project, version, finalized.Value!.ProposalId),
+                null, null, CancellationToken.None);
+
+            Assert.Equal(RefusalCodes.CorpusNoSource, refused.Refusal?.Code);
+            Assert.Contains("motif source add", refused.Refusal!.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void AProposalThatOnlyRegistersASourceNeedsNoCorpus()
+    {
+        var project = TextsOnlyProject(out var root);
+        try
+        {
+            var version = MotifProductVersion.CurrentText;
+            var staged = ProposalCommands.StageSourceAdd(
+                new SourceAddRequest(project, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt"), TestActors.Person);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+            var draft = PendingChanges.Load(new PendingChangesRequest(project, version)).Value!.DraftId!;
+
+            var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(project, version, draft), null, null,
+                CancellationToken.None);
+
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    // A project with analysed Texts, a current Baseline and no Source.
+    private string TextsOnlyProject(out string root)
+    {
+        string project;
+        using (var cache = pristine.NewScratch())
+        {
+            SeededProject.SeedText(cache, pristine.Seed);
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+            project = cache.ProjectId.Path;
+        }
+        root = Directory.CreateTempSubdirectory("motif-gate-hold-").FullName;
+        Assert.True(SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(
+            new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(project), root).Succeeded);
+        return project;
+    }
+
+    private static TrialGate GateOf(ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
+        TrialAffected? affected = null)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, forms, canary, affected);
+        var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/held",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return Assert.IsType<AvailableTrialResult>(read.Value).Gate!;
+    }
+
+    private static string Publish(string project, ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
+        TrialAffected? affected = null, bool freeze = false)
+    {
+        var proposal = "";
+        var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/held", canaryWords: canary,
+                affected: affected, freeze: freeze
+                    ? inputs => WithDeclaredSets(located, inputs)
+                    : null);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        return proposal;
+    }
+
+    private static FrozenReviewInputs WithDeclaredSets(ProjectLocator project, FrozenReviewInputs inputs)
+    {
+        var configuration = new ProjectConfigurationReader().Read(project);
+        var folder = Path.GetDirectoryName(project.FullFwDataPath)!;
+        inputs = inputs with
+        {
+            Sets = [.. configuration.GateWordSets!.Select(id => new ReviewSetBinding(id, id, "regression", "members", "expectations",
+                ReviewWordSetManifestReader.Read(Path.Combine(folder, id + ".jsonl"), "regression").SourceDigest, []))],
+            Cases = [.. inputs.Cases.Select(planned => planned with
+            {
+                Memberships = [.. configuration.GateWordSets!.Select(id => new ReviewMembership(id, id, "regression", 1, null, null, []))],
+            })],
+        };
+        return inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs) };
+    }
+
+    private static void DeclareSets(string project, int count)
+    {
+        var located = new ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
+        var ids = Enumerable.Range(0, count).Select(index => "set" + index).ToArray();
+        var toml = new StringBuilder("[gate]\nword-sets = [" + string.Join(", ", ids.Select(id => $"\"{id}\"")) + "]\n");
+        foreach (var id in ids)
+        {
+            toml.Append($"[[review-word-set]]\nid = \"{id}\"\nname = \"{id}\"\nrole = \"regression\"\nmanifest = \"{id}.jsonl\"\n");
+            File.WriteAllLines(Path.Combine(Path.GetDirectoryName(project)!, id + ".jsonl"),
+            [
+                "{\"schema\":\"motif.review-word-set\",\"schemaVersion\":1}",
+                "{\"caseId\":\"" + id + "\",\"word\":\"same\",\"writingSystemId\":\"qaa\",\"source\":{\"citation\":\"s\"},\"expectationRefs\":[]}",
+            ]);
+        }
+        File.WriteAllText(ProjectConfigurationReader.PathFor(located), toml.ToString());
+    }
+}
