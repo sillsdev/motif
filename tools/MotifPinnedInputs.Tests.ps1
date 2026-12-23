@@ -219,7 +219,8 @@ while ($true) {
     finally { Stop-Process -Id $stalled.Id -Force -ErrorAction SilentlyContinue }
     foreach ($name in 'conformance', 'synthetic-samples') {
         $folder = Join-Path $env:MOTIF_PINNED_INPUT_CACHE $name
-        Assert-True (@(Get-ChildItem -LiteralPath $folder -Directory).Count -eq 0) "no half-filled $name cache is left"
+        # Only the hook above, which Windows skips, makes the conformance folder.
+        Assert-True (-not (Test-Path -LiteralPath $folder) -or @(Get-ChildItem -LiteralPath $folder -Directory).Count -eq 0) "no half-filled $name cache is left"
     }
 
     # From a local archive, then with a linked cache entry: it is rebuilt and the link's target stays.
