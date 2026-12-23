@@ -38,10 +38,11 @@ public sealed class CliProcessSmokeTests : IDisposable
     public async Task TraceRefusesAMissingSavedTraceFromARealProcess()
     {
         var result = await CliProcess.RunAsync(_root, null, false,
-            "explain", "--load", Path.Combine(_root, "missing.trace.json"));
+            "explain", "--load", Path.Combine(_root, "missing-\u014B.trace.json"));
 
         Assert.NotEqual(0, result.ExitCode);
-        Assert.NotEmpty(result.Error);
+        // Standard error is UTF-8 whatever code page the console has.
+        Assert.Contains("missing-\u014B.trace.json", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
