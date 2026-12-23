@@ -90,6 +90,10 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         Assert.Equal(["doubled"], newExpectations["doubledWords"]!.AsArray().Select(word => word!.GetValue<string>()).ToArray());
         foreach (var key in new[] { "doubledWords", "doubledDeclared", "doubledUndeclared", "trialWordSources" }) newExpectations.Remove(key);
         newCheck.Remove("proposalRevision");
+        // The check line also carries the report's own gate, which the old delta did not.
+        Assert.True(newCheck["gate"]!.AsObject().ContainsKey("reason"));
+        Assert.False(string.IsNullOrEmpty(newCheck["gate"]!["state"]!.GetValue<string>()));
+        newCheck.Remove("gate");
         // The placeholder Baseline has no readable copy, so only the new check says patterns-unavailable.
         Assert.Equal(["patterns-unavailable"], newCheck["limitations"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray());
         newCheck["limitations"] = new JsonArray();

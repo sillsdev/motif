@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Review;
 /// </summary>
 public static class ProposalTrialReads
 {
-    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists"];
+    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists", "comparisonComplete"];
 
     /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
     public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, Actor actor, string? parserPath = null)
@@ -227,6 +227,9 @@ public static class ProposalTrialReads
             body["droppedGrammar"] = bounded ? BriefDroppedGrammar(dropped) : ProjectionJson.ToNode(dropped);
             summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
         }
+        // The report's own gate, which a file holding only this line would otherwise not say.
+        if (report.Gate is { } gate)
+            body["gate"] = new JsonObject { ["state"] = gate.State.Name(), ["reason"] = gate.Reason };
         var green = state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
         return new(body, summary, green, delta.Value.Receipt is not null, null);
     }
