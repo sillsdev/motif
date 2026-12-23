@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -162,19 +164,36 @@ internal static class WordLayers
         string word) =>
         Read(connection, transaction, layerId, [word]).SingleOrDefault();
 
+    /// <summary>What a chain's rows alone say of its words, in the order of <see cref="Read"/>.</summary>
+    public static List<LayerFacts> Facts(SqliteConnection connection, SqliteTransaction? transaction, long layerId,
+        IReadOnlyList<string>? words = null)
+    {
+        var rows = Winners(connection, transaction, Chain(connection, transaction, layerId), words);
+        var corrected = CorrectnessJudgements(connection, transaction);
+        return [.. rows.Select(row => FactsOf(row, corrected))];
+    }
+
     /// <summary>The parser work and elapsed time of the chain's words that have both above zero.</summary>
     public static (decimal ParserWork, decimal ElapsedMs) Totals(SqliteConnection connection,
         SqliteTransaction? transaction, long layerId, IReadOnlyList<string>? words = null)
     {
-        decimal work = 0, elapsed = 0;
-        foreach (var row in Winners(connection, transaction, Chain(connection, transaction, layerId), words))
-        {
-            if (row.ElapsedMs is not > 0 || row.ParserWork is not > 0) continue;
-            work += row.ParserWork.Value;
-            elapsed += row.ElapsedMs.Value;
-        }
+        var chain = Chain(connection, transaction, layerId);
+        // Layer ids rise along a chain, so a higher one is newer. Work is summed in halves: SUM fails beyond 64 bits.
+        using var command = Command(connection, transaction, """
+            SELECT SUM(ParserWork >> 32), SUM(ParserWork & 4294967295), SUM(ElapsedMs)
+            FROM WordResults AS r
+            WHERE r.LayerId IN (SELECT value FROM json_each($chain)) AND r.ElapsedMs > 0 AND r.ParserWork > 0
+            """ + (chain.Count == 1 ? "" : """
 
-        return (work, elapsed);
+              AND NOT EXISTS (SELECT 1 FROM json_each($chain) AS c CROSS JOIN WordResults AS n
+                  ON n.LayerId = c.value AND n.Word = r.Word WHERE c.value > r.LayerId)
+            """) + (words is null ? "" : " AND r.Word IN (SELECT value FROM json_each($words))"));
+        command.Parameters.AddWithValue("$chain", JsonSerializer.Serialize(chain));
+        if (words is not null) command.Parameters.AddWithValue("$words", JsonSerializer.Serialize(words));
+        using var reader = command.ExecuteReader();
+        reader.Read();
+        return reader.IsDBNull(2) ? default
+            : (reader.GetInt64(0) * 4294967296m + reader.GetInt64(1), reader.GetInt64(2));
     }
 
     /// <summary>Deletes a layer no other layer stands on. Dictionary rows it used are kept.</summary>
@@ -220,13 +239,14 @@ internal static class WordLayers
     }
 
     private sealed record Row(string Word, int Ordinal, int Ending, int? ElapsedMs, long? ParserWork,
-        byte[]? Readings, long JudgementId, string? ExtraJson);
+        byte[]? Readings, long JudgementId, string? ExtraJson, string? LowercaseOf);
 
     private static IEnumerable<Row> Winners(SqliteConnection connection, SqliteTransaction? transaction,
         List<long> chain, IReadOnlyList<string>? words)
     {
         using var command = Command(connection, transaction, """
-            SELECT Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings, JudgementId, ExtraJson
+            SELECT Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings, JudgementId, ExtraJson,
+                   json_extract(ExtraJson, '$.lowercaseOf')
             FROM WordResults WHERE LayerId = $layer
             """ + (words is null ? ";" : " AND Word IN (SELECT value FROM json_each($words));"));
         var layer = command.Parameters.Add("$layer", SqliteType.Integer);
@@ -243,7 +263,7 @@ internal static class WordLayers
                     rows.Add(new Row(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
                         reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
                         reader.IsDBNull(5) ? null : (byte[])reader[5], reader.GetInt64(6),
-                        reader.IsDBNull(7) ? null : reader.GetString(7)));
+                        reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8)));
             rows.Sort(static (a, b) => a.Ordinal.CompareTo(b.Ordinal));
             foreach (var row in rows) winners[row.Word] = row;
         }
@@ -253,6 +273,66 @@ internal static class WordLayers
         foreach (var word in words)
             if (winners.Remove(word, out var row)) ordered.Add(row);
         return ordered;
+    }
+
+    private static HashSet<long> CorrectnessJudgements(SqliteConnection connection, SqliteTransaction? transaction)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT JudgementId FROM Judgements WHERE json_extract(JudgementJson, '$.correctness') IS NOT NULL;");
+        using var reader = command.ExecuteReader();
+        var ids = new HashSet<long>();
+        while (reader.Read()) ids.Add(reader.GetInt64(0));
+        return ids;
+    }
+
+    private static LayerFacts FactsOf(Row row, HashSet<long> corrected)
+    {
+        var outcome = row.Ending & OutcomeMask;
+        if (outcome >= Outcomes.Length) throw new InvalidDataException($"Unknown stored outcome {outcome}.");
+        var stored = 0;
+        var counted = new List<(int Start, int Length)>();
+        var identified = true;
+        if (row.Readings is { } bytes)
+            foreach (var (start, length, flags) in Spans(bytes))
+            {
+                stored++;
+                if ((flags & NotCounted) != 0) continue;
+                counted.Add((start, length));
+                if ((flags & Unidentified) != 0) identified = false;
+            }
+
+        return new LayerFacts(row.Word, Outcomes[outcome], row.ElapsedMs, row.ParserWork,
+            (row.Ending & Incomplete) != 0, (row.Ending & Capped) != 0, (row.Ending & TimedOut) != 0,
+            (row.Ending & InvalidShape) != 0, (row.Ending & Unfinished) != 0, row.LowercaseOf,
+            corrected.Contains(row.JudgementId), stored, counted.Count,
+            identified ? SetOf(row.Readings, counted) : null);
+    }
+
+    // A hash of the counted readings' bytes, in byte order so that the parser's order does not matter.
+    private static UInt128 SetOf(byte[]? bytes, List<(int Start, int Length)> readings)
+    {
+        ReadOnlySpan<byte> all = bytes;
+        if (readings.Count > 1)
+        {
+            readings.Sort((a, b) => bytes.AsSpan(a.Start, a.Length).SequenceCompareTo(bytes.AsSpan(b.Start, b.Length)));
+            var ordered = new byte[readings.Sum(reading => reading.Length)];
+            var at = 0;
+            foreach (var (start, length) in readings)
+            {
+                bytes.AsSpan(start, length).CopyTo(ordered.AsSpan(at));
+                at += length;
+            }
+
+            all = ordered;
+        }
+        else
+        {
+            all = readings.Count == 0 ? [] : all.Slice(readings[0].Start, readings[0].Length);
+        }
+
+        Span<byte> hash = stackalloc byte[32];
+        SHA256.HashData(all, hash);
+        return BinaryPrimitives.ReadUInt128LittleEndian(hash);
     }
 
     // Where each reading lies in a readings blob, with its flags.
@@ -656,3 +736,15 @@ internal static class WordLayers
             id is null ? null : CanonicalId.Parse(id).ToGuid().ToString("D");
     }
 }
+
+/// <summary>What a stored word's row says without decoding its readings.</summary>
+/// <param name="Unfinished">Whether the parse did not end with a full answer, so the word cannot be compared.</param>
+/// <param name="StoredReadings">Every reading the parser gave.</param>
+/// <param name="Readings">The readings a comparison counts: the guessed ones are left out.</param>
+/// <param name="ReadingSet">
+/// Equal for two words of one store when they hold the same counted readings, in any order. Null when a counted
+/// reading has no identity.
+/// </param>
+internal sealed record LayerFacts(string Word, string Outcome, int? ElapsedMs, long? ParserWork, bool IsIncomplete,
+    bool Capped, bool TimedOut, bool InvalidShape, bool Unfinished, string? LowercaseOf, bool HasCorrectness,
+    int StoredReadings, int Readings, UInt128? ReadingSet);
