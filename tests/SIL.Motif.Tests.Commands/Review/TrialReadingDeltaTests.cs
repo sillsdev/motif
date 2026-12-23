@@ -34,6 +34,7 @@ public sealed partial class TrialReadingDeltaTests(
     TrialReadingDeltaTests.SharedAcceptanceFixture sharedAcceptance)
     : IClassFixture<PristineProjectFixture>, IClassFixture<TrialReadingDeltaTests.SharedAcceptanceFixture>
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     public sealed class SharedAcceptanceFixture : IDisposable
     {
         public ReviewAcceptanceFixture Inner { get; } = new();

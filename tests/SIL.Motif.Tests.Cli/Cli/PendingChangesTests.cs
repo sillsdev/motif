@@ -28,6 +28,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
 public sealed class PendingChangesTests
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private readonly string _path;
     private readonly SeededProject _seed;
 

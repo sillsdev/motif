@@ -33,6 +33,7 @@ namespace SIL.Motif.Tests.Commands;
 
 public sealed class TrialsTests : IDisposable
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private readonly string _root = MachineScope.Scratch("SIL.Motif.TrialsTests",
         Guid.NewGuid().ToString("N"));
 

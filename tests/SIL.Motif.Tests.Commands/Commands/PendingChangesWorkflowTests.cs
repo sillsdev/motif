@@ -37,6 +37,7 @@ public sealed class PendingChangesWorkflowTests(
     PendingChangesWorkflowTests.PendingTemplateFixture template,
     ITestOutputHelper output) : IClassFixture<PendingChangesWorkflowTests.PendingTemplateFixture>
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     /// <summary>Pre-built project with one wordform and a captured Baseline, restored per test that calls PendingChanges.Put.</summary>
     public sealed class PendingTemplateFixture(PristineProjectFixture pristine) : IDisposable
     {

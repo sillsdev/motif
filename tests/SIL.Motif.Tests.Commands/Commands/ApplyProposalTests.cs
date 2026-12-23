@@ -26,6 +26,7 @@ public sealed class ApplyProposalTests(
     PristineProjectFixture pristine, ApplyProposalTests.TriedTemplate template, ITestOutputHelper output)
     : IClassFixture<ApplyProposalTests.TriedTemplate>
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
     private const string TemplateWord = "template-pending";
 
