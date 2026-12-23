@@ -14,8 +14,6 @@ public static class HelpCommand
 {
     private static readonly Regex MarkdownLinkPattern = new(
         @"\[(?<text>[^\]]+)\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
-    private static readonly Regex ScreenshotPattern = new(
-        @"!\[(?<alt>[^\]]*)\]\(shot:(?<id>[^/)]+)/(?<step>[^)]+)\)", RegexOptions.CultureInvariant);
     private const string EncodingGuidePrefix = "encoding/";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -497,7 +495,7 @@ public static class HelpCommand
 
     private static string ResolvePage(string page, HelpCatalog catalog)
     {
-        var resolved = MarkdownLinkPattern.Replace(page, match =>
+        return MarkdownLinkPattern.Replace(page, match =>
         {
             var text = match.Groups["text"].Value;
             var linkKind = match.Groups["kind"].Value;
@@ -508,13 +506,6 @@ public static class HelpCommand
                 "guide" => $"{text} (motif help guide:{code} --full)",
                 _ => $"{text} ({catalog.BuildUrl(ParseKind(linkKind), code)})",
             };
-        });
-        return ScreenshotPattern.Replace(resolved, match =>
-        {
-            var alt = match.Groups["alt"].Value;
-            var url = catalog.BuildWalkthroughUrl(match.Groups["id"].Value)
-                + "#" + Uri.EscapeDataString(match.Groups["step"].Value);
-            return string.IsNullOrWhiteSpace(alt) ? "Screenshot: " + url : alt + ": " + url;
         });
     }
 

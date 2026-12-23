@@ -474,9 +474,6 @@ public sealed class HelpCatalogTests
         Assert.Equal(
             HelpCatalog.SiteRoot + "/es/learn/",
             HelpCatalog.BuildUrl("es", HelpEntryKind.Guide, "learn/index"));
-        Assert.Equal(
-            HelpCatalog.SiteRoot + "/guide/walkthroughs/open-project-overview/",
-            catalog.BuildWalkthroughUrl("open-project-overview"));
     }
 
     [Fact]

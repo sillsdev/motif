@@ -7,7 +7,6 @@ template: splash
 import HomeHero from '../../components/home/HomeHero.astro';
 import HomeSection from '../../components/home/HomeSection.astro';
 import HomeFeatureGrid from '../../components/home/HomeFeatureGrid.astro';
-import HomeClipSlots from '../../components/home/HomeClipSlots.astro';
 import HomeSampleCards from '../../components/home/HomeSampleCards.astro';
 import HomeSpeedBars from '../../components/home/HomeSpeedBars.astro';
 import HomeMarquee from '../../components/home/HomeMarquee.astro';
@@ -20,7 +19,7 @@ import guideFeatures from '../../data/guide-features.json';
 	<HomeHero>
 		<p class="home-eyebrow"><HomeLocalizedText message="home.betaHeroEyebrow" /></p>
 		<h1>Teach the FieldWorks parser your language, and see exactly where it disagrees with you.</h1>
-		<p>Motif parses the words you choose and shows which ones parse, which of your approved analyses the grammar still builds, and which words are slow. It reads your saved FieldWorks project and writes nothing to it until you press <strong>Apply</strong>. Bring an AI consultant if you like: it reads the evidence through Motif.</p>
+		<p>Motif parses the words you choose and shows which ones parse, which of your approved analyses the grammar still builds, and which words are slow. It reads your saved FieldWorks project and writes nothing to it until you <strong>Apply</strong>. Bring an AI consultant if you like: it reads the evidence through Motif.</p>
 		<nav aria-label="Home actions">
 			<a class="home-button home-button--download" href="https://github.com/sillsdev/motif/releases/latest"><HomeLocalizedText message="home.betaDownload" /></a>
 			<a class="home-button home-button--outline" href="/guide/what-is-motif/">How to start</a>
@@ -34,7 +33,7 @@ import guideFeatures from '../../data/guide-features.json';
 			</article>
 			<article class="home-exchange__consultant">
 				<h2>AI consultant, reading Motif’s evidence</h2>
-				<p>The trace records searches that stop at the plural. The environment is one place to investigate. In FieldWorks, open the plural suffix and check its environment — then choose <strong>Refresh</strong> and <strong>Parse all words</strong> in Motif to measure the saved grammar again.</p>
+				<p>The trace records searches that stop at the plural. The environment is one place to investigate. In FieldWorks, open the plural suffix and check its environment — then capture a new Baseline and parse all words in Motif to measure the saved grammar again.</p>
 			</article>
 			<p class="home-exchange__note"><HomeLocalizedText message="home.syntheticExchangeNote" /></p>
 		</div>
@@ -44,7 +43,7 @@ import guideFeatures from '../../data/guide-features.json';
 		{ text: 'You know when a word is right. Motif helps the computer learn it too.', strong: true },
 		{ text: 'The parser isn’t smart. It’s literal. Motif shows you what it took literally.' },
 		{ text: 'You’ve described the morphology. Now get the computer to agree.' },
-		{ text: 'A grammar that parses right can still parse slowly. Timing shows which words and rules take the time.' },
+		{ text: 'A grammar that parses right can still parse slowly. Parser work shows which words and rules take the time.' },
 		{ text: 'The AI doesn’t replace your judgement. It translates it into rules.' },
 	]} />
 
@@ -75,7 +74,7 @@ import guideFeatures from '../../data/guide-features.json';
 			<article class="home-card">
 				<p class="home-card__eyebrow">Motif brings</p>
 				<h3>The evidence</h3>
-				<p>Which of your words parse, what the parser tried on each one, how long it took, and a folder of evidence you can choose to share with an AI. Check the folder first: it can contain real project data. Before you apply an analysis change, Motif measures what it would do. After a grammar edit, save it in FieldWorks, then Refresh and parse again.</p>
+				<p>Which of your words parse, what the parser tried on each one, how long it took, and a folder of evidence you can choose to share with an AI. Check the folder first: it can contain real project data. Before you apply an analysis change, Motif measures what it would do. After a grammar edit, save it in FieldWorks, then capture a new Baseline and parse again.</p>
 			</article>
 		</div>
 		<aside class="home-ai-band">
@@ -109,54 +108,42 @@ import guideFeatures from '../../data/guide-features.json';
 			<article class="home-card home-card--audience">
 				<h3>Language technologist</h3>
 				<p class="home-audience-situation"><HomeLocalizedText message="home.audienceTechnologistSituation" /></p>
-			<p>Timing, structured output for commands with documented <code>--json</code> support, and documentation written for agents.</p>
+			<p>Parser work, structured output for commands with documented <code>--json</code> support, and documentation written for agents.</p>
 			</article>
 		</div>
-	</HomeSection>
-
-	<HomeSection id="clips">
-		<header>
-			<h2>Measure, understand, fix</h2>
-			<p>The loop Motif is built around, in clips under thirty seconds each.</p>
-		</header>
-		<HomeClipSlots slots={[
-			{ title: 'Choose words and parse them', walkthroughId: 'first-run-setup-parse', description: 'Set the Default Selection, then record the first parse.' },
-			{ title: 'Read a word’s trace', walkthroughId: 'try-word-typing', description: 'Why This Analysis? shows the recorded search path for one word.' },
-			{ title: 'Review and apply a change', walkthroughId: 'review-apply-refresh-parse', description: 'Measure a pending analysis change, review it, and apply it to FieldWorks.' },
-		]} />
 	</HomeSection>
 
 	<HomeSection id="faster-parsing" className="home-faster-band">
 		<div class="home-faster-copy">
 			<p class="home-eyebrow">Faster parsing</p>
 			<h2>A grammar that parses right can still parse slowly.</h2>
-			<p>Timing shows which words take longest and which rules do the work. One small change — a slot left too open, an environment too broad — can make a grammar dramatically faster. <HomeLocalizedText message="home.syntheticSpeedSentence" /></p>
+			<p>Parser work shows which words take longest and which rules do the work. One small change — a slot left too open, an environment too broad — can make a grammar dramatically faster. <HomeLocalizedText message="home.syntheticSpeedSentence" /></p>
 		</div>
 		<HomeSpeedBars textCoverageLabel="Text Coverage" lessonLabel="Lesson: the grammar that took all night" />
 	</HomeSection>
 
 	<HomeSection id="features">
-		<h2>Everything in one window</h2>
+		<h2>What you can do with it</h2>
 		<HomeFeatureGrid features={guideFeatures} guideHref="guide/" guideTitle="Read the Guide →" guideDescription="Every page, step by step." />
 	</HomeSection>
 
-	<HowItFits id="how-it-fits" diagramAlt="FieldWorks holds the project. Motif measures chosen words with PanGloss and shows recorded results and traces when available. You edit the grammar in FieldWorks, or apply a reviewed analysis change from Motif, then refresh.">
+	<HowItFits id="how-it-fits" diagramAlt="FieldWorks holds the project. Motif measures chosen words with PanGloss and shows recorded results and traces when available. You edit the grammar in FieldWorks, or apply a reviewed analysis change from Motif, then measure again.">
 		<h2>How it fits</h2>
 		<p>Motif doesn’t replace FieldWorks. FieldWorks keeps your data; Motif measures it and explains what it finds; you and your AI consultant decide the fix.</p>
 		<div slot="diagram-labels" class="home-diagram__labels">
 			<span class="home-diagram__flow-label home-diagram__flow-label--read" aria-hidden="true">reads</span>
 			<span class="home-diagram__flow-label home-diagram__flow-label--shows" aria-hidden="true">shows</span>
 			<article><h3>FieldWorks</h3><p>Owns your data</p><ul><li>Lexicon and grammar</li><li>Texts</li><li>Your analyses</li></ul></article>
-			<article><h3>Motif</h3><p>Measures and explains</p><ul><li>Parses the words you chose</li><li>Text Coverage and timing</li><li>Recorded traces when available</li><li>Measures pending analysis changes</li></ul><small>Reads the saved project. Writes only when you press Apply.</small></article>
+			<article><h3>Motif</h3><p>Measures and explains</p><ul><li>Parses the words you chose</li><li>Text Coverage and timing</li><li>Recorded traces when available</li><li>Measures pending analysis changes</li></ul><small>Reads the saved project. Writes only when you Apply.</small></article>
 			<article><h3>You + an AI consultant</h3><p>Decide the fix</p><ul><li>The AI reads the evidence</li><li>You fix it in FieldWorks</li><li>— or apply a reviewed change</li></ul></article>
 		</div>
-		<p slot="diagram-loop" class="home-diagram__loop">Save, then Refresh</p>
+		<p slot="diagram-loop" class="home-diagram__loop">Save, then measure again</p>
 	</HowItFits>
 
 	<HomeSection id="samples">
 		<header>
 			<h2>Practise on a sample language</h2>
-			<p>Each sample comes broken and fixed. Open the broken one, find what Motif flags, fix it in FieldWorks — with an AI if you like — save, then Refresh and parse in Motif to see the numbers rise.</p>
+			<p>Each sample comes broken and fixed. Open the broken one, find what Motif flags, fix it in FieldWorks — with an AI if you like — save, then capture a new Baseline and parse in Motif to see the numbers rise.</p>
 		</header>
 		<HomeSampleCards speedLessonLabel="Includes a speed lesson" brokenLabel="Broken ↓" fixedLabel="Fixed ↓" lessonsLabel="Lessons →" teachesLabel="Teaches" />
 		<p><a href="samples/">Browse all sample languages</a></p>

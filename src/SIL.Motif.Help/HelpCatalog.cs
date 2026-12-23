@@ -242,11 +242,6 @@ public sealed class HelpCatalog
     public string BuildUrl(HelpEntryKind kind, string code) =>
         Find(kind, code)?.Url ?? throw new ArgumentException($"No {KindCode(kind)} entry has code '{code}'.", nameof(code));
 
-    /// <summary>Builds the online URL for a Walkthrough.</summary>
-    /// <param name="id">The stable Walkthrough id.</param>
-    public string BuildWalkthroughUrl(string id) =>
-        SiteRoot + LocalePrefix(Locale) + "/guide/walkthroughs/" + Uri.EscapeDataString(id) + "/";
-
     /// <summary>Returns one diagnostic for each unresolved cmd, term, ui, or guide link in a Help page.</summary>
     public IReadOnlyList<string> ValidateLinks() => ValidateLinks(Entries);
 

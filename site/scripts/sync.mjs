@@ -82,11 +82,9 @@ if (production) {
 	);
 }
 
-const walkthroughRoot = path.join(fixtureRoot, 'walkthroughs');
 if (production) await resolveSyntheticSampleRoot(repository, production.samplesRoot);
 
 const result = await syncSiteContent({
-	repository, site, helpExportPath, helpRoot, walkthroughRoot, docsRoot, apiXmlPath, samplesRoot, samplesOut,
+	repository, site, helpExportPath, helpRoot, docsRoot, apiXmlPath, samplesRoot, samplesOut,
 });
-process.stdout.write('Synced ' + result.entries + ' help entries, ' + result.walkthroughs +
-	' Walkthroughs, ' + result.samples + ' samples, and ' + result.learnLessons + ' Learn lessons.\n');
+process.stdout.write('Synced ' + result.entries + ' help entries, ' + result.samples + ' samples, and ' + result.learnLessons + ' Learn lessons.\n');
