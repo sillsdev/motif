@@ -45,12 +45,35 @@ Assert-True (-not (Test-MotifCompilerServerCommandLine -CommandLine "grep -pipen
     'A process that is not a compiler server was matched.'
 
 $savedCompilation = @($env:UseSharedCompilation, $env:SharedCompilationId)
+$savedCi = $env:CI
 try {
+    $env:CI = $null
     $env:UseSharedCompilation = $null
     $env:SharedCompilationId = $null
-    $chosenPipe = Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot
-    Assert-True ($env:UseSharedCompilation -eq 'true' -and $env:SharedCompilationId -eq $chosenPipe -and
-        $chosenPipe.StartsWith((Get-MotifCompilerPipePrefix -RepoRoot $scriptRepoRoot))) 'The build got no compiler server.'
+    function Get-Pipe {
+        param([string] $Configuration = 'Debug', [long] $Available = 32GB, [string] $Root = $scriptRepoRoot,
+            [string] $Class = 'Normal|0|normal')
+        $env:UseSharedCompilation = $env:SharedCompilationId = $null
+        $pipe = Set-MotifCompilerServerPolicy -RepoRoot $Root -Configuration $Configuration -AvailableMemoryBytes $Available -SchedulingClass $Class
+        Assert-True ($env:UseSharedCompilation -eq 'true' -and $env:SharedCompilationId -eq $pipe) 'The build got no compiler server.'
+        $pipe
+    }
+    $ownPrefix = Get-MotifCompilerPipePrefix -RepoRoot $scriptRepoRoot
+    $warm = Get-Pipe
+    Assert-True (Test-MotifWarmCompilerPipe $warm) 'A developer Debug build did not use the warm server.'
+    Assert-True ($warm -eq (Get-Pipe -Root (Split-Path -Parent $scriptRepoRoot))) 'Two checkouts did not share the warm server.'
+    Assert-True (-not (Test-MotifCompilerServerCommandLine -CommandLine "$compiler -pipename:$warm" -PipeName $ownPrefix)) `
+        'A build would stop the warm server as one of its killed builds.'
+    Assert-True ($warm -ne (Get-Pipe -Class 'Normal|0|background')) 'A background run and a normal one shared a server.'
+    $inSlice = Get-MotifSchedulingClass -CgroupText '0::/u/stile.slice/stile-background.slice/x.scope' -StatText ('1 (a b) ' + ('0 ' * 50))
+    Assert-True ($inSlice.EndsWith('|0|background')) "The stile slice was not read: $inSlice"
+    Assert-True ((Get-Pipe -Configuration 'Release').StartsWith($ownPrefix)) 'A Release build used the warm server.'
+    $env:CI = 'true'
+    Assert-True ((Get-Pipe).StartsWith($ownPrefix)) 'A CI build used the warm server.'
+    $env:CI = $null
+    $short = Get-Pipe -Available 1GB
+    if (Get-MotifCompilerServerProcessId -PipeName $warm) { Assert-True ($short -eq $warm) 'A running warm server was not used.' }
+    else { Assert-True ($short.StartsWith($ownPrefix)) 'A warm server was started with little memory free.' }
     foreach ($choice in @(@('false', $null), @($null, 'caller-pipe'))) {
         $env:UseSharedCompilation = $choice[0]
         $env:SharedCompilationId = $choice[1]
@@ -62,6 +85,7 @@ try {
 finally {
     $env:UseSharedCompilation = $savedCompilation[0]
     $env:SharedCompilationId = $savedCompilation[1]
+    $env:CI = $savedCi
 }
 
 function Test-ProcessAlive {

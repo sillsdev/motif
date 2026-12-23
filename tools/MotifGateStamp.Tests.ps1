@@ -81,7 +81,7 @@ try {
     $output = Join-Path $root 'bin/Debug/x.dll'
     New-Item -ItemType Directory -Path (Split-Path $output) | Out-Null
     Set-Content -LiteralPath $output -Value 'v1'
-    $state = @(Get-MotifFileState -RepoRoot $root -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $root -Configuration Debug))
+    $state = @(Get-MotifFileState -RepoRoot $root -RelativePath @(Get-MotifOutputFiles -RepoRoot $root -Configuration Debug))
     Assert-Equal 1 $state.Count 'The output assembly is recorded.'
     Complete-MotifGate (Start-MotifGate -RepoRoot $root -Name 'compile' -Key 'k') -State $state
     Assert-Equal $true (Start-MotifGate -RepoRoot $root -Name 'compile' -Key 'k').Skip 'Untouched outputs keep the stamp.'
@@ -98,28 +98,12 @@ try {
     Assert-Equal $false (Start-MotifGate -RepoRoot $root -Name 'peek' -Key 'other' -Peek).Skip 'Peek with another key does not skip.'
     Assert-Equal $true (Start-MotifGate -RepoRoot $root -Name 'peek' -Key $peekKey).Skip 'Peek leaves the stamp in place.'
 
-    # Stamps are off in CI unless asked for, and off when MOTIF_GATE_STAMPS=0.
-    $env:CI = 'true'
-    $env:MOTIF_GATE_STAMPS = $null
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'CI uses no stamps.'
-    $env:MOTIF_GATE_STAMPS = '1'
-    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $root) 'MOTIF_GATE_STAMPS=1 turns them on in CI.'
-    $env:CI = $null
-    $env:MOTIF_GATE_STAMPS = '0'
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'MOTIF_GATE_STAMPS=0 turns them off.'
-
-    # Unknown callers are strict: no variable and no marker means no stamps.
-    $env:MOTIF_GATE_STAMPS = $null
-    $markerRoot = Join-Path $root 'marker'
-    New-Item -ItemType Directory -Path $markerRoot | Out-Null
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'No variable and no marker: strict.'
-    Assert-Equal $false (Test-MotifGateStampsEnabled) 'No repository root: strict.'
-    Enable-MotifGateStamps -RepoRoot $markerRoot
-    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'The marker opts the worktree in.'
-    $env:MOTIF_GATE_STAMPS = '0'
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'MOTIF_GATE_STAMPS=0 beats the marker.'
-    $env:CI = 'true'; $env:MOTIF_GATE_STAMPS = $null
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $markerRoot) 'CI beats the marker.'
+    # Stamps are on for a developer, off in CI unless asked for, and off when MOTIF_GATE_STAMPS=0.
+    foreach ($case in @(@($null, $null, $true), @('true', $null, $false), @('true', '1', $true), @($null, '0', $false), @('true', '0', $false))) {
+        $env:CI = $case[0]
+        $env:MOTIF_GATE_STAMPS = $case[1]
+        Assert-Equal $case[2] (Test-MotifGateStampsEnabled) "CI=$($case[0]), MOTIF_GATE_STAMPS=$($case[1])."
+    }
     $env:CI = $null; $env:MOTIF_GATE_STAMPS = '1'
 
     # An edit during the run leaves no stamp, so edit-then-revert reruns the gate.
@@ -201,7 +185,7 @@ try {
     function Complete-Build {
         param([string] $Target, [string] $Configuration = 'Debug')
         $gate = Get-MotifCompileGate -RepoRoot $covered -Configuration $Configuration -Target $Target
-        Complete-MotifGate $gate -State @(Get-MotifFileState -RepoRoot $covered -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $covered -Configuration $Configuration))
+        Complete-MotifGate $gate -State @(Get-MotifFileState -RepoRoot $covered -RelativePath @(Get-MotifOutputFiles -RepoRoot $covered -Configuration $Configuration))
     }
     function Test-Covered {
         param([string] $Name = 'T', [string] $Configuration = 'Debug')
@@ -364,14 +348,6 @@ try {
     Assert-Equal $false (Get-Stamped { Remove-Item -LiteralPath $added }) 'A file removed during the gate leaves no stamp.'
     Assert-Equal $true (Get-Stamped { Set-Content -LiteralPath (Join-Path $hygiene 'data/table.json') -Value 'six' }) 'An edit the gate does not read keeps its stamp.'
 
-    # CI never uses stamps, even in a worktree that opted in.
-    Enable-MotifGateStamps -RepoRoot $root
-    $env:MOTIF_GATE_STAMPS = $null
-    $env:CI = 'true'
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'CI turns stamps off.'
-    $env:CI = $null
-    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $root) 'The marker turns stamps on outside CI.'
-    $env:MOTIF_GATE_STAMPS = '1'
 }
 finally {
     $env:MOTIF_GATE_STAMPS = $savedStamps

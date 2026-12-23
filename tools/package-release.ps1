@@ -187,7 +187,7 @@ try {
         Write-Host '==> build.ps1 gate skipped (-SkipBuildGate): an earlier staging of this checkout passed it' -ForegroundColor Yellow
     }
     else {
-        & (Join-Path $repoRoot 'build.ps1') -Configuration Release
+        & (Join-Path $repoRoot 'build.ps1') -Configuration Release -Force
         if ($LASTEXITCODE -ne 0) {
             throw 'The release wrapper gate failed; no package was published.'
         }
