@@ -83,8 +83,7 @@ public sealed class ReadonlyAuxiliaryStoreTests(PristineProjectFixture pristine)
     private static void SeedAssessments(string projectPath)
     {
         var words = new[] { "first" };
-        AssessedWord[] before = [new("first", "analysed",
-            [new ParsedAnalysis(null, ["old-morph"], 0, "old-identity")])];
+        AssessedWord[] before = [new("first", "analysed", [])];
         AssessedWord[] after = [new("first", "no-analysis", [])];
         var stored = ProjectStoreCommand.Run(projectPath, "1.0", (database, _) =>
         {

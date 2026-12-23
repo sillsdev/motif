@@ -279,7 +279,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(new[] { new AssessedWord(word, "analysed", new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest") }) })
+            Material: new AssessmentRecordMaterial.Words(new[] { new AssessedWord(word, "analysed", []) })
         ));
         return assessmentId;
     }

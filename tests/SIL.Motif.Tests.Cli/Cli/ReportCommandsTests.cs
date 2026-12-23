@@ -183,10 +183,7 @@ public sealed class ReportCommandsTests : IDisposable
         var assessmentId = CanonicalId.Mint("assessment/").Value;
         var assessedWords = words
             .Select(w => new AssessedWord(
-                w.Word, w.Analysed ? "analysed" : "no-analysis",
-                w.Analysed
-                    ? new[] { new ParsedAnalysis(null, Array.Empty<string>(), 0, "digest") }
-                    : Array.Empty<ParsedAnalysis>()))
+                w.Word, w.Analysed ? "analysed" : "no-analysis", []))
             .ToArray();
 
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>

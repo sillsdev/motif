@@ -694,7 +694,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         var lost = words.Take(7).ToArray();
         var seed = SeedTrial(_ => (
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "complete",
+            words.Select(word => new TrialReviewObservation("case-" + word, word,
+                lost.Contains(word) ? "no-analysis" : "analysed",
                 lost.Contains(word) ? NoAnalysis(word) : Analysed(word))).Where(item => !incomplete || item.Word != words[^1]).ToArray()), words,
             [Approved(Form)], expected ? lost : []);
         try
@@ -1898,7 +1899,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
         var seed = SeedTrial(_ => (
             words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "complete",
+            words.Select(word => new TrialReviewObservation("case-" + word, word,
+                word == words[0] ? "no-analysis" : "analysed",
                 word == words[0] ? NoAnalysis(word) : Analysed(word))).ToArray()), words);
         try
         {

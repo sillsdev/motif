@@ -138,7 +138,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
             id, null, null, "pangloss", "Coverage", "{}", "scope",
             new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
             "{}", "outcome", "semantic", "sha256:source", "model", "pipeline", 0,
-            new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], run), saved);
+            new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])], run), saved);
         repository.Record(Record("cited", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O"), invocation));
         repository.Record(Record("recent", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O"), null));
         using (var connection = _database.OpenConnection())
@@ -243,7 +243,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
             return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], invocation), saved);
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])], invocation), saved);
         }
         repository.Record(Record("trial", DateTimeOffset.UtcNow.AddMinutes(-4).ToString("O"), trial));
         repository.Record(Record("shared-old", DateTimeOffset.UtcNow.AddMinutes(-3).ToString("O"), shared));
@@ -281,7 +281,7 @@ public sealed class AssessmentRunStoreTests : IDisposable
             return new(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])], invocation), saved);
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])], invocation), saved);
         }
         repository.Record(Record("old", "shared-source", DateTimeOffset.UtcNow.AddMinutes(-2).ToString("O")));
         repository.Record(Record("new", "other-run", DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O")));

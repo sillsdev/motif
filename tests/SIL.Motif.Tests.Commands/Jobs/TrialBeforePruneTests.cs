@@ -76,7 +76,7 @@ public sealed class TrialBeforePruneTests : IDisposable
                 repository.Record(new NewAssessmentRecord($"seeded-{kind}-{i:D2}", null, null, "pangloss", kind, "{}", "scope",
                     new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"), "{}", "outcome",
                     "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("seeded" + i, "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord("seeded" + i, "analysed", [])]),
                     saved.AddMilliseconds(i + 1).ToString("O")));
     }
 

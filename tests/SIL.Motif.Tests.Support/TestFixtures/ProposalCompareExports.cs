@@ -492,10 +492,7 @@ public static class ProposalCompareExports
             : [];
         var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, ParseMorphEvidence.SchemaVersion,
             form, 1, stopped, false, false, analyses, []);
-        ParsedAnalysis[] stored = parsed && !stopped
-            ? [new ParsedAnalysis("cat", ["11111111-1111-1111-1111-111111111111"], 0, sig.Id ?? "sig")]
-            : [];
-        return new AssessedWord(form, stopped ? "capped" : parsed ? "analysed" : "no-analysis", stored, 1)
+        return new AssessedWord(form, stopped ? "capped" : parsed ? "analysed" : "no-analysis", [], 1)
         {
             Morphology = evidence,
             ParserWork = work,
