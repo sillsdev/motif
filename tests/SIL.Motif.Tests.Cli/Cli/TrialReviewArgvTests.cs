@@ -2193,7 +2193,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(exit == 0, error + output.ToString());
 
             using var receipt = JsonDocument.Parse(output.ToString());
-            Assert.Equal(select, receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(select, receipt.RootElement.GetProperty("written").GetString());
             Assert.Equal(31, receipt.RootElement.GetProperty("rows").GetInt32());
             Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
             Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
@@ -2276,7 +2276,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(exit == 0, error + output.ToString());
 
             using var receipt = JsonDocument.Parse(output.ToString());
-            Assert.Equal("stopped", receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal("stopped", receipt.RootElement.GetProperty("written").GetString());
             Assert.Equal(30, receipt.RootElement.GetProperty("rows").GetInt32());
             Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
             Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
@@ -2308,7 +2308,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(exit == 0, error + output.ToString());
 
             using var receipt = JsonDocument.Parse(output.ToString());
-            Assert.Equal(select, receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(select, receipt.RootElement.GetProperty("written").GetString());
             Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
             Assert.Equal(35, receipt.RootElement.GetProperty("witnessRows").GetInt32());
             Assert.Equal(5, receipt.RootElement.GetProperty("retirementRows").GetInt32());

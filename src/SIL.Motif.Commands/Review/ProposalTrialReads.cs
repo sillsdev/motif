@@ -177,8 +177,8 @@ public static class ProposalTrialReads
 
     private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
-        var select = request.Select ?? "report,rows";
-        var parts = select.Split(',');
+        // A check alone writes only its row; --select asks for more.
+        var parts = request.Select?.Split(',') ?? (request.AsksForCheck() ? [] : new[] { "report", "rows" });
         Check? held = null;
         if (request.AsksForCheck())
         {
@@ -193,7 +193,7 @@ public static class ProposalTrialReads
             return Refuse(written.Refusal!);
         }
         var node = ProjectionJson.ToNode(written.Value!)!.AsObject();
-        node["select"] = select;
+        node["written"] = string.Join(',', held is null ? parts : [.. parts, "check"]);
         if (!parts.Contains("rows"))
         {
             foreach (var key in RowOnlyKeys) node.Remove(key);

@@ -52,7 +52,7 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         File.WriteAllText(gold, "twice0\tdeclared\ntwice1\tdeclared\n");
         var rowsFile = Path.Combine(run.Scratch, "rows.jsonl");
         var called = await cli(["proposal", "trial", "--project", run.Project, run.Proposal, "--job", run.Job, "--out", rowsFile, "--json",
-            "--expect-retired", empty, "--max-doubled", "5", "--max-doubled-frac", "0.5", "--expect-gold-doubled", gold]);
+            "--select", "report,rows", "--expect-retired", empty, "--max-doubled", "5", "--max-doubled-frac", "0.5", "--expect-gold-doubled", gold]);
         Assert.Equal(6, called.ExitCode);
         var lines = File.ReadAllLines(rowsFile).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
 

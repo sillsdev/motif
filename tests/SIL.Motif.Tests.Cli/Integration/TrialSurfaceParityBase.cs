@@ -149,14 +149,11 @@ public abstract partial class TrialSurfaceParityBase
                 else Assert.Equal(File.ReadAllText(path), actual);
             }
             if (call != "check-job") continue;
-            // Line 1 is the bare report, the last line the one whole check, stdout the verdict without lists.
-            var lines = File.ReadAllLines(Out("check-rows.jsonl")).Select(line => JsonNode.Parse(line)!.AsObject()).ToArray();
-            Assert.Equal("report", lines[0]["kind"]!.GetValue<string>());
-            Assert.Null(lines[0]["row"]!["counts"]);
-            Assert.Null(lines[0]["row"]!["expectations"]);
-            Assert.Single(lines, line => line["kind"]!.GetValue<string>() == "check");
-            Assert.Equal("check", lines[^1]["kind"]!.GetValue<string>());
-            Assert.NotNull(lines[^1]["row"]!["expectations"]!["mismatches"]);
+            // A check with no --select writes the one whole check and no word rows; stdout holds the verdict without lists.
+            var line = JsonNode.Parse(Assert.Single(File.ReadAllLines(Out("check-rows.jsonl"))))!;
+            Assert.Equal("check", line["kind"]!.GetValue<string>());
+            Assert.NotNull(line["row"]!["expectations"]!["mismatches"]);
+            Assert.Equal("check", JsonNode.Parse(result.Output)!["written"]!.GetValue<string>());
             var check = JsonNode.Parse(result.Output)!["check"]!.AsObject();
             Assert.NotNull(check["counts"]);
             Assert.Null(check["mismatches"]);
