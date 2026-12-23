@@ -551,7 +551,9 @@ public sealed class UserDataSweep
             }
         }
         var leftovers = ScratchCopies.SweepLeftovers(_root, _projects.List().Select(project => project.FullFwDataPath),
-            [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root))], now, _dryRun, _allowed);
+            RamScratch.Root is { } memory
+                ? [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root)), memory]
+                : [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root))], now, _dryRun, _allowed);
         paths.AddRange(leftovers.Paths);
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;

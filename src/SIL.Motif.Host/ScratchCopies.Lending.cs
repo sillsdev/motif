@@ -135,7 +135,7 @@ public static partial class ScratchCopies
     internal static string TempScratchRoot(string temp) => Path.Combine(MachineScope.FullPath(temp),
         HostPlatform.IsWindows ? RootName : RootName + "-" + UnixNative.GetEffectiveUserId());
 
-    private static bool CanShare(string source, string folder)
+    internal static bool CanShare(string source, string folder)
     {
         var probe = Path.Combine(folder, "clone-probe");
         try
@@ -313,6 +313,19 @@ public static partial class ScratchCopies
         foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", everyFileButLinks))
             if (FileIdentity.Read(file.FullName) is not { LinkCount: > 1 }) bytes += file.Length;
         return bytes;
+    }
+
+    // Sweeps a root ahead of a lend, and only one this user owns.
+    internal static void SweepDead(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root) || IsLink(root) ||
+                !HostPlatform.IsWindows && FileIdentity.ReadUnixOwner(root) != UnixNative.GetEffectiveUserId())
+                return;
+            Sweep(root);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     // Deletes a folder only when its own record proves a dead owner on this machine; anything else stays.

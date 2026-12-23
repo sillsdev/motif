@@ -37,6 +37,8 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
             "echo \"$1\" >> \"" + _folder + "/calls.txt\"\n" +
             "if [ \"$1\" = import ]; then\n" +
+            "  case \"$4\" in */memory/*) if [ -e \"" + _folder + "/memory-full\" ]; then echo 'No space left on device (os error 28)' >&2; exit 1; fi;; esac\n" +
+            "  echo \"$4\" > \"" + _folder + "/exported.txt\"\n" +
             "  form=$(head -n1 \"$2\")\n  ldml=$(tr -d '\"\\n' < \"$(dirname \"$2\")/WritingSystemStore/se.ldml\")\n" +
             "  printf '{\"schema\":\"pangloss.snapshot\",\"project\":{\"name\":\"p\",\"exemplars\":\"%s\"},\"lexicon\":{\"form\":\"%s\"}}' \"$ldml\" \"$form\" > \"$4\"\n" +
             "  if [ -e \"" + _folder + "/warn\" ]; then echo \"  Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
@@ -44,6 +46,7 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "  if [ -e \"" + _folder + "/edit-during-import\" ]; then rm \"" + _folder + "/edit-during-import\"; echo edited >> \"$2\"; fi\n" +
             "  exit 0\nfi\n" +
             "if [ -e \"" + _folder + "/save-during-batch\" ]; then printf 'tiki\\n<texts/>\\n' > \"$(cat \"" + _folder + "/save-during-batch\")\"; rm \"" + _folder + "/save-during-batch\"; fi\n" +
+            "if [ -e \"$(cat \"" + _folder + "/exported.txt\" 2>/dev/null)\" ]; then echo kept > \"" + _folder + "/export-at-batch\"; fi\n" +
             "echo \"$2\" >> \"" + _folder + "/batched.txt\"\ncat \"$2\" > \"" + _folder + "/parsed.txt\"\n" +
             "if [ -e \"" + _folder + "/warn-batch\" ]; then echo \"warning: Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
             "words=\"$3\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n" +
@@ -210,6 +213,106 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     }
 
     private string LastBatched => File.ReadAllLines(Path.Combine(_folder, "batched.txt"))[^1];
+
+    private string Exported => File.ReadAllText(Path.Combine(_folder, "exported.txt")).Trim();
+
+    private bool ExportWasThereAtTheBatch => File.Exists(Path.Combine(_folder, "export-at-batch"));
+
+    [RequiresNonWindowsTheory]
+    [InlineData(1024 * 1024, true)]
+    [InlineData(1, false)]
+    public void ANewStateIsExportedToMemoryWhenItHasRoomAndParsedFromTheProjectAfterTheExportIsDeleted(long room, bool inMemory)
+    {
+        var memory = Path.Combine(_folder, "memory");
+        using var lent = RamScratch.Use(memory, room);
+        Project();
+        Query();
+        Assert.Equal(inMemory, Exported.StartsWith(memory, StringComparison.Ordinal));
+        Assert.False(File.Exists(Exported));
+        Assert.False(ExportWasThereAtTheBatch);
+        Assert.EndsWith("proj.fwdata", LastBatched);
+        Assert.NotEqual(Fwdata, LastBatched);
+        Assert.Equal(inMemory, LastBatched.StartsWith(memory, StringComparison.Ordinal));
+        Assert.False(File.Exists(LastBatched));
+    }
+
+    [RequiresNonWindowsFact]
+    public void AnExportThatFillsMemoryIsMadeAgainOnDisk()
+    {
+        var memory = Path.Combine(_folder, "memory");
+        using var lent = RamScratch.Use(memory);
+        Project();
+        File.WriteAllText(Path.Combine(_folder, "memory-full"), "");
+        Query();
+        Assert.Equal(2, Runs("import"));
+        Assert.DoesNotContain("/memory/", Exported);
+        Assert.Single(Entries());
+    }
+
+    [RequiresNonWindowsFact]
+    public void AProjectCopyThatCanShareItsBlocksOnDiskStaysOutOfMemory()
+    {
+        var memory = Path.Combine(_folder, "memory");
+        using var lent = RamScratch.Use(memory, diskShares: true);
+        Project();
+        Query();
+        Assert.StartsWith(memory, Exported);
+        Assert.DoesNotContain("/memory/", LastBatched);
+    }
+
+    [RequiresNonWindowsFact]
+    public void AQueryMakesItsProjectCopyOnlyAfterTheWaitForAnotherBuild()
+    {
+        Project();
+        Query();
+        var words = new[] { "itkas" };
+        var builder = new CountsTakes(new PanGlossIndexBuilder(FakeParser(), Limits));
+        using var keyed = builder.Inner.Prepare(Fwdata, Cache, default);
+        var path = Path.Combine(Cache, RealizesParseIndexCache.KeyFor(keyed.Digest, words, builder.Identity));
+        var held = BuildLock.Acquire(path, Fwdata, null, 1, _ => { }, BuildWaiting.Default, default);
+        int? takenWhileWaiting = null;
+        var built = RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, words, builder, notice =>
+        {
+            if (takenWhileWaiting is not null || !notice.Contains("waiting", StringComparison.Ordinal)) return;
+            takenWhileWaiting = builder.Takes;
+            held!.Dispose();
+        }, default);
+        Assert.Equal(0, takenWhileWaiting);
+        Assert.Equal(1, builder.Takes);
+        Assert.True(built.Built);
+    }
+
+    private sealed class CountsTakes(PanGlossIndexBuilder inner) : IRealizesIndexBuilder
+    {
+        public PanGlossIndexBuilder Inner => inner;
+        public int Takes { get; private set; }
+        public string Identity => ((IRealizesIndexBuilder)inner).Identity;
+
+        public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
+        {
+            var real = inner.Prepare(grammarPath, cacheRoot, cancellationToken);
+            return new PreparedGrammar(real.Digest, () =>
+            {
+                Takes++;
+                real.Take();
+                return real;
+            });
+        }
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+            inner.Build(grammarPath, words, progress, cancellationToken);
+    }
+
+    [RequiresNonWindowsFact]
+    public void AnExportThatCouldNotReadTheWritingSystemsIsTheOneParsed()
+    {
+        Project();
+        File.WriteAllText(Path.Combine(_folder, "warn"), "");
+        Query();
+        Assert.Equal(Exported, LastBatched);
+        Assert.True(ExportWasThereAtTheBatch);
+        Assert.False(File.Exists(Exported));
+    }
 
     [RequiresNonWindowsFact]
     public void ASecondWordListOfAnUnchangedProjectParsesACopyOfTheProjectAndExportsNothing()
