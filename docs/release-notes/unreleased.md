@@ -2,6 +2,8 @@
 
 - Breaking: a `proposal trial` check (`--max-doubled*`, `--expect-*`) with `--out` and no `--select` writes only the `check` line; add `--select report,rows` for the report and word rows. The `check` line also gives the report's own gate `state` and `reason`. The `--out` receipt names what was written in `written`, which replaces `select` (#2151).
 - `--out` and `--write-receipt` name a destination that the caller may not write before the command reads or computes anything (#2158).
+- Breaking: a project with no registered corpus Source refuses a Trial (`corpus.no-source`). A Trial that measured no words, or in which a canary word changed or could not be compared, is no longer green (#2141, #2142).
+- A Trial over several writing systems judges each word in each of them, so a loss in one is no longer hidden by another (#2074, #2114).
 - `proposal trial --refresh-report` no longer fails with "The SLDR has not been initialized", and an unexpected error is no longer reported as a damaged store (#2149).
 - `motif project copy --with-store` copies a project together with its Motif store onto a new copy, to try a store upgrade or an Apply safely (#1967). The copy leaves out queued and running Jobs, Dry Run Jobs, Baselines and retained invocations; Proposals keep their record but need a fresh Dry Run. Nothing done in the copy deletes the original's Trial folders or parser run records.
 - `query words` runs its query once instead of up to four times to fit a page, and loads the project fewer times; its output is unchanged (#2088).
