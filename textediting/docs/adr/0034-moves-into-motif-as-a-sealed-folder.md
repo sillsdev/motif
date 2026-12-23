@@ -1,7 +1,7 @@
 # SIL.TextEditing moves into Motif as a sealed folder that can be pulled out again
 
 SIL.TextEditing is copied into the Motif repository (`sillsdev/motif`) as one folder, `textediting/`, in a single import
-commit. It keeps its own build and its two Avalonia lines. It can then be pulled out again by copying the folder, either
+commit. It keeps its own build and its two framework lines. It can then be pulled out again by copying the folder, either
 back into its own repository or straight into FieldWorks.
 
 **The rules for `textediting/`:**
@@ -13,15 +13,12 @@ back into its own repository or straight into FieldWorks.
   `SIL.TextEditing.sln`, tests, samples and conformance fixtures. MSBuild uses the nearest of these files. Motif's root
   build therefore never reaches the folder. That build has one shared `bin` folder, a forced runtime identifier,
   implicit usings, a dependency-injection package on every project and `Product=Motif`.
-- **Two Avalonia lines, as before (ADR 0009).** netstandard2.0 builds against Avalonia 11.3 for FieldWorks on .NET
-  Framework 4.8. net10.0 builds against Avalonia 12 for Motif. Both Avalonia versions stay in the folder's own
-  `Directory.Packages.props`.
+- **Two framework lines,** netstandard2.0 for FieldWorks on .NET Framework 4.8 and net10.0 for Motif.
 - **Shared settings.** Motif moves the settings both sides want into one common file: language version, nullable,
   warnings as errors and deterministic builds. `textediting/Directory.Build.props` imports it. Implicit usings,
   `Product` and the output layout stay out of the common file.
 - **SIL packages track Motif.** FieldWorks can raise SIL package versions easily. What it cannot do easily is move from
-  .NET Framework 4.8 to .NET 10, or from Avalonia 11 to 12. So the folder keeps the netstandard2.0 and Avalonia 11 line
-  until FieldWorks moves. Its SIL package versions, however, come from Motif's `SilVersions.props`:
+  .NET Framework 4.8 to .NET 10. So the folder keeps the netstandard2.0 line until FieldWorks moves. Its SIL package versions, however, come from Motif's `SilVersions.props`:
   - `textediting/Directory.Packages.props` imports `SilVersions.props`.
   - It maps `SilLibPalasoVersion` to `SIL.WritingSystems`, and `SilLCModelPackageVersion` to `SIL.LCModel.Core` and
     `SIL.LCModel`.
