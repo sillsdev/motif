@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Projection.Retirement;
 using SIL.Motif.Runner.Apply;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Retirement;
 using SIL.Motif.Tests.TestFixtures;
@@ -147,9 +148,9 @@ public sealed class StemAlternateRetirementTests : IDisposable
             bundle.MorphRA = _retired;
         });
 
-        var refusal = Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+        var refusal = Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "retirement-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
 
-        Assert.Contains("still has an incoming reference", refusal.ToString(), StringComparison.Ordinal);
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
 
         Assert.Contains(_retired, _entry.AlternateFormsOS);
         Assert.True(_cache.ServiceLocator.ObjectRepository.TryGetObject(_retired.Guid, out _));
