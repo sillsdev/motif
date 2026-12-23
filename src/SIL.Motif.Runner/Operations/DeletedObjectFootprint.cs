@@ -7,8 +7,9 @@ using SIL.Motif.Model.Effects;
 namespace SIL.Motif.Runner.Operations;
 
 /// <summary>
-/// Binds every object a Proposal deletes, with what it owns and what refers to it, into the footprint, so a change
-/// made after the Dry Run is drift. A handler's own footprint need not repeat this.
+/// Binds every object a Proposal deletes, with what it owns, the contexts and constraints that may go with it and
+/// what refers to it, into the footprint, so a change made after the Dry Run is drift. A handler's own footprint need
+/// not repeat this. A merge moves incoming references to the survivor, so they are not bound for what it merges away.
 /// </summary>
 /// <remarks>
 /// A deleted object is one an operation's slots name without a field (<see cref="OperationSlot"/>). A kind that
@@ -25,23 +26,28 @@ public static class DeletedObjectFootprint
         var minted = FootprintPlan.TargetsMintedWithinProposal(proposal);
         var repository = cache.ServiceLocator.ObjectRepository;
         var deleted = new SortedDictionary<Guid, ICmObject>();
+        var losesReferences = new HashSet<Guid>();
         foreach (var operation in proposal.Operations)
         {
+            var merges = operation.Kind is LexEntryMergeOperationKinds.Merge or LexSenseMergeOperationKinds.Merge;
             foreach (var id in Deletes(cache, operation))
                 if (!minted.Contains(id) && repository.TryGetObject(id.ToGuid(), out var item))
+                {
                     deleted[item.Guid] = item;
+                    if (!merges) losesReferences.Add(item.Guid);
+                }
         }
         if (deleted.Count == 0) return [];
 
         var roots = deleted.Values.ToArray();
-        var references = OwnedGraphGuard.References(cache, roots);
-        return roots.Select((root, at) =>
+        var referenced = roots.Where(root => losesReferences.Contains(root.Guid)).ToArray();
+        var references = referenced.Zip(OwnedGraphGuard.References(cache, referenced))
+            .ToDictionary(pair => pair.First.Guid, pair => OwnedGraphGuard.Digest(pair.Second));
+        return roots.Select(root =>
         {
-            var value = new Dictionary<string, string>
-            {
-                ["digest"] = OwnedGraphGuard.SavedDigest(cache, root),
-                ["references"] = OwnedGraphGuard.Digest(references[at]),
-            };
+            var graph = PhonologicalRuleOutcomeGraph.WithPooled(OwnedGraphGuard.Members(root));
+            var value = new Dictionary<string, string> { ["digest"] = OwnedGraphGuard.SavedDigest(cache, graph) };
+            if (references.TryGetValue(root.Guid, out var incoming)) value["references"] = incoming;
             return new ExpectedEffect(CanonicalId.FromGuid(root.Guid), Field, value, value);
         }).ToArray();
     }
@@ -73,8 +79,6 @@ public static class DeletedObjectFootprint
                 AlternateFormDeletePayload.Parse(OperationSlotRegistry.After(operation)).Forms,
             UnusedObjectDeleteOperationKinds.DeleteExceptionFeature when target is ICmPossibility feature =>
                 Ids(UnusedObjects.Wrappers(cache, feature).ToArray<ICmObject>()),
-            AffixProcessMemberDeleteOperationKinds.DeleteContext when target is IPhSequenceContext sequence =>
-                Ids(sequence.MembersRS.ToArray<ICmObject>()),
             _ => [],
         };
 

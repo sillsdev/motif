@@ -191,7 +191,8 @@ public static class ProposalApplier
                 $"  live project now:  {currentFootprintDigest}" + Environment.NewLine +
                 "Either something changed the project after the dry run — re-run it and review the new " +
                 "effects — or the project was never saved before the dry run copied it, in which case " +
-                "the copy was stale and nothing actually drifted.");
+                "the copy was stale and nothing actually drifted. An older Motif may also have made this Dry Run; " +
+                "a fresh one settles that too.");
         }
 
         // Build and validate the entry before opening a unit of work: bad input fails fast, nothing to roll back.

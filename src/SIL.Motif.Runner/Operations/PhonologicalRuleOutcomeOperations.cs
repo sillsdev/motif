@@ -14,14 +14,22 @@ internal static class PhonologicalRuleOutcomeGraph
 {
     internal const string Field = "grammar/phSegRuleRHS/deletedGraph";
 
-    internal static IReadOnlyList<ICmObject> Members(IPhSegRuleRHS rhs)
+    internal static IReadOnlyList<ICmObject> Members(IPhSegRuleRHS rhs) =>
+        WithPooled(OwnedGraphGuard.Members(rhs))
+            .Concat(rhs.ReqRuleFeatsRC.Concat(rhs.ExclRuleFeatsRC))
+            .DistinctBy(o => o.Guid).OrderBy(o => o.Guid).ToArray();
+
+    /// <summary>
+    /// <paramref name="objects"/>, with every context and feature constraint their contexts point at. The phonological
+    /// data owns those, so ownership alone does not reach them.
+    /// </summary>
+    internal static IReadOnlyList<ICmObject> WithPooled(IReadOnlyList<ICmObject> objects)
     {
-        var members = OwnedGraphGuard.Members(rhs).ToDictionary(o => o.Guid);
-        foreach (var context in members.Values.OfType<IPhPhonContext>().ToArray()) Visit(context);
-        foreach (var feature in rhs.ReqRuleFeatsRC.Concat(rhs.ExclRuleFeatsRC)) members.TryAdd(feature.Guid, feature);
+        var members = objects.ToDictionary(o => o.Guid);
+        foreach (var context in objects.OfType<IPhContextOrVar>().ToArray()) Visit(context);
         return members.Values.OrderBy(o => o.Guid).ToArray();
 
-        void Visit(IPhPhonContext context)
+        void Visit(IPhContextOrVar context)
         {
             members.TryAdd(context.Guid, context);
             if (context is IPhSequenceContext sequence)

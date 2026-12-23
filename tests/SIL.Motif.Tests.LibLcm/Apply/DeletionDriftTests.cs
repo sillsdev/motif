@@ -121,6 +121,10 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     [InlineData("environment")]
     [InlineData("lexemeForm")]
     [InlineData("entry")]
+    [InlineData("ruleMember")]
+    [InlineData("ruleConstraint")]
+    [InlineData("inputMember")]
+    [InlineData("entryMember")]
     public void AnEditAfterTheDryRunIsDriftAndTheProjectKeepsIt(string what)
     {
         var (proposal, edited) = Deletion(what);
@@ -138,6 +142,10 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
     [InlineData("environment")]
     [InlineData("lexemeForm")]
     [InlineData("entry")]
+    [InlineData("ruleMember")]
+    [InlineData("ruleConstraint")]
+    [InlineData("inputMember")]
+    [InlineData("entryMember")]
     public void AnUnchangedObjectIsStillDeleted(string what)
     {
         var (proposal, deleted) = Deletion(what);
@@ -147,6 +155,44 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
 
         Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+    }
+
+    [Fact]
+    public void AReferenceAddedAfterTheDryRunStillLetsAMergeRun()
+    {
+        var (proposal, merged, survivor) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        IWfiMorphBundle bundle = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.MorphRA = merged.LexemeFormOA;
+        });
+        var id = merged.Guid;
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+        Assert.Equal(survivor, bundle.MorphRA.Owner);
+    }
+
+    [Fact]
+    public void AnEditOfTheMergedEntryAfterTheDryRunIsDrift()
+    {
+        var (proposal, merged, _) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => merged.LexemeFormOA.IsAbstract = true);
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
     }
 
     [Fact]
@@ -176,6 +222,12 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         var probe = Seed();
         switch (what)
         {
+            case "ruleMember":
+            case "ruleConstraint":
+                return RuleDeletion(what);
+            case "inputMember":
+            case "entryMember":
+                return InputDeletion(what);
             case "environment":
                 IPhEnvironment environment = null!;
                 NonUndo(() =>
@@ -189,6 +241,87 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
             default:
                 return (Proposal(Operation(LexEntryRemoveOperationKinds.Remove, probe.Entry,
                     new { lexicon = Id(_cache.LangProject.LexDbOA) })), probe.Entry);
+        }
+    }
+
+    private (Proposal, ICmObject) RuleDeletion(string what)
+    {
+        IPhRegularRule rule = null!;
+        IPhSimpleContextNC member = null!;
+        IPhFeatureConstraint constraint = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var data = _cache.LangProject.PhonologicalDataOA;
+            rule = services.GetInstance<IPhRegularRuleFactory>().Create();
+            data.PhonRulesOS.Add(rule);
+            if (rule.RightHandSidesOS.Count == 0)
+                rule.RightHandSidesOS.Add(services.GetInstance<IPhSegRuleRHSFactory>().Create());
+            var sequence = services.GetInstance<IPhSequenceContextFactory>().Create();
+            rule.RightHandSidesOS[0].LeftContextOA = sequence;
+            member = PooledMember(sequence);
+            constraint = services.GetInstance<IPhFeatureConstraintFactory>().Create();
+            data.FeatConstraintsOS.Add(constraint);
+            member.PlusConstrRS.Add(constraint);
+        });
+        return (Proposal(Operation(PhonologicalRuleDeleteOperationKinds.DeletePhonRules, rule, new { })),
+            what == "ruleConstraint" ? constraint : member);
+    }
+
+    private (Proposal, ICmObject) InputDeletion(string what)
+    {
+        ILexEntry entry = null!;
+        IPhSequenceContext sequence = null!;
+        IPhSimpleContextNC member = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            var process = services.GetInstance<IMoAffixProcessFactory>().Create();
+            entry.LexemeFormOA = process;
+            sequence = services.GetInstance<IPhSequenceContextFactory>().Create();
+            process.InputOS.Add(sequence);
+            member = PooledMember(sequence);
+        });
+        var operation = what == "entryMember"
+            ? Operation(LexEntryRemoveOperationKinds.Remove, entry, new { lexicon = Id(_cache.LangProject.LexDbOA) })
+            : Operation(AffixProcessMemberDeleteOperationKinds.DeleteInput, sequence, new { });
+        return (Proposal(operation), member);
+    }
+
+    private IPhSimpleContextNC PooledMember(IPhSequenceContext sequence)
+    {
+        var member = _cache.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+        _cache.LangProject.PhonologicalDataOA.ContextsOS.Add(member);
+        member.FeatureStructureRA = NaturalClass();
+        sequence.MembersRS.Add(member);
+        return member;
+    }
+
+    private IPhNCSegments NaturalClass()
+    {
+        var naturalClass = _cache.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+        _cache.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(naturalClass);
+        return naturalClass;
+    }
+
+    private (Proposal, ILexEntry Merged, ILexEntry Survivor) Merge()
+    {
+        ILexEntry merged = null!, survivor = null!;
+        NonUndo(() =>
+        {
+            merged = Stem("merged");
+            survivor = Stem("survivor");
+        });
+        return (Proposal(Operation(LexEntryMergeOperationKinds.Merge, merged,
+            new { lexicon = Id(_cache.LangProject.LexDbOA), into = Id(survivor) })), merged, survivor);
+
+        ILexEntry Stem(string text)
+        {
+            var entry = _cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            entry.LexemeFormOA = _cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.LexemeFormOA.Form.set_String(_cache.DefaultVernWs, TsStringUtils.MakeString(text, _cache.DefaultVernWs));
+            return entry;
         }
     }
 
@@ -216,6 +349,12 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         {
             case ILexEntry entry: entry.CitationForm.set_String(ws, text); break;
             case IMoForm form: form.Form.set_String(ws, text); break;
+            case IPhSimpleContextNC context: context.FeatureStructureRA = NaturalClass(); break;
+            case IPhFeatureConstraint constraint:
+                var feature = _cache.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+                _cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(feature);
+                constraint.FeatureRA = feature;
+                break;
             case IPhEnvironment environment: environment.Name.set_String(ws, text); break;
             case IFsFeatStruc features:
                 features.FeatureSpecsOC.Add(_cache.ServiceLocator.GetInstance<IFsClosedValueFactory>().Create());

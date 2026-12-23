@@ -15,18 +15,18 @@ public static class OwnedGraphGuard
 {
     public static ICmObject[] Members(ICmObject root) => root.AllOwnedObjects.Prepend(root).OrderBy(item => item.Guid).ToArray();
 
-    public static string Digest(LcmCache cache, ICmObject root) => Digest(cache, root, savedOnly: false);
+    public static string Digest(LcmCache cache, ICmObject root) => Digest(cache, Members(root), savedOnly: false);
 
     /// <summary>
     /// The digest of what saving and reopening the project keeps: no Time field, and an empty string reads as none,
     /// so a Dry Run's file copy and the live project agree.
     /// </summary>
-    internal static string SavedDigest(LcmCache cache, ICmObject root) => Digest(cache, root, savedOnly: true);
+    internal static string SavedDigest(LcmCache cache, IReadOnlyList<ICmObject> items) => Digest(cache, items, savedOnly: true);
 
-    private static string Digest(LcmCache cache, ICmObject root, bool savedOnly)
+    private static string Digest(LcmCache cache, IReadOnlyList<ICmObject> items, bool savedOnly)
     {
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
-        var rows = Members(root).Select(item => new
+        var rows = items.Select(item => new
         {
             item.Guid, item.ClassName, owner = item.Owner?.Guid,
             fields = metadata.GetFields(item.ClassID, true, -1).Where(flid =>
@@ -71,16 +71,13 @@ public static class OwnedGraphGuard
         }
         var metadata = (IFwMetaDataCacheManaged)cache.MetaDataCacheAccessor;
         var results = roots.Select(_ => new List<ReferenceRow>()).ToArray();
+        var fieldsByClass = new Dictionary<int, (int Flid, CellarPropertyType Type, string Name)[]>();
         foreach (var source in cache.ServiceLocator.ObjectRepository.AllInstances())
-        foreach (var flid in metadata.GetFields(source.ClassID, true, -1))
+        foreach (var (flid, type, name) in ReferenceFields(source))
         {
-            if (((IFwMetaDataCache)metadata).get_IsVirtual(flid)) continue;
-            var type = (CellarPropertyType)metadata.GetFieldType(flid);
-            var name = metadata.GetFieldName(flid);
-            if (source is ILexEntry or ILexDb && name is "AllAllomorphs" or "AllPossibleAllomorphs") continue;
             if (type is CellarPropertyType.ReferenceAtomic)
                 Add(cache.DomainDataByFlid.get_ObjectProp(source.Hvo, flid), null);
-            else if (type is CellarPropertyType.ReferenceSequence or CellarPropertyType.ReferenceCollection)
+            else
                 for (var index = 0; index < cache.DomainDataByFlid.get_VecSize(source.Hvo, flid); index++)
                     Add(cache.DomainDataByFlid.get_VecItem(source.Hvo, flid, index), type == CellarPropertyType.ReferenceSequence ? index : null);
 
@@ -96,6 +93,18 @@ public static class OwnedGraphGuard
         }
         return results.Select(result => result.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Field, StringComparer.Ordinal)
             .ThenBy(row => row.Ordinal).ThenBy(row => row.Target, StringComparer.Ordinal).ToArray()).ToArray();
+
+        (int Flid, CellarPropertyType Type, string Name)[] ReferenceFields(ICmObject source)
+        {
+            if (fieldsByClass.TryGetValue(source.ClassID, out var known)) return known;
+            return fieldsByClass[source.ClassID] = metadata.GetFields(source.ClassID, true, -1)
+                .Where(flid => !((IFwMetaDataCache)metadata).get_IsVirtual(flid))
+                .Select(flid => (flid, type: (CellarPropertyType)metadata.GetFieldType(flid), name: metadata.GetFieldName(flid)))
+                .Where(field => field.type is CellarPropertyType.ReferenceAtomic or CellarPropertyType.ReferenceSequence
+                        or CellarPropertyType.ReferenceCollection &&
+                    !(source is ILexEntry or ILexDb && field.name is "AllAllomorphs" or "AllPossibleAllomorphs"))
+                .ToArray();
+        }
     }
 
     private static object? ReadValue(LcmCache cache, ICmObject item, int flid, CellarPropertyType type, bool savedOnly)
