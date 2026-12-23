@@ -21,9 +21,6 @@ public static class MotifDataPaths
     /// <summary>Worker-root family holding published Baseline directories.</summary>
     public const string BaselinesFolder = "baselines";
 
-    /// <summary>Worker-root family holding cached post-Proposal after-grammar directories.</summary>
-    public const string AfterGrammarsFolder = "after-grammars";
-
     /// <summary>Worker-root folder holding disposable PanGloss workspace trees.</summary>
     public const string PanGlossFolder = "pangloss";
 
@@ -153,9 +150,6 @@ public static class MotifDataPaths
 
     /// <summary>The published Baselines folder inside <paramref name="workerRoot"/>.</summary>
     public static string Baselines(string workerRoot) => Path.Combine(workerRoot, BaselinesFolder);
-
-    /// <summary>The after-grammar cache folder inside <paramref name="workerRoot"/>.</summary>
-    public static string AfterGrammars(string workerRoot) => Path.Combine(workerRoot, AfterGrammarsFolder);
 
     /// <summary>The PanGloss workspace root folder inside <paramref name="workerRoot"/>.</summary>
     public static string PanGloss(string workerRoot) => Path.Combine(workerRoot, PanGlossFolder);

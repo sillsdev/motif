@@ -255,10 +255,10 @@ public sealed class PanGlossAssessor : IAssessor
                 throw new AssessorUnavailableException(AssessorName,
                     "The batch did not return exactly one ordered result for every requested word.");
             evidence = evidence with { GrammarWarnings = BatchInvocationEvidence.ExtractWarnings(completed.StandardError) };
-            var unavailableWarnings = evidence.FirstPassGrammarWarningLines
-                .Where(BatchInvocationEvidence.IsUnsupportedGrammarWarning).ToArray();
-            var retryWarnings = evidence.StoppedWordRetry?.GrammarWarningLines
-                .Where(BatchInvocationEvidence.IsUnsupportedGrammarWarning).ToArray() ?? [];
+            var unavailableWarnings =
+                BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.FirstPassGrammarWarningLines);
+            var retryWarnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(
+                evidence.StoppedWordRetry?.GrammarWarningLines ?? []);
             var retriedWarnings = unavailableWarnings.Concat(retryWarnings).Distinct(StringComparer.Ordinal).ToArray();
             if (evidence.AnalysesPath is null || evidence.AnalysesSha256 is null)
                 throw new AssessorUnavailableException(AssessorName, "The invocation returned no retained morphology evidence.");
@@ -279,10 +279,8 @@ public sealed class PanGlossAssessor : IAssessor
                         throw new InvalidDataException("TSV and morphology evidence describe different search outcomes.");
                     var origin = lowercaseOrigin.GetValueOrDefault(row.Word);
                     var retry = retried?.RetriedIndices.Contains(row.Index) == true ? retried : null;
-                    var warnings = retry is not null ? retriedWarnings :
-                        row.Outcome == WordOutcome.Skipped ? [] : unavailableWarnings;
-                    if (warnings.Length > 0)
-                        item = item with { Unavailable = item.Unavailable.Concat(warnings).ToArray() };
+                    item = BatchInvocationEvidence.WithUnsupportedGrammar(item,
+                        retry is not null ? retriedWarnings : unavailableWarnings);
                     if (item.Analyses.Count > 0) anyAnalyses = true;
                     rows[rowIndex] = retry is null
                         ? row with { Morphology = item, LowercaseOf = origin }

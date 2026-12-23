@@ -80,7 +80,7 @@ public static class WordTraceQuery
     /// <param name="onProgress">Receives one "Tracing the word" report before the trace, on the cold and the warm
     /// path alike; neither path reports finer parser progress.</param>
     /// <param name="parserPath">The parser to run, or <see langword="null"/> when none is available.</param>
-    /// <param name="notice">Hears the after-grammar build and cache lines of an explain at a Proposal.</param>
+    /// <param name="notice">Hears the after-grammar build lines of an explain at a Proposal.</param>
     /// <remarks>Uses the project's resident session when <see cref="TryWordSessions.Enabled"/>, else one process per word.</remarks>
     public static CommandOutcome<WordTraceResponse> Query(
         WordTraceRequest request, string? parserPath, CancellationToken cancellationToken = default,

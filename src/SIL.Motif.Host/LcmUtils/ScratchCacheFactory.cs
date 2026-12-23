@@ -164,6 +164,25 @@ public class ScratchCacheFactory
         }
     }
 
+    /// <summary>
+    /// Opens, as a scratch copy, a project a caller has already copied from <paramref name="sourceFwDataPath"/> into a
+    /// folder of its own.
+    /// </summary>
+    internal LcmCache OpenPrivateCopy(PrivateProjectCopy copy, string sourceFwDataPath)
+    {
+        try
+        {
+            var cache = _loader.LoadScratchCache(copy);
+            FwDataProjectLoader.MarkPrivateCopy(cache, MachineScope.FullPath(sourceFwDataPath));
+            return cache;
+        }
+        catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
+        {
+            // The copy is the caller's to delete, so the remedy names the project it was made from.
+            throw exception.ForProject(sourceFwDataPath);
+        }
+    }
+
     private static void CopyDirectory(string sourceDir, string destDir, string destRoot, string projectName, bool coordinateProjectFile,
         CancellationToken cancellationToken)
     {
@@ -177,7 +196,7 @@ public class ScratchCacheFactory
             if (ProjectApplyLease.IsLeaseFile(file)) continue;
             // The paired Motif store is owned separately; a scratch cache only needs FieldWorks files.
             if (IsMotifStoreFile(file, projectName)) continue;
-            // LibLCM backup files are stale copies that bloat scratch and cached after-grammars.
+            // LibLCM backup files are stale copies that bloat scratch copies.
             if (file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) continue;
             using var startup = coordinateProjectFile && file.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase)
                 ? ProjectStartupGate.Enter(file, cancellationToken, sourceIndex: true) : null;

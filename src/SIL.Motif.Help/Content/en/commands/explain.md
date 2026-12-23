@@ -26,6 +26,8 @@ motif explain --load "C:\Temp\mirusi.trace.json"
 | `--batch FILE --out OUT` | the same for many rows, one row each into OUT |
 | `--load FILE` | a saved trace, read without a project or a parser |
 
+Each call with `--at` and a Proposal applies the Proposal to a fresh copy of the project unless its Trial copy is current. For more than one question about the same Proposal, use `--batch`, which does that once.
+
 Exactly one of `--word`, `--morpheme`, `--batch` and `--load` is given. A flag that does not belong to the question asked is refused with `explain.request-invalid`, which names the flags the question takes and one working call.
 
 ## A word's parse

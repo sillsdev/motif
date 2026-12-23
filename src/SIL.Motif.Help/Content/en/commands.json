@@ -99,6 +99,11 @@
     "description": "Reads the saved .fwdata project to create or reuse a file-backed Baseline. Use it when the latest FieldWorks save should be the point of comparison for later work.",
     "source": "Hand-written from docs/cli-api.md and command behavior."
   },
+  "check": {
+    "title": "Try a Draft on words",
+    "description": "Applies a Draft to a private copy of the project, held in memory on Linux, and says which readings of the named words are gained or lost, which never-forms parse, and what parser work changes. Stores and authorizes nothing.",
+    "source": "Hand-written from command behavior."
+  },
   "compose": {
     "title": "Compose steps in a Draft",
     "description": "Stages one or more composing steps in a Draft in one call, each a composing command's name and closed intent, and can first remove earlier operations. A later step sees the earlier ones, and if any step or removal is refused, nothing changes. Only a person can Apply.",

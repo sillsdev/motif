@@ -512,7 +512,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
 
     private async Task<long> MeasureCandidateWorkerRootBytesAsync(string projectPath)
     {
-        // Verify uncached after-grammar (with 2 MB .bak), screen cache, and candidate assessor leave 0 B.
+        // Verify the after grammar (with 2 MB .bak), screen cache, and candidate assessor leave 0 B.
         var backupFile = Path.ChangeExtension(projectPath, ".bak");
         File.WriteAllBytes(backupFile, new byte[2 * 1024 * 1024]);
         var wrRoot = Path.Combine(_root, "wr-check");
@@ -534,7 +534,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
             ProposalCompareExports.SaveProposal(database, emptyProposalId, emptyProposalJson);
             var realBaseline = stored with { RootDirectory = wrRoot, FwDataPath = projectPath };
             var resolved = SIL.Motif.Commands.Queries.ProposalAfterGrammar.Resolve(
-                database, locator, realBaseline, emptyProposalId, CancellationToken.None, useCache: false);
+                database, locator, realBaseline, emptyProposalId, CancellationToken.None);
             Assert.True(resolved.Succeeded, resolved.Refusal?.Message);
             using (var after = resolved.Value!)
             {
@@ -545,7 +545,6 @@ public sealed class TrialWriteBudgetTests : IDisposable
         Assert.True(cacheCheck.Succeeded, cacheCheck.Refusal?.Message);
         Assert.True(File.Exists(backupFile));
         Assert.Equal(2L * 1024 * 1024, new FileInfo(backupFile).Length);
-        Assert.Equal(0L, DirectorySize(Path.Combine(wrRoot, "after-grammars")));
 
         // Verify MarkedScreenSource passes CacheDir only for the Baseline (before) side, never candidate (after).
         SIL.Motif.Commands.Affected.AffectedMarks marks;
@@ -587,7 +586,6 @@ public sealed class TrialWriteBudgetTests : IDisposable
             lease.Dispose();
 
         return DirectorySize(Path.Combine(wrRoot, "assessment-sources")) +
-            DirectorySize(Path.Combine(wrRoot, "after-grammars")) +
             DirectorySize(Path.Combine(wrRoot, "assessment-runs")) +
             DirectorySize(Path.Combine(wrRoot, "scratch", "affected-screen-cache"));
     }

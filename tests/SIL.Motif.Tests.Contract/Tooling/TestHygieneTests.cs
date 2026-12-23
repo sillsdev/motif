@@ -488,7 +488,6 @@ public sealed class TestHygieneTests
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"assessment-runs\");", true)]
     [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var p = Path.Combine(root, \"baselines\");", true)]
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"captures\");", true)]
-    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"after-grammars\");", true)]
     [InlineData("src/SIL.Motif.Worker.Runtime/Sample.cs", "var p = Path.Combine(root, \"entry-owners\");", true)]
     [InlineData("src/SIL.Motif.Commands/Sample.cs", "var p = Path.Combine(root, \"scratch\", \"affected-screen\");", true)]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "var p = Path.Combine(root, \"motif.db\");", true)]

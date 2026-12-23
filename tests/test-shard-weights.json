@@ -249,7 +249,6 @@
   "SIL.Motif.Tests.Commands.Affected.MarkedScreenSourceTests": 2.2,
   "SIL.Motif.Tests.Commands.AffixAuthoringDraftTests": 2.7,
   "SIL.Motif.Tests.Commands.AffixProcessDraftTests": 8.3,
-  "SIL.Motif.Tests.Commands.AfterGrammarCacheTests": 0.0,
   "SIL.Motif.Tests.Commands.AgentApprovalTests": 64.2,
   "SIL.Motif.Tests.Commands.AllomorphBlockEvidenceTests": 1.0,
   "SIL.Motif.Tests.Commands.AlphaRuleComposeWarningTests": 3.1,
