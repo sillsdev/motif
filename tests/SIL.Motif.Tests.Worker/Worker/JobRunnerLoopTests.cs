@@ -77,13 +77,18 @@ public sealed class JobRunnerLoopTests : IDisposable
         Assert.Contains("nobody-handles-this", job.ResultJson!, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task AHandlerThatThrowsFailsTheJobCarryingTheReason()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHandlerThatFailsFailsTheJobCarryingTheReason(bool throws)
     {
         var jobs = new JobRepository(_database);
         jobs.Create("job-1", Project, "demo", "{}", Stamp());
 
-        await Loop((_, _) => throw new InvalidOperationException("the capture exploded"))
+        await Loop((_, _) => throws
+                ? throw new InvalidOperationException("the capture exploded")
+                : Task.FromResult<JobOutcome?>(new JobOutcome(JobStatus.Failed, JobFailureCategory.Semantic,
+                    """{"detail":"the capture exploded"}""")))
             .RunUntilIdleAsync(CancellationToken.None);
 
         var job = jobs.Get("job-1")!;
