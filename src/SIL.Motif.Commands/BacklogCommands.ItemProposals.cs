@@ -29,7 +29,7 @@ public static partial class BacklogCommands
                 var trial = trials.GetValueOrDefault(id);
                 var log = applied.GetValueOrDefault(id);
                 // Apply releases the Trial jobs; the Receipt still says whether there was one.
-                var released = trial is null && StateOf(record.Status) == "applied" && log is { Tried: true };
+                var released = trial is null && ProposalLifecycle.Parse(record.Status) == ProposalStatus.Applied && log is { Tried: true };
                 items[id] = new BacklogProposalItem(id, record.DraftName, record.Label, StateOf(record.Status), record.Status,
                     released ? null : TrialStanding.Of(trial), trial?.JobId, trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode);
             }
