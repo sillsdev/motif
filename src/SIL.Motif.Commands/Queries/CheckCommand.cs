@@ -38,7 +38,7 @@ public static class CheckCommand
         Run(request, PanGlossExecutable.TryLocate(), cancellationToken);
 
     internal static CommandOutcome<CheckResponse> Run(CheckRequest request, string? parserPath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, IPanGlossInvoker? invoker = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var words = Distinct(request.Words);
@@ -52,11 +52,13 @@ public static class CheckCommand
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
             CommandOutcome<CheckResponse>.Refused(new Refusal("proposal.not-found", FailureReason.NotFound,
                 $"The project has no Motif store, so it has no Draft '{request.Draft}'.")),
-            (database, project) => Run(database, project, request.Draft, words, never, parserPath, cancellationToken));
+            (database, project) =>
+                Run(database, project, request.Draft, words, never, parserPath, invoker, cancellationToken));
     }
 
     private static CommandOutcome<CheckResponse> Run(MotifDatabase database, ProjectLocator project, string draft,
-        IReadOnlyList<string> words, IReadOnlyList<string> never, string? parserPath, CancellationToken cancellationToken)
+        IReadOnlyList<string> words, IReadOnlyList<string> never, string? parserPath, IPanGlossInvoker? given,
+        CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
         var writtenBefore = BytesWritten();
@@ -95,7 +97,8 @@ public static class CheckCommand
         using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath))
             copy = ProposedProject.Open(baseline?.FwDataPath ?? project.FullFwDataPath, cancellationToken);
         using var proposed = copy;
-        using var invoker = new PanGlossInvoker(parserPath);
+        using var owned = given is null ? new PanGlossInvoker(parserPath) : null;
+        var invoker = given ?? owned!;
         try
         {
             var casing = LowercasePass.ForCache(proposed.Cache);
