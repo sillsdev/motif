@@ -38,26 +38,6 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
     }
 
     [Fact]
-    public void ShowCutsAReportOverTheBudgetAndOutWritesEveryFinding()
-    {
-        var fwDataPath = CreateProject();
-        SaveReport(fwDataPath, "report/big", "bundle/big", "2026-10-01T09:00:00.0000000+00:00");
-
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big"), TestActors.Person);
-
-        Assert.True(shown.Succeeded, shown.Refusal?.Message);
-        AssertCut(shown.Value!, "report/big");
-
-        var file = Path.Combine(_root, "whole.json");
-        var written = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big", file), TestActors.Person);
-        Assert.True(written.Succeeded, written.Refusal?.Message);
-        Assert.Equal(Findings, written.Value!.Out!.Rows);
-        var whole = JsonSerializer.Deserialize<ParsimonyReportResponse>(File.ReadAllText(file),
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.Equal(Findings, whole.Findings.Count);
-    }
-
-    [Fact]
     public void AWaitedReportAndAWaitedSetOverTheBudgetAreCutTheSameWay()
     {
         var fwDataPath = CreateProject();
@@ -74,7 +54,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
             Assert.Equal(Findings, report.FindingsTotal);
             Assert.Equal(Findings - report.Findings.Count, report.FindingsOmitted);
             Assert.True(report.FindingsOmitted > 0);
-            Assert.Contains($"parsimony show {report.ReportId} --out", report.NextStep);
+            Assert.Contains("counts are for the whole Report", report.NextStep);
         });
 
         var singleJob = CompleteJob(fwDataPath, "report/third");
@@ -100,8 +80,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
         Assert.Equal(Findings - report.Findings.Count, report.FindingsOmitted);
         Assert.True(report.FindingsOmitted > 0);
         Assert.Equal(0, report.NotesOmitted);
-        Assert.Contains($"parsimony show {reportId} --out <file>", report.NextStep);
-        Assert.Contains("parsimony view parsimony-active-findings", report.NextStep);
+        Assert.Contains("counts are for the whole Report", report.NextStep);
     }
 
     private string CompleteJob(string fwDataPath, params string[] reportIds)

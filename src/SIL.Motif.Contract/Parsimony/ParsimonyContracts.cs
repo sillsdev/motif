@@ -705,7 +705,7 @@ public sealed record ParsimonyParserAnalysisViewRow(int Ordinal, string Signatur
 /// <summary>One ordered parser morph with exact source identities or its captured guessed string.</summary>
 public sealed record ParsimonyParserMorphViewRow(int Ordinal, string? FormGuid, string? MsaGuid,
     string? InflectionTypeGuid, string? GuessedStringNfd);
-/// <summary>Fixed bounds that keep a view row, a Report limit line and an MCP result from growing with grammar size.</summary>
+/// <summary>Fixed bounds that keep a view row, and a Report limit line from growing with grammar size.</summary>
 public static class ParsimonyViewLimits
 {
     /// <summary>The most names a context list in an excess view row carries; the row's totals give the full count.</summary>
@@ -713,9 +713,6 @@ public static class ParsimonyViewLimits
 
     /// <summary>The most names a Report limit line lists before it says how many more there are.</summary>
     public const int LimitLineNames = 12;
-
-    /// <summary>The most UTF-8 bytes one MCP view result carries before it returns fewer rows and a cursor.</summary>
-    public const int McpResultBytes = 200_000;
 }
 
 /// <summary>A bounded environment's licensed contexts beside its uniquely aligned Approved triggers.</summary>

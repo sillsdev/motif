@@ -1710,50 +1710,6 @@ try
                     next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit)), actor));
                 break;
             }
-            if (positionals.FirstOrDefault() == "view")
-            {
-                if (positionals.Count != 2 || !flags.TryGetValue("project", out var viewProject) ||
-                    !flags.TryGetValue("bundle", out var viewBundle))
-                    return Usage("Usage: motif parsimony view <view-code> --project <fwdata> --bundle <id> " +
-                        "[--report <id>] " +
-                        "[--object-id <guid> | --category-id <guid> | --statement-kind environment|natural-class] " +
-                        "[--scope project-approved|default-selection] [--case-key <key>] [--cursor <cursor>] " +
-                        "[--limit <n>] [--json]", asJson);
-                if (!PagingFlags.TryLimit(flags, 50, out var viewLimit) || viewLimit is < 1 or > ResultPaging.MaxLimit)
-                    return PagingUsage(PagingFlags.LimitMessage);
-                var viewFilters = new ParsimonyViewFilters(
-                    ObjectGuid: flags.GetValueOrDefault("object-id"),
-                    CategoryGuid: flags.GetValueOrDefault("category-id"),
-                    StatementKind: flags.GetValueOrDefault("statement-kind"),
-                    Scope: flags.GetValueOrDefault("scope"),
-                    CaseKey: flags.GetValueOrDefault("case-key"),
-                    ReportId: flags.GetValueOrDefault("report"),
-                    MeasureId: flags.GetValueOrDefault("measure-id"),
-                    Disposition: flags.GetValueOrDefault("disposition"),
-                    State: flags.GetValueOrDefault("state"),
-                    Search: flags.GetValueOrDefault("search"),
-                    SubjectKey: flags.GetValueOrDefault("subject-key"));
-                result = RenderCommand(ParsimonyViewsCommand.View(new ReadParsimonyViewRequest(
-                    viewProject, CliProductVersion(), new ParsimonyNamedViewRequest(viewBundle, positionals[1],
-                        viewFilters, viewLimit, flags.GetValueOrDefault("cursor")))));
-                break;
-            }
-            if (positionals.FirstOrDefault() == "latest")
-            {
-                if (!flags.TryGetValue("project", out var latestProject) || positionals.Count != 1)
-                    return Usage("Usage: motif parsimony latest --project <fwdata> [--json]", asJson);
-                result = RenderCommand(ParsimonyCommands.ReadLatest(new ReadLatestParsimonyReportRequest(
-                    latestProject, CliProductVersion())));
-                break;
-            }
-            if (positionals.FirstOrDefault() == "show")
-            {
-                if (!flags.TryGetValue("project", out var showParsimonyProject) || positionals.Count != 2)
-                    return Usage(UsageLineFor("parsimony show"), asJson);
-                result = RenderCommand(ParsimonyCommands.Show(new ShowParsimonyReportRequest(
-                    showParsimonyProject, CliProductVersion(), positionals[1], flags.GetValueOrDefault("out"), flags.ContainsKey("force")), actor));
-                break;
-            }
             if (flags.TryGetValue("group", out var parsimonyGroup) && !flags.ContainsKey("dry-run"))
             {
                 const string groupUsage = "Usage: motif parsimony --project <fwdata> --group grammar|text|all " +

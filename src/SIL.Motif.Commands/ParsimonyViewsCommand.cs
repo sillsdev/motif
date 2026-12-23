@@ -18,7 +18,7 @@ using SIL.Motif.Projection.HumanJudgments;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Lists the fixed Parsimony catalog and reads bounded named views from published bundles.</summary>
+/// <summary>Lists the fixed Parsimony catalog, and counts findings from published bundles for the Report set query.</summary>
 public static class ParsimonyViewsCommand
 {
     /// <summary>Lists registered measures and fixed named views without reading project artifacts.</summary>
@@ -36,7 +36,7 @@ public static class ParsimonyViewsCommand
     }
 
     /// <summary>Reads one fixed view from the exact bundle resolved in the current project store.</summary>
-    public static CommandOutcome<ParsimonyNamedViewResponse> View(ReadParsimonyViewRequest request) =>
+    internal static CommandOutcome<ParsimonyNamedViewResponse> View(ReadParsimonyViewRequest request) =>
         ViewWithLeaseSignal(request, CancellationToken.None);
 
     /// <summary>Reads a view while also stopping it when the caller signals that its reader lease is lost.</summary>

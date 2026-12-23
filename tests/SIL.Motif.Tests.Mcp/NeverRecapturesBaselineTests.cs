@@ -20,7 +20,6 @@ public sealed class NeverRecapturesBaselineTests
     [Theory]
     [InlineData("motif_dry_run")]
     [InlineData("motif_check_grammar")]
-    [InlineData("motif_parsimony_view")]
     public void TheReadingEvaluateToolsNeverRecapture(string name) =>
         Assert.True(MotifMcpServer.Expose(new ToolProfile("all", null, null, "concise", [], AllTools: true))
             .Single(tool => tool.Name == name).Tool.NeverRecapturesBaseline);

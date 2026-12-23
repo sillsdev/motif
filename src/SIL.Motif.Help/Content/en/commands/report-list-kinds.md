@@ -2,7 +2,7 @@
 
 `report --list-kinds` prints the stable kind codes accepted by `report --kind`.
 
-The list includes `parsimony`, but `report` reads one stored Assessment. Supplying that Assessment to `report --kind parsimony` is refused because the Parsimony producer needs a frozen Baseline evidence bundle, not an Assessment input. Use [`parsimony --wait`](cmd:parsimony%20--wait) to create that Report, then [`parsimony show`](cmd:parsimony%20show) to read it.
+The list includes `parsimony`, but `report` reads one stored Assessment. Supplying that Assessment to `report --kind parsimony` is refused because the Parsimony producer needs a frozen Baseline evidence bundle, not an Assessment input. Use [`parsimony --wait`](cmd:parsimony%20--wait) to create and read that Report.
 
 ## When to use it
 

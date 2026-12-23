@@ -6,20 +6,18 @@ description: Use when interpreting a Motif Parsimony finding, checking its evide
 # Review Motif Parsimony findings
 
 A Parsimony finding is an advisory reason to review one part of a grammar. Keep the finding's
-evidence, its limits, and the linguist's decision connected throughout the review. CLI: `motif parsimony show`;
-the tools below (`motif_parsimony_report`, `_view`, `_dispose`) are in the parsimony profile only.
+evidence, its limits, and the linguist's decision connected throughout the review. CLI: `motif parsimony`;
+the tools below (`motif_run_parsimony_measure`, `motif_dispose_parsimony_finding`) are in the parsimony profile only.
 
 ## Read the evidence
 
-1. Open the exact Parsimony Report with `motif_parsimony_report`, passing the selected `project` and
-   its `report_id`. Confirm its Baseline, evidence artifacts, Assessment references, measure, and
+1. Run the measure with `motif_run_parsimony_measure`, passing the selected `project`, and read the
+   Report it returns. Confirm its Baseline, evidence artifacts, Assessment references, measure, and
    finding identity.
 2. Read the recipe for the measure from `motif://parsimony/recipes/<measureId>`. The recipe names
    supported semantic actions, verification criteria, and known limits.
-3. Use `motif_parsimony_view` with the Report's exact `bundle_id` and a fixed `view`. For parser
-   findings, inspect the named `parser-cases`; confirm that each case completed and its morph
-   identities are available. An incomplete, missing, or unattributable case is not proof of an empty
-   result.
+3. For parser findings, confirm that each case completed and its morph identities are available. An
+   incomplete, missing, or unattributable case is not proof of an empty result.
 4. Keep restrictiveness and parsimony as separate axes. Within the same evidence tier, consider
    restrictiveness before parsimony. Do not combine them into a score.
 

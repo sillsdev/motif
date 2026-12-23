@@ -22,4 +22,3 @@ The Parsimony Selection is saved once and reused on every later run; `selection 
 
 - [Review grammar parsimony](cmd:parsimony) queues a single measure without waiting.
 - [Save the Parsimony Selection](cmd:selection%20set-parsimony) chooses the Texts the Text group reads.
-- [Read a Parsimony Report](cmd:parsimony%20show) opens one stored result.

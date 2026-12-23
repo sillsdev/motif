@@ -146,7 +146,6 @@ public sealed class ReadOutputBudgetTests(
     {
         ["guide list"] = "needs a captured Baseline holding a Guide; measured by TheGuideReadsFitTheBudgetAndPageToTheEnd",
         ["guide source list"] = "needs a captured Baseline holding a Guide Sources list",
-        ["parsimony latest"] = "needs a stored parsimony report",
         ["hand-analysis check"] = "needs a hand-analysis file naming real words",
         ["record export"] = "writes a file and prints a receipt",
         ["pending-changes"] = "developer verb for the window; reads the window's pending store",
@@ -158,7 +157,6 @@ public sealed class ReadOutputBudgetTests(
         ["report --list-kinds"] = "prints the fixed list of report kinds",
         ["parsimony --rule-attempts"] = "needs a stored parsimony report",
         ["parsimony status"] = "needs a Proposal with a parsimony run",
-        ["parsimony show"] = "needs a stored parsimony report",
         ["parsimony retirement-review"] = "needs a Draft retirement review",
         ["phonology-examples show"] = "needs a stored phonology example revision",
         ["phonology-examples results"] = "needs a stored phonology assessment",

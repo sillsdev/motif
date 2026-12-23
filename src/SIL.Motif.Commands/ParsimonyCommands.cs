@@ -556,59 +556,6 @@ public static class ParsimonyCommands
         }
     }
 
-    /// <summary>
-    /// Reads a stored Parsimony Report without invoking PanGloss. The answer is cut to the 8 KB read budget (header, counts, the findings that
-    /// fit, and a next step); <c>out</c> writes the whole Report to a file and leaves a header answer with the receipt.
-    /// </summary>
-    public static CommandOutcome<ParsimonyReportResponse> Show(ShowParsimonyReportRequest request, Actor actor)
-    {
-        ArgumentNullException.ThrowIfNull(actor);
-        var whole = ReadStored(request);
-        if (!whole.Succeeded) return whole;
-        var report = whole.Value!;
-        if (request.Out is null) return CommandOutcome<ParsimonyReportResponse>.Success(ParsimonyReportBudget.Bound(report));
-        var written = OutFileGuard.WriteJson(request.Out, request.Force, report, report.Findings.Count, request.FwDataPath, actor);
-        return written.Refusal is not null ? CommandOutcome<ParsimonyReportResponse>.Refused(written.Refusal)
-            : CommandOutcome<ParsimonyReportResponse>.Success(report with
-            {
-                Findings = [], Text = "", MeasureRuns = [], DispositionProjection = null, Notes = [], Out = written.Receipt,
-            });
-    }
-
-    private static CommandOutcome<ParsimonyReportResponse> ReadStored(ShowParsimonyReportRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.ReportId))
-            return CommandOutcome<ParsimonyReportResponse>.Refused(new Refusal(
-                ParsimonyRefusalCodes.ReportIdRequired, FailureReason.InvalidArgument,
-                "A Report id is required."));
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<ParsimonyReportResponse>.Refused(new Refusal(ParsimonyRefusalCodes.ReportNotFound, FailureReason.NotFound, $"Parsimony Report '{request.ReportId}' was not found.")),
-            (database, _) => ReadReport(database, request.ReportId));
-    }
-
-    /// <summary>Names the newest stored Parsimony Report and its bundle, reading the store only and never a parser.</summary>
-    public static CommandOutcome<ParsimonyLatestReportResponse> ReadLatest(ReadLatestParsimonyReportRequest request)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        if (string.IsNullOrWhiteSpace(request.FwDataPath) || string.IsNullOrWhiteSpace(request.ProductVersion))
-            return Refused<ParsimonyLatestReportResponse>(ParsimonyRefusalCodes.InvalidLatestRequest, FailureReason.InvalidArgument,
-                "A FieldWorks project path and a Motif product version are required.");
-        return ProjectStoreCommand.ReadExisting(request.FwDataPath,
-            CommandOutcome<ParsimonyLatestReportResponse>.Refused(new Refusal(ParsimonyRefusalCodes.NoReport, FailureReason.NotFound, "No Parsimony Report yet.")),
-            (database, _) =>
-        {
-            var latest = new ReportRepository(database).GetLatest("parsimony");
-            if (latest is null)
-                return Refused<ParsimonyLatestReportResponse>(ParsimonyRefusalCodes.NoReport, FailureReason.NotFound,
-                    "No Parsimony Report yet.");
-            var stored = ReadReport(latest);
-            if (!stored.Succeeded) return CommandOutcome<ParsimonyLatestReportResponse>.Refused(stored.Refusal!);
-            return CommandOutcome<ParsimonyLatestReportResponse>.Success(
-                new ParsimonyLatestReportResponse(stored.Value!.ReportId, stored.Value.Inputs.BundleId));
-        });
-    }
-
     internal const string ReportBaselineMismatch =
         "The Report was measured from a different Baseline. Run the measure again against the current Baseline.";
 

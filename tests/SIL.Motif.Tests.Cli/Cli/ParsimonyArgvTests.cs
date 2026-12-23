@@ -121,9 +121,6 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Equal(supported, set!.Reports.Select(report => Assert.Single(report.MeasureRuns).MeasureId));
         Assert.All(set.Reports, report => Assert.Equal(set.BundleId, report.Inputs.BundleId));
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
-        var shown = await CliInProcess.RunDrainingAsync(StartWithParser(null,
-            "parsimony", "show", "--project", project, set.Reports[^1].ReportId, "--json"));
-        Assert.Equal(0, shown.ExitCode);
     }
 
     [Fact]
@@ -163,7 +160,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.NotEmpty(response.Findings);
         Assert.Equal(response.FindingsTotal - response.Findings.Count, response.FindingsOmitted);
         Assert.NotNull(response.NotesOmitted);
-        Assert.Contains($"parsimony show {response.ReportId} --out <file>", response.NextStep);
+        Assert.Contains("counts are for the whole Report", response.NextStep);
     }
 
     [Fact]
@@ -198,60 +195,6 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.DoesNotContain(response.Findings,
             finding => finding.AttachesTo.Identity == "00000000-0000-0000-0000-000000000003");
 
-        var latest = await CliInProcess.RunDrainingAsync(StartWithParser(null,
-            "parsimony", "latest", "--project", project, "--json"));
-        Assert.True(latest.ExitCode == 0, latest.Error + latest.Output);
-        var named = JsonSerializer.Deserialize<ParsimonyLatestReportResponse>(latest.Output,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.Equal(response.ReportId, named!.ReportId);
-        Assert.Equal(response.Inputs.BundleId, named.BundleId);
-        Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
-
-        var activeView = StartWithParser(Path.Combine(_root, "parser-not-installed"),
-            "parsimony", "view", "parsimony-active-findings", "--project", project, "--bundle",
-            response.Inputs.BundleId, "--report", response.ReportId, "--limit", "1", "--json");
-        var viewResult = await CliInProcess.RunAsync(activeView);
-
-        Assert.True(viewResult.ExitCode == 0, viewResult.Error + viewResult.Output);
-        Assert.Empty(viewResult.Error);
-        var view = JsonSerializer.Deserialize<ParsimonyNamedViewResponse>(viewResult.Output,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.NotNull(view);
-        Assert.Equal(response.ReportId, Assert.IsType<ParsimonyFindingDispositionViewRow>(
-            Assert.Single(view!.Rows)).ReportId);
-        Assert.Equal(1, view.Returned);
-        Assert.True(view.Truncated);
-        Assert.NotNull(view.NextCursor);
-        Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
-
-        var show = StartWithParser(Path.Combine(_root, "parser-now-absent"),
-            "parsimony", "show", "--project", project, response.ReportId, "--json");
-        var shown = await CliInProcess.RunAsync(show);
-
-        Assert.True(shown.ExitCode == 0, shown.Error + shown.Output);
-        Assert.Empty(shown.Error);
-        var stored = JsonSerializer.Deserialize<ParsimonyReportResponse>(shown.Output,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.NotNull(stored);
-        Assert.Equal(response.ReportId, stored!.ReportId);
-        Assert.Equal(response.Text, stored.Text);
-        Assert.Equal(response.Findings.Select(finding => finding.FindingId),
-            stored.Findings.Select(finding => finding.FindingId));
-        Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
-
-        var parserCaseView = StartWithParser(Path.Combine(_root, "parser-now-absent"),
-            "parsimony", "view", "parser-cases", "--project", project, "--bundle",
-            response.Inputs.BundleId, "--report", response.ReportId, "--json");
-        var viewed = await CliInProcess.RunAsync(parserCaseView);
-
-        Assert.True(viewed.ExitCode == 0, $"{viewed.Error}{viewed.Output}");
-        Assert.Empty(viewed.Error);
-        var parserCases = JsonSerializer.Deserialize<ParsimonyNamedViewResponse>(viewed.Output,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.NotNull(parserCases);
-        Assert.Equal("parser-cases", parserCases!.View);
-        Assert.Equal(ParsimonyMeasureStatus.NotAvailable, parserCases.Status);
-        Assert.Empty(parserCases.Rows);
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
     }
 
@@ -267,44 +210,6 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Empty(result.Output);
         using var refusal = JsonDocument.Parse(result.Error);
         Assert.Equal("project.not-found", refusal.RootElement.GetProperty("code").GetString());
-    }
-
-    [Fact]
-    public async Task ShowReadsTheStoredReportWhenNoParserIsAvailable()
-    {
-        var reportId = CanonicalId.Mint("report/").Value;
-        var token = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
-            "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64));
-        var inputs = new ParsimonyReportInputs("bundle-1", token, "baseline", null, "fingerprint-1",
-            new ParsimonyArtifactDigest(4, new string('c', 64)),
-            new ParsimonyArtifactDigest(1, new string('d', 64)), null, null, []);
-        var response = new ParsimonyReportResponse(reportId, inputs, [], "Stored Parsimony report text.")
-        {
-            Notes = [],
-            JoinQuality = new ParsimonyJoinQuality("default-selection", false, 0, 0, 0, 0, 0, 0, 0,
-                null, null, null, null, null),
-        };
-        var reportJson = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        var saved = ProjectStoreCommand.Run<string>(_project, "1.0", (database, _) =>
-        {
-            new ReportRepository(database).Save(new ReportRecord(reportId, null, null, reportJson,
-                "{}", "parsimony", response.Text));
-            return CommandOutcome<string>.Success("saved");
-        });
-        Assert.True(saved.Succeeded);
-
-        var start = StartWithParser(Path.Combine(_root, "parser-not-installed"),
-            "parsimony", "show", "--project", _project, reportId, "--json");
-        var result = await CliInProcess.RunDrainingAsync(start);
-
-        Assert.Equal(0, result.ExitCode);
-        Assert.Empty(result.Error);
-        var shown = JsonSerializer.Deserialize<ParsimonyReportResponse>(result.Output,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
-        Assert.NotNull(shown);
-        Assert.Equal(reportId, shown!.ReportId);
-        Assert.Equal("Stored Parsimony report text.", shown.Text);
-        Assert.Empty(shown.AssessmentIds);
     }
 
     private string FactsParser()
@@ -341,18 +246,6 @@ public sealed class ParsimonyArgvTests : IDisposable
         others = new[] { new { targetGuid = other, targetKind = "allomorph" } },
         loaded,
     };
-
-    [Fact]
-    public async Task LatestRefusesWithNoReportYetOnAProjectWithoutOne()
-    {
-        var project = _pristine.CopyProjectFile();
-
-        var result = await CliInProcess.RunDrainingAsync(StartWithParser(null,
-            "parsimony", "latest", "--project", project));
-
-        Assert.NotEqual(0, result.ExitCode);
-        Assert.Contains("No Parsimony Report yet.", result.Error + result.Output, StringComparison.Ordinal);
-    }
 
     private ProcessStartInfo StartWithParser(string? parserPath, params string[] args) =>
         CliProcess.CreateStartInfo(_workerRoot, parserPath, false, args);

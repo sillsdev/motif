@@ -15,5 +15,4 @@ Use `--wait-timeout-ms` to set the wait bound. Omit `--wait` to receive the queu
 ## Related commands
 
 - [Review grammar parsimony](cmd:parsimony) queues the same review without waiting.
-- [Read a Parsimony Report](cmd:parsimony%20show) opens a stored result.
 - [List Parsimony measures](cmd:parsimony%20measures) shows registered checks and views.

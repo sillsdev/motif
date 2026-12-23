@@ -555,7 +555,6 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             .Skip(_invocationsBeforeCandidate).Where(command => command != "describe"));
     }
 
-    // The two sides run at once, so only the multiset of commands is fixed, not their interleaving.
     [Fact]
     public async Task AStoredBaselineBundleJobFinishesWithoutRunning()
     {
@@ -661,6 +660,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         }
     }
 
+    // The two sides run at once, so only the multiset of commands is fixed, not their interleaving.
     private static void AssertBothSidesBuilt(IEnumerable<string> commands) =>
         Assert.Equal(["grammar-health", "grammar-health"], commands.Order(StringComparer.Ordinal));
 

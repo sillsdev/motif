@@ -69,25 +69,9 @@ public enum ProposalParsimonyStaleReason
     [JsonStringEnumMemberName("baseline-changed")]
     BaselineChanged,
 
-    /// <summary>The Proposal's own content or intent changed.</summary>
-    [JsonStringEnumMemberName("proposal-changed")]
-    ProposalChanged,
-
-    /// <summary>A prerequisite Proposal changed, or the prerequisite list did.</summary>
-    [JsonStringEnumMemberName("prerequisite-changed")]
-    PrerequisiteChanged,
-
     /// <summary>The PanGloss executable is not the one that measured.</summary>
     [JsonStringEnumMemberName("parser-changed")]
     ParserChanged,
-
-    /// <summary>The facts or evidence file layout changed.</summary>
-    [JsonStringEnumMemberName("schema-changed")]
-    SchemaChanged,
-
-    /// <summary>The measure catalog or the measures a group runs changed.</summary>
-    [JsonStringEnumMemberName("measures-changed")]
-    MeasuresChanged,
 
     /// <summary>The Parsimony Selection changed.</summary>
     [JsonStringEnumMemberName("selection-changed")]
@@ -179,7 +163,7 @@ public sealed record ProposalParsimonyCandidate(string BeforeBundleId, string Af
 /// <param name="BeforeReportId">The Baseline side's stored Report.</param>
 /// <param name="AfterReportId">The candidate side's stored Report.</param>
 public sealed record ProposalParsimonyMeasureChange(string MeasureId, int NewFindings, int ResolvedFindings,
-    int UnchangedFindings, int EvidenceChangedFindings, string BeforeReportId, string AfterReportId);
+    int UnchangedFindings, int EvidenceChangedFindings, string? BeforeReportId, string? AfterReportId);
 
 /// <summary>One Parsimony group's part of a Proposal's status.</summary>
 /// <param name="Group">The group, <c>grammar</c> or <c>text</c>.</param>

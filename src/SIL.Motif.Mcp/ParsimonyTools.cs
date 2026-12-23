@@ -147,20 +147,6 @@ internal static class ParsimonyTools
                 new ReadProposalParsimonyStatusRequest(c.ProjectPath, c.ProductVersion, a.Required("proposal")),
                 c.JobParserPath)))) { Requests = [typeof(ReadProposalParsimonyStatusRequest)] },
 
-        new("motif_parsimony_report",
-            string.Empty,
-            AgentClass.Read,
-            Schema.Object(("report_id", Schema.String("Stored Parsimony Report id."), true),
-                ("out", Schema.String("A file to write the whole report to. Without it a report over the 8 KB read budget is cut to its header, counts and the first findings that fit, with a nextStep."), false),
-                ("force", Schema.Boolean("Whether out may replace an existing file."), false)),
-            true,
-            true,
-            false,
-            true,
-            (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.Show(
-                new ShowParsimonyReportRequest(c.ProjectPath, c.ProductVersion, a.Required("report_id"), a.Optional("out"),
-                    a.Flag("force")), c.Actor)))) { Requests = [typeof(ShowParsimonyReportRequest)] },
-
         new("motif_retirement_review",
             "Reads the review state for one staged rule-based allomorph retirement Draft. It returns its latest " +
             "matching Dry Run and names evidence that is not available yet; it never invents a finding or parser result.",
@@ -168,32 +154,6 @@ internal static class ParsimonyTools
             true, true, false, true,
             (c, a, ct) => Task.FromResult(ToolOutcome.From(ParsimonyCommands.ReadRetirementReview(
                 new ReadRetirementReviewRequest(c.ProjectPath, c.ProductVersion, a.Required("draft_id")))))) { Requests = [typeof(ReadRetirementReviewRequest)] },
-
-        new("motif_parsimony_view",
-            string.Empty,
-            AgentClass.Evaluate,
-            Schema.Object(
-                ("bundle_id", Schema.String("Exact Parsimony bundle id."), true),
-                ("view", Schema.String("Exact fixed view code.", ParsimonyViewCatalog.All.Select(view => view.Code).ToArray()), true),
-                ("report_id", Schema.String("Stored Report id for finding views."), false),
-                ("object_id", Schema.String("Exact object GUID filter where the view accepts one."), false),
-                ("category_id", Schema.String("Exact category GUID filter for template-order views."), false),
-                ("statement_kind", Schema.String("Statement kind for statement-usage.", "environment", "natural-class"), false),
-                ("scope", Schema.String("Evidence scope for join-quality.", "project-approved", "default-selection"), false),
-                ("case_key", Schema.String("Exact parser case key."), false),
-                ("measure_id", Schema.String("Exact Parsimony measure id filter."), false),
-                ("subject_key", Schema.String("Exact finding or judgment subject key."), false),
-                ("disposition", Schema.String("Ruling filter.", "keep", "defer", "fix", "ask"), false),
-                ("state", Schema.String("Current or historical finding state.", "active", "suppressed", "resurfaced",
-                    "no-current-finding", "evidence-unavailable", "conflict", "unavailable", "retracted", "superseded"), false),
-                ("search", Schema.String("Bounded search over returned captions and reasons."), false),
-                ("limit", Schema.Integer("Rows in this page. Default 50, maximum 200; a page over about 200 KB returns fewer rows and a next cursor.", 1, 200), false),
-                ("cursor", Schema.String("Next cursor from the same bundle, view and filters."), false)),
-            true,
-            true,
-            false,
-            true,
-            ReadView) { Requests = [typeof(ReadParsimonyViewRequest)] },
 
         new("motif_revise_parsimony_disposition",
             string.Empty,
@@ -327,50 +287,5 @@ internal static class ParsimonyTools
         return ToolOutcome.Ok(running, context.RunnerWarning is null
             ? "Repeat this tool with the same measure_id and the returned job id to read the Report."
             : "No runner could start, so this job will not progress: fix the runnerWarning, then repeat this tool with the same measure_id and job id.", jobId);
-    }
-
-    private static Task<ToolOutcome> ReadView(ServerContext context, ToolArgs args, CancellationToken cancellation)
-    {
-        var filters = new ParsimonyViewFilters(
-            ObjectGuid: args.Optional("object_id"),
-            CategoryGuid: args.Optional("category_id"),
-            StatementKind: args.Optional("statement_kind"),
-            Scope: args.Optional("scope"),
-            CaseKey: args.Optional("case_key"),
-            ReportId: args.Optional("report_id"),
-            MeasureId: args.Optional("measure_id"),
-            Disposition: args.Optional("disposition"),
-            State: args.Optional("state"),
-            Search: args.Optional("search"),
-            SubjectKey: args.Optional("subject_key"));
-        var bundleId = args.Required("bundle_id");
-        var view = args.Required("view");
-        var cursor = args.Optional("cursor");
-        var outcome = FitToBytes(args.Int("limit", 50), ParsimonyViewLimits.McpResultBytes, limit =>
-            ParsimonyViewsCommand.View(new ReadParsimonyViewRequest(context.ProjectPath, context.ProductVersion,
-                new ParsimonyNamedViewRequest(bundleId, view, filters, limit, cursor))));
-        return Task.FromResult(ToolOutcome.From(outcome,
-            response => response.Detail?.Contains("unavailable", StringComparison.OrdinalIgnoreCase) == true
-                ? "The response includes the unavailable capability or saved-judgment state. Start a Parsimony measure explicitly to request fresh evidence."
-                : null));
-    }
-
-    /// <summary>
-    /// Reads a page and, when its JSON exceeds the byte budget, reads again with fewer rows; the page's own cursor
-    /// then continues from the first row left out. A single row over the budget is returned alone.
-    /// </summary>
-    internal static CommandOutcome<ParsimonyNamedViewResponse> FitToBytes(int limit, int maxBytes,
-        Func<int, CommandOutcome<ParsimonyNamedViewResponse>> read)
-    {
-        var outcome = read(limit);
-        for (var attempt = 0; attempt < 6 && outcome.Succeeded && outcome.Value!.Returned > 1; attempt++)
-        {
-            var bytes = System.Text.Encoding.UTF8.GetByteCount(ProjectionJson.Serialize(outcome.Value));
-            if (bytes <= maxBytes) break;
-            var fewer = (int)Math.Max(1L, (long)outcome.Value.Returned * maxBytes / bytes * 9 / 10);
-            fewer = Math.Min(fewer, outcome.Value.Returned - 1);
-            outcome = read(fewer);
-        }
-        return outcome;
     }
 }

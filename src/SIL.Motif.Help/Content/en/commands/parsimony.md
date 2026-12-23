@@ -4,16 +4,15 @@
 
 ## When to use it
 
-A Grammar-group check (or `--measure all`) captures a Baseline first when none is current, as `--group` does; it never refreshes an existing one. Text and Parser-tier checks need a Baseline already. Creating the Report requires PanGloss to import the Baseline and write grammar facts; the completed Report can be read later without PanGloss.
+A Grammar-group check (or `--measure all`) captures a Baseline first when none is current, as `--group` does; it never refreshes an existing one. Text and Parser-tier checks need a Baseline already. Creating the Report requires PanGloss to import the Baseline and write grammar facts; `--wait` answers with the Report.
 
 ## Minimal CLI path
 
-Capture the saved project state, create a Parsimony Report from that Baseline, then read the stored Report. Replace `<fwdata>` with the project file path and use the `reportId` returned by the second command.
+Capture the saved project state, then create a Parsimony Report from that Baseline. Replace `<fwdata>` with the project file path.
 
 ```powershell
 motif baseline capture --project "<fwdata>" --json
 motif parsimony --project "<fwdata>" --measure P-adhoc-duplicate --evidence-scope project-approved --wait --json
-motif parsimony show --project "<fwdata>" "<reportId>" --json
 ```
 
 To compare a Proposal, run `dry-run --wait` first, then pass its job id:
@@ -36,12 +35,10 @@ motif parsimony --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --measure R-
 
 ## What it reports
 
-Each finding is advisory and remains tied to its exact evidence. Use `parsimony measures` to inspect registered checks and `parsimony view` to read their fixed evidence views. The `parser-cases` view includes Assessment provenance, case completion, ordered parser morphs, exact matches to Disapproved readings, reviewed-negative matches, and supported counters. An incomplete case can preserve an observed match in that view, but it cannot produce a completed parser finding or enter a completed-case denominator. The Report also names project and selected-scope counts for wordforms, readings and lexemes; it does not recommend an edit or change the project.
+Each finding is advisory and remains tied to its exact evidence. Use `parsimony measures` to inspect registered checks. An incomplete parser case cannot produce a completed parser finding or enter a completed-case denominator. The Report also names project and selected-scope counts for wordforms, readings and lexemes; it does not recommend an edit or change the project.
 
 ## Related commands
 
 - [Run every Parsimony measure](cmd:parsimony%20--measure%20all%20--wait) waits for one Report per measure.
-- [Read a Parsimony Report](cmd:parsimony%20show) opens a stored result.
 - [List Parsimony measures](cmd:parsimony%20measures) shows registered checks and views.
-- [Read a Parsimony view](cmd:parsimony%20view) reads captured evidence without rebuilding it.
 - [Capture a Baseline](cmd:baseline%20capture) records the saved project state used by this review.

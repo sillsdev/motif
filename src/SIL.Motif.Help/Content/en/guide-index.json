@@ -177,7 +177,7 @@
   },
   "parsimony-findings": {
     "title": "Proposal Parsimony",
-    "description": "Parsimony is advisory evidence about a grammar or a Proposal. The Parsimony commands measure it, and parsimony status and parsimony show read what is stored."
+    "description": "Parsimony is advisory evidence about a grammar or a Proposal. The Parsimony commands measure it, and parsimony status reads what is stored."
   },
   "parsimony/recipes/b-adhoc-is-slot-order": {
     "title": "Prohibitions could state order",
