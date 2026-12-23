@@ -3207,7 +3207,8 @@ public sealed class TrialJobHandlerTests : IDisposable
                 return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)),
-            prepareForAssessment ?? DefaultPrepareForAssessment, workerRoot ?? _root, grammarHealth,
+            prepareForAssessment ?? DefaultPrepareForAssessment, workerRoot ?? _root,
+            PanGlossExecutable.TryLocate() ?? FakeParser.ExecutablePath, grammarHealth,
             baselineCheckIdentity: baselineCheckIdentity);
     }
 

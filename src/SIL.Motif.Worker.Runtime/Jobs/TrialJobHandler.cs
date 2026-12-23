@@ -193,6 +193,8 @@ internal sealed class TrialJobHandler
     private readonly IAssessorCatalog _assessors;
     private readonly IAssessmentRepository _assessments;
     private readonly string _workerRoot;
+    // The parser this runner measures with, which its environment may not name.
+    private readonly string _parserPath;
     private readonly Func<string, string, CancellationToken,
         Task<(IReadOnlyCollection<Guid> AppliedProposalIds, DryRunScratch? Scratch)>> _openScratch;
     private readonly Func<DryRunScratch?, PrerequisiteExecutionPlan, CancellationToken, Task<DryRunModel>> _runDryRun;
@@ -226,7 +228,7 @@ internal sealed class TrialJobHandler
         Func<string, string, CancellationToken,
             Task<(IReadOnlyCollection<Guid> AppliedProposalIds, DryRunScratch? Scratch)>> openScratch,
         Func<DryRunScratch?, PrerequisiteExecutionPlan, CancellationToken, Task<DryRunModel>> runDryRun,
-        Func<LcmCache?, CancellationToken, Task<string>> prepareForAssessment, string workerRoot,
+        Func<LcmCache?, CancellationToken, Task<string>> prepareForAssessment, string workerRoot, string parserPath,
         Func<string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealth = null,
         Func<string, string, string, Action<bool>?, CancellationToken, Task<GrammarCheckResponse?>>? grammarHealthWithSnapshot = null,
         Func<BaselineCheckIdentityResult>? baselineCheckIdentity = null)
@@ -239,6 +241,8 @@ internal sealed class TrialJobHandler
         _assessments = assessments ?? throw new ArgumentNullException(nameof(assessments));
         ArgumentException.ThrowIfNullOrWhiteSpace(workerRoot);
         _workerRoot = workerRoot;
+        ArgumentException.ThrowIfNullOrWhiteSpace(parserPath);
+        _parserPath = parserPath;
         _openScratch = openScratch ?? throw new ArgumentNullException(nameof(openScratch));
         _runDryRun = runDryRun ?? throw new ArgumentNullException(nameof(runDryRun));
         _prepareForAssessment = prepareForAssessment ?? throw new ArgumentNullException(nameof(prepareForAssessment));
@@ -261,7 +265,7 @@ internal sealed class TrialJobHandler
     {
         var input = TrialJobInput.Parse(claim.Job.InputJson);
         // Read before the Trial runs, so a parser replaced while it runs is not recorded as its maker.
-        var runner = TrialBuildIdentity.Running(PanGlossExecutable.TryLocate());
+        var runner = TrialBuildIdentity.Running(_parserPath);
         // A runner left over from another build stops here rather than spend a whole Trial.
         if (input.Build is { } queued && !queued.IsSameMotifAs(runner))
             return new JobOutcome(JobStatus.Failed, JobFailureCategory.Unknown, JsonSerializer.Serialize(new
