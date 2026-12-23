@@ -183,7 +183,8 @@ public sealed class UserLockLocationTests : IDisposable
 
         Assert.True(scoped.TryAcquire());
         Assert.False(scopedPeer.TryAcquire());
-        Assert.True(real.TryAcquire());
+        // On Windows the lock is a named mutex, which no scope reaches.
+        if (!HostPlatform.IsWindows) Assert.True(real.TryAcquire());
     }
 
     [RequiresLinuxFact]
