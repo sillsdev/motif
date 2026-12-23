@@ -39,8 +39,8 @@
   Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
   refused unless a -Filter narrows it, the -Project list is recorded at 1000 test-seconds or less
   (tests/test-project-seconds.json), or -AllHere gives a reason. -BuildMap, -Coverage, -RunShard and a -Project
-  list above that limit are refused the same way. Outside CI no run builds the portable package: its one test,
-  PortableWorkerPackageTests, is skipped with a line saying so, unless -Filter names it.
+  list above that limit are refused the same way. No run builds the portable package: its one test,
+  PortableWorkerPackageTests, is skipped with a line saying so, unless -Filter names it, as the package workflow does.
 
   .PARAMETER AllHere
   Run a refused selection on a developer machine, saying why: -AllHere "<reason>". Alone it implies -All; beside
@@ -651,7 +651,6 @@ $testRuns = @(foreach ($testProject in $startOrder) {
         [pscustomobject]@{
             Project = $testProject.Name; Label = $label; Assembly = $testProject.Assembly; CoverageSettings = ''
             Shard = if ($runShards -eq 1) { '' } else { "$index/$runShards" }
-            NeedsPortable = ($testProject.Name -eq 'SIL.Motif.Tests.Cli')
         }
     }
 })
@@ -833,59 +832,9 @@ $phaseClocks['test artifact preparation'] = [Diagnostics.Stopwatch]::StartNew()
 $selectedProjectNames = @($testRuns | Select-Object -ExpandProperty Project -Unique)
 $artifactRequirements = Get-MotifTestArtifactRequirements -All:$All -System:$System `
     -SelectedProjects $selectedProjectNames -Filter $Filter
-if ($changedClasses) {
-    # Only the classes that read a prepared artifact need it prepared.
-    $artifactRequirements = [pscustomobject]@{
-        PortableWorkerPackage = $changedPlan.NeedsPortable
-    }
-}
 $preparePortable = $artifactRequirements.PortableWorkerPackage
-# Publishing the package is costly, and CI runs its test on every full run.
-$packageLeftToCi = Test-MotifPortablePackageLeftToCi -Selected $preparePortable -Filter $Filter -CiVariable "$env:CI"
-if ($packageLeftToCi) { $preparePortable = $false }
-$env:MOTIF_TEST_PACKAGE_LEFT_TO_CI = if ($packageLeftToCi) { '1' } else { $null }
-# With weights, only the CLI shard running PortableWorkerPackageTests prepares it.
-if ($preparePortable -and $All -and -not $Filter -and -not $Quarantined -and -not $changedClasses) {
-    $cliRuns = @($testRuns | Where-Object { $_.Project -eq 'SIL.Motif.Tests.Cli' -and $_.Shard })
-    $weightsPath = if (-not [string]::IsNullOrWhiteSpace($env:MOTIF_TEST_SHARD_WEIGHTS)) { $env:MOTIF_TEST_SHARD_WEIGHTS } else { $shardWeights }
-    if ($cliRuns.Count -gt 0 -and $weightsPath -and (Test-Path -LiteralPath $weightsPath -PathType Leaf)) {
-        $weights = @{}
-        foreach ($property in (Get-Content -LiteralPath $weightsPath -Raw | ConvertFrom-Json).PSObject.Properties) {
-            $weights[$property.Name] = [double] $property.Value
-        }
-        if ($weights.Count -gt 0) {
-            $cliSample = $cliRuns[0]
-            $shardCount = [int] ($cliSample.Shard.Split('/')[1])
-            $listArguments = @('test', $cliSample.Assembly, '--configuration', $Configuration, '--nologo', '--no-build', '--list-tests')
-            if ($runFilter) { $listArguments += @('--filter', $runFilter) }
-            $notMeasured.Add('the test listing')
-            $listOutput = & dotnet @listArguments 2>&1
-            if ($LASTEXITCODE -eq 0) {
-                $headerIndex = -1
-                for ($lineIndex = 0; $lineIndex -lt $listOutput.Count; $lineIndex++) {
-                    if ("$($listOutput[$lineIndex])" -match '^\s*The following Tests are available:') { $headerIndex = $lineIndex; break }
-                }
-                if ($headerIndex -ge 0) {
-                    $classNames = @(for ($lineIndex = $headerIndex + 1; $lineIndex -lt $listOutput.Count; $lineIndex++) {
-                        if ("$($listOutput[$lineIndex])" -match '^\s{4}([^\s(]+)\.[^.(\s]+') { $Matches[1] }
-                    })
-                    $targetClass = 'SIL.Motif.Tests.Integration.PortableWorkerPackageTests'
-                    $portableShard = Get-MotifClassShard -ClassNames $classNames -TargetClass $targetClass `
-                        -ShardCount $shardCount -Weights $weights
-                    if ($portableShard -ge 0) {
-                        foreach ($cliRun in $cliRuns) {
-                            $cliShardIndex = [int] ($cliRun.Shard.Split('/')[0])
-                            $cliRun.NeedsPortable = ($cliShardIndex -eq $portableShard)
-                        }
-                        $preparePortable = @($testRuns | Where-Object NeedsPortable).Count -gt 0
-                        Write-Host ("PortableWorkerPackageTests is assigned to SIL.Motif.Tests.Cli shard {0}/{1}; " -f $portableShard, $shardCount) -NoNewline
-                        Write-Host $(if ($preparePortable) { 'preparing portable Worker package.' } else { 'skipping portable Worker package prep on this runner.' })
-                    }
-                }
-            }
-        }
-    }
-}
+$packageLeftOut = $artifactRequirements.PortablePackageLeftOut
+$env:MOTIF_TEST_PACKAGE_LEFT_TO_CI = if ($preparePortable) { $null } else { '1' }
 $prepareTestArtifacts = Join-Path $repoRoot 'tools/Prepare-TestArtifacts.ps1'
 if ($preparePortable) {
     if (-not (Test-Path -LiteralPath $prepareTestArtifacts -PathType Leaf)) {
@@ -904,23 +853,12 @@ if ($preparePortable) {
         -RedirectStandardError (Join-Path $resultsRoot 'portable-package.stderr.log')
     [void] $portablePrepare.Handle
 }
-# Run the preparation-host regression on whichever shard actually prepares the package.
-if (-not $Project -and -not $classesOnly -and $portablePrepare) {
-    $regressions = @($regressions) + @(
-        @{ Name = 'artifact preparation host regression'; Title = 'artifact preparation host regression'; Script = 'Test-PrepareTestArtifacts.Tests.ps1'; Configured = $true; AfterPrepare = $true }
-    )
-}
 Write-PhaseDuration 'test artifact preparation'
 
 $regressionRuns = foreach ($regression in $regressions) {
     $scriptPath = Join-Path $repoRoot "tools/$($regression.Script)"
     $regressionArguments = @('-NoProfile', '-File', ('"{0}"' -f $scriptPath))
     if ($regression.ContainsKey('Configured')) { $regressionArguments += @('-Configuration', $Configuration) }
-    # It reads the one real preparation's result, so it waits for that process and publishes nothing itself.
-    if ($regression.ContainsKey('AfterPrepare')) {
-        if (-not $portablePrepare) { continue }
-        $regressionArguments += @('-PreparationProcessId', $portablePrepare.Id)
-    }
     $regressionName = $regression.Name -replace '\s', '-'
     $regressionInput = Join-Path $resultsRoot "regression-$regressionName.stdin"
     [IO.File]::WriteAllText($regressionInput, "regression-$regressionName")
@@ -958,7 +896,7 @@ $jobs = foreach ($run in $testRuns) {
     Start-ThreadJob -Name $run.Label -ThrottleLimit $projectConcurrency `
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
             $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
-            $runSettings, $testThreads, $(if ($run.NeedsPortable) { $portablePrepare } else { $null }),
+            $runSettings, $testThreads, $(if ($run.Project -eq 'SIL.Motif.Tests.Cli') { $portablePrepare } else { $null }),
             $mapDirectory, $classSelectionFile, $HangDump.IsPresent, $countingPython, $counterScript,
             (Join-Path $stepIoDirectory "$($run.Label).io") -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
@@ -1188,8 +1126,8 @@ if ($totals.notExecuted -gt 0) {
 }
 Write-Host ('  {0,-36} {1,6:N1} s  passed {2,5}  failed {3,3}  skipped {4,3}  (total {5})' -f 'all projects',
     $clock.Elapsed.TotalSeconds, $totals.passed, $totals.failed, $totals.notExecuted, $totals.total)
-if ($packageLeftToCi) {
-    Write-Host ('  not run here: PortableWorkerPackageTests, which CI runs; to run it: pwsh ./test.ps1 -All ' +
+if ($packageLeftOut) {
+    Write-Host ('  not run here: PortableWorkerPackageTests, which the package workflow runs; to run it: pwsh ./test.ps1 -All ' +
         '-Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~PortableWorkerPackageTests') -ForegroundColor Yellow
 }
 if ($missingParserTests.Count -gt 0) {

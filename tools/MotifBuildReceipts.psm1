@@ -136,14 +136,6 @@ function Format-MotifDiskWrites {
     "Disk writes: $figure, {1:N1} MiB cancelled, of which the build gate {2:N1} MiB gross{3}" -f
         ($DiskWrites.grossBytes / 1MB), ($DiskWrites.cancelledBytes / 1MB), ($DiskWrites.buildGrossBytes / 1MB), $Held
     foreach ($line in $missed) { "  not counted: $line" }
-    $package = if ($DiskWrites.Contains('steps')) {
-        $DiskWrites.steps | Where-Object { $_.step -match '^portable package preparation( \(incomplete\))?$' }
-    }
-    if ($package) {
-        $bound = if ($missed) { 'at least ' }
-        "  package step $bound{0:N1} MiB; everything else $bound{1:N1} MiB" -f ($package.grossBytes / 1MB),
-            (($DiskWrites.grossBytes - $package.grossBytes) / 1MB)
-    }
     if ($DiskWrites.Contains('notMeasured') -and $DiskWrites.notMeasured) {
         "  not measured: whatever outlives $($DiskWrites.notMeasured -join ', ')"
     }

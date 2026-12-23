@@ -169,7 +169,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      # The runtime packs follow the SDK the image carries, so the SDK version is part of the key and a new SDK gets a fresh cache.
+      # A new SDK on the image gets a fresh cache.
       - name: Read the SDK version
         id: sdk
         run: echo "version=$(dotnet --version)" >> "$GITHUB_OUTPUT"
@@ -178,9 +178,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
+          key: nuget-${{ runner.os }}-linux-x64-${{ steps.sdk.outputs.version }}-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
           restore-keys: |
-            nuget-${{ runner.os }}-linux-x64-rtpacks-${{ steps.sdk.outputs.version }}-
+            nuget-${{ runner.os }}-linux-x64-${{ steps.sdk.outputs.version }}-
 
       - name: Restore pinned PanGloss release
         id: pangloss-cache
@@ -239,19 +239,10 @@ jobs:
         run: ./tools/Select-AffectedTestProjects.ps1 -Base '${{ github.event.pull_request.base.sha }}' -Head HEAD -GitHubOutput
 
       # The Release build is the hermetic check: it compiles once, with a read-only HOME, so no second Debug compile is needed.
-      # The hygiene gates run in linux-checks and the read-only-home test run in linux-hermetic-test, both beside this job.
+      # The hygiene gates run in linux-checks and the nightly adds a read-only-home test run (linux-hermetic-test).
       - name: Build under a read-only home
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -SkipHygiene -SkipTest
-
-      # The shards' portable-package publish restores offline from the NuGet cache, so the packs are fetched here, before this
-      # job saves the cache, and the shards only restore it.
-      - name: Prefetch self-contained runtime packs
-        shell: pwsh
-        run: |
-          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
-          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime linux-x64 -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # build.ps1 downloaded the pinned PanGloss into .tmp/pangloss; save it before a later failure can lose it.
       - name: Save pinned PanGloss release
@@ -369,11 +360,11 @@ jobs:
         run: ./tools/Test-PanGlossRelease.ps1 -RepositoryRoot (Get-Location).Path -ProbeRoot (Join-Path $env:RUNNER_TEMP 'motif-pangloss-pin-probe')
 
   # The test half of the hermetic check: the Contract project through test.ps1 with a read-only HOME, against the uploaded
-  # Release build. It runs beside the shards, which run the Contract project again under the ordinary home.
+  # Release build. It runs on the nightly and a manual dispatch only; the shards run the Contract project on every change.
   linux-hermetic-test:
     name: linux-hermetic-test
     needs: [linux-build]
-    if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
@@ -392,6 +383,25 @@ jobs:
       - name: Test one project under a read-only home
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -TestOnly
+
+  # A job of its own, so that a timed-out or cancelled read-only-home run files the issue too.
+  report-hermetic-failure:
+    name: report-hermetic-failure
+    needs: [linux-hermetic-test]
+    if: always() && github.event_name == 'schedule' && (needs.linux-hermetic-test.result == 'failure' || needs.linux-hermetic-test.result == 'cancelled')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: File an issue for the failed nightly job
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/Publish-NightlyFailure.ps1 -Name 'linux-hermetic-test'
 
   linux-test:
     name: linux-test (shard ${{ matrix.shard }})
@@ -453,7 +463,6 @@ jobs:
             /dev/shm/motif-test-results/test-results/run-shard.json
             /dev/shm/motif-test-results/test-results/disk-writes.json
             /dev/shm/motif-test-results/test-results/**/*.trx
-            /dev/shm/motif-test-results/test-results/portable-package*.log
           if-no-files-found: ignore
           retention-days: 14
 
@@ -546,6 +555,7 @@ jobs:
         env:
           CHECKS_RESULT: ${{ needs.linux-checks.result }}
           BUILD_RESULT: ${{ needs.linux-build.result }}
+          EVENT: ${{ github.event_name }}
           HERMETIC_RESULT: ${{ needs.linux-hermetic-test.result }}
           TEST_RESULT: ${{ needs.linux-test.result }}
           SHARDS: ${{ needs.linux-build.outputs.shards }}
@@ -553,7 +563,9 @@ jobs:
           echo "linux-build: $BUILD_RESULT; linux-test: $TEST_RESULT; shards: '$SHARDS'"
           [[ "$CHECKS_RESULT" == success ]] || { echo "::error::linux-checks did not succeed ($CHECKS_RESULT)"; exit 1; }
           [[ "$BUILD_RESULT" == success ]] || { echo "::error::linux-build did not succeed ($BUILD_RESULT)"; exit 1; }
-          [[ "$HERMETIC_RESULT" == success ]] || { echo "::error::linux-hermetic-test did not succeed ($HERMETIC_RESULT)"; exit 1; }
+          # Skipped on a pull request and in the queue; the nightly and a dispatch run it.
+          [[ "$HERMETIC_RESULT" == success || ( "$HERMETIC_RESULT" == skipped && ( "$EVENT" == pull_request || "$EVENT" == merge_group ) ) ]] ||
+            { echo "::error::linux-hermetic-test did not succeed ($HERMETIC_RESULT)"; exit 1; }
           [[ "$SHARDS" =~ ^[0-9]+$ ]] || { echo "::error::linux-build reported no shard count"; exit 1; }
           if [[ "$SHARDS" == 0 ]]; then
             [[ "$TEST_RESULT" == skipped ]] || { echo "::error::no shard was planned but linux-test is $TEST_RESULT"; exit 1; }
@@ -587,7 +599,7 @@ jobs:
           ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -MinimumTotal $floor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # What the shards together wrote to disk, the package step apart, stays within 10 MB (#2014).
+      # What the shards together wrote to disk stays within 10 MB (#2014).
       - name: Hold the run to its disk-write limit
         if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
         shell: pwsh
@@ -810,14 +822,6 @@ jobs:
           $artifact = Get-PinnedPanGlossArtifact -RepositoryRoot (Get-Location).Path `
             -CacheDirectory (Join-Path (Get-Location).Path '.tmp/pangloss')
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
-
-      - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
-        if: env.CODE != 'false'
-        shell: pwsh
-        run: |
-          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
-          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime ${{ matrix.icu_rid }} -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test (full suite)
         if: env.CODE != 'false' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'

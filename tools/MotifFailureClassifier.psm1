@@ -77,15 +77,18 @@ function Get-MotifStillFailing {
 function Publish-MotifTestIssue {
     [CmdletBinding()]
     param(
-        [Parameter(Mandatory)][ValidateSet('Flaky', 'Broken')][string] $Kind,
+        [Parameter(Mandatory)][ValidateSet('Flaky', 'Broken', 'Nightly')][string] $Kind,
         [Parameter(Mandatory)][string] $TestName,
         [Parameter(Mandatory)][string] $RunUrl,
         [Parameter(Mandatory)][scriptblock] $Gh
     )
     $flaky = $Kind -eq 'Flaky'
     $label = if ($flaky) { 'flaky-test' } else { 'failing-test' }
-    $title = if ($flaky) { "Flaky test: $TestName" } else { "Failing test: $TestName" }
-    $what = if ($flaky) { 'Failed, then passed on a single rerun' } else { 'Failed, then failed again on a single rerun' }
+    $title, $what = switch ($Kind) {
+        'Flaky' { "Flaky test: $TestName", 'Failed, then passed on a single rerun' }
+        'Broken' { "Failing test: $TestName", 'Failed, then failed again on a single rerun' }
+        'Nightly' { "Nightly failure: $TestName", 'The nightly job failed' }
+    }
     $description = if ($flaky) { 'A test that failed and then passed on rerun' } else { 'A test that failed and failed again on rerun' }
     try {
         $found = (& $Gh @('issue', 'list', '--label', $label, '--state', 'open', '--search', "in:title `"$title`"", '--json', 'number,title', '--limit', '30')) | ConvertFrom-Json

@@ -1,10 +1,9 @@
 <#
   .SYNOPSIS
-  Fails when a CI run's shards together wrote more to disk than -LimitBytes, the portable package step apart.
+  Fails when a CI run's shards together wrote more to disk than -LimitBytes.
 
   .DESCRIPTION
-  Reads each shard's disk-writes.json under -ResultsDirectory. The limit covers everything but the package
-  preparation, which CI leaves on its disposable disk. A shard with no record fails too. Writes a shard could not
+  Reads each shard's disk-writes.json under -ResultsDirectory. A shard with no record fails too. Writes a shard could not
   count, such as those of a process that outlives its step, only warn: the check then holds what was counted.
 #>
 param(
@@ -34,13 +33,12 @@ $rows = foreach ($record in $records) {
     }
     $total += $record.Writes.grossBytes
     foreach ($row in @($record.Writes.steps)) {
-        if ($row.step -match '^portable package preparation( \(incomplete\))?$') { $total -= $row.grossBytes }
-        else { [pscustomobject]@{ Bytes = [long] $row.grossBytes; Step = $row.step; Shard = $record.Shard } }
+        [pscustomobject]@{ Bytes = [long] $row.grossBytes; Step = $row.step; Shard = $record.Shard }
     }
 }
 $rows = @($rows | Sort-Object Bytes -Descending)
 
-Write-Host ('Disk writes without the package step: {0:N0} bytes over {1} shard(s), limit {2:N0} bytes.' -f $total, $records.Count, $LimitBytes)
+Write-Host ('Disk writes: {0:N0} bytes over {1} shard(s), limit {2:N0} bytes.' -f $total, $records.Count, $LimitBytes)
 if ($total -gt $LimitBytes) {
     $largest = if ($rows) { "; the largest writer is $($rows[0].Step) ($($rows[0].Shard), $('{0:N0}' -f $rows[0].Bytes) bytes); compare disk-writes.json in artifact $($rows[0].Shard), which lists bytes by step (#2014)" }
     $problems.Add(("the run wrote {0:N0} bytes, over the limit of {1:N0} bytes{2}" -f $total, $LimitBytes, $largest))

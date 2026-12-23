@@ -52,6 +52,9 @@ try {
     Publish-MotifTestIssue -Kind Broken -TestName 'N.C.Fails' -RunUrl 'https://run' -Gh $none
     Assert-True (@($calls | Where-Object { $_ -like 'issue create --title Failing test: N.C.Fails --label failing-test*' }).Count -eq 1) 'A new broken test did not create an issue.'
     $calls.Clear()
+    Publish-MotifTestIssue -Kind Nightly -TestName 'package-windows' -RunUrl 'https://run' -Gh $none
+    Assert-True (@($calls | Where-Object { $_ -like 'issue create --title Nightly failure: package-windows --label failing-test --body The nightly job failed: package-windows*https://run' }).Count -eq 1) 'A failed nightly job did not create an issue.'
+    $calls.Clear()
     $open = { param($a) $calls.Add($a -join ' '); if ($a[1] -eq 'list') { '[{"number":7,"title":"Flaky test: N.C.Fails"},{"number":8,"title":"Flaky test: N.C.Fails2"}]' } }
     Publish-MotifTestIssue -Kind Flaky -TestName 'N.C.Fails' -RunUrl 'https://run' -Gh $open
     Assert-True (@($calls | Where-Object { $_ -like 'issue comment 7 *' }).Count -eq 1 -and @($calls | Where-Object { $_ -like 'issue create*' }).Count -eq 0) 'A known flaky test did not comment on its issue.'
