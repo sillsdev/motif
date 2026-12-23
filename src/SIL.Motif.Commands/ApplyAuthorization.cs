@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
@@ -18,6 +19,7 @@ using SIL.Motif.Projection.Store;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
@@ -198,7 +200,7 @@ internal static class ApplyAuthorization
 
         var recordedTrials = new Lazy<IReadOnlyList<Trials.RecordedTrial>>(() =>
             Trials.RecordedTrials(database, project, record.ProposalId));
-        var retargets = new Lazy<DeclaredRetargets?>(() => ProposalRetargets.Read(project, content));
+        var retargets = new Lazy<DeclaredRetargets?>(() => SavedRetargets(project, content));
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
@@ -213,8 +215,10 @@ internal static class ApplyAuthorization
             {
                 current = null;
                 if (candidate is not null && trial is not null)
-                    (current, beforeIncomplete, beforeQueued) =
-                        ReusedBeforeCorrectness(database, trial.JobId, assessments, candidate);
+                    (current, beforeIncomplete, beforeQueued) = ReusedBeforeCorrectness(database, trial.JobId,
+                        assessments, candidate, trial.Partitions?.FirstOrDefault(partition =>
+                            partition.AssessmentIds.Contains(candidate.AssessmentId, StringComparer.Ordinal))
+                            ?.WritingSystemId);
                 if (current is null && candidate is not null && baseline is not null)
                 {
                     current = assessments.FindLatestBaselineAssessment(
@@ -285,13 +289,33 @@ internal static class ApplyAuthorization
         };
     }
 
+    /// <summary>The replacements the Proposal declares, read against the saved project.</summary>
+    internal static DeclaredRetargets? SavedRetargets(ProjectLocator project, Proposal content) =>
+        !ProposalRetargets.Declares(content) ? null
+            : ProjectReadCache.ReadSaved(project, (_, cache) => ProposalRetargets.Read(cache, content));
+
+    /// <summary>The replacements a stored Proposal declares, or null when it declares none or cannot be read.</summary>
+    internal static DeclaredRetargets? SavedRetargets(MotifDatabase database, ProjectLocator project, string proposalId)
+    {
+        try
+        {
+            var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
+            return SavedRetargets(project, ProposalJsonParser.Parse(JobCommands.CanonicalProposalJson(record)));
+        }
+        catch (Exception exception) when (exception is KeyNotFoundException || Trials.IsUnreadableStoredProposal(exception))
+        {
+            return null;
+        }
+    }
+
     // The Trial's own before runs; a word or run missing from them is named.
-    private static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
-        MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate)
+    internal static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
+        MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate,
+        string? writingSystemId)
     {
         var job = new JobRepository(database).Get(jobId);
         if (job is null) return (null, "a Trial that used the before run is no longer stored", true);
-        var parseIds = TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds ?? [];
+        var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var queued = parseIds.Count > 0;
         var parts = new List<AssessmentRecord>();
         string? lost = null;

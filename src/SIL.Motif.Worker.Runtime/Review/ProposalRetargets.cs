@@ -1,14 +1,12 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Projects;
-using SIL.Motif.Commands.Store;
-using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Runner.Operations;
 
-namespace SIL.Motif.Commands;
+namespace SIL.Motif.Worker.Runtime.Review;
 
 /// <summary>Reads the allomorph replacements a Proposal's operations declare for approved analyses.</summary>
 internal static class ProposalRetargets
@@ -16,17 +14,28 @@ internal static class ProposalRetargets
     /// <summary>Where a bundle sits: its analysis, its morph position and every bundle of that analysis.</summary>
     internal sealed record BundlePlace(CanonicalId Analysis, int Index, IReadOnlyList<CanonicalId> Bundles);
 
-    /// <summary>The declared replacements read against the saved project, or null when the Proposal declares none.</summary>
-    internal static DeclaredRetargets? Read(ProjectLocator project, Proposal content) =>
-        !content.Operations.Any(IsRetarget) ? null : ProjectReadCache.ReadSaved(project, (_, cache) =>
-        {
-            var bundles = cache.ServiceLocator.GetInstance<IWfiMorphBundleRepository>();
-            return From(content.Operations, id =>
-                bundles.TryGetObject(id.ToGuid(), out var bundle) && bundle.Owner is IWfiAnalysis analysis
-                    ? new BundlePlace(CanonicalId.FromGuid(analysis.Guid), analysis.MorphBundlesOS.IndexOf(bundle),
-                        [.. analysis.MorphBundlesOS.Select(item => CanonicalId.FromGuid(item.Guid))])
-                    : null);
-        });
+    /// <summary>Whether the Proposal declares any replacement, so a project must be read to place it.</summary>
+    internal static bool Declares(Proposal content) => content.Operations.Any(IsRetarget);
+
+    /// <summary>The declared replacements read against a project, or null when the Proposal declares none.</summary>
+    internal static DeclaredRetargets? Read(LcmCache cache, Proposal content)
+    {
+        if (!Declares(content)) return null;
+        var bundles = cache.ServiceLocator.GetInstance<IWfiMorphBundleRepository>();
+        return From(content.Operations, id =>
+            bundles.TryGetObject(id.ToGuid(), out var bundle) && bundle.Owner is IWfiAnalysis analysis
+                ? new BundlePlace(CanonicalId.FromGuid(analysis.Guid), analysis.MorphBundlesOS.IndexOf(bundle),
+                    [.. analysis.MorphBundlesOS.Select(item => CanonicalId.FromGuid(item.Guid))])
+                : null);
+    }
+
+    /// <summary>The declared replacements read against a Trial's Baseline file, or null when it cannot be read.</summary>
+    internal static DeclaredRetargets? ReadBaseline(string? baselineFile, Proposal content)
+    {
+        if (!Declares(content) || baselineFile is null || !File.Exists(baselineFile)) return null;
+        using var baseline = BaselineReadScope.Open(baselineFile);
+        return Read(baseline.Cache, content);
+    }
 
     /// <summary>
     /// The replacements by analysis. An analysis that any other operation names, directly or through one of its

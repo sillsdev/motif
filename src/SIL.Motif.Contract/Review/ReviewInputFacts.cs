@@ -33,6 +33,9 @@ public sealed record ReviewCaseFacts(
     IReadOnlyList<ReviewAssertion> Assertions, IReadOnlyList<ReviewMembership> Memberships)
 {
     public bool IdentityAvailable { get; init; }
+
+    /// <summary>By assertion id, the reading that keeps it once the Proposal's declared retarget is made.</summary>
+    public IReadOnlyDictionary<string, SIL.Motif.Contract.Responses.ApprovedMorphology>? Retargeted { get; init; }
 }
 
 /// <summary>One observed loss of a frozen reading identity.</summary>

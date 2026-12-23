@@ -67,6 +67,13 @@ public static class OverviewCommand
                 System.Text.Json.JsonSerializer.Serialize(set.Baseline, MotifJson.CreateOptions()))
                 return CommandOutcome<OverviewResponse>.Refused(new Refusal("assessment.invalid-evidence",
                     FailureReason.Refused, "The Trial's Assessment does not match its evidence set."));
+            var others = set.OtherWritingSystemRootIds.Select(id => TryRead(assessments, id, includeWordContext)).ToArray();
+            if (others.Any(record => record is null || record.ProposalId != root.ProposalId ||
+                record.ProposalIntentDigest != root.ProposalIntentDigest || record.BaselineToken != root.BaselineToken))
+                return CommandOutcome<OverviewResponse>.Refused(new Refusal("assessment.invalid-evidence",
+                    FailureReason.Refused, "The Trial's Assessment does not match its evidence set."));
+            root = WritingSystemEvidence.Worst([.. new[] { root }.Concat(others.Cast<AssessmentRecord>())
+                .Select(record => ((AssessmentRecord?)null, record))]).After;
             var replacements = set.ReplacementAssessmentIds.Select(id => TryRead(assessments, id, includeWordContext)).ToArray();
             if (replacements.Any(record => record is null || record.ProposalId != root.ProposalId ||
                 record.ProposalIntentDigest != root.ProposalIntentDigest || record.BaselineToken != root.BaselineToken))

@@ -80,7 +80,14 @@ internal static class TrialExpectationCheck
     /// <param name="QueuedGoldDoubled">The expect-gold-doubled lines the Trial was queued with.</param>
     /// <param name="InventoryGap">Why phoneme-inventory rejections leave the declared gate unproved, or null.</param>
     internal sealed record GateContext(IReadOnlyList<ResolvedGateSet> Sets, IReadOnlyCollection<string> IntendedLosses,
-        IReadOnlyList<string>? QueuedGoldDoubled = null, string? InventoryGap = null);
+        IReadOnlyList<string>? QueuedGoldDoubled = null, string? InventoryGap = null)
+    {
+        /// <summary>The deltas of each writing system, or null when the forms are one writing system's.</summary>
+        public IReadOnlyList<IReadOnlyList<ReadingDeltaForm>>? Sides { get; init; }
+
+        /// <summary>The words some writing system did not finish, whatever another one did with them.</summary>
+        public IReadOnlyCollection<string>? Unjudged { get; init; }
+    }
 
     /// <summary>Evaluates the delta; the manifests are already parsed with <see cref="Parse"/>.</summary>
     internal static Held Evaluate(IReadOnlyList<ReadingDeltaForm> forms, ReadingDeltaCounts counts,
@@ -89,8 +96,11 @@ internal static class TrialExpectationCheck
         IReadOnlyList<ReadingCoverageGap> gaps, GateContext gate, string? notCurrent = null,
         IReadOnlyList<string>? trialWordSources = null)
     {
-        // A known non-word that stopped parsing needs no manifest row.
-        var judged = forms.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))
+        // A manifest row names a word, so it holds the joined delta; the declared sets judge each writing system.
+        var sides = gate.Sides ?? [forms];
+        // A known non-word that stopped parsing needs no manifest row, which excuses its own writing system alone.
+        var judged = SharedSpelling.Join([.. sides.SelectMany(side => side)
+                .Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected))])
             .Select(form => (Word: keepCase ? form.Word : ManifestWriter.ManifestWord(form.Word), Form: form))
             .GroupBy(item => item.Word, StringComparer.Ordinal).Select(group => group.First()).ToArray();
         var measured = forms.Select(form => keepCase ? form.Word : ManifestWriter.ManifestWord(form.Word))
@@ -151,8 +161,8 @@ internal static class TrialExpectationCheck
         var overCap = parts.Count > 0;
         var capReason = overCap ? string.Create(CultureInfo.InvariantCulture, $"doubled {capped}{(patterned.Count > 0 ? $" ({patterned.Count} accepted by approved patterns)" : "")} > cap ") + string.Join(" and ", parts) : null;
 
-        var verdict = TrialGateVerdict.Judge(forms, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
-            waived.Keys.ToArray());
+        var verdict = TrialGateVerdict.Judge(sides, gate.Sets, gate.IntendedLosses, retiredRows is not null, keepCase,
+            waived.Keys.ToArray(), gate.Unjudged);
         string state;
         string? reason;
         if (notCurrent is not null)

@@ -10,6 +10,7 @@ using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
@@ -326,6 +327,89 @@ public sealed class ReviewTrialCaptureTests(PristineProjectFixture pristine)
             var gains = Assert.IsType<GainSummary>(new ReviewReportRepository(database).ReadManifest(id)!.Summary.Summary.Gains);
             Assert.True(gains.AttestedGained >= 1);
             Assert.True(gains.GeneratedGained >= 1);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ATrialReportKeepsAnApprovedAnalysisThatADeclaredRetargetCarriesToAnotherAllomorph()
+    {
+        string path, word, bundle, retired, replacement;
+        using (var cache = pristine.NewScratch())
+        {
+            var text = SeededProject.SeedText(cache, pristine.Seed);
+            word = SeededProject.AnalysedWordForm;
+            var services = cache.ServiceLocator;
+            var morph = services.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId)
+                .MorphBundlesOS[0];
+            var entry = (ILexEntry)morph.MorphRA.Owner;
+            IMoStemAllomorph other = null!;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                other = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(other);
+                other.Form.set_String(cache.DefaultVernWs, "replacement");
+            });
+            bundle = CanonicalId.FromGuid(morph.Guid).Value;
+            (retired, replacement) = (morph.MorphRA.Guid.ToString("D"), other.Guid.ToString("D"));
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+        var root = Directory.CreateTempSubdirectory("motif-review-retarget-").FullName;
+        try
+        {
+            var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
+            Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+            var draft = SIL.Motif.Commands.ProposalCommands.New(new(path, "1.0", "capture-revision", null), TestActors.Person);
+            Assert.True(draft.Succeeded, draft.Refusal?.Message);
+            var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+            using var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
+                MotifSchema.CurrentSchema, new Version(1, 0));
+            AddWordChange(new ProposalRepository(database), "unrelated");
+            var request = new EnqueueTrialRequest(path, "1.0", draft.Value!.ProposalId, Words: [word]);
+            var frozen = SIL.Motif.Commands.JobCommands.FreezeTrialProposal(request);
+            Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+            var words = SIL.Motif.Commands.JobCommands.ResolveTrialWords(frozen.Value!);
+            var captured = ReviewTrialCapture.Capture(frozen.Value!, words.Value, null);
+            Assert.True(captured.Succeeded, captured.Refusal?.Message);
+            var reference = captured.Value!.ReviewInputs!;
+            var inputs = ReviewInputArtifacts.Read(database, reference).Inputs;
+            var planned = Assert.Single(inputs.Cases, item => item.Word == word);
+            var approved = Assert.Single(planned.Assertions, assertion => assertion.Approved).Morphology!.Morphs;
+
+            var retarget = new
+            {
+                operationId = CanonicalId.Mint("operation/").Value,
+                kind = SIL.Motif.Runner.Operations.AllomorphRetargetOperationKinds.SetBundleMorph,
+                target = bundle,
+                after = new
+                {
+                    retiredForm = CanonicalId.FromGuid(Guid.Parse(retired)).Value,
+                    replacement = CanonicalId.FromGuid(Guid.Parse(replacement)).Value,
+                },
+            };
+            TrialReviewObservation Observe(string form) => new(planned.CaseKey, word, "complete",
+                new ParseWordEvidence("pangloss.parse-analysis", 0, word, 0, false, false, false,
+                    [new ParseAnalysis([.. approved.Select((morph, index) =>
+                        new ParseMorph(index == 0 ? form : morph.Form, morph.Msa, morph.InflType, null))])], []));
+            async Task<IReadOnlyList<ReviewFlagId>> Publish(string job, object[] operations)
+            {
+                new JobRepository(database).RecordInterrupted(job, inputs.ProjectKey, "trial",
+                    JsonSerializer.Serialize(new TrialJobInput(JsonSerializer.Serialize(new
+                    {
+                        contractVersions = operations.Length == 0
+                            ? new Dictionary<string, string>() : new Dictionary<string, string> { ["analysis"] = "1.0" },
+                        proposalId = draft.Value.ProposalId, operations,
+                    }), null, ReviewInputs: reference), MotifJson.CreateOptions()),
+                    "{}", "2026-01-01T00:00:00Z", JobStatus.Failed);
+                var ledger = new TrialReviewLedger(job, reference, [Observe(retired)], [Observe(replacement)], []);
+                var id = await new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job), ledger);
+                return [.. new ReviewReportRepository(database).ReadManifest(id)!.Summary.Summary.Flags.Select(flag => flag.Id)];
+            }
+
+            Assert.Contains(ReviewFlagId.ConfirmedReadingsLost, await Publish("job/undeclared", []));
+            Assert.DoesNotContain(await Publish("job/retargeted", [retarget]),
+                flag => flag is ReviewFlagId.ConfirmedReadingsLost or ReviewFlagId.NewWordFailures);
         }
         finally { Directory.Delete(root, recursive: true); }
     }

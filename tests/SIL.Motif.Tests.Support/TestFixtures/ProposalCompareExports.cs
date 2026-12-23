@@ -44,6 +44,9 @@ public static class ProposalCompareExports
 
         /// <summary>The phoneme inventory could not segment the word on the after side.</summary>
         public bool AfterRejected { get; init; }
+
+        /// <summary>The exact stored rows of both sides, replacing all the above; a null side holds no row for the word.</summary>
+        public (AssessedWord? Before, AssessedWord? After)? Rows { get; init; }
     }
 
     /// <summary>Records the project's current Baseline as the one <see cref="AddTrial"/> measures with the same fill.</summary>
@@ -84,7 +87,8 @@ public static class ProposalCompareExports
         string? parserBefore = null, string? parserAfter = null, IReadOnlyList<object>? operations = null,
         IReadOnlyList<string>? expectedLosses = null,
         IReadOnlyList<string>? expectedGoldDoubled = null, IReadOnlyList<JsonElement>? entryMerges = null,
-        IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false)
+        IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false,
+        IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -103,6 +107,7 @@ public static class ProposalCompareExports
             ExpectedLosses = expectedLosses,
             ExpectedGoldDoubled = expectedGoldDoubled,
             ExpectedGain = expectedGain,
+            ExpectedCapped = expectedCapped,
             Affected = frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null,
             Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
         };
@@ -118,7 +123,7 @@ public static class ProposalCompareExports
             command.ExecuteNonQuery();
         }
         SaveProposal(database, proposalId, proposalJson);
-        PublishExport(database, jobId, proposalId, forms, baseline, parserBefore, parserAfter, entryMerges);
+        PublishExport(database, jobId, proposalId, forms, baseline, parserBefore, parserAfter, entryMerges, freeze);
         return proposalId;
     }
 
@@ -154,7 +159,8 @@ public static class ProposalCompareExports
 
     /// <summary>Publishes the retained Assessments and ReviewReport provenance for <paramref name="jobId"/>.</summary>
     public static void PublishExport(MotifDatabase database, string jobId, string proposalId, IEnumerable<FormSpec> forms,
-        char baseline = 'a', string? parserBefore = null, string? parserAfter = null, IReadOnlyList<JsonElement>? entryMerges = null)
+        char baseline = 'a', string? parserBefore = null, string? parserAfter = null, IReadOnlyList<JsonElement>? entryMerges = null,
+        Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null)
     {
         var list = forms.ToList();
         var jobRepo = new JobRepository(database);
@@ -166,6 +172,7 @@ public static class ProposalCompareExports
         var cases = list.Select((spec, index) =>
             new ReviewPlannedCase("case/" + index, "key/" + spec.Form, spec.Form, spec.WritingSystemId, null, [], [])).ToArray();
         var inputs = new FrozenReviewInputs(job.ProjectKey, proposalId, "scope-" + jobId, "manifest-" + jobId, null, [], [], cases);
+        inputs = freeze?.Invoke(inputs) ?? inputs;
         var inputRef = ReviewInputArtifacts.Store(database,
             new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baselineToken });
 
@@ -197,6 +204,14 @@ public static class ProposalCompareExports
             foreach (var (spec, index) in group)
             {
                 var caseKey = "case/" + index;
+                if (spec.Rows is var (before, after))
+                {
+                    if (before is not null) beforeWords.Add(before);
+                    if (after is not null) afterWords.Add(after);
+                    beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, before?.Outcome ?? "not-measured", before?.Morphology));
+                    afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, after?.Outcome ?? "not-measured", after?.Morphology));
+                    continue;
+                }
                 var bEvidence = BuildEvidence(spec, spec.Before, spec.BeforeSignatures, withoutSignature: false);
                 var aEvidence = BuildEvidence(spec, spec.After, spec.AfterSignatures, spec.AfterReadingWithoutSignature);
 
