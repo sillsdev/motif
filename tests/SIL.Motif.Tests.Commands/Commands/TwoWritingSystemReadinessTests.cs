@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
@@ -200,6 +201,41 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
 
         Assert.Equal(1, card.Trial!.LostApproved);
         Assert.Equal([firstIsTheBadOne ? "cat" : "gato"], card.Trial.LostApprovedWords.Select(item => item.Word));
+    }
+
+    [Fact]
+    public void PendingNumbersCountASpellingOfTwoWritingSystemsAsOneWord()
+    {
+        Trial("trial", "2026-09-24T11:00:00Z", Before("cat", "gato"),
+            ("en", Record(_proposal, Row("cat", true))), ("es", Record(_proposal, Row("cat", false))));
+
+        var refusal = PendingNumbers(out var numbers);
+
+        Assert.Null(refusal);
+        Assert.Equal(1, numbers!.TouchedWordCount);
+        Assert.Equal(0, numbers.TouchedWordsCovered);
+    }
+
+    [Fact]
+    public void PendingNumbersRefuseABeforeRunTheyCannotCompare()
+    {
+        // The first writing system's before run holds one word twice, composed and decomposed.
+        var earlier = new[] { Before("caf\u00e9", "cafe\u0301"), Before("cat") };
+        Trial("trial", "2026-09-24T11:00:00Z", earlier[0],
+            ("en", Record(_proposal, Row("caf\u00e9", true))), ("es", Record(_proposal, Row("cat", true))));
+        BeforeRunsByWritingSystem("trial", ("en", earlier[0]), ("es", earlier[1]));
+
+        var refusal = PendingNumbers(out _);
+
+        Assert.Equal("review.numbers-unavailable", refusal?.Code);
+    }
+
+    private Refusal? PendingNumbers(out ReviewNumbersResponse? numbers)
+    {
+        var trial = Trials.LatestFor(_fixture.Database, _fixture.Project, _proposal.Id.Value,
+            FakeParser.ExecutablePath)!;
+        return PendingChangesWorkflow.PendingNumbers(_fixture.Database, _fixture.Project, trial, null,
+            trial.AssessmentIds[RegressionChecker.RequiredKind], 1, out numbers);
     }
 
     [Fact]

@@ -45,10 +45,12 @@ public static class ReviewNumbersCommand
             }
             catch (Exception exception) when (exception is ReportRefusalException or ComparisonRefusalException)
             {
-                return CommandOutcome<ReviewNumbersResponse>.Refused(new Refusal("review.numbers-unavailable",
-                    FailureReason.Refused, exception.Message));
+                return CommandOutcome<ReviewNumbersResponse>.Refused(Unavailable(exception));
             }
         });
+
+    internal static Refusal Unavailable(Exception exception) =>
+        new("review.numbers-unavailable", FailureReason.Refused, exception.Message);
 
     /// <summary>
     /// Adds up a Trial's writing systems, each against its own before run as Apply picks it, so a loss in any one of
@@ -60,6 +62,8 @@ public static class ReviewNumbersCommand
         var repository = new AssessmentRepository(database);
         var parts = new List<ReviewNumbersResponse>();
         var complete = true;
+        // A spelling in two writing systems is one word, covered only when each of them covers it.
+        var covered = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var side in writingSystems)
         {
             if (!side.AssessmentIds.TryGetValue(RegressionChecker.RequiredKind, out var id))
@@ -78,6 +82,11 @@ public static class ReviewNumbersCommand
                 if (before is not null) incomplete = null;
             }
             complete &= incomplete is null;
+            foreach (var word in after.Words ?? [])
+            {
+                var spelling = word.Word.Normalize(System.Text.NormalizationForm.FormD);
+                covered[spelling] = covered.GetValueOrDefault(spelling, true) && word.Correctness?.Status == "covered";
+            }
             parts.Add(Summarize(before, after, after.Selection.Words.Distinct(StringComparer.Ordinal).Count(),
                 retargets));
         }
@@ -86,7 +95,7 @@ public static class ReviewNumbersCommand
                 .FirstOrDefault(value => value != ReviewComparability.Compared, ReviewComparability.Compared);
         return new ReviewNumbersResponse(comparability, parts.Sum(part => part.SharedWordCount),
             parts.Sum(part => part.ApprovedKeptBefore), parts.Sum(part => part.ApprovedKeptAfter),
-            parts.Sum(part => part.TouchedWordCount), parts.Sum(part => part.TouchedWordsCovered),
+            covered.Count, covered.Values.Count(value => value),
             complete && parts.All(part => part.EvidenceComplete))
         {
             WordsLosingApprovedAnalysis =
