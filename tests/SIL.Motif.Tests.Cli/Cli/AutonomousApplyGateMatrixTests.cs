@@ -40,6 +40,7 @@ namespace SIL.Motif.Tests.Cli;
 /// </summary>
 public sealed partial class AutonomousApplyGateMatrixTests
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
     private const string ProductVersion = "1.0";
 
     [Theory]
@@ -63,7 +64,6 @@ public sealed partial class AutonomousApplyGateMatrixTests
     {
         using var fixture = new SqliteProjectFixture();
         var fwDataPath = fixture.Project;
-        using var parser = StandInParserWhenAbsent(fwDataPath);
         WriteGateConfiguration(fwDataPath);
         var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
         var key = ProjectWorkspaceKey.Compute(project);
@@ -100,7 +100,6 @@ public sealed partial class AutonomousApplyGateMatrixTests
     {
         using var fixture = new SqliteProjectFixture();
         var fwDataPath = fixture.Project;
-        using var parser = StandInParserWhenAbsent(fwDataPath);
         WriteGateConfiguration(fwDataPath);
         var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
         var key = ProjectWorkspaceKey.Compute(project);
@@ -166,7 +165,6 @@ public sealed partial class AutonomousApplyGateMatrixTests
         };
         using var fixture = new SqliteProjectFixture();
         var fwDataPath = fixture.Project;
-        using var parser = StandInParserWhenAbsent(fwDataPath);
         WriteGateConfiguration(fwDataPath, shape, declareNegative: scenario != "negative-undeclared");
         var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
         var key = ProjectWorkspaceKey.Compute(project);
@@ -250,7 +248,6 @@ public sealed partial class AutonomousApplyGateMatrixTests
     {
         using var fixture = new SqliteProjectFixture();
         var fwDataPath = fixture.Project;
-        using var parser = StandInParserWhenAbsent(fwDataPath);
         WriteGateConfiguration(fwDataPath);
         var project = new ProjectLocator(fwDataPath, Path.GetFileNameWithoutExtension(fwDataPath));
         var key = ProjectWorkspaceKey.Compute(project);
@@ -521,19 +518,5 @@ public sealed partial class AutonomousApplyGateMatrixTests
         command.Parameters.AddWithValue("$hash", Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json))));
         command.Parameters.AddWithValue("$id", reportId.Value);
         command.ExecuteNonQuery();
-    }
-
-    private static IDisposable StandInParserWhenAbsent(string fwDataPath)
-    {
-        if (HostPlatform.IsWindows || PanGlossExecutable.TryLocate() is not null) return new NoScope();
-        var path = Path.Combine(Path.GetDirectoryName(fwDataPath)!, "pangloss");
-        File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = path });
-    }
-
-    private sealed class NoScope : IDisposable
-    {
-        public void Dispose() { }
     }
 }

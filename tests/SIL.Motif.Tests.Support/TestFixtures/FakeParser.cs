@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Platform;
 using System.Text.Json;
 
@@ -36,6 +38,22 @@ internal static class FakeParser
             return path;
         }
     }
+
+    /// <summary>
+    /// The fake parser for this test where no parser is found, and nothing otherwise: a Trial that a test seeds
+    /// authorizes no Apply unless a PanGloss version can be read.
+    /// </summary>
+    internal static IDisposable? WhenNoneInstalled()
+    {
+        if (PanGlossExecutable.TryLocate() is not null) return null;
+        StandIn.Value = true;
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = ExecutablePath });
+    }
+
+    /// <summary>Whether this test's parser is the fake only because no parser is found.</summary>
+    internal static bool IsStandingIn => StandIn.Value;
+
+    private static readonly AsyncLocal<bool> StandIn = new();
 
     /// <summary>Tells the fake how to behave for candidates exported into this directory.</summary>
     internal static void Behave(string candidateDirectory, object behaviour) =>

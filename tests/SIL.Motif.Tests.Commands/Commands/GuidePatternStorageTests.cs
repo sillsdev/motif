@@ -32,6 +32,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatternFixture fixture)
     : IClassFixture<GuidePatternStorageTests.GuidePatternFixture>
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
     internal sealed record Seeded(string Path, string[] Msas, string Pos, string Wrong, Guid Wordform = default);
 
     /// <summary>Pre-built blank and single-pattern project snapshots restored per test to avoid rebuilding LcmCache and initial Apply.</summary>

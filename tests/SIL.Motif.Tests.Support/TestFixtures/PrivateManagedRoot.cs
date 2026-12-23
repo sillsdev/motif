@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using SIL.Motif.Host;
@@ -21,11 +20,11 @@ public static class PrivateManagedRoot
     /// </summary>
     public static IDisposable Use(string directory)
     {
-        var environment = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (DictionaryEntry entry in Environment.GetEnvironmentVariables())
-            environment[(string)entry.Key] = (string?)entry.Value;
-        environment[MotifSettings.WorkerRoot] = Path.Combine(directory, "managed-root");
-        return AmbientEnvironment.Push(environment);
+        // Only the root: a copy of the process environment here would hide what an outer push set.
+        return AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = Path.Combine(directory, "managed-root"),
+        });
     }
 
     /// <summary>

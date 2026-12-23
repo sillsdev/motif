@@ -43,6 +43,7 @@ namespace SIL.Motif.Tests.Cli;
 /// <summary>Shared project setup and helpers for the Apply promotion and gating tests, in the deterministic and real-parser classes.</summary>
 public abstract class ApplyPromotionGatingFixtureBase
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
     protected const string ProductVersion = "1.0";
     protected const string GrammarSha = "sha256:" + "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd";
 
@@ -227,21 +228,6 @@ public abstract class ApplyPromotionGatingFixtureBase
             command.Parameters.AddWithValue("$id", reportId.Value);
             command.ExecuteNonQuery();
         }
-    }
-
-    // A launchable stand-in parser when none is installed, so the report's parser pin can be current.
-    protected IDisposable StandInParserWhenAbsent()
-    {
-        if (HostPlatform.IsWindows || PanGlossExecutable.TryLocate() is not null) return new NoScope();
-        var path = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "pangloss");
-        File.WriteAllText(path, "#!/bin/sh\nexit 0\n");
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = path });
-    }
-
-    private sealed class NoScope : IDisposable
-    {
-        public void Dispose() { }
     }
 
     // The receipt a green Trial of this Proposal would write, bound to the Baseline as it stands now.

@@ -32,6 +32,7 @@ namespace SIL.Motif.Tests.Cli;
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNoneInstalled();
     [Theory]
     [InlineData("dry-run", true)]
     [InlineData("dry-run", false)]

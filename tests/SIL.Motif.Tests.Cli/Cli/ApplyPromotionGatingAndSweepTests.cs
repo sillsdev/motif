@@ -85,7 +85,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("autonomous-gate", "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         if (scenario != "missing-report")
         {
@@ -127,7 +126,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     public void APersonsApplyIsRefusedEvidenceAnotherBuildsTrialMadeUnlessForced(string recorded)
     {
         var proposalId = FinalizeAndTrial("other-build-evidence", "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         if (recorded == "another-source") StampStoredTrialsWithAnotherSource();
         else RemoveTheRunnersBuildFromStoredResults();
@@ -146,7 +144,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     public void ApplyProposalRefusesItsGateTrialWhenAnotherBuildMadeIt()
     {
         var proposalId = FinalizeAndTrial("gate-trial-other-build", "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         StampStoredTrialsWithAnotherSource();
 
@@ -222,7 +219,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         if (kind == "not-executable" && HostPlatform.IsWindows) return;
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("autonomous-gate-" + kind, "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "green");
         var unusable = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "unusable-pangloss");
@@ -253,7 +249,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("word-list-after-gate", "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "green");
         var greenJob = GateJobId(proposalId);
@@ -272,7 +267,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("affected-gate", "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "affected-green");
 
@@ -289,7 +283,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("agent-green-gate", "gate protected gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "green");
 
@@ -321,7 +314,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-parity", "declared parity gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordGate(proposalId, "green");
         var receipt = JsonSerializer.Deserialize<TrialReceipt>(File.ReadAllText(WriteReceipt(proposalId, "parity.receipt.json")),
             MotifJson.CreateOptions())!;
@@ -341,7 +333,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-after", "declared after gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha");
@@ -361,7 +352,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("declared-last", "declared last gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(proposalId, "loss-signed");
         DeclareExpectedLossesAfterTheTrial(proposalId, "alpha", "beta");
@@ -432,7 +422,6 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         WriteGateConfiguration();
         var id = FinalizeAndTrial("external-state", "proposal gloss");
-        using var parser = StandInParserWhenAbsent();
         RecordAssessment(id, GetRecord(id).IntentDigest!, "Correctness", ("alpha", true));
         RecordGate(id, "green");
         if (writingSystem)
