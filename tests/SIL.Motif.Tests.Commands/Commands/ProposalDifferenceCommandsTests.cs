@@ -265,13 +265,11 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     }
 
     [Fact]
-    public void TwoDifferentParsesOfOneFormInAnAssessmentAreRefusedRatherThanPickedAtRandom()
+    public void TwoDifferentParsesOfOneFormCannotBeRecordedInOneAssessment()
     {
-        using var fixture = new Fixture(_root, duplicateBefore: true);
+        var refusal = Assert.Throws<ArgumentException>(() => new Fixture(_root, duplicateBefore: true));
 
-        var outcome = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
-
-        Assert.Equal("difference.duplicate-parse-rows", outcome.Refusal!.Code);
+        Assert.Contains("lists each word once: 'sita'", refusal.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -188,7 +188,8 @@ public sealed class TrialWriteBudgetTests : IDisposable
             using (var checkCmd = checkConn.CreateCommand())
             {
                 checkCmd.CommandText = "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = 'wc-after';";
-                Assert.Equal(0L, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+                // Every word's work changed, so the Trial's layer lists every word once.
+                Assert.Equal((long)wordCount, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
                 checkCmd.CommandText = "SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId = $r AND CaseKey = $k AND Ordinal >= 0;";
                 checkCmd.Parameters.AddWithValue("$r", reportId.Value);
                 checkCmd.Parameters.AddWithValue("$k", "\u001fsection:parser-work");
@@ -401,8 +402,8 @@ public sealed class TrialWriteBudgetTests : IDisposable
                 checkCmd.CommandText = "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = $a;";
                 checkCmd.Parameters.AddWithValue("$a", afterAssessmentId);
                 var deltaWordRows = Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
-                Assert.True(deltaWordRows <= deltaSlice * 2 + 5,
-                    $"Expected unchanged enriched Baseline words omitted from the word layer, got {deltaWordRows} rows.");
+                // Every word's measured time differs from the Baseline's, so each has its own row in the Trial's layer.
+                Assert.Equal((long)wordCount, deltaWordRows);
             }
 
             Assert.Equal(0L, SidecarDeadDirsSize(database));

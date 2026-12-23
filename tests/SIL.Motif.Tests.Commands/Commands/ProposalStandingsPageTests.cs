@@ -116,8 +116,8 @@ public sealed class ProposalStandingsPageTests : IDisposable
         using (var connection = fixture.Database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "PRAGMA foreign_keys = OFF; UPDATE AssessedWords SET MorphologyJson = X'00' " +
-                "WHERE AssessmentId = (SELECT MIN(AssessmentId) FROM AssessedWords);";
+            command.CommandText = "UPDATE WordResults SET Readings = X'05' WHERE LayerId = " +
+                "(SELECT LayerId FROM Assessments ORDER BY AssessmentId LIMIT 1);";
             Assert.NotEqual(0, command.ExecuteNonQuery());
         }
         ProposalStandings Read() => ProposalStandingsCommand.Read(fixture.Database, fixture.Project,
