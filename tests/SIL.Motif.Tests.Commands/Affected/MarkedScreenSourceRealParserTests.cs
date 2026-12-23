@@ -663,6 +663,143 @@ public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pri
         }
     }
 
+    public enum SlotChange
+    {
+        FirstAffix,
+        LastAffixDeleted,
+        LastAffixLeavesSlot,
+        AffixGainsSlot,
+        SlotAndAffixCreatedTogether,
+        SlotBecomesObligatory,
+    }
+
+    // The template either loads already through another slot, or only through the slot that changes.
+    [RealParserTheory]
+    [InlineData(SlotChange.FirstAffix, true)]
+    [InlineData(SlotChange.FirstAffix, false)]
+    [InlineData(SlotChange.LastAffixDeleted, true)]
+    [InlineData(SlotChange.LastAffixDeleted, false)]
+    [InlineData(SlotChange.LastAffixLeavesSlot, true)]
+    [InlineData(SlotChange.LastAffixLeavesSlot, false)]
+    [InlineData(SlotChange.AffixGainsSlot, true)]
+    [InlineData(SlotChange.AffixGainsSlot, false)]
+    [InlineData(SlotChange.SlotAndAffixCreatedTogether, true)]
+    [InlineData(SlotChange.SlotAndAffixCreatedTogether, false)]
+    [InlineData(SlotChange.SlotBecomesObligatory, true)]
+    [InlineData(SlotChange.SlotBecomesObligatory, false)]
+    public void EveryWordAChangeToAnObligatorySlotChangesIsInTheSet(SlotChange change, bool templateHasAnotherSlot)
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "t", "u", "b", "a", "n", "o");
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        Proposal Apply(IReadOnlyList<OperationEnvelope> operations)
+        {
+            var proposal = new Proposal(new Dictionary<string, string> { ["lists"] = "1.0", ["lexical"] = "1.0", ["grammar"] = "1.0" },
+                CanonicalId.Mint(), null, operations);
+            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "screen", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+            return proposal;
+        }
+        CanonicalId Created(IReadOnlyList<OperationEnvelope> operations, string kind) =>
+            Apply(operations).Operations.First(operation => operation.Kind == kind).EntityId!.Value;
+        CanonicalId Category(string name) => Created(AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent(name, ws, name[..1])), CmPossibilityListPossibilitiesOperationKinds.Create);
+        IReadOnlyList<OperationEnvelope> Entry(string form, Guid morphType, LexicalEntryMsa msa) => AuthorLexicalEntryComposer.Build(cache,
+            new AuthorLexicalEntryIntent(form, vern, CanonicalId.FromGuid(morphType), form, ws, msa));
+        var verb = Category("Verb");
+        var noun = Category("Noun");
+        CanonicalId Slot(string name, bool optional) => Created(AuthorAffixSlotComposer.Build(cache,
+            new AuthorAffixSlotIntent(verb, name, ws, optional)), PartOfSpeechAffixSlotsOperationKinds.Create);
+        LexicalEntryMsa Inflectional(params CanonicalId[] slots) => new(LexicalEntryMsaKind.Inflectional, verb, Slots: slots);
+        Apply(Entry("tub", MoMorphTypeTags.kguidMorphStem, new LexicalEntryMsa(LexicalEntryMsaKind.Stem, verb)));
+        Apply(Entry("ban", MoMorphTypeTags.kguidMorphStem, new LexicalEntryMsa(LexicalEntryMsaKind.Stem, noun)));
+
+        var slots = new List<CanonicalId>();
+        if (templateHasAnotherSlot)
+        {
+            slots.Add(Slot("PAST", false));
+            Apply(Entry("o", MoMorphTypeTags.kguidMorphSuffix, Inflectional(slots[0])));
+        }
+        var createdTogether = change == SlotChange.SlotAndAffixCreatedTogether;
+        CanonicalId number = default;
+        if (!createdTogether)
+        {
+            number = Slot("NUM", change == SlotChange.SlotBecomesObligatory);
+            slots.Add(number);
+        }
+        var template = Created(AuthorAffixTemplateComposer.Build(cache,
+            new AuthorAffixTemplateIntent(verb, "T", ws, [], slots, true)), PartOfSpeechAffixTemplatesOperationKinds.Create);
+        CanonicalId affixEntry = default;
+        if (change is SlotChange.LastAffixDeleted or SlotChange.LastAffixLeavesSlot or SlotChange.SlotBecomesObligatory)
+            affixEntry = Created(Entry("a", MoMorphTypeTags.kguidMorphSuffix, Inflectional(number)), LexDbEntriesOperationKinds.Create);
+        else if (change == SlotChange.AffixGainsSlot)
+            affixEntry = Created(Entry("a", MoMorphTypeTags.kguidMorphSuffix, Inflectional()), LexDbEntriesOperationKinds.Create);
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        CanonicalId Msa() => CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexEntryRepository>()
+            .GetObject(affixEntry.ToGuid()).MorphoSyntaxAnalysesOC.Single().Guid);
+        OperationEnvelope On(string kind, CanonicalId target, object payload) =>
+            new(CanonicalId.Mint(), kind, target: target, after: JsonSerializer.SerializeToElement(payload));
+
+        var beforeCopy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, beforeCopy);
+            var baseline = Path.Combine(beforeCopy, Path.GetFileName(cache.ProjectId.Path));
+            var operations = new List<OperationEnvelope>();
+            void Change(IReadOnlyList<OperationEnvelope> next) => operations.AddRange(Apply(next).Operations);
+            switch (change)
+            {
+                case SlotChange.FirstAffix:
+                    Change(Entry("a", MoMorphTypeTags.kguidMorphSuffix, Inflectional(number)));
+                    break;
+                case SlotChange.LastAffixDeleted:
+                    Change(DeleteLexicalEntryComposer.Build(cache, new DeleteLexicalEntryIntent(affixEntry)));
+                    break;
+                case SlotChange.LastAffixLeavesSlot:
+                    Change([On(MoInflAffMsaSlotsOperationKinds.RemoveRefSlots, Msa(), new { member = number.Value })]);
+                    break;
+                case SlotChange.AffixGainsSlot:
+                    Change([On(MoInflAffMsaSlotsOperationKinds.AddRefSlots, Msa(), new { member = number.Value })]);
+                    break;
+                case SlotChange.SlotAndAffixCreatedTogether:
+                    var slot = AuthorAffixSlotComposer.Build(cache, new AuthorAffixSlotIntent(verb, "NUM", ws, false));
+                    Change(slot);
+                    number = slot.First(operation => operation.Kind == PartOfSpeechAffixSlotsOperationKinds.Create).EntityId!.Value;
+                    Change([new(CanonicalId.Mint(), MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots, target: template,
+                        after: JsonSerializer.SerializeToElement(new { member = number.Value }),
+                        placement: templateHasAnotherSlot ? new Placement(slots[0], null) : null)]);
+                    Change(Entry("a", MoMorphTypeTags.kguidMorphSuffix, Inflectional(number)));
+                    break;
+                case SlotChange.SlotBecomesObligatory:
+                    Change([On(MoInflAffixSlotOptionalOperationKinds.SetOptional, number, new { value = false })]);
+                    break;
+            }
+            new FwDataProjectLoader().SavePrivate(cache);
+            var after = cache.ProjectId.Path;
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            var marks = AffectedMarks.Compute(operations, before, cache);
+
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            string[] words = ["tub", "tubo", "tuba", "tuboa", "ban"];
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, words, null), _ => { }, default);
+            var set = AffectedSet.Compute(AffectedSet.Universe(words, []), marks, answered).Rows.Select(row => row.Form).ToHashSet();
+
+            string Readings(string path, string word) =>
+                string.Join("\n", Analyses(invoker, path, word).Select(analysis => JsonSerializer.Serialize(analysis)).Order(StringComparer.Ordinal));
+            var changed = words.Where(word => Readings(baseline, word) != Readings(after, word)).ToHashSet();
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Empty(answered.Fallbacks);
+            Assert.NotEmpty(changed);
+            Assert.True(changed.IsSubsetOf(set), $"changed [{string.Join(' ', changed)}] set [{string.Join(' ', set)}]");
+            Assert.False(set.Contains("ban"), "the noun keeps its readings");
+        }
+        finally
+        {
+            if (Directory.Exists(beforeCopy)) Directory.Delete(beforeCopy, recursive: true);
+        }
+    }
+
     private static IReadOnlyList<object> Analyses(PanGlossInvoker invoker, string path, string word)
     {
         var outcome = new PanGlossTracer(invoker).TraceAsync(path, word, CancellationToken.None).GetAwaiter().GetResult();

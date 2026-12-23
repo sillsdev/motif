@@ -313,9 +313,15 @@ public static class MarkRules
         var baseline = sides[0].Cache.ServiceLocator.ObjectRepository;
         var environmentOnly = ObjectMarks.EnvironmentListEdit(operation, sides.Select(side => side.Cache).ToArray());
         var newEntryPart = ObjectMarks.IsPartOfNewEntry(targetId, sides[0].Cache, sides[1].Cache);
+        var reshaped = rule.Family == MarkFamily.Follow
+            ? ObjectMarks.TemplatesOfSlotsStartingOrStoppingToLoad([.. objects.Select(item => item.Id)], sides[0].Cache, sides[1].Cache)
+            : [];
         foreach (var (cache, found) in sides)
         {
             var repository = cache.ServiceLocator.ObjectRepository;
+            foreach (var id in reshaped)
+                if (repository.TryGetObject(id, out var template))
+                    ObjectMarks.Walk(cache, template, found, WalkMode.Target);
             foreach (var (id, deep) in objects)
             {
                 if (!repository.TryGetObject(id, out var obj)) continue;
