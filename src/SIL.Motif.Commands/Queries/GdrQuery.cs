@@ -38,7 +38,7 @@ public static class GdrQuery
     public static CommandOutcome<GdrListResponse> List(GdrListRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var whole = ListWhole(request);
+        var whole = ReadList(request, stored: true);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
         return ReadPaging.Page(all, all.Records.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath, actor,
@@ -50,7 +50,7 @@ public static class GdrQuery
     public static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var whole = ShowWhole(request);
+        var whole = ShowForPrinting(request);
         if (!whole.Succeeded) return whole;
         var all = whole.Value!;
         return ReadPaging.Page(all, all.Discussion.Count, request.Limit, request.Cursor, request.Out, request.Force, request.ProjectPath, actor,
@@ -65,7 +65,7 @@ public static class GdrQuery
     public static CommandOutcome<string> ShowMarkdown(GdrShowRequest request, string projectName, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        var shown = ShowWhole(request with { Limit = null, Cursor = null });
+        var shown = ShowForPrinting(request with { Limit = null, Cursor = null });
         if (!shown.Succeeded) return CommandOutcome<string>.Refused(shown.Refusal!);
         var text = new SIL.Motif.Host.Gdr.GdrMarkdownView(shown.Value!, projectName).Text;
         var abbreviation = shown.Value!.Record.Abbreviation;
@@ -103,7 +103,10 @@ public static class GdrQuery
     }
 
     /// <summary>Lists every record, for the callers that edit the Guide or draw it whole; with no Baseline the list is empty and says so.</summary>
-    public static CommandOutcome<GdrListResponse> ListWhole(GdrListRequest request)
+    public static CommandOutcome<GdrListResponse> ListWhole(GdrListRequest request) => ReadList(request, stored: false);
+
+    // Only what prints reads the Baseline's stored file; what edits the Guide reads the project.
+    private static CommandOutcome<GdrListResponse> ReadList(GdrListRequest request, bool stored)
     {
         ArgumentNullException.ThrowIfNull(request);
         return ProjectStoreCommand.ReadExisting(request.ProjectPath,
@@ -114,16 +117,21 @@ public static class GdrQuery
             if (request.ExpectedBaseline is { } expected && expected != baseline?.Token) return BaselineChanged<GdrListResponse>();
             if (baseline is null) return CommandOutcome<GdrListResponse>.Success(new(false, []));
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrListResponse>();
+            var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
+            if (stored && GuideReadFile.TryList(baseline.FwDataPath, projectName) is { } kept)
+                return CommandOutcome<GdrListResponse>.Success(kept with { Baseline = baseline.Token, IsStale = IsStale(project, baseline) });
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             try
             {
-                return CommandOutcome<GdrListResponse>.Success(new(true, GdrReader.List(reader.Cache))
+                var listed = new GdrListResponse(true, GdrReader.List(reader.Cache))
                 {
                     Baseline = baseline.Token,
                     IsStale = IsStale(project, baseline),
                     UsesOldListName = GdrReader.UsesOldListName(reader.Cache),
                     Warnings = GdrReader.ListWarnings(reader.Cache),
-                });
+                };
+                if (stored) GuideReadFile.TryWrite(baseline.FwDataPath, projectName, reader.Cache, StyleCatalogs.For(baseline.FwDataPath, baseline.Token));
+                return CommandOutcome<GdrListResponse>.Success(listed);
             }
             catch (GdrRefusalException refused)
             {
@@ -358,12 +366,12 @@ public static class GdrQuery
     /// A section as <see cref="ShowWhole(GdrShowRequest)"/> reads it, with the operations of the as-of Draft it was laid over (none without one).
     /// A section the as-of Draft adds is found there first, then the Baseline.
     /// </summary>
-    internal static CommandOutcome<GdrShownWithOperations> ShowWithOperations(GdrShowRequest request)
+    internal static CommandOutcome<GdrShownWithOperations> ShowWithOperations(GdrShowRequest request, bool stored = false)
     {
         if (!string.IsNullOrWhiteSpace(request.AsOf) && !string.IsNullOrWhiteSpace(request.Id) &&
             ShowStaged(request) is { } staged)
             return CommandOutcome<GdrShownWithOperations>.Success(staged);
-        var shown = Show(request, StyleCatalogs);
+        var shown = Show(request, StyleCatalogs, stored);
         if (!shown.Succeeded) return CommandOutcome<GdrShownWithOperations>.Refused(shown.Refusal!);
         if (string.IsNullOrWhiteSpace(request.AsOf))
             return CommandOutcome<GdrShownWithOperations>.Success(new GdrShownWithOperations(shown.Value!, []));
@@ -376,6 +384,12 @@ public static class GdrQuery
                 ? CommandOutcome<GdrShownWithOperations>.Success(new GdrShownWithOperations(GdrAsOf.Apply(shown.Value!, operations.Value!), operations.Value!))
                 : CommandOutcome<GdrShownWithOperations>.Refused(operations.Refusal!);
         });
+    }
+
+    private static CommandOutcome<GdrShowResponse> ShowForPrinting(GdrShowRequest request)
+    {
+        var shown = ShowWithOperations(request, stored: true);
+        return shown.Succeeded ? CommandOutcome<GdrShowResponse>.Success(shown.Value!.Section) : CommandOutcome<GdrShowResponse>.Refused(shown.Refusal!);
     }
 
     // The section the as-of Draft adds, read from a scratch project; null when there is none.
@@ -397,7 +411,7 @@ public static class GdrQuery
         return looked.Succeeded ? looked.Value!.Found : null;
     }
 
-    internal static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request, GdrStyleCatalogCache styleCatalogs)
+    internal static CommandOutcome<GdrShowResponse> Show(GdrShowRequest request, GdrStyleCatalogCache styleCatalogs, bool stored = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         if (string.IsNullOrWhiteSpace(request.Id))
@@ -410,11 +424,15 @@ public static class GdrQuery
             if (request.ExpectedBaseline is { } expected && expected != baseline?.Token) return BaselineChanged<GdrShowResponse>();
             if (baseline is null) return NoBaseline<GdrShowResponse>(request.ProjectPath);
             if (!File.Exists(baseline.FwDataPath)) return BaselineUnavailable<GdrShowResponse>();
+            var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
+            if (stored && GuideReadFile.TryShow(baseline.FwDataPath, projectName, id) is { } kept)
+                return CommandOutcome<GdrShowResponse>.Success(kept with { Baseline = baseline.Token, IsStale = IsStale(project, baseline) });
             using var reader = BaselineReadCache.Open(baseline.FwDataPath);
             try
             {
-                var shown = GdrReader.Show(reader.Cache, id, Path.GetFileNameWithoutExtension(request.ProjectPath),
-                    styleCatalogs.For(baseline.FwDataPath, baseline.Token));
+                var styleCatalog = styleCatalogs.For(baseline.FwDataPath, baseline.Token);
+                var shown = GdrReader.Show(reader.Cache, id, projectName, styleCatalog);
+                if (stored && shown is not null) GuideReadFile.TryWrite(baseline.FwDataPath, projectName, reader.Cache, styleCatalog);
                 return shown is null
                     ? NotFound<GdrShowResponse>(id)
                     : CommandOutcome<GdrShowResponse>.Success(shown with { Baseline = baseline.Token, IsStale = IsStale(project, baseline) });
