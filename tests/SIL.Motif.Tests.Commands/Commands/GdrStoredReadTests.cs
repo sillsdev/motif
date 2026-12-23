@@ -83,6 +83,22 @@ public sealed class GdrStoredReadTests(PristineProjectFixture pristine) : IDispo
     }
 
     [Fact]
+    public void ADraftLaidOverAStoredSectionReadsAsItDoesOverTheProject()
+    {
+        var path = Build("as-of");
+        var staged = GdrEditCommands.Decide(new GdrDecideRequest(path, "GDR-1", "this", "that", "because"), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var baseline = BaselineFile(path);
+        File.Delete(GuideReadFile.PathFor(baseline));
+        var request = new GdrShowRequest(path, "GDR-1", AsOf: staged.Value!.DraftName);
+        var fromProject = Printed(GdrQuery.Show(request, TestActors.Person));
+        Assert.Contains("because", fromProject.Markdown);
+        File.WriteAllText(baseline, "not a project");
+
+        Assert.Equal(fromProject, Printed(GdrQuery.Show(request, TestActors.Person)));
+    }
+
+    [Fact]
     public void ADamagedFileIsReadFromTheProjectAndWrittenAgain()
     {
         var path = Build("damaged");
