@@ -3,13 +3,13 @@ using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Host.Sources;
 
-/// <summary>A disposable SQLite generation built without holding the project database's write lock.</summary>
+/// <summary>A disposable in-memory SQLite generation built without holding the project database's write lock.</summary>
 public sealed class SourceIndexStage : IDisposable
 {
-    private SourceIndexStage(string path, SourceIndexState state) { Path = path; State = state; }
+    private SourceIndexStage(SqliteConnection connection, SourceIndexState state) { Connection = connection; State = state; }
 
-    /// <summary>The private temporary database containing this generation.</summary>
-    public string Path { get; }
+    /// <summary>The private in-memory database containing this generation.</summary>
+    internal SqliteConnection Connection { get; }
 
     /// <summary>The generation binding copied at publication.</summary>
     public SourceIndexState State { get; private set; }
@@ -36,6 +36,7 @@ public sealed class SourceIndexStage : IDisposable
     {
         private readonly SourceIndexStage _stage;
         private readonly SqliteConnection _connection;
+        // Once sealed, the stage owns this connection.
         private readonly SqliteTransaction _transaction;
         private readonly StageWriter _writer;
         private readonly bool _hasPrevious;
@@ -44,15 +45,12 @@ public sealed class SourceIndexStage : IDisposable
         internal Builder(SourceIndexState state, string? previousDatabasePath)
         {
             state = state with { SourceId = state.SourceId.ToUpperInvariant() };
-            var path = MachineScope.UniqueScratch("motif-source-stage-", ".sqlite");
-            _stage = new SourceIndexStage(path, state);
+            _connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
+                { DataSource = ":memory:", Pooling = false, ForeignKeys = true }.ToString());
+            _stage = new SourceIndexStage(_connection, state);
             try
             {
-                _connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
-                    { DataSource = path, Pooling = false, ForeignKeys = true }.ToString());
                 _connection.Open();
-                // The file is private and thrown away on any failure, so durability buys nothing here.
-                Execute("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;");
                 if (previousDatabasePath is not null)
                 {
                     using var attach = _connection.CreateCommand();
@@ -154,13 +152,12 @@ public sealed class SourceIndexStage : IDisposable
             return _stage;
         }
 
-        /// <summary>Abandons an unfinished staging database and removes its file.</summary>
+        /// <summary>Abandons an unfinished staging database.</summary>
         public void Dispose()
         {
             _writer?.Dispose();
             _transaction?.Dispose();
-            _connection?.Dispose();
-            if (!_completed) File.Delete(_stage.Path);
+            if (!_completed) _connection.Dispose();
         }
 
         private void Execute(string sql)
@@ -214,6 +211,6 @@ public sealed class SourceIndexStage : IDisposable
         }
     }
 
-    /// <summary>Removes the private staging file after publication or abandonment.</summary>
-    public void Dispose() => File.Delete(Path);
+    /// <summary>Frees the staged generation after publication or abandonment.</summary>
+    public void Dispose() => Connection.Dispose();
 }

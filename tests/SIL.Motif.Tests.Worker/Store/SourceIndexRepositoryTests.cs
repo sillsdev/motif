@@ -37,12 +37,11 @@ public sealed class SourceIndexRepositoryTests : IDisposable
         var repository = new SourceIndexRepository(database);
         Publish(repository, "one");
         Assert.Throws<SqliteException>(() => repository.Publish(State("bad"), [Passage()], [], [Place(0)]));
-        using var stage = SourceIndexStage.Create(State("two"), [new("chapter", "MAT 5", "hash", 1, 1)], [Wordform()], [Place(0)]);
-        using (var corrupt = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = stage.Path, Pooling = false }.ToString()))
+        using var stage = SourceIndexStage.Create(State("two"), [new("chapter", "MAT 5", "other", 1, 1)], [Wordform()], [Place(7)]);
+        using (var command = stage.Connection.CreateCommand())
         {
-            corrupt.Open();
-            using var command = corrupt.CreateCommand();
-            command.CommandText = "DROP TABLE SourceWordPlaces;";
+            // The state is copied last, so every row has been rewritten when the copy fails.
+            command.CommandText = "DROP TABLE SourceIndexState;";
             command.ExecuteNonQuery();
         }
         Assert.Throws<SqliteException>(() => repository.Publish(stage));
@@ -155,6 +154,37 @@ public sealed class SourceIndexRepositoryTests : IDisposable
         Publish(repository, "one");
         Assert.Throws<InvalidDataException>(() => repository.Publish(State("bad"), [Passage()], [Wordform()], [Place(0)]));
         Assert.Equal("one", repository.ReadState("source")!.Generation);
+    }
+
+    [Fact]
+    public void RepublicationWritesOnlyTheRowsThatDiffer()
+    {
+        using var database = Open();
+        var repository = new SourceIndexRepository(database);
+        SourcePassage[] passages = [new("a", "a", "hash-a", 1, 1), new("b", "b", "hash-b", 1, 1)];
+        SourceWordPlace[] places = [new("a", 1, "a#1", "1", "Word", "word"), new("b", 1, "b#1", "1", "Word", "word")];
+        Assert.True(repository.Publish(State("one"), passages, [Wordform()], places));
+        Execute(database, "CREATE TABLE Written (Name TEXT);" + string.Concat(
+            new[] { "SourcePassages", "SourceWordforms", "SourceWordPlaces" }.SelectMany(table =>
+                new[] { "INSERT", "UPDATE", "DELETE" }.Select(verb => $"CREATE TRIGGER Log{table}{verb} AFTER {verb} ON {table} " +
+                    $"BEGIN INSERT INTO Written VALUES ('{verb} {table} ' || {(verb == "DELETE" ? "OLD" : "NEW")}.SourceId); END;"))));
+
+        Assert.True(repository.Publish(State("two"), passages, [Wordform()], places));
+        Assert.Equal(0L, Execute(database, "SELECT COUNT(*) FROM Written;"));
+
+        Assert.True(repository.Publish(State("three"), [passages[0], passages[1] with { ContentHash = "hash-b2" }],
+            [Wordform()], [places[0], places[1] with { Surface = "word" }]));
+        Assert.Equal("DELETE SourceWordPlaces source,INSERT SourceWordPlaces source,UPDATE SourcePassages source",
+            (string)Execute(database, "SELECT group_concat(Name) FROM (SELECT Name FROM Written ORDER BY Name);")!,
+            ignoreCase: true);
+    }
+
+    private static object? Execute(MotifDatabase database, string sql)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        return command.ExecuteScalar();
     }
 
     private MotifDatabase Open()
