@@ -216,6 +216,32 @@ public static class Trials
         return byAssessment;
     }
 
+    /// <summary>What one completed Trial recorded: every Assessment, and the writing system of each.</summary>
+    internal sealed record RecordedTrial(IReadOnlyList<string> AssessmentIds,
+        IReadOnlyList<ReviewAfterPartition>? Partitions, string JobId = "")
+    {
+        /// <summary>Whether the Trial measured its words separately in more than one writing system.</summary>
+        internal bool SeveralWritingSystems => Partitions is { Count: > 1 };
+    }
+
+    /// <summary>What each completed Trial of this Proposal recorded, newest first.</summary>
+    internal static IReadOnlyList<RecordedTrial> RecordedTrials(MotifDatabase database, ProjectLocator project,
+        CanonicalId proposalId)
+    {
+        var trials = new List<RecordedTrial>();
+        foreach (var candidate in ReadCandidates(database, ProjectWorkspaceKey.Compute(project), proposalId.Value))
+        {
+            if (candidate.Job.Status != JobStatus.Completed) continue;
+            try
+            {
+                if (ReadCompletion(candidate.Job.ResultJson) is { } completion)
+                    trials.Add(new RecordedTrial(completion.AssessmentIds, completion.ReviewAfter, candidate.Job.JobId));
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidDataException) { }
+        }
+        return trials;
+    }
+
     /// <summary>The completed Trial that recorded the Assessment, with the build that made it, or null when none is stored.</summary>
     internal static (string JobId, TrialBuild? Build)? TrialBehindAssessment(MotifDatabase database, ProjectLocator project,
         CanonicalId proposalId, string assessmentId)

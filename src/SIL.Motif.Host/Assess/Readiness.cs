@@ -69,7 +69,8 @@ public static class Readiness
         IReadOnlyCollection<string>? changedWords = null,
         string? correctnessAssessmentExemptionReason = null,
         DroppedGrammar? droppedGrammar = null,
-        Func<string, string?>? lowercaseOf = null)
+        Func<string, string?>? lowercaseOf = null,
+        DeclaredRetargets? retargets = null)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -87,8 +88,7 @@ public static class Readiness
             var missing = changedWords.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
                 .Where(word => !selected.Contains(word) || !measured.Contains(word))
                 .Distinct(StringComparer.Ordinal).OrderBy(word => word, StringComparer.Ordinal).ToArray();
-            if (missing.Length > 0)
-                reasons.Add($"its Assessment did not measure changed word(s): {string.Join(", ", missing)}");
+            if (missing.Length > 0) reasons.Add(DescribeUnmeasuredChangedWords(missing));
         }
         var lacking = candidate.Words.Where(Lacks).ToArray();
         // A capitalised word the parser cannot read as written is covered by its complete lowercase row (ADR 0019).
@@ -146,7 +146,7 @@ public static class Readiness
         {
             try
             {
-                var finding = RegressionChecker.Check(current, candidate);
+                var finding = RegressionChecker.Check(current, candidate, retargets);
                 if (finding is { IsRegression: true })
                 {
                     reasons.Add($"it would be a regression: {finding.Describe()}");
@@ -171,6 +171,10 @@ public static class Readiness
             DroppedGrammarReason: droppedReason, Dropped: hasDroppedGrammar ? droppedGrammar : null)
         { Orphans = orphans };
     }
+
+    /// <summary>Why changed words that no Assessment measured stop Apply.</summary>
+    public static string DescribeUnmeasuredChangedWords(IEnumerable<string> words) =>
+        $"its Assessment did not measure changed word(s): {string.Join(", ", words)}";
 
     private static IEnumerable<OrphanApproval> Orphans(AssessedWord word) =>
         word.Correctness!.Expectations

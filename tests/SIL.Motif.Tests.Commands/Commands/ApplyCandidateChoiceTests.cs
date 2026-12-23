@@ -31,10 +31,13 @@ public sealed class ApplyCandidateChoiceTests
         SavedUtc: "2026-10-15T00:00:00Z",
         Details: new AssessmentRecordDetails.Unloaded());
 
+    private static ProposalCommands.CandidateTrial[] Trials(IEnumerable<string> ids) =>
+        [.. ids.Select(id => new ProposalCommands.CandidateTrial([new ProposalCommands.CandidateRecord(id)]))];
+
     private static ProposalCommands.CandidateChoice Choose(string[] newestFirst,
-        Func<AssessmentRecord, Readiness.Decision> evaluate) => ProposalCommands.ChooseCandidate(newestFirst,
+        Func<AssessmentRecord, Readiness.Decision> evaluate) => ProposalCommands.ChooseCandidate(Trials(newestFirst),
         id => Record(id, id == "text-trial" ? "Hadithi" : "word list", "sita"),
-        candidate => candidate is null ? NotReady("no Assessment") : evaluate(candidate));
+        (candidate, _) => candidate is null ? NotReady("no Assessment") : evaluate(candidate), []);
 
     [Fact]
     public void AnOlderReadyAssessmentIsReadWhenTheNewestOneIsNotReady()
@@ -98,9 +101,9 @@ public sealed class ApplyCandidateChoiceTests
     {
         var loaded = new List<string>();
 
-        var choice = ProposalCommands.ChooseCandidate(Ids(8),
+        var choice = ProposalCommands.ChooseCandidate(Trials(Ids(8)),
             id => { loaded.Add(id); return Record(id, id, "sita"); },
-            candidate => candidate!.AssessmentId == "trial-2" ? Ready : NotReady("not yet"));
+            (candidate, _) => candidate!.AssessmentId == "trial-2" ? Ready : NotReady("not yet"), []);
 
         Assert.Equal("trial-2", choice.Candidate!.AssessmentId);
         Assert.Equal(["trial-0", "trial-1", "trial-2"], loaded);
@@ -111,9 +114,9 @@ public sealed class ApplyCandidateChoiceTests
     {
         var loaded = new List<string>();
 
-        var choice = ProposalCommands.ChooseCandidate(Ids(13),
+        var choice = ProposalCommands.ChooseCandidate(Trials(Ids(13)),
             id => { loaded.Add(id); return Record(id, id, "sita"); },
-            _ => NotReady("not ready"));
+            (_, _) => NotReady("not ready"), []);
 
         Assert.Equal(ProposalCommands.MaxCandidatesRead, loaded.Count);
         Assert.Equal("trial-0", choice.Candidate!.AssessmentId);
@@ -129,9 +132,9 @@ public sealed class ApplyCandidateChoiceTests
     [Fact]
     public void AReadyAssessmentPastTheNewestTenIsNotLookedFor()
     {
-        var choice = ProposalCommands.ChooseCandidate(Ids(12),
+        var choice = ProposalCommands.ChooseCandidate(Trials(Ids(12)),
             id => Record(id, id, "sita"),
-            candidate => candidate!.AssessmentId == "trial-11" ? Ready : NotReady("not ready"));
+            (candidate, _) => candidate!.AssessmentId == "trial-11" ? Ready : NotReady("not ready"), []);
 
         Assert.NotEmpty(choice.Decision.Reasons);
         Assert.Equal("trial-0", choice.Candidate!.AssessmentId);

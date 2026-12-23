@@ -150,6 +150,8 @@ public sealed class ApplyPromotionGatingRealParserTests : ApplyPromotionGatingFi
                 decision = "clear-misspelled", wordform, note = "The form is attested in the lexicon",
             })), TestActors.Person).Succeeded));
         RecordAssessment(clear, GetRecord(clear).IntentDigest!, "Correctness", ("alpha", true));
+        // The first Apply moved the Baseline, so the second needs a before measurement of the project as it now is.
+        RecordAssessment(null, null, "Correctness", ("alpha", true));
         RecordGate(clear, "green");
         var cleared = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, clear, TestActors.Person,
             Attribution: new ApplyAttribution("Clear the misspelling")));

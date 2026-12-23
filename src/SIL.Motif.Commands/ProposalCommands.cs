@@ -2017,53 +2017,185 @@ public static partial class ProposalCommands
 
     /// <summary>The Correctness Assessments of one Proposal revision, newest first.</summary>
     internal static IReadOnlyList<string> CandidateAssessmentIds(
-        AssessmentRepository assessments, CanonicalId proposalId, string intentDigest) =>
-        assessments.ListByProposal(proposalId)
-            .Where(header => string.Equals(header.ProposalIntentDigest, intentDigest, StringComparison.Ordinal) &&
+        IReadOnlyList<AssessmentRecord> headers, string intentDigest) =>
+        headers.Where(header => string.Equals(header.ProposalIntentDigest, intentDigest, StringComparison.Ordinal) &&
                 string.Equals(header.Kind, RegressionChecker.RequiredKind, StringComparison.Ordinal))
             .Select(header => header.AssessmentId).Reverse().ToArray();
 
-    /// <summary>How many of a revision's newest Correctness Assessments Review and Apply load in full.</summary>
-    internal const int MaxCandidatesRead = 10;
+    /// <summary>One Correctness Assessment and the writing system its Trial measured it in.</summary>
+    internal sealed record CandidateRecord(string Id, string? WritingSystem = null);
 
-    /// <summary>The Assessment Readiness read, why, how many were weighed, and how many were left unread.</summary>
-    internal sealed record CandidateChoice(AssessmentRecord? Candidate, Readiness.Decision Decision, int Considered,
-        int Unread = 0);
+    /// <summary>The Correctness Assessments that are judged together: those of one Trial.</summary>
+    /// <param name="Records">Newest first.</param>
+    /// <param name="SeveralWritingSystems">Whether each record speaks for one writing system only.</param>
+    /// <param name="RecordMissing">Whether an Assessment the Trial recorded is no longer stored.</param>
+    internal sealed record CandidateTrial(IReadOnlyList<CandidateRecord> Records,
+        bool SeveralWritingSystems = false, bool RecordMissing = false);
 
     /// <summary>
-    /// Takes the newest Assessment of the revision that leaves the Proposal ready, so a later Trial of another
-    /// Selection never hides an Apply-ready one; a newer ready Assessment always wins over an older one. It stops at
-    /// the first ready one and loads no more than the newest <see cref="MaxCandidatesRead"/>, so a Proposal with
-    /// many Trials costs a bounded read on every Review refresh; older ones are counted as unread. When none is
-    /// ready the newest is the one reported.
+    /// Groups a revision's Correctness Assessments by the Trial that recorded them, in the order of each Trial's newest
+    /// one. An Assessment no stored Trial names stands alone.
     /// </summary>
-    internal static CandidateChoice ChooseCandidate(IReadOnlyList<string> idsNewestFirst,
-        Func<string, AssessmentRecord> load, Func<AssessmentRecord?, Readiness.Decision> evaluate)
+    internal static IReadOnlyList<CandidateTrial> GroupByTrial(IReadOnlyList<string> idsNewestFirst,
+        IReadOnlyList<Trials.RecordedTrial> trials, IReadOnlySet<string> storedIds)
     {
-        if (idsNewestFirst.Count == 0) return new CandidateChoice(null, evaluate(null), 0);
-        var read = Math.Min(idsNewestFirst.Count, MaxCandidatesRead);
-        var unread = idsNewestFirst.Count - read;
+        var candidates = idsNewestFirst.ToHashSet(StringComparer.Ordinal);
+        var grouped = new HashSet<string>(StringComparer.Ordinal);
+        var result = new List<CandidateTrial>();
+        foreach (var id in idsNewestFirst)
+        {
+            if (grouped.Contains(id)) continue;
+            var trial = trials.FirstOrDefault(item => item.AssessmentIds.Contains(id, StringComparer.Ordinal));
+            if (trial is null || !trial.SeveralWritingSystems)
+            {
+                result.Add(new CandidateTrial([new CandidateRecord(id)]));
+                continue;
+            }
+            var records = trial.Partitions!.SelectMany(partition => partition.AssessmentIds
+                    .Where(candidates.Contains)
+                    .Select(recorded => new CandidateRecord(recorded, partition.WritingSystemId)))
+                .OrderBy(record => record.Id == id ? 0 : 1).ToArray();
+            grouped.UnionWith(records.Select(record => record.Id));
+            result.Add(new CandidateTrial(records, SeveralWritingSystems: true,
+                RecordMissing: !trial.AssessmentIds.All(storedIds.Contains)));
+        }
+        return result;
+    }
+
+    /// <summary>How many of a revision's newest Trials Review and Apply judge.</summary>
+    internal const int MaxCandidatesRead = 10;
+
+    /// <summary>The Assessment Readiness read, why, how many Trials were weighed, and how many were left unread.</summary>
+    internal sealed record CandidateChoice(AssessmentRecord? Candidate, Readiness.Decision Decision, int Considered,
+        int Unread = 0)
+    {
+        /// <summary>How many Assessments of the chosen Trial were judged together.</summary>
+        public int JudgedTogether { get; init; } = 1;
+
+        /// <summary>Whether any weighed Trial holds more than one Assessment, so Trials are counted, not Assessments.</summary>
+        public bool CountsTrials { get; init; }
+    }
+
+    /// <summary>
+    /// Takes the newest Trial of the revision that leaves the Proposal ready, so a later Trial of another
+    /// Selection never hides an Apply-ready one; a newer ready Trial always wins over an older one. A Trial is ready
+    /// only when each of its Assessments is. It stops at the first ready Trial and judges no more than the newest
+    /// <see cref="MaxCandidatesRead"/>, so a Proposal with many Trials costs a bounded read on every Review refresh;
+    /// older ones are counted as unread. When none is ready the newest is the one reported. <c>evaluate</c> judges one
+    /// Assessment against the changed words that one has to have measured.
+    /// </summary>
+    internal static CandidateChoice ChooseCandidate(IReadOnlyList<CandidateTrial> trialsNewestFirst,
+        Func<string, AssessmentRecord> load,
+        Func<AssessmentRecord?, IReadOnlyCollection<string>, Readiness.Decision> evaluate,
+        IReadOnlyCollection<string> changedWords)
+    {
+        if (trialsNewestFirst.Count == 0) return new CandidateChoice(null, evaluate(null, changedWords), 0);
+        var read = Math.Min(trialsNewestFirst.Count, MaxCandidatesRead);
+        var unread = trialsNewestFirst.Count - read;
+        var countsTrials = trialsNewestFirst.Take(read).Any(trial => trial.SeveralWritingSystems);
         CandidateChoice? newest = null;
         for (var index = 0; index < read; index++)
         {
-            var candidate = load(idsNewestFirst[index]);
-            var decision = evaluate(candidate);
-            newest ??= new CandidateChoice(candidate, decision, read, unread);
-            if (decision.Reasons.Count == 0) return new CandidateChoice(candidate, decision, read, unread);
+            var trial = trialsNewestFirst[index];
+            var (candidate, decision) = Judge(trial, load, evaluate, changedWords);
+            var choice = new CandidateChoice(candidate, decision, read, unread)
+            { JudgedTogether = trial.Records.Count, CountsTrials = countsTrials };
+            if (decision.Reasons.Count == 0) return choice;
+            newest ??= choice;
         }
         return newest!;
     }
 
+    // Loads one Assessment at a time: the one that stands for the Trial is kept without its words.
+    private static (AssessmentRecord Candidate, Readiness.Decision Decision) Judge(CandidateTrial trial,
+        Func<string, AssessmentRecord> load,
+        Func<AssessmentRecord?, IReadOnlyCollection<string>, Readiness.Decision> evaluate,
+        IReadOnlyCollection<string> changedWords)
+    {
+        if (!trial.SeveralWritingSystems)
+        {
+            var only = load(trial.Records[0].Id);
+            return (only, evaluate(only, changedWords));
+        }
+
+        var changed = changedWords.Select(Nfd).ToHashSet(StringComparer.Ordinal);
+        var unclaimed = new HashSet<string>(changed, StringComparer.Ordinal);
+        var verdicts = new List<(string? WritingSystem, Readiness.Decision Decision)>();
+        AssessmentRecord? standing = null;
+        var standingIsReady = true;
+        foreach (var record in trial.Records)
+        {
+            var candidate = load(record.Id);
+            var own = candidate.Selection.Words.Select(Nfd).Where(changed.Contains).ToArray();
+            unclaimed.ExceptWith(own);
+            var decision = evaluate(candidate, own);
+            verdicts.Add((record.WritingSystem, decision));
+            if (standing is not null && (!standingIsReady || decision.Reasons.Count == 0)) continue;
+            standing = candidate with { Details = new AssessmentRecordDetails.Unloaded(candidate.Invocation) };
+            standingIsReady = decision.Reasons.Count == 0;
+        }
+        return (standing!, Together(trial, verdicts, unclaimed));
+
+        static string Nfd(string word) => word.Normalize(System.Text.NormalizationForm.FormD);
+    }
+
+    // The union of what stops each writing system, each reason named for the writing systems that give it.
+    private static Readiness.Decision Together(CandidateTrial trial,
+        IReadOnlyList<(string? WritingSystem, Readiness.Decision Decision)> verdicts, IReadOnlyCollection<string> unclaimed)
+    {
+        var first = verdicts[0].Decision;
+        if (!first.CorrectnessAssessmentRequired) return first;
+        var grammar = verdicts.Select(item => item.Decision).FirstOrDefault(item => item.HasDroppedGrammar)
+            ?? verdicts.Select(item => item.Decision).FirstOrDefault(item => item.DroppedGrammarReason is not null);
+        var reasons = new List<string>();
+        if (trial.RecordMissing)
+            reasons.Add("an Assessment its Trial recorded is no longer stored, so not every writing system can be " +
+                "judged; run a new Trial");
+        if (unclaimed.Count > 0)
+            reasons.Add(Readiness.DescribeUnmeasuredChangedWords(unclaimed.Order(StringComparer.Ordinal)));
+        reasons.AddRange(verdicts
+            .SelectMany(item => item.Decision.Reasons.Where(reason => reason != item.Decision.DroppedGrammarReason)
+                .Select(reason => (Reason: reason, item.WritingSystem)))
+            .GroupBy(item => item.Reason, item => item.WritingSystem, StringComparer.Ordinal)
+            .Select(group => Named([.. group.Distinct(StringComparer.Ordinal)], group.Key)));
+        // Dropped grammar is the Trial's; an unchecked one is named only when alone.
+        if (grammar is { HasDroppedGrammar: false } && reasons.Count > 0) grammar = null;
+        if (grammar is not null) reasons.Add(grammar.DroppedGrammarReason!);
+        return new Readiness.Decision(reasons, verdicts.Any(item => item.Decision.IsRegression),
+            HasDroppedGrammar: grammar?.HasDroppedGrammar == true,
+            DroppedGrammarReason: grammar?.DroppedGrammarReason, Dropped: grammar?.Dropped)
+        { Orphans = [.. verdicts.SelectMany(item => item.Decision.Orphans).Distinct()] };
+
+        static string Named(string?[] writingSystems, string reason)
+        {
+            var named = writingSystems.OfType<string>().Order(StringComparer.Ordinal).ToArray();
+            var parts = new List<string>();
+            if (named.Length > 0)
+                parts.Add((named.Length == 1 ? "writing system " : "writing systems ") + string.Join(" and ", named));
+            if (named.Length < writingSystems.Length) parts.Add("words with no writing system");
+            return "in " + string.Join(" and in ", parts) + ", " + reason;
+        }
+    }
+
     /// <summary>Names the Assessment Readiness read, so a refusal says which Trial's evidence it judged.</summary>
-    internal static string DescribeCandidate(AssessmentRecord? candidate, int considered, int unread = 0) =>
-        candidate is null ? "" :
-        $" Apply read Correctness Assessment {candidate.AssessmentId} (Selection '{candidate.Selection.Name}', " +
-        $"{candidate.Selection.Words.Count} words, saved {candidate.SavedUtc})" +
-        (considered > 1
-            ? $"; the other {considered - 1} Assessment(s) of this revision were checked too and none is ready"
-            : "") +
-        (unread > 0 ? $"; {unread} older Assessment(s) were not read, as only the newest {MaxCandidatesRead} are" : "") +
-        ".";
+    internal static string DescribeCandidate(AssessmentRecord? candidate, int considered, int unread = 0,
+        int judgedTogether = 1, bool countsTrials = false)
+    {
+        if (candidate is null) return "";
+        var unit = countsTrials ? "Trial(s)" : "Assessment(s)";
+        return $" Apply read Correctness Assessment {candidate.AssessmentId} (Selection '{candidate.Selection.Name}', " +
+            $"{candidate.Selection.Words.Count} words, saved {candidate.SavedUtc})" +
+            (judgedTogether > 1
+                ? $" together with the {judgedTogether - 1} other(s) of its Trial, one for each writing system"
+                : "") +
+            (considered > 1
+                ? $"; the other {considered - 1} {unit} of this revision were checked too and none is ready"
+                : "") +
+            (unread > 0
+                ? $"; {unread} older {unit} were not read, as only the newest {MaxCandidatesRead} are"
+                : "") +
+            ".";
+    }
 
     internal static SIL.Motif.Model.DryRun.DryRun? FindCurrentBoundDryRun(
         MotifDatabase database,
@@ -2413,7 +2545,8 @@ public static partial class ProposalCommands
                         : readiness.HasDroppedGrammar ? "apply.dropped-grammar" : "apply.not-ready",
                     FailureReason.Refused,
                     $"Proposal {id} is not ready to apply: {string.Join("; ", readiness.Reasons)}. {guidance}" +
-                    DescribeCandidate(candidate, authorization.Considered, authorization.Unread) +
+                    DescribeCandidate(candidate, authorization.Considered, authorization.Unread,
+                        authorization.JudgedTogether, authorization.CountsTrials) +
                     (readiness.Orphans.Count > 0 ? " Next: " + Readiness.RetireNext + "." : ""),
                     readiness.Orphans.Count > 0
                         ? Fact(("proposalId", id), ("assessmentId", candidate?.AssessmentId), ("next", Readiness.RetireNext))
