@@ -44,7 +44,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     {
         var path = ProjectWithBaseline();
 
-        var add = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
+        var add = await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
             "--name", "World English Bible", "--versification", "English", "--context", "MAT-JHN", "--json");
         Assert.True(add.ExitCode == 0, add.Error);
         var staged = ProjectionJson.Deserialize<SourceStageResponse>(add.Output)!;
@@ -57,7 +57,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
                      ["set-versification", "WEB", "Original"], ["remove", "WEB"], ["restore", "WEB"],
                  })
         {
-            var run = await CliProcess.RunAsync(_root, null, true, ["source", arguments[0], "--project", path, .. arguments[1..]]);
+            var run = await CliInProcess.RunAsync(_root, null, true, ["source", arguments[0], "--project", path, .. arguments[1..]]);
             Assert.True(run.ExitCode == 0, arguments[0] + ": " + run.Error);
             Assert.Contains("Staged 1 change(s) for Source WEB", run.Output);
         }
@@ -65,7 +65,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
         Assert.Equal(["source-add", "source-set-name", "source-set-context", "source-set-versification", "source-restore"],
             pending.Changes.Select(change => change.Kind));
-        var list = await CliProcess.RunAsync(_root, null, true, "source", "list", "--project", path, "--all", "--json");
+        var list = await CliInProcess.RunAsync(_root, null, true, "source", "list", "--project", path, "--all", "--json");
         Assert.Empty(ProjectionJson.Deserialize<SourceListResponse>(list.Output)!.Sources);
     }
 
@@ -74,14 +74,14 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     {
         var path = ProjectWithBaseline();
 
-        Assert.Equal(Invalid, (await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB")).ExitCode);
-        Assert.Equal(Invalid, (await CliProcess.RunAsync(_root, null, true, "source", "set-name", "--project", path, "WEB")).ExitCode);
-        Assert.Equal(Invalid, (await CliProcess.RunAsync(_root, null, true, "source", "remove", "--project", path)).ExitCode);
+        Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB")).ExitCode);
+        Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "set-name", "--project", path, "WEB")).ExitCode);
+        Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "remove", "--project", path)).ExitCode);
 
-        var badVersification = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
+        var badVersification = await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
             "--name", "x", "--versification", "No such", "--context", "MAT", "--json");
         Assert.Equal(RefusalCodes.SourceVersificationUnknown, ProjectionJson.Deserialize<FailureEnvelope>(badVersification.Error)!.Code);
-        var absentFolder = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
+        var absentFolder = await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
             "--name", "x", "--versification", "English", "--context", "MAT", "--folder", Path.Combine(_root, "absent"), "--json");
         Assert.Equal(RefusalCodes.SourceFolderMissing, ProjectionJson.Deserialize<FailureEnvelope>(absentFolder.Error)!.Code);
     }
@@ -91,12 +91,12 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     {
         var path = ProjectWithBaseline();
 
-        Assert.Equal(Invalid, (await CliProcess.RunAsync(_root, null, true, "source", "approve", "--project", path, "WEB")).ExitCode);
-        Assert.Equal(Invalid, (await CliProcess.RunAsync(_root, null, true, "source", "clear", "--project", path, "WEB")).ExitCode);
-        var unknown = await CliProcess.RunAsync(_root, null, true, "source", "approve", "--project", path, "NOPE", "MAT 1:1#2",
+        Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "approve", "--project", path, "WEB")).ExitCode);
+        Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "clear", "--project", path, "WEB")).ExitCode);
+        var unknown = await CliInProcess.RunAsync(_root, null, true, "source", "approve", "--project", path, "NOPE", "MAT 1:1#2",
             "--analysis", CanonicalId.Mint().Value, "--json");
         Assert.Equal(RefusalCodes.SourceNotFound, ProjectionJson.Deserialize<FailureEnvelope>(unknown.Error)!.Code);
-        var cleared = await CliProcess.RunAsync(_root, null, true, "source", "clear", "--project", path, "NOPE", "MAT 1:1#2", "--json");
+        var cleared = await CliInProcess.RunAsync(_root, null, true, "source", "clear", "--project", path, "NOPE", "MAT 1:1#2", "--json");
         Assert.Equal(RefusalCodes.SourceNotFound, ProjectionJson.Deserialize<FailureEnvelope>(cleared.Error)!.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
@@ -106,8 +106,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     {
         var path = ProjectWithBaseline();
 
-        var run = await CliProcess.RunAsync(_root, null, true, "source", "remove", "--project", path, "--apply", "WEB",
-            "--autonomous", "--json");
+        var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "remove", "--project", path, "--apply", "WEB",
+            "--autonomous", "--json"));
 
         Assert.Equal(RefusalCodes.ApplyMessageRequired, ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
@@ -141,9 +141,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var before = PendingChanges.MarkPending(path)!;
         Assert.NotNull(before.Json);
 
-        var run = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "LIST",
+        var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "add", "--project", path, "LIST",
             "--name", "Words", "--kind", "word-list", "--path", WordList("list"), "--apply", "--autonomous",
-            "--message", "Register the word list", "--json");
+            "--message", "Register the word list", "--json"));
 
         var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
         Assert.NotEqual(0, run.ExitCode);
@@ -401,7 +401,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var viewed = Assert.Single(shown.Value!.Comments!);
         Assert.Equal(note.Text, viewed.Markdown);
         Assert.Equal("Motif", viewed.AuthorLabel);
-        var text = await CliProcess.RunAsync(_root, null, true, "show", proposalId, "--project", path);
+        var text = await CliInProcess.RunAsync(_root, null, true, "show", proposalId, "--project", path);
         Assert.Contains(ids["UNKNOWN"], text.Output);
 
         // Nobody edits or deletes it: not at the command layer, not from the CLI, not as an agent.
@@ -412,11 +412,11 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         foreach (var autonomous in new[] { false, true })
         {
             var extra = autonomous ? new[] { "--autonomous" } : [];
-            var cliEdit = await CliProcess.RunAsync(_root, null, true, ["proposal", "comment", "edit", proposalId,
+            var cliEdit = await CliInProcess.RunAsync(_root, null, true, ["proposal", "comment", "edit", proposalId,
                 note.CommentId.ToString(), "--project", path, "--text", "x", "--json", .. extra]);
             Assert.NotEqual(0, cliEdit.ExitCode);
             Assert.Contains(RefusalCodes.ProposalCommentSystem, cliEdit.Output + cliEdit.Error);
-            var cliDelete = await CliProcess.RunAsync(_root, null, true, ["proposal", "comment", "delete", proposalId,
+            var cliDelete = await CliInProcess.RunAsync(_root, null, true, ["proposal", "comment", "delete", proposalId,
                 note.CommentId.ToString(), "--project", path, "--json", .. extra]);
             Assert.NotEqual(0, cliDelete.ExitCode);
             Assert.Contains(RefusalCodes.ProposalCommentSystem, cliDelete.Output + cliDelete.Error);
@@ -471,13 +471,13 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         SetMayRemoveUnknownAuthor(path, "[agents]\nmay-remove-unknown-author = true\n");
         var revision = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision;
 
-        var run = await CliProcess.RunAsync(_root, null, true, "remove-pending-change", "--project", path,
+        var run = await CliInProcess.RunAsync(_root, null, true, "remove-pending-change", "--project", path,
             "--expected-revision", revision, "--change-id", ids["UNKNOWN"], "--autonomous");
         Assert.Equal(0, run.ExitCode);
         Assert.Contains("may-remove-unknown-author", run.Output);
         Assert.Contains(ids["UNKNOWN"], run.Output);
 
-        var show = await CliProcess.RunAsync(_root, null, true, "config", "show", "--project", path);
+        var show = await CliInProcess.RunAsync(_root, null, true, "config", "show", "--project", path);
         Assert.Contains("may-remove-unknown-author", show.Output);
         Assert.Contains("on", show.Output.Split('\n').Single(line => line.Contains("may-remove-unknown-author")));
     }
@@ -640,9 +640,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     {
         var path = ProjectWithBaseline();
 
-        var run = await CliProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "LIST",
+        var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "add", "--project", path, "LIST",
             "--name", "Words", "--kind", "word-list", "--path", WordList("list"), "--apply", "--autonomous",
-            "--message", "Register the word list", "--json");
+            "--message", "Register the word list", "--json"));
 
         Assert.True(run.ExitCode == 0, run.Error);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);

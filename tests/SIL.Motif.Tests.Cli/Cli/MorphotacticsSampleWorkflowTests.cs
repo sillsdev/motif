@@ -549,7 +549,7 @@ public sealed class MorphotacticsSampleWorkflowTests(ITestOutputHelper output)
     {
         var start = CliProcess.Start(runner, arguments);
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        return CliProcess.RunAsync(start);
+        return CliInProcess.RunDrainingAsync(start);
     }
 
     private static void CopyTree(string source, string destination)

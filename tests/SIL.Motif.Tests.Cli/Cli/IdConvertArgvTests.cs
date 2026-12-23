@@ -18,7 +18,7 @@ public sealed class IdConvertArgvTests
         Directory.CreateDirectory(_root);
         var canonical = CanonicalId.FromGuid(Sample).Value;
 
-        var result = await CliProcess.RunAsync(_root, null, false, "id", "convert", Sample.ToString("D"), canonical, "--json");
+        var result = await CliInProcess.RunAsync(_root, null, false, "id", "convert", Sample.ToString("D"), canonical, "--json");
 
         Assert.True(result.ExitCode == 0, result.Error);
         var items = ProjectionJson.Deserialize<List<IdConvertItem>>(result.Output)!;
@@ -33,8 +33,8 @@ public sealed class IdConvertArgvTests
         Directory.CreateDirectory(_root);
         var canonical = CanonicalId.FromGuid(Sample).Value;
 
-        var json = await CliProcess.RunAsync(_root, null, false, "id", "convert", "nonsense", canonical, "--json");
-        var human = await CliProcess.RunAsync(_root, null, false, "id", "convert", "nonsense", canonical);
+        var json = await CliInProcess.RunAsync(_root, null, false, "id", "convert", "nonsense", canonical, "--json");
+        var human = await CliInProcess.RunAsync(_root, null, false, "id", "convert", "nonsense", canonical);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), json.ExitCode);
         var items = ProjectionJson.Deserialize<List<IdConvertItem>>(json.Output)!;
@@ -50,7 +50,7 @@ public sealed class IdConvertArgvTests
     {
         Directory.CreateDirectory(_root);
 
-        var result = await CliProcess.RunAsync(_root, null, false, "id", "convert");
+        var result = await CliInProcess.RunAsync(_root, null, false, "id", "convert");
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
     }

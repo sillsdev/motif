@@ -19,7 +19,7 @@ public sealed class WhyLostArgvTests : IDisposable
     }
 
     private Task<CliProcessResult> Run(params string[] arguments) =>
-        CliProcess.RunAsync(_workerRoot, null, false, ["explain", .. arguments]);
+        CliInProcess.RunAsync(_workerRoot, null, false, ["explain", .. arguments]);
 
     [Theory]
     [InlineData("--project", "p.fwdata", "--at", "x", "--vs", "baseline")]

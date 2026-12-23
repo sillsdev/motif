@@ -64,7 +64,7 @@ public sealed class WordReadStateArgvTests : IDisposable
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = developerCommands ? "1" : null;
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return CliInProcess.RunStart(start);
     }
 
     public void Dispose()

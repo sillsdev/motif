@@ -124,7 +124,7 @@ public sealed class KnownProjectRegistrationTests : IDisposable
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
 
-        var run = CliProcess.Run(start);
+        var run = CliInProcess.RunStart(start);
         return (run.ExitCode, run.Output, run.Error);
     }
 }

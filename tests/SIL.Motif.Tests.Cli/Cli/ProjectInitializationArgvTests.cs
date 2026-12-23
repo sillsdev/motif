@@ -70,7 +70,7 @@ public sealed class ProjectInitializationArgvTests : IDisposable
     }
 
     private async Task<(int ExitCode, string Output, string Error)> Run(params string[] arguments) =>
-        await CliProcess.RunAsync(CliProcess.CreateStartInfo(
+        await CliInProcess.RunAsync(CliProcess.CreateStartInfo(
             WorkerRoot, null, developerCommands: false, arguments));
 
     public void Dispose()

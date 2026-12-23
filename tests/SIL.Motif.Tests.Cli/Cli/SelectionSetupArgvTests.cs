@@ -195,7 +195,7 @@ public sealed class SelectionSetupArgvTests : IDisposable
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return CliInProcess.RunStart(start);
     }
 
 

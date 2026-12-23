@@ -185,6 +185,6 @@ public sealed class WordformDisposeArgvTests : IDisposable
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
         start.Environment[MotifSettings.DeveloperCommands] = null;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = autonomousEnvironment;
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return CliInProcess.RunStart(start);
     }
 }

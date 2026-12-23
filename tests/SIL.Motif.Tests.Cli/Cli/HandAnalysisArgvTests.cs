@@ -81,7 +81,7 @@ public sealed class HandAnalysisArgvTests(PristineProjectFixture pristine)
             var bytes = File.ReadAllBytes(project);
             var start = CliProcess.CreateStartInfo(root, null, false,
                 "hand-analysis", "check", "--project", project, "--input", input, "--json");
-            var cli = await CliProcess.RunAsync(start);
+            var cli = await CliInProcess.RunAsync(start);
             Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
             var expected = SIL.Motif.Commands.HandAnalysisCommands.Check(new HandAnalysisCheckRequest(project, json));
             Assert.True(expected.Succeeded, expected.Refusal?.Message);

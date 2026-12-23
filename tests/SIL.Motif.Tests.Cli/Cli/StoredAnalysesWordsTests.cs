@@ -173,7 +173,7 @@ public sealed class StoredAnalysesWordsTests(PristineProjectFixture pristine) : 
         using var owner = new FieldWorksSimulator(path).Hold();
         var expected = Read(path, "form is " + SeededProject.AnalysedWordForm, "form,+analyses,+positions");
 
-        var result = await CliProcess.RunAsync(_root, null, false, "query", "words", "--project", path, "--in", "texts",
+        var result = await CliInProcess.RunAsync(_root, null, false, "query", "words", "--project", path, "--in", "texts",
             "--where", "form is " + SeededProject.AnalysedWordForm, "--select", "form,+analyses,+positions", "--json");
 
         Assert.True(result.ExitCode == 0, result.Error);

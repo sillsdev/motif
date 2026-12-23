@@ -133,7 +133,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests(
         // Real subprocess smoke tests: verify OS process exit code and store integrity across both stores.
         var arguments = verb.Split(' ').Concat(["--project", fixture.Project]).Concat(ExtraArguments(verb)).ToArray();
 
-        var run = await CliProcess.RunWithoutRunnerAsync(fixture.WorkerRoot, null, developerCommands: true, arguments);
+        var run = await CliInProcess.RunAsync(fixture.WorkerRoot, null, developerCommands: true, arguments);
 
         Assert.True(run.ExitCode == 0, verb + ": " + run.Error + run.Output);
         Assert.Equal(fixture.BeforeProjectDigest, Dump(fixture.ProjectStore));

@@ -58,7 +58,7 @@ public sealed class QueryV2ParityTests : IDisposable
     [Fact]
     public async Task SchemaIsPrintedByTheCliAndMatchesTheGenerator()
     {
-        var cli = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false, "query", "--schema");
+        var cli = await CliInProcess.RunAsync(Path.Combine(_root, "worker"), null, false, "query", "--schema");
         Assert.True(cli.ExitCode == 0, cli.FailureDetails);
         Assert.Equal(QuerySchema.Generate(), cli.Output);
     }
@@ -68,7 +68,7 @@ public sealed class QueryV2ParityTests : IDisposable
     {
         var file = Path.Combine(_root, "query.json");
         File.WriteAllText(file, Document);
-        var cli = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
+        var cli = await CliInProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
             "query", "--project", _project, "--query-json", file, "--json");
         Assert.True(cli.ExitCode == 0, cli.FailureDetails);
         using var cliJson = JsonDocument.Parse(cli.Output);
@@ -81,7 +81,7 @@ public sealed class QueryV2ParityTests : IDisposable
         var mcpIds = result.Value!["result"]!["rows"]!.AsArray().Select(row => row!["id"]!.GetValue<string>()).ToArray();
         Assert.Equal("motif.query.v2", result.Value["schemaVersion"]!.GetValue<string>());
 
-        var text = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
+        var text = await CliInProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
             "query", "forms", "--project", _project, "--where", "kind is variant or form matches \"sar.*\"", "--limit", "2", "--json");
         Assert.True(text.ExitCode == 0, text.FailureDetails);
         using var textJson = JsonDocument.Parse(text.Output);
@@ -101,7 +101,7 @@ public sealed class QueryV2ParityTests : IDisposable
         Assert.Equal(RefusalCodes.QueryOpTypeMismatch, result.Refusal?.Code);
         var file = Path.Combine(_root, "bad.json");
         File.WriteAllText(file, bad);
-        var cli = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
+        var cli = await CliInProcess.RunAsync(Path.Combine(_root, "worker"), null, false,
             "query", "--project", _project, "--query-json", file, "--json");
         Assert.NotEqual(0, cli.ExitCode);
         Assert.Contains(RefusalCodes.QueryOpTypeMismatch, cli.Output + cli.Error, StringComparison.Ordinal);

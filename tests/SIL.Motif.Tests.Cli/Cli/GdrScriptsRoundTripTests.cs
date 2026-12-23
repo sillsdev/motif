@@ -76,7 +76,7 @@ public sealed class GdrScriptsRoundTripPart2Tests(PristineProjectFixture pristin
         var path = Project();
         var prose = "Kitenzi cha Kiswahili huchukua viambishi: *ni-na-soma*. Mfano wa Kitamil: [வினைச்சொல்]{ws=ta} (\"verb\").";
         var markdown = WithContent(await ShowAsync(path, "GDR-2"), TamilTitle, prose + "\n\n" + Body);
-        var before = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");
+        var before = await CliInProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");
 
         var staged = await EditAsync(path, "GDR-2", markdown);
         Assert.Contains("title", staged.Fields);
@@ -101,7 +101,7 @@ public sealed class GdrScriptsRoundTripPart2Tests(PristineProjectFixture pristin
         }
         Assert.DoesNotContain(runs, run => run.EndsWith("|en", StringComparison.Ordinal) && run.Contains('க'));
 
-        var check = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");
+        var check = await CliInProcess.RunAsync(_root, null, true, "guide", "check", "--project", path, "--json", "--autonomous");
         Assert.True(check.ExitCode == 0, check.Error + check.Output);
         Assert.DoesNotContain("fwmd.", check.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("fwmd.", before.Output, StringComparison.Ordinal);
@@ -114,10 +114,10 @@ public sealed class GdrScriptsRoundTripPart2Tests(PristineProjectFixture pristin
     [Fact]
     public async Task GuideCheckExitsSevenWhenAQueryBlocksCountIsOutsideItsExpectAndZeroWhenItIsInside()
     {
-        var failing = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", ProjectWithQueryBlock(">=1000000"), "--json", "--autonomous");
+        var failing = await CliInProcess.RunAsync(_root, null, true, "guide", "check", "--project", ProjectWithQueryBlock(">=1000000"), "--json", "--autonomous");
         Assert.True(failing.ExitCode == 7, failing.FailureDetails);
         Assert.Contains("guide.query-count-mismatch", failing.Output, StringComparison.Ordinal);
-        var passing = await CliProcess.RunAsync(_root, null, true, "guide", "check", "--project", ProjectWithQueryBlock(">=0"), "--json", "--autonomous");
+        var passing = await CliInProcess.RunAsync(_root, null, true, "guide", "check", "--project", ProjectWithQueryBlock(">=0"), "--json", "--autonomous");
         Assert.True(passing.ExitCode == 0, passing.FailureDetails);
         Assert.DoesNotContain("guide.query-count-mismatch", passing.Output, StringComparison.Ordinal);
     }

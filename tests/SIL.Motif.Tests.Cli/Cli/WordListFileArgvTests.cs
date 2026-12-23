@@ -37,7 +37,7 @@ public sealed class WordListFileArgvTests : IDisposable
         string[] arguments = ["assess", project, "--words", words, "--json"];
 
         var start = CliProcess.CreateStartInfo(Path.Combine(_root, "worker"), parser, false, arguments);
-        var result = await CliProcess.RunAsync(start);
+        var result = await CliInProcess.RunAsync(start);
 
         Assert.True(result.ExitCode == 1, $"Exit {result.ExitCode}: {result.Error}{result.Output}");
         Assert.Empty(result.Output);

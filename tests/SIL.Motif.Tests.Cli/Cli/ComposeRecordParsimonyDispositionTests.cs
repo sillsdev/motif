@@ -282,7 +282,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         var start = CliProcess.CreateStartInfo(
             _workerRoot, null, developerCommands: false, [.. arguments]);
         var cli = disposition == "fix"
-            ? await CliProcess.RunAsync(start)
+            ? await CliInProcess.RunAsync(start)
             : CliInProcess.Run(start, [.. arguments]);
 
         Assert.True(cli.ExitCode == 0, cli.Error + Environment.NewLine + cli.Output);
@@ -943,7 +943,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         }
 
         using var owner = new FieldWorksSimulator(_projectPath).Hold();
-        var cli = await CliProcess.RunAsync(CliProcess.CreateStartInfo(
+        var cli = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(
             _workerRoot, null, developerCommands: true,
             "apply", "--proposal", proposal.ProposalId.Value, "--project", _projectPath, "--force", "--json"));
 

@@ -99,7 +99,7 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
                 if (arguments[0] == "project") start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
                 start.Environment[PanGlossExecutable.PathVariable] = PanGlossExecutable.TryLocate()!;
                 start.Environment[MotifSettings.UserDataHome] = Path.Combine(root, "user-data");
-                var result = await CliProcess.RunAsync(start);
+                var result = await CliInProcess.RunDrainingAsync(start);
                 output.WriteLine($"{string.Join(' ', arguments)} exit={result.ExitCode}\n{(arguments[0] == "dry-run" ? "" : result.Output)}\n{result.Error}");
                 return result;
             }

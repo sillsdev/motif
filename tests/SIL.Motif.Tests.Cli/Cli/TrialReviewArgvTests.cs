@@ -61,7 +61,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--json" })
                 start.ArgumentList.Add(argument);
             start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-            var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+            var run = await CliInProcess.RunAsync(start);
             Assert.True(run.ExitCode == 0, run.Error);
             using var json = JsonDocument.Parse(run.Output);
             Assert.Equal("no-trial", json.RootElement.GetProperty("state").GetString());
@@ -105,7 +105,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             foreach (var argument in new[] { "proposal", "trial", "--project", project, "proposal/one", "--json" })
                 start.ArgumentList.Add(argument);
             start.Environment.Remove("MOTIF_DEVELOPER_COMMANDS");
-            var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+            var run = await CliInProcess.RunAsync(start);
             Assert.True(run.ExitCode == 0, run.Error);
             using var json = JsonDocument.Parse(run.Output);
             Assert.Equal("no-trial", json.RootElement.GetProperty("state").GetString());
@@ -2124,7 +2124,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         foreach (var argument in new[] { "proposal", "trial", "--project", "missing.fwdata", "proposal/one",
                      "--job", "job/one", "--report", "report/one" }) start.ArgumentList.Add(argument);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+        var run = await CliInProcess.RunAsync(start);
         Assert.NotEqual(0, run.ExitCode);
         Assert.DoesNotContain("Project file not found", run.Output + run.Error, StringComparison.Ordinal);
     }

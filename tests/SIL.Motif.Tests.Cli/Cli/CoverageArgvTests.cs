@@ -56,7 +56,7 @@ public sealed class CoverageArgvTests : IDisposable
     private string[] Files => ["--project", _project, "--ledger", _ledger, "--sidecar", _sidecar, "--frequency", _frequency];
 
     private Task<CliProcessResult> Run(params string[] arguments) =>
-        CliProcess.RunAsync(_workerRoot, null, false, ["coverage", .. arguments]);
+        CliInProcess.RunAsync(_workerRoot, null, false, ["coverage", .. arguments]);
 
     private static void Matches(string golden, string actual)
     {

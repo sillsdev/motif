@@ -18,7 +18,7 @@ public sealed class WorksetArgvTests : IDisposable
     private async Task<CliProcessResult> Run(params string[] arguments)
     {
         Directory.CreateDirectory(_root);
-        return await CliProcess.RunAsync(_root, null, false, arguments);
+        return await CliInProcess.RunAsync(_root, null, false, arguments);
     }
 
     [Theory]

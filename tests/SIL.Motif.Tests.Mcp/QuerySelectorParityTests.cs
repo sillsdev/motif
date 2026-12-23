@@ -40,7 +40,7 @@ public sealed class QuerySelectorParityTests
                 return CommandOutcome<string>.Success("ok");
             });
             Assert.True(saved.Succeeded, saved.Refusal?.Message);
-            var cli = await CliProcess.RunAsync(Path.Combine(root, "worker"), null, false,
+            var cli = await CliInProcess.RunAsync(Path.Combine(root, "worker"), null, false,
                 "query", "forms", "--project", project, "--where", selector, "--json");
             Assert.True(cli.ExitCode == 0, cli.FailureDetails);
             using var json = JsonDocument.Parse(cli.Output);

@@ -20,7 +20,7 @@ public sealed class WhyNotArgvTests : IDisposable
     }
 
     private Task<CliProcessResult> Run(params string[] arguments) =>
-        CliProcess.RunAsync(_workerRoot, null, false, ["explain", .. arguments]);
+        CliInProcess.RunAsync(_workerRoot, null, false, ["explain", .. arguments]);
 
     [Theory]
     [InlineData("--project", "p.fwdata")]

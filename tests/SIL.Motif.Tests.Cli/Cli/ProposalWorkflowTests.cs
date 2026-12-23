@@ -730,7 +730,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         start.Environment[RunnerOptions.IdleVariable] = "1";
         start.Environment[MotifSettings.DeveloperCommands] = "1";
         CliProcess.UnderFaultHost(start, "--fail-receipt-write", _fwDataPath);
-        var run = CliProcess.Run(start);
+        var run = TestChildren.Run(start, TestChildren.CliDeadline);
 
         Assert.Equal(4, run.ExitCode);
         Assert.Empty(run.Output);
