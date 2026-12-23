@@ -39,7 +39,7 @@ internal static class GrammarFactsReader
         }
     }
 
-    internal static GrammarFactsArtifact ReadProduced(string path, string snapshotPath)
+    internal static GrammarFactsArtifact ReadProduced(string path, string? snapshotPath)
     {
         if (!File.Exists(path)) throw new InvalidDataException("PanGloss did not write the requested facts database.");
         try
@@ -91,11 +91,10 @@ internal static class GrammarFactsReader
         return rows.ToArray();
     }
 
-    internal static GrammarFactsArtifact Read(string path, string output, string snapshotPath)
+    internal static GrammarFactsArtifact Read(string path, string output, string? snapshotPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(output);
-        ArgumentException.ThrowIfNullOrWhiteSpace(snapshotPath);
         if (!File.Exists(path)) throw new InvalidDataException("PanGloss did not write the requested facts database.");
 
         try
@@ -106,7 +105,8 @@ internal static class GrammarFactsReader
                 throw new InvalidDataException("The facts response reports a different output byte count.");
             if (artifact.OutputSha256 != DigestFile(path))
                 throw new InvalidDataException("The facts response digest does not match the output database.");
-            if (artifact.SourceSha256 != DigestFile(snapshotPath))
+            // Without an export there is no file to match; the invoker checks that the project did not change.
+            if (snapshotPath is not null && artifact.SourceSha256 != DigestFile(snapshotPath))
                 throw new InvalidDataException("The facts database was built from a different grammar input than the one PanGloss was given.");
 
             using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
