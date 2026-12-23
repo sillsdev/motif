@@ -62,6 +62,7 @@ public sealed partial class MotifDatabase : IDisposable
     public static MotifDatabase OpenExistingReadOnly(string path, ProjectLocator project)
     {
         var descriptor = Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
+        RefuseOlderStoreWithoutLease(path, descriptor.Name);
         return new MotifDatabase(MotifSqliteStore.OpenExistingReadOnly(path, descriptor), project);
     }
 
@@ -162,6 +163,7 @@ public sealed partial class MotifDatabase : IDisposable
     {
         ArgumentNullException.ThrowIfNull(read);
         var descriptor = Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
+        RefuseOlderStoreWithoutLease(path, descriptor.Name);
         using var lease = MotifSqliteStore.AcquireExistingReadLease(path);
         using var connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         {
@@ -180,10 +182,7 @@ public sealed partial class MotifDatabase : IDisposable
                 throw new InvalidDataException("The file is not a Motif project database.");
             command.CommandText = "PRAGMA user_version;";
             var schema = Convert.ToInt32(command.ExecuteScalar());
-            if (schema > 0 && schema < MotifSchema.CurrentSchema)
-                throw new MotifStoreVersionException(MachineScope.FullPath(path), StoreUpgradeMessages.Format(
-                    "OlderStore", descriptor.Name, Path.GetFileName(path), schema, MotifSchema.CurrentSchema))
-                { Upgradable = true };
+            if (schema > 0 && schema < MotifSchema.CurrentSchema) throw NeedsUpgrade(path, descriptor.Name, schema);
             if (schema != MotifSchema.CurrentSchema)
                 throw new NotSupportedException("The project database has another schema version.");
         }
@@ -194,6 +193,19 @@ public sealed partial class MotifDatabase : IDisposable
             throw new NotSupportedException("The project database requires a newer worker.");
         return read(connection, transaction);
     }
+
+    // A store copied without its lock file would otherwise only say that storage is unavailable.
+    private static void RefuseOlderStoreWithoutLease(string path, string name)
+    {
+        if (File.Exists(path + ".use.lock") || !File.Exists(path)) return;
+        var schema = ReadStoreFileFacts(path).SchemaVersion;
+        if (schema > 0 && schema < MotifSchema.CurrentSchema) throw NeedsUpgrade(path, name, schema);
+    }
+
+    private static MotifStoreVersionException NeedsUpgrade(string path, string name, int schema) =>
+        new(MachineScope.FullPath(path), StoreUpgradeMessages.Format(
+            "OlderStore", name, Path.GetFileName(path), schema, MotifSchema.CurrentSchema))
+        { Upgradable = true };
 
     /// <summary>Gets the fully resolved path of the owned Motif database.</summary>
     public string FullPath => _store.FullPath;

@@ -351,6 +351,23 @@ public sealed class JobQueueVerbArgvTests : IDisposable
     }
 
     [Fact]
+    public void ListAllNamesTheCommandThatUpgradesAnOlderStore()
+    {
+        Enqueue(ProjectA);
+        using (var connection = new SqliteConnection("Data Source=" + DatabasePath("p1", "a") + ";Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = $"PRAGMA user_version = {SIL.Motif.Host.Store.MotifSchema.CurrentSchema - 1};";
+            command.ExecuteNonQuery();
+        }
+
+        var result = Run("jobs list --all");
+
+        Assert.Contains("(store-needs-upgrade: run `motif open " + ProjectA + "`)", result.Output);
+    }
+
+    [Fact]
     public void ListAllExitsNonZeroWhenEveryStoreIsBusy()
     {
         Enqueue(ProjectA);

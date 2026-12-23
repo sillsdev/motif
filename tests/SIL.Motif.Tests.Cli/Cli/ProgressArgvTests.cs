@@ -47,6 +47,32 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         Assert.Equal(older, File.Exists(store));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AReadOfAnOlderStoreSaysToOpenItAndLeavesItOlder(bool hasLockFile)
+    {
+        Directory.CreateDirectory(_root);
+        var path = pristine.CopyProjectFile();
+        var store = Path.ChangeExtension(path, ".motif.db");
+        using (var database = ProjectMotifDatabase.Open(path))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};";
+            command.ExecuteNonQuery();
+        }
+        if (!hasLockFile) File.Delete(store + ".use.lock");
+
+        var result = await CliProcess.RunAsync(
+            CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path));
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("needs an upgrade", result.Error);
+        Assert.Contains("motif open", result.Error);
+        Assert.Equal(MotifSchema.CurrentSchema - 1, MotifDatabase.ReadStoreFileFacts(store).SchemaVersion);
+    }
+
     [Fact]
     public async Task SourceScopeReportsMissingIndexWithoutCreatingStore()
     {
