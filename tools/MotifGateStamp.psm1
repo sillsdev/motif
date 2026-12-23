@@ -287,37 +287,6 @@ function Get-MotifRestoreGateKey {
     return Get-MotifGateKey -Part @('restore', $restoreInputsHash, $RelativeTarget, $env:LOCAL_NUGET_REPO, $env:NUGET_PACKAGES, $userNuGetHash, $Snapshot.Ambient)
 }
 
-<#
-  .SYNOPSIS
-  Turns gate stamps on in a worktree and records that a restore of each named target already passed, so build.ps1
-  skips its restore until a restore input changes.
-
-  .DESCRIPTION
-  Called by the build-seed restore after the seed's own solution restore wrote every project's assets. A target whose
-  own project.assets.json is missing gets no stamp and restores normally. The stamp state is the assets files as
-  they are now, so an edited or deleted assets file runs the restore.
-#>
-function Write-MotifRestoreStamps {
-    [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][string[]] $RelativeTarget)
-
-    $snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot
-    if ($null -eq $snapshot) { return 0 }
-    Enable-MotifGateStamps -RepoRoot $RepoRoot
-    $state = @(Get-MotifFileState -RepoRoot $RepoRoot -RelativePath @(Get-MotifAssetsFiles -Snapshot $snapshot))
-    $written = 0
-    foreach ($target in $RelativeTarget) {
-        $directory = [IO.Path]::GetDirectoryName($target)
-        $assets = if ($target -cmatch '\.csproj$') { if ($directory) { "$directory/obj/project.assets.json" } else { 'obj/project.assets.json' } } else { $null }
-        if ($assets -and -not [IO.File]::Exists((Join-Path $RepoRoot $assets))) { continue }
-        $key = Get-MotifRestoreGateKey -Snapshot $snapshot -RelativeTarget $target
-        $gate = Start-MotifGate -RepoRoot $RepoRoot -Name "restore-$($target -replace '[/\\]', '_')" -Key $key -Force -Snapshot $snapshot
-        Complete-MotifGate $gate -State $state
-        $written++
-    }
-    return $written
-}
-
 # Size and last-write ticks of the named files, as "relative|size|ticks" lines; a missing file has no line.
 function Get-MotifFileState {
     [CmdletBinding()]
@@ -675,6 +644,6 @@ function Get-MotifSourceFiles {
     finally { Pop-Location }
 }
 
-Export-ModuleMember -Function Get-MotifRestoreGateKey, Write-MotifRestoreStamps, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey, Test-MotifSnapshotCurrent,
+Export-ModuleMember -Function Get-MotifRestoreGateKey, Test-MotifGateStampsEnabled, Get-MotifSha256, Get-MotifTreeSnapshot, Get-MotifSubsetHash, Get-MotifHygieneInputs, Get-MotifHygieneGateKey, Test-MotifSnapshotCurrent,
     Get-MotifGateKey, Get-MotifFileState, Get-MotifOutputAssemblies, Get-MotifAssetsFiles, Start-MotifGate,
     Complete-MotifGate, Assert-MotifBuildOutputsCurrent, Get-MotifSourceFiles, Get-MotifGrammarGuardGate, Get-MotifNewestSourceTicks, Get-MotifCompileGate, Test-MotifCompileVouched, Enable-MotifGateStamps, Get-MotifAmbientInputs, Write-MotifSourceSet, Invoke-MotifStampedCompile
