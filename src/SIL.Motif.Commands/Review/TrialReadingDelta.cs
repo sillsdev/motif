@@ -559,8 +559,7 @@ public static class TrialReadingDelta
         }
 
         var measuredWords = inputsByWs.SelectMany(inputs => inputs).Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
-        // An approved word one writing system holds no row for is unmeasured, though another measured it.
-        // Coverage folds case, so it would count such a word as measured through the other writing system's spelling.
+        // Fold case as coverage does: another writing system's spelling must not measure this one's word.
         var measuredFolded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
         unmeasured.UnionWith(absent.Where(measuredFolded.Contains));
         if (unfinishedForms.Overlaps(unmeasured)) limitations.Add("form-unfinished");
