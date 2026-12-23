@@ -22,6 +22,10 @@ internal static class BuildOutput
     internal static string FaultHost { get; } = Path.Combine(AppContext.BaseDirectory,
         HostPlatform.IsWindows ? "fault-host.exe" : "fault-host");
 
+    /// <summary>The other process a test needs: it holds a worker lock or appends invocation records, by first argument.</summary>
+    internal static string TestHelper { get; } = Path.Combine(AppContext.BaseDirectory,
+        HostPlatform.IsWindows ? "test-helper.exe" : "test-helper");
+
     /// <summary>The background job runner, started directly by the integration suites.</summary>
     internal static string Worker { get; } = InProductDirectory("SIL.Motif.Worker");
 

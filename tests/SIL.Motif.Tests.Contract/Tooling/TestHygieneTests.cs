@@ -57,7 +57,7 @@ public sealed class TestHygieneTests
     [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "await Task.Delay(Timeout.InfiniteTimeSpan, token);")]
     [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "Thread.Sleep(Timeout.Infinite);")]
     [InlineData("tests/FakePanGloss/Program.cs", "Thread.Sleep(20);")]
-    [InlineData("tests/LockHolder/Program.cs", "Thread.Sleep(20);")]
+    [InlineData("tests/TestHelper/Program.cs", "Thread.Sleep(20);")]
     [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", "Thread.Sleep(PollInterval);")]
     [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", "await Task.Delay(PollInterval);")]
     [InlineData("tests/SIL.Motif.Tests.Support/TestFixtures/Wait.cs", "await task.WaitAsync(Scaled(timeout ?? Default));")]

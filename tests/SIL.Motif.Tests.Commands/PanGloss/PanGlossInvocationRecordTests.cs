@@ -1,5 +1,4 @@
 using SIL.Motif.Host;
-using SIL.Motif.Host.Platform;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Jobs;
@@ -193,11 +192,12 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
     {
         using var relocated = Use();
         var directory = PanGlossInvocationStore.Directory();
-        var writer = Path.Combine(AppContext.BaseDirectory, "invocation-writer", HostPlatform.IsWindows ? "invocation-writer.exe" : "invocation-writer");
-        Assert.True(File.Exists(writer), "The invocation writer was not built beside the tests: " + writer);
+        var writer = BuildOutput.TestHelper;
+        Assert.True(File.Exists(writer), "The test helper was not built beside the tests: " + writer);
         var children = Enumerable.Range(0, 3).Select(index =>
         {
             var start = new System.Diagnostics.ProcessStartInfo(writer) { RedirectStandardError = true, UseShellExecute = false };
+            start.ArgumentList.Add("append-invocations");
             start.ArgumentList.Add(directory);
             start.ArgumentList.Add("p" + index);
             start.ArgumentList.Add("20");
