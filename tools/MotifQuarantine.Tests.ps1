@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'MotifQuarantine.psm1') -Force
 
 function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
-
+# A child pwsh can crash by itself (exit 134; #2190). Run it once more; the second answer stands.
 # A child pwsh can crash by itself (exit 134, stack overflow; #2190). Run it once more; the second answer stands.
 function Invoke-ChildOnceMoreOnCrash([string] $Name, [scriptblock] $Run) {
     $result = & $Run
