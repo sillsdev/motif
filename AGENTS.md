@@ -2,6 +2,8 @@
 
 **Boundary rule:** anything a deployed app (Vern, Paratext, a web app) would need, such as text intake, normalization, tokenizing, classification, parsing or spell checking, belongs in PanGloss and Motif calls it; Motif builds grammars. See [ADR 0049](docs/adr/0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md).
 
+**Cost limits:** builds, tests and commands each have a limit in `tools/cost-limits.json` that warns, never fails, and only goes down; raising one needs the owner's yes. See [ADR 0050](docs/adr/0050-each-cost-has-one-limit-that-warns.md).
+
 ## Build and test with these, not with `dotnet` directly
 
 ```
@@ -13,7 +15,8 @@
 **Use them every time.** `./build.ps1` runs the comment gate before it compiles, so a violation fails
 in seconds rather than surviving until someone remembers to look. A bare `dotnet build` skips that
 gate entirely, which is how the rules below decay into suggestions. `./test.ps1` runs the build gate
-first, so one green run means clean comments, a clean compile, and a passing suite.
+first, so one green run means clean comments, a compile without errors, and passing tests. A local Debug build
+runs no analyzers; CI's `linux-build` job runs all of them as errors, and `MOTIF_ANALYZERS=1` runs them locally.
 
 In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
@@ -22,9 +25,7 @@ CI and release validation use `-All`; pull requests and the merge queue run Ubun
 
 - **Permanent CI cost rule (2026-12-17):** macOS CI runners cost money and must only run once per night (`schedule`) and on manual `workflow_dispatch` — never on `pull_request`, `merge_group`, or `push` (enforced by `CiMacOsScheduleTests`).
 
-In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. On a pull request the Ubuntu gate runs only the test projects the diff reaches through the project reference graph
-(`tools/Select-AffectedTestProjects.ps1`; it falls back to every project for anything it cannot place), and fails on any failed
-test; `tools/Invoke-TestsClassifyingFailures.ps1` reruns each failed test once only to report it as flaky (passed on rerun) or broken (failed again). The merge queue runs the full suite.
+In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. A pull request runs a small set instead (`test.ps1 -PullRequestBase`, one or two shards): the test classes the diff changes or adds, `FooTests` for a changed `Foo.cs`, the smoke set, and the tooling tests when a tool, script or workflow changed; the label `full-tests` asks for the whole suite. It fails on any failed test; `tools/Invoke-TestsClassifyingFailures.ps1` reruns each failed test once only to report it as flaky (passed on rerun) or broken (failed again). The merge queue runs the full suite, the one full run of each change. Code reaches main only through the merge queue, because a pull request runs only a small part of the tests.
 
 **Bare `./test.ps1` runs only the tests your diff can affect; CI is the gate.** The rules, the shared map and the
 changes whose tests the map cannot always see, which CI covers (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in

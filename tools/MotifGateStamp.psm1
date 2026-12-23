@@ -415,8 +415,10 @@ function Get-MotifCompileGate {
 
     if ($null -eq $Snapshot) { $Snapshot = Get-MotifTreeSnapshot -RepoRoot $RepoRoot }
     $key = if ($Snapshot) {
+        # The last three decide whether analyzers run (Directory.Build.Analyzers.props).
         Get-MotifGateKey -Part @('compile', $Snapshot.Hash, $Configuration, $Target, $env:LOCAL_NUGET_REPO,
-            "newest=$(Get-MotifNewestSourceTicks -RepoRoot $RepoRoot)")
+            "newest=$(Get-MotifNewestSourceTicks -RepoRoot $RepoRoot -Snapshot $Snapshot)",
+            "analyzers=$($env:MOTIF_ANALYZERS)", "ci=$($env:CI)", "run=$($env:RunAnalyzersDuringBuild)")
     }
     Start-MotifGate -RepoRoot $RepoRoot -Name "compile-$($Target -replace '[/\\]', '_')-$Configuration" -Key $key -Force:$Force -Peek:$Peek -Snapshot $Snapshot
 }
@@ -628,13 +630,18 @@ function Assert-MotifBuildOutputsCurrent {
 # The newest last-write time among the compile's source files, so a touched source recompiles and stays newer than its outputs.
 function Get-MotifNewestSourceTicks {
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string] $RepoRoot)
+    param([Parameter(Mandatory)][string] $RepoRoot, $Snapshot)
 
+    # A snapshot answers once and remembers: every compile gate of a run asks.
+    if ($Snapshot -and $Snapshot.PSObject.Properties['NewestSourceTicks']) { return $Snapshot.NewestSourceTicks }
+    $names = if ($Snapshot) { foreach ($name in $Snapshot.Files.Keys) { if ($name -cmatch $script:SourceName) { $name } } }
+        else { Get-MotifSourceFiles -RepoRoot $RepoRoot }
     $newest = 0L
-    foreach ($name in @(Get-MotifSourceFiles -RepoRoot $RepoRoot)) {
+    foreach ($name in @($names)) {
         $ticks = [IO.File]::GetLastWriteTimeUtc((Join-Path $RepoRoot $name)).Ticks
         if ($ticks -gt $newest) { $newest = $ticks }
     }
+    if ($Snapshot) { $Snapshot | Add-Member -NotePropertyName NewestSourceTicks -NotePropertyValue $newest }
     return $newest
 }
 
@@ -649,6 +656,9 @@ function Write-MotifSourceSet {
     [IO.File]::WriteAllText((Join-Path $directory 'source-set'), (Get-MotifSha256 (($names | Sort-Object -CaseSensitive) -join "`n")))
 }
 
+# A repository-relative path that feeds a compile; one pattern, as a function call per name costs as much as the listing.
+$script:SourceName = '(?!.*\.md$)(?:^(?:src|tests|tools/SampleProjects)/|^[^/]+\.(?:props|targets|csproj|sln|json|config)$|^Directory\.)'
+
 # Repository-relative paths of the files that feed a compile, or $null when git cannot list them.
 function Get-MotifSourceFiles {
     [CmdletBinding()]
@@ -660,11 +670,7 @@ function Get-MotifSourceFiles {
         if ($LASTEXITCODE -ne 0) { return $null }
         $deleted = (& git ls-files -z -d 2>$null) -join ''
         $gone = [Collections.Generic.HashSet[string]]::new([string[]] @($deleted -split "`0" | Where-Object { $_ }), [StringComparer]::Ordinal)
-        @($listed -split "`0" | Where-Object {
-            $_ -and -not $gone.Contains($_) -and
-            ($_ -cmatch '^(src|tests|tools/SampleProjects)/' -or $_ -cmatch '^[^/]+\.(props|targets|csproj|sln|json|config)$' -or $_ -cmatch '^Directory\.') -and
-            $_ -cnotmatch '\.md$'
-        })
+        @($listed -split "`0" | Where-Object { $_ -and -not $gone.Contains($_) -and $_ -cmatch $script:SourceName })
     }
     finally { Pop-Location }
 }

@@ -544,10 +544,10 @@ function Test-MotifAnyMarked {
 # own text, up to the next top-level class, carries a Fact or Theory attribute (or a derived one such as WindowsFact); a
 # project whose csproj says IsTestProject false (the paused App) is skipped.
 function Get-MotifSourceTestClasses {
-    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Head)
+    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Head, [string[]] $Pathspec = @('tests/*.cs'))
     $attribute = '\[\s*(?:\w+\.)*\w*(?:Fact|Theory)\w*\s*[\(\]]'
     $candidate = '\[[^]]*(Fact|Theory)'
-    $grep = if ($Head) { @('grep', '-l', '-E', '-e', $candidate, $Head, '--', 'tests/*.cs') } else { @('grep', '-l', '-E', '--untracked', '-e', $candidate, '--', 'tests/*.cs') }
+    $grep = if ($Head) { @('grep', '-l', '-E', '-e', $candidate, $Head, '--') + $Pathspec } else { @('grep', '-l', '-E', '--untracked', '-e', $candidate, '--') + $Pathspec }
     $result = [System.Collections.Generic.List[object]]::new()
     $inactive = @{}
     foreach ($line in @(& git -C $RepoRoot @grep 2>$null)) {
@@ -1108,6 +1108,116 @@ function Get-MotifChangedPlan {
     return $plan
 }
 
+<#
+  .SYNOPSIS
+  What a pull request runs in CI: the test classes its diff adds or changes, the classes named after a changed source file
+  (Foo.cs selects FooTests, by name alone) and the smoke set. No coverage map; the merge queue runs the full suite.
+
+  .DESCRIPTION
+  The diff is Base...Head. A test class counts when a changed or added file under tests/ declares it. Tooling says whether
+  a tool, script or workflow changed, so the tooling regressions run. Returns the shape test.ps1 takes from
+  Get-MotifChangedPlan (Projects, SelectionEntries, ClassCount, Seconds), with Classes (name -> Project, Seconds, Reason)
+  and Tooling.
+#>
+function Select-MotifPullRequestTests {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $RepoRoot,
+        [Parameter(Mandatory)][string] $Base,
+        [string] $Head = 'HEAD',
+        [string] $SmokePath,
+        [string] $WeightsPath
+    )
+
+    $changes = @(Invoke-MotifGit $RepoRoot @('diff', '--name-status', '--no-renames', "$Base...$Head") |
+        ForEach-Object { if ($_ -match '^(\w)\s+(.+)$') { [pscustomobject]@{ Status = $Matches[1]; Path = $Matches[2] } } })
+    $smoke = @(if ($SmokePath -and (Test-Path -LiteralPath $SmokePath)) {
+            Get-Content -LiteralPath $SmokePath | ForEach-Object Trim | Where-Object { $_ -and -not $_.StartsWith('#') }
+        })
+    $changedTests = @($changes | Where-Object { $_.Status -ne 'D' -and $_.Path -match '^tests/.*\.cs$' } | ForEach-Object Path)
+    # The files that can hold a wanted class: the changed test files, and those declaring a smoke class, a <stem>Tests class or a
+    # class a changed test file declares (a partial part with no test of its own has them in a sibling).
+    $wanted = @(@($changedTests | ForEach-Object { Get-MotifDeclaredClassEntries ((Invoke-MotifGit $RepoRoot @('show', "${Head}:$_")) -join "`n") } |
+            ForEach-Object { ($_ -replace '\+\*$' -split '\.')[-1] }) +
+        @($smoke | ForEach-Object { ($_ -split '\.')[-1] }) +
+        @($changes | Where-Object { $_.Status -ne 'D' -and $_.Path -notmatch '^tests/' -and $_.Path -match '\.cs$' } |
+            ForEach-Object { "$(([IO.Path]::GetFileName($_.Path) -split '\.')[0])Tests" }) |
+        Where-Object { $_ -match '^\w+$' } | Sort-Object -Unique)
+    $declaring = @(if ($wanted) {
+            & git -C $RepoRoot grep -l -w -E -e "class[[:space:]]+($($wanted -join '|'))" $Head -- 'tests/*.cs' 2>$null |
+                ForEach-Object { $_.Substring($Head.Length + 1) }
+        })
+    $files = @($changedTests + $declaring | Sort-Object -Unique)
+    $testClasses = @(if ($files) { Get-MotifSourceTestClasses -RepoRoot $RepoRoot -Head $Head -Pathspec @($files | ForEach-Object { ":(literal)$_" }) })
+    $byName = @{}
+    $bySimpleName = @{}
+    foreach ($class in $testClasses) {
+        $byName[$class.Name] = $class.Project
+        $simple = ($class.Name -split '\.')[-1]
+        $bySimpleName[$simple] = @(@($bySimpleName[$simple]) + $class.Name | Where-Object { $_ })
+    }
+    $weights = @{}
+    if ($WeightsPath -and (Test-Path -LiteralPath $WeightsPath)) { $weights = Get-Content -LiteralPath $WeightsPath -Raw | ConvertFrom-Json -AsHashtable }
+
+    $classes = [ordered]@{}
+    function Add-Selected([string] $name, [string] $reason) {
+        if ($classes.Contains($name) -or -not $byName.ContainsKey($name)) { return }
+        $seconds = if ($weights.ContainsKey($name)) { [double] $weights[$name] } else { $script:UnrecordedClassSeconds }
+        $classes[$name] = [pscustomobject]@{ Project = $byName[$name]; Seconds = $seconds; Reason = $reason }
+    }
+
+    $tooling = $false
+    foreach ($change in $changes) {
+        $path = $change.Path
+        if ($path -match '^(tools|\.stile|\.github/workflows)/|\.(ps1|psm1|psd1|sh)$') { $tooling = $true }
+        if ($path -notmatch '\.cs$' -or $change.Status -eq 'D') { continue }
+        if ($path -match '^tests/') {
+            $text = (Invoke-MotifGit $RepoRoot @('show', "${Head}:$path")) -join "`n"
+            foreach ($entry in Get-MotifDeclaredClassEntries $text) { Add-Selected $entry "declared in changed $path" }
+        }
+        else {
+            $stem = ([IO.Path]::GetFileName($path) -split '\.')[0]
+            foreach ($name in @($bySimpleName["${stem}Tests"])) { if ($name) { Add-Selected $name "named after $path" } }
+        }
+    }
+    foreach ($entry in $smoke) {
+        if (-not $byName.ContainsKey($entry)) { throw "Smoke class $entry is not a test class; fix $SmokePath." }
+        Add-Selected $entry 'smoke set'
+    }
+
+    $projects = @{}
+    $entries = [System.Collections.Generic.List[string]]::new()
+    $total = 0.0
+    foreach ($name in $classes.Keys) {
+        $info = $classes[$name]
+        if (-not $projects.ContainsKey($info.Project)) { $projects[$info.Project] = [pscustomobject]@{ Seconds = 0.0; Shards = 1 } }
+        $projects[$info.Project].Seconds += $info.Seconds
+        $total += $info.Seconds
+        $entries.Add($name)
+        $entries.Add("$name+*")
+    }
+    return [pscustomobject]@{
+        Projects = $projects; SelectionEntries = @($entries); Classes = $classes; ClassCount = $classes.Count; Seconds = $total; Tooling = $tooling
+    }
+}
+
+<#
+  .SYNOPSIS
+  The failed test classes of a merge-queue run that the pull-request selection of the same diff leaves out.
+#>
+function Get-MotifMissedClasses {
+    [CmdletBinding()]
+    param([Parameter(Mandatory)] $Selection, [Parameter(Mandatory)][AllowEmptyCollection()][string[]] $FailedTest)
+
+    $missed = [System.Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($test in $FailedTest) {
+        # A test's name is <class>.<method>; a nested class is <outer>+<nested>.
+        $class = $test.Substring(0, [Math]::Max(0, $test.LastIndexOf('.')))
+        if ($class -and -not $Selection.Classes.Contains(($class -split '\+')[0])) { [void] $missed.Add($class) }
+    }
+    return @($missed)
+}
+
 function Write-MotifChangedSelection {
     [CmdletBinding()]
     param([Parameter(Mandatory)] $Selection, [Parameter(Mandatory)] $Plan)
@@ -1138,4 +1248,4 @@ function Write-MotifChangedSelection {
     if ($capped) { Get-MotifCapNotice -Capped $capped | ForEach-Object { Write-Host "  $_" -ForegroundColor Yellow } }
 }
 
-Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Test-MotifMapRunDirectory, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory, Test-MotifCiRun, Get-MotifFullRunRefusal, Confirm-MotifFullRun, Limit-MotifChangedSelection, Get-MotifCapNotice
+Export-ModuleMember -Function Get-MotifTestMapDirectory, Find-MotifTestMap, Remove-MotifOldTestMaps, Assert-MotifSymlinkSupport, Test-MotifMapRunDirectory, Merge-MotifCoverageMap, Merge-MotifCoverageMapFiles, Get-MotifTestProjectNames, Select-MotifChangedTests, Read-MotifCoverageMap, New-MotifMapRunSettings, Get-MotifChangedPlan, Write-MotifChangedSelection, New-MotifMapRunDirectory, Test-MotifCiRun, Get-MotifFullRunRefusal, Confirm-MotifFullRun, Limit-MotifChangedSelection, Get-MotifCapNotice, Select-MotifPullRequestTests, Get-MotifMissedClasses

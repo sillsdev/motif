@@ -72,22 +72,105 @@ try {
         $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
         Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
 
-        # The CI limit counts every step, and a figure that is not whole only warns.
-        $shards = Join-Path $base 'shards'
-        function Test-Limit([object[]] $Uncounted, [long] $Gross, [int] $Expected = 1) {
-            New-Item -ItemType Directory -Force -Path (Join-Path $shards 'shard-results-0') | Out-Null
-            @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(
-                    @{ step = 'the big one'; grossBytes = 4MB }) } |
-                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
-            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitBytes 10000000
-            return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $said -join "`n" }
+        # Its own folder and limits, so that no real cost can fail the cost report's test.
+        $fixture = Join-Path $base 'cost repo'
+        foreach ($file in 'a.csproj', 'tests/b.csproj', '.github/workflows/ci.yml', '.github/workflows/package.yml') {
+            New-Item -ItemType File -Force -Path (Join-Path $fixture $file) | Out-Null
         }
-        Assert-Equal 0 (Test-Limit @() 9MB).Code 'Under the limit.'
-        $over = Test-Limit @() 11MB
-        if ($over.Code -ne 1 -or $over.Text -notmatch 'largest writer is the big one') { throw "Over the limit names the largest writer: $($over.Text)" }
-        $partial = Test-Limit @('a step: no receipt') 1MB
-        if ($partial.Code -ne 0 -or $partial.Text -notmatch '::warning::INCOMPLETE') { throw "An incomplete figure only warns: $($partial.Text)" }
-        Assert-Equal 1 (Test-Limit @() 1MB -Expected 2).Code 'A shard without a record fails.'
+        Set-Content -LiteralPath (Join-Path $fixture '.github/workflows/package.yml') -Value "on:`n  pull_request:`n    paths:`n      - x`njobs:"
+        & git -C $fixture init -q
+        & git -C $fixture add -A
+        & git -C $fixture -c user.name=t -c user.email=t@example.invalid commit -qm base
+        $limitsFile = Join-Path $base 'limits.json'
+        Set-Content -LiteralPath $limitsFile -Value ('{ "projectFiles": 2, "testProjects": 1, "ciDiskWriteBytes": 100, ' +
+            '"testGoalSeconds": { "withoutProject": 1, "withProject": 5 }, "commands": { "go": { "keptBytes": 1 } } }')
+        $shards = Join-Path $base 'shards'
+        $figures = Join-Path $base 'cost-figures.json'
+        New-Item -ItemType Directory -Force -Path (Join-Path $shards 'shard-results-0') | Out-Null
+        function Write-Run([long] $Gross, [double] $Seconds, [object[]] $Uncounted = @()) {
+            @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @() } |
+                ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
+            $took = [TimeSpan]::FromSeconds($Seconds).ToString('c')
+            Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/run.trx') -Value (
+                "<TestRun><Results><UnitTestResult testName=`"N.Fast.Grows`" duration=`"$took`" /></Results></TestRun>")
+        }
+        function Invoke-Report([hashtable] $Arguments) {
+            $Arguments.RepositoryRoot = $fixture
+            $Arguments.LimitsPath = $limitsFile
+            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Report-Costs.ps1') @Arguments
+            Assert-Equal 0 $LASTEXITCODE 'The cost report never fails.'
+            return $said -join "`n"
+        }
+        function Invoke-Run([hashtable] $Arguments = @{}) {
+            $Arguments.ResultsDirectory = $shards
+            $Arguments.OutputPath = $figures
+            if (-not $Arguments.ContainsKey('Shards')) { $Arguments.Shards = 1 }
+            return Invoke-Report $Arguments
+        }
+        # The made-up figures stay out of the real run's summary.
+        $callerCi, $callerSummary = $env:CI, $env:GITHUB_STEP_SUMMARY
+        $env:GITHUB_STEP_SUMMARY = ''
+        Write-Run 500 0.2
+        $said = Invoke-Run
+        if ($said -match '::warning::' -or $said -notmatch 'no earlier figures') { throw "Nothing to compare with is said, not warned: $said" }
+        $earlier = New-Item -ItemType Directory -Path (Join-Path $base 'earlier/1')
+        Copy-Item -LiteralPath $figures -Destination $earlier
+        if ((Invoke-Run @{ EarlierDirectory = Split-Path $earlier; BaseRef = 'HEAD' }) -match '::warning::') {
+            throw 'A cost that is over but no worse warned.'
+        }
+        New-Item -ItemType File -Path (Join-Path $fixture 'c.csproj') | Out-Null
+        Write-Run 1000 30
+        $said = Invoke-Run @{ EarlierDirectory = Split-Path $earlier; BaseRef = 'HEAD' }
+        foreach ($expected in 'projectFiles grew from 2 to 3, over the limit of 2', 'ciDiskWriteBytes grew from 500 to 1,000, over the limit of 100') {
+            if ($said -notmatch "::warning::$expected") { throw "Worse and over warns with from and to ($expected): $said" }
+        }
+        Write-Run 500 30
+        $said = Invoke-Run @{ EarlierDirectory = Split-Path $earlier; AffectedOnly = $true }
+        if ($said -notmatch '::warning::N\.Fast\.Grows grew from 0\.2 s to 30\.0 s') { throw "A test that grew clearly is named: $said" }
+        if ($said -match '::warning::projectFiles') { throw 'A source count warned without a base commit.' }
+        Write-Run 500 0.2 @('a step: no receipt')
+        if ((Invoke-Run) -notmatch '::warning::Disk writes are incomplete') { throw 'An incomplete figure warns.' }
+        if ((Invoke-Run @{ Shards = 2 }) -notmatch '::warning::Disk writes not checked') { throw 'A shard without a record warns.' }
+        if ((Invoke-Run) -notmatch 'Not measured: go\.keptBytes') { throw 'A missing figure is not named.' }
+        Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/run.trx') -Value 'not xml'
+        if ((Invoke-Run) -notmatch '::warning::The cost report could not finish') { throw 'A crash warns.' }
+
+        $env:CI = ''
+        if ((Invoke-Report @{}) -notmatch '^cost: projectFiles 3 over 2') { throw 'A local build does not name what is over in one line.' }
+        $body = Join-Path $base 'issue.md'
+        Invoke-Report @{ Nightly = $true; EarlierDirectory = Split-Path $earlier; IssueBodyPath = $body } | Out-Null
+        if ((Get-Content -LiteralPath $body -Raw) -notmatch 'ciDiskWriteBytes: 500, limit 100') { throw 'The nightly issue lists what is over.' }
+
+        # A fake gh records each call's arguments.
+        $fakeGh = New-Item -ItemType Directory -Path (Join-Path $base 'fake gh')
+        Set-Content -LiteralPath (Join-Path $fakeGh 'gh') -Value @'
+#!/bin/sh
+printf '%s|' "$@" >>"$GH_LOG"; echo >>"$GH_LOG"
+if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
+'@.Replace("`r`n", "`n")
+        & chmod +x (Join-Path $fakeGh 'gh')
+        $under = New-Item -ItemType Directory -Path (Join-Path $base 'under/1')
+        @{ figures = @{ ciDiskWriteBytes = 50 }; tests = @{} } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $under 'cost-figures.json')
+        $callerPath = $env:PATH
+        $env:PATH = "$fakeGh$([IO.Path]::PathSeparator)$env:PATH"
+        $env:GH_LOG = Join-Path $base 'gh.log'
+        $list = 'issue|list|--state|all|--author|app/github-actions|--limit|500|--json|number,body,state|'
+        $edit = 'issue|edit|7|--body-file|F|'
+        function Assert-Calls([string] $Listed, [string] $Runs, [string[]] $Expected, [int] $ListExit = 0) {
+            $env:GH_LISTED, $env:GH_EXIT = $Listed, "$ListExit"
+            Set-Content -LiteralPath $env:GH_LOG -Value $null
+            Invoke-Report @{ Nightly = $true; EarlierDirectory = $Runs } | Out-Null
+            $calls = @(Get-Content -LiteralPath $env:GH_LOG | Where-Object { $_ }) -replace '(--body-file\|)[^|]+', '$1F'
+            Assert-Equal ((@($list) + $Expected) -join "`n") ($calls -join "`n") "The gh calls for $Listed."
+        }
+        $open = '[{"number":7,"state":"OPEN","body":"<!-- motif-cost-limits -->"}]'
+        Assert-Calls '[]' (Split-Path $earlier) 'issue|create|--title|Cost limits: what is over|--body-file|F|'
+        Assert-Calls $open (Split-Path $earlier) $edit
+        Assert-Calls $open.Replace('OPEN', 'CLOSED') (Split-Path $earlier) $edit, 'issue|reopen|7|'
+        Assert-Calls $open (Split-Path $under) $edit, 'issue|close|7|'
+        Assert-Calls $open (Split-Path $earlier) @() -ListExit 1
+        $env:PATH, $env:CI, $env:GITHUB_STEP_SUMMARY = $callerPath, $callerCi, $callerSummary
+        $env:GH_LOG = $env:GH_LISTED = $env:GH_EXIT = $null
 
         # On disk on purpose: a write to tmpfs is not counted.
         $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")

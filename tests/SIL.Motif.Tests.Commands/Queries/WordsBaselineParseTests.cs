@@ -1,19 +1,24 @@
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Queries.Subjects;
+using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A parse column read at the Baseline is built when no parse was measured, and a null cell means only that the word has no analysis.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : IDisposable
+public sealed class WordsBaselineParseTests(PristineProjectFixture pristine, ITestOutputHelper output)
+    : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.WordsBaselineParseTests", Guid.NewGuid().ToString("N"));
 
@@ -36,7 +41,7 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : I
         }
     }
 
-    private JsonObject Read(string at, string select)
+    private JsonObject Read(string at, string select, IRealizesIndexBuilder? builder = null)
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var record = new BaselineRepository(fixture.Database).GetCurrent(ProjectWorkspaceKey.Compute(fixture.Project))!;
@@ -54,7 +59,7 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : I
         File.WriteAllText(words, "kaonan\t3\nkaon\t2\n");
         var request = new SubjectQueryRequest(fixture.Project.FullFwDataPath, "words", At: at == "file" ? "file:" + record.FwDataPath : at, Select: select, In: "file:" + words);
         var outcome = WordsSubject.Run(request, null, TestActors.Person, default,
-            forms => CorpusQueryCommand.Forms(forms, TestActors.Person, null, default, new OneMorphParse(), Path.Combine(_root, "cache")));
+            forms => CorpusQueryCommand.Forms(forms, TestActors.Person, null, default, builder ?? new OneMorphParse(), Path.Combine(_root, "cache")));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         return outcome.Value!;
     }
@@ -80,6 +85,24 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine) : I
         var answer = Read(at, "form,tokens");
         var note = Assert.Single(answer["states"]!.AsArray())!.AsObject();
         Assert.Null(note["note"]);
+    }
+
+    // The real builder over a parser script, so the query's own imports are counted.
+    [RequiresNonWindowsFact]
+    public async Task TheFirstQueryOfAGrammarStatePrintsItsCost()
+    {
+        Directory.CreateDirectory(_root);
+        var parser = Path.Combine(_root, "fake-pangloss.sh");
+        File.WriteAllText(parser, "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+            "if [ \"$1\" = import ]; then echo '{\"schema\":\"pangloss.snapshot\"}' > \"$4\"; exit 0; fi\n" +
+            "while [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n");
+        if (!HostPlatform.IsWindows) File.SetUnixFileMode(parser, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var builder = new PanGlossIndexBuilder(parser, new ParseLimitsUsed(ParserWorkLimit.Default, 180_000, "test"));
+
+        var (_, cost) = await CommandCost.OfAsync(() => Task.FromResult(Read("baseline", "form,parse.state,readings", builder)),
+            () => [_root]);
+
+        output.WriteLine(cost.Line("firstQuery"));
     }
 
     public void Dispose()

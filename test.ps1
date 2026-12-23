@@ -112,6 +112,12 @@
   the changed test classes run, then the closest classes that fit; the output and the run receipt say what was left
   out and that the run is not a full check.
 
+  .PARAMETER PullRequestBase
+  What CI runs on a pull request, with -PlanShards or -RunShard: the test classes the diff from this commit adds or changes,
+  the classes named after a changed source file (Foo.cs selects FooTests) and tests/test-smoke-classes.txt, at every level,
+  one process per project. The tooling regressions run when a tool, script or workflow changed. No coverage map is read.
+  The merge queue runs the full suite.
+
   .PARAMETER Base
   The ref -Changed diffs against. Defaults to the merge-base of HEAD with origin/main, then with main.
 
@@ -194,6 +200,7 @@ param(
     [switch] $Coverage,
     [switch] $Changed,
     [string] $Base,
+    [string] $PullRequestBase,
     [switch] $Explain,
     [switch] $BuildMap,
     [switch] $AllowFailedTests,
@@ -322,11 +329,17 @@ if ($BuildMap -and ($System -or $Project -or $Filter -or $Coverage)) {
     throw '-BuildMap runs the whole suite; do not combine it with -System, -Project, -Filter or -Coverage.'
 }
 # A bare run tests what the diff can affect; every other scope switch names its own.
-if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $BuildMap -or $Coverage -or $Quarantined -or $RunShard -or $PlanShards)) {
+if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $BuildMap -or $Coverage -or $Quarantined -or $RunShard -or $PlanShards -or $PullRequestBase)) {
     $Changed = [switch]::Present
 }
 if ($Explain -and -not $Changed) { throw '-Explain belongs to -Changed.' }
 if ($RunShard -and $PlanShards) { throw 'Choose either -RunShard or -PlanShards.' }
+if ($PullRequestBase -and ($Changed -or $System -or $Project -or $Filter -or $BuildMap -or $Coverage -or $Quarantined)) {
+    throw '-PullRequestBase selects its own classes; do not combine it with -Changed, -System, -Project, -Filter, -BuildMap, -Coverage or -Quarantined.'
+}
+if ($PullRequestBase -and -not ($PlanShards -or $RunShard)) { throw '-PullRequestBase is CI''s selection; give it with -PlanShards or -RunShard.' }
+# A pull request's selection is small, so more than two jobs would mostly repeat the host setup.
+if ($PullRequestBase -and $PlanShards -gt 2) { $PlanShards = 2 }
 if (($RunShard -or $PlanShards) -and ($Changed -or $Coverage -or ($BuildMap -and $PlanShards))) {
     throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed or -Coverage (only -RunShard combines with -BuildMap).'
 }
@@ -344,7 +357,7 @@ if ($BuildMap) {
     $All = [switch]::Present
     Assert-MotifSymlinkSupport -Directory (Join-Path $repoRoot 'bin')
 }
-$levelSelection = if ($All -or $Changed) { 'All' } elseif ($System) { 'System' } else { 'Unit,Integration' }
+$levelSelection = if ($All -or $Changed -or $PullRequestBase) { 'All' } elseif ($System) { 'System' } else { 'Unit,Integration' }
 
 $solutionProjectPaths = @{}
 foreach ($line in Get-Content $solution) {
@@ -436,6 +449,17 @@ if ($Changed) {
 $changedClasses = $Changed -and -not $changedSelection.Full
 # A capped full-suite selection still runs the tooling regressions: they are what most full-run reasons need.
 $classesOnly = $changedClasses -and -not ($capped -and $capped.WasFull)
+if ($PullRequestBase) {
+    $changedPlan = Select-MotifPullRequestTests -RepoRoot $repoRoot -Base $PullRequestBase `
+        -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt') -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
+    $changedClasses = $true
+    $classesOnly = -not $changedPlan.Tooling
+    Write-Host ("Pull-request selection against {0}: {1} classes, {2:N0} recorded test-seconds; tooling regressions {3}." -f
+        $PullRequestBase, $changedPlan.ClassCount, $changedPlan.Seconds, $(if ($classesOnly) { 'skipped' } else { 'run' }))
+    foreach ($name in $changedPlan.Classes.Keys) { Write-Host ('  {0,6:N1}s {1}  [{2}]' -f $changedPlan.Classes[$name].Seconds, $name, $changedPlan.Classes[$name].Reason) }
+}
+# A -Project run is an iteration, and a class selection skips them unless what they test changed.
+$runTooling = -not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)
 
 function Write-Step {
     param([string] $Text)
@@ -526,9 +550,9 @@ if ($buildExitCode -ne 0) {
     Exit-Run 1
 }
 
-# A -Project run is an iteration; a full run, which CI and landing use, runs the regressions beside the tests.
+# A full run, which CI and landing use, runs the regressions beside the tests.
 $regressions = @()
-if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
+if ($runTooling) {
     $regressions = @(
         @{ Name = 'offline restore'; Title = 'offline restore regression'; Script = 'OfflineRestore.Tests.ps1' }
         @{ Name = 'queue keeper regression'; Title = 'queue keeper regression'; Script = 'MotifQueueKeeper.Tests.ps1' }
@@ -550,7 +574,6 @@ if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $run
         @{ Name = 'changed-files selection regression'; Title = 'changed-files selection regression'; Script = 'MotifChangedTests.Tests.ps1' }
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
         @{ Name = 'slow-scale list regression'; Title = 'slow-scale required-list regression'; Script = 'Assert-SlowScaleRan.Tests.ps1' }
-        @{ Name = 'affected projects regression'; Title = 'affected test project selection regression'; Script = 'Select-AffectedTestProjects.Tests.ps1' }
         @{ Name = 'test map download regression'; Title = 'coverage map download regression'; Script = 'Get-TestMap.Tests.ps1' }
         @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'shard plan regression'; Title = 'test shard plan regression'; Script = 'MotifTestShardPlan.Tests.ps1' }
@@ -559,6 +582,7 @@ if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $run
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
         @{ Name = 'build seed regression'; Title = 'build seed file handling regression'; Script = 'MotifBuildSeed.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
+        @{ Name = 'build incrementality regression'; Title = 'analyzer switch and field-doc staging regression'; Script = 'MotifBuildIncrementality.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }
     )
 }
@@ -670,8 +694,10 @@ if ($PlanShards -gt 0 -or $RunShard) {
             elseif ($projectSeconds.ContainsKey($run.Project)) { $projectSeconds[$run.Project] / $runsPerProject[$run.Project] } else { 30.0 }
         Add-Member -InputObject $run -NotePropertyName Weight -NotePropertyValue ([double] $seconds)
     }
+    # A selection's runs cost their selected classes and a host start, not what the whole project costs.
+    if ($PullRequestBase) { foreach ($run in $testRuns) { $run.Weight = $changedPlan.Projects[$run.Project].Seconds + 15.0 } }
     # Shard 0 also carries the tooling regressions, which only run there (about two minutes of one processor).
-    $shardZeroLoad = if ($Project) { 0.0 } else { 120.0 }
+    $shardZeroLoad = if ($Project -or ($PullRequestBase -and $classesOnly)) { 0.0 } else { 120.0 }
     if ($PlanShards -gt 0) {
         $planCount = Get-MotifShardCount -Run $testRuns -Maximum $PlanShards -TargetSeconds $ShardTargetSeconds
         $partition = Get-MotifRunPartition -Run $testRuns -Count $planCount -FirstShardLoad $shardZeroLoad
@@ -816,7 +842,7 @@ if ($Coverage) {
 }
 
 # This one sweeps processes and kills the test run's, so it finishes first.
-if (-not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)) {
+if ($runTooling) {
     $phaseClocks['process hygiene regression'] = [Diagnostics.Stopwatch]::StartNew()
     Write-Step 'worktree process hygiene regression'
     $notMeasured.Add('the process hygiene regression')
@@ -1189,6 +1215,7 @@ if ($failed) {
 Write-Host ''
 if ($capped) { Write-Host "Capped run passed: $($changedPlan.ClassCount) classes. NOT a full check; CI must pass before this merges." -ForegroundColor Yellow }
 elseif ($changedClasses -and $changedPlan.ClassCount -eq 0) { Write-Host 'No tests ran: the changes touch only files no test executes (-Changed); CI runs the full suite.' -ForegroundColor Yellow }
+elseif ($PullRequestBase) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (pull-request selection); the merge queue runs the full suite." -ForegroundColor Green }
 elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (affected tests, the default); CI runs the full suite." -ForegroundColor Green }
 elseif ($BuildMap) { Write-Host 'Coverage map built from a full-suite run.' -ForegroundColor Green }
 elseif ($Project -and $All) { Write-Host "Tests OK: $($Project -join ', '), all levels; not the whole suite (no tooling regressions)." -ForegroundColor Green }
@@ -1254,7 +1281,7 @@ finally {
     if ($IsLinux) { Remove-MotifLinuxScratchRoot -Directory $testTemporaryDirectory }
     if ($callerResultsRoot) { $env:MOTIF_TEST_RESULTS_ROOT = $callerResultsRoot }
     $env:MOTIF_TEST_PREPARED_ROOT = $callerPreparedRoot
-    # CI adds the shards' records up and holds the total to its limit (tools/Assert-DiskWrites.ps1).
+    # CI adds the shards' records up and reports the total against its limit (tools/Report-Costs.ps1).
     if ($diskWrites -and $callerResultsRoot -and $resultsRoot -and (Test-Path -LiteralPath $resultsRoot)) {
         $diskWrites | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $resultsRoot 'disk-writes.json')
     }
