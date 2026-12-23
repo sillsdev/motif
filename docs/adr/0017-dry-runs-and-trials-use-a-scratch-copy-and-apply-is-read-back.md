@@ -21,6 +21,10 @@ CreateCacheCopy/kMemoryOnly for canonical evaluation: it resynthesizes writing s
 valid characters and collation even when copied from a faithful file-backed source. A noncanonical in-memory-copy
 helper may remain only as a measured comparison, not an alternative path selected by operation authors.
 
+`motif check`, `explain` and `query --at <proposalId>` make the same file-backed scratch in a memory-backed folder
+where the machine has room, load it once, apply the Proposal, save it for the parser to read and delete it with the
+call. No built after grammar is kept between calls.
+
 `DryRunScratch` is a single-use type; the Dry Runner cannot accept the live cache. Its non-undoable task clears
 RollBack before mutation and ends even on failure; discard the entire scratch rather than Undo, Rollback or reuse.
 Apply the prerequisite DAG closure and then its dependent to one fresh scratch, read effects back and discard.
