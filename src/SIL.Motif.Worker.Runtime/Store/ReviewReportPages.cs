@@ -760,7 +760,8 @@ public sealed partial class ReviewReportRepository
         var sectionFilter = WordFilter(request with { Set = null, Flag = null, Filter = null, Outcome = null }) + exact;
         var dbTotal = Count(connection, transaction, "SELECT COUNT(*) FROM ReviewReportCases c WHERE c.ReportId=$report" + sectionFilter, args);
         var total = header.IsDeltaIndexed && exactCase is null && request.Section == "wordforms"
-            ? header.Summary.Summary.Wordforms.Requested ?? dbTotal : dbTotal;
+            ? header.Summary.Summary.SectionCounts.FirstOrDefault(item => item.Section == "wordforms")?.Total ?? dbTotal
+            : dbTotal;
         var matching = Count(connection, transaction, "SELECT COUNT(*) FROM ReviewReportCases c WHERE c.ReportId=$report" + filter, args);
         var tuple = last is null ? null : ReadTuple(last, 3);
         args.Add(("$word", tuple is null ? null : ReadSortKey(tuple[0])));

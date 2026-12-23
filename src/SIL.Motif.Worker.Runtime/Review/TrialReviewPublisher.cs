@@ -72,7 +72,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ledger ??= TrialReviewEvidence.BuildFromStore(_database, job.JobId) ?? throw new InvalidDataException("The Trial evidence is missing.");
         var before = Index(ledger.Before);
         var after = Index(ledger.After);
-        var accumulator = new ReviewSummaryAccumulator(inputs.Sets);
+        var accumulator = new ReviewSummaryAccumulator(inputs.Sets, inputs.Cases);
         var parsimony = TrialReviewParsimony.Read(_database, job, input, baseline, IntentDigest.Compute(proposal));
         var hasWarnings = ledger.BeforeWarnings is not null && ledger.AfterWarnings is not null;
         var warningDelta = hasWarnings ? ReviewFindingComparison.Compare(new ReviewFindingInputs(
@@ -830,7 +830,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         return new ReviewSummary("No red flags means only 'not bad', never 'good'.", flags,
             new IncompleteSummary("Incomplete", inputs.Cases.Count, facts.IncompleteWords,
                 facts.BeforeIncomplete, facts.AfterIncomplete, interruptions, 2),
-            new WordformSummary(inputs.Cases.Count, facts.WordBefore, facts.WordAfter, facts.NewNoParseWords, facts.NewApprovedLossWords),
+            new WordformSummary(facts.Words, facts.WordBefore, facts.WordAfter, facts.NewNoParseWords, facts.NewApprovedLossWords),
             new ApprovedSummary(facts.ApprovedExpected, facts.ApprovedBeforeMatched, facts.ApprovedAfterMatched,
                 facts.ApprovedNewlyLost, facts.ApprovedAfterUnknown),
             new CoverageSummary(facts.SetCountsByRole.GetValueOrDefault("sampled-tokens"), facts.TokensBefore, facts.TokensAfter,
