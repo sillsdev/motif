@@ -13,6 +13,7 @@ internal static class Program
             return Task.FromResult(2);
         }
         InterruptSignal.RestoreIfIgnored();
+        SIL.Motif.Host.LcmUtils.FwDataProjectLoader.EnsureSldr();
         return WorkerRuntime.RunAsync(args);
     }
 }

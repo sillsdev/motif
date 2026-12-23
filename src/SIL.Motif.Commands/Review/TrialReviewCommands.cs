@@ -208,7 +208,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             "Exact retained evidence is unavailable; rerun the Trial. " + exception.Message); }
         catch (SIL.Motif.Worker.Runtime.Review.TrialGoldDoubledWaiversUnreadableException exception)
         { return Refused(RefusalCodes.TrialGoldDoubledWaiversUnreadable, FailureReason.InvalidArgument, exception.Message); }
-        catch (Exception exception) when (exception is InvalidDataException or InvalidOperationException or KeyNotFoundException)
+        catch (InvalidDataException exception)
         { return Refused(RefusalCodes.DifferenceUnreadable, FailureReason.StoreInconsistent, exception.Message); }
     }
 

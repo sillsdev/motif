@@ -142,7 +142,7 @@ public sealed class CallLog
         return reason switch
         {
             FailureReason.InvalidArgument or FailureReason.NotFound => "user_error",
-            FailureReason.StoreInconsistent => "internal_error",
+            FailureReason.StoreInconsistent or FailureReason.InternalError => "internal_error",
             FailureReason.Busy or FailureReason.Cancelled or FailureReason.StoppedByBudget => "transient",
             FailureReason.Refused => "refused",
             _ => "user_error",

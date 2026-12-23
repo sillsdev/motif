@@ -636,7 +636,6 @@ public static partial class ProposalCommands
                     return CommandOutcome<ProposalFinalizedResponse>.Refused(blackRefusal);
 
                 var proposalJson = BuildProposalJson(draft);
-                SIL.Motif.Host.LcmUtils.FwDataProjectLoader.EnsureSldr();
 
                 SIL.Motif.Contract.Model.Proposal envelope;
                 try
@@ -2939,7 +2938,7 @@ public static partial class ProposalCommands
         {
             // A failed apply rolled back, not Undo: derived caches may be stale (ADR 0017) -- see the remarks above.
             return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                "apply.drift", FailureReason.StoreInconsistent,
+                "apply.drift", SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex),
                 ex.Message +
                 " [This LcmCache is no longer trustworthy: a failed apply rolls back, which does not " +
                 "refresh LibLCM's derived caches. Discard it and reload the project.]",

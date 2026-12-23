@@ -26,13 +26,32 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         var result = Run(path, proposalId, asJson: true,
             new InvalidOperationException("injected runner failure"));
 
-        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent), result.ExitCode);
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InternalError), result.ExitCode);
         Assert.Empty(result.Output);
         var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
         Assert.Equal("cli.unexpected", envelope.Code);
-        Assert.Equal(FailureReason.StoreInconsistent, envelope.Reason);
+        Assert.Equal(FailureReason.InternalError, envelope.Reason);
         Assert.Contains("injected runner failure", envelope.Message, StringComparison.Ordinal);
-        Assert.Contains("tell the linguist", envelope.Next, StringComparison.Ordinal);
+        Assert.Contains("not found to be damaged", envelope.Message, StringComparison.Ordinal);
+        Assert.Contains("report the message", envelope.Next, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DamageAStoreCheckFoundIsStillCalledDamage(bool sqlite)
+    {
+        var (path, proposalId) = CreateProposal();
+        Exception failure = sqlite
+            ? new IOException("The read failed.", new Microsoft.Data.Sqlite.SqliteException("database disk image is malformed", 11))
+            : new InvalidDataException("injected integrity check failure");
+
+        var result = Run(path, proposalId, asJson: true, failure);
+
+        var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        Assert.Equal(FailureReason.StoreInconsistent, envelope.Reason);
+        Assert.Equal(failure.Message, envelope.Message);
+        Assert.Contains("is damaged", envelope.Next, StringComparison.Ordinal);
     }
 
     [Theory]

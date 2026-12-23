@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -310,6 +311,30 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     private static string FileDigest(string path) =>
         "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
+    // The CLI must be a process of its own: this one has already initialised SLDR.
+    [Fact]
+    public async Task AFreshProcessRefreshesAFinishedTrialWhoseBaselineRejectedAWord()
+    {
+        FwDataProjectLoader.Init();
+        string[] words = ["alpha"];
+        var seed = SeedTrial(_ => (
+            [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
+            [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]), words, recordBuild: true);
+        try
+        {
+            var (database, _) = await PublishSavedTrial(seed);
+            database.Dispose();
+            var doubled = Path.Combine(seed.Root, "doubled.txt");
+            File.WriteAllText(doubled, "alpha\ta real second reading\n");
+
+            var run = await CliProcess.RunWithoutRunnerAsync(seed.Root, null, false, "proposal", "trial", "--project",
+                seed.Project, seed.Proposal, "--refresh-report", "--expect-gold-doubled", doubled, "--json");
+
+            Assert.True(run.ExitCode == 0, run.FailureDetails);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
     private static async Task<(SIL.Motif.Host.Store.MotifDatabase Database, ReportView Report)> PublishSavedTrial(
         (string Project, string Proposal, string Job, string Root) seed)
     {
@@ -384,7 +409,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
+        bool recordBuild = false)
     {
         var root = MachineScope.UniqueScratch("motif-cli-review-job-");
         Directory.CreateDirectory(root);
@@ -439,6 +465,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
                 resultJson = JsonSerializer.Serialize(new
                 {
                     reviewAfter = new[] { new ReviewAfterPartition("ws", after.Select(row => row.CaseKey).ToArray(), [afterId]) },
+                    build = recordBuild ? TrialBuildIdentity.Running(FakeParser.ExecutablePath) : null,
                 }, MotifJson.CreateOptions());
             }
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),

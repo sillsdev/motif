@@ -89,7 +89,7 @@ public class FwDataProjectLoader
                     "LibLCM reports HaveCustomIcuLibrary=false and would use stock normalization");
             }
 
-            InitializeSldr();
+            EnsureSldr();
             InstallConfiguredGlobalWritingSystemRepository();
             _init = true;
         }
@@ -209,9 +209,8 @@ public class FwDataProjectLoader
         string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.SldrOnline));
 
     /// <summary>
-    /// Initializes SLDR, offline unless <see cref="MotifSettings.SldrOnline"/> is set, when nothing has. A command that opens
-    /// no project cache calls this before it canonicalizes a language tag, so it reads the same tag a cache-opening
-    /// command does.
+    /// Initializes SLDR, offline unless <see cref="MotifSettings.SldrOnline"/> is set, when nothing has. Each Motif process
+    /// calls this as it starts, so a command that opens no project cache reads the same language tag one that does reads.
     /// </summary>
     public static void EnsureSldr()
     {

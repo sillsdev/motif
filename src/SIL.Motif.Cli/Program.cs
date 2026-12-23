@@ -72,14 +72,18 @@ public static int Main(string[] args)
         return McpInstallCommand.Run(args[2..], Console.Out, Console.Error, processEnvironment);
     }
 
-    if (args.Length > 0 && args[0] == "mcp")
-        return McpCommand.Run(args[1..], Console.Error);
-
     if (args.Length == 1 && args[0] == "--version")
     {
+        Console.OutputEncoding = new UTF8Encoding(false);
         Console.WriteLine(MotifProductVersion.DisplayText);
         return 0;
     }
+
+    // Writing-system code is reached without a project cache too, so every command and MCP tool starts with SLDR.
+    SIL.Motif.Host.LcmUtils.FwDataProjectLoader.EnsureSldr();
+
+    if (args.Length > 0 && args[0] == "mcp")
+        return McpCommand.Run(args[1..], Console.Error);
 
     // Emit UTF-8 on stdout and stderr so Windows does not encode CLI output in the console code page.
     Console.OutputEncoding = new UTF8Encoding(false);
@@ -4124,13 +4128,13 @@ catch (Exception ex)
 {
     NoteStoreUpgrades();
     // Nothing decided this; it escaped. That is a bug, not a refusal, and it gets its own code.
-    var message = string.IsNullOrWhiteSpace(ex.Message) ? "An unexpected CLI failure occurred." : ex.Message;
+    var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
+    var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
     if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(FailureReason.StoreInconsistent, message, code: "cli.unexpected")));
+        error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
     else
         error.WriteLine($"error: {message}");
-    return FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent);
+    return FailureEnvelope.ExitCodeFor(reason);
 }
 
 static bool TryReadCitation(IReadOnlyDictionary<string, string> flags, out SIL.Motif.Contract.Model.OperationCitation? citation,

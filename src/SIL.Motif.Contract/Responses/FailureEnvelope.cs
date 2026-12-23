@@ -33,6 +33,9 @@ public enum FailureReason
 
     /// <summary>The store disagrees with itself. Not the caller's doing, and not fixed by retrying.</summary>
     StoreInconsistent,
+
+    /// <summary>Motif itself failed. No check of the store found damage, and repeating the call is not expected to help.</summary>
+    InternalError,
 }
 
 /// <summary>The single object a failed command emits under <c>--json</c>.</summary>
@@ -169,6 +172,7 @@ public sealed record FailureEnvelope
         FailureReason.StoppedByBudget => 5,
         FailureReason.Busy => 3,
         FailureReason.StoreInconsistent => 4,
+        FailureReason.InternalError => 4,
         _ => 4,
     };
 }
