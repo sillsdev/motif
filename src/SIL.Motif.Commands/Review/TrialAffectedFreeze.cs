@@ -191,7 +191,7 @@ internal static class TrialAffectedFreeze
     private static (AffectedSetResult Set, IReadOnlyList<UniverseWord> Universe, MarkedScreenRun? Screen, int MarksSent) WholeCorpus(
         MotifDatabase database, SIL.Motif.Worker.Baselines.BaselineRecord baseline, IReadOnlyList<SourceWords> corpus, string reason)
     {
-        using var before = SIL.Motif.Host.Baselines.BaselineReadCache.Open(baseline.FwDataPath);
+        using var before = SIL.Motif.Host.Baselines.BaselineReadScope.Open(baseline.FwDataPath);
         var universe = AffectedSet.UniverseOf(LcmWordformCorpus.ExtractForms(before.Cache), corpus);
         return (AffectedSet.Compute(universe, AffectedMarks.None, null, null, null, reason), universe, null, 0);
     }

@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.Store;
 
@@ -73,6 +74,8 @@ public static class TrialWorkflow
                     (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
                     return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
             }
+            // One load of the Baseline serves every read below that names it.
+            using var sharedBaselineRead = BaselineReadScope.Begin();
             // The words are the Affected Set, computed once the Baseline is current.
             TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
                 : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
