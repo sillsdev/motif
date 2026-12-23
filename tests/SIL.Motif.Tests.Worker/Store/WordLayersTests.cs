@@ -241,6 +241,30 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
+    public void FactsFromTheRowsAgreeWithTheFullRead()
+    {
+        var (first, second, empty) = TwoSides();
+        using var connection = Open();
+
+        foreach (var layer in new[] { first, second, empty })
+        {
+            var words = WordLayers.Read(connection, null, layer);
+            var facts = WordLayers.Facts(connection, null, layer);
+
+            Assert.Equal(words.Select(Expected), facts.Select(fact => fact with { ReadingSet = null }));
+            var sets = words.Zip(facts, (word, fact) => (Readings: SignatureIds(word), fact.ReadingSet)).ToList();
+            foreach (var one in sets)
+                foreach (var other in sets)
+                    if (one.Readings is not null && other.Readings is not null)
+                        Assert.Equal(one.Readings == other.Readings, one.ReadingSet == other.ReadingSet);
+            Assert.Equal(sets.Select(set => set.Readings is null), sets.Select(set => set.ReadingSet is null));
+        }
+
+        Assert.Equal(["a", "lower"], WordLayers.Facts(connection, null, second, ["a", "absent", "lower"])
+            .Select(fact => fact.Word));
+    }
+
+    [Fact]
     public void BatchesGiveTheFullReadAndShareEachMorph()
     {
         var (_, second, empty) = TwoSides();
@@ -312,6 +336,22 @@ public sealed class WordLayersTests : IDisposable
                 Analyses = [.. readings.Select(number => Reading(Signed(number), ReadingAcceptance.LexiconBacked))],
             },
         };
+
+    private static LayerFacts Expected(AssessedWord word)
+    {
+        var analyses = word.Morphology?.Analyses ?? [];
+        return new LayerFacts(word.Word, word.Outcome, word.ElapsedMs, word.ParserWork, word.IsIncomplete,
+            word.Morphology?.Capped ?? false, word.Morphology?.TimedOut ?? false, word.Morphology?.InvalidShape ?? false,
+            !TrialReviewEvidence.IsWordComplete(word), word.LowercaseOf, word.Correctness is not null, analyses.Count,
+            analyses.Count(analysis => TrialReviewEvidence.Classify(analysis, out _) !=
+                TrialReviewEvidence.ReadingIdentity.Ignored), null);
+    }
+
+    // Null where a counted reading has no identity.
+    private static string? SignatureIds(AssessedWord word) =>
+        TrialReviewEvidence.TryReadLexiconReadings(word.Morphology, out var readings)
+            ? string.Join(' ', readings.Select(reading => reading.Id).Order(StringComparer.Ordinal))
+            : null;
 
     private long FileBytes()
     {
