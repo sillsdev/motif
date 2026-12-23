@@ -15,7 +15,7 @@ public sealed class BacklogProposalTextTests
     public void AnAppliedProposalNamesWhoAppliedItAndAReadableTime(string user, string mode, string words)
     {
         var proposal = new BacklogProposalItem("id", null, "Stems", "applied", "applied", null, null, null, user,
-            "20261223T123818Z", mode);
+            "20261223T123818Z", mode, null);
         var text = Render(proposal);
 
         Assert.Contains($"Trial when applied: tried, result not kept, {words} at 2026-12-23 12:38 UTC", text, StringComparison.Ordinal);
@@ -25,7 +25,7 @@ public sealed class BacklogProposalTextTests
     public void AStandingReadFromATrialStillSavedIsNotCalledTheOneAtApply()
     {
         var proposal = new BacklogProposalItem("id", null, "Stems", "applied", "applied",
-            new TrialStanding(TrialStandingKind.NeedsAnotherTry, null), "job/tried", null, "Grace", "20261223T123818Z", "person");
+            new TrialStanding(TrialStandingKind.NeedsAnotherTry, null), "job/tried", null, "Grace", "20261223T123818Z", "person", null);
 
         var text = Render(proposal);
 

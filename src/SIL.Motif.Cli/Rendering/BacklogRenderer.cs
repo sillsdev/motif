@@ -91,6 +91,7 @@ internal static class BacklogRenderer
                 { Kind: TrialStandingKind.NotTried } when applying => "none recorded",
                 var standing => CommandTextRenderer.TrialStandingText(standing),
             }) +
+            (proposal.TrialGate is { } gate ? $", gate {gate}" : "") +
             (proposal.TrialCompletedUtc is { } finished ? $", finished {Minute(finished)}" : "");
         var applied = proposal.AppliedUtc is null ? "" : $", {AppliedBy(proposal)} at {ReadableTime(proposal.AppliedUtc)}";
         text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, {trial}{applied}");

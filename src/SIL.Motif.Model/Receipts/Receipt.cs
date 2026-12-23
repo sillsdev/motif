@@ -1,3 +1,5 @@
+using System;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using System.Collections.Generic;
 using SIL.Motif.Contract.Ids;
@@ -20,6 +22,21 @@ public sealed record AppliedRecordFile(
 /// <param name="ChangeIds">The pending changes the composer recorded for these effects, in order.</param>
 /// <param name="ObjectIds">The canonical ids of the objects it changed, in the order the Apply made them.</param>
 public sealed record AppliedComposer(string Composer, IReadOnlyList<string> ChangeIds, IReadOnlyList<string> ObjectIds);
+
+/// <summary>The Proposal's Trial as it stood when Apply ran, kept in the Receipt because Apply releases the Trial jobs.</summary>
+/// <param name="JobId">The Trial's job id.</param>
+/// <param name="Standing">Where the Trial stood.</param>
+/// <param name="Reason">Why it needed another try; null otherwise.</param>
+/// <param name="Gate">The Trial report's gate, as <c>gate.state</c> writes it; null when the Trial had no report.</param>
+/// <param name="CompletedUtc">When the Trial finished; null when it had not.</param>
+public sealed record AppliedTrial(
+    string JobId,
+    [property: System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<TrialStandingKind>))]
+    TrialStandingKind Standing,
+    [property: System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<TrialStaleReason>))]
+    TrialStaleReason? Reason,
+    string? Gate,
+    DateTimeOffset? CompletedUtc);
 
 /// <summary>
 /// The result of <c>ProposalApplier.Apply</c>: a minimal slice of the full Application Receipt,
@@ -93,6 +110,11 @@ public sealed record Receipt(
     [System.Text.Json.Serialization.JsonPropertyName("firstTrialUtc")]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? FirstTrialUtc { get; init; }
+
+    /// <summary>The Trial as it stood at this Apply; null for a Proposal applied without a Trial.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("trial")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AppliedTrial? Trial { get; init; }
 
     /// <summary>How the Proposal was applied: <c>person</c>, <c>autonomous</c>, or <c>unknown</c> for legacy entries without a mode.</summary>
     public string Mode => AppliedLogEntry.Mode;

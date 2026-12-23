@@ -28,10 +28,14 @@ public static partial class BacklogCommands
                 catch (KeyNotFoundException) { continue; }
                 var trial = trials.GetValueOrDefault(id);
                 var log = applied.GetValueOrDefault(id);
-                // Apply releases the Trial jobs; the Receipt still says whether there was one.
-                var released = trial is null && ProposalLifecycle.Parse(record.Status) == ProposalStatus.Applied && log is { Tried: true };
+                // Apply releases the Trial jobs; the Receipt keeps the result, or at least that there was one.
+                var applying = ProposalLifecycle.Parse(record.Status) == ProposalStatus.Applied;
+                var kept = applying ? log?.Trial : null;
+                var released = trial is null && applying && log is { Tried: true };
                 items[id] = new BacklogProposalItem(id, record.DraftName, record.Label, StateOf(record.Status), record.Status,
-                    released ? null : TrialStanding.Of(trial), trial?.JobId, trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode);
+                    kept is not null ? new TrialStanding(kept.Standing, kept.Reason) : released ? null : TrialStanding.Of(trial),
+                    kept?.JobId ?? trial?.JobId, kept?.CompletedUtc ?? trial?.CompletedUtc, log?.By, log?.Utc, log?.Mode,
+                    kept?.Gate);
             }
         }
         return views.Select(view => view with

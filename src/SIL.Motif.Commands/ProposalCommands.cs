@@ -1649,6 +1649,35 @@ public static partial class ProposalCommands
         return receipt with { Composers = composers };
     }
 
+    /// <summary>The gating Trial's result, which Apply records before it releases the jobs.</summary>
+    private static SIL.Motif.Model.Receipts.AppliedTrial? TrialAtApply(MotifDatabase database, ProjectLocator project,
+        CanonicalId proposal)
+    {
+        // A Trial that cannot be read must not stop an Apply that was already admitted.
+        try
+        {
+            if (Trials.GateStandingFor(database, project, proposal) is not { } trial) return null;
+            var standing = TrialStanding.Of(trial);
+            string? gate = null;
+            try
+            {
+                var read = new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new SIL.Motif.Contract.Review.ReviewReadRequest(
+                    ProjectWorkspaceKey.Compute(project), proposal.Value, JobId: trial.JobId));
+                if (read.Value is SIL.Motif.Contract.Review.AvailableTrialResult { Gate: { } judged }) gate = SIL.Motif.Contract.Review.TrialGateStateNames.Name(judged.State);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                System.Diagnostics.Trace.TraceWarning("The gate of Trial '{0}' could not be read: {1}", trial.JobId, exception.Message);
+            }
+            return new SIL.Motif.Model.Receipts.AppliedTrial(trial.JobId, standing.Kind, standing.Reason, gate, trial.CompletedUtc);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning("The Trial of Proposal '{0}' could not be read: {1}", proposal.Value, exception.Message);
+            return null;
+        }
+    }
+
     /// <summary>Records the first Trial's creation time in the Receipt; Apply releases the jobs.</summary>
     private static SIL.Motif.Model.Receipts.Receipt WithFirstTrial(MotifDatabase database, ProjectLocator project,
         CanonicalId proposal, SIL.Motif.Model.Receipts.Receipt receipt)
@@ -2390,6 +2419,8 @@ public static partial class ProposalCommands
                 }
                 var candidateMatchedBaselineBeforeApply = LiveMatchesCandidateBaseline(cache, candidate);
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
+                // Read before the project changes, or the Trial that admitted this Apply would read as stale.
+                var trialAtApply = TrialAtApply(database, project, canonicalId);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
                     ApplyModes.Of(actor), note, authorization.BoundDryRun?.ExpectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));
@@ -2429,7 +2460,7 @@ public static partial class ProposalCommands
                         throw new IOException("Injected receipt write failure.", unchecked((int)0x80070020));
                     if (IsTestTarget(TestPoints.BusyReceiptWriteFor, project.FullFwDataPath))
                         throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
-                    repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)));
+                    repository.RecordAppliedReceipt(WithFirstTrial(database, project, canonicalId, WithComposers(WithRecordFiles(gateWaiver is null ? receipt : receipt with { TrialGateWaiver = gateWaiver }, envelope, cache), envelope)) with { Trial = trialAtApply });
                 }
                 catch (Exception ex)
                 {
