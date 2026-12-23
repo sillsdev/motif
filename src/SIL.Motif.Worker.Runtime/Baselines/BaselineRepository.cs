@@ -601,7 +601,8 @@ public sealed class BaselineRepository
                 FwDataPath = excluded.FwDataPath,
                 PublishedUtc = excluded.PublishedUtc,
                 SourceLastWriteUtc = excluded.SourceLastWriteUtc
-            WHERE Baselines.BundleDigest <> excluded.BundleDigest;
+            WHERE Baselines.BundleDigest <> excluded.BundleDigest
+                OR Baselines.ProjectionVersion <> excluded.ProjectionVersion;
             """;
         AddParameters(command, projectKey, publication, publishedUtc, sourceLastWriteUtc);
         command.ExecuteNonQuery();
@@ -696,20 +697,30 @@ public sealed class BaselineRepository
     {
         using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT json_extract(SummaryJson, '$.capturedBy') FROM BaselineSummaries " +
-            "WHERE ProjectKey = $project;";
+        command.CommandText = "SELECT SummaryJson FROM BaselineSummaries WHERE ProjectKey = $project;";
         command.Parameters.AddWithValue("$project", projectKey);
-        return command.ExecuteScalar() as string == ThisBuild.Value;
+        if (command.ExecuteScalar() is not string json) return false;
+        // Throws on a summary readers would refuse, so that a full capture rewrites it.
+        _ = ReadSummary(json);
+        using var summary = JsonDocument.Parse(json);
+        return summary.RootElement.TryGetProperty("capturedBy", out var build) && build.GetString() == ThisBuild.Value;
     }
 
     /// <summary>Records that the Baseline's own bytes were saved again; writes nothing when the stamps are unchanged.</summary>
-    internal void RestampSave(string projectKey, DateTimeOffset sourceLastWriteUtc, ProgressFileStamp[] stamps)
+    /// <returns>False when the Baseline is no longer the one whose bytes were compared, or its progress needs a capture.</returns>
+    internal bool RestampSave(string projectKey, string bundleDigest, DateTimeOffset sourceLastWriteUtc,
+        ProgressFileStamp[] stamps)
     {
         var saved = sourceLastWriteUtc.ToString("O", CultureInfo.InvariantCulture);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
+        // Another capture or an Apply may have landed while the files were hashed.
+        if (ReadCurrent(connection, transaction, projectKey)?.Token.BundleDigest != bundleDigest) return false;
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
+        // Progress captured without its source identity stays stale until a full capture records one.
+        command.CommandText = "SELECT 1 FROM ProgressState WHERE Id = 1 AND SourceIdentityJson IS NULL;";
+        if (command.ExecuteScalar() is not null) return false;
         command.CommandText = "UPDATE Baselines SET SourceLastWriteUtc = $saved " +
             "WHERE ProjectKey = $project AND SourceLastWriteUtc <> $saved;";
         command.Parameters.AddWithValue("$project", projectKey);
@@ -725,6 +736,7 @@ public sealed class BaselineRepository
             command.ExecuteNonQuery();
         }
         transaction.Commit();
+        return true;
     }
 
     private static void AddParameters(SqliteCommand command, string projectKey,

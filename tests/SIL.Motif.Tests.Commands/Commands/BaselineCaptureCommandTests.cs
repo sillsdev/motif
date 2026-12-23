@@ -314,6 +314,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
     [Theory]
     [InlineData("writing system")]
     [InlineData("shared settings")]
+    [InlineData("removed writing system")]
     public void AChangedCapturedFileBesideTheModelIsCapturedAgain(string changed)
     {
         var fwDataPath = _pristine.CopyProjectFile();
@@ -327,6 +328,10 @@ public sealed class BaselineCaptureCommandTests : IDisposable
             var written = File.GetLastWriteTimeUtc(ldml);
             File.AppendAllText(ldml, "<!-- edited -->");
             File.SetLastWriteTimeUtc(ldml, written);
+        }
+        else if (changed == "removed writing system")
+        {
+            File.Delete(Directory.GetFiles(Path.Combine(folder, "WritingSystemStore"), "*.ldml").First());
         }
         else
         {
@@ -362,21 +367,46 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         var fwDataPath = _pristine.CopyProjectFile();
         var managedRoot = NewManagedRoot();
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot).Succeeded);
-        ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            using var connection = database.OpenConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "UPDATE BaselineSummaries SET SummaryJson = " +
-                "json_set(SummaryJson, '$.capturedBy', 'another build');";
-            command.ExecuteNonQuery();
-            return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("");
-        });
+        ExecuteSql(fwDataPath, "UPDATE BaselineSummaries SET SummaryJson = " +
+            "json_set(SummaryJson, '$.capturedBy', 'another build');");
         BlockStaging(managedRoot);
 
         var outcome = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
 
         Assert.False(outcome.Succeeded);
     }
+
+    [Theory]
+    [InlineData("UPDATE BaselineSummaries SET SummaryJson = 'not json';")]
+    [InlineData("UPDATE BaselineSummaries SET SummaryJson = json_set(SummaryJson, '$.WordCount', -1);")]
+    [InlineData("UPDATE Baselines SET ProjectionVersion = 'an older projection';")]
+    public void ARowTheShortcutCannotUseIsRepairedByAFullCapture(string damage)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var summary = ExecuteSql(fwDataPath, "SELECT SummaryJson FROM BaselineSummaries;");
+        ExecuteSql(fwDataPath, damage);
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Equal(summary, ExecuteSql(fwDataPath, "SELECT SummaryJson FROM BaselineSummaries;"));
+        BlockStaging(managedRoot);
+        var third = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.True(third.Succeeded, third.Refusal?.Message);
+        Assert.Equal(first.Value!.Token.ProjectionVersion, third.Value!.Token.ProjectionVersion);
+    }
+
+    private static string? ExecuteSql(string fwDataPath, string sql) =>
+        ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success(command.ExecuteScalar() as string ?? "");
+        }).Value;
 
     [Fact]
     public void AnUnchangedRecaptureQueuesTheSourceIndexOnlyWhileItIsMissing()

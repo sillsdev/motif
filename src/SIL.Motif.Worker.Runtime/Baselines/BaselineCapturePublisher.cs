@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -174,6 +175,7 @@ public sealed class BaselineCapturePublisher
         try
         {
             using var held = AssessmentRunLock.AcquireForBaselineRoot(_managedRoot, cancellationToken);
+            if (IsLink(root)) return null;
             var current = baselines.GetCurrentPublished(workspaceKey);
             if (current is null || current.Token.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion ||
                 !baselines.CapturedByThisBuild(workspaceKey)) return null;
@@ -189,11 +191,12 @@ public sealed class BaselineCapturePublisher
             var lockMarker = Path.GetFileName(fwDataPath) + ".lock";
             if (Digest(folder, cancellationToken, lockMarker) != current.Token.BundleDigest) return null;
 
-            baselines.RestampSave(workspaceKey, savedUtc, stamps);
+            if (!baselines.RestampSave(workspaceKey, current.Token.BundleDigest, savedUtc, stamps)) return null;
             return (new BaselineCapturePublication(current.Token, current.FwDataPath, true), savedUtc);
         }
-        // The full capture meets the same fault and names it.
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        // What cannot be read is not "unchanged": the full capture rewrites it or names the fault.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException
+            or SqliteException or JsonException or InvalidOperationException)
         {
             return null;
         }

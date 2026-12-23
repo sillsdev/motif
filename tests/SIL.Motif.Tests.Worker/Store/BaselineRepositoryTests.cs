@@ -232,6 +232,22 @@ public sealed class BaselineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void ARestampForBytesTheRowNoLongerNamesChangesNothing()
+    {
+        using var database = MotifDatabase.OpenOwned(Path.Combine(_root, "restamp.motif.db"), Project("restamp"),
+            MotifSchema.CurrentSchema, new Version(1, 0));
+        var repository = new BaselineRepository(database);
+        var saved = DateTimeOffset.Parse("2026-08-23T11:00:00Z");
+        repository.Record("workspace", Publication("newer", "sha256:" + new string('b', 64)),
+            DateTimeOffset.Parse("2026-08-23T12:00:00Z"), saved, TestTextWords.Empty);
+
+        var restamped = repository.RestampSave("workspace", "sha256:" + new string('a', 64), saved.AddHours(-1), []);
+
+        Assert.False(restamped);
+        Assert.Equal(saved, repository.GetCurrent("workspace")!.SourceLastWriteUtc);
+    }
+
+    [Fact]
     public void GetCurrentEvidenceReturnsTheCurrentBaselineAndStoredSummary()
     {
         using var database = OpenDatabase("evidence");
