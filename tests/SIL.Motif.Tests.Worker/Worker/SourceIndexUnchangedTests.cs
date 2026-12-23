@@ -163,11 +163,12 @@ public sealed class SourceIndexUnchangedTests : IDisposable
             changed = true;
             Change("changed Source folder");
         };
-        Assert.NotNull(SourceIndexRefresh.BuildInForeground(_database));
+        // The background run, which queues a retry and leaves the other generations as they are.
+        Assert.Equal(JobStatus.Failed, SourceIndexRefresh.Run(_database).Status);
         SourceIndexRefresh.PassageTokenized.Value = null;
-        Assert.Null(new SourceIndexRepository(_database).ReadState("TINY")?.SourceDigest is { Length: > 0 } ? "built" : null);
+        Assert.Null(new SourceIndexRepository(_database).ReadState("TINY"));
 
-        Assert.Null(SourceIndexRefresh.BuildInForeground(_database));
+        Assert.Equal(JobStatus.Completed, SourceIndexRefresh.Run(_database).Status);
 
         Assert.Equal(FullRebuild(), Dump(_database));
     }
