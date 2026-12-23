@@ -1566,6 +1566,32 @@ public static class MotifSchema
 
         """;
 
+    // Words as layers: a later row wins, and a LayerId is never reused, so a child is above its base.
+    internal const string WordLayerDdl = """
+        CREATE TABLE ResultLayers (
+            LayerId INTEGER PRIMARY KEY AUTOINCREMENT,
+            BaseLayerId INTEGER NULL REFERENCES ResultLayers(LayerId)
+        );
+        CREATE INDEX IX_ResultLayers_Base ON ResultLayers(BaseLayerId) WHERE BaseLayerId IS NOT NULL;
+
+        CREATE TABLE Morphs (MorphId INTEGER PRIMARY KEY, MorphJson TEXT NOT NULL);
+        CREATE TABLE Judgements (JudgementId INTEGER PRIMARY KEY, JudgementJson TEXT NOT NULL);
+
+        CREATE TABLE WordResults (
+            LayerId INTEGER NOT NULL REFERENCES ResultLayers(LayerId),
+            Word TEXT NOT NULL,
+            Ordinal INTEGER NOT NULL,
+            Ending INTEGER NOT NULL,
+            ElapsedMs INTEGER NULL,
+            ParserWork INTEGER NULL,
+            Readings BLOB NULL,
+            JudgementId INTEGER NOT NULL REFERENCES Judgements(JudgementId),
+            ExtraJson TEXT NULL,
+            PRIMARY KEY (LayerId, Word)
+        ) WITHOUT ROWID;
+
+        """;
+
     private const string JobDdl = """
         CREATE TABLE Jobs (
             JobId TEXT PRIMARY KEY,

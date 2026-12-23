@@ -1,0 +1,548 @@
+using System.Collections.Immutable;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Parser;
+
+namespace SIL.Motif.Worker.Store;
+
+/// <summary>
+/// The stored words as layers: one row per word and layer, with readings as numbers into a morph dictionary. It alone
+/// knows the tables of <c>MotifSchema.WordLayerDdl</c> and the format of the readings.
+/// </summary>
+/// <remarks>
+/// A chain is a layer and its bases. A later layer's row for a word wins, and a layer removes nothing: which words
+/// belong to an Assessment is for the caller's word list to say. The parser's raw signature is not stored, and a word
+/// with <see cref="AssessedWord.Analyses"/> is refused. Every call works inside the caller's transaction.
+/// </remarks>
+internal static class WordLayers
+{
+    private const int OutcomeMask = 7;
+    private const int Incomplete = 8, Capped = 16, TimedOut = 32, InvalidShape = 64, HasEvidence = 128;
+    private const int WithSignature = 1, WithAcceptance = 2, Whole = 4;
+
+    // The position is the stored number; append only.
+    private static readonly string[] Outcomes =
+    [
+        WordOutcome.Analysed.ToStoredOutcome(), WordOutcome.NoAnalysis.ToStoredOutcome(),
+        WordOutcome.TimedOut.ToStoredOutcome(), WordOutcome.Capped.ToStoredOutcome(),
+        WordOutcome.MemoryCapped.ToStoredOutcome(), WordOutcome.Skipped.ToStoredOutcome(),
+    ];
+
+    private static readonly JsonSerializerOptions EntryJson = new(ParseMorphEvidence.StoredJsonOptions)
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.Never,
+    };
+
+    /// <summary>Writes <paramref name="words"/> as a new layer over <paramref name="baseLayerId"/>.</summary>
+    /// <returns>The new layer's id, above every earlier one.</returns>
+    /// <exception cref="ArgumentException">A word is listed twice, has analyses or has an unknown outcome.</exception>
+    public static long Write(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
+        IReadOnlyList<AssessedWord> words)
+    {
+        long layerId;
+        using (var insert = Command(connection, transaction,
+            "INSERT INTO ResultLayers (BaseLayerId) VALUES ($base) RETURNING LayerId;"))
+        {
+            insert.Parameters.AddWithValue("$base", (object?)baseLayerId ?? DBNull.Value);
+            layerId = (long)insert.ExecuteScalar()!;
+        }
+
+        var morphs = new Numbering(connection, transaction, "Morphs", "MorphId", "MorphJson");
+        var judgements = new Numbering(connection, transaction, "Judgements", "JudgementId", "JudgementJson");
+        var order = new (byte[] Key, int Ordinal)[words.Count];
+        for (var i = 0; i < words.Count; i++) order[i] = (Encoding.UTF8.GetBytes(words[i].Word), i);
+        // Rows arrive in primary key order, so the table's pages fill once.
+        Array.Sort(order, static (a, b) => a.Key.AsSpan().SequenceCompareTo(b.Key));
+
+        using var row = Command(connection, transaction, """
+            INSERT INTO WordResults (LayerId, Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings, JudgementId, ExtraJson)
+            VALUES ($layer, $word, $ordinal, $ending, $elapsed, $work, $readings, $judgement, $extra);
+            """);
+        var layer = row.Parameters.Add("$layer", SqliteType.Integer);
+        var wordParameter = row.Parameters.Add("$word", SqliteType.Text);
+        var ordinalParameter = row.Parameters.Add("$ordinal", SqliteType.Integer);
+        var ending = row.Parameters.Add("$ending", SqliteType.Integer);
+        var elapsed = row.Parameters.Add("$elapsed", SqliteType.Integer);
+        var work = row.Parameters.Add("$work", SqliteType.Integer);
+        var readings = row.Parameters.Add("$readings", SqliteType.Blob);
+        var judgement = row.Parameters.Add("$judgement", SqliteType.Integer);
+        var extra = row.Parameters.Add("$extra", SqliteType.Text);
+        layer.Value = layerId;
+        foreach (var (_, index) in order)
+        {
+            var word = words[index];
+            var encoded = Encode(word, morphs);
+            wordParameter.Value = word.Word;
+            ordinalParameter.Value = index;
+            ending.Value = encoded.Ending;
+            elapsed.Value = (object?)word.ElapsedMs ?? DBNull.Value;
+            work.Value = (object?)word.ParserWork ?? DBNull.Value;
+            readings.Value = (object?)encoded.Readings ?? DBNull.Value;
+            judgement.Value = judgements.Id(Serialize(Judgement.Of(word), ParseMorphEvidence.JsonOptions));
+            extra.Value = (object?)encoded.ExtraJson ?? DBNull.Value;
+            try
+            {
+                row.ExecuteNonQuery();
+            }
+            catch (SqliteException failure) when (failure.SqliteExtendedErrorCode == 1555)
+            {
+                throw new ArgumentException($"A layer lists each word once: '{word.Word}'.", nameof(words), failure);
+            }
+        }
+
+        return layerId;
+    }
+
+    /// <summary>The words of a chain.</summary>
+    /// <param name="words">
+    /// The words wanted, answered in this order, skipping repeats and words the chain does not hold. Null reads every
+    /// word, in the order the oldest layer wrote them, then each later layer's new words in its own order.
+    /// </param>
+    public static List<AssessedWord> Read(SqliteConnection connection, SqliteTransaction? transaction, long layerId,
+        IReadOnlyList<string>? words = null) =>
+        Decode(connection, transaction, Winners(connection, transaction, Chain(connection, transaction, layerId), words));
+
+    /// <summary>The word as the newest layer of the chain that holds it has it, or null.</summary>
+    public static AssessedWord? Find(SqliteConnection connection, SqliteTransaction? transaction, long layerId,
+        string word) =>
+        Read(connection, transaction, layerId, [word]).SingleOrDefault();
+
+    /// <summary>The parser work and elapsed time of the chain's words that have both above zero.</summary>
+    public static (decimal ParserWork, decimal ElapsedMs) Totals(SqliteConnection connection,
+        SqliteTransaction? transaction, long layerId, IReadOnlyList<string>? words = null)
+    {
+        decimal work = 0, elapsed = 0;
+        foreach (var row in Winners(connection, transaction, Chain(connection, transaction, layerId), words))
+        {
+            if (row.ElapsedMs is not > 0 || row.ParserWork is not > 0) continue;
+            work += row.ParserWork.Value;
+            elapsed += row.ElapsedMs.Value;
+        }
+
+        return (work, elapsed);
+    }
+
+    /// <summary>Deletes a layer no other layer stands on. Dictionary rows it used are kept.</summary>
+    /// <exception cref="InvalidOperationException">Another layer has this one as its base.</exception>
+    public static void DeleteLeaf(SqliteConnection connection, SqliteTransaction transaction, long layerId)
+    {
+        using (var child = Command(connection, transaction,
+            "SELECT 1 FROM ResultLayers WHERE BaseLayerId = $layer LIMIT 1;"))
+        {
+            child.Parameters.AddWithValue("$layer", layerId);
+            if (child.ExecuteScalar() is not null)
+                throw new InvalidOperationException($"Layer {layerId} is the base of another layer.");
+        }
+
+        using var delete = Command(connection, transaction, """
+            DELETE FROM WordResults WHERE LayerId = $layer;
+            DELETE FROM ResultLayers WHERE LayerId = $layer;
+            """);
+        delete.Parameters.AddWithValue("$layer", layerId);
+        delete.ExecuteNonQuery();
+    }
+
+    // Oldest base first.
+    private static List<long> Chain(SqliteConnection connection, SqliteTransaction? transaction, long layerId)
+    {
+        using var command = Command(connection, transaction,
+            "SELECT BaseLayerId FROM ResultLayers WHERE LayerId = $layer;");
+        var parameter = command.Parameters.Add("$layer", SqliteType.Integer);
+        var chain = new List<long>();
+        long? current = layerId;
+        while (current is { } id)
+        {
+            parameter.Value = id;
+            using var reader = command.ExecuteReader();
+            if (!reader.Read()) throw new InvalidDataException($"Word layer {id} is missing.");
+            chain.Add(id);
+            current = reader.IsDBNull(0) ? null : reader.GetInt64(0);
+            if (current >= id) throw new InvalidDataException($"Word layer {id} does not stand on an older layer.");
+        }
+
+        chain.Reverse();
+        return chain;
+    }
+
+    private sealed record Row(string Word, int Ordinal, int Ending, int? ElapsedMs, long? ParserWork,
+        byte[]? Readings, long JudgementId, string? ExtraJson);
+
+    private static IEnumerable<Row> Winners(SqliteConnection connection, SqliteTransaction? transaction,
+        List<long> chain, IReadOnlyList<string>? words)
+    {
+        using var command = Command(connection, transaction, """
+            SELECT Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings, JudgementId, ExtraJson
+            FROM WordResults WHERE LayerId = $layer
+            """ + (words is null ? ";" : " AND Word IN (SELECT value FROM json_each($words));"));
+        var layer = command.Parameters.Add("$layer", SqliteType.Integer);
+        if (words is not null) command.Parameters.AddWithValue("$words", JsonSerializer.Serialize(words));
+
+        // A later layer's row replaces the earlier one without moving it.
+        var winners = new Dictionary<string, Row>(StringComparer.Ordinal);
+        foreach (var id in chain)
+        {
+            layer.Value = id;
+            var rows = new List<Row>();
+            using (var reader = command.ExecuteReader())
+                while (reader.Read())
+                    rows.Add(new Row(reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
+                        reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.IsDBNull(4) ? null : reader.GetInt64(4),
+                        reader.IsDBNull(5) ? null : (byte[])reader[5], reader.GetInt64(6),
+                        reader.IsDBNull(7) ? null : reader.GetString(7)));
+            rows.Sort(static (a, b) => a.Ordinal.CompareTo(b.Ordinal));
+            foreach (var row in rows) winners[row.Word] = row;
+        }
+
+        if (words is null) return winners.Values;
+        var ordered = new List<Row>(winners.Count);
+        foreach (var word in words)
+            if (winners.Remove(word, out var row)) ordered.Add(row);
+        return ordered;
+    }
+
+    private static List<AssessedWord> Decode(SqliteConnection connection, SqliteTransaction? transaction,
+        IEnumerable<Row> rows)
+    {
+        var list = rows.ToList();
+        var readings = list.ConvertAll(row => row.Readings is null ? [] : DecodeReadings(row.Readings));
+        var morphs = Entries(connection, transaction, "SELECT MorphId, MorphJson FROM Morphs WHERE MorphId IN",
+            readings.SelectMany(word => word).SelectMany(reading => reading.MorphIds));
+        var judgements = Entries(connection, transaction,
+                "SELECT JudgementId, JudgementJson FROM Judgements WHERE JudgementId IN",
+                list.Select(row => row.JudgementId))
+            .ToDictionary(pair => pair.Key, pair => Deserialize<Judgement>(pair.Value, ParseMorphEvidence.JsonOptions));
+        var parsed = new Dictionary<long, MorphEntry>();
+        var signatures = new Dictionary<string, ReadingSignature>(StringComparer.Ordinal);
+
+        MorphEntry Morph(long id)
+        {
+            if (parsed.TryGetValue(id, out var entry)) return entry;
+            return parsed[id] = Deserialize<MorphEntry>(Stored(morphs, id), EntryJson);
+        }
+
+        ParseAnalysis Analysis(Reading reading)
+        {
+            if ((reading.Flags & Whole) != 0)
+                return Deserialize<ParseAnalysis>(Stored(morphs, reading.MorphIds[0]), ParseMorphEvidence.StoredJsonOptions);
+            var entries = reading.MorphIds.Select(Morph).ToArray();
+            ReadingSignature? signature = null;
+            if ((reading.Flags & WithSignature) != 0)
+            {
+                var key = string.Join(',', reading.MorphIds);
+                if (!signatures.TryGetValue(key, out signature))
+                    signatures[key] = signature = new ReadingSignature([.. entries.Select(entry => entry.Signature!.ToMorpheme())]);
+            }
+
+            return new ParseAnalysis([.. entries.Select(entry => entry.ToParseMorph())])
+            {
+                Signature = signature,
+                MorphemeAcceptance = (reading.Flags & WithAcceptance) == 0 ? null
+                    : [.. entries.Select(entry => entry.Acceptance!.Value)],
+            };
+        }
+
+        var words = new List<AssessedWord>(list.Count);
+        for (var i = 0; i < list.Count; i++)
+        {
+            var row = list[i];
+            var extra = row.ExtraJson is null ? new Extra() : Deserialize<Extra>(row.ExtraJson, ParseMorphEvidence.StoredJsonOptions);
+            var outcome = row.Ending & OutcomeMask;
+            if (outcome >= Outcomes.Length) throw new InvalidDataException($"Unknown stored outcome {outcome}.");
+            var evidence = extra.Whole ?? ((row.Ending & HasEvidence) == 0 ? null
+                : new ParseWordEvidence(ParseMorphEvidence.Schema, 0, row.Word, 0, (row.Ending & Capped) != 0,
+                    (row.Ending & TimedOut) != 0, (row.Ending & InvalidShape) != 0,
+                    [.. readings[i].Select(Analysis)], extra.Unavailable ?? [])
+                {
+                    SchemaVersion = ParseMorphEvidence.SchemaVersion,
+                    Refusal = extra.Refusal,
+                    Attempts = extra.EvidenceAttempts,
+                });
+            if (!judgements.TryGetValue(row.JudgementId, out var judgement))
+                throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
+            words.Add(new AssessedWord(row.Word, Outcomes[outcome], [], row.ElapsedMs)
+            {
+                Morphology = evidence,
+                ParserWork = row.ParserWork,
+                IsIncomplete = (row.Ending & Incomplete) != 0,
+                Attempts = extra.Attempts,
+                OccurrenceCount = extra.Occurrences,
+                LowercaseOf = extra.LowercaseOf,
+                Correctness = judgement.Correctness,
+                ReadingGrades = judgement.Grades,
+                AnalysisComparison = judgement.Comparison,
+                ProjectStanding = judgement.Standing,
+                MissedApprovedCount = judgement.MissedCount,
+                MissedApproved = judgement.Missed,
+            });
+        }
+
+        return words;
+    }
+
+    private static (int Ending, byte[]? Readings, string? ExtraJson) Encode(AssessedWord word, Numbering morphs)
+    {
+        if (word.Analyses.Count != 0)
+            throw new ArgumentException($"Stored words hold no parsed analyses: '{word.Word}'.", nameof(word));
+        var ending = Array.IndexOf(Outcomes, word.Outcome);
+        if (ending < 0) throw new ArgumentException($"Unknown outcome '{word.Outcome}'.", nameof(word));
+        if (word.IsIncomplete) ending |= Incomplete;
+
+        // Elapsed time and batch position belong to the run, not to the evidence.
+        var evidence = AssessmentRepository.CanonicalizeMorphology(word.Morphology);
+        var derivable = evidence is null || (evidence.Schema == ParseMorphEvidence.Schema &&
+            evidence.SchemaVersion == ParseMorphEvidence.SchemaVersion && evidence.Word == word.Word &&
+            evidence.ElapsedMs == 0);
+        byte[]? readings = null;
+        if (evidence is not null)
+        {
+            ending |= HasEvidence;
+            if (evidence.Capped) ending |= Capped;
+            if (evidence.TimedOut) ending |= TimedOut;
+            if (evidence.InvalidShape) ending |= InvalidShape;
+            if (derivable && evidence.Analyses.Count > 0)
+                readings = EncodeReadings([.. evidence.Analyses.Select(analysis => ToReading(analysis, morphs))]);
+        }
+
+        var extra = new Extra
+        {
+            Attempts = word.Attempts,
+            Occurrences = word.OccurrenceCount,
+            LowercaseOf = word.LowercaseOf,
+            EvidenceAttempts = derivable ? evidence?.Attempts : null,
+            Unavailable = derivable && evidence?.Unavailable is { Count: > 0 } unavailable ? unavailable : null,
+            Refusal = derivable ? evidence?.Refusal : null,
+            Whole = derivable ? null : evidence,
+        };
+        var json = Serialize(extra, ParseMorphEvidence.StoredJsonOptions);
+        return (ending, readings, json == "{}" ? null : json);
+    }
+
+    private static Reading ToReading(ParseAnalysis analysis, Numbering morphs)
+    {
+        var signature = analysis.Signature?.Morphemes;
+        var acceptance = analysis.MorphemeAcceptance;
+        var count = analysis.Morphs.Count;
+        // A reading whose lists do not run in step with its morphs is kept as it is.
+        if (count == 0 || (signature is { } s && s.Length != count) || (acceptance is not null && acceptance.Count != count))
+            return new Reading(Whole, [morphs.Id(Serialize(analysis, ParseMorphEvidence.StoredJsonOptions))]);
+        var ids = new long[count];
+        for (var i = 0; i < count; i++)
+        {
+            var entry = MorphEntry.Of(analysis.Morphs[i], signature?[i], acceptance?[i]);
+            ids[i] = morphs.Id(Serialize(entry, EntryJson));
+        }
+
+        return new Reading((signature is null ? 0 : WithSignature) | (acceptance is null ? 0 : WithAcceptance), ids);
+    }
+
+    private readonly record struct Reading(int Flags, long[] MorphIds);
+
+    // Unsigned LEB128: the reading count, then per reading its flags, morph count and morph ids.
+    private static byte[] EncodeReadings(List<Reading> readings)
+    {
+        var bytes = new MemoryStream();
+        void Put(ulong value)
+        {
+            for (; value >= 0x80; value >>= 7) bytes.WriteByte((byte)(value | 0x80));
+            bytes.WriteByte((byte)value);
+        }
+
+        Put((ulong)readings.Count);
+        foreach (var reading in readings)
+        {
+            Put((ulong)reading.Flags);
+            Put((ulong)reading.MorphIds.Length);
+            foreach (var id in reading.MorphIds) Put((ulong)id);
+        }
+
+        return bytes.ToArray();
+    }
+
+    private static List<Reading> DecodeReadings(byte[] bytes)
+    {
+        var at = 0;
+        long Next()
+        {
+            long value = 0;
+            for (var shift = 0; shift < 63; shift += 7)
+            {
+                if (at >= bytes.Length) break;
+                var part = bytes[at++];
+                value |= (long)(part & 0x7F) << shift;
+                if (part < 0x80) return value;
+            }
+
+            throw new InvalidDataException("Stored readings are cut short.");
+        }
+
+        int Count() => Next() is var count && count <= bytes.Length
+            ? (int)count : throw new InvalidDataException("Stored readings are cut short.");
+
+        var readings = new List<Reading>(Count());
+        for (var left = readings.Capacity; left > 0; left--)
+        {
+            var flags = (int)Next();
+            var ids = new long[Count()];
+            for (var i = 0; i < ids.Length; i++) ids[i] = Next();
+            readings.Add(new Reading(flags, ids));
+        }
+
+        return at == bytes.Length ? readings : throw new InvalidDataException("Stored readings have extra bytes.");
+    }
+
+    private static Dictionary<long, string> Entries(SqliteConnection connection, SqliteTransaction? transaction,
+        string select, IEnumerable<long> ids)
+    {
+        using var command = Command(connection, transaction, select + " (SELECT value FROM json_each($ids));");
+        command.Parameters.AddWithValue("$ids", JsonSerializer.Serialize(ids.Distinct()));
+        var entries = new Dictionary<long, string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) entries[reader.GetInt64(0)] = reader.GetString(1);
+        return entries;
+    }
+
+    private static string Stored(Dictionary<long, string> entries, long id) =>
+        entries.TryGetValue(id, out var json) ? json : throw new InvalidDataException($"Morph {id} is missing.");
+
+    private static SqliteCommand Command(SqliteConnection connection, SqliteTransaction? transaction, string sql)
+    {
+        var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = sql;
+        return command;
+    }
+
+    private static string Serialize<T>(T value, JsonSerializerOptions options) => JsonSerializer.Serialize(value, options);
+
+    private static T Deserialize<T>(string json, JsonSerializerOptions options) =>
+        JsonSerializer.Deserialize<T>(json, options) ?? throw new InvalidDataException("A stored word value is null.");
+
+    // A dictionary table: equal text has one number. It is loaded whole, so the table needs no unique index.
+    private sealed class Numbering
+    {
+        private readonly Dictionary<string, long> _ids = new(StringComparer.Ordinal);
+        private readonly SqliteCommand _insert;
+        private long _last;
+
+        public Numbering(SqliteConnection connection, SqliteTransaction transaction, string table, string id, string json)
+        {
+            using (var load = Command(connection, transaction, $"SELECT {id}, {json} FROM {table};"))
+            using (var reader = load.ExecuteReader())
+                while (reader.Read())
+                {
+                    _ids[reader.GetString(1)] = reader.GetInt64(0);
+                    _last = Math.Max(_last, reader.GetInt64(0));
+                }
+            _insert = Command(connection, transaction, $"INSERT INTO {table} ({id}, {json}) VALUES ($id, $json);");
+            _insert.Parameters.Add("$id", SqliteType.Integer);
+            _insert.Parameters.Add("$json", SqliteType.Text);
+        }
+
+        public long Id(string json)
+        {
+            if (_ids.TryGetValue(json, out var id)) return id;
+            id = ++_last;
+            _insert.Parameters["$id"].Value = id;
+            _insert.Parameters["$json"].Value = json;
+            _insert.ExecuteNonQuery();
+            return _ids[json] = id;
+        }
+    }
+
+    private sealed record Judgement
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WordCorrectness? Correctness { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Grades { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WordAnalysisComparison? Comparison { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Standing { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? MissedCount { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<ParserReading>? Missed { get; init; }
+
+        public static Judgement Of(AssessedWord word) => new()
+        {
+            Correctness = word.Correctness, Grades = word.ReadingGrades, Comparison = word.AnalysisComparison,
+            Standing = word.ProjectStanding, MissedCount = word.MissedApprovedCount, Missed = word.MissedApproved,
+        };
+    }
+
+    // What few words have.
+    private sealed record Extra
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Attempts { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Occurrences { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LowercaseOf { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? EvidenceAttempts { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<string>? Unavailable { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParserRefusal? Refusal { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParseWordEvidence? Whole { get; init; }
+    }
+
+    // A reading's signature morpheme without its nulls and empty lists.
+    private sealed record SignatureEntry
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? EntryId { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? SenseId { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string[]? SenseCandidates { get; init; }
+        public ReadingSenseStatus SenseStatus { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? MsaId { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? AllomorphId { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InflectionTypeId { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsStem { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ReadingDerivation? Derivation { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ReadingFeatureValue[]? FeatureValues { get; init; }
+
+        public static SignatureEntry Of(ReadingMorpheme morpheme) => new()
+        {
+            EntryId = morpheme.EntryId, SenseId = morpheme.SenseId,
+            SenseCandidates = morpheme.SenseCandidates.IsEmpty ? null : [.. morpheme.SenseCandidates],
+            SenseStatus = morpheme.SenseStatus, MsaId = morpheme.MsaId, AllomorphId = morpheme.AllomorphId,
+            InflectionTypeId = morpheme.InflectionTypeId, IsStem = morpheme.IsStem, Derivation = morpheme.Derivation,
+            FeatureValues = morpheme.FeatureValues.IsEmpty ? null : [.. morpheme.FeatureValues],
+        };
+
+        public ReadingMorpheme ToMorpheme() => new(EntryId, SenseId, [.. SenseCandidates ?? []], SenseStatus, MsaId,
+            AllomorphId, InflectionTypeId, IsStem, Derivation, [.. FeatureValues ?? []]);
+    }
+
+    // The parser's ids of a morph, kept only where the signature's ids do not give them.
+    private sealed record ParserIds
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Form { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Msa { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? InflType { get; init; }
+    }
+
+    private sealed record MorphEntry
+    {
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SignatureEntry? Signature { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ReadingAcceptance? Acceptance { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? GuessedString { get; init; }
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public ParserIds? Parser { get; init; }
+
+        public static MorphEntry Of(ParseMorph morph, ReadingMorpheme? signature, ReadingAcceptance? acceptance)
+        {
+            var derived = signature is not null && morph.Form == Native(signature.AllomorphId) &&
+                morph.Msa == Native(signature.MsaId) && morph.InflType == Native(signature.InflectionTypeId);
+            return new MorphEntry
+            {
+                Signature = signature is null ? null : SignatureEntry.Of(signature),
+                Acceptance = acceptance,
+                GuessedString = morph.GuessedString,
+                Parser = derived ? null : new ParserIds { Form = morph.Form, Msa = morph.Msa, InflType = morph.InflType },
+            };
+        }
+
+        public ParseMorph ToParseMorph() => Parser is { } ids
+            ? new ParseMorph(ids.Form, ids.Msa, ids.InflType, GuessedString)
+            : new ParseMorph(Native(Signature!.AllomorphId), Native(Signature.MsaId),
+                Native(Signature.InflectionTypeId), GuessedString);
+
+        private static string? Native(string? id) =>
+            id is null ? null : CanonicalId.Parse(id).ToGuid().ToString("D");
+    }
+}
