@@ -45,6 +45,7 @@ One line per ADR, with its status, then the crosswalk from earlier file numbers.
 - [0047](0047-issues-and-epics-are-notebook-records-recognised-by-their-own-fields.md) Issues and epics are Notebook records, recognised by their own fields. Accepted; carries the Backlog rules of retired 0043 (D7 to D12).
 - [0048](0048-each-place-gets-one-reading-the-machine-picks-and-dont-care-is-an-explicit-pattern.md) Each place gets one reading, the machine picks, and "don't care" is an explicit pattern. Accepted; describes a decision, nothing built.
 - [0049](0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md) Deployable tech lives in PanGloss; grammar building lives in Motif. Accepted.
+- [0050](0050-each-cost-has-one-limit-that-warns.md) Each cost has one limit that warns and only goes down. Accepted, 2026-12-22.
 
 ## Historical crosswalk
 
