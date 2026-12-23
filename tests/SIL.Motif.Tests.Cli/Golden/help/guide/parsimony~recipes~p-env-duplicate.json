@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-env-duplicate",
-  "slug": "parsimony/recipes/p-env-duplicate",
-  "title": "Duplicate environments",
-  "description": "This check finds sets of two or more environments whose left sides match and whose right sides match, token for token. Spacing and class names do not matter, so /   l and /  l are the same environment. Each finding names every environment in the set and every allomorph that uses each copy.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-env-duplicate/"
-}

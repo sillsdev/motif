@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-statement-unused",
-  "slug": "parsimony/recipes/p-statement-unused",
-  "title": "Unused grammar statements",
-  "description": "This check finds environments and natural classes that the parser never applies. A statement is used when some grammar object applies it: an affix process, a rule context, an infix position, or an allomorph environment. A statement that no reference the parser applies is reported as unused, and its finding names the referrers that do not apply it.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-statement-unused/"
-}

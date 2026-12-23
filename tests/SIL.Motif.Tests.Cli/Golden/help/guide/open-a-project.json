@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "open-a-project",
-  "slug": "open-a-project",
-  "title": "Opening a project",
-  "description": "Name the project by its FieldWorks .fwdata file. open reads the saved project, reports its identity and key counts, and upgrades an older Motif store beside it after a backup.",
-  "url": "https://motif-docs.pages.dev/guide/open-a-project/"
-}

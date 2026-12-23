@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "phonology-examples",
-  "slug": "phonology-examples",
-  "title": "Phonology Example Set",
-  "description": "A Phonology Example Set is a saved list of underlying forms with the surface forms an author expects, kept as advisory evidence that never changes Readiness or Apply. Its subcommands are phonology-examples save, list, show, check and results.",
-  "url": "https://motif-docs.pages.dev/reference/terms/phonology-examples/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/b-affix-null-vs-optional",
-  "slug": "parsimony/recipes/b-affix-null-vs-optional",
-  "title": "A zero affix may add no value",
-  "description": "Remove a zero affix only when it adds no grammatical distinction and no Approved reading depends on its identity. Keep meaningful zero morphology and explain what it contributes.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/b-affix-null-vs-optional/"
-}

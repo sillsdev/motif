@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "encoding/conditioned-allomorphs",
-  "slug": "encoding/conditioned-allomorphs",
-  "title": "Phonologically conditioned allomorphs",
-  "description": "A linguist sees one morpheme with different spoken or written forms in different sound contexts. FieldWorks can keep those forms together and condition each one on its surrounding sounds.",
-  "url": "https://motif-docs.pages.dev/guide/encoding/conditioned-allomorphs/"
-}

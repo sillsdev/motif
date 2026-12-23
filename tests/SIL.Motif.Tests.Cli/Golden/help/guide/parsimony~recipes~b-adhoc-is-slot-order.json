@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/b-adhoc-is-slot-order",
-  "slug": "parsimony/recipes/b-adhoc-is-slot-order",
-  "title": "Prohibitions could state order",
-  "description": "A slot order can replace repeated prohibitions only when it preserves their intended effect. Some restrictions express limits that order cannot capture.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/b-adhoc-is-slot-order/"
-}

@@ -16,8 +16,8 @@ named is the owner's; ask before removing one.
 ## Remove it, all in one PR
 
 1. The CommandCatalog row, its handler and any code only it used.
-2. The CLI Help content under `src/SIL.Motif.Help/Content/` and the Help golden files in
-   `tests/SIL.Motif.Tests.Cli/Golden/`.
+2. The CLI Help content under `src/SIL.Motif.Help/Content/` and the command list
+   `tests/SIL.Motif.Tests.Cli/Golden/commands.txt`.
 3. The MCP tool registration and the MCP golden tool lists in `tests/SIL.Motif.Tests.Mcp/Golden/`.
 4. Entries in `profiles/default.json` and any other profile.
 5. Skills and docs that name it (`plugin/skills/`, `.claude/skills/`, `docs/`). Build validation

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "text-coverage",
-  "slug": "text-coverage",
-  "title": "Text Coverage",
-  "description": "Text Coverage measures how much of the Default Selection produced a completed parse in the saved results. The Overview command reports selected words and their places separately: one written form can appear many times in a Text.",
-  "url": "https://motif-docs.pages.dev/guide/text-coverage/"
-}

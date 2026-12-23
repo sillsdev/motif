@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "settings",
-  "slug": "settings",
-  "title": "Limits, checks and data folders",
-  "description": "A project\u0027s Default Selection carries the parser work limit per word and the time policy. Change them without replacing the chosen Texts and words with selection set-limits:",
-  "url": "https://motif-docs.pages.dev/guide/settings/"
-}

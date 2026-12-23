@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/r-env-broad",
-  "slug": "parsimony/recipes/r-env-broad",
-  "title": "Environment may be too broad",
-  "description": "Unobserved contexts are not bad forms. The first check covers one neighboring phoneme or an explicit boundary on one side; unsupported shapes and ambiguous alignments abstain.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/r-env-broad/"
-}

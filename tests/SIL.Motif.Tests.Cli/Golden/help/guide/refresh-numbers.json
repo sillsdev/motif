@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "refresh-numbers",
-  "slug": "refresh-numbers",
-  "title": "Refresh the project",
-  "description": "After saving changes in FieldWorks, capture a new Baseline so Motif reads that saved state. It does not parse words.",
-  "url": "https://motif-docs.pages.dev/guide/refresh-numbers/"
-}

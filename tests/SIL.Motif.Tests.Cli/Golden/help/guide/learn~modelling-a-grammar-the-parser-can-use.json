@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "learn/modelling-a-grammar-the-parser-can-use",
-  "slug": "learn/modelling-a-grammar-the-parser-can-use",
-  "title": "Modelling grammar in FieldWorks",
-  "description": "Start with the patterns you want your grammar to describe. Write down what each part means, then compare that account with forms and contrasts in the language.",
-  "url": "https://motif-docs.pages.dev/learn/modelling-a-grammar-the-parser-can-use/"
-}

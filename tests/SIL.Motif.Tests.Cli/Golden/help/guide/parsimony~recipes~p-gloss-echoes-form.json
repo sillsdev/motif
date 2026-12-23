@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-gloss-echoes-form",
-  "slug": "parsimony/recipes/p-gloss-echoes-form",
-  "title": "Gloss that echoes the form",
-  "description": "This check finds senses whose gloss is only the entry\u0027s form written in capitals: XYZ on xyz-, or the capitals followed by a dotted suffix (XYZ.V). Hyphens and = are ignored, and any allomorph form of the entry counts. A gloss that adds only a dotted suffix is the mark of a clone entry made to carry a feature. A gloss written in the same case as the form, such as a proper name or a loanword (radar on radar), is not reported, because it can be a real gloss.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-gloss-echoes-form/"
-}

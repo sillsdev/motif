@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "encoding/suffix-prefix-slots",
-  "slug": "encoding/suffix-prefix-slots",
-  "title": "Prefix and suffix slots",
-  "description": "A linguist sees prefixes or suffixes recurring in the same grammatical order across words. FieldWorks represents each affix as a lexical entry and uses a template to say where it can occur.",
-  "url": "https://motif-docs.pages.dev/guide/encoding/suffix-prefix-slots/"
-}

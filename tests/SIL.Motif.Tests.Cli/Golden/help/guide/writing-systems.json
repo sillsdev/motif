@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "writing-systems",
-  "slug": "writing-systems",
-  "title": "Writing systems",
-  "description": "Motif reads the writing-system settings saved in the Baseline: fonts, font features, direction and style sizes. Show writing systems lists the values Motif recorded.",
-  "url": "https://motif-docs.pages.dev/guide/writing-systems/"
-}

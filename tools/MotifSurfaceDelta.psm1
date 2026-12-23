@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 
 # The API surface of a git ref, read from files the repository already generates or checks in. Nothing is listed by hand:
-#   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/help/command/*.json (the usage line of each verb's Help golden)
+#   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/commands.txt (one line per released verb with its usage)
 #   mcp tool, param tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/ (_index.json and one golden per tool)
 #   refusal code    src/SIL.Motif.Contract/Commands/**/Refusal*.cs (the const strings)
 #   output field    JSON goldens under tests/SIL.Motif.Tests.Cli/Golden, tests/SIL.Motif.Tests.Contract/Golden and
@@ -14,6 +14,8 @@ $script:SurfaceDirs = @(
     'tests/SIL.Motif.Tests.Contract/Golden'
     'tests/SIL.Motif.Tests.Mcp/Golden'
 )
+
+$script:CommandList = 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
 
 $script:Categories = [ordered]@{
     'verb'    = 'CLI verbs'
@@ -71,17 +73,13 @@ function Get-Surface {
         & tar -xf $tar -C $root
         if ($LASTEXITCODE -ne 0) { throw 'tar could not unpack the git archive.' }
 
-        # Verbs and flags.
-        $cmdDir = Join-Path $root 'tests/SIL.Motif.Tests.Cli/Golden/help/command'
-        if (Test-Path $cmdDir) {
-            foreach ($f in Get-ChildItem $cmdDir -Filter '*.json') {
-                $j = Read-JsonFile $f.FullName
-                if (-not $j -or -not $j.PSObject.Properties['code']) { continue }
-                $verb = [string] $j.code
+        # Verbs and flags: each line is "<verb>: <usage> OR <usage>".
+        $commandList = Join-Path $root $script:CommandList
+        if (Test-Path $commandList) {
+            foreach ($line in Get-Content -LiteralPath $commandList -Encoding UTF8) {
+                $verb, $usage = $line -split ': ', 2
                 [void] $set.Add("verb|$verb")
-                foreach ($line in @($j.usage)) {
-                    foreach ($m in [regex]::Matches([string] $line, '(?<![\w-])--[a-z][a-z0-9-]*')) { [void] $set.Add("flag|$verb $($m.Value)") }
-                }
+                foreach ($m in [regex]::Matches([string] $usage, '(?<![\w-])--[a-z][a-z0-9-]*')) { [void] $set.Add("flag|$verb $($m.Value)") }
             }
         }
 
@@ -112,7 +110,7 @@ function Get-Surface {
             }
         }
 
-        # Output fields, from the JSON goldens. Help pages and tool descriptors are not output.
+        # Output fields, from the JSON goldens. Tool descriptors are not output.
         foreach ($g in 'tests/SIL.Motif.Tests.Cli/Golden', 'tests/SIL.Motif.Tests.Contract/Golden', 'tests/SIL.Motif.Tests.Mcp/Golden') {
             $dir = Join-Path $root $g
             if (-not (Test-Path $dir)) { continue }
@@ -139,6 +137,12 @@ function Get-SurfaceDelta {
     [CmdletBinding()]
     param([string] $Repo = '.', [Parameter(Mandatory)] [string] $Base, [Parameter(Mandatory)] [string] $Head)
 
+    # A ref without the command list has no readable verbs, so every verb would show as added or removed.
+    foreach ($ref in $Base, $Head) {
+        if (@(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', $script:CommandList)).Count -eq 0) {
+            return [pscustomobject]@{ Base = $Base; Head = $Head; Comparable = $false; Added = @(); Removed = @(); Net = 0 }
+        }
+    }
     $baseSet = Get-Surface -Repo $Repo -Ref $Base
     $headSet = Get-Surface -Repo $Repo -Ref $Head
     $added = @($headSet | Where-Object { -not $baseSet.Contains($_) } | Sort-Object)
@@ -146,6 +150,7 @@ function Get-SurfaceDelta {
     [pscustomobject]@{
         Base    = $Base
         Head    = $Head
+        Comparable = $true
         Added   = $added
         Removed = $removed
         Net     = $added.Count - $removed.Count
@@ -161,6 +166,10 @@ function Format-SurfaceDelta {
     [void] $sb.AppendLine($Marker)
     [void] $sb.AppendLine('## API surface delta')
     [void] $sb.AppendLine()
+    if (-not $Delta.Comparable) {
+        [void] $sb.AppendLine('The surface cannot be compared: one side has the old layout, without Golden/commands.txt.')
+        return $sb.ToString()
+    }
     if ($Delta.Added.Count -eq 0 -and $Delta.Removed.Count -eq 0) {
         [void] $sb.AppendLine('No surface change.')
         return $sb.ToString()

@@ -21,8 +21,8 @@ Answer each item in the PR description.
    the CLI and MCP. A read that cannot look refuses with why; it never returns zeros or an empty
    list as if it looked (ADR 0009 D9; epic #572 item #568 for the CLI side).
 5. **Help, goldens and skills in the same PR.** Update the Help content under
-   `src/SIL.Motif.Help/Content/`, the Help golden files in
-   `tests/SIL.Motif.Tests.Cli/Golden/`, the MCP golden tool lists in
+   `src/SIL.Motif.Help/Content/`, the command list
+   `tests/SIL.Motif.Tests.Cli/Golden/commands.txt`, the MCP golden tool lists in
    `tests/SIL.Motif.Tests.Mcp/Golden/`, and any skill that names the verb; grep `motif <verb>` and `motif_<tool>` in `plugin/` before you merge. Skill command material is
    generated and playbooks are authored once
    ([ADR 0009](../../../../docs/adr/0009-assistants-reach-motif-through-one-agent-api.md) D10).

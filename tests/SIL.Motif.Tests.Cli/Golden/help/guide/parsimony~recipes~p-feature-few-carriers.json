@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-feature-few-carriers",
-  "slug": "parsimony/recipes/p-feature-few-carriers",
-  "title": "Features with few carriers",
-  "description": "This check finds exception features that fewer than four entries carry on stem MSAs, yet that an affix MSA requires or a phonological rule uses. An exception feature restricts an affix or rule to the stems that carry it. When only one to three stems carry it, the restriction lists words instead of describing a productive pattern. A feature with no carrier at all, and no affix or rule that uses it, is left to unused-statement reporting.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-feature-few-carriers/"
-}

@@ -106,7 +106,11 @@ function Invoke-MediaStep {
                 '--api-xml', (Join-Path $configurationRoot 'SIL.Motif.Contract.xml')
             )
             Invoke-Native 'npm' $syncArgs
-            Invoke-Native 'npm' @('test', '--prefix', $siteRoot)
+            # The site tests sync again with no arguments; they must read this export, not a Debug CLI.
+            $callerHelpExport = $env:MOTIF_HELP_EXPORT
+            $env:MOTIF_HELP_EXPORT = $helpExport
+            try { Invoke-Native 'npm' @('test', '--prefix', $siteRoot) }
+            finally { $env:MOTIF_HELP_EXPORT = $callerHelpExport }
             Invoke-Native 'npm' @('run', 'build', '--prefix', $siteRoot, '--ignore-scripts')
         }
     }

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "baseline",
-  "slug": "baseline",
-  "title": "Baseline",
-  "description": "A Baseline is Motif\u2019s saved reference copy of a FieldWorks project. Motif uses it to reproduce parser behavior and to compare later results with the project state it measured. It reads the .fwdata file on disk, so the Baseline reflects FieldWorks\u2019 last save, not edits still open and unsaved there.",
-  "url": "https://motif-docs.pages.dev/guide/baseline/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-variant-same-shape",
-  "slug": "parsimony/recipes/p-variant-same-shape",
-  "title": "Variants of one shape",
-  "description": "This check finds five or more added variants that share one variant type, environment, feature and string correspondence. One alternation may cover them. A package adding such a group must carry a recorded rule attempt, or a reviewer holds it.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-variant-same-shape/"
-}

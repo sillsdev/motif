@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-lexeme-near-duplicate",
-  "slug": "parsimony/recipes/p-lexeme-near-duplicate",
-  "title": "Entries differing in spelling",
-  "description": "This check finds entries whose forms differ only in case, Unicode form or a fold rule the project declares ([parsimony] fold, for example iy\u003Ey for Cebuano). They are bucketed by a folded form, never compared pairwise.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-lexeme-near-duplicate/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "change-an-analysis",
-  "slug": "change-an-analysis",
-  "title": "Changing an analysis",
-  "description": "compose-edit-analysis-decision stages one decision about a word\u0027s analysis in a Draft: approve it, disapprove it, return it to unknown, mark the spelling incorrect, or keep a parser reading as an unknown analysis.",
-  "url": "https://motif-docs.pages.dev/guide/change-an-analysis/"
-}
