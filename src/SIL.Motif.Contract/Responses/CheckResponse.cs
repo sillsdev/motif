@@ -28,7 +28,7 @@ public sealed record CheckNever(int Named, int Judged, IReadOnlyList<CheckReadin
 /// <summary>Parser work over the words that reported it both before and after.</summary>
 public sealed record CheckParserWork(long Before, long After, int Words);
 
-/// <summary>One list of a check, cut to <see cref="CheckResponse.RowsShown"/> rows, with its whole count.</summary>
+/// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 
 /// <summary>The result of <c>check</c>. It is not evidence: nothing is stored and nothing may be applied from it.</summary>
@@ -53,7 +53,7 @@ public sealed record CheckResponse(string Draft, string Revision, string Compare
     CheckRows<CheckDoubled> Doubled, CheckNever Never, CheckRows<CheckUnknown> Unknown,
     CheckRows<string> NoReading, IReadOnlyList<string> ParserWarnings, CheckParserWork ParserWork, double Seconds, double? MegabytesWritten)
 {
-    /// <summary>The most rows any list carries.</summary>
+    /// <summary>The most rows any list shows in the text answer; the JSON answer carries every row.</summary>
     public const int RowsShown = 100;
 
     /// <summary>The line every check ends on.</summary>

@@ -214,8 +214,10 @@ public sealed class ReviewReportPagingTests : IDisposable
             actual.Add(Assert.IsType<WordRow>(Assert.Single(page.Items)).Word);
             cursor = page.NextCursor;
         } while (cursor is not null);
-        var expected = cases.OrderBy(item => item.Word.Normalize(NormalizationForm.FormD), StringComparer.Ordinal)
-            .ThenBy(item => item.CaseKey, StringComparer.Ordinal).Select(item => item.Word);
+        // The two forms of e-acute are one word, listed once under the first case's spelling.
+        var expected = cases.GroupBy(item => item.Word.Normalize(NormalizationForm.FormD), StringComparer.Ordinal)
+            .OrderBy(word => word.Key, StringComparer.Ordinal)
+            .Select(word => word.OrderBy(item => item.CaseKey, StringComparer.Ordinal).First().Word);
         Assert.Equal(expected, actual);
     }
 

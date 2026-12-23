@@ -153,9 +153,9 @@ public static class CheckCommand
         }
     }
 
-    private sealed record Reading(string Key, string Text);
+    internal sealed record Reading(string Key, string Text);
 
-    private sealed record Answer(IReadOnlyList<Reading> Readings, string? Unknown, long? Work)
+    internal sealed record Answer(IReadOnlyList<Reading> Readings, string? Unknown, long? Work)
     {
         public IReadOnlyList<string> Warnings { get; init; } = [];
     }
@@ -271,7 +271,7 @@ public static class CheckCommand
     private static ParserFailure Failed(string code, string message) =>
         new(new Refusal(code, FailureReason.Refused, message));
 
-    private static CheckResponse Compare(IReadOnlyList<string> words, IReadOnlyList<string> never, LowercasePass casing,
+    internal static CheckResponse Compare(IReadOnlyList<string> words, IReadOnlyList<string> never, LowercasePass casing,
         IReadOnlyDictionary<string, Answer> before, IReadOnlyDictionary<string, Answer> after)
     {
         // A word FieldWorks cannot parse as written is tried lowercased, and takes that row's answer.
@@ -344,12 +344,12 @@ public static class CheckCommand
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
-                .Take(CheckResponse.RowsShown).ToArray(),
+                .ToArray(),
             new CheckParserWork(workBefore, workAfter, compared), 0, null);
     }
 
     private static CheckRows<T> Rows<T>(IReadOnlyList<T> rows) =>
-        new(rows.Count, rows.Take(CheckResponse.RowsShown).ToArray());
+        new(rows.Count, rows);
 
     private static TrialLimits DefaultLimits()
     {

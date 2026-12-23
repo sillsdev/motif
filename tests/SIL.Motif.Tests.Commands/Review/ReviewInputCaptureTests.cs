@@ -183,6 +183,64 @@ public sealed class ReviewInputCaptureTests
     }
 
     [Fact]
+    public async Task AWordAGateSetAndTheTextsBothHoldIsCountedOnce()
+    {
+        // Two wordforms share a spelling, so the set member names neither and freezes a case of its own.
+        var identities = new[] { new ReviewProjectWordIdentity("cat", "qaa", "qaa", "wordform/a", "key/a"),
+            new ReviewProjectWordIdentity("cat", "qaa", "qaa", "wordform/b", "key/b") };
+        var captured = await ReviewInputCapture.CaptureAsync("project", "proposal", null,
+            [Set("gate", "regression", Member("one", "cat"))], null, ["cat"], identities, [], []);
+        Assert.Equal(3, captured.Cases.Count);
+        var accumulator = new SIL.Motif.Worker.Runtime.Review.ReviewSummaryAccumulator(captured.Sets, captured.Cases);
+        var before = new SIL.Motif.Contract.Review.ReviewCaseSideFacts(
+            SIL.Motif.Contract.Review.Completion.Complete, false, [], [], [], []);
+        foreach (var item in captured.Cases)
+            accumulator.Add(new(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, false, false, false, [], [],
+                item.Memberships, []) { Before = before, After = before with { Parsed = true } });
+        var facts = accumulator.Snapshot();
+        Assert.Equal(1, facts.Words);
+        Assert.Equal(0, facts.WordBefore.Numerator);
+        Assert.Equal(1, facts.WordAfter.Numerator);
+        Assert.Equal(1, facts.WordAfter.Denominator);
+        Assert.Equal(1, facts.AttestedGained + facts.GeneratedGained);
+        Assert.Equal(3, Assert.Single(facts.Sections, section => section.Section == "wordforms").Total);
+    }
+
+    [Fact]
+    public async Task ACaseWithNoWritingSystemIsTheSameWordAsTheOnlyOneSpelledSo()
+    {
+        // A negative probe of a spelling two wordforms share names no writing system.
+        var identities = new[] { new ReviewProjectWordIdentity("cat", "qaa", "qaa", "wordform/a", "key/a") };
+        var captured = await ReviewInputCapture.CaptureAsync("project", "proposal", null,
+            [Set("probes", "negative", Member("one", "cat") with { WritingSystemId = "" })], null,
+            ["cat"], identities, [], []);
+        Assert.Equal(2, captured.Cases.Count);
+        var accumulator = new SIL.Motif.Worker.Runtime.Review.ReviewSummaryAccumulator(captured.Sets, captured.Cases);
+        var side = new SIL.Motif.Contract.Review.ReviewCaseSideFacts(
+            SIL.Motif.Contract.Review.Completion.Complete, true, [], [], [], []);
+        foreach (var item in captured.Cases)
+            accumulator.Add(new(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, false, false, false, [], [],
+                item.Memberships, []) { Before = side, After = side });
+        Assert.Equal(1, accumulator.Snapshot().Words);
+    }
+
+    [Fact]
+    public async Task AWordInTwoWritingSystemsIsCountedTwice()
+    {
+        var identities = new[] { new ReviewProjectWordIdentity("cat", "qaa", "qaa", "wordform/a", "key/a"),
+            new ReviewProjectWordIdentity("cat", "qab", "qab", "wordform/b", "key/b") };
+        var captured = await ReviewInputCapture.CaptureAsync("project", "proposal", null, [], null,
+            ["cat"], identities, [], []);
+        var accumulator = new SIL.Motif.Worker.Runtime.Review.ReviewSummaryAccumulator(captured.Sets, captured.Cases);
+        var side = new SIL.Motif.Contract.Review.ReviewCaseSideFacts(
+            SIL.Motif.Contract.Review.Completion.Complete, true, [], [], [], []);
+        foreach (var item in captured.Cases)
+            accumulator.Add(new(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId, false, false, false, [], [],
+                item.Memberships, []) { Before = side, After = side });
+        Assert.Equal(2, accumulator.Snapshot().Words);
+    }
+
+    [Fact]
     public async Task FrozenExpectationsSurviveSourceAndOpinionEdits()
     {
         var wordform = Guid.NewGuid();

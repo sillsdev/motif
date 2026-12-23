@@ -486,6 +486,27 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     }
 
     [Fact]
+    public void BacklogShowStillSaysAnAppliedProposalWasTriedAndWhoAppliedIt()
+    {
+        WriteConfiguration(gateOnRegression: false);
+        var proposalId = FinalizeAndTrial("backlog-after-apply", "backlog after apply gloss");
+        RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
+        Assert.True(BacklogCommands.Add(new AddBacklogItemRequest(_fwDataPath, ProductVersion, "Gloss"), TestActors.Person).Succeeded);
+        Assert.True(BacklogCommands.Link(new LinkBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1", ResolvedBy: proposalId),
+            TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person)).Succeeded);
+
+        var shown = BacklogCommands.Show(new ShowBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1"));
+
+        var proposal = Assert.Single(shown.Value!.Item.Proposals!);
+        Assert.Null(proposal.Trial);
+        var text = global::SIL.Motif.Cli.Rendering.BacklogRenderer.RenderItem(shown.Value);
+        Assert.Contains("Trial when applied: tried, result not kept, applied by ", text, StringComparison.Ordinal);
+        Assert.Matches(@" applied by (a person|\S.* \(person\)) at \d{4}-\d\d-\d\d \d\d:\d\d UTC", text);
+        Assert.DoesNotContain(proposal.AppliedUtc!, text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnAutonomousRepeatOfAnAppliedProposalNeedsNoGateTrialAndItsReceiptKeepsTheFirstTrialTime()
     {
         WriteConfiguration(gateOnRegression: false);

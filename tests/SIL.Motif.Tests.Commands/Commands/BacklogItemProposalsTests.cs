@@ -79,7 +79,7 @@ public sealed class BacklogItemProposalsTests : IDisposable
         var proposal = Only(item);
 
         Assert.Equal(("plural-draft", "draft", "draft"), (proposal.Name, proposal.State, proposal.Status));
-        Assert.Equal(TrialStandingKind.NotTried, proposal.Trial.Kind);
+        Assert.Equal(TrialStandingKind.NotTried, proposal.Trial!.Kind);
         Assert.Null(proposal.TrialJobId);
         Assert.Null(proposal.AppliedBy);
         Assert.Equal("draft", item.Stage);
@@ -99,7 +99,7 @@ public sealed class BacklogItemProposalsTests : IDisposable
         Assert.Equal(("proposal", "proposed"), (proposal.State, proposal.Status));
         Assert.Equal("the-trial", proposal.TrialJobId);
         Assert.NotNull(proposal.TrialCompletedUtc);
-        Assert.NotEqual(TrialStandingKind.NotTried, proposal.Trial.Kind);
+        Assert.NotEqual(TrialStandingKind.NotTried, proposal.Trial!.Kind);
         Assert.Equal("proposed", item.Stage);
     }
 
@@ -130,6 +130,31 @@ public sealed class BacklogItemProposalsTests : IDisposable
         Assert.Equal(("Grace", "2026-12-07T09:30:00Z", "agent"), (proposal.AppliedBy, proposal.AppliedUtc, proposal.AppliedMode));
         Assert.Equal(("closed", "done"), (item.Status, item.Outcome));
         Assert.Equal(before, item.UpdatedUtc);
+    }
+
+    [Fact]
+    public void AnAppliedProposalWhoseTrialApplyReleasedIsNotCalledUntried()
+    {
+        Add("Plural -ti");
+        var saved = _fixture.SaveProposal();
+        Resolve("BI-1", saved.Id.Value);
+        new ProposalRepository(_fixture.Database).SetStatus(saved.Id, "applied", null);
+        using (var connection = _fixture.Database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc)
+                VALUES ('r1', $id, $digest, '{"firstTrialUtc":"2026-12-07T09:00:00Z","AppliedLogEntry":{"User":"","TimestampUtc":"20261207T093000Z","Mode":"autonomous"}}', '2026-12-07T09:30:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", saved.Id.Value);
+            command.Parameters.AddWithValue("$digest", saved.Digest);
+            command.ExecuteNonQuery();
+        }
+
+        var proposal = Only(Show("BI-1"));
+
+        Assert.Null(proposal.Trial);
+        Assert.Equal("autonomous", proposal.AppliedMode);
     }
 
     [Theory]

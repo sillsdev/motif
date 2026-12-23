@@ -16,8 +16,9 @@ internal static class CheckText
         void Rows<T>(string title, CheckRows<T> rows, Func<T, string> row)
         {
             Line($"{title}: {rows.Total}");
-            foreach (var item in rows.Rows) text.AppendLine("  " + row(item));
-            if (rows.Total > rows.Rows.Count) Line($"  and {rows.Total - rows.Rows.Count} more");
+            foreach (var item in rows.Rows.Take(CheckResponse.RowsShown)) text.AppendLine("  " + row(item));
+            if (rows.Total > CheckResponse.RowsShown)
+                Line($"  and {rows.Total - CheckResponse.RowsShown} more; --json lists every one");
         }
 
         Line($"Check of {check.Draft} ({check.Revision}) against the {(check.ComparedWith == "baseline" ? "Baseline" : "saved project")}.");
@@ -37,7 +38,9 @@ internal static class CheckText
         }
         Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
         Rows("Words with no reading before and after", check.NoReading, word => word);
-        foreach (var warning in check.ParserWarnings) text.AppendLine(warning);
+        foreach (var warning in check.ParserWarnings.Take(CheckResponse.RowsShown)) text.AppendLine(warning);
+        if (check.ParserWarnings.Count > CheckResponse.RowsShown)
+            Line($"and {check.ParserWarnings.Count - CheckResponse.RowsShown} more parser warnings; --json lists every one");
         Line($"Parser work over {check.ParserWork.Words} rows: {check.ParserWork.Before} -> {check.ParserWork.After}.");
         text.AppendLine(check.Authorizes);
         var written = check.MegabytesWritten is { } megabytes

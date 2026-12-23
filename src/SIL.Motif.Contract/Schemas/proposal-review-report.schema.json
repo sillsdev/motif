@@ -2558,6 +2558,12 @@
           "items": {
             "$ref": "#/$defs/ReadTarget"
           }
+        },
+        "otherCases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WordCase"
+          }
         }
       },
       "required": [
@@ -2577,6 +2583,19 @@
         "attribution",
         "links"
       ],
+      "additionalProperties": false
+    },
+    "WordCase": {
+      "type": "object",
+      "properties": {
+        "caseKey": { "type": "string" },
+        "before": { "$ref": "#/$defs/WordSide" },
+        "after": { "$ref": "#/$defs/WordSide" },
+        "flagIds": { "type": "array", "items": { "$ref": "#/$defs/ReviewFlagId" } },
+        "setIds": { "type": "array", "items": { "type": "string" } },
+        "links": { "type": "array", "items": { "$ref": "#/$defs/ReadTarget" } }
+      },
+      "required": ["caseKey", "before", "after", "flagIds", "setIds", "links"],
       "additionalProperties": false
     },
     "WordSide": {

@@ -30,14 +30,17 @@ public sealed record BacklogRollup(int Total, int Done, int Answered, int Droppe
 /// <param name="Label">What the Proposal is called, or null before it has one.</param>
 /// <param name="State"><c>draft</c>, <c>proposal</c>, <c>applied</c> or <c>discarded</c> (rejected, withdrawn or superseded).</param>
 /// <param name="Status">The stored status, such as <c>proposed</c>, <c>deferred</c> or <c>rejected</c>.</param>
-/// <param name="Trial">Where the latest Trial stands, as <c>proposals</c> shows it.</param>
+/// <param name="Trial">
+/// Where the latest Trial stands, as <c>proposals</c> shows it; null for an applied Proposal that was tried and whose
+/// result was not kept.
+/// </param>
 /// <param name="TrialJobId">The latest Trial's job id, or null when none was tried.</param>
 /// <param name="TrialCompletedUtc">When the latest Trial finished, or null.</param>
 /// <param name="AppliedBy">For an applied Proposal, who applied it, read from its Receipt; null when none was kept.</param>
 /// <param name="AppliedUtc">For an applied Proposal, when it was applied.</param>
-/// <param name="AppliedMode">For an applied Proposal, whether a <c>person</c> or an <c>agent</c> applied it.</param>
+/// <param name="AppliedMode">For an applied Proposal, its mode: <c>person</c>, <c>autonomous</c> or <c>unknown</c>.</param>
 public sealed record BacklogProposalItem(
-    string Id, string? Name, string? Label, string State, string Status, TrialStanding Trial, string? TrialJobId,
+    string Id, string? Name, string? Label, string State, string Status, TrialStanding? Trial, string? TrialJobId,
     DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode);
 
 /// <summary>One Backlog item as a front end shows it, with its state read from its linked Proposals.</summary>

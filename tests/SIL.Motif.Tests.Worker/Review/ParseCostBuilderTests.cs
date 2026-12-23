@@ -30,6 +30,22 @@ public sealed class ParseCostBuilderTests
     }
 
     [Fact]
+    public void AWordHeldByTwoCasesIsCountedOnceAtItsHeaviest()
+    {
+        var cases = new[] { "k-1", "k-2" }.Select(key => new ReviewPlannedCase(key, key, "cat", "ws", null, [], [])).ToArray();
+        var inputs = new FrozenReviewInputs("project", "proposal", "scope", "manifest", null, [], [], cases);
+        var scope = new ReviewWorkScope("scope", "baseline", "assessor", "parser", "counter", "settings", "tokeniser") { WorkCap = Cap };
+        var work = new ReviewWorkInputs(scope, scope, ["k-1", "k-2"],
+            [new("k-1", true, 100), new("k-2", true, 100)], [new("k-1", true, 100), new("k-2", true, Cap)]);
+
+        var cost = ParseCostBuilder.Build(inputs, new Dictionary<string, TrialReviewObservation>(),
+            new Dictionary<string, TrialReviewObservation>(), work);
+
+        Assert.Equal((1, 1, 1, 1), (cost.PairedWords, cost.WordsWithIncrease, cost.WordsOver50Percent, cost.WordsAtLimit));
+        Assert.Equal((long)Cap, Assert.Single(cost.Rows).AfterWork);
+    }
+
+    [Fact]
     public void AWordWhoseWorkRoseIsListedWithBothSidesAndPercentages()
     {
         var cost = Build([("calm", 100, 100), ("hot", 1_000, 5_000)]);

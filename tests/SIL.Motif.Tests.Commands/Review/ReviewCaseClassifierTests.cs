@@ -150,8 +150,8 @@ public sealed class ReviewCaseClassifierTests
         var rows = new[]
         {
             Facts([Form1], [Form1], []),
-            Facts([], [Form1], []) with { CaseKey = "c2", WritingSystemId = null, IdentityAvailable = false },
-            Facts([], [], []) with { CaseKey = "c3", WritingSystemId = null, IdentityAvailable = false },
+            Typed("c2", "second", Facts([], [Form1], [])),
+            Typed("c3", "third", Facts([], [], [])),
         }.Select(ReviewCaseClassifier.Compare).ToArray();
         foreach (var row in rows) accumulator.Add(row);
         var snapshot = accumulator.Snapshot();
@@ -228,6 +228,12 @@ public sealed class ReviewCaseClassifierTests
                 .Concat(assertions.Any(a => a.WholeWordNegative)
                     ? [new ReviewMembership("negative-set", "case", "negative", 1, null, null, ["negative"])] : [])
                 .ToArray()) { IdentityAvailable = true };
+
+    private static ReviewCaseFacts Typed(string key, string word, ReviewCaseFacts facts) => facts with
+    {
+        CaseKey = key, Word = word, WritingSystemId = null, IdentityAvailable = false,
+        Before = facts.Before! with { Word = word }, After = facts.After! with { Word = word },
+    };
 
     private static ParseWordEvidence Evidence(string[] forms, bool capped = false, bool signed = false) =>
         new("pangloss.parse-analysis", 0, "word", 0, capped, false, false,
