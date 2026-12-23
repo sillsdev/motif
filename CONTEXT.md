@@ -1238,11 +1238,6 @@ language. Shipped inside Motif so the CLI shows it offline; the website shows it
 screenshots and clips.
 _Avoid_: article, manual page, docs page
 
-**Walkthrough**:
-A declarative script of steps against the real window on fixed data. One Walkthrough is at once a test,
-the screenshots of its marked steps, and a short silent clip with a caption per step.
-_Avoid_: demo, tour, scenario, recording, tutorial
-
 ## Evaluating agents
 
 **Episode**:

@@ -628,7 +628,7 @@ public sealed class HelpCommandTests : HelpTestBase
         using var document = JsonDocument.Parse(result.Output);
         var entries = document.RootElement.GetProperty("entries").EnumerateArray()
             .Select(entry => (Kind: entry.GetProperty("kind").GetString()!, Code: entry.GetProperty("code").GetString()!)).ToList();
-        string[] kinds = ["command", "ui", "term", "guide"];
+        string[] kinds = ["command", "term", "guide"];
 
         Assert.Equal(0, result.ExitCode);
         Assert.Equal(

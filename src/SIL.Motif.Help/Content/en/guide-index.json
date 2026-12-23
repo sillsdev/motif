@@ -139,10 +139,6 @@
     "title": "Installing Motif",
     "description": "Motif ships as a command-line package with no window. Download Motif-cli-<version>-win-x64.zip or Motif-cli-<version>-linux-x64.tar.gz from the Motif Releases page, and extract it to a folder you keep. Beta downloads are marked as prereleases. The folder holds motif, the Worker, the PanGloss parser, the language library Motif needs and the assistant plugin. You do not need FieldWorks installed to run it, and nothing else to download."
   },
-  "keyboard-shortcuts": {
-    "title": "Keyboard Shortcuts",
-    "description": "Inside text inputs, Ctrl+C/X/V and Ctrl+Z/Y use the control's own copy, cut, paste, undo and redo. Elsewhere, Ctrl+C copies selected text or the focused word, Ctrl+V does nothing, Ctrl+Z undoes the last staging action, and Ctrl+Y redoes it; on macOS use ⌘, with ⌘+Shift+Z also redoing. Letter shortcuts work when focus is outside text entry. In Words, A, D and U stage an opinion for the focused analysis. In Texts, Enter keeps the focused word's analysis, Shift+Enter keeps it at all the places like this one, Tab moves to the next word without an approved analysis, and Shift+F10 opens the word's opinion tiles. See Passage. In Texts, Up and Down focus the first word on the previous or next line, Page Up and Page Down move by a screen of visible lines, and Home and End focus the first or last line of the Text. For the available display choices, see Settings."
-  },
   "learn/affixes-slots-and-templates": {
     "title": "Affixes, slots, and templates",
     "description": "An affix is a meaningful piece attached to a stem. A prefix comes before it, a suffix after it, and an infix inside it. As illustrative English examples, un-happy shows a prefix and kind-ness a suffix. The Turkish form evler (“houses”) illustrates a suffix attached to ev (“house”)."
@@ -334,10 +330,6 @@
   "review-a-proposal": {
     "title": "Review a Proposal",
     "description": "Select a Proposal in Proposals. Read its Rationale and supported effects above Comments. You can keep several documents open, including Drafts and Waiting Proposals, without sharing their edits or Trial results."
-  },
-  "review-changes": {
-    "title": "Review Changes in a Proposal",
-    "description": "Review changes within the selected document on Proposals. Read its Rationale, supported evidence and Comments, then prepare Apply using the current command readiness. There is no separate Review Changes page."
   },
   "settings": {
     "title": "Settings",

@@ -6,7 +6,7 @@ Settings opens as a page. **Back** returns to the page you were using; Escape do
 
 ## Display
 
-Zoom changes the Motif window's layout and text together. At higher zoom the usable page area is smaller, so scroll within a page to reach its content. Display shows the available zoom choices; [Keyboard shortcuts](guide:keyboard-shortcuts) lists their keys.
+Zoom changes the Motif window's layout and text together. At higher zoom the usable page area is smaller, so scroll within a page to reach its content. Display shows the available zoom choices.
 
 **Reset to 100%** is always visible and is disabled when zoom is already 100%.
 
@@ -38,7 +38,7 @@ The choice is remembered for this user on this computer and applies to the next 
 
 ## Keyboard Shortcuts
 
-This section lists every shortcut. Type in the search box to narrow the list. [Keyboard shortcuts](guide:keyboard-shortcuts) shows the same table.
+This section lists every shortcut. Type in the search box to narrow the list.
 
 ## Writing Systems
 

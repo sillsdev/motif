@@ -16,7 +16,7 @@ const guideSections = [
 	},
 	{
 		title: 'Pages of the window',
-		pages: ['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes'],
+		pages: ['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'settings', 'why-this-analysis', 'timing', 'warnings'],
 	},
 	{
 		title: 'Everyday tasks',
@@ -54,7 +54,7 @@ const learnSidebarOrder = [
 	'working-with-an-ai-consultant',
 ];
 const learnOrderByCode = new Map(learnSidebarOrder.map((slug, index) => [`learn/${slug}`, index]));
-const homeFeatureCodes = ['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes'];
+const homeFeatureCodes = ['overview', 'texts', 'why-this-analysis', 'timing', 'warnings'];
 const sampleIdByLearnPrefix = new Map([['turkish', 'synthetic-turkic']]);
 
 function yamlString(value) {
@@ -142,10 +142,9 @@ function entrySiteRoute(entry, siteRoot, locale) {
 		const prefix = {
 			command: '/reference/commands/',
 			term: '/reference/terms/',
-			ui: '/reference/controls/',
 		}[entry.kind];
 		if (prefix && route.startsWith(prefix)) {
-			relativePath = `reference/${entry.kind === 'ui' ? 'controls' : `${entry.kind}s`}/${segment(route.slice(prefix.length, -1))}.md`;
+			relativePath = `reference/${entry.kind}s/${segment(route.slice(prefix.length, -1))}.md`;
 		}
 	}
 	if (!relativePath) throw new Error(`Help entry URL does not match its kind: ${entry.kind} ${entry.code}`);
@@ -191,7 +190,7 @@ function rewriteHelpLinks(markdown, entries, walkthroughs, unknownLinks) {
 		const target = resolveHelpTarget('shot', code, entries, walkthroughs);
 		return target ? `![${alt}](${target})` : alt;
 	});
-	return withScreenshots.replace(/(!?\[[^\]]*\]\()((?:cmd|term|ui|guide):[^)]+)(\))/g, (_, prefix, target, suffix) => {
+	return withScreenshots.replace(/(!?\[[^\]]*\]\()((?:cmd|term|guide):[^)]+)(\))/g, (_, prefix, target, suffix) => {
 		const colon = target.indexOf(':');
 		const destination = resolveHelpTarget(target.slice(0, colon), target.slice(colon + 1), entries, walkthroughs, unknownLinks);
 		return `${prefix}${destination}${suffix}`;
@@ -543,7 +542,7 @@ async function cleanGeneratedPaths(paths) {
 // Reads a Help export: a `help --all --json` file, or the repository's golden folder, where `_envelope.json` holds the
 // top-level fields and each entry is its own `<kind>/<code>.json` file; the `helpPage` is read from the Help content
 // root, `<locale>/<kind folder>/<slug>.md`, because the golden does not copy the pages.
-const helpKindFolders = { command: 'commands', ui: 'ui', term: 'terms', guide: 'guide' };
+const helpKindFolders = { command: 'commands', term: 'terms', guide: 'guide' };
 export async function readHelpExport(helpExportPath, helpRoot) {
 	if (!(await stat(helpExportPath)).isDirectory()) return JSON.parse(await readFile(helpExportPath, 'utf8'));
 	const helpExport = JSON.parse(await readFile(path.join(helpExportPath, '_envelope.json'), 'utf8'));
@@ -568,7 +567,6 @@ export async function syncSiteContent({ repository, site, helpExportPath, helpRo
 	const generatedPaths = [
 		path.join(contentRoot, 'reference', 'commands'),
 		path.join(contentRoot, 'reference', 'terms'),
-		path.join(contentRoot, 'reference', 'controls'),
 		path.join(contentRoot, 'reference', 'api'),
 		path.join(contentRoot, 'guide'),
 		path.join(localeRoot, 'learn'),

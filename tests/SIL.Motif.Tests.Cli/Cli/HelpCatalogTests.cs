@@ -280,7 +280,7 @@ public sealed class HelpCatalogTests
         Assert.All(new[]
         {
             "proposal", "trial", "dry-run", "assessment", "baseline", "preflight", "drift",
-            "default-selection", "overview", "walkthrough", "text-coverage", "phonology-examples",
+            "default-selection", "overview", "text-coverage", "phonology-examples",
         }, code => Assert.NotNull(catalog.Find(HelpEntryKind.Term, code)));
         Assert.Empty(catalog.ValidateLinks());
     }
@@ -493,9 +493,6 @@ public sealed class HelpCatalogTests
         Assert.Equal(
             HelpCatalog.SiteRoot + "/reference/terms/default-selection/",
             catalog.BuildUrl(HelpEntryKind.Term, "default-selection"));
-        Assert.Equal(
-            HelpCatalog.SiteRoot + "/reference/controls/OverviewPage/",
-            HelpCatalog.BuildUrl("en", HelpEntryKind.Ui, "OverviewPage"));
         Assert.Equal(
             HelpCatalog.SiteRoot + "/es/learn/",
             HelpCatalog.BuildUrl("es", HelpEntryKind.Guide, "learn/index"));
@@ -737,7 +734,7 @@ public sealed class HelpCatalogTests
         var guides = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en")).Entries
             .Where(entry => entry.Kind == HelpEntryKind.Guide).ToArray();
 
-        Assert.Contains(guides, guide => guide.Code == "keyboard-shortcuts");
+        Assert.NotEmpty(guides);
         Assert.All(guides, guide => Assert.Contains("# " + guide.Title, guide.HelpPage));
     }
 }

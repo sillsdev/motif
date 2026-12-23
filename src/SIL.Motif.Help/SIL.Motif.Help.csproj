@@ -20,11 +20,4 @@
     </EmbeddedResource>
   </ItemGroup>
 
-  <ItemGroup>
-    <!-- Titles of the Help ui entries; the manifest name keeps the folder out of the resource id. -->
-    <EmbeddedResource Update="InterfaceTitles\InterfaceTitles*.resx">
-      <ManifestResourceName>SIL.Motif.Help.InterfaceTitles.%(Filename)</ManifestResourceName>
-    </EmbeddedResource>
-  </ItemGroup>
-
 </Project>

@@ -22,4 +22,4 @@ This page reads the FieldWorks Texts in your Context. Words from a Paratext proj
 
 ## Keys
 
-Up and Down move between rows, Page Up and Page Down move a screen, Home and End go to the first and last row, and Enter or Space opens or closes the word card. A, D and U stage an opinion for the focused analysis. [Keyboard Shortcuts](guide:keyboard-shortcuts) lists them all.
+Up and Down move between rows, Page Up and Page Down move a screen, Home and End go to the first and last row, and Enter or Space opens or closes the word card. A, D and U stage an opinion for the focused analysis.
