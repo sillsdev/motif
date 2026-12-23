@@ -215,8 +215,10 @@ internal static class ApplyAuthorization
             {
                 current = null;
                 if (candidate is not null && trial is not null)
-                    (current, beforeIncomplete, beforeQueued) =
-                        ReusedBeforeCorrectness(database, trial.JobId, assessments, candidate);
+                    (current, beforeIncomplete, beforeQueued) = ReusedBeforeCorrectness(database, trial.JobId,
+                        assessments, candidate, trial.Partitions?.FirstOrDefault(partition =>
+                            partition.AssessmentIds.Contains(candidate.AssessmentId, StringComparer.Ordinal))
+                            ?.WritingSystemId);
                 if (current is null && candidate is not null && baseline is not null)
                 {
                     current = assessments.FindLatestBaselineAssessment(
@@ -308,11 +310,12 @@ internal static class ApplyAuthorization
 
     // The Trial's own before runs; a word or run missing from them is named.
     internal static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
-        MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate)
+        MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate,
+        string? writingSystemId)
     {
         var job = new JobRepository(database).Get(jobId);
         if (job is null) return (null, "a Trial that used the before run is no longer stored", true);
-        var parseIds = TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds ?? [];
+        var parseIds = WritingSystemEvidence.BeforeRunIds(TrialJobInput.Parse(job.InputJson), writingSystemId);
         var queued = parseIds.Count > 0;
         var parts = new List<AssessmentRecord>();
         string? lost = null;

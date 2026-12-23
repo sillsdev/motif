@@ -69,7 +69,8 @@ public static class ReviewNumbersCommand
             }
             var after = repository.Get(id);
             var (before, incomplete, _) =
-                ApplyAuthorization.ReusedBeforeCorrectness(database, trial.JobId, repository, after);
+                ApplyAuthorization.ReusedBeforeCorrectness(database, trial.JobId, repository, after,
+                    side.WritingSystemId);
             if (before is null)
             {
                 before = repository.FindLatestBaselineAssessment(RegressionChecker.RequiredKind, after.BaselineToken,

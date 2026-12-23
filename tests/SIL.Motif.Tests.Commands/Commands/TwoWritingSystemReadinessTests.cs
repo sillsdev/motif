@@ -78,12 +78,13 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         Record(null, Row("cat", true), Row("gato", true)));
 
     // One before parse of more words than any writing system's own, as a Trial reuses a larger stored run.
-    private string Before(params string[] words)
+    private string Before(params string[] words) => Before([.. words.Select(word => Row(word, true))]);
+
+    private string Before(params AssessedWord[] rows)
     {
         var invocation = new BatchInvocationEvidence("before-invocation-" + Guid.NewGuid().ToString("N"), "source",
             "sha256:source", "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr",
             1000, 200000, 1);
-        var rows = words.Select(word => Row(word, true)).ToArray();
         Record(null, RegressionChecker.RequiredKind, invocation, rows);
         return Record(null, AssessmentKinds.Coverage, invocation, rows);
     }
@@ -137,6 +138,34 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         var reason = Assert.Single(readiness.Reasons);
         Assert.StartsWith($"in writing system {(firstIsTheBadOne ? "en" : "es")}, it would be a regression", reason,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASpellingSharedByTwoWritingSystemsIsHeldToItsOwnBeforeRun()
+    {
+        var english = Record(_proposal, Row("cat", false));
+        var spanish = Record(_proposal, Row("cat", false));
+        var earlier = new[] { Before(Row("cat", false)), Before(Row("cat", true)) };
+        Trial("trial", "2026-09-24T11:00:00Z", earlier[0], ("en", english), ("es", spanish));
+        BeforeRunsByWritingSystem("trial", ("en", earlier[0]), ("es", earlier[1]));
+
+        var reason = Assert.Single(Readiness().Reasons);
+
+        Assert.StartsWith("in writing system es, it would be a regression", reason, StringComparison.Ordinal);
+    }
+
+    private void BeforeRunsByWritingSystem(string jobId, params (string WritingSystem, string AssessmentId)[] runs)
+    {
+        using var connection = _fixture.Database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE JobPayloads SET InputJson=json_set(InputJson, '$.baselineAssessmentIds', json($all), " +
+            "'$.reviewBaselines', json($runs)) WHERE JobId=$id";
+        command.Parameters.AddWithValue("$id", jobId);
+        command.Parameters.AddWithValue("$all", JsonSerializer.Serialize(runs.Select(run => run.AssessmentId)));
+        command.Parameters.AddWithValue("$runs", JsonSerializer.Serialize(
+            runs.Select(run => new ReviewBaselinePartition(run.WritingSystem, [], [run.AssessmentId])),
+            MotifJson.CreateOptions()));
+        command.ExecuteNonQuery();
     }
 
     [Theory]
