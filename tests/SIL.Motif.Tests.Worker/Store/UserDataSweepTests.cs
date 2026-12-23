@@ -781,6 +781,21 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void ASweepRemovesWhatADeadProcessLeftInMemory()
+    {
+        var memory = Path.Combine(_root, "memory");
+        using var ram = RamScratch.Use(memory);
+        using (var lent = RamScratch.TryLend("test")) Assert.NotNull(lent);
+        var left = Directory.CreateDirectory(Path.Combine(memory, Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(left + ".owner", $"motif-scratch-owner 1\n{Environment.MachineName}\n{int.MaxValue}\n1\ntest\nend\n");
+
+        var result = new UserDataSweep(Data, _registry, new SteppedClock(Now)).Sweep();
+
+        Assert.Contains(left, result.Paths!);
+        Assert.False(Directory.Exists(left));
+    }
+
+    [Fact]
     public void ADryRunNamesWhatRetainsEachKeptSourceAndDeletesNothing()
     {
         var pinnedDigest = new string('a', 64);

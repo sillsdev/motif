@@ -81,17 +81,20 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
-    public void TheParserIsRunOnTheVeryGrammarThatWasDigestedEvenIfTheProjectChangesAfterwards()
+    public void TheDigestStandsForWhatTheParserIsRunOnEvenIfTheProjectChangesAfterwards()
     {
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         var fwdata = Project("tika", "[a]");
-        using var prepared = builder.Prepare(fwdata, Path.Combine(_folder, "cache"), default);
+        var cache = Path.Combine(_folder, "cache");
+        using var prepared = builder.Prepare(fwdata, cache, default);
         File.WriteAllText(fwdata, "tiki\n<texts/>");
-        Assert.Equal("sha256:" + GrammarContentDigest.OfSnapshot(File.ReadAllBytes(prepared.Path)), prepared.Digest);
-        Assert.Contains("tika", File.ReadAllText(prepared.Path));
-        var folder = Path.GetDirectoryName(prepared.Path)!;
+        prepared.Take();
+        var parsed = prepared.Path;
+        File.WriteAllText(fwdata, "tikk\n<texts/>");
+        Assert.StartsWith("tiki", File.ReadAllText(parsed));
+        Assert.Equal(DigestOf(builder, parsed), prepared.Digest);
         prepared.Dispose();
-        Assert.False(Directory.Exists(folder));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(parsed)!));
     }
 
     [RequiresNonWindowsFact]

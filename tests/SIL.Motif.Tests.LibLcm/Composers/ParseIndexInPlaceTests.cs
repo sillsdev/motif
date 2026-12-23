@@ -31,12 +31,14 @@ public sealed class ParseIndexInPlaceTests : IDisposable
     }
 
     [RealParserFact]
-    public void TheIndexOfAProjectAlreadyDigestedEqualsTheIndexOfItsSnapshot()
+    public async Task TheIndexOfAProjectEqualsTheIndexOfItsSnapshot()
     {
-        var builder = new PanGlossIndexBuilder(PanGlossExecutable.TryLocate()!,
-            new ParseLimitsUsed(ParserWorkLimit.Default, 180_000, "test"));
+        var builder = Builder();
         var root = MachineScope.UniqueScratch("motif-in-place-");
-        ParseIndexAt Build() => RealizesParseIndexCache.GetOrBuild(root, _cache.ProjectId.Path, ["sita", "kitu"], builder, _ => { }, default);
+        var snapshot = Path.Combine(Directory.CreateDirectory(root).FullName, "grammar.json");
+        Assert.IsType<PanGlossOutcome.Completed>(await Import(_cache.ProjectId.Path, snapshot));
+        ParseIndexAt Build(string grammar, string cache) =>
+            RealizesParseIndexCache.GetOrBuild(Path.Combine(root, cache), grammar, ["sita", "kitu"], builder, _ => { }, default);
         static byte[] Bytes(ParseIndexAt at)
         {
             using var stream = new MemoryStream();
@@ -44,14 +46,40 @@ public sealed class ParseIndexInPlaceTests : IDisposable
             return stream.ToArray();
         }
 
-        var exported = Build();
-        foreach (var index in Directory.GetFiles(root, "*.gz")) File.Delete(index);
-        var unexported = Build();
+        var exported = Build(snapshot, "of-snapshot");
+        var direct = Build(_cache.ProjectId.Path, "of-project");
 
-        Assert.True(unexported.Built);
-        Assert.Equal(exported.GrammarDigest, unexported.GrammarDigest);
-        Assert.Equal(Bytes(exported), Bytes(unexported));
-        using var prepared = builder.Prepare(_cache.ProjectId.Path, root, default);
+        Assert.True(direct.Built);
+        Assert.Equal(exported.GrammarDigest, direct.GrammarDigest);
+        Assert.Equal(Bytes(exported), Bytes(direct));
+        using var prepared = builder.Prepare(_cache.ProjectId.Path, Path.Combine(root, "of-project"), default);
         Assert.EndsWith(".fwdata", prepared.Path);
     }
+
+    [RealParserFact]
+    public async Task AProjectTheExportRefusesIsRefusedWhenReadDirectly()
+    {
+        var project = _cache.ProjectId.Path;
+        _cache.Dispose();
+        // Two records with one guid are corrupt input, which is fatal.
+        var text = await File.ReadAllTextAsync(project);
+        var start = text.IndexOf("<rt class=\"LexEntry\"", StringComparison.Ordinal);
+        var end = text.IndexOf("</rt>", start, StringComparison.Ordinal) + "</rt>".Length;
+        await File.WriteAllTextAsync(project, text.Insert(end, "\n" + text[start..end]));
+        var builder = Builder();
+        var root = MachineScope.UniqueScratch("motif-refused-");
+        var snapshot = Path.Combine(Directory.CreateDirectory(root).FullName, "grammar.json");
+
+        Assert.IsType<PanGlossOutcome.Refused>(await Import(project, snapshot));
+        var refusal = Assert.Throws<RealizesIndexException>(() => builder.Build(project, ["sita"], null, default));
+        Assert.Contains("pangloss batch exited", refusal.Message, StringComparison.Ordinal);
+        Assert.Throws<RealizesIndexException>(() => builder.Prepare(project, root, default));
+    }
+
+    private static PanGlossIndexBuilder Builder() =>
+        new(PanGlossExecutable.TryLocate()!, new ParseLimitsUsed(ParserWorkLimit.Default, 180_000, "test"));
+
+    private static Task<PanGlossOutcome> Import(string project, string snapshot) =>
+        PanGlossInvoker.RunUnadmittedAsync(PanGlossExecutable.TryLocate()!, new PanGlossRequest.Import(project, snapshot),
+            "test:import", CancellationToken.None, TimeSpan.FromMinutes(5));
 }
