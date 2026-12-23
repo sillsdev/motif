@@ -1,5 +1,6 @@
 using System.Globalization;
 using SIL.Motif.Host.Config;
+using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Commands.Affected;
 
@@ -24,7 +25,7 @@ internal sealed class AffectedBudget : IDisposable
     internal const long MaximumMs = ProjectConfiguration.AffectedBudgetMaximumMs;
 
     /// <summary>The whole-corpus reason when the slot wait spent its share.</summary>
-    internal static readonly string SlotsReason = $"{AffectedFallbacks.ScreenUnavailable}:budget-slots";
+    internal const string SlotsReason = ScreenRecords.Slots;
 
     /// <summary>The whole-corpus reason when the total ran out during a side or the read of its rows.</summary>
     internal static readonly string TotalReason = $"{AffectedFallbacks.ScreenUnavailable}:budget";
@@ -49,9 +50,6 @@ internal sealed class AffectedBudget : IDisposable
     /// <summary>The caller's budget in milliseconds, else the project's, else <see cref="DefaultTotal"/>; there is no unbounded value.</summary>
     internal static AffectedBudget Resolve(long? requestedMs, long? projectMs, TimeProvider? clock = null) =>
         new(TimeSpan.FromMilliseconds(requestedMs ?? projectMs ?? DefaultTotal.TotalMilliseconds), clock);
-
-    /// <summary>The time source every wait and estimate of the computation reads.</summary>
-    internal TimeProvider Clock => _clock;
 
     /// <summary>The whole budget.</summary>
     internal TimeSpan Total { get; }

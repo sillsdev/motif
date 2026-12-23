@@ -11,7 +11,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Affected;
 
-/// <summary>Pins the time limits the screen test, the sample parse and a capped screen give the parser.</summary>
+/// <summary>Pins the time limits a capped screen gives the parser.</summary>
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
 {
@@ -86,6 +86,25 @@ public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AWaitForAParserSlotComesOutOfNeitherTheCapNorTheRecordedSeconds()
+    {
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
+        var invoker = new Fake((request, _, _) =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(100));
+            PanGlossSlotWait.CurrentLog!.Add(new PanGlossAdmission("job", PanGlossJobClass.Batch, Words.Length,
+                TimeSpan.FromSeconds(96), TimeSpan.Zero));
+            return Done((PanGlossRequest.Screen)request);
+        });
+
+        var run = WithInput(budget, TimeSpan.FromSeconds(10), input => new MarkedScreenSource(invoker).Screen(input, _ => { }, CancellationToken.None));
+
+        Assert.Equal([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(6)], invoker.Calls.Select(call => call.Cap!.Value));
+        Assert.Equal(8, run.Seconds);
+    }
+
+    [Fact]
     public void AScreenThatStopsItselfAtTheCapIsStoppedForCost()
     {
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
@@ -95,38 +114,6 @@ public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
 
         Assert.Equal("screen-stopped:cost", run.WholeCorpusReason);
         Assert.Single(invoker.Calls);
-    }
-
-    [Fact]
-    public void ATestScreenIsGivenItsLimitAndOneThatAnswersNothingIsNoAnswer()
-    {
-        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
-        var invoker = new Fake((_, cap, _) =>
-        {
-            clock.Advance(cap!.Value);
-            return new PanGlossOutcome.TimedOut(cap.Value, "stopped");
-        });
-
-        var probe = WithInput(budget, null, input => new MarkedScreenSource(invoker).Probe(input, TimeSpan.FromSeconds(20), CancellationToken.None));
-
-        var call = Assert.Single(invoker.Calls);
-        Assert.Equal(TimeSpan.FromSeconds(20), call.Cap);
-        Assert.Equal(18_000, ((PanGlossRequest.Screen)call.Request).DeadlineMs);
-        Assert.False(probe.Answered);
-        Assert.Null(probe.Failed);
-        Assert.False(budget.Exceeded);
-    }
-
-    [Fact]
-    public void ATestScreensQueryBuildIsTheSumOverItsQueriesNotTheSummaryBuild()
-    {
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));
-        var invoker = new Fake((request, _, _) => Done((PanGlossRequest.Screen)request));
-
-        var probe = WithInput(budget, null, input => new MarkedScreenSource(invoker).Probe(input, TimeSpan.FromSeconds(20), CancellationToken.None));
-
-        Assert.Equal((true, 2.5, 0.75), (probe.Answered, probe.RunSeconds, probe.BuildSeconds));
     }
 
     [Fact]
@@ -159,29 +146,5 @@ public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
     {
         try { return Process.GetProcessById(id); }
         catch (ArgumentException) { return null; }
-    }
-
-    [Fact]
-    public void ASampleParseCountsOneSecondFromTheFirstWordStartedAndNotTheLoad()
-    {
-        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
-        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
-        var invoker = new Fake((request, _, token) =>
-        {
-            var batch = (PanGlossRequest.Batch)request;
-            clock.Advance(TimeSpan.FromSeconds(40));
-            batch.OnProgress!(new TrialWordProgress(0, 2, "alpha"));
-            clock.Advance(TimeSpan.FromMilliseconds(600));
-            batch.OnProgress!(new TrialWordProgress(1, 2, "beta"));
-            Assert.False(token.IsCancellationRequested);
-            clock.Advance(TimeSpan.FromMilliseconds(600));
-            Assert.True(token.IsCancellationRequested);
-            return new PanGlossOutcome.Cancelled();
-        });
-
-        var sample = WithInput(budget, null, input => new MarkedScreenSource(invoker)
-            .SampleParse(input, null, ScreenCostRule.ParseSampleWindow, CancellationToken.None));
-
-        Assert.Equal(new ParseSample(1, TimeSpan.FromSeconds(1)), sample);
     }
 }
