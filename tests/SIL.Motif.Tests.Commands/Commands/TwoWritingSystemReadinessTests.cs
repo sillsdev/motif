@@ -211,7 +211,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         var trial = Trials.LatestFor(_fixture.Database, _fixture.Project, _proposal.Id.Value,
             FakeParser.ExecutablePath)!;
 
-        var numbers = Motif.Commands.Catalog.ReviewNumbersCommand.SummarizeWritingSystems(_fixture.Database, trial,
+        var numbers = SIL.Motif.Commands.Catalog.ReviewNumbersCommand.SummarizeWritingSystems(_fixture.Database, trial,
             trial.WritingSystems!, null);
 
         Assert.Equal(1, numbers.TouchedWordCount);
