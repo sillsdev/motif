@@ -217,6 +217,25 @@ jobs:
           path: bin/.cache/synthetic-samples
           key: synthetic-samples-${{ hashFiles('evals/synthetic-samples.lock.json', 'evals/Get-SyntheticSamples.ps1') }}
 
+      # Fetched once here and handed to the shards through the cache (.github/actions/linux-test-host).
+      - name: Restore pinned conformance fixture
+        id: conformance-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/motif/pinned-inputs/conformance
+          key: conformance-fixture-${{ hashFiles('evals/conformance.lock.json', 'evals/Get-ConformanceFixture.ps1') }}
+
+      - name: Fetch pinned conformance fixture
+        shell: pwsh
+        run: ./evals/Get-ConformanceFixture.ps1
+
+      - name: Save pinned conformance fixture
+        if: steps.conformance-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cache/motif/pinned-inputs/conformance
+          key: conformance-fixture-${{ hashFiles('evals/conformance.lock.json', 'evals/Get-ConformanceFixture.ps1') }}
+
       - name: Fetch SIL ICU runtime
         shell: bash
         run: |

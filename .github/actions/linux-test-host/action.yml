@@ -76,6 +76,13 @@ runs:
         $path = ./evals/Get-TestGrammars.ps1
         "MOTIF_TEST_GRAMMARS=$path" >> $env:GITHUB_ENV
 
+    # Restore only: linux-build saves it, so one fetch serves every shard. A miss fetches here, with retries.
+    - name: Restore pinned conformance fixture
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.cache/motif/pinned-inputs/conformance
+        key: conformance-fixture-${{ hashFiles('evals/conformance.lock.json', 'evals/Get-ConformanceFixture.ps1') }}
+
     - name: Fetch pinned conformance fixture
       shell: pwsh
       run: |
