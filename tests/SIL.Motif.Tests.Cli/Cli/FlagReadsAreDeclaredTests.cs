@@ -29,14 +29,13 @@ public sealed class FlagReadsAreDeclaredTests
     private static readonly string[] Internal = ["intent"];
 
     // Reads that reject a flag the verb deliberately does not take, so they declare nothing.
-    private static readonly string[] Refusals = ["preflight reads --draft", "apply reads --user", "query reads --corpus"];
+    private static readonly string[] Refusals = ["apply reads --user", "query reads --corpus"];
 
     // A shared helper call reads the helper's flags; the last test checks each set against its body.
     private static readonly (Regex Call, string[] Flags)[] HelperCalls =
     [
         (new(@"\bPagingFlags\.(?:Read|TryLimit|Page)\("), CliHelperFlags.Paging),
         (new(@"\bPagingFlags\.Paged\b"), CliHelperFlags.Paged),
-        (new(@"\b(?:HasAnyLicenceFlag|CapabilitiesFromFlags)\("), CliHelperFlags.Licence),
         (new(@"\bTryReadCitation\("), CliHelperFlags.Citation),
         (new(@"\bTryReadSelectionLimits\("), CliHelperFlags.SelectionLimits),
     ];
@@ -137,16 +136,9 @@ public sealed class FlagReadsAreDeclaredTests
     [Fact]
     public void EachSharedHelperReadsOnlyItsDeclaredFlagSet()
     {
-        var corpusCommands = File.ReadAllText(Path.Combine(
-            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..")), "src", "SIL.Motif.Commands", "CorpusCommands.cs"));
-        var capabilities = corpusCommands[corpusCommands.IndexOf("CapabilitiesFromFlags(", StringComparison.Ordinal)..];
-        capabilities = capabilities[..capabilities.IndexOf("static bool? Tri", StringComparison.Ordinal)];
         var checks = new (string Helper, IEnumerable<string> Reads, string[] Set)[]
         {
             ("PagingFlags", FlagsRead(CliSource("PagingFlags")), CliHelperFlags.Paged),
-            ("HasAnyLicenceFlag", FlagsRead(Between("static bool HasAnyLicenceFlag(", ";\n")), CliHelperFlags.Licence),
-            ("CapabilitiesFromFlags", FlagsRead(capabilities).Concat(Quoted.Matches(capabilities).Select(m => m.Groups[1].Value)
-                .Where(name => name.StartsWith("may-", StringComparison.Ordinal) || name is "requires-attribution" or "licence-basis")), CliHelperFlags.Licence),
             ("TryReadCitation", FlagsRead(Between("static bool TryReadCitation(", "\n}\n")), CliHelperFlags.Citation),
             ("TryReadSelectionLimits", FlagsRead(Between("static bool TryReadSelectionLimits(", "\n}\n")), CliHelperFlags.SelectionLimits),
         };

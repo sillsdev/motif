@@ -28,7 +28,7 @@ using SIL.Motif.Contract.Settings;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Applies and measures pending changes through the catalog's UI-independent workflow.</summary>
+/// <summary>Applies pending changes through the catalog's UI-independent workflow.</summary>
 public static class PendingChangesWorkflow
 {
     /// <summary>
@@ -393,112 +393,7 @@ public static class PendingChangesWorkflow
         ? "The changes changed. Reload and check them before applying."
         : "The Proposal changed. Reload and check it before applying.";
 
-    /// <summary>Runs a Trial for the selected words and returns its recorded correctness evidence.</summary>
-    /// <param name="request">The project, pending Draft, revision, words, and earlier Assessment identity.</param>
-    /// <param name="progress">Receives the number of words completed out of those requested.</param>
-    /// <param name="cancellationToken">Cancels the Trial job and stops waiting for it.</param>
-    /// <param name="waitTimeout">The wait bound, or <see langword="null"/> to wait until completion or cancellation.</param>
-    /// <param name="runnerLauncher">
-    /// Starts the runner for the queued Trial, or <see langword="null"/> for
-    /// <see cref="ProcessRunnerLauncher.FromEnvironment"/>, the command line's own.
-    /// </param>
-    /// <param name="waitForTerminal">Cancel the Trial at the deadline and wait for its execution to end.</param>
-    public static async Task<CommandOutcome<MeasurePendingResult>> Measure(
-        MeasurePendingRequest request,
-        IProgress<MeasureProgress> progress,
-        CancellationToken cancellationToken,
-        TimeSpan? waitTimeout = null,
-        IJobRunnerLauncher? runnerLauncher = null,
-        bool waitForTerminal = false)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        ArgumentNullException.ThrowIfNull(progress);
-        // The Trial queues each word once, in NFD, so its word count is that of the normalized distinct words.
-        var wordCount = request.Words.Select(word => word.Normalize(System.Text.NormalizationForm.FormD))
-            .Distinct(StringComparer.Ordinal).Count();
-        progress.Report(new MeasureProgress(0, wordCount));
-        var version = MotifProductVersion.CurrentText;
-        if (cancellationToken.IsCancellationRequested) return CancelledMeasure();
-
-        var identity = await Task.Run(() => request.DraftId is { } named
-            ? ReadDraftIdentity(request.ProjectPath, named)
-            : ReadPendingIdentity(request.ProjectPath)).ConfigureAwait(false);
-        if (!identity.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(identity.Refusal!);
-        if (identity.Value!.Current is not { } current)
-            return RefuseMeasure("trial.nothing-pending", "There are no pending changes to measure.");
-        if (request.Revision is { } expectedRevision && expectedRevision != current.Revision)
-            return RefuseMeasure("trial.changes-changed", "The changes changed. Reload them before measuring.");
-
-        TrialLimits? limits = null;
-        if (request.BeforeCorrectnessAssessmentId is { } beforeAssessmentId)
-        {
-            var earlier = await Task.Run(() => ReadTrialLimits(request.ProjectPath, beforeAssessmentId))
-                .ConfigureAwait(false);
-            if (!earlier.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(earlier.Refusal!);
-            limits = earlier.Value;
-        }
-
-        var launcher = runnerLauncher ?? ProcessRunnerLauncher.FromEnvironment();
-        var queued = await Task.Run(() => TrialWorkflow.Enqueue(new EnqueueTrialRequest(
-            request.ProjectPath, version, current.DraftId, Words: request.Words,
-            ExpectedDraftRevision: current.Revision, Limits: limits), launcher.Options.Root, launcher.Options.ParserPath,
-            BaselineMode.BestEffort, cancellationToken, requireExplicitRefresh: true)).ConfigureAwait(false);
-        if (queued.Refusal?.Code == "draft.revision-conflict")
-            return RefuseMeasure("trial.changes-changed", "The changes changed. Reload them before measuring.");
-        if (!queued.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(queued.Refusal!);
-        var jobId = queued.Value!.Job.JobId;
-        if (!waitForTerminal) launcher.Start(request.ProjectPath);
-
-        MeasureProgress? lastProgress = null;
-        var jobProgress = new JobStatusProgress(status =>
-        {
-            if (status.TrialProgress is not { } wordProgress) return;
-            var next = new MeasureProgress(wordProgress.Completed, wordProgress.Total) { WordProgress = wordProgress };
-            if (lastProgress?.WordProgress is { } last && last.Completed == wordProgress.Completed &&
-                last.CurrentWord == wordProgress.CurrentWord && last.StoppedWords.Count == wordProgress.StoppedWords.Count)
-                return;
-            progress.Report(next);
-            lastProgress = next;
-        });
-        var waited = await JobWait.WaitAsync(
-            request.ProjectPath, jobId, jobProgress, cancellationToken, waitTimeout, version,
-            cancelOnTimeout: true, wakeRunner: () => launcher.Start(request.ProjectPath), waitForTerminal: waitForTerminal,
-            expectedKind: JobCommands.TrialKind, expectedProposal: current.DraftId, wakeImmediately: waitForTerminal)
-            .ConfigureAwait(false);
-        if (!waited.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(waited.Refusal!);
-        if (waited.Value!.Status != JobStatus.Completed)
-            return CommandOutcome<MeasurePendingResult>.Refused(MeasurementIncomplete(jobId, waited.Value));
-
-        // The runner may still hold the store's write lock as its job ends, so each read after the wait outlasts it.
-        var afterWait = waitTimeout ?? JobCommands.DefaultWaitTimeout;
-        var recorded = await JobWait.RunStoreWithinAsync(() => JobCommands.Assessments(
-            new JobAssessmentsRequest(request.ProjectPath, jobId, version)), jobId, afterWait, cancellationToken)
-            .ConfigureAwait(false);
-        if (!recorded.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(recorded.Refusal!);
-        var correctness = recorded.Value!.Assessments.LastOrDefault(item => item.Kind == AssessmentKinds.Correctness);
-        if (correctness is null)
-            return RefuseMeasure("trial.measurement-incomplete", "The check did not measure approved analyses.");
-        var numbers = await JobWait.RunStoreWithinAsync(() => ReviewNumbersCommand.Read(new ReviewNumbersCommand.Request(
-            request.ProjectPath, request.BeforeCorrectnessAssessmentId, correctness.AssessmentId,
-            wordCount)), jobId, afterWait, cancellationToken).ConfigureAwait(false);
-        if (!numbers.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(numbers.Refusal!);
-        var trial = await JobWait.RunStoreWithinAsync(() => ProjectStoreCommand.Run(request.ProjectPath, version, (database, project) =>
-        {
-            var record = Trials.LatestFor(database, project, current.DraftId, launcher.Options.ParserPath);
-            return record is null
-                ? CommandOutcome<TrialRecord>.Refused(new Refusal("trial.measurement-incomplete",
-                    FailureReason.Refused, "The Trial record could not be read. Try it again."))
-                : CommandOutcome<TrialRecord>.Success(record);
-        }), jobId, afterWait, cancellationToken).ConfigureAwait(false);
-        if (!trial.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(trial.Refusal!);
-        if (trial.Value!.JobId != jobId)
-            return RefuseMeasure("trial.measurement-incomplete", "The Trial record could not be read. Try it again.");
-        progress.Report(new MeasureProgress(wordCount, wordCount));
-        return CommandOutcome<MeasurePendingResult>.Success(new MeasurePendingResult(
-            trial.Value, numbers.Value!) { Revision = current.Revision });
-    }
-
-    // The one definition of "nothing pending" for both workflows: no Draft, or a Draft with no operations.
+    // "Nothing pending" means no Draft, or a Draft with no operations.
     private static CommandOutcome<PendingDraftRead> ReadPendingIdentity(string projectPath) =>
         ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
         {
@@ -508,55 +403,6 @@ public static class PendingChangesWorkflow
                 return CommandOutcome<PendingDraftRead>.Success(new PendingDraftRead(null));
             return CommandOutcome<PendingDraftRead>.Success(new PendingDraftRead(new PendingDraftIdentity(
                 draft.ProposalId.Value, DraftRevision.Compute(json))));
-        });
-
-    // A named Draft is measured like the pending one, through the same Trial; one with no operations has nothing.
-    private static CommandOutcome<PendingDraftRead> ReadDraftIdentity(string projectPath, string proposalId) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            ProposalRecord record;
-            try { record = new ProposalRepository(database).Get(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId))); }
-            catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException)
-            {
-                return CommandOutcome<PendingDraftRead>.Refused(new Refusal(RefusalCodes.TrialChangesChanged,
-                    FailureReason.Refused, "The changes changed. Reload them before measuring."));
-            }
-            if (record.DraftName is null)
-                return CommandOutcome<PendingDraftRead>.Refused(new Refusal(RefusalCodes.TrialChangesChanged,
-                    FailureReason.Refused, "The changes changed. Reload them before measuring."));
-            if (record.ProposalJson is not { } json ||
-                JsonSerializer.Deserialize<DraftDocument>(json,
-                    new JsonSerializerOptions(JsonSerializerDefaults.Web))?.Operations.Count is null or 0)
-                return CommandOutcome<PendingDraftRead>.Success(new PendingDraftRead(null));
-            return CommandOutcome<PendingDraftRead>.Success(new PendingDraftRead(new PendingDraftIdentity(
-                record.ProposalId.Value, DraftRevision.Compute(json))));
-        });
-
-    private static CommandOutcome<TrialLimits> ReadTrialLimits(string projectPath, string assessmentId) =>
-        ProjectStoreCommand.Run(projectPath, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            var repository = new AssessmentRepository(database);
-            AssessmentRecord assessment;
-            try { assessment = repository.Get(assessmentId); }
-            catch (KeyNotFoundException)
-            {
-                return CommandOutcome<TrialLimits>.Refused(new Refusal("review.assessment-not-found",
-                    FailureReason.NotFound, $"No Assessment is recorded as '{assessmentId}'."));
-            }
-            if (assessment.Kind != RegressionChecker.RequiredKind)
-                return CommandOutcome<TrialLimits>.Refused(new Refusal("review.wrong-assessment-kind",
-                    FailureReason.InvalidArgument, "Review numbers require Correctness Assessments."));
-            try
-            {
-                var scope = ScopeCodec.ReadTrial(assessment.ScopeJson, RegressionChecker.RequiredKind);
-                return CommandOutcome<TrialLimits>.Success(new TrialLimits(
-                    scope.PerWordLimit, scope.PerWordParserWorkLimit));
-            }
-            catch (ReportRefusalException exception)
-            {
-                return CommandOutcome<TrialLimits>.Refused(new Refusal("review.numbers-unavailable",
-                    FailureReason.Refused, exception.Message));
-            }
         });
 
     // A Draft that Apply finalized is reopened exactly as it was read, so its revision is unchanged for the caller.
@@ -618,22 +464,6 @@ public static class PendingChangesWorkflow
     private static string Counted(int count, string singular, string plural) =>
         $"{count} {(count == 1 ? singular : plural)}";
 
-    // The job id is a fact, not message text: it contains a slash, and the window blanks a message that has one.
-    internal static Refusal MeasurementIncomplete(string jobId, JobStatusResponse job) => new(
-        "trial.measurement-incomplete", FailureReason.Refused,
-        "The check of these words did not complete. Try it again. " +
-        $"It ended as {job.Status?.ToString() ?? "unknown"}; failure {job.FailureCategory?.ToString() ?? "none"}, " +
-        $"attempt {job.Attempt?.ToString() ?? "?"}, cancellation requested {job.CancellationRequested?.ToString() ?? "?"}.",
-        new Dictionary<string, string>(StringComparer.Ordinal) { ["jobId"] = jobId });
-
-    private static CommandOutcome<MeasurePendingResult> RefuseMeasure(string code, string message) =>
-        CommandOutcome<MeasurePendingResult>.Refused(new Refusal(
-            code, FailureReason.Refused, message));
-
-    private static CommandOutcome<MeasurePendingResult> CancelledMeasure() =>
-        CommandOutcome<MeasurePendingResult>.Refused(new Refusal(
-            "job.wait-cancelled", FailureReason.Cancelled, "The check was cancelled."));
-
     private sealed record ApplyIdentity(string ProposalId, string? DraftName, string Revision, string? Summary,
         bool NothingToApply, bool IsPendingChanges, string? DraftJson = null,
         SIL.Motif.Contract.Model.Proposal? Content = null, DraftDocument? ContentWithProvenance = null,
@@ -642,9 +472,4 @@ public static class PendingChangesWorkflow
     private sealed record PendingDraftIdentity(string DraftId, string Revision);
 
     private sealed record PendingDraftRead(PendingDraftIdentity? Current);
-
-    private sealed class JobStatusProgress(Action<JobStatusResponse> report) : IProgress<JobStatusResponse>
-    {
-        public void Report(JobStatusResponse value) => report(value);
-    }
 }

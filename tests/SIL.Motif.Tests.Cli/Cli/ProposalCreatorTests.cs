@@ -99,19 +99,6 @@ public sealed class ProposalCreatorTests : IDisposable
     }
 
     [Fact]
-    public void DiscardEmptyDraftsOverMcpKeepsTheOthersAndDiscardsItsOwn()
-    {
-        NewDraft("mine", MineActor);
-        NewDraft("theirs", TheirsActor);
-
-        var swept = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(Project, Version), MineActor);
-
-        Assert.Equal(["mine"], swept.Value!.Discarded);
-        Assert.Equal(RefusalCodes.ProposalNotYours, Assert.Single(swept.Value.Kept).Code);
-        Assert.True(Repository.DraftNameExists("theirs"));
-    }
-
-    [Fact]
     public void AnMcpCallerDefersItsOwnProposalButNotAnothers()
     {
         var own = FinalizedProposal("own", MineActor);

@@ -149,31 +149,4 @@ public sealed class RecordImportGainExemptionTests(PristineProjectFixture pristi
         Assert.True(edited.Value!.ReplacedPriorValue);
         Assert.False(CapturedAsImport(project, "imported"));
     }
-
-    [Fact]
-    public void ASplitImportKeepsTheExemptionInItsParts()
-    {
-        var project = SeededProject(out var entry);
-        Assert.True(RecordImportCommand.Run(new RecordImportRequest(project, EditedFile(project, entry), "imported"), TestActors.Person).Succeeded);
-        var locator = new ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
-        string id;
-        string[] operations;
-        using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(locator), locator,
-            MotifSchema.CurrentSchema, new Version(1, 0)))
-        {
-            var repository = new ProposalRepository(database);
-            var record = repository.GetDraft("imported");
-            id = record.ProposalId.Value;
-            operations = System.Text.Json.Nodes.JsonNode.Parse(record.ProposalJson!)!["operations"]!.AsArray()
-                .Select(operation => operation!["operationId"]!.GetValue<string>()).ToArray();
-            Assert.True(repository.SetRationale(record.ProposalId, "Updates one imported gloss."));
-        }
-        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, Version, "imported"));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-
-        var split = ProposalCommands.Split(new SplitRequest(project, Version, id, [new SplitGroup("part", operations)], Force: false), TestActors.Person);
-
-        Assert.True(split.Succeeded, split.Refusal?.Message);
-        Assert.True(CapturedAsImport(project, "part"));
-    }
 }

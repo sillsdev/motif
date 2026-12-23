@@ -38,10 +38,7 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
 
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
         var pending = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!;
-        var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId,
-            pending.Revision, [word]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
-            "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await DraftTrials.RunAsync(path, pending.DraftId!, [word], runner);
         await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
         pending = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!;
 

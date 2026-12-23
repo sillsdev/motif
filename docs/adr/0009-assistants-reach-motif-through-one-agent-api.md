@@ -25,13 +25,12 @@ ChatGPT reach the same local server.
 Every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same
 response JSON, except an explicit list a person or the CLI keeps, set by the owner and pinned exactly by
 `HumanOnlyListTests`. HumanOnly is the agent class of that list and nothing else. It has four groups:
-approvals (`accept-new-set`, `put-pending-change`, `reconfirm-pending-change`,
-`remove-analysis`, `source approve`, `parsimony negative confirm`, `parsimony negative retract`); Apply and store
+approvals (`remove-analysis`, `source approve`, `parsimony negative confirm`, `parsimony negative retract`); Apply and store
 restore (`apply`, `apply --all-pending`, `apply --proposal`, `store restore`); `delete --proposal`; and edits to the
 `[gate]` policy, which is a configuration file and has no verb. `remove-pending-change` is not on it: an agent removes
 a pending change only when an agent staged it, and one a person staged, or with no recorded stager, is refused naming
 those changes (owner decision, 2026-12-05). Discarding is not on it: a Draft and a Proposal record
-their creator (the call-log identity over MCP, the user at the CLI), and over MCP `discard-draft`, `discard-empty-drafts`,
+their creator (the call-log identity over MCP, the user at the CLI), and over MCP `discard-draft`,
 `defer`, `undefer` and `supersede` act only on the caller's own; another caller's is refused with `proposal.not-yours`,
 naming the creator, and a row recorded before creators were kept reads as unknown, which is someone else's. The CLI runs every
 HumanOnly verb. Developer-surface verbs and the `compose-*` editors opted out with `ExposeAsAgentTool = false` stay off
@@ -63,7 +62,7 @@ Apply by a person, and store deletion, remain unavailable to MCP; unattended Aut
 submit or commit. Individual older drafting/removal commands are Released; the default profile
 consolidates them under the tools below rather than exposing a primitive route.
 
-`discard-draft` and `discard-empty-drafts` hard-delete Drafts that were never finalized. They refuse the pending-changes Draft, which belongs to the person's window. They are Released agent tools that act only on a Draft the caller created.
+`discard-draft` hard-deletes a Draft that was never finalized. It refuses the pending-changes Draft, which belongs to the person's window. It is a Released agent tool that acts only on a Draft the caller created.
 The Autonomous audience is a catalog surface of its own beside Released and Developer: it holds the CLI commands an autonomous run drives, is listed in help with its switch (`MOTIF_AUTONOMOUS=1` or `--autonomous`), and is not rendered as tools. A verb that an agent needs over MCP moves to Released.
 `MOTIF_DEVELOPER_COMMANDS` stays for true developer diagnostics only; a refusal for a command that moved names the
 Autonomous switch.

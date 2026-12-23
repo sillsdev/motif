@@ -40,7 +40,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     private static int Invalid => FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument);
 
     [Fact]
-    public async Task AddAndTheEditVerbsStageRowsInThePendingChangesAndWriteNothingToTheProject()
+    public async Task AddStagesARowInThePendingChangesAndWritesNothingToTheProject()
     {
         var path = ProjectWithBaseline();
 
@@ -51,20 +51,8 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.Equal("WEB", staged.Source);
         Assert.Single(staged.Operations);
 
-        foreach (var arguments in new[]
-                 {
-                     new[] { "set-name", "WEB", "WEB two" }, ["set-context", "WEB", "MAT-ACT"],
-                     ["set-versification", "WEB", "Original"], ["remove", "WEB"], ["restore", "WEB"],
-                 })
-        {
-            var run = await CliInProcess.RunAsync(_root, null, true, ["source", arguments[0], "--project", path, .. arguments[1..]]);
-            Assert.True(run.ExitCode == 0, arguments[0] + ": " + run.Error);
-            Assert.Contains("Staged 1 change(s) for Source WEB", run.Output);
-        }
-
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
-        Assert.Equal(["source-add", "source-set-name", "source-set-context", "source-set-versification", "source-restore"],
-            pending.Changes.Select(change => change.Kind));
+        Assert.Equal(["source-add"], pending.Changes.Select(change => change.Kind));
         var list = await CliInProcess.RunAsync(_root, null, true, "source", "list", "--project", path, "--all", "--json");
         Assert.Empty(ProjectionJson.Deserialize<SourceListResponse>(list.Output)!.Sources);
     }
@@ -75,7 +63,6 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var path = ProjectWithBaseline();
 
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB")).ExitCode);
-        Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "set-name", "--project", path, "WEB")).ExitCode);
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "remove", "--project", path)).ExitCode);
 
         var badVersification = await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
@@ -537,11 +524,6 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
         }
         AsMcp(() => ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", "English", "MAT-JHN"), sessionActor));
-        AsMcp(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "LIST"), sessionActor));
-        AsMcp(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "LIST"), sessionActor));
-        AsMcp(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "LIST", "Words two"), sessionActor));
-        AsMcp(() => ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "LIST", "MAT-ACT"), sessionActor));
-        AsMcp(() => ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "LIST", "Original"), sessionActor));
 
         using (var database = ProjectMotifDatabase.Open(path))
         {

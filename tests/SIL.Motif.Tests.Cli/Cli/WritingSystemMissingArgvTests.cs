@@ -93,10 +93,7 @@ public sealed class WritingSystemMissingArgvTests(PristineProjectFixture pristin
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "setup-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            path, added.Value!.DraftId!, added.Value.Revision, ["setup-word"]),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["setup-word"], runner);
         var bytesBefore = File.ReadAllBytes(path);
         var receiptsBefore = ReceiptCount(path);
 

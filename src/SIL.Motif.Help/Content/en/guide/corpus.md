@@ -11,7 +11,6 @@ A Corpus holds Documents. A **Document** is one source unit, such as an article,
 ## Work with a Corpus on the command line
 
 - [Add a Source](cmd:source%20add) with `--kind corpus` registers a Corpus with its origin, licence, provenance and filter; `--bundle` also takes in the Documents of a bundle a fetching tool wrote.
-- [Add a Corpus Document](cmd:add-document) reads one file or web page and stores it as a Document.
 - [List Sources](cmd:source%20list) and [Show one Source](cmd:source%20show) read what is recorded.
 
 ## Ask what a Corpus shows about your grammar

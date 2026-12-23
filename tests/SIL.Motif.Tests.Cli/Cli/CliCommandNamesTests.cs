@@ -32,7 +32,6 @@ public sealed class CliCommandNamesTests
     [InlineData("project", new[] { "tag" }, new[] { "set=t" }, "project tag --set")]
     [InlineData("wordform", new[] { "dispose" }, new[] { "from-file=f.tsv" }, "wordform dispose --from-file")]
     [InlineData("report", new string[0], new[] { "list-kinds=true" }, "report --list-kinds")]
-    [InlineData("trial", new string[0], new[] { "pending=true", "wait=true" }, "trial --pending")]
     public void MultiWordAndFlagVariantsResolveFromTheCatalog(
         string verb, string[] positionals, string[] flagPairs, string expected)
     {

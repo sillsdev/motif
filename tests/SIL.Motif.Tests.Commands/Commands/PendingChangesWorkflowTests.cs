@@ -140,9 +140,7 @@ public sealed class PendingChangesWorkflowTests(
                 StoredAnalysisId: CanonicalId.FromGuid(disapprovedAnalysisId).Value)), TestActors.Person);
         Assert.True(makeUnknown.Succeeded, makeUnknown.Refusal?.Message);
 
-        var measured = await MeasureStepAsync("the opinion vocabulary Trial", new MeasurePendingRequest(path,
-            makeUnknown.Value!.DraftId, makeUnknown.Value.Revision, [SeededProject.AnalysedWordForm]), runner);
-        Assert.True(measured.Succeeded, "the opinion vocabulary Trial: " + measured.Refusal?.Message);
+        await DraftTrials.RunAsync(path, makeUnknown.Value!.DraftId!, [SeededProject.AnalysedWordForm], runner);
 
         var applied = await ApplyStepAsync("the opinion vocabulary Apply", new ApplyPendingRequest(path,
             makeUnknown.Value.DraftId!, makeUnknown.Value.Revision, TestActors.Person), runner);
@@ -157,7 +155,7 @@ public sealed class PendingChangesWorkflowTests(
     public void PendingChangeWorkflowsAreCataloguedForBothFrontEnds()
     {
         Assert.Contains(CommandCatalog.All, command => command.Name == "apply --all-pending");
-        Assert.Contains(CommandCatalog.All, command => command.Name == "trial --pending");
+        Assert.Contains(CommandCatalog.All, command => command.Name == "trial");
     }
 
     [Fact]
@@ -188,20 +186,12 @@ public sealed class PendingChangesWorkflowTests(
             "Correct the spelling status of the selected word.").Succeeded);
         var pending = LoadPending(path);
 
-        var measured = await MeasureStepAsync("the first Trial", new MeasurePendingRequest(path, null, null,
-            ["review-word"]), runner);
+        var jobId = await DraftTrials.RunAsync(path, pending.DraftId!, ["review-word"], runner);
 
-        Assert.True(measured.Succeeded, "the first Trial: " + measured.Refusal?.Message + " " + LastJob(path));
-        Assert.True(measured.Value!.EvidenceComplete);
-        Assert.Equal(measured.Value.JobId, measured.Value.Trial.JobId);
-        Assert.Equal(TrialFreshness.Current, measured.Value.Trial.Freshness);
-        Assert.Equal(pending.Revision, measured.Value.Revision);
-        Assert.Equal(JobStatus.Completed, JobCommands.Show(new ShowJobRequest(path,
-            measured.Value.JobId, ProductVersion)).Value!.Status);
         using (var alreadyCancelled = new CancellationTokenSource())
         {
             alreadyCancelled.Cancel();
-            var completed = await JobWait.WaitAsync(path, measured.Value.JobId, null,
+            var completed = await JobWait.WaitAsync(path, jobId, null,
                 alreadyCancelled.Token, JobCommands.DefaultWaitTimeout, ProductVersion);
             Assert.True(completed.Succeeded);
             Assert.Equal(JobStatus.Completed, completed.Value!.Status);
@@ -239,20 +229,7 @@ public sealed class PendingChangesWorkflowTests(
         Assert.Equal(second.DraftId, reopened.DraftId);
         Assert.Single(reopened.Changes);
 
-        var refreshed = AssessCommand.Assess(new AssessRequest(path,
-            new SelectionRequest(false, [], ["review-second"], false, null)), root, runner.Options.ParserPath,
-            null, CancellationToken.None);
-        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
-        var assessments = new AssessmentRepository(database);
-        var currentAssessmentId = refreshed.Value!.AssessmentIds.Select(assessments.Get)
-            .Single(record => record.Kind == AssessmentKinds.Correctness).AssessmentId;
-        var secondTrial = await MeasureStepAsync("the second Trial", new MeasurePendingRequest(path,
-            reopened.DraftId!, reopened.Revision, ["review-second"], currentAssessmentId), runner);
-        Assert.True(secondTrial.Succeeded,
-            "the second Trial: " + secondTrial.Refusal?.Message + " " + LastJob(path));
-        Assert.True(secondTrial.Value!.EvidenceComplete);
-        Assert.Equal(JobStatus.Completed, JobCommands.Show(new ShowJobRequest(path,
-            secondTrial.Value.JobId, ProductVersion)).Value!.Status);
+        await DraftTrials.RunAsync(path, reopened.DraftId!, ["review-second"], runner);
         var secondApply = await ApplyStepAsync("the second Apply", new ApplyPendingRequest(path,
             reopened.DraftId!, reopened.Revision, TestActors.Person), runner);
         Assert.True(secondApply.Succeeded, "the second Apply: " + secondApply.Refusal?.Message);
@@ -303,9 +280,7 @@ public sealed class PendingChangesWorkflowTests(
             "Correct word spelling")).Succeeded);
         Assert.True(DraftRationale.Write(path, ProductVersion, PendingChanges.DraftName,
             "Correct the spelling status of the selected word.").Succeeded);
-        var measured = await MeasureStepAsync("the Trial", new MeasurePendingRequest(path, null, null,
-            ["overlap-word"]), runner);
-        Assert.True(measured.Succeeded, "the Trial: " + measured.Refusal?.Message + " " + LastJob(path));
+        await DraftTrials.RunAsync(path, pending.DraftId!, ["overlap-word"], runner);
 
         CommandOutcome<ApplyPendingResult>? overlapping = null;
         PendingChangesWorkflow.BeforeFinalizeForTests.Value = () =>
@@ -611,156 +586,6 @@ public sealed class PendingChangesWorkflowTests(
     }
 
     [Fact]
-    public async Task MeasureRefusesAStaleRevisionBeforeQueueingATrial()
-    {
-        var (path, wordformId) = template.Restore();
-        var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
-        using var cancellation = new CancellationTokenSource();
-
-        var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
-            "sha256:stale", ["stale-measure"]), new Progress<MeasureProgress>(), cancellation.Token,
-                runnerLauncher: runner);
-        var outcome = await Wait.Bound(measuring, "the stale revision is refused before any trial is queued");
-
-        Assert.Equal("trial.changes-changed", outcome.Refusal?.Code);
-        Assert.Equal(0L, CountJobs(path, JobCommands.TrialKind));
-    }
-
-    [Fact]
-    public async Task MeasureWithNoIdentitiesQueuesTheCurrentDraftWithoutOpeningTheProject()
-    {
-        var (path, wordformId) = template.Restore();
-        var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
-        CommandOutcome<MeasurePendingResult> outcome;
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
-        {
-            outcome = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null,
-                ["identity-measure"]), new Progress<MeasureProgress>(), CancellationToken.None,
-                TimeSpan.FromMilliseconds(1), runnerLauncher: runner), "Measure times out when the project file is locked");
-        }
-
-        Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
-        using var database = ProjectMotifDatabase.Open(path);
-        var job = new JobRepository(database).Get(outcome.Refusal!.Facts!["jobId"]);
-        var input = TrialJobInput.Parse(Assert.IsType<JobRecord>(job).InputJson);
-        using var proposal = System.Text.Json.JsonDocument.Parse(input.ProposalJson);
-        Assert.Equal(pending.DraftId, proposal.RootElement.GetProperty("proposalId").GetString());
-        Assert.DoesNotContain('\r', input.ProposalJson);
-    }
-
-    [Fact]
-    public async Task MeasureCountsTwoSpellingsOfOneWordAsOneWord()
-    {
-        // The count is reported before any store work, so cancelling at that report leaves nothing to wait on.
-        using var cancellation = new CancellationTokenSource();
-        var totals = new List<int>();
-        var progress = new ImmediateProgress(report =>
-        {
-            totals.Add(report.Total);
-            cancellation.Cancel();
-        });
-        const string composed = "caf\u00E9";
-
-        await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            MachineScope.Scratch("motif-no-such-project.fwdata"), null, null,
-            [composed, composed.Normalize(System.Text.NormalizationForm.FormD)]), progress, cancellation.Token,
-            TimeSpan.FromMilliseconds(1)), "Measure returns once its first report cancels it");
-
-        Assert.Equal([1], totals);
-    }
-
-    private sealed class ImmediateProgress(Action<MeasureProgress> onReport) : IProgress<MeasureProgress>
-    {
-        public void Report(MeasureProgress value) => onReport(value);
-    }
-
-    [Fact]
-    public async Task MeasuringANamedDraftQueuesTheSameTrialAsTrialWithItsId()
-    {
-        using var fixture = new SqliteProjectFixture();
-        var path = fixture.Project;
-        var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
-        SeedSqliteBaseline(path);
-        var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "review/lens", "Lens"), TestActors.Person);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "review/lens",
-            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
-
-        var outcome = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path,
-            created.Value!.ProposalId, null, ["a gloss"]), new Progress<MeasureProgress>(), CancellationToken.None,
-            TimeSpan.FromMilliseconds(1), runnerLauncher: runner), "Measure times out for a named draft");
-
-        Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
-        using var database = ProjectMotifDatabase.Open(path);
-        var job = new JobRepository(database).Get(outcome.Refusal!.Facts!["jobId"]);
-        var input = TrialJobInput.Parse(Assert.IsType<JobRecord>(job).InputJson);
-        using var proposal = System.Text.Json.JsonDocument.Parse(input.ProposalJson);
-        Assert.Equal(created.Value.ProposalId, proposal.RootElement.GetProperty("proposalId").GetString());
-    }
-
-    [Fact]
-    public async Task MeasureAgainstAnEarlierAssessmentQueuesATrialWithThatAssessmentsLimits()
-    {
-        var (path, wordformId) = template.Restore();
-        var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
-        PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
-        var earlierLimit = TimeSpan.FromSeconds(5);
-        var earlierSteps = new ParserWorkLimit(2_000_000);
-        using (var database = ProjectMotifDatabase.Open(path))
-            new AssessmentRepository(database).Record(new NewAssessmentRecord(
-            AssessmentId: "assessment-earlier",
-            ProposalId: null,
-            ProposalIntentDigest: null,
-            Assessor: "test",
-            Kind: RegressionChecker.RequiredKind,
-            ScopeJson: ScopeCodec.Write(new StoredScope.Trial("words", ["limits-measure"], [AssessmentKind.Correctness],
-                    earlierLimit, earlierSteps)),
-            ScopeDigest: "sha256:scope",
-            Subject: new AssessmentSubject.Words(SIL.Motif.Host.Corpus.Selection.Create("words", ["limits-measure"]), "whitespace-and-punctuation", "1"),
-            BaselineToken: "{}",
-            OutcomeDigest: "sha256:outcome",
-            SemanticDigest: "sha256:semantic",
-            GrammarSourceSha256: "sha256:grammar",
-            ModelFingerprint: "test-model",
-            Pipeline: "test",
-            DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([]),
-            SavedUtc: "2026-09-28T12:00:00Z"
-        ));
-
-        var outcome = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null,
-            ["limits-measure"], "assessment-earlier"), new Progress<MeasureProgress>(), CancellationToken.None,
-            TimeSpan.FromMilliseconds(1), runnerLauncher: runner), "Measure times out when reusing earlier limits");
-
-        Assert.Equal("job.wait-timeout", outcome.Refusal?.Code);
-        using var stored = ProjectMotifDatabase.Open(path);
-        var job = new JobRepository(stored).Get(outcome.Refusal!.Facts!["jobId"]);
-        var input = TrialJobInput.Parse(Assert.IsType<JobRecord>(job).InputJson);
-        Assert.Equal(new TrialLimits(earlierLimit, earlierSteps), input.Limits);
-    }
-
-    [Fact]
-    public async Task MeasureWithNoPendingDraftIsARefusalWithoutEnqueueingATrial()
-    {
-        using var fixture = new SqliteProjectFixture();
-        var path = fixture.Project;
-        var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.None(root);
-        SeedSqliteBaseline(path);
-
-        var outcome = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, null, null, []),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-
-        Assert.Equal("trial.nothing-pending", outcome.Refusal?.Code);
-        Assert.Equal(0L, CountJobs(path, JobCommands.TrialKind));
-    }
-
-    [Fact]
     public async Task ATimedOutDryRunIsCancelledBeforeItsDraftIsReopened()
     {
         var (path, wordformId) = template.Restore();
@@ -782,35 +607,6 @@ public sealed class PendingChangesWorkflowTests(
         var reopened = LoadPending(path);
         Assert.Equal(pending.DraftId, reopened.DraftId);
         Assert.Single(reopened.Changes);
-    }
-
-    [Fact]
-    public async Task CancellingAMeasurementCancelsTheTrialJob()
-    {
-        var (path, wordformId) = template.Restore();
-        var root = NewManagedRoot(path);
-        var runnerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var runner = new StartSignalNoRunnerLauncher(IsolatedRunner.Options(root), runnerStarted);
-        var pending = PutChange(path, LoadPending(path).Revision, wordformId, TemplateWord);
-        using var cancellation = new CancellationTokenSource();
-        var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
-            pending.Revision, ["cancelled-trial"]), new Progress<MeasureProgress>(), cancellation.Token,
-                runnerLauncher: runner);
-        // Enqueue runs before the runner start and is as slow as the machine; the signal, not a clock, ends the wait.
-        var first = await Wait.Bound(Task.WhenAny(runnerStarted.Task, measuring),
-            "Measure starts the runner or finishes");
-        if (first != runnerStarted.Task)
-        {
-            var ended = await measuring;
-            Assert.Fail("The measure ended before it queued a Trial: " + ended.Refusal?.Message);
-        }
-        var jobId = await WaitForLatestJobAsync(path, JobCommands.TrialKind, Wait.Default);
-        cancellation.Cancel();
-        var outcome = await Wait.Bound(measuring, "Measure returns its cancelled refusal");
-
-        Assert.Equal("job.wait-cancelled", outcome.Refusal?.Code);
-        Assert.Equal(JobStatus.Cancelled, JobCommands.Show(new ShowJobRequest(path, jobId, ProductVersion))
-            .Value!.Status);
     }
 
     [Fact]
@@ -940,11 +736,6 @@ public sealed class PendingChangesWorkflowTests(
 
     // A step that drives a real runner fails naming itself rather than hanging the whole run.
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
-
-    private static Task<CommandOutcome<MeasurePendingResult>> MeasureStepAsync(string step,
-        MeasurePendingRequest request, IJobRunnerLauncher runner) =>
-        WithinStepBoundAsync(step, request.ProjectPath, PendingChangesWorkflow.Measure(request,
-            new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner));
 
     private static Task<CommandOutcome<ApplyPendingResult>> ApplyStepAsync(string step,
         ApplyPendingRequest request, IJobRunnerLauncher runner) =>

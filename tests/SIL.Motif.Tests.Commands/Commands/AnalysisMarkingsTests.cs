@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Analysis;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.LcmUtils;
@@ -36,73 +37,6 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
-    [Fact]
-    public void AcceptNewSetAddsEachMissingReadingOnceAndUndoRemovesTheAction()
-    {
-        var scenario = NewScenario("accept-complete");
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading, reading])]);
-        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-
-        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
-
-        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
-        var change = Assert.Single(accepted.Value!.Changes);
-        Assert.Equal("add-candidate", change.Kind);
-        Assert.Single(change.OperationIds);
-        Assert.Equal(ChangeFitStatus.Fits, Assert.Single(accepted.Value.FitSummary).Status);
-
-        var repeated = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            accepted.Value.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
-        Assert.True(repeated.Succeeded, repeated.Refusal?.Message);
-        Assert.Equal(accepted.Value.Revision, repeated.Value!.Revision);
-        Assert.Single(repeated.Value.Changes);
-
-        var undone = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            repeated.Value.Revision, change.ChangeId), TestActors.Person);
-        Assert.True(undone.Succeeded, undone.Refusal?.Message);
-        Assert.Empty(undone.Value!.Changes);
-    }
-
-    [Fact]
-    public void AnAnalysisAcceptedAppliedThenDeletedIsNotGivenItsIdentityAgainByTheNextAccept()
-    {
-        var scenario = NewScenario("accept-then-delete");
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])]);
-        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
-        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
-        ApplyDraft(scenario.Path, PendingChanges.DraftName);
-        Guid created;
-        using (var cacheLease = ProjectApplyLease.TryAcquire(scenario.Path)!)
-        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(scenario.Path, cacheLease))
-        {
-            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-            var analysis = Assert.Single(wordform.AnalysesOC);
-            created = analysis.Guid;
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => analysis.Delete());
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
-        scenario = scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token };
-        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])], "assessment-again");
-
-        var current = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        var again = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            current.Revision, "assessment-again", WordformId: scenario.WordformId), TestActors.Person);
-        Assert.True(again.Succeeded, again.Refusal?.Message);
-
-        using var database = OpenDatabase(scenario.Path);
-        var repository = new ProposalRepository(database);
-        var draft = repository.GetDraft(PendingChanges.DraftName);
-        var recreated = Assert.Single(ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(
-            ProposalCommands.DeserializeDraft(draft.ProposalJson!))).Operations,
-            operation => operation.Kind == "analysis/wfiWordform/createAnalyses").EntityId!.Value;
-        Assert.NotEqual(CanonicalId.FromGuid(created), recreated);
-    }
 
     [Fact]
     public void PendingChangeSnapshotCanDriveRedoThroughThePutCommand()
@@ -133,87 +67,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.Equal(intent.Kind, restored.Kind);
         Assert.Equal(intent.WordformId, restored.WordformId);
         Assert.Equal(intent.Word, restored.Word);
-    }
-
-    [Theory]
-    [InlineData("capped", true, false)]
-    [InlineData("skipped", false, false)]
-    [InlineData("timed-out", false, true)]
-    [InlineData("analysed", false, false, true)]
-    [InlineData("analysed", false, false, false, "no projection")]
-    public void AcceptNewSetRefusesIncompleteOrSkippedWordsWithoutWriting(string outcome, bool capped,
-        bool timedOut, bool invalidShape = false, string? unavailable = null)
-    {
-        var scenario = NewScenario($"accept-{outcome}-{invalidShape}-{unavailable is not null}");
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        var word = Word(scenario.Word, outcome, [reading], capped, timedOut);
-        word = word with
-        {
-            Morphology = word.Morphology! with
-            {
-                InvalidShape = invalidShape,
-                Unavailable = unavailable is null ? [] : [unavailable],
-            },
-        };
-        RecordAssessment(scenario, [word]);
-        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-
-        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", WordformId: scenario.WordformId), TestActors.Person);
-
-        Assert.False(accepted.Succeeded);
-        Assert.Equal("change.assessment-incomplete", accepted.Refusal?.Code);
-        Assert.Contains("complete Assessment", accepted.Refusal!.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Empty(PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AcceptNewSetSupportsTextAndSelectionScopesAndUndoGroup(bool useTextScope)
-    {
-        var scenario = NewScenario("accept-scope-" + useTextScope);
-        var text = AddTextWithSecondWord(scenario);
-        scenario = text.Scenario;
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario,
-        [
-            Word(scenario.Word, "analysed", [reading]),
-            Word(text.OtherWord, "analysed", [reading]),
-        ]);
-        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        var request = new AcceptNewSetRequest(scenario.Path, ProductVersion, initial.Revision,
-            "assessment-accept", TextId: useTextScope ? text.TextId : null, Selection: !useTextScope);
-
-        var accepted = PendingChanges.AcceptNewSet(request, TestActors.Person);
-
-        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
-        Assert.Equal(2, accepted.Value!.Changes.Count);
-        Assert.All(accepted.Value.Changes, change => Assert.NotNull(change.GroupId));
-        var groupId = Assert.Single(accepted.Value.Changes.Select(change => change.GroupId).Distinct());
-        Assert.NotNull(groupId);
-
-        var undone = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            accepted.Value.Revision, groupId!), TestActors.Person);
-
-        Assert.True(undone.Succeeded, undone.Refusal?.Message);
-        Assert.Empty(undone.Value!.Changes);
-    }
-
-    [Fact]
-    public void AcceptNewSetNamesASelectionWordThatIsNotInTheFieldWorksProject()
-    {
-        var scenario = NewScenario("accept-pasted-word");
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario, [Word("pasted-word", "analysed", [reading])]);
-        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-
-        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", Selection: true), TestActors.Person);
-
-        Assert.False(accepted.Succeeded);
-        Assert.Contains("isn't in the FieldWorks project", accepted.Refusal!.Message,
-            StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -483,21 +336,35 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
     public void AnMcpCallerIsRefusedAGroupWithAPersonsMemberAndNothingIsRemoved()
     {
         var scenario = NewScenario("stamp-group");
-        var text = AddTextWithSecondWord(scenario);
-        scenario = text.Scenario;
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario,
-        [
-            Word(scenario.Word, "analysed", [reading]),
-            Word(text.OtherWord, "analysed", [reading]),
-        ]);
-        var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
-        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            initial.Revision, "assessment-accept", TextId: text.TextId), McpActor);
-        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
+        var analysisIds = new List<string>();
+        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
+                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
+                for (var i = 0; i < 2; i++)
+                {
+                    var analysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    wordform.AnalysesOC.Add(analysis);
+                    analysisIds.Add(CanonicalId.FromGuid(analysis.Guid).Value);
+                }
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        CaptureBaseline(scenario.Path);
+        var groupId = CanonicalId.Mint().Value;
+        foreach (var analysisId in analysisIds)
+        {
+            var revision = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Revision;
+            var staged = PendingChanges.Put(new PutPendingChangeRequest(scenario.Path, ProductVersion, revision,
+                new ChangeIntent(CanonicalId.Mint().Value, AnalysisChangeKinds.RemoveAnalysis, scenario.WordformId,
+                    scenario.Word, StoredAnalysisId: analysisId) { GroupId = groupId }), McpActor);
+            Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        }
         var changes = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!.Changes;
         Assert.Equal(2, changes.Count);
-        var groupId = Assert.Single(changes.Select(change => change.GroupId).Distinct())!;
+        Assert.All(changes, change => Assert.Equal(groupId, change.GroupId));
         Assert.All(Stamps(scenario.Path).Values, stamp => Assert.True(stamp));
 
         var personsChange = changes[0].ChangeId;
@@ -540,9 +407,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         }
         CaptureBaseline(scenario.Path);
         scenario = scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token };
-        var reading = Reading(scenario.FormId, scenario.MsaId);
-        RecordAssessment(scenario, [Word(scenario.Word, "analysed", [reading])]);
-
         var explicitAgent = TestActors.McpAs("explicit-agent");
         var explicitPerson = TestActors.PersonAs("explicit-person");
         var initial = PendingChanges.Load(new PendingChangesRequest(scenario.Path, ProductVersion)).Value!;
@@ -566,15 +430,9 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         Assert.True(personStaged.Succeeded, personStaged.Refusal?.Message);
         Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[personSpellingId]);
 
-        var accepted = PendingChanges.AcceptNewSet(new AcceptNewSetRequest(scenario.Path, ProductVersion,
-            personStaged.Value!.Revision, "assessment-accept", WordformId: scenario.WordformId), explicitPerson);
-        Assert.True(accepted.Succeeded, accepted.Refusal?.Message);
-        var acceptedId = Assert.Single(accepted.Value!.Changes, change => change.Kind == "add-candidate").ChangeId;
-        Assert.Equal((explicitPerson.Identity, false), Authorship(scenario.Path)[acceptedId]);
-
         // Bulk --all-agent-staged as explicit person keeps person changes.
         var bulkByPerson = PendingChanges.Remove(new RemovePendingChangeRequest(scenario.Path, ProductVersion,
-            accepted.Value.Revision, AllAgentStaged: true), explicitPerson);
+            personStaged.Value!.Revision, AllAgentStaged: true), explicitPerson);
         Assert.True(bulkByPerson.Succeeded, bulkByPerson.Refusal?.Message);
         Assert.DoesNotContain(bulkByPerson.Value!.Changes, change => change.ChangeId == agentRemovalId);
         Assert.Contains(bulkByPerson.Value.Changes, change => change.ChangeId == personSpellingId);
@@ -604,84 +462,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
         var token = CurrentBaseline(path).Baseline.Token;
         return new Scenario(path, word, CanonicalId.FromGuid(wordformId).Value,
             pristine.Seed.FirstLexemeFormId.ToString("D"), msaId.ToString("D"), token);
-    }
-
-    private (Scenario Scenario, Guid TextId, string OtherWord) AddTextWithSecondWord(Scenario scenario)
-    {
-        const string otherWord = "accept-second-word";
-        Guid textId = Guid.Empty;
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(scenario.Path))
-        {
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var first = cache.ServiceLocator.GetInstance<IWfiWordformRepository>()
-                    .GetObject(CanonicalId.Parse(scenario.WordformId).ToGuid());
-                var second = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                    .Create(TsStringUtils.MakeString(otherWord, cache.DefaultVernWs));
-                var firstAnalysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                var secondAnalysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                first.AnalysesOC.Add(firstAnalysis);
-                second.AnalysesOC.Add(secondAnalysis);
-
-                var text = cache.ServiceLocator.GetInstance<ITextFactory>().Create();
-                textId = text.Guid;
-                text.ContentsOA = cache.ServiceLocator.GetInstance<IStTextFactory>().Create();
-                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
-                text.ContentsOA.ParagraphsOS.Add(paragraph);
-                paragraph.Contents = TsStringUtils.MakeString(scenario.Word + " " + otherWord,
-                    cache.DefaultVernWs);
-                paragraph.SegmentsOS[0].AnalysesRS.Add(firstAnalysis);
-                paragraph.SegmentsOS[0].AnalysesRS.Add(secondAnalysis);
-            });
-            new FwDataProjectLoader().Save(cache);
-        }
-        CaptureBaseline(scenario.Path);
-        return (scenario with { BaselineToken = CurrentBaseline(scenario.Path).Baseline.Token }, textId, otherWord);
-    }
-
-    private static void RecordAssessment(Scenario scenario, IReadOnlyList<AssessedWord> words,
-        string assessmentId = "assessment-accept")
-    {
-        using var database = OpenDatabase(scenario.Path);
-        var selection = Selection.Create("analysis markings", words.Select(word => word.Word));
-        new AssessmentRepository(database).Record(new NewAssessmentRecord(
-            AssessmentId: assessmentId,
-            ProposalId: null,
-            ProposalIntentDigest: null,
-            Assessor: "test",
-            Kind: AssessmentKind.Coverage.ToStoredKind(),
-            ScopeJson: "{}",
-            ScopeDigest: "sha256:scope",
-            Subject: new AssessmentSubject.Words(selection, "whitespace-and-punctuation", "1"),
-            BaselineToken: JsonSerializer.Serialize(scenario.BaselineToken),
-            OutcomeDigest: "sha256:outcome",
-            SemanticDigest: "sha256:semantic",
-            GrammarSourceSha256: "sha256:grammar",
-            ModelFingerprint: "test-model",
-            Pipeline: "test",
-            DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words),
-            SavedUtc: "2026-09-28T12:00:00Z"
-        ));
-    }
-
-    // Applies a Draft's operations directly and records it as applied, as the store does after a real Apply.
-    private static void ApplyDraft(string path, string name)
-    {
-        using var database = OpenDatabase(path);
-        var repository = new ProposalRepository(database);
-        var record = repository.GetDraft(name);
-        var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(
-            ProposalCommands.DeserializeDraft(record.ProposalJson!)));
-        using (var cache = new FwDataProjectLoader().LoadPrivateCache(path))
-        {
-            using (var scratch = DryRunScratch.Adopt(new FwDataProjectLoader().LoadPrivateCache(path), name))
-                ProposalApplier.Apply(cache, proposal, ProposalDryRunner.Run(scratch, proposal).Anchor, "tester", "", ApplyModes.Person);
-            new FwDataProjectLoader().Save(cache);
-        }
-        repository.Finalize(name, IntentDigest.Compute(proposal), ProposalCommands.BuildProposalJson(
-            ProposalCommands.DeserializeDraft(record.ProposalJson!)), "pending");
-        repository.SetStatus(record.ProposalId, "applied", null);
     }
 
     private void CaptureBaseline(string path)
@@ -718,19 +498,6 @@ public sealed class AnalysisMarkingsTests(PristineProjectFixture pristine) : IDi
             $"expected {analysisId}.");
         Assert.Equal(analysisId, CanonicalId.Parse(CanonicalId.FromGuid(analysisId).Value).ToGuid());
     }
-
-    private static AssessedWord Word(string form, string outcome, IReadOnlyList<ParseAnalysis> readings,
-        bool capped = false, bool timedOut = false)
-    {
-        var morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, form, 0, capped, timedOut,
-            false, readings, []);
-        var analyses = readings.Select((_, index) => new ParsedAnalysis(null, [], 0, "sha256:reading-" + index))
-            .ToArray();
-        return new AssessedWord(form, outcome, analyses) { Morphology = morphology };
-    }
-
-    private static ParseAnalysis Reading(string formId, string msaId) =>
-        new([new ParseMorph(formId, msaId, null, null)]);
 
     private static CurrentBaselineTextWords CurrentBaseline(string path)
     {

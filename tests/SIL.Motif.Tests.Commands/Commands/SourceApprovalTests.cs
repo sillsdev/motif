@@ -504,8 +504,7 @@ public sealed class SourceApprovalPart2Tests(PristineProjectFixture pristine, So
     public void ARemovedSourceRefusesApprovalWithItsOwnCodeAndStagesNothing()
     {
         var world = World_();
-        Assert.True(ProposalCommands.StageSourceRemove(new SourceRemoveRequest(world.Path, "WEB"), TestActors.Person).Succeeded);
-        Applied(world.Path);
+        ComposedSources.Apply(world.Path, Root(world.Path), ("compose-set-source-status", new { source = "WEB", status = "Removed" }));
 
         var refused = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 1:1#2", Analysis: world.LampA.Value), TestActors.Person);
 
@@ -531,10 +530,9 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, So
         Assert.Equal(2, items.Count);
         Assert.Equal(((int?)2, "available"), Progress(world));
 
-        void Step(Func<bool> stage, string status, string name)
+        void Step(string verb, object intent, string status, string name)
         {
-            Assert.True(stage());
-            Applied(world.Path);
+            ComposedSources.Apply(world.Path, Root(world.Path), (verb, intent));
             // Applied saved the project; every read below opens it again.
             Assert.Equal(items, ApprovalItemGuids(world.Path));
             Assert.Equal(["MAT 1:1#2", "MAT 2:1#2"], Approvals(world).Where(approval => approval.State == ApprovalState.Approved)
@@ -548,15 +546,15 @@ public sealed class SourceApprovalPart3Tests(PristineProjectFixture pristine, So
             Assert.Equal(status, shown.Value!.Source.Status);
         }
 
-        Step(() => ProposalCommands.StageSourceSetName(new SourceSetNameRequest(world.Path, "WEB", "Renamed"), TestActors.Person).Succeeded, "Active", "Renamed");
+        Step("compose-set-source-name", new { source = "WEB", name = "Renamed" }, "Active", "Renamed");
         Assert.Equal(((int?)2, "available"), Progress(world));
 
-        Step(() => ProposalCommands.StageSourceRemove(new SourceRemoveRequest(world.Path, "WEB"), TestActors.Person).Succeeded, "Removed", "Renamed");
+        Step("compose-set-source-status", new { source = "WEB", status = "Removed" }, "Removed", "Renamed");
         Assert.Equal(RefusalCodes.SourceIndexStale, ProgressRefusal(world));
         var refused = ProposalCommands.StageSourceApprove(new SourceApproveRequest(world.Path, "WEB", "MAT 3:1#2", Analysis: world.LampA.Value), TestActors.Person);
         Assert.Equal(RefusalCodes.SourceIdRemoved, refused.Refusal?.Code);
 
-        Step(() => ProposalCommands.StageSourceRestore(new SourceRestoreRequest(world.Path, "WEB"), TestActors.Person).Succeeded, "Active", "Renamed");
+        Step("compose-set-source-status", new { source = "WEB", status = "Active" }, "Active", "Renamed");
         Assert.Equal(((int?)2, "available"), Progress(world));
         Assert.Equal(1, Stage(world, "MAT 3:1#2", world.LampA).Approved);
     }

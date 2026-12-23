@@ -761,10 +761,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         var bound = TimeSpan.FromMinutes(5);
         await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(project.Path)));
         var pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
-        var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(project.Path, pending.DraftId,
-            pending.Revision, [ParityWord]), new Progress<MeasureProgress>(), CancellationToken.None, bound, runner),
-            "Trial measurement to finish", bound + TimeSpan.FromSeconds(30));
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await DraftTrials.RunAsync(project.Path, pending.DraftId!, [ParityWord], runner);
         await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", bound);
         pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
 

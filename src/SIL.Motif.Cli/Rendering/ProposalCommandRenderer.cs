@@ -46,13 +46,11 @@ public static class ProposalCommandRenderer
             ProjectSummaryProjection p => ProjectionText.Render(p),
             ProposalListProjection p => ProjectionText.Render(p),
             ProposalDetailProjection p => ProjectionText.Render(p),
-            PreflightResponse p => RenderPreflight(p),
             PendingChangesSnapshot p => RenderPendingChanges(p),
             ApplyProjection p => ProjectionText.Render(p, includeEffects),
             ApplyPendingResult { Receipt: { } receipt } => ProjectionText.Render(receipt, includeEffects),
             ApplyPendingResult => "Nothing to apply." + Environment.NewLine,
             AppliedLogProjection p => ProjectionText.Render(p),
-            CitationTraceResponse r => RenderCitations(r),
             DecisionEvidenceShowResponse r => RenderEvidenceShow(r),
             DecisionEvidenceListResponse r => RenderEvidenceList(r),
             DecisionEvidenceExportSummary r => RenderEvidenceExport(r),
@@ -70,34 +68,12 @@ public static class ProposalCommandRenderer
             ProposalPicturesResponse r => RenderPictures(r),
             ProposalFinalizedResponse r => RenderProposalFinalized(r),
             DraftDiscardedResponse r => RenderDraftDiscarded(r),
-            EmptyDraftsDiscardedResponse r => RenderEmptyDraftsDiscarded(r),
             ReopenedResponse r => RenderReopened(r),
-            DuplicatedResponse r => RenderDuplicated(r),
             OperationsRemovedResponse r => RenderOperationsRemoved(r),
-            ProposalSplitResponse r => RenderProposalSplit(r),
             ProposalStatusChangedResponse r => RenderStatusChanged(r),
             _ => throw new NotSupportedException($"No text rendering registered for '{typeof(T)}'."),
         };
         return new CommandResult(0, text);
-    }
-
-    private static string RenderCitations(CitationTraceResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"{response.Cited} of {response.Operations} operation(s) in {response.AppliedProposals} " +
-            "Applied Proposal(s) cite a source.");
-        foreach (var row in response.Rows)
-        {
-            text.AppendLine($"  {row.ProposalId} {row.OperationId}  ({row.Kind})");
-            if (row.Label is not null) text.AppendLine($"    proposal: {row.Label}");
-            if (row.Target is not null) text.AppendLine($"    target:   {row.Target}");
-            if (row.EntityId is not null) text.AppendLine($"    entityId: {row.EntityId}");
-            text.AppendLine($"    cites:    {row.Citation?.ToString() ?? "(none)"}");
-        }
-        if (response.Out is { } written) text.AppendLine($"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).");
-        if (response.NextCursor is { } next)
-            text.AppendLine($"Showing {response.Rows.Count:N0} of {response.Total:N0} rows. Next: {response.NextStep ?? "read with cursor " + next}");
-        return text.ToString();
     }
 
     private static string RenderEvidenceShow(DecisionEvidenceShowResponse response)
@@ -178,15 +154,6 @@ public static class ProposalCommandRenderer
         sb.AppendLine($"Created draft '{r.DraftName}'.");
         sb.AppendLine($"  proposalId: {r.ProposalId}");
         if (r.Label is not null) sb.AppendLine($"  label:       {r.Label}");
-        return sb.ToString();
-    }
-
-    private static string RenderPreflight(PreflightResponse response)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Preflight for Proposal {response.ProposalId}:");
-        foreach (var change in response.Changes)
-            sb.AppendLine($"  {change.OperationId}: {(change.StillFits ? "still fits" : "no longer fits")} — {change.Reason}");
         return sb.ToString();
     }
 
@@ -393,17 +360,10 @@ public static class ProposalCommandRenderer
             sb.AppendLine(
                 "  (it was reopened from a finalized Proposal, which remains at its prior committed revision)");
         }
-        return sb.ToString();
-    }
-
-    private static string RenderEmptyDraftsDiscarded(EmptyDraftsDiscardedResponse r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine(r.Discarded.Count == 0
-            ? "No empty drafts to discard."
-            : $"Discarded {r.Discarded.Count} empty draft(s): {string.Join(", ", r.Discarded)}.");
-        foreach (var kept in r.Kept)
-            sb.AppendLine($"  kept '{kept.DraftName}' ({kept.Code}): {kept.Reason}");
+        else
+        {
+            sb.AppendLine("  (its Rationale, Comments, pictures, Trial jobs and their evidence were deleted with it)");
+        }
         return sb.ToString();
     }
 
@@ -415,16 +375,6 @@ public static class ProposalCommandRenderer
         sb.AppendLine($"  operations:          {r.OperationCount}");
         sb.AppendLine(
             "Finalizing this draft will amend the Proposal: same id, new intentDigest, status reset to proposed.");
-        return sb.ToString();
-    }
-
-    private static string RenderDuplicated(DuplicatedResponse r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Duplicated Proposal {r.SourceProposalId} into new draft '{r.DraftName}'.");
-        sb.AppendLine($"  proposalId: {r.ProposalId}  (a new Proposal; the source is untouched)");
-        sb.AppendLine($"  operations: {r.OperationCount}");
-        sb.AppendLine("Finalizing this draft will commit it as a brand-new Proposal.");
         return sb.ToString();
     }
 
@@ -442,22 +392,6 @@ public static class ProposalCommandRenderer
         sb.AppendLine(
             "Run 'finalize' to commit this as a new revision (an amend, clearing any bound-DryRun " +
             "anchor, if this draft came from 'reopen').");
-        return sb.ToString();
-    }
-
-    private static string RenderProposalSplit(ProposalSplitResponse r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Split Proposal {r.SourceProposalId} into {r.Drafts.Count} new draft(s).");
-        if (r.ForcedSeveredEdgeCount > 0)
-        {
-            sb.AppendLine(
-                $"  --force accepted {r.ForcedSeveredEdgeCount} severed dependency edge(s) named above.");
-        }
-        foreach (var draft in r.Drafts)
-            sb.AppendLine($"  draft '{draft.DraftName}': proposalId={draft.ProposalId} operations={draft.OperationCount}");
-        sb.AppendLine($"  (the source Proposal {r.SourceProposalId} is unchanged)");
-        sb.AppendLine("Finalize each draft to commit it as a brand-new Proposal.");
         return sb.ToString();
     }
 

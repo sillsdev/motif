@@ -141,24 +141,6 @@ public sealed class CommandTextRendererReviewFindingsTests
     }
 
     [Fact]
-    public void CorpusViewerTextShowsHashAndBoundedBoundaryAndOccurrencePositions()
-    {
-        var spans = Enumerable.Range(0, 12)
-            .Select(index => new CorpusWordSpan($"word-{index:D2}", index * 6, 5, index * 6, 5)).ToArray();
-        var document = new CorpusViewerDocument("corpus/one", "document/one", "word sequence", "sha256:document-hash",
-            "Interim boundaries", spans, [new CorpusViewerWordform("word", spans.Length, spans)]);
-
-        var text = CommandTextRenderer.Render(CommandOutcome<CorpusViewerDocument>.Success(document), asJson: false).Output;
-
-        Assert.Contains("sha256:document-hash", text, StringComparison.Ordinal);
-        Assert.Contains("word-00", text, StringComparison.Ordinal);
-        Assert.Contains("UTF-16 [0, 5)", text, StringComparison.Ordinal);
-        Assert.Contains("Occurrence", text, StringComparison.Ordinal);
-        Assert.Contains("and 2 more; use --json for all", text, StringComparison.Ordinal);
-        Assert.DoesNotContain("word-10", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void ParsimonyCandidateTextShowsBeforeAfterFindingsAndUnmatchedApprovedIdentities()
     {
         var before = CandidateFinding("before-description", "before-evidence", 2);

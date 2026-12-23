@@ -109,32 +109,6 @@ public static partial class ProposalCommands
             provenance.Tokeniser ?? "motif-basic", provenance.TokeniserVersion ?? "1", provenance.TokeniserNotes);
     }
 
-    /// <summary>Stages a new display name for a Source.</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceSetName(SourceSetNameRequest request, Actor actor) =>
-        StageSource(request.ProjectPath, new SetSourceNameDefinition(), request.Source, "source-set-name",
-            $"Rename Source {request.Source}", new { source = request.Source, name = request.Name }, actor);
-
-    /// <summary>Stages a new Context for a Source.</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceSetContext(SourceSetContextRequest request, Actor actor) =>
-        StageSource(request.ProjectPath, new SetSourceContextDefinition(), request.Source, "source-set-context",
-            $"Change the Context of Source {request.Source}", new { source = request.Source, context = request.Context }, actor);
-
-    /// <summary>Stages a new versification for a Source.</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceSetVersification(SourceSetVersificationRequest request, Actor actor) =>
-        StageSource(request.ProjectPath, new SetSourceVersificationDefinition(), request.Source, "source-set-versification",
-            $"Change the versification of Source {request.Source}",
-            new { source = request.Source, versification = request.Versification }, actor);
-
-    /// <summary>Stages the removal of a Source (status Removed).</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceRemove(SourceRemoveRequest request, Actor actor) =>
-        StageSource(request.ProjectPath, new SetSourceStatusDefinition(), request.Source, "source-remove",
-            $"Remove Source {request.Source}", new { source = request.Source, status = "Removed" }, actor);
-
-    /// <summary>Stages the restoring of a Removed Source (status Active).</summary>
-    public static CommandOutcome<SourceStageResponse> StageSourceRestore(SourceRestoreRequest request, Actor actor) =>
-        StageSource(request.ProjectPath, new SetSourceStatusDefinition(), request.Source, "source-restore",
-            $"Restore Source {request.Source}", new { source = request.Source, status = "Active" }, actor);
-
     private static CommandOutcome<SourceStageResponse> StageSource(
         string projectPath, IComposerDefinition definition, string source, string kind, string summary,
         object authoredInput, Actor actor, string? folder = null)

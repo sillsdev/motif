@@ -23,21 +23,6 @@ public sealed class SqliteCorpusStore : ICorpusStore
         _files = files ?? throw new ArgumentNullException(nameof(files));
     }
 
-    /// <summary>Exports legacy Documents and only then replaces their database text with file references.</summary>
-    public void ExportExisting(string corpusId)
-    {
-        var corpus = Load(corpusId) ?? throw new InvalidOperationException($"No corpus '{corpusId}'.");
-        if (corpus.PublicationRevision is null) Save(corpus);
-    }
-
-    /// <summary>Rebuilds the Corpus index from published sidecars and their Documents.</summary>
-    public int RebuildIndex()
-    {
-        var ids = _files.ListPublished();
-        foreach (var id in ids) Save(_files.ReadPublished(id));
-        return ids.Count;
-    }
-
     public bool Exists(string corpusId)
     {
         using var connection = _database.OpenConnection();

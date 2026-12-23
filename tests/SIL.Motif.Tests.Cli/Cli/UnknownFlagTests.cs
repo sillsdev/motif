@@ -92,7 +92,6 @@ public sealed class UnknownFlagTests : IDisposable
     [InlineData("explain", "--limit")]
     [InlineData("source", "--filter")]
     [InlineData("source", "--message")]
-    [InlineData("put-pending-change", "--display-reading")]
     public void AFlagTheCodeReadsIsNotRefusedAsUnknown(string verb, string flag)
     {
         var argv = verb == "source" ? new[] { "source", "add", flag, "x", "--json" } : [verb, flag, "x", "--json"];

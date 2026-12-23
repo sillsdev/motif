@@ -72,16 +72,6 @@ public sealed class AssessArgvTests : IDisposable
     }
 
     [Fact]
-    public void AMeasuredPendingTrialRefusesATimeLimitRatherThanIgnoringIt()
-    {
-        var missing = Path.Combine(_workerRoot, "absent.fwdata");
-        var result = Run($"trial --pending --project \"{missing}\" --words a --wait --max-seconds 600 --json", developer: true);
-
-        Assert.Equal(1, result.ExitCode);
-        Assert.Contains("motif trial --pending has no flag --max-seconds", result.Error);
-    }
-
-    [Fact]
     public void TheCollectOptionIsAcceptedAndReachesProjectValidation()
     {
         var missing = Path.Combine(_workerRoot, "absent.fwdata");

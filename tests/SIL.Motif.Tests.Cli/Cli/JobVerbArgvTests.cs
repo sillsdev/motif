@@ -199,17 +199,14 @@ public sealed class JobVerbArgvTests : IDisposable
     [Theory]
     [InlineData("dry-run")]
     [InlineData("trial")]
-    [InlineData("trial --pending")]
     public void MalformedWaitTimeoutReturnsUsageBeforeStartingWork(string verb)
     {
         var arguments = verb switch
         {
             "dry-run" => $"dry-run --project \"{Project}\" agent_AAECAwQFBgcICQoLDA0ODw " +
                 "--wait --wait-timeout-ms invalid --json",
-            "trial" => $"trial --project \"{Project}\" agent_AAECAwQFBgcICQoLDA0ODw " +
+            _ => $"trial --project \"{Project}\" agent_AAECAwQFBgcICQoLDA0ODw " +
                 "--wait --wait-timeout-ms invalid --json",
-            _ => $"trial --pending --project \"{Project}\" --words word --wait " +
-                "--wait-timeout-ms invalid --json",
         };
 
         var result = Run(arguments);

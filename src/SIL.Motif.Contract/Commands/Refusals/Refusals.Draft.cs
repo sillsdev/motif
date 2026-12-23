@@ -47,7 +47,7 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.DraftRevisionConflict, FailureReason.Refused,
             Command("show", Caller("project"), ("proposal", NextArg.Fact("draftName")))),
-        Spec(RefusalCodes.DraftInvalid, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.DraftInvalid, FailureReason.Refused),
         Spec(RefusalCodes.DraftForEachTargetsFileUnavailable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachEmpty, FailureReason.InvalidArgument),
         Spec(RefusalCodes.DraftForEachUnknownPlaceholder, FailureReason.InvalidArgument),

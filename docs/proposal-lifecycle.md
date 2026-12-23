@@ -4,7 +4,7 @@ A Proposal records a group of language-project changes from its first editable D
 
 ## From Draft to Proposal
 
-`new` starts a Draft, and `duplicate` starts one from existing Proposal content. A Draft can be edited and discarded. `finalize` writes an immutable revision and makes the Proposal `proposed`.
+`new` starts a Draft. A Draft can be edited and discarded. `finalize` writes an immutable revision and makes the Proposal `proposed`.
 
 `reopen --proposal <id>` copies a finalized Proposal into a new Draft with the same Proposal ID. Editing that Draft does not rewrite the old revision. Finalizing it writes a new revision and returns the Proposal to `proposed`. Discarding a reopened Draft restores the previously finalized content; discarding a new Draft removes it.
 
@@ -22,7 +22,7 @@ In the window, Undo or a staged parse on a `proposed` Proposal reopens it as a D
 
 `defer` moves a `proposed` Proposal to `deferred`. `reject` accepts `proposed` or `deferred`. `supersede` accepts `proposed`, `deferred` or `rejected`. `reopen --proposal` can create a Draft from any finalized status except `applied`; finalizing the Draft makes the Proposal `proposed` again.
 
-`reject --proposal` and `delete --proposal` are Released person commands and are not agent tools. Most other lifecycle commands (`reopen --proposal`, `duplicate`, `discard-draft`, `discard-empty-drafts`, `defer`, `supersede`) are on the Autonomous surface, enabled with `MOTIF_AUTONOMOUS=1` or `--autonomous`; Proposal-by-ID `apply` is Released and needs no setting (`MOTIF_AUTONOMOUS=1` or `--autonomous` makes it an Autonomous-mode Apply); `new` and `finalize` are Released and assistant-eligible. `apply --all-pending`, which FieldWorks calls, is also Released. The window offers Review changes and Apply without either setting.
+`reject --proposal` and `delete --proposal` are Released person commands and are not agent tools. Most other lifecycle commands (`reopen --proposal`, `discard-draft`, `defer`, `supersede`) are on the Autonomous surface, enabled with `MOTIF_AUTONOMOUS=1` or `--autonomous`; Proposal-by-ID `apply` is Released and needs no setting (`MOTIF_AUTONOMOUS=1` or `--autonomous` makes it an Autonomous-mode Apply); `new` and `finalize` are Released and assistant-eligible. `apply --all-pending`, which FieldWorks calls, is also Released. The window offers Review changes and Apply without either setting.
 
 There is no `approve` command or approval status. Apply depends on evidence, not a person's approval. Status commands do not themselves apply changes.
 

@@ -60,11 +60,7 @@ public sealed class SameProjectApplyConcurrencyTests(PristineProjectFixture pris
                 CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-                path, added.Value!.DraftId!, added.Value.Revision, [word]),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        Assert.True(measured.Value!.EvidenceComplete);
+        await DraftTrials.RunAsync(path, added.Value!.DraftId!, [word], runner);
 
         var first = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");
         var second = CliProcess.Start(runner.Options, "apply", "--all-pending", "--project", path, "--json");

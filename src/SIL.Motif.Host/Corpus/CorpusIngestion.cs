@@ -62,8 +62,8 @@ public sealed class CorpusIngestion
         if (_store.Exists(corpusId))
         {
             throw new InvalidOperationException(
-                $"Corpus '{corpusId}' already exists. Add documents to it rather than recreating it — " +
-                "replacing it would orphan every Assessment computed over the old contents.");
+                $"Corpus '{corpusId}' already exists, and replacing it would orphan every " +
+                "Assessment computed over the old contents. Choose another id.");
         }
 
         var corpus = StoredCorpus.Create(corpusId, provenance);
@@ -110,19 +110,6 @@ public sealed class CorpusIngestion
             Attributes: metadata.Attributes);
 
         _store.Save(corpus.With(document));   // With() rejects a duplicate id before anything is written
-        return document;
-    }
-
-    /// <summary>Adds one pasted Document, preserving its exact text and supplied metadata.</summary>
-    public CorpusDocument AddPastedDocument(string corpusId, string text, DocumentMetadata metadata)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        ArgumentNullException.ThrowIfNull(metadata);
-        var corpus = _store.Load(corpusId) ?? throw new InvalidOperationException($"No corpus '{corpusId}'.");
-        var bytes = new UTF8Encoding(false, true).GetBytes(text);
-        var document = new CorpusDocument(metadata.DocumentId, metadata.Title, new DocumentSource.Paste(), text,
-            Sha256Hex(bytes), _clock.GetUtcNow(), metadata.Licence, metadata.Capabilities, metadata.Attributes);
-        _store.Save(corpus.With(document));
         return document;
     }
 

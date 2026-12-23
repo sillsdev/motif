@@ -1,6 +1,9 @@
+using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -8,51 +11,21 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
+public sealed class EmptyDraftCleanupTests(PristineProjectFixture pristine)
 {
     private const string Version = "0.1.0";
 
     [Fact]
-    public void EmptyDraftsGoAndADraftWithChangesStays()
+    public void ARefusedBatchDiscardsADraftThatHoldsNothing()
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        foreach (var name in new[] { "orphan-a", "orphan-b", "work" })
-            Assert.True(ProposalCommands.New(new(path, Version, name, null), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "work",
-            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, NewLangProjFixture.AnalysisTag, "gloss"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "orphan", null), TestActors.Person).Succeeded);
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version), TestActors.Person);
+        var refused = RefusedBatch(path, "orphan");
 
-        Assert.True(outcome.Succeeded);
-        Assert.Equal(["orphan-a", "orphan-b"], outcome.Value!.Discarded.Order(StringComparer.Ordinal));
-        Assert.Empty(outcome.Value.Kept);
-        Assert.True(ProposalCommands.New(new(path, Version, "orphan-a", null), TestActors.Person).Succeeded);
-        Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "work", null), TestActors.Person).Refusal?.Code);
-    }
-
-    [Fact]
-    public void APrefixLimitsWhichEmptyDraftsAreConsidered()
-    {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        foreach (var name in new[] { "chain-1", "other" })
-            Assert.True(ProposalCommands.New(new(path, Version, name, null), TestActors.Person).Succeeded);
-
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version, "chain-"), TestActors.Person);
-
-        Assert.Equal(["chain-1"], outcome.Value!.Discarded);
-        Assert.Equal("draft.name-collision", ProposalCommands.New(new(path, Version, "other", null), TestActors.Person).Refusal?.Code);
-    }
-
-    [Fact]
-    public void NothingToDiscardSucceedsWithAnEmptyList()
-    {
-        string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new DiscardEmptyDraftsRequest(path, Version), TestActors.Person);
-        Assert.True(outcome.Succeeded);
-        Assert.Empty(outcome.Value!.Discarded);
+        Assert.Contains("was discarded", refused.Message, StringComparison.Ordinal);
+        Assert.True(ProposalCommands.New(new(path, Version, "orphan", null), TestActors.Person).Succeeded);
     }
 
     [Theory]
@@ -61,7 +34,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     [InlineData(true, true, null)]
     [InlineData(false, true, "Review agent")]
     [InlineData(true, true, "Review agent")]
-    public void AuthoredRationaleAndCommentsAreKeptAndReported(bool rationale, bool comment, string? authorLabel)
+    public void ARefusedBatchKeepsADraftWithAuthoredRationaleOrComments(bool rationale, bool comment, string? authorLabel)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
@@ -74,14 +47,9 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
             Assert.True(ProposalComments.Add(new(path, Version, id, "Keep the source citations.", "Alex", authorLabel))
                 .Succeeded);
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version), TestActors.Person);
+        var refused = RefusedBatch(path, "planned-work");
 
-        Assert.True(outcome.Succeeded);
-        Assert.Empty(outcome.Value!.Discarded);
-        var kept = Assert.Single(outcome.Value.Kept);
-        Assert.Equal("planned-work", kept.DraftName);
-        Assert.Equal("draft.authored-content", kept.Code);
-        Assert.Contains("Rationale or Comments", kept.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("was discarded", refused.Message, StringComparison.Ordinal);
         using var database = ProjectMotifDatabase.Open(path);
         var record = new ProposalRepository(database).GetDraft("planned-work");
         Assert.Equal(id, record.ProposalId.Value);
@@ -99,7 +67,7 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PicturesOnTheProposalOrItsCommentsAreKeptAndReported(bool onComment)
+    public void ARefusedBatchKeepsADraftWithPicturesOnItOrItsComments(bool onComment)
     {
         string path;
         using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
@@ -120,14 +88,9 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         Assert.True(before.Succeeded, before.Refusal?.Message);
         var storedBytes = Convert.FromBase64String(Assert.IsType<string>(before.Value!.DataBase64));
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version), TestActors.Person);
+        var refused = RefusedBatch(path, "pictured");
 
-        Assert.True(outcome.Succeeded);
-        Assert.Empty(outcome.Value!.Discarded);
-        var kept = Assert.Single(outcome.Value.Kept);
-        Assert.Equal("pictured", kept.DraftName);
-        Assert.Equal("draft.authored-content", kept.Code);
-        Assert.Contains("pictures", kept.Reason, StringComparison.Ordinal);
+        Assert.DoesNotContain("was discarded", refused.Message, StringComparison.Ordinal);
         using var database = ProjectMotifDatabase.Open(path);
         Assert.Equal(id, new ProposalRepository(database).GetDraft("pictured").ProposalId.Value);
         var pictures = new ProposalPictureRepository(database);
@@ -178,11 +141,9 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
         var repository = new ProposalRepository(database);
         var before = repository.GetDraft("reopened");
 
-        var outcome = ProposalCommands.DiscardEmptyDrafts(new(path, Version), TestActors.Person);
+        var refused = RefusedBatch(path, "reopened");
 
-        Assert.True(outcome.Succeeded);
-        Assert.Empty(outcome.Value!.Discarded);
-        Assert.Empty(outcome.Value.Kept);
+        Assert.DoesNotContain("was discarded", refused.Message, StringComparison.Ordinal);
         Assert.NotNull(before.IntentDigest);
         Assert.Equal(before, repository.GetDraft("reopened"));
         Assert.NotNull(Assert.Single(repository.ListDrafts()).IntentDigest);
@@ -239,5 +200,16 @@ public sealed class DiscardEmptyDraftsTests(PristineProjectFixture pristine)
             beforeEvidenceRemoved: null, emptyDraftId: listed.ProposalId));
 
         Assert.Single(ProposalCommands.DeserializeDraft(repository.GetDraft("composing").ProposalJson!).Operations);
+    }
+
+    private static Refusal RefusedBatch(string path, string draftName)
+    {
+        var intents = JsonSerializer.Serialize(new[]
+        {
+            new { verb = "compose-author-phoneme", intent = new { name = "again", representations = new[] { "a" } } },
+        });
+        var outcome = ProposalCommands.ComposeBatch(new(path, Version, draftName, intents), TestActors.Person);
+        Assert.False(outcome.Succeeded);
+        return outcome.Refusal!;
     }
 }
