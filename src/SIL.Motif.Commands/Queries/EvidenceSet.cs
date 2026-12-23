@@ -42,6 +42,9 @@ public sealed record EvidenceSet(
     IReadOnlyList<string> MeasuredWords,
     EvidenceOrigin Origin)
 {
+    /// <summary>A Trial's Coverage Assessments in its writing systems other than the root's.</summary>
+    public IReadOnlyList<string> OtherWritingSystemRootIds { get; init; } = [];
+
     /// <summary>Creates a project evidence set from the exact components selected by its resolver.</summary>
     public static EvidenceSet FromProject(BaselineToken baseline, string? rootAssessmentId,
         IReadOnlyList<string> replacementAssessmentIds, IReadOnlyDictionary<string, string> measurementIds,
@@ -71,6 +74,11 @@ public sealed record EvidenceSet(
             .Where(pair => pair.Key != AssessmentKinds.Coverage)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         return new EvidenceSet(trial.Baseline, root, [], measurements, trial.GrammarCheckId, trial.Words,
-            new EvidenceOrigin(EvidenceOriginKind.Trial, trial.ProposalId, trial.IntentDigest, trial.JobId));
+            new EvidenceOrigin(EvidenceOriginKind.Trial, trial.ProposalId, trial.IntentDigest, trial.JobId))
+        {
+            OtherWritingSystemRootIds = [.. (trial.WritingSystems ?? [])
+                .Select(side => side.AssessmentIds.GetValueOrDefault(AssessmentKinds.Coverage))
+                .OfType<string>().Where(id => id != root)],
+        };
     }
 }

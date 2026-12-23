@@ -28,6 +28,25 @@ public sealed record DeclaredRetargets(
             parse.Analyses.Any(actual => MorphologyCorrectness.Matches(actual, expected)));
     }
 
+    /// <summary>
+    /// The approved analysis as the declared replacements leave it, or null when they do not retarget it.
+    /// </summary>
+    /// <param name="analysisId">The approved analysis.</param>
+    /// <param name="before">Its morphology before the Proposal.</param>
+    public ApprovedMorphology? Retargeted(string analysisId, ApprovedMorphology before)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        if (!ByAnalysis.TryGetValue(analysisId, out var positions) ||
+            positions.Any(pair => pair.Key < 0 || pair.Key >= before.Morphs.Count ||
+                before.Morphs[pair.Key].Form != pair.Value.RetiredForm))
+            return null;
+        return before with
+        {
+            Morphs = [.. before.Morphs.Select((morph, index) =>
+                positions.TryGetValue(index, out var declared) ? morph with { Form = declared.Replacement } : morph)],
+        };
+    }
+
     private static bool IsRetargetOf(ApprovedMorphology after, ApprovedMorphology before,
         IReadOnlyDictionary<int, DeclaredRetarget> positions)
     {

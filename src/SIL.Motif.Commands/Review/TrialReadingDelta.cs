@@ -277,6 +277,9 @@ public static class TrialReadingDelta
             IReadOnlyList<ReadingDeltaForm>, ReadingDeltaCounts) Parts() =>
             (Unmeasured, Limitations, MeasuredWords, DeclaredSets, DeclaredProblem, Job, Forms, Counts);
 
+        /// <summary>The deltas of each writing system before they are joined into <see cref="Forms"/>.</summary>
+        internal IReadOnlyList<IReadOnlyList<ReadingDeltaForm>>? Sides { get; init; }
+
         /// <summary>Words rejected by the phoneme inventory on the after side only.</summary>
         internal IReadOnlySet<string> RejectedByProposal { get; init; } = new HashSet<string>();
 
@@ -471,7 +474,7 @@ public static class TrialReadingDelta
         TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), beforeWords);
         TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), afterWords);
 
-        var inputs = new List<ReadingDeltaInput>();
+        var inputsByWs = new List<List<ReadingDeltaInput>>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
         var unfinishedForms = new HashSet<string>(StringComparer.Ordinal);
         var identityUnavailableForms = new HashSet<string>(StringComparer.Ordinal);
@@ -480,10 +483,17 @@ public static class TrialReadingDelta
         var rejectedBoth = new HashSet<string>(StringComparer.Ordinal);
         var segmented = new HashSet<string>(StringComparer.Ordinal);
 
+        var approvedWords = declaredSets.SelectMany(set => set.Words)
+            .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+        var absent = new HashSet<string>(StringComparer.Ordinal);
+
         foreach (var (wsKey, formsSet) in targetsByWs.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             var ws = wsKey.Length == 0 ? null : wsKey;
             var hasExactDispatch = partitionsWithDispatch.Contains(wsKey);
+            var inputs = new List<ReadingDeltaInput>();
+            var unjudged = new HashSet<string>(StringComparer.Ordinal);
+            var missing = new List<string>();
             foreach (var form in formsSet.Order(StringComparer.Ordinal))
             {
                 beforeWords.TryGetValue((ws, form), out var bWord);
@@ -501,12 +511,17 @@ public static class TrialReadingDelta
                 afterWords.TryGetValue((ws, form), out var aWord);
                 var aDispatched = aWord is not null;
 
-                if (!bDispatched && !aDispatched) continue;
-
                 var normalized = form.Normalize(NormalizationForm.FormC);
+                if (!bDispatched && !aDispatched)
+                {
+                    // Only the report's own case says a writing system should hold the word; declared words are sought in all.
+                    if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) missing.Add(normalized);
+                    continue;
+                }
+
                 if (!bDispatched || !TrialReviewEvidence.IsWordComplete(bWord) || !aDispatched || !TrialReviewEvidence.IsWordComplete(aWord))
                 {
-                    unmeasured.Add(normalized);
+                    unjudged.Add(normalized);
                     unfinishedForms.Add(normalized);
                     continue;
                 }
@@ -514,7 +529,7 @@ public static class TrialReadingDelta
                 if (!TrialReviewEvidence.TryReadLexiconReadings(bWord?.Morphology, out var oldReadings) ||
                     !TrialReviewEvidence.TryReadLexiconReadings(aWord?.Morphology, out var currentReadings))
                 {
-                    unmeasured.Add(normalized);
+                    unjudged.Add(normalized);
                     identityUnavailableForms.Add(normalized);
                     continue;
                 }
@@ -535,17 +550,27 @@ public static class TrialReadingDelta
                 (oldRejected && newRejected ? rejectedBoth : segmented).Add(normalized);
                 inputs.Add(new ReadingDeltaInput(normalized, caseKey, isNegative, oldReadings, currentReadings));
             }
+            // Another spelling of this writing system may cover a word; another writing system never does.
+            unjudged.ExceptWith(inputs.Select(item => item.Word));
+            unmeasured.UnionWith(unjudged);
+            var covered = inputs.Select(item => item.Word).ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+            absent.UnionWith(missing.Where(word => !covered.Contains(word)));
+            inputsByWs.Add(inputs);
         }
 
-        var measuredWords = inputs.Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
-        unmeasured.ExceptWith(measuredWords);
+        var measuredWords = inputsByWs.SelectMany(inputs => inputs).Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
+        // Fold case as coverage does: another writing system's spelling must not measure this one's word.
+        var measuredFolded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+        unmeasured.UnionWith(absent.Where(measuredFolded.Contains));
         if (unfinishedForms.Overlaps(unmeasured)) limitations.Add("form-unfinished");
         if (identityUnavailableForms.Overlaps(unmeasured)) limitations.Add("reading-identity-unavailable");
 
         // Only declared gold sets are approved words; every other measured word stays under the doubled cap.
         var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
         var merges = EntryMerges(database, handle, limitations);
-        var forms = ReadingDeltaBuilder.MarkCompetingParses(ReadingDeltaBuilder.Compute(inputs, merges), goldWords, TrialCoverage.Comparer(options.KeepCase));
+        var perWritingSystem = inputsByWs.Select(inputs => ReadingDeltaBuilder.MarkCompetingParses(
+            ReadingDeltaBuilder.Compute(inputs, merges), goldWords, TrialCoverage.Comparer(options.KeepCase))).ToArray();
+        IReadOnlyList<ReadingDeltaForm> forms = [.. perWritingSystem.SelectMany(side => side)];
         // The Baseline opens for pattern cover once per read, and only for a read that judges or reports doubles.
         if (patterns)
         {
@@ -553,6 +578,16 @@ public static class TrialReadingDelta
             forms = marked.Forms;
             if (marked.Limitation is not null) limitations.Add(marked.Limitation);
         }
+
+        // Pattern cover keeps the order, so each writing system's forms are cut back out before they are joined.
+        var sides = new List<IReadOnlyList<ReadingDeltaForm>>();
+        var start = 0;
+        foreach (var side in perWritingSystem)
+        {
+            sides.Add([.. forms.Skip(start).Take(side.Count)]);
+            start += side.Count;
+        }
+        forms = SharedSpelling.Join(forms);
 
         var measuredTotal = forms.Count;
         var parsedBeforeTotal = forms.Count(form => form.BeforeCount > 0);
@@ -572,7 +607,7 @@ public static class TrialReadingDelta
             forms.Sum(form => form.Added.Sum(item => item.Count)), unmeasured.Count, forms.Sum(form => form.SenseChanged))
         { NewCompetingParse = Count(forms, ReadingDeltaClasses.NewCompetingParse), EntryMerged = forms.Sum(form => form.EntryMerged) };
         return new Measured(unmeasured, limitations, measuredWords, declaredSets, declaredProblem, jobFacts, forms, counts)
-        { RejectedByProposal = rejectedByProposal, RejectedBoth = rejectedBoth, Segmented = segmented };
+        { Sides = sides, RejectedByProposal = rejectedByProposal, RejectedBoth = rejectedBoth, Segmented = segmented };
     }
 
     private static bool HoldsSparseDetail(MotifDatabase database, string reportId)
@@ -701,7 +736,7 @@ public static class TrialReadingDelta
             IReadOnlyList<ReadingCoverageGap> gaps = declaredGaps;
             var problem = NotCurrent(database, handle, request, counts) ?? declaredProblem ?? job.Problem;
             var gate = new TrialExpectationCheck.GateContext(resolved, job.IntendedLosses, job.GoldDoubled,
-                InventoryGap(measured, options.KeepCase));
+                InventoryGap(measured, options.KeepCase)) { Sides = measured.Sides, Unjudged = measured.Unmeasured };
             var judged = TrialExpectationCheck.Evaluate(forms, counts, expectations, retired, added, aliases, options.KeepCase,
                 gaps, gate, problem, job.Sources);
             held = judged.Result;

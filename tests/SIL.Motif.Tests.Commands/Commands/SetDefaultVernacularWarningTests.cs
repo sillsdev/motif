@@ -11,7 +11,6 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
-using SIL.WritingSystems;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -267,45 +266,11 @@ public sealed class SetDefaultVernacularWarningTests(PristineProjectFixture pris
     }
 }
 
-/// <summary>Runs alone because it uninitializes SLDR, which every other test's writing-system lookups share.</summary>
-[CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class UninitializedSldrCollection
+public sealed class AddVernacularSlotKeyTests
 {
-    public const string Name = "Uninitialized SLDR";
-}
-
-/// <summary>A Draft is finalized in a process that has opened no project cache, so nothing has initialized SLDR.</summary>
-[Collection(UninitializedSldrCollection.Name)]
-public sealed class AddVernacularFinalizeTests(PristineProjectFixture pristine) : IClassFixture<PristineProjectFixture>
-{
-    private const string Version = "0.1.0";
-
     private static OperationEnvelope Add(string tag) => new(CanonicalId.Mint(),
         LangProjectVernacularWritingSystemOperationKinds.AddVernacular, target: CanonicalId.FromGuid(Guid.NewGuid()),
         after: JsonSerializer.SerializeToElement(new { ws = tag }), rationale: "slot key");
-
-    [Fact]
-    public void FinalizingAnAddWritingSystemDraftSucceedsWithSldrUninitialized()
-    {
-        using var cache = pristine.NewScratch();
-        var path = cache.ProjectId.Path;
-        cache.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, "addws", "Add ws"), TestActors.Person).Succeeded);
-        var composed = ProposalCommands.Compose(new(path, Version, "addws",
-            [new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null)], null), TestActors.Person);
-        Assert.True(composed.Succeeded, composed.Refusal?.Message);
-        Assert.True(DraftRationale.Write(path, Version, "addws", "Adds ta-Latn so the grammar can be written in a phonemic script.").Succeeded);
-        Sldr.Cleanup();
-        try
-        {
-            var finalized = DraftRationale.Finalize(new(path, Version, "addws"));
-            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        }
-        finally
-        {
-            FwDataProjectLoader.EnsureSldr();
-        }
-    }
 
     [Fact]
     public void TheSlotKeyAgreesWithWhatApplyCanonicalizesAndSoCatchesAnAliasPair()

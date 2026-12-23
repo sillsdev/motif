@@ -71,6 +71,19 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
     }
 
     [Fact]
+    public void EachWritingSystemIsComparedWithItsOwnBeforeRun()
+    {
+        using var fixture = new Fixture(_root);
+        fixture.AddSecondWritingSystemThatLosesMutu();
+
+        var produced = ProposalDifferenceCommands.Produce(fixture.ProduceRequest());
+
+        Assert.True(produced.Succeeded, produced.Refusal?.Message);
+        var mutu = Assert.Single(produced.Value!.Words, word => word.Word == "mutu");
+        Assert.DoesNotContain(ProposalDifferenceBucket.Overgeneration, mutu.Buckets);
+    }
+
+    [Fact]
     public void ShowFiltersToCouldBeBadWordsAndPagesTheMatches()
     {
         using var fixture = new Fixture(_root);
@@ -725,6 +738,27 @@ public sealed partial class ProposalDifferenceCommandsTests : IDisposable
                 baselineToken = Token, assessmentIds = new[] { "after" }, allWords = false,
             }, MotifJson.CreateOptions()));
             return job.JobId;
+        }
+
+        // The first writing system gains a parse of mutu; the second, which held it before, parses it no more.
+        public void AddSecondWritingSystemThatLosesMutu()
+        {
+            var assessments = new AssessmentRepository(Database);
+            Record(assessments, "before-second", null, null, [Word("mutu", 1, Reading(FormB))]);
+            Record(assessments, "after-second", CanonicalId.Parse(ProposalId), _trialDigest, [Word("mutu", 1)]);
+            var options = MotifJson.CreateOptions();
+            Sql("UPDATE Jobs SET ResultJson=json_set(ResultJson, '$.assessmentIds', json('[\"after\",\"after-second\"]'), " +
+                "'$.reviewAfter', json('" + JsonSerializer.Serialize(new[]
+                {
+                    new ReviewAfterPartition("en", [], ["after"]),
+                    new ReviewAfterPartition("es", [], ["after-second"]),
+                }, options) + "'))");
+            Sql("UPDATE JobPayloads SET InputJson=json_set(InputJson, '$.baselineAssessmentIds', " +
+                "json('[\"before\",\"before-second\"]'), '$.reviewBaselines', json('" + JsonSerializer.Serialize(new[]
+                {
+                    new ReviewBaselinePartition("en", [], ["before"]),
+                    new ReviewBaselinePartition("es", [], ["before-second"]),
+                }, options) + "'))");
         }
 
         public void CompleteTrial(string jobId)

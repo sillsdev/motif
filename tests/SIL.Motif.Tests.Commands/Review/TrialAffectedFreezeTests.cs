@@ -173,6 +173,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         using (var cache = pristine.NewScratch())
         {
             SeededProject.SeedText(cache, pristine.Seed);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.FirstForm);
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             projectPath = cache.ProjectId.Path;
         }
@@ -228,6 +229,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         {
             langProjectId = cache.LangProject.Guid;
             vernWs = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path);
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             projectPath = cache.ProjectId.Path;
         }
@@ -290,6 +292,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         using (var cache = pristine.NewScratch())
         {
             SeededProject.SeedText(cache, pristine.Seed);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.FirstForm);
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             projectPath = cache.ProjectId.Path;
         }
@@ -355,6 +358,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         using (var cache = pristine.NewScratch())
         {
             SeededProject.SeedText(cache, pristine.Seed);
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, SeededProject.FirstForm);
             new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
             projectPath = cache.ProjectId.Path;
         }

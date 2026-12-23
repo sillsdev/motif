@@ -4,11 +4,6 @@
     "description": "Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.",
     "source": "Authored from the agent activity log contract."
   },
-  "add-document": {
-    "title": "Add a Corpus Document",
-    "description": "Reads one source file or URL into a named Corpus Document and records its origin and licence details. Use it to preserve where an individual Document came from.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "add-set-gloss": {
     "title": "Set a sense gloss",
     "description": "Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.",
@@ -2500,19 +2495,11 @@
   },
   "discard-draft": {
     "title": "Discard a Draft",
-    "description": "Deletes a Draft that was never finalized, with its Trial jobs and their evidence, and frees its name; a reopened Draft is reverted instead. The pending-changes Draft, a running Trial, pinned or cited evidence and a changed --revision keep the Draft. Over MCP a caller may discard only a Draft it created, and a refusal names the creator.",
+    "description": "Deletes a Draft that was never finalized, with its Rationale, Comments, pictures, Trial jobs and their evidence, and frees its name; a reopened Draft is reverted instead. The pending-changes Draft, a running Trial, pinned or cited evidence and a changed --revision keep the Draft. Over MCP a caller may discard only a Draft it created, and a refusal names the creator.",
     "source": "Authored from the typed command contract.",
     "fields": {
       "draft": "The name of the Draft to discard.",
       "revision": "Optional Draft revision; the discard is refused if the Draft has changed since."
-    }
-  },
-  "discard-empty-drafts": {
-    "title": "Discard empty drafts",
-    "description": "Removes every Draft that was never finalized and holds no changes, such as the ones a failed compose leaves after a new. A Draft with changes, a Rationale or Comments, a Finalized or reopened Draft, or one that cannot be discarded is kept and listed with the reason. Over MCP only the caller's own Drafts are discarded.",
-    "source": "Authored from the typed command contract.",
-    "fields": {
-      "prefix": "Optional text; only Drafts whose name starts with it are considered."
     }
   },
   "disposition list": {
@@ -3290,35 +3277,10 @@
     "description": "Reads a bounded page of word places from a published Source index: a Paratext chapter or a FieldWorks Text. Missing or stale indexes require a refresh; reads never rebuild them and approved state is unavailable.",
     "source": "Hand-written from the Source Passage read contract."
   },
-  "source remove": {
-    "title": "Remove a Source",
-    "description": "Stages a Source as Removed in the pending changes; the item and its id stay in the list.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
-  "source restore": {
-    "title": "Restore a Source",
-    "description": "Stages a Removed Source as Active in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
-  "source set-context": {
-    "title": "Change a Source's Context",
-    "description": "Stages the books and chapters a Source covers in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
   "source set-folder": {
     "title": "Record a Source's folder",
     "description": "Records the Paratext folder of a Source on this machine. Local and instant: no Draft, nothing synced.",
     "source": "Hand-written from the SourceLocalCommand behavior."
-  },
-  "source set-name": {
-    "title": "Rename a Source",
-    "description": "Stages a new display name for a Source in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
-  "source set-versification": {
-    "title": "Change a Source's versification",
-    "description": "Stages a new versification for a Source in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
   },
   "source show": {
     "title": "Show one Source",

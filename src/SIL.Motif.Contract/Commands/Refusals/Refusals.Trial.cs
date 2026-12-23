@@ -4,11 +4,8 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
-    public const string TrialChangesChanged = "trial.changes-changed";
-    public const string TrialMeasurementIncomplete = "trial.measurement-incomplete";
     /// <summary>The newest Trial identity cannot fit the compact live response.</summary>
     public const string TrialLatestTooLarge = "trial.latest-too-large";
-    public const string TrialNothingPending = "trial.nothing-pending";
     /// <summary>The Baseline changed after the Trial's review inputs were captured.</summary>
     public const string TrialReviewBaselineChanged = "trial.review-baseline-changed";
     /// <summary>The <c>--out</c> file of a Trial's rows could not be written.</summary>
@@ -59,10 +56,7 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsTrial() =>
     [
-        Spec(RefusalCodes.TrialChangesChanged, FailureReason.Refused),
-        Spec(RefusalCodes.TrialMeasurementIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.TrialLatestTooLarge, FailureReason.Refused),
-        Spec(RefusalCodes.TrialNothingPending, FailureReason.Refused),
         Spec(RefusalCodes.TrialProposalGone, FailureReason.NotFound),
         Spec(RefusalCodes.TrialReviewBaselineChanged, FailureReason.Refused),
         Spec(RefusalCodes.TrialRowsOutUnwritable, FailureReason.InvalidArgument),

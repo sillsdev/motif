@@ -30,16 +30,3 @@ public sealed record ApplyProposalRequest(
     string ProjectPath, string ProposalId, string? ExpectedRevision, [property: JsonIgnore(Condition = JsonIgnoreCondition.Always)] Actor Actor, ApplyAttribution? Attribution = null,
     bool NoBackground = false, bool Force = false,
     bool NoTrial = false, TimeSpan? LockWait = null);
-
-/// <summary>Measures the selected words against one exact pending revision.</summary>
-/// <param name="ProjectPath">The FieldWorks project whose pending changes will be measured.</param>
-/// <param name="DraftId">The expected Draft identity, or <see langword="null"/> to use the current Draft.</param>
-/// <param name="Revision">The expected revision, or <see langword="null"/> to use the current revision.</param>
-/// <param name="Words">The words to include in the Trial.</param>
-/// <param name="BeforeCorrectnessAssessmentId">The earlier Correctness Assessment used for comparison, if any.</param>
-public sealed record MeasurePendingRequest(
-    string ProjectPath,
-    string? DraftId,
-    string? Revision,
-    IReadOnlyList<string> Words,
-    string? BeforeCorrectnessAssessmentId = null);

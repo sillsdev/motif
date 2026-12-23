@@ -254,14 +254,24 @@ public static class ProposalDifferenceCommands
             if (!trial.AssessmentIds.TryGetValue(AssessmentKinds.Coverage, out var afterId))
                 return Refuse("difference.no-parse-assessment", FailureReason.Refused,
                     "The Trial recorded no Coverage Assessment, so there are no parses to compare.");
-            var after = assessments.GetSelected(afterId);
-            var recorded = (input.BaselineAssessmentIds ?? []).Select(assessments.GetSelected).ToArray();
-            var before = BeforeEvidenceMerge.Merge(recorded.Where(record =>
-                record.Kind == AssessmentKinds.Coverage && record.Assessor == after.Assessor &&
-                BeforeAssessmentReuse.MatchesBaseline(database, record, after)).ToArray(), after);
-            var noBefore = NoBeforeMessage(recorded, before, after);
-            if (noBefore is not null)
-                return Refuse("difference.no-before", FailureReason.Refused, noBefore);
+            // A Trial over several writing systems is compared one writing system at a time, then joined.
+            var writingSystems = trial.WritingSystems?.Where(side => side.AssessmentIds.ContainsKey(AssessmentKinds.Coverage))
+                .Select(side => (Id: side.WritingSystemId, AfterId: side.AssessmentIds[AssessmentKinds.Coverage]))
+                .ToArray() ?? [(Id: (string?)null, AfterId: afterId)];
+            var sides = new List<(AssessmentRecord? Before, AssessmentRecord After)>();
+            foreach (var side in writingSystems)
+            {
+                var measured = assessments.GetSelected(side.AfterId);
+                var recorded = WritingSystemEvidence.BeforeRunIds(input, side.Id).Select(assessments.GetSelected).ToArray();
+                var earlier = BeforeEvidenceMerge.Merge(recorded.Where(record =>
+                    record.Kind == AssessmentKinds.Coverage && record.Assessor == measured.Assessor &&
+                    BeforeAssessmentReuse.MatchesBaseline(database, record, measured)).ToArray(), measured);
+                var noBefore = NoBeforeMessage(recorded, earlier, measured);
+                if (noBefore is not null)
+                    return Refuse("difference.no-before", FailureReason.Refused, noBefore);
+                sides.Add((earlier, measured));
+            }
+            var (before, after) = WritingSystemEvidence.Worst(sides);
 
             var key = ProjectWorkspaceKey.Compute(project);
             var baselines = new BaselineRepository(database);

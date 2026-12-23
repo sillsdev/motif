@@ -57,13 +57,20 @@ public enum TrialWordScope
     AllWords,
 }
 
+/// <summary>The Assessments one writing system's words were measured by.</summary>
+/// <param name="WritingSystemId">The writing system, or null when the words named none.</param>
+/// <param name="AssessmentIds">Its Assessment ids keyed by kind.</param>
+public sealed record TrialWritingSystem(string? WritingSystemId, IReadOnlyDictionary<string, string> AssessmentIds);
+
 /// <summary>One Proposal's latest Trial and the evidence it produced.</summary>
 /// <param name="JobId">The durable Trial job id.</param>
 /// <param name="ProposalId">The Proposal identity carried by the Trial.</param>
 /// <param name="IntentDigest">The Proposal content measured by the Trial.</param>
 /// <param name="Baseline">The Baseline measured by the Trial, or the current Baseline while it is queued.</param>
 /// <param name="DryRun">The Trial's published Dry Run, when it has reached that step.</param>
-/// <param name="AssessmentIds">The completed Trial's Assessment ids keyed by kind.</param>
+/// <param name="AssessmentIds">
+/// The completed Trial's Assessment ids keyed by kind; over several writing systems, those of the last one.
+/// </param>
 /// <param name="Words">The words selected by the Trial's Assessment scope.</param>
 /// <param name="AllWords">Whether the Trial explicitly selected all wordforms.</param>
 /// <param name="Limits">The Trial's optional per-word limits.</param>
@@ -84,6 +91,12 @@ public sealed record TrialRecord(
     DateTimeOffset? CompletedUtc,
     TrialFreshness Freshness)
 {
+    /// <summary>
+    /// Every writing system's Assessments, for a Trial that measured words in more than one; otherwise null.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TrialWritingSystem>? WritingSystems { get; init; }
+
     /// <summary>
     /// The digest of the Proposal's Answers, canonically ordered. <c>intentDigest</c> covers the Proposal's grammar operations
     /// only; Answers are excluded from it, so recording one never makes a Trial or Dry Run stale.

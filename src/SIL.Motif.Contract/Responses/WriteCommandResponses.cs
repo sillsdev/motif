@@ -17,16 +17,6 @@ public sealed record CorpusAddedResponse(
     string TokeniserVersion,
     string DerivationNote);
 
-/// <summary>One Document added to a Corpus, from a file on disk or a URL retrieved.</summary>
-public sealed record CorpusDocumentAddedResponse(
-    string CorpusId,
-    string DocumentId,
-    string Title,
-    string Source,
-    long CharacterCount,
-    string ContentSha256,
-    string? Licence);
-
 /// <summary>
 /// A whole corpus bundle ingested as a new Corpus. <see cref="DerivationRestrictions"/> and
 /// <see cref="AccuracyClaimsNote"/> are the same two prose lines the bundle option of <c>source add</c> has always

@@ -64,27 +64,4 @@ public sealed class AgentApprovalCliTests : IDisposable
         if (mode == "person") Assert.Equal(0, result.ExitCode);
         else Assert.Contains("compose.approve-person-only", result.Output + result.Error);
     }
-
-    [Theory]
-    [InlineData(AnalysisChangeKinds.Approve, true)]
-    [InlineData(AnalysisChangeKinds.Reject, true)]
-    [InlineData(AnalysisChangeKinds.Approve, false)]
-    public void PutPendingChangeIsRefusedToAnAutonomousCallerWithDeveloperCommandsOn(string kind, bool autonomous)
-    {
-        var (project, text) = Seeded();
-        var pending = CliInProcess.Run(_workerRoot, null, true, "pending-changes", "--project", project, "--json");
-        Assert.True(pending.ExitCode == 0, pending.FailureDetails);
-        var revision = JsonDocument.Parse(pending.Output).RootElement.GetProperty("revision").GetString()!;
-        var start = CliProcess.CreateStartInfo(_workerRoot, null, true);
-        if (autonomous) start.Environment["MOTIF_AUTONOMOUS"] = "1";
-
-        var put = CliInProcess.Run(start, "put-pending-change", "--project", project,
-            "--expected-revision", revision, "--change-id", "cli-" + kind, "--kind", kind,
-            "--word", SeededProject.AnalysedWordForm,
-            "--wordform-id", CanonicalId.FromGuid(text.AnalysedWordformId).Value,
-            "--stored-analysis-id", CanonicalId.FromGuid(text.ApprovedAnalysisId).Value, "--json");
-
-        if (autonomous) Assert.Contains("agent.human-only", put.Output + put.Error);
-        else Assert.True(put.ExitCode == 0, put.Output + put.Error);
-    }
 }

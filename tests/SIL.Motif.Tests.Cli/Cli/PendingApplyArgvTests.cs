@@ -226,10 +226,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            path, added.Value!.DraftId!, added.Value.Revision, ["review-word"]),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["review-word"], runner);
         var later = ProposalCommands.New(new NewDraftRequest(path, "1.0", "later", "A later gloss"), TestActors.Person);
         Assert.True(later.Succeeded, later.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", "later",
@@ -341,38 +338,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public async Task MeasuringPendingChangesAfterAnOutsideSaveIsRefusedUntilANewCapture()
-    {
-        var (path, wordformId) = ReleasedProjectWithWord("review-word");
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "pending-refused-worker");
-        var runner = IsolatedRunner.Process(root, FakeParser.Copy(root));
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0",
-            PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision,
-            new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "review-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(added.Succeeded, added.Refusal?.Message);
-        new FieldWorksSimulator(path).AddWordform("outside-word");
-
-        // `trial --pending` uses ProcessRunnerLauncher.FromEnvironment directly, so the accepted run uses CliProcess.
-        Task<(int ExitCode, string Output, string Error)> InProcessCli(params string[] arguments) =>
-            CliInProcess.RunAsync(CliProcess.CreateStartInfo(runner.Options.Root, runner.Options.ParserPath, true, arguments));
-        async Task<(int ExitCode, string Output, string Error)> SubprocessCli(params string[] arguments)
-        {
-            var start = CliProcess.Start(runner.Options, arguments);
-            start.Environment[MotifSettings.DeveloperCommands] = "1";
-            return await CliProcess.RunAsync(start);
-        }
-
-        var refused = await InProcessCli("trial", "--pending", "--project", path, "--words", "review-word", "--wait", "--json");
-        Assert.NotEqual(0, refused.ExitCode);
-        Assert.Contains("change.refresh-required", refused.Error + refused.Output);
-        Assert.True((await InProcessCli("baseline", "capture", "--project", path, "--json")).ExitCode == 0);
-        var accepted = await SubprocessCli("trial", "--pending", "--project", path, "--words", "review-word", "--wait", "--json");
-        Assert.True(accepted.ExitCode == 0, accepted.Error + accepted.Output);
-    }
-
-    [Fact]
     public async Task ApplyAllPendingRefusesWhileTheProjectCarriesAReconciliationWarning()
     {
         var (path, _) = ReleasedProjectWithWord("marked-word");
@@ -453,10 +418,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "busy-apply-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            path, added.Value!.DraftId!, added.Value.Revision, ["busy-apply-word"]),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["busy-apply-word"], runner);
 
         using var held = new FieldWorksSimulator(path).Hold();
         using var noKick = TestPoints.SuppressKick.Set(true);
@@ -538,12 +500,6 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             });
             new FwDataProjectLoader().SavePrivate(editCache);
         }
-        File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddMinutes(1));
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var rechecked = PendingChanges.Recheck(new RecheckPendingChangesRequest(path, "1.0", added.Value!.Revision));
-        Assert.True(rechecked.Succeeded, rechecked.Refusal?.Message);
-        Assert.Equal("uncertain", Assert.Single(rechecked.Value!.FitSummary).Status);
-
         using var noKick = TestPoints.SuppressKick.Set(true);
         var (exitCode, output, error) = await CliInProcess.RunAsync(
             CliProcess.CreateStartInfo(root, null, false, "apply", "--all-pending", "--project", path, "--json"));
@@ -571,10 +527,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "reconciliation-word", OriginPage: "Texts")), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-            path, added.Value!.DraftId!, added.Value.Revision, ["reconciliation-word"]),
-            new Progress<MeasureProgress>(), CancellationToken.None, runnerLauncher: runner);
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
+        await DraftTrials.RunAsync(path, added.Value!.DraftId!, ["reconciliation-word"], runner);
 
         string databasePath;
         using (var database = ProjectMotifDatabase.Open(path))
@@ -761,6 +714,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
             sense = lexSense.Guid;
         });
         senseId = sense;
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(cache, cache.ProjectId.Path, word);
         new FwDataProjectLoader().Save(cache);
         return (cache.ProjectId.Path, wordformId);
     }

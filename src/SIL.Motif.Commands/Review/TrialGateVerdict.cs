@@ -56,17 +56,28 @@ internal static class TrialGateVerdict
 
     internal static TrialGateVerdictResult Judge(IReadOnlyList<ReadingDeltaForm> forms, IEnumerable<ResolvedGateSet> sets,
         IReadOnlyCollection<string> declaredLosses, bool retiredDeclared, bool keepCase,
-        IReadOnlyCollection<string>? goldDoubled = null)
+        IReadOnlyCollection<string>? goldDoubled = null) =>
+        Judge([forms], sets, declaredLosses, retiredDeclared, keepCase, goldDoubled, unjudged: null);
+
+    /// <summary>
+    /// Holds each writing system's deltas, one list apiece in <c>sides</c>, to the declared sets, so no writing system
+    /// answers for another. A word in <c>unjudged</c> was not finished by one of them.
+    /// </summary>
+    internal static TrialGateVerdictResult Judge(IReadOnlyList<IReadOnlyList<ReadingDeltaForm>> sides,
+        IEnumerable<ResolvedGateSet> sets, IReadOnlyCollection<string> declaredLosses, bool retiredDeclared, bool keepCase,
+        IReadOnlyCollection<string>? goldDoubled, IReadOnlyCollection<string>? unjudged)
     {
         // Every kind folds case exactly as coverage does, so a word coverage counted as measured is judged here.
         var comparer = TrialCoverage.Comparer(keepCase);
-        var byWord = new Dictionary<string, List<ReadingDeltaForm>>(comparer);
-        foreach (var form in forms)
-        {
-            var key = form.Word.Normalize(NormalizationForm.FormC);
-            if (!byWord.TryGetValue(key, out var group)) byWord[key] = group = [];
-            group.Add(form);
-        }
+        var byWord = new Dictionary<string, List<(int Side, ReadingDeltaForm Form)>>(comparer);
+        for (var side = 0; side < sides.Count; side++)
+            foreach (var form in sides[side])
+            {
+                var key = form.Word.Normalize(NormalizationForm.FormC);
+                if (!byWord.TryGetValue(key, out var group)) byWord[key] = group = [];
+                group.Add((side, form));
+            }
+        var unfinished = (unjudged ?? []).Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var declared = declaredLosses.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(comparer);
         var waived = new HashSet<string>(comparer);
         // Waivers are exact words, as the publisher and the rig compare them, whatever --keep-case says of the sets.
@@ -93,43 +104,44 @@ internal static class TrialGateVerdict
                     draftable = false;
                     continue;
                 }
-                // A never-form one spelling already parsed gains nothing when another spelling starts to.
-                var accepted = variants.Any(form => form.BeforeCount > 0);
-                foreach (var form in variants)
+                if (unfinished.Contains(key)) { Add("unmeasured", true, word); draftable = false; }
+                foreach (var (side, form) in variants)
                 {
-                var before = form.BeforeCount > 0;
-                var after = form.AfterCount > 0;
-                var changed = form.Classes.Contains(ReadingDeltaClasses.Changed);
-                switch (kind)
-                {
-                    case "gold":
-                        // Lost whatever the class: a gold word that is also a negative is Rejected, never Lost, once it stops parsing.
-                        if (before && !after)
-                        {
-                            if (declared.Contains(key)) { waived.Add(key); Add("lost-waived", false, word); }
-                            else { Add("lost", true, word); draftable = false; }
-                        }
-                        else if (!retiredDeclared && before && after && changed) { Add("changed", true, word); flagged.Add(key); }
-                        else if (!retiredDeclared && before && after && form.Retired.Count > 0) { Add("partial-loss", true, word); flagged.Add(key); }
-                        if (form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse))
-                        {
-                            competingFlagged.Add(key);
-                            if (competingWaived.Contains(key)) Add(CompetingParse.Name + "-waived", false, word);
-                            else if (form.Pattern is { Accepts: true }) Add(CompetingParse.Name + "-pattern", false, word);
-                            else { Add(CompetingParse.Name, true, word); draftable = false; }
-                        }
-                        break;
-                    case "negative":
-                        if (form.Classes.Contains(ReadingDeltaClasses.Rejected)) Add("newly-rejected", false, word);
-                        else if (!before && after && accepted) Add("already-accepted", false, word);
-                        else if (!before && after) { Add("newly-parsing", true, word); draftable = false; }
-                        else if (form.Added.Count > 0) { Add("reading-added", true, word); draftable = false; }
-                        break;
-                    default:
-                        if (form.Retired.Count > 0) { Add("reading-retired", true, word); draftable = false; }
-                        if (form.Added.Count > 0) { Add("reading-added", true, word); draftable = false; }
-                        break;
-                }
+                    // A never-form one spelling already parsed gains nothing when another spelling starts to.
+                    var accepted = variants.Any(other => other.Side == side && other.Form.BeforeCount > 0);
+                    var before = form.BeforeCount > 0;
+                    var after = form.AfterCount > 0;
+                    var changed = form.Classes.Contains(ReadingDeltaClasses.Changed);
+                    switch (kind)
+                    {
+                        case "gold":
+                            // Lost whatever the class: a gold word that is also a negative is Rejected, never Lost, once it stops parsing.
+                            if (before && !after)
+                            {
+                                if (declared.Contains(key)) { waived.Add(key); Add("lost-waived", false, word); }
+                                else { Add("lost", true, word); draftable = false; }
+                            }
+                            else if (!retiredDeclared && before && after && changed) { Add("changed", true, word); flagged.Add(key); }
+                            else if (!retiredDeclared && before && after && form.Retired.Count > 0) { Add("partial-loss", true, word); flagged.Add(key); }
+                            if (form.Classes.Contains(ReadingDeltaClasses.NewCompetingParse))
+                            {
+                                competingFlagged.Add(key);
+                                if (competingWaived.Contains(key)) Add(CompetingParse.Name + "-waived", false, word);
+                                else if (form.Pattern is { Accepts: true }) Add(CompetingParse.Name + "-pattern", false, word);
+                                else { Add(CompetingParse.Name, true, word); draftable = false; }
+                            }
+                            break;
+                        case "negative":
+                            if (form.Classes.Contains(ReadingDeltaClasses.Rejected)) Add("newly-rejected", false, word);
+                            else if (!before && after && accepted) Add("already-accepted", false, word);
+                            else if (!before && after) { Add("newly-parsing", true, word); draftable = false; }
+                            else if (form.Added.Count > 0) { Add("reading-added", true, word); draftable = false; }
+                            break;
+                        default:
+                            if (form.Retired.Count > 0) { Add("reading-retired", true, word); draftable = false; }
+                            if (form.Added.Count > 0) { Add("reading-added", true, word); draftable = false; }
+                            break;
+                    }
                 }
             }
             var findings = found.OrderBy(pair => pair.Key, StringComparer.Ordinal)
@@ -140,7 +152,7 @@ internal static class TrialGateVerdict
         if (!retiredDeclared)
         {
             // The lane gate holds a partial loss against every measured word, not gold alone, until a manifest names it.
-            var partial = forms.Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0)
+            var partial = sides.SelectMany(side => side).Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0)
                 .Select(form => form.Word).Where(word => !flagged.Contains(word.Normalize(NormalizationForm.FormC))).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
             if (partial.Length > 0)
                 verdicts.Add(new ReadingGateSet(MeasuredSet, MeasuredRole, partial.Length, GateSetStates.Failed,

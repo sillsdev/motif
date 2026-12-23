@@ -35,6 +35,15 @@ internal static class SeededSourceList
     /// <summary>Adds a list named "Motif Sources" holding the items; with no items it is an empty list.</summary>
     public static void AddList(LcmCache cache, params Item[] items) => Write(cache, withFields: true, items);
 
+    /// <summary>Registers one word-list Source holding <paramref name="words"/>, so that a Trial has a corpus.</summary>
+    public static void RegisterWords(LcmCache cache, string fwDataPath, params string[] words)
+    {
+        var folder = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(fwDataPath)!, "corpora");
+        System.IO.Directory.CreateDirectory(folder);
+        System.IO.File.WriteAllLines(System.IO.Path.Combine(folder, "registered-words.txt"), words);
+        AddList(cache, new Item("REG", "Registered words", "", "word-list", null, null, Path: "registered-words.txt"));
+    }
+
     /// <summary>As <see cref="AddList"/> but the project gets no custom fields, as when a person made the list in FieldWorks.</summary>
     public static void AddListWithoutFields(LcmCache cache, params Item[] items) => Write(cache, withFields: false, items);
 

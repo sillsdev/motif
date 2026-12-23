@@ -28,25 +28,6 @@ public sealed record AddCorpusRequest(
     string? TokeniserNotes,
     DateTimeOffset? RetrievedUtc = null);
 
-/// <summary>Adds one Document to a Corpus from a file or URL.</summary>
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="CorpusId">The Corpus the Document joins.</param>
-/// <param name="DocumentId">The stable identity the Document is known by.</param>
-/// <param name="FileOrUrl">The file path or URL the Document text is read from.</param>
-/// <param name="Title">Optional title shown for the Document.</param>
-/// <param name="Licence">Optional licence for this Document when it differs from the Corpus.</param>
-/// <param name="Capabilities">Optional licence capabilities for this Document.</param>
-public sealed record AddDocumentRequest(
-    string FwDataPath,
-    string ProductVersion,
-    string CorpusId,
-    string DocumentId,
-    string FileOrUrl,
-    string? Title,
-    string? Licence,
-    LicenceCapabilities? Capabilities);
-
 /// <summary>Adds a Corpus and its Documents from a bundle.</summary>
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -60,24 +41,3 @@ public sealed record ListCorporaRequest(string FwDataPath, string ProductVersion
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
 /// <param name="CorpusId">The exact stored corpus identity.</param>
 public sealed record ShowCorpusRequest(string FwDataPath, string ProductVersion, string CorpusId);
-
-/// <summary>Selects a Document for the shared read-only corpus viewer.</summary>
-public sealed record OpenCorpusDocumentRequest(string FwDataPath, string ProductVersion, string CorpusId, string DocumentId);
-
-/// <summary>Selects a byte range bound to an exact Document hash.</summary>
-public sealed record CorpusRangeRequest(string FwDataPath, string ProductVersion, string CorpusId,
-    string DocumentId, string Sha256, long Offset, int Length);
-
-/// <summary>UTF-8 bytes returned for a hash-bound Document range.</summary>
-public sealed record CorpusRangeResponse(string Sha256, long Offset, byte[] Bytes);
-
-/// <summary>One pasted Document with its supplied identity and provenance.</summary>
-public sealed record PasteCorpusDocumentRequest(string FwDataPath, string ProductVersion, string CorpusId,
-    string DocumentId, string Title, string Text, string? Licence, LicenceCapabilities? Capabilities,
-    System.Collections.Generic.IReadOnlyDictionary<string, string>? Attributes = null);
-
-/// <summary>Rebuilds the project Corpus index from its published sidecars.</summary>
-public sealed record RebuildCorpusIndexRequest(string FwDataPath, string ProductVersion);
-
-/// <summary>Reports how many published Corpora were indexed.</summary>
-public sealed record RebuildCorpusIndexResponse(int CorpusCount);

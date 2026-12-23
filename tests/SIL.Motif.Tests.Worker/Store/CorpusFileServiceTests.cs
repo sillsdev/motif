@@ -74,7 +74,6 @@ public sealed class CorpusFileServiceTests : IDisposable
         var resumed = new CorpusFileService(interruptedRoot);
         Assert.True(resumed.Exists("corpus"));
         Assert.Equal(afterPublication ? "Changed" : "Original", resumed.ReadPublished("corpus").Documents.Single().Title);
-        Assert.Equal(new[] { "corpus" }, resumed.ListPublished());
         Assert.Empty(Directory.GetFiles(interruptedRoot, "*.pending", SearchOption.AllDirectories));
         Assert.NotEmpty(Directory.GetFiles(interruptedRoot, "*.backup", SearchOption.AllDirectories));
         var retry = resumed.ReadPublished("corpus");
@@ -149,7 +148,6 @@ public sealed class CorpusFileServiceTests : IDisposable
         File.WriteAllText(path, invalid);
         Assert.Contains(path, Assert.Throws<InvalidDataException>(() => service.ReadSidecar("corpus")).Message);
         Assert.Throws<InvalidDataException>(() => service.ReadPublished("corpus"));
-        Assert.Throws<InvalidDataException>(() => service.ListPublished());
         Assert.Equal(invalid, File.ReadAllText(path));
     }
 
@@ -178,25 +176,7 @@ public sealed class CorpusFileServiceTests : IDisposable
     }
 
     [Fact]
-    public void ViewerRanksNormalizedWordformsAndKeepsOriginalContexts()
-    {
-        var provenance = new CorpusProvenance(new CorpusOrigin("source", null, DateTimeOffset.UnixEpoch, null),
-            new TokenisationRecord("whitespace-and-punctuation", "1", "notes"));
-        var document = new CorpusDocument("doc", "Title", new DocumentSource.File("source.txt"), "é e\u0301 other",
-            "source", DateTimeOffset.UnixEpoch);
-        var files = new CorpusFileService(_root);
-        files.Export(StoredCorpus.Create("corpus", provenance).With(document));
-        ICorpusViewerService viewer = new CorpusViewerService(files, new WhitespaceAndPunctuationTokeniser());
-        var result = viewer.Open("corpus", "doc");
-        Assert.Contains("not CEB-compatible", result.BoundaryDescription);
-        Assert.Equal("e\u0301", result.Wordforms[0].Wordform);
-        Assert.Equal(2, result.Wordforms[0].Frequency);
-        Assert.Equal(new[] { "é", "e\u0301" }, result.Wordforms[0].Occurrences.Select(o => o.Surface));
-        Assert.Equal("é", Encoding.UTF8.GetString(viewer.ReadRange("corpus", "doc", result.Sha256, 0, 2)));
-    }
-
-    [Fact]
-    public void ExportCanResumeAndRangeReadsRejectChangedBytes()
+    public void ExportCanResumeAndRefusesToOverwriteChangedText()
     {
         var provenance = new CorpusProvenance(new CorpusOrigin("source", null, DateTimeOffset.UnixEpoch, null),
             new TokenisationRecord("method", "1", "notes"));
@@ -210,12 +190,8 @@ public sealed class CorpusFileServiceTests : IDisposable
         Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("aé😀z"))).ToLowerInvariant(),
             sidecar.Documents[0].TextSha256);
         service.Export(corpus);
-        Assert.Equal("é😀", Encoding.UTF8.GetString(service.ReadRange("corpus", "doc", sidecar.Documents[0].TextSha256, 1, 6)));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            service.ReadRange("corpus", "doc", sidecar.Documents[0].TextSha256, 0, 1024 * 1024 + 1));
         var path = Directory.GetFiles(_root, "*.txt", SearchOption.AllDirectories).Single();
         File.WriteAllText(path, "changed");
-        Assert.Throws<InvalidDataException>(() => service.ReadRange("corpus", "doc", sidecar.Documents[0].TextSha256, 0, 1));
         Assert.Throws<IOException>(() => service.Export(corpus));
         Assert.Equal("changed", File.ReadAllText(path));
     }

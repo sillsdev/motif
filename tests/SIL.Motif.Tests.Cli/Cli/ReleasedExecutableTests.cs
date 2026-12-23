@@ -79,10 +79,8 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
         }
     }
 
-    [Theory]
-    [InlineData("add-document")]
-    [InlineData("source add --bundle")]
-    public async Task ReleasedCorpusImportsReturnTypedJsonAndPersistLocalDocumentBytes(string command)
+    [Fact]
+    public async Task ReleasedBundleImportReturnsTypedJsonAndPersistsLocalDocumentBytes()
     {
         Directory.CreateDirectory(_root);
         var project = pristine.CopyProjectFile();
@@ -92,50 +90,22 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
         const string title = "Local document";
         var source = Path.Combine(_root, "source with apostrophe's.txt");
         File.WriteAllText(source, text, new UTF8Encoding(false));
-        string[] arguments;
-        if (command == "add-document")
+        var bundle = Path.Combine(_root, "bundle.json");
+        File.WriteAllText(bundle, JsonSerializer.Serialize(new
         {
-            using (var database = OpenDatabase(project))
-            {
-                var store = new SqliteCorpusStore(database);
-                new CorpusIngestion(store).AddCorpus(corpusId, new CorpusProvenance(
-                    new CorpusOrigin("Local corpus", null, DateTimeOffset.UtcNow, "CC0", LicenceCapabilities.Unknown()),
-                    new TokenisationRecord("whitespace", "1", ""), null));
-            }
-            arguments = [command, "--project", project, "--corpus", corpusId, "--doc", documentId,
-                "--source", source, "--title", title, "--licence", "CC0", "--json"];
-        }
-        else
-        {
-            var bundle = Path.Combine(_root, "bundle.json");
-            File.WriteAllText(bundle, JsonSerializer.Serialize(new
-            {
-                corpusId,
-                origin = new { description = "Local corpus", retrievedUtc = "2026-10-01T00:00:00Z", licence = "CC0" },
-                tokenisation = new { method = "whitespace", version = "1" },
-                documents = new[] { new { documentId, title, source = Path.GetFileName(source), licence = "CC0" } },
-            }));
-            arguments = ["source", "add", "--project", project, corpusId, "--name", "Local corpus", "--kind", "corpus", "--path", Path.GetFileName(source), "--bundle", bundle, "--json"];
-        }
+            corpusId,
+            origin = new { description = "Local corpus", retrievedUtc = "2026-10-01T00:00:00Z", licence = "CC0" },
+            tokenisation = new { method = "whitespace", version = "1" },
+            documents = new[] { new { documentId, title, source = Path.GetFileName(source), licence = "CC0" } },
+        }));
+        string[] arguments = ["source", "add", "--project", project, corpusId, "--name", "Local corpus", "--kind", "corpus", "--path", Path.GetFileName(source), "--bundle", bundle, "--json"];
 
         var result = await CliProcess.RunAsync(Path.Combine(_root, "worker"), null, false, arguments);
         Assert.True(result.ExitCode == 0, result.FailureDetails);
         Assert.Empty(result.Error);
         var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-        if (command == "add-document")
-        {
-            var added = Json<CorpusDocumentAddedResponse>(result);
-            Assert.Equal(corpusId, added.CorpusId);
-            Assert.Equal(documentId, added.DocumentId);
-            Assert.Equal(title, added.Title);
-            Assert.Equal(text.Length, added.CharacterCount);
-            Assert.Equal(digest, added.ContentSha256);
-        }
-        else
-        {
-            var staged = Json<SourceStageResponse>(result);
-            Assert.Equal(corpusId, staged.Source);
-        }
+        var staged = Json<SourceStageResponse>(result);
+        Assert.Equal(corpusId, staged.Source);
 
         using (var database = OpenDatabase(project))
         {

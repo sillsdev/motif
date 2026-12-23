@@ -411,7 +411,8 @@
             "Cancelled",
             "StoppedByBudget",
             "Busy",
-            "StoreInconsistent"
+            "StoreInconsistent",
+            "InternalError"
           ]
         },
         "message": {

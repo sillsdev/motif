@@ -36,7 +36,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests(
     // Verbs asserted to run to exit 0 on this fixture: a published Baseline and an Assessment.
     private static readonly HashSet<string> MustRun =
     [
-        "citations", "config show", "current get", "disposition list", "evidence export",
+        "config show", "current get", "disposition list", "evidence export",
         "evidence list", "grammar progress", "inventory", "lexicon find", "list hypotheses", "list requests", "log",
         "overview", "parsimony expectations", "parsimony measures", "parsimony record-types", "pending-changes",
         "phonology-examples list", "progress", "project tag", "proposal review", "proposals", "report",

@@ -490,7 +490,7 @@ _Avoid_: match, parse success, coverage, correctness
 **Uncertain**:
 A staged Opinion change whose sentence changed underneath it: after a Refresh, some word in the same
 sentence line of the Text is different. It stays staged but cannot be applied until the linguist looks again
-and reconfirms it, or undoes it. Distinct from a change that no longer fits, where the analysis itself moved.
+and removes it, staging it again if it is still wanted. Distinct from a change that no longer fits, where the analysis itself moved.
 _Avoid_: stale, drifted, invalid, conflict
 
 **Remove analysis**:
@@ -644,7 +644,7 @@ The final non-mutating comparison against the live model immediately before Appl
 measured evidence still matches the project; it is not the earlier, reusable Dry Run.
 It runs per change as well as per Proposal: each change carries the wordform and analysis identities it
 touches and the Baseline token it was made against, and a change whose inputs are gone or different fails
-and blocks Apply. The CLI verb is `preflight`.
+and blocks Apply. Apply runs it itself.
 _Avoid_: dry run, assessment, validation pass
 
 **Readiness**:
@@ -1021,14 +1021,14 @@ _Avoid_: auto mode, unsupervised, API mode, "the API" for the CLI
 **Autonomous audience**:
 The commands that exist for an Autonomous-mode run, named as one audience in the command catalog and listed in help:
 the draft lifecycle of the run's own Drafts, project creation, store upgrade and relocation, and scratch work. A
-person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart from the developer-commands switch, which keeps only true developer diagnostics. Every CLI verb is an MCP tool except the owner's explicit list, which `HumanOnlyListTests` pins: approvals (`accept-new-set`, `put-pending-change`, `reconfirm-pending-change`, `remove-analysis`, `source approve`, `parsimony negative confirm` and `retract`), Apply and store restore (`apply`, `apply --all-pending`, `apply --proposal`, `store restore`), `delete --proposal`, and edits to the `[gate]` policy (a file, no verb). `remove-pending-change` is not on it: an agent removes a pending change only when an agent staged it, and a change a person staged or whose stager is not recorded is refused naming those changes (owner decision, 2026-12-05). A lane worker does its whole part through MCP and the lead approves, gates and Applies through the CLI. A Draft and a Proposal record who created them; over MCP a caller discards, defers, undefers or supersedes only its own, and another caller's is refused with `proposal.not-yours` naming the creator (owner decisions, 2026-12-01 and 2026-12-02). The Developer surface and the `compose-*` editors opted out with `ExposeAsAgentTool = false` stay off MCP. The same switch also makes `apply` an Autonomous-mode Apply, which requires a green Gate and `--message`.
+person declares it explicitly with `MOTIF_AUTONOMOUS=1` or `--autonomous`, apart from the developer-commands switch, which keeps only true developer diagnostics. Every CLI verb is an MCP tool except the owner's explicit list, which `HumanOnlyListTests` pins: approvals (`remove-analysis`, `source approve`, `parsimony negative confirm` and `retract`), Apply and store restore (`apply`, `apply --all-pending`, `apply --proposal`, `store restore`), `delete --proposal`, and edits to the `[gate]` policy (a file, no verb). `remove-pending-change` is not on it: an agent removes a pending change only when an agent staged it, and a change a person staged or whose stager is not recorded is refused naming those changes (owner decision, 2026-12-05). A lane worker does its whole part through MCP and the lead approves, gates and Applies through the CLI. A Draft and a Proposal record who created them; over MCP a caller discards, defers, undefers or supersedes only its own, and another caller's is refused with `proposal.not-yours` naming the creator (owner decisions, 2026-12-01 and 2026-12-02). The Developer surface and the `compose-*` editors opted out with `ExposeAsAgentTool = false` stay off MCP. The same switch also makes `apply` an Autonomous-mode Apply, which requires a green Gate and `--message`.
 _Avoid_: developer commands, developer surface, agent commands
 
 **Gate**:
 The project's own verdict on a Trial, declared once in its configuration: **green** when no declared word was lost
 and every declared word was measured, **loss** when a new word failure or a lost confirmed reading was found, and
 **unmeasured** when a word that parsed before was stopped by a budget or timeout. A new second reading on an
-approved word is held for review and keeps the Gate from being green; so is a gold word that retires a reading, keeps at least one Baseline reading and nets more, when every reading has an exact identity, and `--expect-gold-doubled` waives either. Only a reading without an exact identity leaves the hold undecided and the Gate unmeasured (`reading-hold-identity-unavailable`). A word whose every reading has an identity but that keeps no Baseline reading and gains more leaves the Gate unmeasured with `reading-baseline-replaced`; both limitations name their words in evidenceRefs. `apply --autonomous` refuses without a green Gate. The Trial review
+approved word is held for review and keeps the Gate from being green; so is a gold word that retires a reading, keeps at least one Baseline reading and nets more, when every reading has an exact identity, and `--expect-gold-doubled` waives either. Only a reading without an exact identity leaves the hold undecided and the Gate unmeasured (`reading-hold-identity-unavailable`). A word whose every reading has an identity but that keeps no Baseline reading and gains more leaves the Gate unmeasured with `reading-baseline-replaced`; both limitations name their words in evidenceRefs. A Trial is also **unmeasured** when its Texts and corpus hold no words, and when a canary word that had an analysis in the Baseline changed it; a project that registers no corpus is refused a Trial (`corpus.no-source`). `apply --autonomous` refuses without a green Gate. The Trial review
 report itself still gives people no verdict ([ADR 0021](docs/adr/0021-a-trial-review-report-has-three-levels-and-no-verdict.md) D16).
 _Avoid_: verdict (for people), pass/fail, quality gate, gain gate (a different, advisory check)
 

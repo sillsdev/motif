@@ -152,6 +152,38 @@ public static class OutFileGuard
         return (full, refusal);
     }
 
+    /// <summary>
+    /// The refusal a destination's location earns whatever the command computes, so a surface can give it before anything is read.
+    /// Whether an existing file may be replaced is judged by <see cref="Prepare"/> at the write.
+    /// </summary>
+    /// <param name="path">The <c>--out</c> or <c>--write-receipt</c> value, or null when the call names none.</param>
+    /// <param name="actor">The caller whose confinement rules apply.</param>
+    public static Refusal? ForbiddenOutput(string? path, Actor actor)
+    {
+        ArgumentNullException.ThrowIfNull(actor);
+        if (path is null or "" or "true") return null;
+        try { return Forbidden(MachineScope.FullPath(path), null, actor); }
+        // A path that cannot be resolved is the command's to report.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    private static Refusal? Forbidden(string full, string? project, Actor actor)
+    {
+        if (HasStreamSyntax(full, HostPlatform.IsWindows))
+            return new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
+                $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full)));
+        if (IsLedgerName(Path.GetFileName(full)))
+            return new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
+                $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full)));
+        if (!actor.IsAgent) return null;
+        var roots = AllowedRoots(project);
+        var real = RealPath(full);
+        return Inside(real, roots) ? null : Confined(full, real, roots);
+    }
+
     /// <summary>As <see cref="Prepare"/>, and says whether the refusal is only that the file exists without <paramref name="force"/>.</summary>
     public static (string Full, Refusal? Refusal, bool ExistsWithoutForce) PrepareWithCause(string path, bool force, string? project, Actor actor)
     {
@@ -160,17 +192,10 @@ public static class OutFileGuard
         if (Directory.Exists(full))
             return (full, new Refusal(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument,
                 $"--out '{full}' is a directory. Name a file inside it.", Facts(("out", full))), false);
-        if (HasStreamSyntax(full, HostPlatform.IsWindows))
-            return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
-                $"--out '{full}' names an NTFS alternate data stream (a ':' after the drive), which no call may write. Choose a plain file name.", Facts(("out", full))), false);
-        if (IsLedgerName(Path.GetFileName(full)))
-            return (full, new Refusal(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument,
-                $"--out '{full}' names Motif's own ledger file ({LedgerFile}), which no call may write. Choose another file name.", Facts(("out", full))), false);
+        if (Forbidden(full, project, actor) is { } forbidden) return (full, forbidden, false);
         if (!actor.IsAgent)
             return File.Exists(full) && !force ? (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true) : (full, null, false);
-        var roots = AllowedRoots(project);
         var real = RealPath(full);
-        if (!Inside(real, roots)) return (full, Confined(full, real, roots), false);
         if (File.Exists(real) && !force) return (full, Invalid($"--out '{full}' exists. Pass --force to replace it."), true);
         if (File.Exists(real) && !IsUnchangedMotifFile(real))
             return (full, new Refusal(RefusalCodes.ReadOutNotMotifFile, FailureReason.Refused,

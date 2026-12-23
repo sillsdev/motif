@@ -95,20 +95,19 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AnEditStagedAfterAnAddInTheSameDraftSeesTheStagedSourceAndEditsApplyInOrder()
+    public void AnEditComposedAfterAnAddInTheSameDraftSeesTheStagedSourceAndEditsApplyInOrder()
     {
         var path = Project();
-        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
 
-        Assert.True(ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "web", "World English Bible"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "WEB", "MAT-MRK"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "WEB", "WEB final"), TestActors.Person).Succeeded);
+        ComposedSources.Apply(path, Root(path),
+            ("compose-add-source", new { id = "WEB", name = "Bible", versification = "English", context = "MAT" }),
+            ("compose-set-source-name", new { source = "web", name = "World English Bible" }),
+            ("compose-set-source-context", new { source = "WEB", context = "MAT-MRK" }),
+            ("compose-set-source-versification", new { source = "WEB", versification = "Original" }),
+            ("compose-set-source-name", new { source = "WEB", name = "WEB final" }));
 
-        Assert.Equal(["source-add", "source-set-context", "source-set-name"],
-            Pending(path).Changes.Select(change => change.Kind).Order(StringComparer.Ordinal));
-        Assert.True(Apply(path).Value!.Applied);
         var entry = Assert.Single(Read(path));
-        Assert.Equal(("WEB final", "MAT-MRK"), (entry.Name, entry.ContextText));
+        Assert.Equal(("WEB final", "MAT-MRK", "Original"), (entry.Name, entry.ContextText, entry.VersificationName));
     }
 
     [Fact]
@@ -118,14 +117,12 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
         Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
         Assert.True(Apply(path).Value!.Applied);
 
-        Assert.True(ProposalCommands.StageSourceRemove(new SourceRemoveRequest(path, "WEB"), TestActors.Person).Succeeded);
-        Assert.True(Apply(path).Value!.Applied);
+        ComposedSources.Apply(path, Root(path), ("compose-set-source-status", new { source = "WEB", status = "Removed" }));
         Assert.Equal(SourceStatus.Removed, Assert.Single(Read(path)).Status);
         Assert.Equal(RefusalCodes.SourceIdRemoved,
             ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Again", "English", "MAT"), TestActors.Person).Refusal!.Code);
 
-        Assert.True(ProposalCommands.StageSourceRestore(new SourceRestoreRequest(path, "WEB"), TestActors.Person).Succeeded);
-        Assert.True(Apply(path).Value!.Applied);
+        ComposedSources.Apply(path, Root(path), ("compose-set-source-status", new { source = "WEB", status = "Active" }));
         Assert.Equal(SourceStatus.Active, Assert.Single(Read(path)).Status);
     }
 
@@ -143,6 +140,21 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ARefusedSourceComposeKeepsItsOwnCode()
+    {
+        var path = Project();
+        Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Bible", "English", "MAT"), TestActors.Person).Succeeded);
+        Assert.True(Apply(path).Value!.Applied);
+
+        Assert.Equal(RefusalCodes.SourceNotFound,
+            ComposedSources.Refusal(path, "compose-set-source-name", new { source = "NOPE", name = "x" }));
+        Assert.Equal(RefusalCodes.SourceVersificationUnknown,
+            ComposedSources.Refusal(path, "compose-set-source-versification", new { source = "WEB", versification = "No such" }));
+        Assert.Equal(RefusalCodes.SourceContextInvalid,
+            ComposedSources.Refusal(path, "compose-set-source-context", new { source = "WEB", context = "ZZZ 99" }));
+    }
+
+    [Fact]
     public void ARefusedStagingLeavesTheDraftAlone()
     {
         var path = Project();
@@ -150,12 +162,6 @@ public sealed class SourceStagingTests(PristineProjectFixture pristine)
 
         Assert.Equal(RefusalCodes.SourceIdInUse,
             ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "WEB", "Again", "English", "MAT"), TestActors.Person).Refusal!.Code);
-        Assert.Equal(RefusalCodes.SourceNotFound,
-            ProposalCommands.StageSourceSetName(new SourceSetNameRequest(path, "NOPE", "x"), TestActors.Person).Refusal!.Code);
-        Assert.Equal(RefusalCodes.SourceVersificationUnknown,
-            ProposalCommands.StageSourceSetVersification(new SourceSetVersificationRequest(path, "WEB", "No such"), TestActors.Person).Refusal!.Code);
-        Assert.Equal(RefusalCodes.SourceContextInvalid,
-            ProposalCommands.StageSourceSetContext(new SourceSetContextRequest(path, "WEB", "ZZZ 99"), TestActors.Person).Refusal!.Code);
         Assert.Equal(RefusalCodes.SourceFolderMissing,
             ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "CEB", "Cebuano", "English", "NT", Folder: path + ".absent"), TestActors.Person).Refusal!.Code);
 

@@ -16,9 +16,9 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     public AutonomousAudienceArgvTests() => Directory.CreateDirectory(_root);
 
     [Fact]
-    public void WithNeitherSwitchDuplicateIsRefusedNamingTheAutonomousSwitch()
+    public void WithNeitherSwitchPromoteGlossIsRefusedNamingTheAutonomousSwitch()
     {
-        var result = Run("duplicate --json", developer: false, autonomousEnvironment: null);
+        var result = Run("promote-gloss --json", developer: false, autonomousEnvironment: null);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), result.ExitCode);
         Assert.Contains("command.autonomous-required", result.Error, StringComparison.Ordinal);
@@ -30,7 +30,7 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     [Fact]
     public void TheDeveloperSwitchAloneStillRefusesAndNamesTheAutonomousSwitch()
     {
-        var result = Run("split --json", developer: true, autonomousEnvironment: null);
+        var result = Run("add-delete-lexeme-form --json", developer: true, autonomousEnvironment: null);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.Refused), result.ExitCode);
         Assert.Contains("command.autonomous-required", result.Error, StringComparison.Ordinal);
@@ -51,12 +51,12 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     [Theory]
     [InlineData("1")]
     [InlineData("true")]
-    public void TheEnvironmentVariableDispatchesDiscardDraft(string value)
+    public void TheEnvironmentVariableDispatchesAnAutonomousCommand(string value)
     {
-        var result = Run("duplicate", developer: false, autonomousEnvironment: value);
+        var result = Run("promote-gloss", developer: false, autonomousEnvironment: value);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("Usage: motif duplicate", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Usage: motif promote-gloss", result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -81,22 +81,22 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
     }
 
     [Fact]
-    public void TheGlobalFlagDispatchesDiscardDraft()
+    public void TheGlobalFlagDispatchesAnAutonomousCommand()
     {
-        var result = Run("duplicate --autonomous", developer: false, autonomousEnvironment: null);
+        var result = Run("promote-gloss --autonomous", developer: false, autonomousEnvironment: null);
 
         Assert.Equal(1, result.ExitCode);
-        Assert.Contains("Usage: motif duplicate", result.Error, StringComparison.Ordinal);
+        Assert.Contains("Usage: motif promote-gloss", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData("preflight --project missing.fwdata --autonomous P-1")]
-    [InlineData("--autonomous preflight --project missing.fwdata P-1")]
+    [InlineData("dry-run --project missing.fwdata --autonomous P-1")]
+    [InlineData("--autonomous dry-run --project missing.fwdata P-1")]
     public void TheAutonomousFlagDoesNotSwallowAPositionalArgument(string commandLine)
     {
         var result = Run(commandLine, developer: false, autonomousEnvironment: null);
 
-        Assert.DoesNotContain("Usage: motif preflight", result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("Usage: motif dry-run", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("command.autonomous-required", result.Error, StringComparison.Ordinal);
     }
 
@@ -117,8 +117,8 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
 
         Assert.Contains("Autonomous commands (set MOTIF_AUTONOMOUS=1 or pass --autonomous", off, StringComparison.Ordinal);
         Assert.Contains("Autonomous commands (enabled):", on, StringComparison.Ordinal);
-        Assert.Contains("duplicate", on, StringComparison.Ordinal);
-        Assert.DoesNotContain("duplicate", off.Split("Autonomous commands")[0], StringComparison.Ordinal);
+        Assert.Contains("promote-gloss", on, StringComparison.Ordinal);
+        Assert.DoesNotContain("promote-gloss", off.Split("Autonomous commands")[0], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,8 +129,8 @@ public sealed class AutonomousAudienceArgvTests : IDisposable
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("MOTIF_AUTONOMOUS=1", result.Output, StringComparison.Ordinal);
         Assert.Contains("never MCP tools", result.Output, StringComparison.Ordinal);
-        Assert.Contains("duplicate", result.Output, StringComparison.Ordinal);
-        Assert.Contains("split", result.Output, StringComparison.Ordinal);
+        Assert.Contains("promote-gloss", result.Output, StringComparison.Ordinal);
+        Assert.Contains("reopen --proposal", result.Output, StringComparison.Ordinal);
     }
 
     [Fact]

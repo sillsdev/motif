@@ -109,17 +109,6 @@ public sealed class ReleaseSurfaceTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData("recheck-pending-changes", "--expected-revision")]
-    [InlineData("review-numbers", "--touched-words")]
-    public void ReviewCommandsHaveDeveloperCliUsage(string verb, string requiredFlag)
-    {
-        var result = Run(verb, developerCommands: true);
-
-        Assert.Contains("Usage: motif " + verb, result.Error, StringComparison.Ordinal);
-        Assert.Contains(requiredFlag, result.Error, StringComparison.Ordinal);
-    }
-
     [Fact]
     public void AnUnknownCompoundVerbIsResolvedToTheUsageFailurePath()
     {

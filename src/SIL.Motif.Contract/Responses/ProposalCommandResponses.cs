@@ -340,10 +340,6 @@ public sealed record DraftDiscardedResponse(string DraftName, bool WasReopened);
 public sealed record ReopenedResponse(
     string ProposalId, string DraftName, string? CurrentIntentDigest, int OperationCount);
 
-/// <summary>A finalized Proposal's content copied into a brand-new Draft under a freshly minted id.</summary>
-public sealed record DuplicatedResponse(
-    string SourceProposalId, string DraftName, string ProposalId, int OperationCount);
-
 /// <summary>One operation removed only because it depended on an operation the caller asked to remove.</summary>
 public sealed record RemovedDependent(string OperationId, string Kind);
 
@@ -356,10 +352,6 @@ public sealed record OperationsRemovedResponse(
 
 /// <summary>One new Draft <c>split</c> produced from a source Proposal's operations.</summary>
 public sealed record SplitDraftResult(string DraftName, string ProposalId, int OperationCount);
-
-/// <summary>A committed Proposal's operations partitioned into brand-new Drafts.</summary>
-public sealed record ProposalSplitResponse(
-    string SourceProposalId, IReadOnlyList<SplitDraftResult> Drafts, int ForcedSeveredEdgeCount);
 
 /// <summary>A Proposal moved to a new status (<c>defer</c>, <c>reject</c>, or <c>supersede</c>).</summary>
 /// <param name="ProposalId">The Proposal that moved.</param>
@@ -399,12 +391,6 @@ public sealed record ProposalPictureChangedResponse(string ProposalId, long Pict
 /// <param name="DataBase64">The bytes of the asked-for picture, Base64; null when none was asked for.</param>
 public sealed record ProposalPicturesResponse(
     string ProposalId, IReadOnlyList<PictureView> Pictures, string? DataBase64 = null);
-
-/// <summary>An empty Draft that stayed because it could not be discarded, with the reason.</summary>
-public sealed record EmptyDraftKept(string DraftName, string Code, string Reason);
-
-/// <summary>The never-finalized empty Drafts removed from the store, and any that stayed.</summary>
-public sealed record EmptyDraftsDiscardedResponse(IReadOnlyList<string> Discarded, IReadOnlyList<EmptyDraftKept> Kept);
 
 /// <summary>A Source change staged in the pending changes.</summary>
 /// <param name="Source">The Source id as the change names it.</param>

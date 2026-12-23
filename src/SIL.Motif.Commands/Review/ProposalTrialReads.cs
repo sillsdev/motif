@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Review;
 /// </summary>
 public static class ProposalTrialReads
 {
-    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists"];
+    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists", "comparisonComplete"];
 
     /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
     public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, Actor actor, string? parserPath = null)
@@ -35,10 +35,19 @@ public static class ProposalTrialReads
     }
 
     /// <summary>The bounded summary of a Trial result already read, for a caller that holds the result and not the request.</summary>
-    public static CommandOutcome<ProposalTrialAnswer> Summarize(TrialReviewResult result)
+    public static CommandOutcome<ProposalTrialAnswer> Summarize(string projectPath, TrialReviewResult result)
     {
-        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit);
+        var summary = SummaryOf(result, ProposalTrialRequest.DefaultLimit, null, AlertsFor(projectPath, result));
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
+    }
+
+    /// <summary>The result with the Trial's Alerts beside it, rows and all, as the report's summary carries them.</summary>
+    public static CommandOutcome<TrialReviewResult> WithAlerts(string projectPath, CommandOutcome<TrialReviewResult> read)
+    {
+        if (read.Value is not AvailableTrialResult available) return read;
+        var alerts = AlertsOf(AlertsFor(projectPath, available), out var rows);
+        if (rows is not null) alerts["rows"] = rows;
+        return CommandOutcome<TrialReviewResult>.Success(available with { Alerts = alerts });
     }
 
     /// <summary>The refusal a flag combination earns before anything is read, or null.</summary>
@@ -69,6 +78,8 @@ public static class ProposalTrialReads
             return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
         if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath, actor) is { } receiptConfined)
             return receiptConfined;
+        if (request.Out is not null && OutFileGuard.Check(request.Out, request.Force, request.ProjectPath, actor) is { } outConfined)
+            return outConfined;
         if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
             return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
         if (request.Limit is < 1 or > 200) return Bad("--limit is from 1 to 200.");
@@ -175,8 +186,8 @@ public static class ProposalTrialReads
 
     private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
-        var select = request.Select ?? "report,rows";
-        var parts = select.Split(',');
+        // A check alone writes only its row; --select asks for more.
+        var parts = request.Select?.Split(',') ?? (request.AsksForCheck() ? [] : new[] { "report", "rows" });
         Check? held = null;
         if (request.AsksForCheck())
         {
@@ -184,7 +195,6 @@ public static class ProposalTrialReads
             if (held.Refusal is not null) return Refuse(held.Refusal);
         }
         var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString(), parts.Contains("stopped"));
-        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
         var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, actor, parserPath, request.Force);
         if (!written.Succeeded)
         {
@@ -192,7 +202,7 @@ public static class ProposalTrialReads
             return Refuse(written.Refusal!);
         }
         var node = ProjectionJson.ToNode(written.Value!)!.AsObject();
-        node["select"] = select;
+        node["written"] = string.Join(',', held is null ? parts : [.. parts, "check"]);
         if (!parts.Contains("rows"))
         {
             foreach (var key in RowOnlyKeys) node.Remove(key);
@@ -213,9 +223,11 @@ public static class ProposalTrialReads
             new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
         var (expectations, problem) = Expectations(request);
         if (problem is not null) return new(null, null, false, false, problem);
+        var gate = ((AvailableTrialResult)read.Value).Gate?.Reason;
+        var unmeasured = TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null;
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
             new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null,
-            withholdReceipt: report.DroppedGrammar is { IsClean: false });
+            withholdReceipt: unmeasured is not null || report.DroppedGrammar is { IsClean: false });
         if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
         var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();
         foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
@@ -226,7 +238,15 @@ public static class ProposalTrialReads
             body["droppedGrammar"] = bounded ? BriefDroppedGrammar(dropped) : ProjectionJson.ToNode(dropped);
             summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
         }
-        var green = state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
+        // The report's own gate, which a file holding only this line would otherwise not say.
+        if (report.Gate is { } own)
+            body["gate"] = new JsonObject { ["state"] = own.State.Name(), ["reason"] = own.Reason };
+        if (unmeasured is not null)
+        {
+            body["gateHold"] = unmeasured;
+            summary["gateHold"] = unmeasured;
+        }
+        var green = unmeasured is null && state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
         return new(body, summary, green, delta.Value.Receipt is not null, null);
     }
 
@@ -356,7 +376,7 @@ public static class ProposalTrialReads
         if (report["affected"] is { } affected) summary["affected"] = affected.DeepClone();
         if (report["canary"] is { } canary) summary["canary"] = canary.DeepClone();
         if (report["build"] is { } build) summary["build"] = build.DeepClone();
-        if (report["declaredGate"] is { } declaredGate) summary["declaredGate"] = declaredGate.DeepClone();
+        if (report["declaredGate"] is JsonObject declaredGate) summary["declaredGate"] = FirstSetsOf(declaredGate);
         if (report["losses"]?["retirementAttestation"] is JsonObject attestation)
             summary["retirementAttestation"] = new JsonObject
             {
@@ -433,6 +453,22 @@ public static class ProposalTrialReads
             if (longest.Value == 0) return (null, OverBudget("top", System.Text.Encoding.UTF8.GetByteCount(json)));
             shown[longest.Key] = longest.Value / 2;
         }
+    }
+
+    /// <summary>The most declared word sets a summary names; the report names them all.</summary>
+    private const int NamedSets = 5;
+
+    // A project can declare many word sets, so the summary names the first few and counts the rest.
+    private static JsonObject FirstSetsOf(JsonObject declaredGate)
+    {
+        var brief = declaredGate.DeepClone().AsObject();
+        foreach (var (owner, key, omitted) in new[] { (brief, "wordSets", "wordSetsOmitted"), (brief["declaredSets"] as JsonObject, "sets", "setsOmitted") })
+        {
+            if (owner?[key] is not JsonArray all || all.Count <= NamedSets) continue;
+            owner[key] = new JsonArray([.. all.Take(NamedSets).Select(item => item?.DeepClone())]);
+            owner[omitted] = all.Count - NamedSets;
+        }
+        return brief;
     }
 
     private static JsonObject WithAlertsFirst(JsonObject summary, JsonObject alerts)

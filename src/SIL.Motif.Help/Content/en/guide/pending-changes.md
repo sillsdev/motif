@@ -4,4 +4,4 @@ Changes you stage to words stay pending until a person applies them. [`proposals
 
 A reading that only the parser offered is a new analysis. FieldWorks creates it only on Apply, and it is still your decision until then.
 
-[`remove-pending-change`](cmd:remove-pending-change) takes changes back out. Before applying, check that the changes still fit the project and measure what they do: [`trial --pending`](cmd:trial) parses chosen words with them. Missing or outdated evidence is not a successful check. See [Apply to FieldWorks](guide:apply-to-fieldworks) and [When a Change No Longer Fits](guide:when-a-change-no-longer-fits).
+[`remove-pending-change`](cmd:remove-pending-change) takes changes back out. Before applying, check that the changes still fit the project and measure what they do: [`trial`](cmd:trial) takes the id that [`proposals`](cmd:proposals) lists for them. Missing or outdated evidence is not a successful check. See [Apply to FieldWorks](guide:apply-to-fieldworks) and [When a Change No Longer Fits](guide:when-a-change-no-longer-fits).

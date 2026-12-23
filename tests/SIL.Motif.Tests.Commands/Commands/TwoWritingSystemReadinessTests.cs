@@ -2,6 +2,7 @@ using System.Text.Json;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract;
+using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
@@ -78,23 +79,28 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         Record(null, Row("cat", true), Row("gato", true)));
 
     // One before parse of more words than any writing system's own, as a Trial reuses a larger stored run.
-    private string Before(params string[] words)
+    private string Before(params string[] words) => Before([.. words.Select(word => Row(word, true))]);
+
+    private string Before(params AssessedWord[] rows)
     {
         var invocation = new BatchInvocationEvidence("before-invocation-" + Guid.NewGuid().ToString("N"), "source",
             "sha256:source", "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr",
             1000, 200000, 1);
-        var rows = words.Select(word => Row(word, true)).ToArray();
         Record(null, RegressionChecker.RequiredKind, invocation, rows);
         return Record(null, AssessmentKinds.Coverage, invocation, rows);
     }
 
     private IReadOnlyList<ExpectedEffect>? _effects;
 
+    // The Coverage Assessment a writing system's Correctness Assessment was measured beside.
+    private readonly Dictionary<string, string> _coverage = new(StringComparer.Ordinal);
+
     // Stores one completed Trial that measured each partition in its own writing system.
     private void Trial(string jobId, string createdUtc, string? before,
         params (string WritingSystem, string AssessmentId)[] partitions)
     {
-        var ids = partitions.Select(partition => partition.AssessmentId).ToArray();
+        string[] Measured(string id) => _coverage.TryGetValue(id, out var coverage) ? [id, coverage] : [id];
+        var ids = partitions.SelectMany(partition => Measured(partition.AssessmentId)).ToArray();
         _fixture.CreateJob(_proposal.Json, createdUtc, jobId, ids, effects: _effects,
             baselineAssessmentIds: before is null ? null : [before]);
         using var connection = _fixture.Database.OpenConnection();
@@ -104,7 +110,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         command.Parameters.AddWithValue("$id", jobId);
         command.Parameters.AddWithValue("$after", JsonSerializer.Serialize(
             partitions.Select(partition => new ReviewAfterPartition(partition.WritingSystem, [],
-                [partition.AssessmentId])), MotifJson.CreateOptions()));
+                Measured(partition.AssessmentId))), MotifJson.CreateOptions()));
         command.ExecuteNonQuery();
     }
 
@@ -133,6 +139,83 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         var reason = Assert.Single(readiness.Reasons);
         Assert.StartsWith($"in writing system {(firstIsTheBadOne ? "en" : "es")}, it would be a regression", reason,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ASpellingSharedByTwoWritingSystemsIsHeldToItsOwnBeforeRun()
+    {
+        var english = Record(_proposal, Row("cat", false));
+        var spanish = Record(_proposal, Row("cat", false));
+        var earlier = new[] { Before(Row("cat", false)), Before(Row("cat", true)) };
+        Trial("trial", "2026-09-24T11:00:00Z", earlier[0], ("en", english), ("es", spanish));
+        BeforeRunsByWritingSystem("trial", ("en", earlier[0]), ("es", earlier[1]));
+
+        var reason = Assert.Single(Readiness().Reasons);
+
+        Assert.StartsWith("in writing system es, it would be a regression", reason, StringComparison.Ordinal);
+    }
+
+    private void BeforeRunsByWritingSystem(string jobId, params (string WritingSystem, string AssessmentId)[] runs)
+    {
+        using var connection = _fixture.Database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE JobPayloads SET InputJson=json_set(InputJson, '$.baselineAssessmentIds', json($all), " +
+            "'$.reviewBaselines', json($runs)) WHERE JobId=$id";
+        command.Parameters.AddWithValue("$id", jobId);
+        command.Parameters.AddWithValue("$all", JsonSerializer.Serialize(runs.Select(run => run.AssessmentId)));
+        command.Parameters.AddWithValue("$runs", JsonSerializer.Serialize(
+            runs.Select(run => new ReviewBaselinePartition(run.WritingSystem, [], [run.AssessmentId])),
+            MotifJson.CreateOptions()));
+        command.ExecuteNonQuery();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ASharedSpellingIsComparedFromTheWritingSystemWhereItFaredWorst(bool firstIsTheBadOne)
+    {
+        AssessmentRecord Coverage(bool parsed) => new AssessmentRepository(_fixture.Database).Get(Record(_proposal,
+            AssessmentKinds.Coverage, null, [new AssessedWord("cat", parsed ? "analysed" : "no-analysis",
+                parsed ? [new ParsedAnalysis(null, [], 0, "reading")] : [])]));
+
+        var (before, after) = WritingSystemEvidence.Worst(
+            [(Coverage(true), Coverage(!firstIsTheBadOne)), (Coverage(true), Coverage(firstIsTheBadOne))]);
+
+        Assert.Equal("analysed", Assert.Single(before!.Words!).Outcome);
+        Assert.Equal("no-analysis", Assert.Single(after.Words!).Outcome);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StandingsCountTheLossInEitherWritingSystem(bool firstIsTheBadOne)
+    {
+        var english = Record(_proposal, Row("cat", !firstIsTheBadOne));
+        var spanish = Record(_proposal, Row("gato", firstIsTheBadOne));
+        _coverage[english] = Record(_proposal, AssessmentKinds.Coverage, null, [Row("cat", !firstIsTheBadOne)]);
+        _coverage[spanish] = Record(_proposal, AssessmentKinds.Coverage, null, [Row("gato", firstIsTheBadOne)]);
+        Trial("trial", "2026-09-24T11:00:00Z", Before("cat", "gato"), ("en", english), ("es", spanish));
+
+        var card = Assert.Single(SIL.Motif.Commands.Catalog.ProposalStandingsCommand.Read(_fixture.Database,
+            _fixture.Project, includeSetAside: false, FakeParser.ExecutablePath).Value!.Proposals);
+
+        Assert.Equal(1, card.Trial!.LostApproved);
+        Assert.Equal([firstIsTheBadOne ? "cat" : "gato"], card.Trial.LostApprovedWords.Select(item => item.Word));
+    }
+
+    [Fact]
+    public void ASpellingOfTwoWritingSystemsIsOneTouchedWord()
+    {
+        Trial("trial", "2026-09-24T11:00:00Z", Before("cat", "gato"),
+            ("en", Record(_proposal, Row("cat", true))), ("es", Record(_proposal, Row("cat", false))));
+        var trial = Trials.LatestFor(_fixture.Database, _fixture.Project, _proposal.Id.Value,
+            FakeParser.ExecutablePath)!;
+
+        var numbers = SIL.Motif.Commands.Catalog.ReviewNumbersCommand.SummarizeWritingSystems(_fixture.Database, trial,
+            trial.WritingSystems!, null);
+
+        Assert.Equal(1, numbers.TouchedWordCount);
+        Assert.Equal(0, numbers.TouchedWordsCovered);
     }
 
     [Fact]

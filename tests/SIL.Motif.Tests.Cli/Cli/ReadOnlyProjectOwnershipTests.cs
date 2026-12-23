@@ -87,9 +87,6 @@ public sealed class ReadOnlyProjectOwnershipTests(PristineProjectFixture pristin
         var actual = ProposalCommands.Preflight(request);
         Assert.True(actual.Succeeded, actual.Refusal?.Message);
         Assert.Equal(ProjectionJson.Serialize(expected.Value), ProjectionJson.Serialize(actual.Value));
-        var cli = await RunReadOnlyCli("preflight", "--project", path, finalized.Value.ProposalId, "--json");
-        Assert.Equal(ProjectionJson.Serialize(expected.Value),
-            ProjectionJson.Serialize(ProjectionJson.Deserialize<PreflightResponse>(cli)));
         AssertOriginalUnchanged(path, bytes, saved);
     }
 

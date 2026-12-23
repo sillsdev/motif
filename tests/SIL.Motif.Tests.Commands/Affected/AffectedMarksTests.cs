@@ -295,6 +295,188 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.Contains(marks.Operations[1].Query!.Before, item => item.Kind == "root");
     }
 
+    private static ILexEntry NewStem(LcmCache cache, bool withMsa = true)
+    {
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+        entry.LexemeFormOA = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+        if (withMsa) entry.MorphoSyntaxAnalysesOC.Add(cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create());
+        return entry;
+    }
+
+    private static void AddVariantRef(ILexEntry variant, ILexEntry main)
+    {
+        var reference = variant.Cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+        variant.EntryRefsOS.Add(reference);
+        reference.RefType = LexEntryRefTags.krtVariant;
+        reference.ComponentLexemesRS.Add(main);
+    }
+
+    private OperationMarks NewFormLink(LcmCache before, LcmCache after, IMoForm form, Guid environment, string verb = "addRefPhoneEnv") =>
+        Single(AffectedMarks.Compute([Op("grammar/" + (form is IMoStemAllomorph ? "moStemAllomorph/" : "moAffixAllomorph/") + verb,
+            form.Guid, after: new { member = Id(environment) })], before, after));
+
+    [Theory]
+    [InlineData("addRefPhoneEnv")]
+    [InlineData("removeRefPhoneEnv")]
+    public void AnEnvironmentLinkOnAFormOfANewEntryMarksTheNewEntryAlone(string verb)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var environment = Guid.NewGuid();
+        ILexEntry entry = null!;
+        IMoStemAllomorph alternate = null!;
+        Edit(before, () => FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, environment)));
+        Edit(after, () =>
+        {
+            FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, environment));
+            entry = NewStem(after);
+            alternate = after.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.AlternateFormsOS.Add(alternate);
+        });
+
+        foreach (var form in new[] { entry.LexemeFormOA, alternate })
+        {
+            var marks = NewFormLink(before, after, form, environment, verb);
+            Assert.Equal(Sorted(("root", entry.Guid.ToString("D"), false)), Flat(marks.Query!.After));
+            Assert.Equal(Sorted(("root", entry.Guid.ToString("D"), true)), Flat(marks.Query!.Before));
+        }
+    }
+
+    [Theory]
+    [InlineData("grammar/moAffixAllomorph/addRefPhoneEnv")]
+    [InlineData("grammar/moAffixAllomorph/removeRefPhoneEnv")]
+    [InlineData("grammar/moAffixAllomorph/addRefPosition")]
+    public void AnEnvironmentLinkOnTheFormOfANewAffixMarksTheNewAffixAlone(string kind)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var environment = Guid.NewGuid();
+        IMoAffixAllomorph form = null!;
+        IMoInflAffMsa msa = null!;
+        Edit(before, () => FirstLexeme(before).PhoneEnvRC.Add(NewEnvironment(before, environment)));
+        Edit(after, () =>
+        {
+            FirstLexeme(after).PhoneEnvRC.Add(NewEnvironment(after, environment));
+            (form, msa) = NewAffix(after);
+        });
+
+        var marks = Single(AffectedMarks.Compute([Op(kind, form.Guid, after: new { member = Id(environment) })], before, after));
+
+        Assert.Equal(Sorted(("affix", msa.Guid.ToString("D"), false)), Flat(marks.Query!.After));
+    }
+
+    private static (IMoAffixAllomorph Form, IMoInflAffMsa Msa) NewAffix(LcmCache cache)
+    {
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+        var form = cache.ServiceLocator.GetInstance<IMoAffixAllomorphFactory>().Create();
+        entry.LexemeFormOA = form;
+        var msa = cache.ServiceLocator.GetInstance<IMoInflAffMsaFactory>().Create();
+        entry.MorphoSyntaxAnalysesOC.Add(msa);
+        return (form, msa);
+    }
+
+    [Fact]
+    public void AnEnvironmentLinkOnTheFormOfANewVariantMarksTheMainEntryAlone()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var environment = Guid.NewGuid();
+        ILexEntry variant = null!;
+        Edit(before, () => NewEnvironment(before, environment));
+        Edit(after, () =>
+        {
+            NewEnvironment(after, environment);
+            variant = NewStem(after, withMsa: false);
+            AddVariantRef(variant, after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId));
+        });
+
+        var marks = NewFormLink(before, after, variant.LexemeFormOA, environment);
+
+        Assert.Equal(Sorted(("root", pristine.Seed.FirstEntryId.ToString("D"), false)), Flat(marks.Query!.After));
+    }
+
+    [Theory]
+    [InlineData("existing entry")]
+    [InlineData("new entry with no grammatical info")]
+    [InlineData("form moved to a new entry")]
+    [InlineData("inflectional variant")]
+    [InlineData("variant of an affix")]
+    [InlineData("clitic")]
+    public void AnEnvironmentLinkANewEntryDoesNotCoverStillMarksTheEnvironment(string shape)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var environment = Guid.NewGuid();
+        IMoForm form = null!;
+        Edit(before, () => NewEnvironment(before, environment));
+        Edit(after, () =>
+        {
+            NewEnvironment(after, environment);
+            var first = after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            switch (shape)
+            {
+                case "existing entry":
+                    form = after.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+                    first.AlternateFormsOS.Add(form);
+                    break;
+                case "new entry with no grammatical info":
+                    form = NewStem(after, withMsa: false).LexemeFormOA;
+                    break;
+                case "form moved to a new entry":
+                    var entry = NewStem(after);
+                    form = first.LexemeFormOA;
+                    entry.AlternateFormsOS.Add(form);
+                    break;
+                case "variant of an affix":
+                    var (affixForm, _) = NewAffix(after);
+                    var affixVariant = NewStem(after, withMsa: false);
+                    AddVariantRef(affixVariant, (ILexEntry)affixForm.Owner);
+                    form = affixVariant.LexemeFormOA;
+                    break;
+                case "clitic":
+                    form = NewStem(after).LexemeFormOA;
+                    form.MorphTypeRA = after.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphEnclitic);
+                    break;
+                default:
+                    var variant = NewStem(after, withMsa: false);
+                    AddVariantRef(variant, first);
+                    var type = after.ServiceLocator.GetInstance<ILexEntryInflTypeFactory>().Create();
+                    after.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS.Add(type);
+                    variant.EntryRefsOS[0].VariantEntryTypesRS.Add(type);
+                    form = variant.LexemeFormOA;
+                    break;
+            }
+        });
+
+        var marks = NewFormLink(before, after, form, environment);
+
+        Assert.Contains(marks.Query!.After, item => item.Kind == "environment" && item.Id == environment.ToString("D"));
+    }
+
+    [Fact]
+    public void CreatingOrEditingTheEnvironmentStillMarksItBesideTheNewEntrysOwnMark()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var environment = Guid.NewGuid();
+        ILexEntry entry = null!;
+        Edit(after, () =>
+        {
+            var created = NewEnvironment(after, environment);
+            entry = NewStem(after);
+            ((IMoStemAllomorph)entry.LexemeFormOA).PhoneEnvRC.Add(created);
+        });
+
+        var marks = AffectedMarks.Compute([
+            Op("grammar/phPhonData/createEnvironments", after.LangProject.PhonologicalDataOA.Guid, environment),
+            Op("grammar/phEnvironment/setStringRepresentation", environment, after: new { ws = "x", text = "/ a _" }),
+            Op("grammar/moStemAllomorph/addRefPhoneEnv", entry.LexemeFormOA.Guid, after: new { member = Id(environment) })], before, after);
+
+        Assert.All(marks.Operations.Take(2), operation =>
+            Assert.Contains(operation.Query!.After, item => item.Kind == "environment" && item.Id == environment.ToString("D")));
+        Assert.DoesNotContain(marks.Operations[2].Query!.After, item => item.Kind == "environment");
+    }
+
     [Fact]
     public void ADeletedEnvironmentNothingUsesIsInertAndSendsNoQuery()
     {

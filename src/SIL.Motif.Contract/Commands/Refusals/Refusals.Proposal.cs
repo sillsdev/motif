@@ -53,8 +53,6 @@ public static partial class RefusalCodes
     public const string ProposalPendingChanges = "proposal.pending-changes";
     /// <summary>A Phonology Example Set revision still cites the Proposal, so it cannot be deleted.</summary>
     public const string ProposalRetainedByExampleSet = "proposal.retained-by-example-set";
-    /// <summary>A split assigns one operation to more than one group.</summary>
-    public const string ProposalSplitDuplicateOperation = "proposal.split-duplicate-operation";
     /// <summary>A Proposal was named as its own replacement.</summary>
     public const string ProposalSupersedeSelf = "proposal.supersede-self";
     /// <summary>The Proposal was replaced by another one.</summary>
@@ -122,7 +120,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProposalIntentsOverBudget, FailureReason.Refused),
         Spec(RefusalCodes.ProposalIntentsOutUnwritable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalRetainedByExampleSet, FailureReason.Refused),
-        Spec(RefusalCodes.ProposalSplitDuplicateOperation, FailureReason.Refused),
         Spec(RefusalCodes.ProposalSupersedeSelf, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ProposalSuperseded, FailureReason.Refused),
         Spec(RefusalCodes.ProposalTrialRunning, FailureReason.Refused),

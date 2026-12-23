@@ -9,8 +9,8 @@ internal static class PendingChangeRefusals
     {
         var changes = string.Join(", ", changeIds);
         var message = proposalId is null
-            ? $"Change {changes} is uncertain. Check again before applying."
-            : $"Cannot apply Proposal {proposalId}: change {changes} is uncertain. Check again before applying.";
+            ? $"Change {changes} is uncertain. Remove it with remove-pending-change and stage it again with compose-edit-analysis-decision (compose-set-occurrence-approval for a Source approval)."
+            : $"Cannot apply Proposal {proposalId}: change {changes} is uncertain. Remove it with remove-pending-change and stage it again with compose-edit-analysis-decision (compose-set-occurrence-approval for a Source approval).";
         IReadOnlyDictionary<string, string>? facts = proposalId is null
             ? null
             : new Dictionary<string, string> { ["proposalId"] = proposalId };

@@ -3718,6 +3718,9 @@
         },
         "latestWorkingSetTrial": {
           "type": "string"
+        },
+        "alerts": {
+          "type": "object"
         }
       },
       "required": [

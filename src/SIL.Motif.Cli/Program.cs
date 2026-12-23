@@ -287,8 +287,7 @@ try
     if (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal)) &&
         (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal) && key != "no-background") ||
          verb is not ("baseline" or "assess" or "dry-run" or "trial" or "apply") ||
-         (verb == "baseline" && positionals.FirstOrDefault() != "capture") ||
-         (verb == "trial" && flags.ContainsKey("pending"))))
+         (verb == "baseline" && positionals.FirstOrDefault() != "capture")))
         return Usage("--no-background is a switch without a value, taken by baseline capture, assess, dry-run, " +
             "trial and apply.", flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
@@ -536,6 +535,15 @@ try
         Func<CommandOutcome<ComposedOperationsResponse>> compose) => commandCitation is null
         ? compose()
         : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled), actor);
+
+    // A destination this caller may not write is refused before the command reads or computes anything.
+    if ((OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("out"), actor)
+            ?? OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("write-receipt"), actor)) is { } forbidden)
+    {
+        var refused = RenderCommand(CommandOutcome<object>.Refused(forbidden));
+        error.Write(refused.Output);
+        return refused.ExitCode;
+    }
 
     switch (verb)
     {
@@ -952,15 +960,6 @@ try
                 successAsJson: false);
             break;
 
-        case "discard-empty-drafts":
-            if (!flags.TryGetValue("project", out var emptyDraftsProject))
-                return Usage("Usage: motif discard-empty-drafts --project <fwdata> [--prefix <text>]", asJson);
-            result = RenderProposal(
-                ProposalCommands.DiscardEmptyDrafts(
-                    new DiscardEmptyDraftsRequest(emptyDraftsProject, CliProductVersion(), flags.GetValueOrDefault("prefix")), actor),
-                successAsJson: false);
-            break;
-
         case "reopen":
             if (!flags.TryGetValue("project", out var reopenProposalProject) ||
                 !flags.TryGetValue("proposal", out var reopenProposalId) || string.IsNullOrWhiteSpace(reopenProposalId))
@@ -987,16 +986,6 @@ try
                 withdrawProposal), actor));
             break;
 
-        case "duplicate":
-            if (!flags.TryGetValue("project", out var dupProject) ||
-                !flags.TryGetValue("draft", out var dupDraftName) || positionals.Count != 1)
-                return Usage("Usage: motif duplicate --project <fwdata> --draft <newName> <proposalId>", asJson);
-            result = RenderProposal(
-                ProposalCommands.Duplicate(
-                    new DuplicateRequest(dupProject, CliProductVersion(), positionals[0], dupDraftName), actor),
-                successAsJson: false);
-            break;
-
         case "remove-operations":
             if (!flags.TryGetValue("project", out var removeProject) ||
                 !flags.TryGetValue("draft", out var removeDraftName) || positionals.Count == 0)
@@ -1009,34 +998,6 @@ try
             result = RenderProposal(
                 ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
                     removeProject, CliProductVersion(), removeDraftName, positionals, removeForce)),
-                successAsJson: false);
-            break;
-
-        case "split":
-            if (!flags.TryGetValue("project", out var splitProject) || positionals.Count < 2)
-            {
-                return Usage(
-                    "Usage: motif split --project <fwdata> <proposalId> <draftName>=<opId>[,<opId>...] " +
-                    "[<draftName>=<opId>[,<opId>...] ...] [--force]", asJson);
-            }
-            var splitForce = flags.TryGetValue("force", out var splitForceRaw) && IsTruthyFlag(splitForceRaw);
-            var splitGroups = new List<SplitGroup>();
-            foreach (var spec in positionals.Skip(1))
-            {
-                var eq = spec.IndexOf('=');
-                if (eq <= 0 || eq == spec.Length - 1)
-                {
-                    return Usage(
-                        $"Invalid split group '{spec}'. Expected '<draftName>=<opId>[,<opId>...]'.", asJson);
-                }
-                var groupDraftName = spec[..eq];
-                var groupOpIds = spec[(eq + 1)..]
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                splitGroups.Add(new SplitGroup(groupDraftName, groupOpIds));
-            }
-            result = RenderProposal(
-                ProposalCommands.Split(new SplitRequest(
-                    splitProject, CliProductVersion(), positionals[0], splitGroups, splitForce), actor),
                 successAsJson: false);
             break;
 
@@ -1139,63 +1100,6 @@ try
                 pendingProject, CliProductVersion())));
             break;
 
-        case "put-pending-change":
-            if (!flags.TryGetValue("project", out var putProject) ||
-                !flags.TryGetValue("expected-revision", out var putRevision) ||
-                !flags.TryGetValue("change-id", out var putId) ||
-                !flags.TryGetValue("kind", out var putKind) ||
-                !flags.TryGetValue("word", out var putWord))
-                return Usage("Usage: motif put-pending-change --project <fwdata> " +
-                    "--expected-revision <revision> --change-id <id> --kind <kind> --word <word> " +
-                    "[--wordform-id <id>] [--assessment <id> --reading-index <zero-based> " +
-                    "--reading-json <json>] [--stored-analysis-id <id>] " +
-                    "[--occurrence-text-id <guid> --occurrence-paragraph-id <guid> " +
-                    "--occurrence-segment-id <guid> --occurrence-index <zero-based>] " +
-                    "[--expected-context <json>] [--json]", asJson);
-            if (!TryParseExpectedContext(flags.GetValueOrDefault("expected-context"), out var putExpectedContext))
-                return Usage("--expected-context must contain one ExpectedContext object.", asJson);
-            ParseAnalysis? chosenReading = null;
-            if (flags.TryGetValue("reading-json", out var readingJson))
-            {
-                try { chosenReading = System.Text.Json.JsonSerializer.Deserialize<ParseAnalysis>(readingJson); }
-                catch (System.Text.Json.JsonException)
-                {
-                    return Usage("--reading-json must contain one ParseAnalysis object.", asJson);
-                }
-            }
-            int? readingIndex = null;
-            if (flags.TryGetValue("reading-index", out var indexText))
-            {
-                if (!int.TryParse(indexText, out var parsedIndex) || parsedIndex < 0)
-                    return Usage("--reading-index must be a zero-based nonnegative integer.", asJson);
-                readingIndex = parsedIndex;
-            }
-            var occurrenceFlags = new[]
-            {
-                "occurrence-text-id", "occurrence-paragraph-id", "occurrence-segment-id", "occurrence-index",
-            };
-            var hasOccurrence = occurrenceFlags.Any(flags.ContainsKey);
-            OccurrenceAnchor? occurrence = null;
-            if (hasOccurrence)
-            {
-                if (occurrenceFlags.Any(name => !flags.ContainsKey(name)) ||
-                    !TryObjectGuid(flags.GetValueOrDefault("occurrence-text-id"), out var textId) ||
-                    !TryObjectGuid(flags.GetValueOrDefault("occurrence-paragraph-id"), out var paragraphId) ||
-                    !TryObjectGuid(flags.GetValueOrDefault("occurrence-segment-id"), out var segmentId) ||
-                    !int.TryParse(flags.GetValueOrDefault("occurrence-index"), out var occurrenceIndex) ||
-                    occurrenceIndex < 0)
-                    return Usage("Occurrence requires --occurrence-text-id, --occurrence-paragraph-id, " +
-                        "--occurrence-segment-id, and a nonnegative --occurrence-index.", asJson);
-                occurrence = new OccurrenceAnchor(textId, paragraphId, segmentId, occurrenceIndex);
-            }
-            result = RenderProposal(PendingChanges.Put(new PutPendingChangeRequest(
-                putProject, CliProductVersion(), putRevision,
-                new ChangeIntent(putId, putKind, flags.GetValueOrDefault("wordform-id") ?? "",
-                    putWord, flags.GetValueOrDefault("assessment"), chosenReading,
-                    flags.GetValueOrDefault("stored-analysis-id"), flags.GetValueOrDefault("display-reading"),
-                    readingIndex, Occurrence: occurrence)) { ExpectedContext = putExpectedContext }, actor));
-            break;
-
         case "remove-analysis":
             var hasSingleAnalysis = flags.TryGetValue("analysis-id", out var removeAnalysisId);
             var hasAnalysisSelection = flags.TryGetValue("analysis-ids", out var removeAnalysisIdsText);
@@ -1222,24 +1126,6 @@ try
                 hasAnalysisText ? removeAnalysisTextGuid : null), actor));
             break;
 
-        case "accept-new-set":
-            var hasWordformScope = flags.TryGetValue("wordform-id", out var acceptWordformId);
-            var hasTextScope = flags.TryGetValue("text-id", out var acceptTextId);
-            var acceptTextGuid = Guid.Empty;
-            var hasSelectionScope = flags.ContainsKey("selection");
-            if (!flags.TryGetValue("project", out var acceptProject) ||
-                !flags.TryGetValue("expected-revision", out var acceptRevision) ||
-                !flags.TryGetValue("assessment", out var acceptAssessment) ||
-                (hasWordformScope ? 1 : 0) + (hasTextScope ? 1 : 0) + (hasSelectionScope ? 1 : 0) != 1 ||
-                hasTextScope && !TryObjectGuid(acceptTextId, out acceptTextGuid))
-                return Usage("Usage: motif accept-new-set --project <fwdata> " +
-                    "--expected-revision <revision> --assessment <id> " +
-                    "(--wordform-id <id> | --text-id <guid> | --selection) [--json]", asJson);
-            result = RenderProposal(PendingChanges.AcceptNewSet(new AcceptNewSetRequest(
-                acceptProject, CliProductVersion(), acceptRevision, acceptAssessment,
-                acceptWordformId, hasTextScope ? acceptTextGuid : null, hasSelectionScope), actor));
-            break;
-
         case "remove-pending-change":
             var removeIdsGiven = flags.TryGetValue("change-ids", out var removePendingIdsText);
             var removeOneGiven = flags.TryGetValue("change-id", out var removePendingId);
@@ -1258,25 +1144,6 @@ try
                 ChangeIds: removePendingIds, AllAgentStaged: removeAllGiven), actor));
             break;
 
-        case "recheck-pending-changes":
-            if (!flags.TryGetValue("project", out var recheckProject) ||
-                !flags.TryGetValue("expected-revision", out var recheckRevision))
-                return Usage("Usage: motif recheck-pending-changes --project <fwdata> " +
-                    "--expected-revision <revision> [--json]", asJson);
-            result = RenderProposal(PendingChanges.Recheck(new RecheckPendingChangesRequest(
-                recheckProject, CliProductVersion(), recheckRevision)));
-            break;
-
-        case "reconfirm-pending-change":
-            if (!flags.TryGetValue("project", out var reconfirmProject) ||
-                !flags.TryGetValue("expected-revision", out var reconfirmRevision) ||
-                !flags.TryGetValue("change-id", out var reconfirmId))
-                return Usage("Usage: motif reconfirm-pending-change --project <fwdata> " +
-                    "--expected-revision <revision> --change-id <id> [--json]", asJson);
-            result = RenderProposal(PendingChanges.Reconfirm(new ReconfirmPendingChangeRequest(
-                reconfirmProject, CliProductVersion(), reconfirmRevision, reconfirmId)));
-            break;
-
         case "find-composer":
             if (positionals.Count != 0 || flags.ContainsKey("goal") == flags.ContainsKey("subject") ||
                 flags.GetValueOrDefault("goal") == "true" || flags.GetValueOrDefault("subject") == "true")
@@ -1285,25 +1152,6 @@ try
             result = RenderCommand(FindComposerCommand.Find(new FindComposerRequest(
                 flags.GetValueOrDefault("goal"), flags.GetValueOrDefault("subject"),
                 flags.GetValueOrDefault("detail", "concise"))));
-            break;
-
-        case "review-numbers":
-            if (!flags.TryGetValue("project", out var reviewProject) ||
-                !flags.TryGetValue("to", out var reviewTrial) ||
-                !flags.TryGetValue("touched-words", out var touchedWordsText) ||
-                !int.TryParse(touchedWordsText, out var touchedWords) || touchedWords < 0)
-                return Usage("Usage: motif review-numbers --project <fwdata> " +
-                    "[--from <assessmentId>] --to <assessmentId> --touched-words <count> [--json]", asJson);
-            result = RenderCommand(ReviewNumbersCommand.Read(new ReviewNumbersCommand.Request(
-                reviewProject, flags.GetValueOrDefault("from"), reviewTrial, touchedWords)));
-            break;
-
-        case "preflight":
-            if (!flags.TryGetValue("project", out var preflightProject) ||
-                positionals.Count != 1 || flags.ContainsKey("draft"))
-                return Usage("Usage: motif preflight --project <fwdata> <proposalId> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Preflight(new PreflightRequest(
-                preflightProject, CliProductVersion(), positionals[0])));
             break;
 
         case "check":
@@ -1365,44 +1213,9 @@ try
             break;
 
         case "trial":
-            if (flags.ContainsKey("pending"))
-            {
-                if (flags.ContainsKey("max-seconds"))
-                    return Usage("motif trial --pending has no flag --max-seconds. Queue a Trial of the Draft without " +
-                        "--pending to set its time limit.", asJson);
-                if (positionals.Count != 0 || !flags.ContainsKey("wait") ||
-                    !flags.TryGetValue("project", out var pendingTrialProject) ||
-                    !flags.TryGetValue("words", out var pendingTrialWords))
-                {
-                    return Usage(
-                        "Usage: motif trial --pending --project <fwdata> [--draft <id>] [--revision <r>] " +
-                        "--words <w,…> --wait [--wait-terminal] [--wait-timeout-ms <ms>] " +
-                        "[--before-correctness <assessmentId>] [--json]", asJson);
-                }
-                var words = pendingTrialWords.Split(',',
-                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (words.Length == 0)
-                    return Usage("Usage: motif trial --pending requires at least one --words value.", asJson);
-                if (ParseWaitTimeout(flags,
-                    "Usage: motif trial --pending --project <fwdata> [--draft <id>] [--revision <r>] " +
-                    "--words <w,…> --wait [--wait-terminal] [--wait-timeout-ms <ms>] " +
-                    "[--before-correctness <assessmentId>] [--json]", asJson, out var pendingWaitTimeout)
-                    is { } pendingTrialUsage)
-                    return pendingTrialUsage;
-                result = RunWithConsoleCancellation(cancellationToken => RenderCommand(
-                    PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-                        pendingTrialProject, flags.GetValueOrDefault("draft"),
-                        flags.GetValueOrDefault("revision"), words,
-                        flags.GetValueOrDefault("before-correctness")), new Progress<MeasureProgress>(),
-                        cancellationToken, pendingWaitTimeout, waitForTerminal: waitForTerminal).GetAwaiter().GetResult()));
-                break;
-            }
             const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-seconds <seconds>] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var trialProject))
                 return Usage(TrialUsage, asJson);
-            if (flags.ContainsKey("words"))
-                return Usage("motif trial has no flag --words outside --pending: a Trial measures the Affected Set and a canary. " +
-                    "Use --scope all to parse every word of the Texts and the corpus, or `motif assess --words` to measure named words. " + TrialUsage, asJson);
             if (flags.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
                 return Usage("--scope takes 'auto' (the default: screen for the words the Proposal can change when that pays), " +
                     "'affected' (always screen) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);
@@ -1508,7 +1321,9 @@ try
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
                         trialProject, CliProductVersion(), positionals[0], trialJobId, trialWaitTimeout, cancellationToken);
-                    var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
+                    var shownReview = TrialCostCli.Apply(trialReview, trialCostTop);
+                    if (asJson) shownReview = ProposalTrialReads.WithAlerts(trialProject, shownReview);
+                    var rendered = RenderCommand(shownReview);
                     if (flags.ContainsKey("verbose"))
                         WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));
                     if (rendered.ExitCode == 0 && trialReview.Value is AvailableTrialResult { Gate: { } gate } &&
@@ -1606,23 +1421,6 @@ try
                 next => PagingFlags.NextCommand("log", [], logNextFlags, next, logLimit)), actor));
             break;
 
-        case "citations":
-            if (!flags.TryGetValue("project", out var citationsProject))
-                return Usage(UsageLineFor("citations"), asJson);
-            if (flags.Keys.Any(name => name is not ("project" or "json" or "uncited" or "limit" or "cursor" or "out" or "force")))
-                return Usage(UsageLineFor("citations"), asJson);
-            int? citationsLimit = null;
-            if (flags.ContainsKey("limit"))
-            {
-                if (!PagingFlags.TryLimit(flags, 0, out var citationsLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
-                citationsLimit = citationsLimitNumber;
-            }
-            var citationsNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-            result = RenderProposal(ProposalCommands.Citations(new CitationsRequest(citationsProject, CliProductVersion(),
-                flags.ContainsKey("uncited"), citationsLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
-                flags.ContainsKey("force"), next => PagingFlags.NextCommand("citations", [], citationsNextFlags, next, citationsLimit)), actor));
-            break;
-
         case "evidence":
             if (positionals.Count == 2 && positionals[0] == "show")
             {
@@ -1661,69 +1459,6 @@ try
                 break;
             }
             return Usage(UsageLineFor("evidence show"), asJson);
-
-        case "add-document":
-            if (!flags.TryGetValue("project", out var addDocumentProject) ||
-                !flags.TryGetValue("corpus", out var documentCorpus) ||
-                !flags.TryGetValue("doc", out var documentId) ||
-                !flags.TryGetValue("source", out var documentPathOrUrl))
-            {
-                return Usage(
-                    "Usage: motif add-document --project <fwdata> --corpus <id> --doc <id> " +
-                    "--source <file-or-url> [--title <text>] [--licence <text>] [--may-derive true|false] " +
-                    "[--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] " +
-                    "[--licence-basis <text>]", asJson);
-            }
-
-            // No flags means "same as corpus", not "nothing established": pass null, not Unknown, or it overrides one.
-            var documentCapabilities = HasAnyLicenceFlag(flags)
-                ? CorpusCommands.CapabilitiesFromFlags(flags)
-                : null;
-
-            result = RenderCommand(CorpusCommands.AddDocument(new AddDocumentRequest(
-                addDocumentProject,
-                CliProductVersion(),
-                documentCorpus,
-                documentId,
-                documentPathOrUrl,
-                flags.GetValueOrDefault("title"),
-                flags.GetValueOrDefault("licence"),
-                documentCapabilities)));
-            break;
-
-        case "corpus-paste":
-            if (!flags.TryGetValue("project", out var pasteProject) || !flags.TryGetValue("corpus", out var pasteCorpus) ||
-                !flags.TryGetValue("doc", out var pasteDocument) || !flags.TryGetValue("title", out var pasteTitle) ||
-                !flags.TryGetValue("text", out var pasteText))
-                return Usage(UsageLineFor("corpus-paste"), asJson);
-            result = RenderCommand(CorpusCommands.PasteDocument(new PasteCorpusDocumentRequest(pasteProject,
-                CliProductVersion(), pasteCorpus, pasteDocument, pasteTitle, pasteText, flags.GetValueOrDefault("licence"),
-                HasAnyLicenceFlag(flags) ? CorpusCommands.CapabilitiesFromFlags(flags) : null)));
-            break;
-
-        case "corpus-reindex":
-            if (!flags.TryGetValue("project", out var reindexProject))
-                return Usage(UsageLineFor("corpus-reindex"), asJson);
-            result = RenderCommand(CorpusCommands.RebuildIndex(new RebuildCorpusIndexRequest(reindexProject, CliProductVersion())));
-            break;
-
-        case "corpus-open":
-            if (!flags.TryGetValue("project", out var corpusOpenProject) ||
-                !flags.TryGetValue("corpus", out var corpusOpenId) || !flags.TryGetValue("doc", out var corpusOpenDocument))
-                return Usage(UsageLineFor("corpus-open"), asJson);
-            result = RenderCommand(CorpusCommands.OpenDocument(new OpenCorpusDocumentRequest(
-                corpusOpenProject, CliProductVersion(), corpusOpenId, corpusOpenDocument)));
-            break;
-
-        case "corpus-range":
-            if (!flags.TryGetValue("project", out var rangeProject) || !flags.TryGetValue("corpus", out var rangeCorpus) ||
-                !flags.TryGetValue("doc", out var rangeDocument) || !flags.TryGetValue("sha256", out var rangeHash) ||
-                !flags.TryGetValue("offset", out var rangeOffsetText) || !long.TryParse(rangeOffsetText, out var rangeOffset) ||
-                !flags.TryGetValue("length", out var rangeLengthText) || !int.TryParse(rangeLengthText, out var rangeLength))
-                return Usage(UsageLineFor("corpus-range"), asJson);
-            result = RenderCommand(CorpusCommands.ReadRange(new CorpusRangeRequest(rangeProject, CliProductVersion(),
-                rangeCorpus, rangeDocument, rangeHash, rangeOffset, rangeLength)));
-            break;
 
         case "config":
             if (positionals.Count == 0)
@@ -2788,26 +2523,6 @@ try
                         flags.GetValueOrDefault("origin"), flags.GetValueOrDefault("licence"), flags.GetValueOrDefault("filter"),
                         CorpusProvenanceFromFlags(flags), flags.GetValueOrDefault("bundle")), actor));
                     break;
-                case "set-name" when positionals.Count == 3:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetName(
-                        new SourceSetNameRequest(sourceProject, positionals[1], positionals[2]), actor));
-                    break;
-                case "set-context" when positionals.Count == 3:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetContext(
-                        new SourceSetContextRequest(sourceProject, positionals[1], positionals[2]), actor));
-                    break;
-                case "set-versification" when positionals.Count == 3:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetVersification(
-                        new SourceSetVersificationRequest(sourceProject, positionals[1], positionals[2]), actor));
-                    break;
-                case "remove" when positionals.Count == 2:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceRemove(
-                        new SourceRemoveRequest(sourceProject, positionals[1]), actor));
-                    break;
-                case "restore" when positionals.Count == 2:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceRestore(
-                        new SourceRestoreRequest(sourceProject, positionals[1]), actor));
-                    break;
                 case "approve" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceApprove(new SourceApproveRequest(
                         sourceProject, positionals[1], positionals[2], flags.GetValueOrDefault("analysis"),
@@ -2821,7 +2536,6 @@ try
                     return Usage(string.Join(" OR ", new[]
                     {
                         "source list", "source show", "source passage", "source where", "source set-folder", "source clear-folder", "source add",
-                        "source set-name", "source set-context", "source set-versification", "source remove", "source restore",
                         "source approve", "source clear",
                     }.Select(UsageLineFor)), asJson);
             }
@@ -4124,13 +3838,13 @@ catch (Exception ex)
 {
     NoteStoreUpgrades();
     // Nothing decided this; it escaped. That is a bug, not a refusal, and it gets its own code.
-    var message = string.IsNullOrWhiteSpace(ex.Message) ? "An unexpected CLI failure occurred." : ex.Message;
+    var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
+    var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
     if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(FailureReason.StoreInconsistent, message, code: "cli.unexpected")));
+        error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
     else
         error.WriteLine($"error: {message}");
-    return FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent);
+    return FailureEnvelope.ExitCodeFor(reason);
 }
 
 static bool TryReadCitation(IReadOnlyDictionary<string, string> flags, out SIL.Motif.Contract.Model.OperationCitation? citation,
@@ -4450,14 +4164,6 @@ static void PrintSection(TextWriter writer, string section, string header, Comma
     }
     writer.WriteLine();
 }
-
-/// <summary>Whether the caller said anything at all about what a licence permits.</summary>
-static bool HasAnyLicenceFlag(Dictionary<string, string> flags) =>
-    flags.ContainsKey("may-derive")
-    || flags.ContainsKey("may-redistribute")
-    || flags.ContainsKey("may-use-commercially")
-    || flags.ContainsKey("requires-attribution")
-    || flags.ContainsKey("licence-basis");
 
 static bool TryParseReadOccurrences(string? value, Guid textId,
     out IReadOnlyList<OccurrenceAnchor>? occurrences)

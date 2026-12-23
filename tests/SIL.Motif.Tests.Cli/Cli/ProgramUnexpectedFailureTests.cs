@@ -26,13 +26,51 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
         var result = Run(path, proposalId, asJson: true,
             new InvalidOperationException("injected runner failure"));
 
-        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent), result.ExitCode);
+        Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InternalError), result.ExitCode);
         Assert.Empty(result.Output);
         var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
         Assert.Equal("cli.unexpected", envelope.Code);
-        Assert.Equal(FailureReason.StoreInconsistent, envelope.Reason);
+        Assert.Equal(FailureReason.InternalError, envelope.Reason);
         Assert.Contains("injected runner failure", envelope.Message, StringComparison.Ordinal);
-        Assert.Contains("tell the linguist", envelope.Next, StringComparison.Ordinal);
+        Assert.Contains("not found to be damaged", envelope.Message, StringComparison.Ordinal);
+        Assert.Contains("report the message", envelope.Next, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StoredDataThatCouldNotBeReadIsNeverCalledUndamaged(bool json)
+    {
+        var (path, proposalId) = CreateProposal();
+        Exception failure = json
+            ? new System.Text.Json.JsonException("injected unreadable stored value")
+            : new KeyNotFoundException("injected missing retained row");
+
+        var result = Run(path, proposalId, asJson: true, failure);
+
+        var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        Assert.Equal(FailureReason.InternalError, envelope.Reason);
+        Assert.Contains("could not read the stored data", envelope.Message, StringComparison.Ordinal);
+        Assert.Contains("motif store backup", envelope.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("damaged", envelope.Message + envelope.Next, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DamageAStoreCheckFoundIsStillCalledDamage(bool sqlite)
+    {
+        var (path, proposalId) = CreateProposal();
+        Exception failure = sqlite
+            ? new IOException("The read failed.", new Microsoft.Data.Sqlite.SqliteException("database disk image is malformed", 11))
+            : new InvalidDataException("injected integrity check failure");
+
+        var result = Run(path, proposalId, asJson: true, failure);
+
+        var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        Assert.Equal(FailureReason.StoreInconsistent, envelope.Reason);
+        Assert.Equal(failure.Message, envelope.Message);
+        Assert.Contains("is damaged", envelope.Next, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -109,6 +147,9 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     private FailureEnvelope WaitForATrialWhoseStatusReadsFail(
         int code, string timeoutMilliseconds, out int exitCode, bool onlyOnce = false)
     {
+        // With a registered corpus the Trial needs a before side, which only the fake parser can give this fixture.
+        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [SIL.Motif.Host.Parser.PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
         var (path, proposalId) = CreateProposal();
         var workerRoot = MachineScope.UniqueScratch("motif-cli-wait-failure-");
         Directory.CreateDirectory(workerRoot);
@@ -243,7 +284,12 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     {
         var seed = pristine.Seed;
         string path;
-        using (var scratch = pristine.NewScratch()) path = scratch.ProjectId.Path;
+        using (var scratch = pristine.NewScratch())
+        {
+            path = scratch.ProjectId.Path;
+            SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "registered");
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(scratch);
+        }
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", "cli-exception", "CLI exception handling"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Write(path, "1.0", "cli-exception",
             "Exercise CLI failures after a valid Proposal is finalized.").Succeeded);

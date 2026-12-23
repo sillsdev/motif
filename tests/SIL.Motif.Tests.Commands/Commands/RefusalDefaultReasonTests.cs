@@ -52,6 +52,7 @@ public sealed class RefusalDefaultReasonTests
         ["cli.mcp-client-unavailable"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
         ["cli.mcp-config-unreadable"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
         ["cli.mcp-install-failed"] = "reason not determinable statically: McpInstallCommand.Refuse takes the reason as a parameter",
+        ["cli.unexpected"] = "reason not determinable statically: chosen by UnexpectedFailure.ReasonFor",
         ["hypothesis.report-over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["report.over-budget"] = "reason not determinable statically: ReadWhole.Within refuses Refused for the code its caller passes",
         ["rewrite-lexeme-form.choose-one"] = "reason not determinable statically: RewriteLexemeFormRefusalException always carries InvalidArgument",

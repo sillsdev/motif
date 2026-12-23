@@ -92,15 +92,12 @@ public sealed class ApplyProposalTests(
                     TemplateWord, OriginPage: "Texts")), TestActors.Person).Value!;
             await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
             {
-                var (measured, trialCost) = await CommandCost.OfAsync(async () =>
+                var (_, trialCost) = await CommandCost.OfAsync(async () =>
                 {
-                    var trial = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(projectPath, pending.DraftId,
-                        pending.Revision, [TemplateWord]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
-                        "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
+                    var jobId = await DraftTrials.RunAsync(projectPath, pending.DraftId!, [TemplateWord], runner);
                     await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
-                    return trial;
+                    return jobId;
                 }, () => [_workDir, .. TrialScratchDirs(projectPath)]);
-                Assert.True(measured.Succeeded, measured.Refusal?.Message);
                 TrialCost = trialCost;
             }
             // Checkpoint and release SQLite before snapshotting the directory.
@@ -169,7 +166,7 @@ public sealed class ApplyProposalTests(
 
         Assert.False(applied.Succeeded);
         Assert.Equal(HostRefusalCodes.CliUnexpected, applied.Refusal!.Code);
-        Assert.Equal(FailureReason.StoreInconsistent, applied.Refusal.Reason);
+        Assert.Equal(FailureReason.InternalError, applied.Refusal.Reason);
     }
 
     [Fact]

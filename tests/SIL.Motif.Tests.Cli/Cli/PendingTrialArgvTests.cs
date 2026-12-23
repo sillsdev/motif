@@ -40,6 +40,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("signal-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "signal-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "signal-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -87,6 +88,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("probe-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "probe-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "probe-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -131,6 +133,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("grammar-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "grammar-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "grammar-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -175,6 +178,7 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
             wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
                 .Create(TsStringUtils.MakeString("retention-word", scratch.DefaultVernWs)).Guid);
+        SIL.Motif.Tests.Scripture.SeededSourceList.RegisterWords(scratch, path, "retention-word");
         new FwDataProjectLoader().SavePrivate(scratch);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "retention-worker");
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
@@ -233,60 +237,6 @@ public sealed class PendingTrialArgvTests(PristineProjectFixture pristine)
         var assessments = new AssessmentRepository(database);
         Assert.All(before, id => Assert.Equal(id, assessments.Get(id).AssessmentId));
         Assert.All(oldIds, id => Assert.Throws<KeyNotFoundException>(() => assessments.Get(id)));
-    }
-
-    [Fact]
-    public async Task PendingTrialWaitsForTheCurrentDraftWithoutIdentityFlags()
-    {
-        using var scratch = pristine.NewScratch();
-        var path = scratch.ProjectId.Path;
-        Guid wordformId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
-            wordformId = scratch.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("pending-trial-word", scratch.DefaultVernWs)).Guid);
-        new FwDataProjectLoader().SavePrivate(scratch);
-        var root = Path.Combine(Path.GetDirectoryName(path)!, "pending-trial-worker");
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
-        var initial = PendingChanges.Load(new PendingChangesRequest(path, MotifProductVersion.CurrentText));
-        var pending = PendingChanges.Put(new PutPendingChangeRequest(path, MotifProductVersion.CurrentText,
-            initial.Value!.Revision, new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
-                CanonicalId.FromGuid(wordformId).Value, "pending-trial-word", OriginPage: "Texts")), TestActors.Person);
-        Assert.True(pending.Succeeded, pending.Refusal?.Message);
-
-        // The CLI's own wait outlasts the progress bound, so a slow Trial fails only if it stops progressing.
-        var result = await RunAsync(root, "trial", "--pending", "--project", path, "--words", "pending-trial-word",
-            "--wait", "--wait-timeout-ms", ((int)(JobProgress.Cap + TimeSpan.FromMinutes(1)).TotalMilliseconds)
-                .ToString(System.Globalization.CultureInfo.InvariantCulture), "--json");
-
-        if (result.ExitCode != 0)
-            Assert.Fail(PendingTrialFailure(path, result));
-        Assert.Equal(0, result.ExitCode);
-        using var response = JsonDocument.Parse(result.Output);
-        Assert.True(response.RootElement.GetProperty("evidenceComplete").GetBoolean());
-        Assert.StartsWith("job/", response.RootElement.GetProperty("jobId").GetString());
-    }
-
-    [Fact]
-    public void PendingTrialRequiresItsWaitFlag()
-    {
-        var root = MachineScope.UniqueScratch("motif-pending-wait-");
-        Directory.CreateDirectory(root);
-        try
-        {
-            var result = CliInProcess.Run(root, null, true,
-                "trial", "--pending", "--project", "missing.fwdata", "--words", "word", "--json");
-
-            Assert.Equal(1, result.ExitCode);
-            Assert.Equal(FailureReason.InvalidArgument, Envelope(result.Error).Reason);
-            Assert.Contains("Usage: motif trial --pending", Envelope(result.Error).Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("always waits", Envelope(result.Error).Message, StringComparison.OrdinalIgnoreCase);
-        }
-        finally
-        {
-            try { Directory.Delete(root, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
     }
 
     private static async Task<CliProcessResult> RunInProcessWithParserAsync(string root, string parser, params string[] arguments)

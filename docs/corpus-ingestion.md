@@ -125,21 +125,18 @@ claim: it looks like somebody checked.
 
 ## Doing it by hand
 
-For a single file, without a bundle:
+Without a bundle, point a corpus Source at a folder or file of plain-text or JSONL Documents under the project's `corpora` folder:
 
 ```
-motif add-corpus --id tst-wikipedia \
-  --description "Wikipedia, Testlang edition" \
+motif source add --project <fwdata> tst-wikipedia --name "Testlang Wikipedia" --kind corpus --path tst-wikipedia \
+  --origin "Wikipedia, Testlang edition" \
   --uri https://tst.wikipedia.org/ \
   --licence CC-BY-SA-4.0 \
   --may-derive true --may-redistribute true --requires-attribution true \
   --licence-basis "Wikipedia site-wide licence" \
-  --tokeniser fieldworks-word-forming --tokeniser-version 1
+  --tokeniser fieldworks-word-forming --tokeniser-version 1 --apply
 
-motif add-document --corpus tst-wikipedia --doc dump-2026-08 \
-  --source ./tst-wiki-2026-08.txt --title "Testlang Wikipedia, August 2026 dump"
-
-motif show-corpus tst-wikipedia
+motif source show tst-wikipedia --project <fwdata>
 ```
 
 Omitting every licence flag records "nothing established", which blocks derived works and says so. That is

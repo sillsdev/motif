@@ -566,6 +566,103 @@ public sealed class MarkedScreenSourceRealParserTests(PristineProjectFixture pri
         }
     }
 
+    [RealParserFact]
+    public void EveryWordANewConditionedEntryVariantOrAffixChangesIsInTheSetAndTheEnvironmentsOtherUsersAreNot()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "t", "u", "b", "a", "n", "o", "k", "i", "d", "m");
+        var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
+        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+        Proposal Apply(IReadOnlyList<OperationEnvelope> operations)
+        {
+            var proposal = new Proposal(new Dictionary<string, string> { ["lists"] = "1.0", ["lexical"] = "1.0", ["grammar"] = "1.0" },
+                CanonicalId.Mint(), null, operations);
+            ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "screen", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+            return proposal;
+        }
+        CanonicalId Created(IReadOnlyList<OperationEnvelope> operations, string kind) =>
+            Apply(operations).Operations.First(operation => operation.Kind == kind).EntityId!.Value;
+        var verb = Created(AuthorPartOfSpeechComposer.Build(cache, new AuthorPartOfSpeechIntent("Verb", ws, "V")),
+            CmPossibilityListPossibilitiesOperationKinds.Create);
+        var slot = Created(AuthorAffixSlotComposer.Build(cache, new AuthorAffixSlotIntent(verb, "PAST", ws, true)),
+            PartOfSpeechAffixSlotsOperationKinds.Create);
+        Apply(AuthorAffixTemplateComposer.Build(cache, new AuthorAffixTemplateIntent(verb, "T", ws, [], [slot], true)));
+        var beforeO = Guid.NewGuid();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create(beforeO);
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString("/ _ o", cache.DefaultVernWs);
+        });
+        IReadOnlyList<CanonicalId> conditioned = [CanonicalId.FromGuid(beforeO)];
+        IReadOnlyList<OperationEnvelope> Entry(string form, Guid morphType, LexicalEntryMsa msa, IReadOnlyList<CanonicalId>? environments = null) =>
+            AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form, vern, CanonicalId.FromGuid(morphType), form, ws, msa,
+                Environments: environments));
+        var stem = new LexicalEntryMsa(LexicalEntryMsaKind.Stem, verb);
+        var main = Apply(Entry("tub", MoMorphTypeTags.kguidMorphStem, stem))
+            .Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create).EntityId!.Value;
+        // The other user of the environment, which no change here touches.
+        Apply(Entry("kinkin", MoMorphTypeTags.kguidMorphStem, stem, conditioned));
+        Apply(Entry("o", MoMorphTypeTags.kguidMorphSuffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot])));
+        var afterN = Guid.NewGuid();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var environment = cache.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create(afterN);
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString("/ n _", cache.DefaultVernWs);
+        });
+        IReadOnlyList<CanonicalId> followsN = [CanonicalId.FromGuid(afterN)];
+        var inflectional = new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot]);
+        Apply(Entry("don", MoMorphTypeTags.kguidMorphStem, stem));
+        // The other user of the second environment, on an affix.
+        Apply(Entry("u", MoMorphTypeTags.kguidMorphSuffix, inflectional, followsN));
+        new FwDataProjectLoader().SavePrivate(cache);
+
+        var beforeCopy = MachineScope.Scratch("SIL.Motif.MarkedScreen", Guid.NewGuid().ToString("N"));
+        try
+        {
+            CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, beforeCopy);
+            var baseline = Path.Combine(beforeCopy, Path.GetFileName(cache.ProjectId.Path));
+            var operations = new List<OperationEnvelope>();
+            var added = Apply(Entry("ban", MoMorphTypeTags.kguidMorphStem, stem, conditioned));
+            operations.AddRange(added.Operations);
+            var newEntry = added.Operations.Single(operation => operation.Kind == LexDbEntriesOperationKinds.Create).EntityId!.Value;
+            operations.AddRange(Apply(AuthorAlternateFormComposer.Build(cache, new AuthorAlternateFormIntent(newEntry, "bam", vern,
+                CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), conditioned))).Operations);
+            var variantType = CanonicalId.FromGuid(cache.LangProject.LexDbOA.VariantEntryTypesOA.PossibilitiesOS
+                .First(type => type is not ILexEntryInflType).Guid);
+            operations.AddRange(Apply(AuthorVariantEntryComposer.Build(cache, new AuthorVariantEntryIntent(main, variantType, "dub", vern,
+                CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), conditioned))).Operations);
+            operations.AddRange(Apply(Entry("a", MoMorphTypeTags.kguidMorphSuffix,
+                new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [slot]))).Operations);
+            operations.AddRange(Apply(Entry("i", MoMorphTypeTags.kguidMorphSuffix, inflectional, followsN)).Operations);
+            new FwDataProjectLoader().SavePrivate(cache);
+            var after = cache.ProjectId.Path;
+            using var before = new FwDataProjectLoader().LoadScratchCopy(baseline);
+            var marks = AffectedMarks.Compute(operations, before, cache);
+
+            using var invoker = new PanGlossInvoker(PanGlossExecutableLocator());
+            string[] words = ["tub", "tubo", "tuba", "kinkin", "kinkino", "kinkina", "ban", "bano", "bam", "bamo", "dub", "dubo", "duba", "nab",
+                "don", "donu", "doni", "tubi"];
+            var answered = new MarkedScreenSource(invoker).Screen(new MarkedScreenInput(baseline, after, marks, words, null), _ => { }, default);
+            var set = AffectedSet.Compute(AffectedSet.Universe(words, []), marks, answered).Rows.Select(row => row.Form).ToHashSet();
+
+            string Readings(string path, string word) =>
+                string.Join("\n", Analyses(invoker, path, word).Select(analysis => JsonSerializer.Serialize(analysis)).Order(StringComparer.Ordinal));
+            var changed = words.Where(word => Readings(baseline, word) != Readings(after, word)).ToArray();
+            Assert.Null(answered.WholeCorpusReason);
+            Assert.Empty(answered.Fallbacks);
+            Assert.Superset(new HashSet<string> { "bano", "bamo", "dubo", "tuba", "doni" }, changed.ToHashSet());
+            Assert.Subset(set, changed.ToHashSet());
+            // Words of the two environments' other users, which keep their readings.
+            Assert.Empty(set.Intersect(["kinkino", "donu"]));
+        }
+        finally
+        {
+            if (Directory.Exists(beforeCopy)) Directory.Delete(beforeCopy, recursive: true);
+        }
+    }
+
     private static IReadOnlyList<object> Analyses(PanGlossInvoker invoker, string path, string word)
     {
         var outcome = new PanGlossTracer(invoker).TraceAsync(path, word, CancellationToken.None).GetAwaiter().GetResult();

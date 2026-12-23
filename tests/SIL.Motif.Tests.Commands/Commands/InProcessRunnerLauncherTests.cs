@@ -19,7 +19,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine)
 {
     [Fact]
-    public async Task CancellingAMeasureWhileTheParserIsHeldEndsTheWaitAndTheTrial()
+    public async Task CancellingATrialWaitWhileTheParserIsHeldEndsTheWaitAndTheTrial()
     {
         using var scratch = pristine.NewScratch();
         var path = scratch.ProjectId.Path;
@@ -44,18 +44,21 @@ public sealed class InProcessRunnerLauncherTests(PristineProjectFixture pristine
             new JobRunnerLaunchOptions(root, parser) { Lease = TimeSpan.FromSeconds(3) });
         using var cancellation = new CancellationTokenSource();
 
-        var measuring = PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
-            pending.Revision, ["held-trial"]), new Progress<MeasureProgress>(), cancellation.Token,
-            runnerLauncher: runner);
+        var queued = TrialWorkflow.Enqueue(new EnqueueTrialRequest(path, version, pending.DraftId!,
+            Words: ["held-trial"]), root, parser, BaselineMode.BestEffort, cancellation.Token);
+        Assert.True(queued.Succeeded, queued.Refusal?.Message);
+        var jobId = queued.Value!.Job.JobId;
+        runner.Start(path);
+        var waiting = JobWait.WaitAsync(path, jobId, null, cancellation.Token, TimeSpan.FromMinutes(2), version,
+            cancelOnTimeout: true, wakeRunner: () => runner.Start(path));
         await Wait.ForAsync(() => File.Exists(heartbeat), TimeSpan.FromSeconds(30));
         Assert.True(File.Exists(heartbeat), "The Trial never reached the held parser.");
-        Assert.False(measuring.IsCompleted, "Measuring finished while the parser was still held.");
+        Assert.False(waiting.IsCompleted, "The wait finished while the parser was still held.");
         cancellation.Cancel();
-        var outcome = await Wait.Bound(measuring, "Trial measurement to return cancellation refusal", TimeSpan.FromSeconds(10));
+        var outcome = await Wait.Bound(waiting, "the Trial wait to return its cancellation refusal", TimeSpan.FromSeconds(10));
         await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after cancellation");
 
         Assert.Equal("job.wait-cancelled", outcome.Refusal?.Code);
-        var jobId = outcome.Refusal!.Facts!["jobId"];
         Assert.Equal(JobStatus.Cancelled,
             JobCommands.Show(new ShowJobRequest(path, jobId, version)).Value!.Status);
     }
