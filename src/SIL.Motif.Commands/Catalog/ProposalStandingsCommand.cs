@@ -297,26 +297,36 @@ public static class ProposalStandingsCommand
             foreach (var (index, trial) in lostTargets)
             {
                 if (!trial.AssessmentIds.TryGetValue(AssessmentKinds.Correctness, out var trialId)) continue;
-                AssessmentRecord trialCorrectness;
-                var before = _before;
-                try
+                var retargets = ApplyAuthorization.SavedRetargets(database, project, trial.ProposalId);
+                (int Count, bool Known, IReadOnlyList<LostApprovedWord> Words) lost;
+                if (trial.WritingSystems is { } writingSystems)
                 {
-                    trialCorrectness = assessments.GetForCorrectness(trialId);
-                    if (!_beforeLoaded && beforeId is not null)
+                    lost = LostApproved(() =>
+                        ReviewNumbersCommand.SummarizeWritingSystems(database, trial, writingSystems, retargets));
+                }
+                else
+                {
+                    AssessmentRecord trialCorrectness;
+                    var before = _before;
+                    try
                     {
-                        // One row alone needs only its own words of the Baseline; several share the whole of it.
-                        var alone = lostTargets.Count == 1 && cards.Length == 1;
-                        before = assessments.GetForCorrectness(beforeId,
-                            alone ? ExpandNormalizedWords(trialCorrectness) : null);
-                        if (!alone) (_before, _beforeLoaded) = (before, true);
+                        trialCorrectness = assessments.GetForCorrectness(trialId);
+                        if (!_beforeLoaded && beforeId is not null)
+                        {
+                            // One row alone needs only its own words of the Baseline; several share the whole of it.
+                            var alone = lostTargets.Count == 1 && cards.Length == 1;
+                            before = assessments.GetForCorrectness(beforeId,
+                                alone ? ExpandNormalizedWords(trialCorrectness) : null);
+                            if (!alone) (_before, _beforeLoaded) = (before, true);
+                        }
                     }
+                    catch (KeyNotFoundException)
+                    {
+                        continue;
+                    }
+                    lost = LostApproved(() =>
+                        ReviewNumbersCommand.Summarize(before, trialCorrectness, trial.Words.Count, retargets));
                 }
-                catch (KeyNotFoundException)
-                {
-                    continue;
-                }
-                var lost = LostApproved(trial, before, trialCorrectness,
-                    ApplyAuthorization.SavedRetargets(database, project, trial.ProposalId));
                 cards[index] = cards[index] with
                 {
                     Trial = cards[index].Trial! with
@@ -464,12 +474,11 @@ public static class ProposalStandingsCommand
     }
 
     private static (int Count, bool Known, IReadOnlyList<LostApprovedWord> Words) LostApproved(
-        TrialRecord trial, AssessmentRecord? before, AssessmentRecord trialCorrectness,
-        SIL.Motif.Host.Assess.DeclaredRetargets? retargets)
+        Func<ReviewNumbersResponse> compare)
     {
         try
         {
-            var comparison = ReviewNumbersCommand.Summarize(before, trialCorrectness, trial.Words.Count, retargets);
+            var comparison = compare();
             return (comparison.WordsLosingApprovedAnalysis.Count,
                 comparison is { Comparability: ReviewComparability.Compared, EvidenceComplete: true },
                 [.. comparison.WordsLosingApprovedAnalysis.Take(TrialSummary.MostLostWordsNamed)

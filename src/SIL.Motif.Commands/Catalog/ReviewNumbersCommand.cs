@@ -3,6 +3,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Catalog;
@@ -48,6 +49,49 @@ public static class ReviewNumbersCommand
                     FailureReason.Refused, exception.Message));
             }
         });
+
+    /// <summary>
+    /// Adds up a Trial's writing systems, each against its own before run as Apply picks it, so a loss in any one of
+    /// them is counted.
+    /// </summary>
+    internal static ReviewNumbersResponse SummarizeWritingSystems(MotifDatabase database, TrialRecord trial,
+        IReadOnlyList<TrialWritingSystem> writingSystems, DeclaredRetargets? retargets)
+    {
+        var repository = new AssessmentRepository(database);
+        var parts = new List<ReviewNumbersResponse>();
+        var complete = true;
+        foreach (var side in writingSystems)
+        {
+            if (!side.AssessmentIds.TryGetValue(RegressionChecker.RequiredKind, out var id))
+            {
+                complete = false;
+                continue;
+            }
+            var after = repository.Get(id);
+            var (before, incomplete, _) =
+                ApplyAuthorization.ReusedBeforeCorrectness(database, trial.JobId, repository, after);
+            if (before is null)
+            {
+                before = repository.FindLatestBaselineAssessment(RegressionChecker.RequiredKind, after.BaselineToken,
+                    after.Selection.Sha256, after.Selection.Words);
+                if (before is not null) incomplete = null;
+            }
+            complete &= incomplete is null;
+            parts.Add(Summarize(before, after, after.Selection.Words.Distinct(StringComparer.Ordinal).Count(),
+                retargets));
+        }
+        var comparability = parts.Count == 0 ? ReviewComparability.NoEarlierAssessment
+            : parts.Select(part => part.Comparability)
+                .FirstOrDefault(value => value != ReviewComparability.Compared, ReviewComparability.Compared);
+        return new ReviewNumbersResponse(comparability, parts.Sum(part => part.SharedWordCount),
+            parts.Sum(part => part.ApprovedKeptBefore), parts.Sum(part => part.ApprovedKeptAfter),
+            parts.Sum(part => part.TouchedWordCount), parts.Sum(part => part.TouchedWordsCovered),
+            complete && parts.All(part => part.EvidenceComplete))
+        {
+            WordsLosingApprovedAnalysis =
+                [.. parts.SelectMany(part => part.WordsLosingApprovedAnalysis).Distinct(StringComparer.Ordinal)],
+        };
+    }
 
     /// <summary>Summarizes both Assessments over their shared words, using the regression comparison.</summary>
     public static ReviewNumbersResponse Summarize(AssessmentRecord? before, AssessmentRecord trial,

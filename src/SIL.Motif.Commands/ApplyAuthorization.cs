@@ -307,7 +307,7 @@ internal static class ApplyAuthorization
     }
 
     // The Trial's own before runs; a word or run missing from them is named.
-    private static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
+    internal static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
         MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate)
     {
         var job = new JobRepository(database).Get(jobId);

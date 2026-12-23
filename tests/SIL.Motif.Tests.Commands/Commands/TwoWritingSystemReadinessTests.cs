@@ -90,11 +90,15 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
 
     private IReadOnlyList<ExpectedEffect>? _effects;
 
+    // The Coverage Assessment a writing system's Correctness Assessment was measured beside.
+    private readonly Dictionary<string, string> _coverage = new(StringComparer.Ordinal);
+
     // Stores one completed Trial that measured each partition in its own writing system.
     private void Trial(string jobId, string createdUtc, string? before,
         params (string WritingSystem, string AssessmentId)[] partitions)
     {
-        var ids = partitions.Select(partition => partition.AssessmentId).ToArray();
+        string[] Measured(string id) => _coverage.TryGetValue(id, out var coverage) ? [id, coverage] : [id];
+        var ids = partitions.SelectMany(partition => Measured(partition.AssessmentId)).ToArray();
         _fixture.CreateJob(_proposal.Json, createdUtc, jobId, ids, effects: _effects,
             baselineAssessmentIds: before is null ? null : [before]);
         using var connection = _fixture.Database.OpenConnection();
@@ -104,7 +108,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         command.Parameters.AddWithValue("$id", jobId);
         command.Parameters.AddWithValue("$after", JsonSerializer.Serialize(
             partitions.Select(partition => new ReviewAfterPartition(partition.WritingSystem, [],
-                [partition.AssessmentId])), MotifJson.CreateOptions()));
+                Measured(partition.AssessmentId))), MotifJson.CreateOptions()));
         command.ExecuteNonQuery();
     }
 
@@ -133,6 +137,24 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         var reason = Assert.Single(readiness.Reasons);
         Assert.StartsWith($"in writing system {(firstIsTheBadOne ? "en" : "es")}, it would be a regression", reason,
             StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StandingsCountTheLossInEitherWritingSystem(bool firstIsTheBadOne)
+    {
+        var english = Record(_proposal, Row("cat", !firstIsTheBadOne));
+        var spanish = Record(_proposal, Row("gato", firstIsTheBadOne));
+        _coverage[english] = Record(_proposal, AssessmentKinds.Coverage, null, [Row("cat", !firstIsTheBadOne)]);
+        _coverage[spanish] = Record(_proposal, AssessmentKinds.Coverage, null, [Row("gato", firstIsTheBadOne)]);
+        Trial("trial", "2026-09-24T11:00:00Z", Before("cat", "gato"), ("en", english), ("es", spanish));
+
+        var card = Assert.Single(SIL.Motif.Commands.Catalog.ProposalStandingsCommand.Read(_fixture.Database,
+            _fixture.Project, includeSetAside: false, FakeParser.ExecutablePath).Value!.Proposals);
+
+        Assert.Equal(1, card.Trial!.LostApproved);
+        Assert.Equal([firstIsTheBadOne ? "cat" : "gato"], card.Trial.LostApprovedWords.Select(item => item.Word));
     }
 
     [Fact]

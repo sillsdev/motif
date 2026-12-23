@@ -588,6 +588,11 @@ public static class Trials
             Affected = input.Affected,
             Canary = input.Canary,
             Build = completion?.Build,
+            WritingSystems = completion?.ReviewAfter is not { Count: > 1 } partitions ? null
+                : [.. partitions.Select(partition => new TrialWritingSystem(partition.WritingSystemId,
+                    rows.Where(row => partition.AssessmentIds.Contains(row.AssessmentId, StringComparer.Ordinal))
+                        .GroupBy(row => row.Kind, StringComparer.Ordinal)
+                        .ToDictionary(kind => kind.Key, kind => kind.Last().AssessmentId, StringComparer.Ordinal)))],
             SampleWords = input.SampleWords,
             WordListDigest = input.WordListDigest,
             GrammarCheckId = grammarCheckId,

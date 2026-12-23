@@ -482,9 +482,12 @@ public static class PendingChangesWorkflow
             request.ProjectPath, request.BeforeCorrectnessAssessmentId, correctness.AssessmentId,
             wordCount)), jobId, afterWait, cancellationToken).ConfigureAwait(false);
         if (!numbers.Succeeded) return CommandOutcome<MeasurePendingResult>.Refused(numbers.Refusal!);
+        ReviewNumbersResponse? judged = null;
         var trial = await JobWait.RunStoreWithinAsync(() => ProjectStoreCommand.Run(request.ProjectPath, version, (database, project) =>
         {
             var record = Trials.LatestFor(database, project, current.DraftId, launcher.Options.ParserPath);
+            judged = record?.JobId == jobId ? PendingNumbers(database, project, record,
+                request.BeforeCorrectnessAssessmentId, correctness.AssessmentId, wordCount) : null;
             return record is null
                 ? CommandOutcome<TrialRecord>.Refused(new Refusal("trial.measurement-incomplete",
                     FailureReason.Refused, "The Trial record could not be read. Try it again."))
@@ -495,7 +498,20 @@ public static class PendingChangesWorkflow
             return RefuseMeasure("trial.measurement-incomplete", "The Trial record could not be read. Try it again.");
         progress.Report(new MeasureProgress(wordCount, wordCount));
         return CommandOutcome<MeasurePendingResult>.Success(new MeasurePendingResult(
-            trial.Value, numbers.Value!) { Revision = current.Revision });
+            trial.Value, judged ?? numbers.Value!) { Revision = current.Revision });
+    }
+
+    // Null where comparing the two named Assessments already answers.
+    private static ReviewNumbersResponse? PendingNumbers(MotifDatabase database, ProjectLocator project,
+        TrialRecord trial, string? beforeId, string afterId, int wordCount)
+    {
+        var retargets = ApplyAuthorization.SavedRetargets(database, project, trial.ProposalId);
+        if (trial.WritingSystems is { } writingSystems)
+            return ReviewNumbersCommand.SummarizeWritingSystems(database, trial, writingSystems, retargets);
+        if (retargets is null) return null;
+        var repository = new AssessmentRepository(database);
+        return ReviewNumbersCommand.Summarize(beforeId is null ? null : repository.Get(beforeId),
+            repository.Get(afterId), wordCount, retargets);
     }
 
     // The one definition of "nothing pending" for both workflows: no Draft, or a Draft with no operations.
