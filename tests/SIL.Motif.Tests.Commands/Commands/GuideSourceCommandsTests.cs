@@ -5,6 +5,7 @@ using SIL.LCModel.DomainServices;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Gdr;
@@ -133,6 +134,105 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
 
         var cited = Staged(GuideSourceCommands.List(new GuideSourceListRequest(path))).Items.Single().CitedBy;
         Assert.Equal(["p. 214", "p. 300"], cited.Select(c => c.At).Order());
+    }
+
+    [Theory]
+    [InlineData("link,link")]
+    [InlineData("edit,link")]
+    [InlineData("edit,link,link")]
+    [InlineData("link,edit,link")]
+    public void LinksAndEditsOfOneSectionInOneDraftKeepEveryLine(string order)
+    {
+        var path = Project();
+        var sources = new[] { "A Grammar of Koro", "A Second Grammar" };
+        foreach (var title in sources) Staged(GuideSourceCommands.Add(Grammar(path, title), TestActors.Person));
+        Applied(path);
+        var before = DiscussionOf(path, "GDR-2");
+        var expected = before.ToList();
+        var next = 0;
+        foreach (var step in order.Split(','))
+        {
+            if (step == "edit")
+            {
+                EditByAddingALine(path, "GDR-2", "Edited by hand.");
+                expected.Add("Edited by hand.");
+                continue;
+            }
+            var linked = Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, "GDR-2", sources[next]), TestActors.Person));
+            Assert.Equal("staged", linked.Result);
+            Assert.NotNull(linked.OperationId);
+            expected.Add("Source: " + sources[next++]);
+        }
+        Applied(path);
+
+        Assert.Equal(expected, DiscussionOf(path, "GDR-2"));
+    }
+
+    [Fact]
+    public void LinkingTheSameSourceTwiceInOneDraftIsUnchangedAndKeepsTheFirstOperation()
+    {
+        var path = Project();
+        Staged(GuideSourceCommands.Add(Grammar(path), TestActors.Person));
+        Applied(path);
+        var before = DiscussionOf(path, "GDR-2");
+        var request = new GuideSourceLinkRequest(path, "GDR-2", "A Grammar of Koro", At: "p. 214");
+        var first = Staged(GuideSourceCommands.Link(request, TestActors.Person));
+
+        var again = Staged(GuideSourceCommands.Link(request, TestActors.Person));
+
+        Assert.Equal(("unchanged", null, 0, null), (again.Result, again.DraftName, again.OperationCount, again.OperationId));
+        Assert.Equal([first.OperationId!], PendingTextOperations(path));
+        Applied(path);
+        Assert.Equal([.. before, "Source: A Grammar of Koro, at: p. 214"], DiscussionOf(path, "GDR-2"));
+    }
+
+    [Fact]
+    public void ASectionTheDraftAddsTakesTwoSources()
+    {
+        var path = Project();
+        var sources = new[] { "A Grammar of Koro", "A Second Grammar" };
+        foreach (var title in sources) Staged(GuideSourceCommands.Add(Grammar(path, title), TestActors.Person));
+        Applied(path);
+        var added = Staged(GdrAddCommands.Add(new GdrAddRequest(path, "Sandhi", Markdown: "Vowels merge."), TestActors.Person));
+
+        foreach (var title in sources) Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, added.Abbreviation, title), TestActors.Person));
+        Applied(path);
+
+        Assert.Equal(["Vowels merge.", .. sources.Select(title => "Source: " + title)], DiscussionOf(path, added.Abbreviation));
+    }
+
+    private static void EditByAddingALine(string path, string section, string line)
+    {
+        var asOf = PendingChangesStaged(path) ? PendingChanges.DraftName : null;
+        var shown = Staged(GdrQuery.ShowMarkdown(new GdrShowRequest(path, section, AsOf: asOf), Path.GetFileNameWithoutExtension(path), TestActors.Person));
+        Staged(GdrEditCommands.Edit(new GdrEditRequest(path, section, WithLastParagraph(shown, line)), TestActors.Person));
+    }
+
+    private static string WithLastParagraph(string markdown, string line)
+    {
+        var close = markdown.LastIndexOf("\n:::", StringComparison.Ordinal);
+        Assert.True(close > 0, markdown);
+        return markdown[..close] + "\n\n" + line + markdown[close..];
+    }
+
+    private static IReadOnlyList<string> PendingTextOperations(string path)
+    {
+        var ids = new List<string>();
+        var read = ProjectStoreCommand.ReadExisting(path, CommandOutcome<string>.Success(""), (database, _) =>
+        {
+            var operations = ProposalCommands.OperationsOf(database, PendingChanges.DraftName);
+            ids.AddRange(operations.Value!.Where(operation => operation.Kind == TextParagraphsOperationKinds.Set).Select(operation => operation.OperationId.Value));
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(read.Succeeded);
+        return ids;
+    }
+
+    private static IReadOnlyList<string> DiscussionOf(string path, string section)
+    {
+        using var reader = BaselineReadCache.Open(BaselineFile(path));
+        return GdrSectionLookup.FindSection(reader.Cache, section)!.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>()
+            .Select(p => p.Contents.Text ?? "").ToArray() ?? [];
     }
 
     [Fact]

@@ -19,7 +19,8 @@ public sealed record GuideSourceAddResponse(string Id, string Kind, string Title
 /// <param name="Result"><c>staged</c> (a Draft operation writes the citation line) or <c>unchanged</c> (the section already cites the source at that place).</param>
 /// <param name="DraftName">The Draft the operation is staged in; null when unchanged.</param>
 /// <param name="OperationCount">The Draft operations staged.</param>
-public sealed record GuideSourceLinkResponse(string Section, string Abbreviation, string Source, string Title, string? At, string Result, string? DraftName, int OperationCount);
+/// <param name="OperationId">The operation that writes the section's text, replacing the Draft's earlier one; null when unchanged.</param>
+public sealed record GuideSourceLinkResponse(string Section, string Abbreviation, string Source, string Title, string? At, string Result, string? DraftName, int OperationCount, string? OperationId = null);
 
 /// <summary>A Guide section that cites a source.</summary>
 /// <param name="Id">The section's canonical id.</param>

@@ -85,7 +85,7 @@ public static class GuideSourceCommands
         if (!staged.Succeeded) return CommandOutcome<GuideSourceLinkResponse>.Refused(staged.Refusal!);
         var value = staged.Value!;
         return CommandOutcome<GuideSourceLinkResponse>.Success(new GuideSourceLinkResponse(value.Section, value.Abbreviation, value.Source,
-            value.Title, string.IsNullOrEmpty(at) ? null : at, value.DraftName is null ? "unchanged" : "staged", value.DraftName, value.Operations));
+            value.Title, string.IsNullOrEmpty(at) ? null : at, value.DraftName is null ? "unchanged" : "staged", value.DraftName, value.Operations, value.OperationId));
     }
 
     /// <summary>Lists the sources of the current Baseline with the sections that cite each, a page at a time within the read budget.</summary>
