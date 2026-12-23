@@ -51,9 +51,9 @@ work out which projects a change reaches. Do not run `./test.ps1 -All` on a deve
 and takes the CPU that other worktrees need. When a check is red, read which tests failed first; rerun the job only when every
 failed test is a known flake with an issue. A lander's report names the head commit and its CI run.
 
-The pinned test inputs (the synthetic samples and the conformance fixture) are copied into each new worktree from one
-checksum-verified cache per user, and `test.ps1` provisions any that are missing before it builds;
-`pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
+The pinned test inputs (the synthetic samples and the conformance fixture) come from one checksum-verified cache per
+user: the fixture is read there, the samples are copied into each new worktree, and `test.ps1` provisions any that are
+missing before it builds; `pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
 
 **A rebase needs green CI again.** The checks must be green on the new head commit. Do not rebase only to pick up `main`: the
 merge queue tests the change on the current `main`. Rebase when there is a conflict, or when the change depends on newer code.
