@@ -222,9 +222,11 @@ public static class ProposalTrialReads
             new Refusal(RefusalCodes.DifferenceNoTrial, FailureReason.NotFound, "The Proposal has no saved Trial report to check."));
         var (expectations, problem) = Expectations(request);
         if (problem is not null) return new(null, null, false, false, problem);
+        var gate = ((AvailableTrialResult)read.Value).Gate?.Reason;
+        var unmeasured = TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null;
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
             new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null,
-            withholdReceipt: report.DroppedGrammar is { IsClean: false });
+            withholdReceipt: unmeasured is not null || report.DroppedGrammar is { IsClean: false });
         if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
         var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();
         foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
@@ -235,7 +237,12 @@ public static class ProposalTrialReads
             body["droppedGrammar"] = bounded ? BriefDroppedGrammar(dropped) : ProjectionJson.ToNode(dropped);
             summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
         }
-        var green = state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
+        if (unmeasured is not null)
+        {
+            body["gateHold"] = unmeasured;
+            summary["gateHold"] = unmeasured;
+        }
+        var green = unmeasured is null && state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
         return new(body, summary, green, delta.Value.Receipt is not null, null);
     }
 

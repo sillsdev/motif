@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -32,7 +33,8 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
 
         Assert.Equal(TrialGateState.Unmeasured, gate.State);
         Assert.Contains("1 canary word(s) changed their analyses: moved.", gate.Reason, StringComparison.Ordinal);
-        Assert.Contains("--scope all", gate.Reason, StringComparison.Ordinal);
+        Assert.EndsWith(TrialGateEvaluation.CanaryRemedy, gate.Reason!, StringComparison.Ordinal);
+        Assert.DoesNotContain("fresh Trial", gate.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -45,6 +47,55 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         Assert.Contains("8 canary word(s) changed their analyses: w10, w11, w12, w13, w14 and 3 more",
             gate.Reason, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("changed")]
+    [InlineData("uncomparable")]
+    [InlineData("no words")]
+    public void ACheckIsNotGreenAndWritesNoReceiptOverAGateThatHoldsOnMeasurement(string which)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = which switch
+        {
+            "changed" => Publish(fixture.Project, [Word("moved", [2], [3])], canary: ["moved"]),
+            "uncomparable" => Publish(fixture.Project, [Unsigned("moved")], canary: ["moved"]),
+            _ => Publish(fixture.Project, [Word("moved", [2], [2])],
+                affected: ReviewAcceptanceFixture.SampleAffected with { UniverseWords = 0, NoBaselineRow = 0 }),
+        };
+        var receipt = Path.Combine(fixture.Root, "receipt.json");
+
+        var answer = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        Assert.False(answer.Value!.Green, answer.Value.Json);
+        Assert.False(File.Exists(receipt), answer.Value.Json);
+        var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
+        Assert.True(TrialGateEvaluation.HoldsOnMeasurement(held), held);
+    }
+
+    [Fact]
+    public void ACanaryWordThatCannotBeComparedIsNotGreen()
+    {
+        var gate = GateOf([Word("kept", [1], [1]), Unsigned("moved")], canary: ["moved"]);
+
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Contains("1 canary word(s) could not be compared with their Baseline analyses: moved.", gate.Reason,
+            StringComparison.Ordinal);
+        Assert.EndsWith(TrialGateEvaluation.CanaryRemedy, gate.Reason!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALossIsNamedFirstAndTheChangedCanaryWordStillFollows()
+    {
+        var gate = GateOf([Word("lost", [1], []), Word("moved", [2], [3])], canary: ["moved"]);
+
+        Assert.Equal(TrialGateState.Loss, gate.State);
+        Assert.Contains("1 canary word(s) changed their analyses: moved.", gate.Reason, StringComparison.Ordinal);
+    }
+
+    private static ProposalCompareExports.FormSpec Unsigned(string form) =>
+        Word(form, [2], [2]) with { AfterReadingWithoutSignature = true };
 
     [Theory]
     [InlineData("outside the canary")]
@@ -106,6 +157,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         var alerts = Assert.IsType<AvailableTrialResult>(waited.Value).Alerts!;
         Assert.True(alerts["status"]!.GetValue<string>() == "available", alerts.ToJsonString());
         Assert.Empty(alerts["rows"]!.AsArray());
+        AssertMatchesSchema(JsonSerializer.Serialize(waited.Value, ReviewJson.Options), "AvailableTrialResult", "alerts");
         Assert.Equal("available", JsonNode.Parse(summarized.Value!.Json)!["alerts"]!["status"]!.GetValue<string>());
     }
 
@@ -150,6 +202,16 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
             Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    // The published schema closes the object, so every property of the answer is declared.
+    private static void AssertMatchesSchema(string json, string definition, string property)
+    {
+        using var stream = typeof(ReportView).Assembly.GetManifestResourceStream(
+            "SIL.Motif.Contract.Schemas.proposal-review-report.schema.json")!;
+        var declared = JsonNode.Parse(stream)!["$defs"]![definition]!["properties"]!.AsObject();
+        Assert.True(declared.ContainsKey(property), property);
+        Assert.All(JsonNode.Parse(json)!.AsObject(), item => Assert.True(declared.ContainsKey(item.Key), item.Key));
     }
 
     // A project with analysed Texts, a current Baseline and no Source.

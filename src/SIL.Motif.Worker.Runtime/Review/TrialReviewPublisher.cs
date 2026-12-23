@@ -118,6 +118,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .ToHashSet(StringComparer.Ordinal)
             : [];
         var changedCanary = new SortedSet<string>(StringComparer.Ordinal);
+        var uncomparableCanary = new SortedSet<string>(StringComparer.Ordinal);
         var required = inputs.DeclaredGate?.WordSets.Select(set => set.Id).ToHashSet(StringComparer.Ordinal);
         var explicitWords = new HashSet<string>(
             cappedWords.Concat(laterGoldWords)
@@ -217,8 +218,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             accumulator.Add(item);
             if (item.Changed == true) changedWords.Add(item.Word);
             // A canary word the Baseline could not parse is not held: a gain there is no hold on its own.
-            if (item.Changed == true && item.Before.Parsed == true &&
-                canaryWords.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormD))) changedCanary.Add(item.Word);
+            if (item.Changed != false && item.Before.Parsed == true &&
+                canaryWords.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormD)))
+                (item.Changed == true ? changedCanary : uncomparableCanary).Add(item.Word);
             var isExplicit = explicitWords.Contains(item.Word) || unmatchableAssertionKeys.Contains(item.CaseKey);
             if (isExplicit) explicitCaseKeys.Add(item.CaseKey);
             if (isExplicit || ReviewReportRepository.IsMaterialCase(item, null))
@@ -395,7 +397,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 later.Where(item => item.Kind == TrialDeclarationKinds.Loss).Min(item => item.DeclaredUtc)!),
             LaterDeclarations = later.Count == 0 ? null : later };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
-            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary] }) };
+            new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary] }) };
         if (report.Gate!.State == TrialGateState.Green &&
             DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted, provingSets, parsimony) is { } policyReason)
             report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
