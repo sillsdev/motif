@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 
 namespace SIL.Motif.Cli.Rendering;
@@ -80,9 +82,34 @@ internal static class BacklogRenderer
     {
         var name = proposal.Name ?? proposal.Label ?? proposal.Id;
         var state = proposal.State == "discarded" ? $"discarded ({proposal.Status})" : proposal.State;
-        var applied = proposal.AppliedBy is null ? "" : $", applied by {proposal.AppliedBy} at {proposal.AppliedUtc}";
-        text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, Trial: {CommandTextRenderer.TrialStandingText(proposal.Trial)}{applied}");
+        var applying = proposal.State == "applied";
+        var trial = (applying ? "Trial when applied: " : "Trial: ") + (proposal.Trial switch
+            {
+                null => "tried, result not kept",
+                { Kind: TrialStandingKind.NotTried } when applying => "none recorded",
+                var standing => CommandTextRenderer.TrialStandingText(standing),
+            }) +
+            (proposal.TrialCompletedUtc is { } finished ? $", finished {Minute(finished)}" : "");
+        var applied = proposal.AppliedUtc is null ? "" : $", {AppliedBy(proposal)} at {ReadableTime(proposal.AppliedUtc)}";
+        text.AppendLine($"{indent}Proposal {name} ({proposal.Id}): {state}, {trial}{applied}");
     }
+
+    private static string AppliedBy(BacklogProposalItem proposal)
+    {
+        var mode = ApplyModes.IsKnown(proposal.AppliedMode) ? proposal.AppliedMode : null;
+        if (!string.IsNullOrWhiteSpace(proposal.AppliedBy))
+            return $"applied by {proposal.AppliedBy}" + (mode is null ? "" : $" ({mode})");
+        return mode == ApplyModes.Autonomous ? "applied autonomously" :
+            mode == ApplyModes.Person ? "applied by a person" : "applied, who applied it was not recorded";
+    }
+
+    private static string Minute(DateTimeOffset time) =>
+        time.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+
+    // The applied log writes the compact form; a time in any other form is shown as it was stored.
+    private static string ReadableTime(string stored) =>
+        DateTimeOffset.TryParseExact(stored, ["yyyyMMdd'T'HHmmss'Z'", "yyyy-MM-dd'T'HH:mm:ssK"], CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal, out var time) ? Minute(time) : stored;
 
     private static string StateWord(BacklogItemView item) => item.Status == "closed"
         ? item.Outcome switch { "done" => "Done", "answered" => "Answered", _ => "Dropped" }

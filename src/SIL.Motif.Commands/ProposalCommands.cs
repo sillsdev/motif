@@ -1821,7 +1821,7 @@ public static partial class ProposalCommands
         try
         {
             FwDataProjectLoader.RequireProjectPath(markerCache, project.FullFwDataPath);
-            var recovered = RecordAlreadyAppliedFromLog(repository, project, id, envelope, markerCache);
+            var recovered = RecordAlreadyAppliedFromLog(database, repository, project, id, envelope, markerCache);
             if (recovered is null)
             {
                 return CommandOutcome<ApplyProjection>.Refused(new Refusal(
@@ -1831,7 +1831,7 @@ public static partial class ProposalCommands
                     "Refresh in the Motif window to acknowledge the warning, before applying.",
                     Fact(("proposalId", id))));
             }
-            return WithWarning(recovered, ClearMarkerIfNothingOutstanding(repository, project, markerCache));
+            return WithWarning(recovered, ClearMarkerIfNothingOutstanding(database, repository, project, markerCache));
         }
         finally { markerCache.Dispose(); }
     }
@@ -1841,7 +1841,8 @@ public static partial class ProposalCommands
             : CommandOutcome<ApplyProjection>.Success(outcome.Value! with { ResultNote = outcome.Value.ResultNote + " " + warning });
 
     // Clears the marker once everything it names is recorded; a failure here is a warning.
-    private static string? ClearMarkerIfNothingOutstanding(ProposalRepository repository, ProjectLocator project,
+    private static string? ClearMarkerIfNothingOutstanding(MotifDatabase database,
+        ProposalRepository repository, ProjectLocator project,
         LcmCache cache)
     {
         var path = project.FullFwDataPath;
@@ -1849,7 +1850,7 @@ public static partial class ProposalCommands
         {
             if (!ProjectReconciliationMarker.Exists(path)) return null;
             if (!ProjectReconciliationMarker.ClearableByCommand(path, out var named)) return null;
-            var (_, unresolved) = RecordRemainingUnrecorded(repository, project, cache);
+            var (_, unresolved) = RecordRemainingUnrecorded(database, repository, project, cache);
             if (unresolved > 0)
                 return "Another saved Apply could not be recorded, so the warning beside the project stays; " +
                     "run 'motif apply --proposal <id>' for it, or inspect the project and choose Refresh in the Motif window.";
@@ -1864,7 +1865,8 @@ public static partial class ProposalCommands
         }
     }
 
-    private static (int Recorded, int Unresolved) RecordRemainingUnrecorded(ProposalRepository repository,
+    private static (int Recorded, int Unresolved) RecordRemainingUnrecorded(MotifDatabase database,
+        ProposalRepository repository,
         ProjectLocator project, LcmCache cache)
     {
         var recorded = 0;
@@ -1876,7 +1878,7 @@ public static partial class ProposalCommands
             catch (KeyNotFoundException) { continue; }
             try
             {
-                if (RecordAlreadyAppliedFromLog(repository, project, listed.ProposalId.Value, envelope, cache) is not null)
+                if (RecordAlreadyAppliedFromLog(database, repository, project, listed.ProposalId.Value, envelope, cache) is not null)
                     recorded++;
             }
             catch (AppliedContentMismatchException) { unresolved++; }
@@ -1944,11 +1946,12 @@ public static partial class ProposalCommands
     }
 
     /// <summary>Records the Receipt of a Proposal the applied log holds; null if absent.</summary>
-    private static CommandOutcome<ApplyProjection>? RecordAlreadyAppliedFromLog(ProposalRepository repository,
+    private static CommandOutcome<ApplyProjection>? RecordAlreadyAppliedFromLog(MotifDatabase database,
+        ProposalRepository repository,
         ProjectLocator project, string id, SIL.Motif.Contract.Model.Proposal envelope, LcmCache cache)
     {
         if (ProposalApplier.FindAlreadyApplied(cache, envelope) is not { } receipt) return null;
-        try { repository.RecordAppliedReceipt(receipt); }
+        try { repository.RecordAppliedReceipt(WithFirstTrial(database, project, CanonicalId.Parse(id), receipt)); }
         catch (Exception ex)
         {
             throw new NeedsReconciliationException(
@@ -1990,7 +1993,7 @@ public static partial class ProposalCommands
                 if (repository.List(new ProposalListFilter(ManifestStatus.Proposed)).Count > 0)
                 {
                     cache = ApplyLoaderFactory().LoadCache(project.FullFwDataPath);
-                    (recorded, unresolved) = RecordRemainingUnrecorded(repository, project, cache);
+                    (recorded, unresolved) = RecordRemainingUnrecorded(database, repository, project, cache);
                 }
             }
             catch (LcmFileLockedException)
@@ -2581,10 +2584,10 @@ public static partial class ProposalCommands
                         "and run a Trial on it.",
                         Fact(("proposalId", id))));
                 if (record.Status != ManifestStatus.Applied &&
-                    RecordAlreadyAppliedFromLog(repository, project, id, envelope, cache) is { } recordedFromLog)
+                    RecordAlreadyAppliedFromLog(database, repository, project, id, envelope, cache) is { } recordedFromLog)
                 {
                     receiptRecorded = true;
-                    return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(repository, project, cache));
+                    return WithWarning(recordedFromLog, ClearMarkerIfNothingOutstanding(database, repository, project, cache));
                 }
                 // Apply releases a Proposal's Trial evidence, so a repeat of its Apply has no gate Trial to read.
                 if (actor.IsAgent && record.Status != ManifestStatus.Applied &&

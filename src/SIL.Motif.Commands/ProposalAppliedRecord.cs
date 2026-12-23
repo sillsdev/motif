@@ -5,6 +5,13 @@ using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
 
+/// <summary>One Receipt's Apply record.</summary>
+/// <param name="By">Who applied it, as the Receipt holds it.</param>
+/// <param name="Utc">When it was applied.</param>
+/// <param name="Mode">person, autonomous or unknown.</param>
+/// <param name="Tried">Whether a Trial had been queued before the Apply.</param>
+internal sealed record AppliedLogRead(string By, string Utc, string Mode, bool Tried);
+
 /// <summary>
 /// Reads back what Apply saved for a Proposal: the Receipt's observed effects and the Difference summaries that were
 /// kept when the Proposal was decided. Nothing here is recomputed, so the record stays true after the project moves on.
@@ -42,11 +49,14 @@ internal static class ProposalAppliedRecord
         return view with { Evidence = evidence };
     }
 
-    /// <summary>Who applied each named Proposal, when and in which mode, from its Receipt; one with no readable Receipt is absent.</summary>
-    internal static IReadOnlyDictionary<string, (string By, string Utc, string Mode)> ReadAppliedLog(MotifDatabase database,
+    /// <summary>
+    /// Who applied each named Proposal, when, in which mode and whether it was tried, from its Receipt; one with no
+    /// readable Receipt is absent.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, AppliedLogRead> ReadAppliedLog(MotifDatabase database,
         Func<string, bool> wanted)
     {
-        var found = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal);
+        var found = new Dictionary<string, AppliedLogRead>(StringComparer.Ordinal);
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT ProposalId, ReceiptJson FROM Receipts;";
@@ -58,8 +68,9 @@ internal static class ProposalAppliedRecord
             {
                 using var document = JsonDocument.Parse(reader.GetString(1));
                 var entry = document.RootElement.GetProperty("AppliedLogEntry");
-                found[reader.GetString(0)] = (entry.GetProperty("User").GetString()!, entry.GetProperty("TimestampUtc").GetString()!,
-                    ReadMode(entry));
+                var root = document.RootElement;
+                found[reader.GetString(0)] = new AppliedLogRead(entry.GetProperty("User").GetString()!,
+                    entry.GetProperty("TimestampUtc").GetString()!, ReadMode(entry), root.TryGetProperty("firstTrialUtc", out _));
             }
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {
