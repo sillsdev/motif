@@ -158,8 +158,9 @@ public static class MachineScope
     internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? UserLockFolder : ScopesParent.Value, ScopesFolderName);
 
     // Each lock taken writes a holder file, so on Linux these stay in shared memory.
-    private static readonly Lazy<string> ScopesParent = new(() => ChooseScopesParent("/dev/shm", "/tmp",
-        line => InvocationOutput.Notice(NoticeKinds.Warning, line)));
+    private static readonly Lazy<string> ScopesParent = new(() => HostPlatform.IsMacOS
+        ? "/tmp" // macOS never has /dev/shm, so a warning would tell nobody anything.
+        : ChooseScopesParent("/dev/shm", "/tmp", line => InvocationOutput.Notice(NoticeKinds.Warning, line)));
 
     /// <summary>
     /// <paramref name="sharedMemory"/> when a folder can be made in it, else <paramref name="temp"/> with one warning.
