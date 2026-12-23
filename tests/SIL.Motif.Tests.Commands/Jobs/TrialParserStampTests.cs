@@ -30,6 +30,7 @@ public sealed class TrialParserStampTests(PristineProjectFixture pristine)
     {
         using var projectFiles = new WalkthroughProject(pristine);
         var given = FakeParser.CopyReportingVersion(Path.Combine(projectFiles.ManagedRoot, "given"), "9.9.9");
+        FakeParser.ReadVersion(given);
         Assert.True(BaselineCaptureCommand.Capture(
             new BaselineCaptureRequest(projectFiles.FwDataPath), projectFiles.ManagedRoot).Succeeded);
         var created = ProposalCommands.New(new(projectFiles.FwDataPath, MotifProductVersion.CurrentText,

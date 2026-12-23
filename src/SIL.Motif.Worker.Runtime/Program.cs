@@ -817,8 +817,7 @@ internal static class WorkerRuntime
                 TrialScratchRetention.Sweep(OpenEachInTurn(runtimes, knownProjectList, touched));
                 activity.TrialScratchSwept = true;
             }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
-                Microsoft.Data.Sqlite.SqliteException or InvalidDataException)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 reportWarning("warning: Trial scratch cleanup could not read every known project (" +
                     exception.Message + "). It will be retried later.");
