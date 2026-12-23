@@ -35,6 +35,47 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void ATrialsResultIsALayerOfItsDifferencesOnItsBasesLayer()
+    {
+        var repository = NewRepository("layers.fwdata", out var database);
+        using var owned = database;
+        var proposal = CanonicalId.Mint("proposal/");
+        SeedProposal(database, proposal.Value);
+        repository.Record(NewAssessment("base", null, null, "Coverage",
+            [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])]));
+        repository.Record(NewAssessment("trial", proposal, "sha256:intent", "Coverage",
+            [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "analysed", [])])
+            with { BaseAssessmentId = "base" });
+
+        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM ResultLayers c " +
+            "JOIN Assessments t ON t.LayerId = c.LayerId JOIN Assessments b ON b.LayerId = c.BaseLayerId " +
+            "WHERE t.AssessmentId = 'trial' AND b.AssessmentId = 'base';"));
+        Assert.Equal("za", Scalar(database, "SELECT group_concat(Word) FROM WordResults WHERE LayerId = " +
+            "(SELECT LayerId FROM Assessments WHERE AssessmentId = 'trial');"));
+        Assert.Equal(["analysed", "analysed"], repository.Get("trial").Words!.Select(word => word.Outcome));
+        Assert.Equal(["analysed", "no-analysis"], repository.Get("base").Words!.Select(word => word.Outcome));
+    }
+
+    [Fact]
+    public void AWriteThatFailsPartwayLeavesTheLastCompleteResultReadableAndNoPartOfItself()
+    {
+        var repository = NewRepository("interrupted.fwdata", out var database);
+        using var owned = database;
+        repository.Record(NewAssessment("complete", null, null, "Coverage"));
+        var expected = JsonSerializer.Serialize(repository.Get("complete").Words);
+        Execute(database, "CREATE TRIGGER FailSecondWord BEFORE INSERT ON WordResults " +
+            "WHEN NEW.Word = 'zz' BEGIN SELECT RAISE(ABORT, 'forced failure'); END;", "unused");
+
+        Assert.Throws<SqliteException>(() => repository.Record(NewAssessment("interrupted", null, null, "Coverage",
+            [new AssessedWord("aa", "analysed", []), new AssessedWord("zz", "analysed", [])])));
+
+        Assert.Throws<KeyNotFoundException>(() => repository.Get("interrupted"));
+        Assert.Equal(expected, JsonSerializer.Serialize(repository.Get("complete").Words));
+        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM ResultLayers;"));
+        Assert.Equal("2", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;"));
+    }
+
+    [Fact]
     public void IdenticalEvidenceIsSharedAcrossKindsAndDifferentEvidenceSurvives()
     {
         var repository = NewRepository("shared-words.fwdata", out var database);

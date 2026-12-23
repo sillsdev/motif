@@ -167,7 +167,7 @@ public sealed class FeatureOwnerWarningTests(PristineProjectFixture pristine)
     }
 
     private static AssessmentWordResult Word(string word, IMoMorphSynAnalysis? msa = null) =>
-        new(word, "no-analysis", false, "Search completed", 1, null)
+        new(word, "no-analysis", false, "Search completed", 1)
         {
             StoredAnalyses = msa is null ? [] :
             [new ParserReading([new ParserReadingMorph("synthetic", "feature", "noun", null, false, null)

@@ -31,7 +31,7 @@ public sealed class WordRowProjectionTests
         new(morphs) { StoredAnalysisId = "analysis-" + string.Concat(morphs.Select(morph => morph.Form)), StoredAnalysisOpinion = opinion };
 
     private static AssessmentWordResult Alikula(params ParserReading[] readings) =>
-        new("alikula", "analysed", false, "Search completed", 12, null)
+        new("alikula", "analysed", false, "Search completed", 12)
         {
             ProjectStanding = ProjectStanding.Approved,
             Readings = readings,
@@ -55,7 +55,7 @@ public sealed class WordRowProjectionTests
         {
             Identity = new ApprovedMorphology([new ApprovedMorph("disapproved", "msa", null, [])]),
         };
-        var word = new AssessmentWordResult("word", "analysed", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("word", "analysed", false, "Search completed", 1)
         {
             ProjectStanding = ProjectStanding.Candidate,
             StoredAnalyses = [candidate, disapproved],
@@ -208,7 +208,7 @@ public sealed class WordRowProjectionTests
     [Fact]
     public void ARefusedWordCarriesNoParserWorkEvenWhenItsResultHasThem()
     {
-        var row = WordRowProjection.Of(new AssessmentWordResult("zz", "skipped", false, "Skipped", 0, null) { ParserWork = 5 });
+        var row = WordRowProjection.Of(new AssessmentWordResult("zz", "skipped", false, "Skipped", 0) { ParserWork = 5 });
 
         Assert.Null(row.ElapsedMs);
         Assert.Null(row.ParserWork);
@@ -327,7 +327,7 @@ public sealed class WordRowProjectionTests
     [Fact]
     public void ASkippedWordHasNoTime()
     {
-        var word = new AssessmentWordResult("zz", "skipped", false, "Skipped", 0, null);
+        var word = new AssessmentWordResult("zz", "skipped", false, "Skipped", 0);
 
         var row = WordRowProjection.Of(word);
 

@@ -13,10 +13,8 @@ public sealed record ParsedAnalysis(
 
 /// <summary>One word and what the parser made of it.</summary>
 /// <param name="ElapsedMs">How long this word took to parse, when the producing run recorded a time.</param>
-/// <param name="RawSignature">Opaque parser text, independent of completion and never an authoritative analysis identity.</param>
 public sealed record AssessedWord(
-    string Word, string Outcome, IReadOnlyList<ParsedAnalysis> Analyses, int? ElapsedMs = null,
-    string? RawSignature = null)
+    string Word, string Outcome, IReadOnlyList<ParsedAnalysis> Analyses, int? ElapsedMs = null)
 {
     public SIL.Motif.Contract.Responses.ParseWordEvidence? Morphology { get; init; }
     /// <summary>The word's attempt count of its producing run.</summary>

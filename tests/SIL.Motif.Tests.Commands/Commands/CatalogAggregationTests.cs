@@ -181,13 +181,13 @@ public sealed class CatalogAggregationTests
         var ja = Morph("ja-", "ja");
         var suffix = Morph("-a", "suffix");
         AssessmentWordResult Lost(string word, ParserReadingMorph distinctive) =>
-            new(word, "no-analysis", false, "No parse", null, null)
+            new(word, "no-analysis", false, "No parse", null)
         {
             ProjectStanding = ProjectStanding.Approved,
             StoredAnalyses = [new ParserReading([distinctive, suffix]) { StoredAnalysisOpinion = ReadingGrade.Approved }],
         };
-        var limited = new AssessmentWordResult("limited", "capped", true, "INCOMPLETE — parsing did not finish (work limit)", 400, null);
-        var different = new AssessmentWordResult("different", "analysed", false, "Completed", 10, null)
+        var limited = new AssessmentWordResult("limited", "capped", true, "INCOMPLETE — parsing did not finish (work limit)", 400);
+        var different = new AssessmentWordResult("different", "analysed", false, "Completed", 10)
         {
             ProjectStanding = ProjectStanding.Candidate,
             Morphology = Parsed(1),
@@ -206,7 +206,7 @@ public sealed class CatalogAggregationTests
             Identity = new ApprovedMorphology([new ApprovedMorph(
                 approvedMorph.AllomorphId, approvedMorph.GrammaticalInfoId, null, [])]),
         };
-        var differentEntry = new AssessmentWordResult("same-text", "analysed", false, "Completed", 10, null)
+        var differentEntry = new AssessmentWordResult("same-text", "analysed", false, "Completed", 10)
         {
             ProjectStanding = ProjectStanding.Approved,
             ExpectedAnalysis = approvedAnalysis,

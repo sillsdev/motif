@@ -64,7 +64,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
             AllomorphId = objects["form"].Guid.ToString("D"),
             GrammaticalInfoId = objects[target is "msa" or "stem-msa" ? target : "msa"].Guid.ToString("D"),
         };
-        var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1)
         {
             StoredAnalyses = [new ParserReading([morph]) { StoredAnalysisOpinion = ReadingGrade.Approved }],
         };
@@ -103,7 +103,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
             var reach = WarningReachReader.Reach(Subject(naturalClass) with { FieldWorksKind = "PhNaturalClass" }, () => cache)!;
             Assert.Empty(reach.AllomorphIds);
             Assert.NotEmpty(reach.AttributionLimits);
-            var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1, null)
+            var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1)
             {
                 StoredAnalyses = [new ParserReading([new ParserReadingMorph("synthetic", "root", "noun", null, false, null)
                     { AllomorphId = pristine.Seed.SecondLexemeFormId.ToString("D") }])
@@ -191,7 +191,7 @@ public sealed class WarningReachReaderTests(PristineProjectFixture pristine)
         Assert.Contains(other.Guid.ToString("D"), valueReach.GrammaticalInfoIds);
         var featureReach = WarningReachReader.Reach(Subject(objects["feature"]), () => cache)!;
         Assert.Contains(other.Guid.ToString("D"), featureReach.GrammaticalInfoIds);
-        var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1)
         {
             StoredAnalyses = [new ParserReading([new ParserReadingMorph("synthetic", "feature", "noun", null, false, null)
                 { GrammaticalInfoId = other.Guid.ToString("D") }]) { StoredAnalysisOpinion = ReadingGrade.Approved }],

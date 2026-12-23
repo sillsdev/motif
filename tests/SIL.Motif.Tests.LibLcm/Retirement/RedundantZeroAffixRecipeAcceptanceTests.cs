@@ -263,7 +263,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
             var comparable = new ComparableAssessment(CanonicalId.Mint().Value, PanGlossAssessor.AssessorName,
                 AssessmentKind.Coverage.ToStoredKind(), "pangloss", "0.7.0",
                 batch.Words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [],
-                    word.ElapsedMs, word.Signature) { Morphology = word.Morphology }).ToArray());
+                    word.ElapsedMs) { Morphology = word.Morphology }).ToArray());
             return new RecipeVerificationRun(comparable, baseline, options, [], words);
         }
         finally

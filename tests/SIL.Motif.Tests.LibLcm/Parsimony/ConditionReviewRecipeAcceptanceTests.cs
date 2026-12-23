@@ -394,8 +394,7 @@ public sealed partial class ConditionReviewRecipeAcceptanceTests(
     }
 
     private static IReadOnlyList<AssessedWord> ToAssessedWords(IReadOnlyList<WordAnalysis> words) =>
-        words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [], word.ElapsedMs,
-            word.Signature) { Morphology = word.Morphology }).ToArray();
+        words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [], word.ElapsedMs) { Morphology = word.Morphology }).ToArray();
 
     private UnconditionedAllomorphFixture MakeUnconditionedAllomorph(LcmCache cache, bool broadFirst, bool includeSeparateFallback)
     {

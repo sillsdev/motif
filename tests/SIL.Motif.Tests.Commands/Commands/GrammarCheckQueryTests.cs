@@ -1258,7 +1258,7 @@ public sealed class GrammarCheckQueryTests : IDisposable
             Assert.Equal("Unknown", subject.FieldWorksKind);
             Assert.Equal(conflicting ? "LexSense" : sourceClass, subject.SourceClass);
             var reach = subject.Reach!;
-            var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1, null)
+            var word = new AssessmentWordResult("synthetic", "no-analysis", false, "Search completed", 1)
             {
                 StoredAnalyses = [new ParserReading([new ParserReadingMorph("synthetic", "", "", null, false, null)
                     { GrammaticalInfoId = msaId }]) { StoredAnalysisOpinion = ReadingGrade.Approved }],

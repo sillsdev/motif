@@ -12,7 +12,7 @@ public sealed class ParserRefusalRegressionTests
     [Fact]
     public void InvalidShapeIsRefusedWithItsReasonRatherThanNotParsed()
     {
-        var word = new AssessmentWordResult("chats", "skipped", false, "Skipped", 0, "-")
+        var word = new AssessmentWordResult("chats", "skipped", false, "Skipped", 0)
         {
             ProjectStanding = ProjectStanding.Approved,
             Morphology = new ParseWordEvidence("pangloss.parse-analysis", 0, "chats", 0,

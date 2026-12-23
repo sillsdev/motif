@@ -113,7 +113,7 @@ public sealed class CatalogTextRenderingTests
         {
             Detail = "Your undecided analysis wasn't built",
         };
-        var word = new AssessmentWordResult("mixed", "analysed", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("mixed", "analysed", false, "Search completed", 1)
             { Comparison = comparison };
         var response = new AssessCommandResponse(new BaselineCaptureResponse(
             new("project", "sha256:" + new string('a', 64), "version", "2026-10-01T00:00:00.0000000Z",
@@ -134,7 +134,7 @@ public sealed class CatalogTextRenderingTests
     public void AssessTextAndJsonShowCountsWithGuessOnlyApartFromAccepted()
     {
         static AssessmentWordResult Row(string word, string outcome, string? guess) =>
-            new(word, outcome, false, "Search completed", 1, null)
+            new(word, outcome, false, "Search completed", 1)
             {
                 Morphology = new ParseWordEvidence("s", 0, word, 1, false, false, false,
                     outcome == "analysed" ? [new ParseAnalysis([new ParseMorph("a", null, null, guess)])] : [], []),
@@ -429,8 +429,8 @@ public sealed class CatalogTextRenderingTests
                 "sha256:" + new string('b', 64)),
             null, new Dictionary<string, string>(), [], false, null, JobStatus.Completed, null, TrialFreshness.Current)
         {
-            WordResults = [new AssessmentWordResult("apenda", "Parsed", false, "complete", 3, null) { Readings = [reading] },
-                new AssessmentWordResult("zzz", "NoParse", false, "complete", 1, null)],
+            WordResults = [new AssessmentWordResult("apenda", "Parsed", false, "complete", 3) { Readings = [reading] },
+                new AssessmentWordResult("zzz", "NoParse", false, "complete", 1)],
         };
 
         var output = CommandTextRenderer.Render(CommandOutcome<TrialRecord>.Success(trial), asJson: false).Output;

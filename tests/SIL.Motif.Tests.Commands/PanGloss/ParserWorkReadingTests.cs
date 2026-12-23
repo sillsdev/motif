@@ -119,7 +119,7 @@ public sealed class ParserWorkReadingTests : IDisposable
     [InlineData("skipped", null)]
     public void AStoppedWordNamesTheLimitThatStoppedItInItsJson(string outcome, string? expected)
     {
-        var row = new AssessmentWordResult(outcome, outcome, outcome is "capped" or "memory-capped" or "timed-out", "x", 5, "sig")
+        var row = new AssessmentWordResult(outcome, outcome, outcome is "capped" or "memory-capped" or "timed-out", "x", 5)
             { ParserWork = 42 };
 
         using var json = System.Text.Json.JsonDocument.Parse(

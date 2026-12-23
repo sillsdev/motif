@@ -399,7 +399,7 @@ public sealed class RetireRedundantZeroAffixComposerTests(PristineProjectFixture
             Assert.IsType<BatchInvocationEvidence>(assessment.Invocation);
             var batch = Assert.IsType<AssessmentRaw.Batch>(assessment.Raw).Analysis;
             return batch.Words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [],
-                word.ElapsedMs, word.Signature) { Morphology = word.Morphology }).ToArray();
+                word.ElapsedMs) { Morphology = word.Morphology }).ToArray();
         }
         finally
         {

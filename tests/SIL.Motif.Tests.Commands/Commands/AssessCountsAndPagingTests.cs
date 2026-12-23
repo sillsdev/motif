@@ -16,7 +16,7 @@ namespace SIL.Motif.Tests.Commands;
 public sealed class AssessCountsAndPagingTests
 {
     private static AssessmentWordResult Word(string word, string outcome, params string?[][] readings) =>
-        new(word, outcome, outcome is "timed-out" or "capped" or "memory-capped", "Search completed", 1, null)
+        new(word, outcome, outcome is "timed-out" or "capped" or "memory-capped", "Search completed", 1)
         {
             Morphology = new ParseWordEvidence("s", 0, word, 1, false, false, false,
                 readings.Select(reading => new ParseAnalysis(reading.Select(guess =>

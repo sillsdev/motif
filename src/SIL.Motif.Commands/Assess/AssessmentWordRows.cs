@@ -39,10 +39,9 @@ internal static class AssessmentWordRows
         };
 
     /// <summary>One word's row from what the parser said of it, before the project's analyses are read.</summary>
-    internal static AssessmentWordResult Row(string word, string outcome, int? elapsedMs, string? signature,
+    internal static AssessmentWordResult Row(string word, string outcome, int? elapsedMs,
         ParseWordEvidence? morphology, WordCorrectness? correctness) =>
-        new(word, outcome, IsIncomplete(outcome, morphology), CompletionStatus(outcome, morphology), elapsedMs,
-            signature)
+        new(word, outcome, IsIncomplete(outcome, morphology), CompletionStatus(outcome, morphology), elapsedMs)
         {
             Morphology = morphology,
             Correctness = correctness,
@@ -78,7 +77,7 @@ internal static class AssessmentWordRows
     /// <summary>One recorded word's row, with the missed approved readings named as the run named them.</summary>
     internal static AssessmentWordResult FromRecorded(AssessedWord word)
     {
-        var row = Row(word.Word, word.Outcome, word.ElapsedMs, word.RawSignature, word.Morphology, word.Correctness);
+        var row = Row(word.Word, word.Outcome, word.ElapsedMs, word.Morphology, word.Correctness);
         row = row with
         {
             IsIncomplete = word.IsIncomplete || row.IsIncomplete,

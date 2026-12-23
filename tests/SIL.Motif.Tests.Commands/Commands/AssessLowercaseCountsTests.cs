@@ -15,7 +15,7 @@ public sealed class AssessLowercaseCountsTests
     private static AssessCommandResponse Respond(params string[] given)
     {
         var (words, origins) = LowercasePass.For(new CoreWritingSystemDefinition("ceb")).Expand(given);
-        var rows = words.Select(word => new AssessmentWordResult(word, "analysed", false, "Search completed", 1, null)
+        var rows = words.Select(word => new AssessmentWordResult(word, "analysed", false, "Search completed", 1)
             { LowercaseOf = origins.GetValueOrDefault(word) }).ToArray();
         return new AssessCommandResponse(null!, null!, ["a-1"], "")
             { Words = rows, Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")] };
