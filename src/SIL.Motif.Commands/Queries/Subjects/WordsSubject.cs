@@ -293,7 +293,7 @@ internal static class WordsSubject
             if (declared is null) return Refuse(problem!, expectFlag, [], expectNext);
             declaredChanges = declared;
         }
-        // The Sources, Texts, Guide, shapes and stored analyses of one command share one load of the Baseline.
+        // Reads share one Baseline load, released before a grammar is built or parsed to bound peak memory.
         using var baselineReads = BaselineReadScope.Begin();
         var source = Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
@@ -326,6 +326,7 @@ internal static class WordsSubject
             WordsGuides? guides = null;
             if (wantsGuide)
             {
+                if (request.At is not (null or QueryState.BaselineText)) BaselineReadScope.ReleaseActiveCache();
                 var read = store.Guides(request.ProjectPath!, request.At, cancellationToken);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 guides = read.Value!;
@@ -345,6 +346,7 @@ internal static class WordsSubject
                 WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
                 WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
             };
+            if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();
             var outcome = engine is null
                 ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
                 : engine(forms);

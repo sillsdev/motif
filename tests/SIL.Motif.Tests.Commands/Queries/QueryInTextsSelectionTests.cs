@@ -79,23 +79,55 @@ public sealed class QueryInTextsSelectionTests(PristineProjectFixture pristine) 
     private static Dictionary<string, long> Rows(JsonObject answer) =>
         answer["rows"]!.AsArray().ToDictionary(row => row!["form"]!.GetValue<string>(), row => row!["tokens"]!.GetValue<long>());
 
-    [Fact]
-    public void ATextsReadWithShapesLoadsTheProjectOnceAndRunsItsQueryOnce()
+    [Theory]
+    [InlineData(null, "form,shape", "runs 1, loads 1")]
+    // A parser may start, so the Baseline is released before the query and loaded again for the shapes.
+    [InlineData("baseline", "form,parse.state,shape", "runs 1, loads 2")]
+    public void ATextsReadWithShapesRunsItsQueryOnceAndHoldsNoLoadThroughAParse(string? at, string select, string expected)
     {
         // More words than one small first page holds, so a query repeated to fill the page would show.
         var (path, _, _, _) = Project([.. Enumerable.Range(0, 40).Select(index => "word" + (char)('a' + index / 26) + (char)('a' + index % 26))]);
-        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), Path.Combine(_root, "baselines"));
-        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        Capture(path);
         var runs = 0;
         using var tally = CostTally.Start();
 
-        // The engine drops --at, so no parser runs; the read is still shaped as a parse read.
-        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: "texts", At: "baseline", Select: "form,parse.state,shape"),
+        // The engine drops --at, so no parser runs; with --at the read is still shaped as a parse read.
+        var outcome = WordsSubject.Run(new SubjectQueryRequest(path, "words", In: "texts", At: at, Select: select),
             null, TestActors.Person, default, forms => { runs++; return CorpusQueryCommand.Forms(forms with { At = null }, TestActors.Person); });
 
         Assert.True(outcome.Succeeded, outcome.Refusal?.Code + ": " + outcome.Refusal?.Message);
         Assert.Equal(43, outcome.Value!["rows"]!.AsArray().Count);
-        Assert.Equal("runs 1, loads 1", $"runs {runs}, loads {tally.ProjectLoads}");
+        Assert.Equal(expected, $"runs {runs}, loads {tally.ProjectLoads}");
+    }
+
+    [Fact]
+    public void ATextsReadAfterTheProjectChangedPastTheBaselineReadsTheSavedProject()
+    {
+        var (path, _, _, _) = Project();
+        Capture(path);
+        var captured = File.GetLastWriteTimeUtc(path);
+        var loader = new FwDataProjectLoader();
+        using (var cache = loader.LoadCache(path))
+        {
+            var vern = cache.DefaultVernWs;
+            var beta = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(word => word.Form.get_String(vern).Text == "beta");
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                () => beta.Form.set_String(vern, TsStringUtils.MakeString("delta", vern)));
+            loader.SavePrivate(cache);
+        }
+        Assert.NotEqual(captured, File.GetLastWriteTimeUtc(path));
+
+        var rows = Rows(Read(path, "texts"));
+
+        Assert.Contains("delta", rows.Keys);
+        Assert.DoesNotContain("beta", rows.Keys);
+    }
+
+    private void Capture(string path)
+    {
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path, NoBackground: true), Path.Combine(_root, "baselines"));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
     }
 
     [Fact]
