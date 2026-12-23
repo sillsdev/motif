@@ -5,7 +5,7 @@
     <AssemblyName>SIL.TextEditing.Markdown</AssemblyName>
     <Description>Converts between SIL.TextEditing runs and FieldWorks Markdown, a strict profile of Pandoc Markdown: the parser, the writer, the front matter, the link grammar and the escaping (ADRs 0011 and 0028).</Description>
   </PropertyGroup>
-  <!-- Trimmable and AOT-compatible on net10.0 (Motif's target); CI proves it with tests/AotCheck. -->
+  <!-- Trimmable and AOT-compatible on net10.0 (Motif's target); CI proves it by publishing tools/fwmd. -->
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <IsTrimmable>true</IsTrimmable>
     <IsAotCompatible>true</IsAotCompatible>
