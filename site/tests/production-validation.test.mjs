@@ -8,7 +8,7 @@ import * as productionInputs from '../scripts/production-inputs.mjs';
 test('production sync requires explicit real inputs rather than defaults', () => {
 	assert.throws(
 		() => productionInputs.validateProductionSyncArguments(['--production'], { repository: 'repo', site: 'repo/site' }),
-		/Production sync requires explicit paths: --help-export, --help-root, --walkthrough-output, --api-xml/,
+		/Production sync requires explicit paths: --help-export, --help-root, --api-xml/,
 	);
 });
 
@@ -24,16 +24,6 @@ test('production sync rejects fixture inputs even when explicitly supplied', asy
 	assert.throws(
 		() => productionInputs.validateProductionSyncArguments(args, { repository, site }),
 		/Production sync refuses fixture input for --help-export/,
-	);
-});
-
-test('production sync rejects video requirements outside production mode', () => {
-	assert.throws(
-		() => productionInputs.validateProductionSyncArguments(['--require-videos'], {
-			repository: 'repo',
-			site: 'repo/site',
-		}),
-		/--require-videos requires --production/,
 	);
 });
 
@@ -57,13 +47,13 @@ test('production sync binds API and sample outputs to the selected configuration
 	);
 });
 
-test('production Help and walkthrough inputs must come from the same fresh validation run', () => {
+test('production Help export must come from a documentation validation run', () => {
 	const repository = path.join(path.sep, 'synthetic', 'repository');
 	assert.throws(
 		() => productionInputs.validateProductionSyncArguments(productionArguments(repository, {
-			helpExport: path.join(repository, 'bin', 'Release', 'documentation-validation', 'old-run', 'help-export.json'),
+			helpExport: path.join(repository, 'help-export.json'),
 		}), { repository, site: path.join(repository, 'site') }),
-		/from the same documentation validation run/,
+		/must come from a documentation validation run/,
 	);
 });
 
@@ -102,7 +92,6 @@ function productionArguments(repository, overrides = {}) {
 	const values = {
 		'--help-export': path.join(runRoot, 'help-export.json'),
 		'--help-root': path.join(repository, 'help-content'),
-		'--walkthrough-output': path.join(runRoot, 'walkthroughs'),
 		'--api-xml': path.join(repository, 'bin', 'Release', 'SIL.Motif.Contract.xml'),
 		'--samples-root': path.join(repository, 'samples'),
 		'--samples-out': path.join(repository, 'bin', 'Release', 'samples'),

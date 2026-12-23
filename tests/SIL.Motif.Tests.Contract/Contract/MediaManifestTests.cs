@@ -43,8 +43,6 @@ public sealed class MediaManifestTests
             $"Media files missing from media.json: {string.Join(", ", undeclared)}");
         Assert.True(missing.Length == 0,
             $"media.json names files that are not repository media: {string.Join(", ", missing)}");
-
-        AssertWalkthroughScreenshotsExist(root);
     }
 
     private static void AssertValidClassification(JsonElement entry, string root, string path)
@@ -87,32 +85,6 @@ public sealed class MediaManifestTests
 
     private static string Resolve(string root, string path) =>
         Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar));
-
-    private static void AssertWalkthroughScreenshotsExist(string root)
-    {
-        var mediaRoot = Path.Combine(root, "bin");
-        if (!Directory.Exists(mediaRoot))
-            return;
-
-        var manifests = Directory.GetFiles(mediaRoot, "manifest.json", SearchOption.AllDirectories)
-            .Where(path => path.Contains($"{Path.DirectorySeparatorChar}media{Path.DirectorySeparatorChar}walkthroughs{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
-            .ToArray();
-        foreach (var manifestPath in manifests)
-        {
-            using var document = JsonDocument.Parse(File.ReadAllText(manifestPath));
-            var manifest = document.RootElement;
-            var directory = Path.GetDirectoryName(manifestPath)!;
-            foreach (var step in manifest.GetProperty("steps").EnumerateArray())
-            {
-                var screenshot = step.GetProperty("screenshot").GetString();
-                if (string.IsNullOrWhiteSpace(screenshot))
-                    continue;
-
-                var screenshotPath = Path.GetFullPath(Path.Combine(directory, screenshot.Replace('/', Path.DirectorySeparatorChar)));
-                Assert.True(File.Exists(screenshotPath), $"Walkthrough screenshot is missing: {manifestPath} -> {screenshot}");
-            }
-        }
-    }
 
     private static string FindRepositoryRoot()
     {

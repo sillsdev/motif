@@ -123,7 +123,7 @@ anything in that project instead. A project nothing covers runs everything.
 ## Non-code inputs
 
 A changed `.resx` selects the classes that cover any C# file naming its stem. Any other changed file selects the classes that
-cover a C# file whose string literals name the file or its directory (`"samples/..."`, `"walkthroughs"`). Files
+cover a C# file whose string literals name the file or its directory (`"samples/..."`). Files
 under `docs/`, `site/`, `plugin/`, `licenses/`, and Markdown files that no literal names are ignored. A data file
 nothing names runs everything, except two cases: a non-`.cs` file under `src/<Project>/` (Help content, resx, json) selects the
 classes that cover that project and any project whose `.csproj` names `..\<Project>\`, and one under `tests/<Project>/` selects that

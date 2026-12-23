@@ -3,7 +3,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncSiteContent } from './sync-core.mjs';
 import { validateProductionSyncArguments, validateProductionHelpExport } from './production-inputs.mjs';
-import { validateWalkthroughArtifacts } from './walkthrough-artifacts.mjs';
 import { resolveSyntheticSampleRoot } from './synthetic-sample-inputs.mjs';
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,7 +33,6 @@ function productionArguments(argv) {
 	const environmentOptions = [
 		['--help-export', 'MOTIF_HELP_EXPORT'],
 		['--help-root', 'MOTIF_HELP_CONTENT_ROOT'],
-		['--walkthrough-output', 'MOTIF_WALKTHROUGH_OUTPUT'],
 		['--api-xml', 'MOTIF_CONTRACT_XML'],
 		['--samples-root', 'MOTIF_SAMPLES_ROOT'],
 		['--samples-out', 'MOTIF_SAMPLES_OUT'],
@@ -44,7 +42,6 @@ function productionArguments(argv) {
 	for (const [option, variable] of environmentOptions) {
 		if (process.env[variable]) result.push(option, process.env[variable]);
 	}
-	if (process.env.MOTIF_WALKTHROUGH_REQUIRE_CLIPS === '1') result.push('--require-videos');
 	return result;
 }
 
@@ -53,7 +50,6 @@ const production = validateProductionSyncArguments(argv, { repository, site });
 const fixtureRoot = path.join(site, 'fixtures');
 let helpExportPath;
 let helpRoot;
-let walkthroughRoot;
 let samplesRoot;
 let samplesOut;
 let docsRoot;
@@ -62,25 +58,17 @@ let apiXmlPath;
 if (production) {
 	helpExportPath = production.helpExport;
 	helpRoot = production.helpRoot;
-	walkthroughRoot = production.walkthroughOutput;
 	samplesRoot = production.samplesRoot;
 	samplesOut = production.samplesOut;
 	docsRoot = production.docsRoot;
 	apiXmlPath = production.apiXml;
 	await validateProductionHelpExport(helpExportPath, helpRoot);
-	await validateWalkthroughArtifacts({
-		repository,
-		output: walkthroughRoot,
-		requireVideos: production.requireVideos,
-	});
 } else {
 	const helpExportOption = argument(argv, '--help-export') ?? process.env.MOTIF_HELP_EXPORT;
 	helpExportPath = helpExportOption ?? path.join(repository, 'tests', 'SIL.Motif.Tests.Cli', 'Golden', 'help');
 	helpRoot = argument(argv, '--help-root') ?? process.env.MOTIF_HELP_CONTENT_ROOT ?? (helpExportOption
 		? await firstExisting(path.join(repository, 'src', 'SIL.Motif.Help', 'Content'), path.join(fixtureRoot, 'help'))
 		: path.join(repository, 'src', 'SIL.Motif.Help', 'Content'));
-	walkthroughRoot = argument(argv, '--walkthrough-output') ??
-		process.env.MOTIF_WALKTHROUGH_OUTPUT ?? path.join(fixtureRoot, 'walkthroughs');
 	const samplesRootOption = argument(argv, '--samples-root') ?? process.env.MOTIF_SAMPLES_ROOT;
 	const samplesOutOption = argument(argv, '--samples-out');
 	samplesRoot = await resolveSyntheticSampleRoot(repository, samplesRootOption);
@@ -94,6 +82,7 @@ if (production) {
 	);
 }
 
+const walkthroughRoot = path.join(fixtureRoot, 'walkthroughs');
 if (production) await resolveSyntheticSampleRoot(repository, production.samplesRoot);
 
 const result = await syncSiteContent({
