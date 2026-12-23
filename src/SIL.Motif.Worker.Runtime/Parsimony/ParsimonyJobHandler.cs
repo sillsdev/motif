@@ -132,25 +132,17 @@ public sealed class ParsimonyJobHandler
                 return Failure(JobFailureCategory.Semantic,
                     "The Baseline changed while the Parsimony evidence was being prepared; retry against the current Baseline.");
 
-            using var snapshot = RamScratch.ForSnapshot(privateProjectPath, Path.Combine(working, "grammar-snapshot.json"));
-            var snapshotPath = snapshot.FilePath;
             var parserIdentity = _pipeline.ParserIdentity();
             var tokenJson = EvidenceBundlePipeline.TokenJson(baseline.Token);
-            var contextJson = JsonSerializer.Serialize(new
-            {
-                schema = PanGlossInterfaceVersions.FactsContextSchemaId,
-                schemaVersion = PanGlossInterfaceVersions.FactsContextVersion,
-                baselineToken = baseline.Token,
-                inputKind = "baseline",
-                dryRunDigest = (string?)null,
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var contextJson = ParsimonyFactsContext.ForBaseline(baseline.Token);
             var factsPhase = Enter("facts");
             var factsWait = claimed.ObserveParserWait(factsPhase);
             var factsOutcome = await _invoker.RunAsync(
-                new PanGlossRequest.GrammarHealth(privateProjectPath, Path.GetFileNameWithoutExtension(privateProjectPath),
+                // The parser only reads, so it is given the Baseline itself, with no export and no copy.
+                new PanGlossRequest.GrammarHealth(baseline.FwDataPath, Path.GetFileNameWithoutExtension(baseline.FwDataPath),
                     Contract.Requests.StoredAnalysisComparison.Off)
                 {
-                    SnapshotPath = snapshotPath, FactsContextJson = contextJson, FactsLight = true,
+                    FactsContextJson = contextJson, FactsLight = true,
                     OnAdmissionWait = factsWait.Observe,
                 },
                 "parsimony-grammar-facts", cancellationToken).ConfigureAwait(false);

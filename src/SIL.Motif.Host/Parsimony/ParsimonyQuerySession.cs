@@ -15,7 +15,9 @@ namespace SIL.Motif.Host.Parsimony;
 public sealed partial class ParsimonyQuerySession : IDisposable
 {
     private readonly SqliteConnection _connection;
-    private readonly ParsimonyReportInputs _inputs;
+    // Null for a facts-only session, which has no evidence to check an assessment or scope against.
+    private readonly ParsimonyReportInputs _inputs = null!;
+    private readonly MeasureDigestContext _digests;
     private readonly CancellationToken _leaseCancellationToken;
     private readonly Action<SqliteConnection>? _beforeCommand;
     private CancellationToken? _page;
@@ -51,18 +53,15 @@ public sealed partial class ParsimonyQuerySession : IDisposable
         if (grammarFactsPath is not null) ArgumentException.ThrowIfNullOrWhiteSpace(grammarFactsPath);
         FactsKept = grammarFactsPath is not null;
         _inputs = inputs ?? throw new ArgumentNullException(nameof(inputs));
+        _digests = MeasureDigestContext.From(inputs);
+        BundleId = inputs.BundleId;
+        BaselineToken = inputs.BaselineToken;
         _leaseCancellationToken = leaseCancellationToken;
         _beforeCommand = beforeCommand;
         if (_leaseCancellationToken.IsCancellationRequested) throw new ParsimonyLeaseLostException();
         ProofKey = ProveBundle(grammarFactsPath, evidencePath, inputs);
-        _connection = new MotifSqliteConnection(new SqliteConnectionStringBuilder
-        {
-            DataSource = ":memory:",
-            Mode = SqliteOpenMode.Memory,
-            Cache = SqliteCacheMode.Private,
-            ForeignKeys = true,
-            Pooling = false,
-        }.ToString());
+        HasEvidence = true;
+        _connection = NewConnection();
         try
         {
             _connection.Open();
@@ -82,10 +81,53 @@ public sealed partial class ParsimonyQuerySession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Attaches freshly read grammar facts and no evidence, for checks that count from the grammar alone. A query
+    /// that reads evidence fails, so no check can mistake absent evidence for none.
+    /// </summary>
+    internal static ParsimonyQuerySession OpenFactsOnly(string grammarFactsPath, SIL.Motif.Contract.Baselines.BaselineToken token,
+        MeasureDigestContext digests, CancellationToken cancellationToken) =>
+        new(grammarFactsPath, token, digests, cancellationToken);
+
+    private ParsimonyQuerySession(string grammarFactsPath, SIL.Motif.Contract.Baselines.BaselineToken token,
+        MeasureDigestContext digests, CancellationToken cancellationToken)
+    {
+        _digests = digests;
+        BundleId = "facts-only";
+        BaselineToken = token;
+        FactsKept = true;
+        ProofKey = Guid.NewGuid().ToString("N");
+        _leaseCancellationToken = cancellationToken;
+        _connection = NewConnection();
+        try
+        {
+            _connection.Open();
+            Attach("facts", grammarFactsPath);
+            VerifyReadOnly("facts");
+            Execute("PRAGMA query_only=ON;");
+        }
+        catch
+        {
+            _connection.Dispose();
+            throw;
+        }
+    }
+
+    private static SqliteConnection NewConnection() => new MotifSqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = ":memory:",
+        Mode = SqliteOpenMode.Memory,
+        Cache = SqliteCacheMode.Private,
+        ForeignKeys = true,
+        Pooling = false,
+    }.ToString());
+
+    private bool HasEvidence { get; }
+
     /// <summary>The bundle identity recorded for both attached artifacts.</summary>
-    public string BundleId => _inputs.BundleId;
+    public string BundleId { get; }
     internal ParsimonyReportInputs Inputs => _inputs;
-    public SIL.Motif.Contract.Baselines.BaselineToken BaselineToken => _inputs.BaselineToken;
+    public SIL.Motif.Contract.Baselines.BaselineToken BaselineToken { get; }
 
     /// <summary>Reads the exact human-judgment revisions captured in this evidence artifact.</summary>
     public HumanJudgmentLineageProjection ReadHumanJudgments()

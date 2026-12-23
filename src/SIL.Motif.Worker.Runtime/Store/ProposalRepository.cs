@@ -991,7 +991,7 @@ public sealed class ProposalRepository : IProposalRepository
     }
 
     /// <summary>The label a Comment Motif wrote itself carries, so a reader sees it was not a person's.</summary>
-    public const string SystemAuthorLabel = "Motif";
+    public const string SystemAuthorLabel = SIL.Motif.Host.Store.MotifSchema.SystemAuthorLabel;
 
     /// <summary>Moves the Proposal and records a system Comment saying so in the same transaction.</summary>
     public StatusTransitionOutcome TransitionWithSystemNote(

@@ -19,6 +19,13 @@ public static class MotifSchema
     /// <summary>SQLite application identifier written to Motif-owned databases.</summary>
     public const int ApplicationId = 0x4D4F5446;
 
+    /// <summary>A condition on Proposals that holds while one is open: a Draft, or a Proposal not yet decided.</summary>
+    public const string OpenProposalSql =
+        "(DraftName IS NOT NULL OR Status NOT IN ('applied', 'rejected', 'superseded', 'withdrawn'))";
+
+    /// <summary>The author label of what Motif itself writes onto a Proposal.</summary>
+    public const string SystemAuthorLabel = "Motif";
+
     /// <summary>The schema generation this assembly creates and requires.</summary>
     public const int CurrentSchema = 96;
 

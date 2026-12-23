@@ -426,7 +426,10 @@ public sealed partial class ParsimonyQuerySession
     private string? ReadObjectDescription(string guid)
     {
         using var command = NewCommand();
-        command.CommandText = """
+        var wordform = HasEvidence
+            ? "(SELECT form FROM evidence.wordform_forms WHERE wordform_guid=$guid ORDER BY writing_system LIMIT 1),"
+            : string.Empty;
+        command.CommandText = $"""
             SELECT coalesce(
               (SELECT group_concat(form, ' / ') FROM (SELECT form FROM facts.entry_citation_form
                  WHERE entry_guid=$guid ORDER BY ordinal, writing_system)),
@@ -440,15 +443,15 @@ public sealed partial class ParsimonyQuerySession
                  WHERE t.guid=$guid),
               (SELECT name FROM facts.affix_slot WHERE guid=$guid),
               (SELECT coalesce(name, abbreviation) FROM facts.category WHERE guid=$guid),
-              (SELECT form FROM evidence.wordform_forms WHERE wordform_guid=$guid
-                 ORDER BY writing_system LIMIT 1),
+              {wordform}
               (SELECT coalesce(nullif(name, ''), nullif(representation, '')) FROM facts.environment WHERE guid=$guid),
               (SELECT coalesce(nullif(display_name, ''), nullif(name, '')) FROM facts.natural_class WHERE guid=$guid),
               (SELECT coalesce(nullif(name, ''), nullif(abbreviation, '')) FROM facts.exception_feature
                  WHERE guid=$guid));
             """;
         command.Parameters.AddWithValue("$guid", guid);
-        return command.ExecuteScalar() as string ?? DescribeProhibition(guid) ?? DescribeApprovedSequence(guid);
+        return command.ExecuteScalar() as string ?? DescribeProhibition(guid) ??
+            (HasEvidence ? DescribeApprovedSequence(guid) : null);
     }
 
     // The attached artifacts are immutable for the life of a session, so a description never changes.

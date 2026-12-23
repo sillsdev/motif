@@ -68,8 +68,7 @@ public sealed class ProposalDiscussionRepository
     internal const int MaxRationaleRevisions = 100;
 
     // The open set of ProposalLifecycle.IsTerminal, for a write that must not race a decision.
-    internal const string OpenSql =
-        "(DraftName IS NOT NULL OR Status NOT IN ('applied', 'rejected', 'superseded', 'withdrawn'))";
+    internal const string OpenSql = MotifSchema.OpenProposalSql;
 
     private readonly MotifDatabase _database;
     private readonly TimeProvider _clock;

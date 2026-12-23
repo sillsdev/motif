@@ -641,7 +641,7 @@ public sealed class GrammarCoverageStoreTests : IDisposable
     }
 
     [Fact]
-    public void Schema77UpgradeDropsPublishedCoverageAndItsInputs()
+    public void Schema77UpgradeKeepsPublishedCoverageAndDropsItsInputs()
     {
         var store = Store();
         string stampId;
@@ -674,9 +674,10 @@ public sealed class GrammarCoverageStoreTests : IDisposable
         using var upgraded = Open();
         Assert.Equal((long)MotifSchema.CurrentSchema, Pragma(upgraded, "PRAGMA user_version;"));
         Assert.Equal(0L, Pragma(upgraded, "SELECT COUNT(*) FROM IndexedCorpusGenerations;"));
-        foreach (var table in new[] { "GrammarCoverageMeasurements", "GrammarCoverageSegmentations", "SourceIndexState", "Assessments" })
+        foreach (var table in new[] { "SourceIndexState", "Assessments" })
             Assert.Equal(0L, Pragma(upgraded, $"SELECT COUNT(*) FROM {table};"));
-        Assert.Throws<GrammarCoverageReadException>(() => store.ReadNoAnalysis(stampId, new()));
+        Assert.Equal(System.Text.Json.JsonSerializer.Serialize(before.Page.Items),
+            System.Text.Json.JsonSerializer.Serialize(store.ReadNoAnalysis(stampId, new()).Page.Items));
     }
 
     private static long Pragma(MotifDatabase database, string sql)

@@ -1,12 +1,16 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace SIL.Motif.Host.Store;
 
-/// <summary>Copies what a person or agent wrote from an older project store into a freshly created current one.</summary>
+/// <summary>Copies what Motif cannot make again from an older project store into a freshly created current one.</summary>
 internal static class StoreCarry
 {
-    /// <summary>Everything a person or agent wrote, parents before children; each table is copied by column name.</summary>
+    /// <summary>
+    /// Everything a person or agent wrote and the history that cannot be measured again, parents before children; each
+    /// table is copied by column name.
+    /// </summary>
     internal static readonly string[] Carried =
     [
         "Proposals", "ProposalRevisions", "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures", "Receipts",
@@ -18,6 +22,8 @@ internal static class StoreCarry
         "PhonologyExampleSets", "PhonologyExampleSetRevisions", "PhonologyExamples",
         "Corpora", "CorpusDocuments",
         "ReadOccurrences",
+        // Counts over earlier grammars, which cannot be measured again.
+        "GrammarCoverageSegmentations", "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank", "CorpusScreenSummaries",
     ];
 
     /// <summary>One-row tables whose authored columns are copied onto the row a fresh store already has.</summary>
@@ -32,8 +38,7 @@ internal static class StoreCarry
         Group("Reindexing the Corpus from the project's texts", "IndexedCorpusGenerations", "IndexedCorpusHeads", "IndexedCorpusShards",
             "IndexedCorpusDocuments", "IndexedCorpusForms", "IndexedCorpusOccurrences", "IndexedCorpusShardWeights", "IndexedCorpusWeights"),
         Group("Re-reading the Source passages from the project", "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces"),
-        Group("Running the parser again over the words", "ParserRefusals", "GrammarCoverageSegmentations", "GrammarCoverageMeasurements",
-            "GrammarCoverageNoAnalysisRank", "CorpusScreenSummaries"),
+        Group("Parsing the next Baseline; a refusal is found only by the capture it names", "ParserRefusals"),
         Group("Running a Trial or Baseline again, which makes the Assessments", "AssessmentInvocations", "Assessments", "AssessmentWordPayloads",
             "AssessmentWordSetBindings", "AssessedWords", "ParsedAnalyses", "AssessmentPins",
             "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies",
@@ -67,7 +72,7 @@ internal static class StoreCarry
     /// Copies each carried table by column name and returns the rows kept per table. A table or column the old store lacks
     /// takes the new default. Throws, naming the table and why, when a row cannot be carried.
     /// </summary>
-    internal static IReadOnlyDictionary<string, long>? Copy(SqliteConnection target, string oldStore)
+    internal static StoreCarryResult Copy(SqliteConnection target, string oldStore)
     {
         var kept = new Dictionary<string, long>(StringComparer.Ordinal);
         using (var attach = target.CreateCommand())
@@ -92,8 +97,9 @@ internal static class StoreCarry
             kept[table] = CopyTable(target, table, shared);
         }
         foreach (var (table, columns) in OneRow) CopyOneRow(target, table, columns);
+        var unreadable = StoreCarryDeclarations.Write(target);
         CheckForeignKeys(target);
-        return kept;
+        return new(kept, unreadable);
     }
 
     // SQLite moves the values itself: one Receipt can outgrow the whole memory budget.

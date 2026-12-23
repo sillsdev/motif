@@ -486,13 +486,14 @@ public abstract record PanGlossRequest
             if (string.IsNullOrWhiteSpace(FieldWorksProjectName))
                 throw new ArgumentException("Required.", nameof(FieldWorksProjectName));
             if (!Enum.IsDefined(StoredAnalyses)) throw new ArgumentException("Unknown mode.", nameof(StoredAnalyses));
-            if (FactsContextJson is not null && SnapshotPath is null)
-                throw new ArgumentException("Grammar facts require a snapshot output.", nameof(SnapshotPath));
             if (FactsLight && FactsContextJson is null)
                 throw new ArgumentException("Light facts require a facts context.", nameof(FactsLight));
-            if (SnapshotPath is not null && (string.IsNullOrWhiteSpace(SnapshotPath) ||
-                Path.GetExtension(GrammarPath).ToLowerInvariant() is not (".fwdata" or ".fwbackup")))
-                throw new ArgumentException("Snapshot output requires a FieldWorks project input.", nameof(SnapshotPath));
+            if (SnapshotPath is not null && string.IsNullOrWhiteSpace(SnapshotPath))
+                throw new ArgumentException("Required.", nameof(SnapshotPath));
+            if ((SnapshotPath is not null || FactsContextJson is not null) &&
+                Path.GetExtension(GrammarPath).ToLowerInvariant() is not (".fwdata" or ".fwbackup"))
+                throw new ArgumentException("Snapshot and facts output require a FieldWorks project input.",
+                    nameof(GrammarPath));
             if (!File.Exists(GrammarPath))
                 throw new FileNotFoundException("The grammar the parser must read does not exist.", GrammarPath);
         }
@@ -543,7 +544,7 @@ public abstract record PanGlossRequest
             if (FactsContextJson is null) return completed;
             try
             {
-                var artifact = GrammarFactsReader.ReadProduced(Path.Combine(scratch, "grammar-facts.sqlite"), SnapshotPath!);
+                var artifact = GrammarFactsReader.ReadProduced(Path.Combine(scratch, "grammar-facts.sqlite"), SnapshotPath);
                 return completed with
                 {
                     FactsArtifact = artifact,

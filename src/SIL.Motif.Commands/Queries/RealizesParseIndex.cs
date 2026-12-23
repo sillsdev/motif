@@ -612,7 +612,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         PreparedGrammar snapshot;
         try { snapshot = Export(lent); }
         // The room estimate was short and memory filled, so the export goes to disk.
-        catch (RealizesIndexException full) when (lent is not null && full.Message.Contains("os error 28", StringComparison.Ordinal))
+        catch (RealizesIndexException full) when (lent is not null && PanGlossOutcome.RanOutOfRoom(full.Message))
         {
             snapshot = Export(null);
         }
@@ -642,9 +642,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         }
     }
 
-    private static bool ReadInPart(PanGlossOutcome.Completed run) =>
-        run.StandardError.Contains("Writing-system data for FieldWorks project", StringComparison.Ordinal);
-
     private sealed class PrivateFolder(string path) : IDisposable
     {
         public void Dispose() => TryDelete(path);
@@ -655,7 +652,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     {
         var imported = Run(new PanGlossRequest.Import(grammarPath, output) { EnvironmentSet = ParseSettings() },
             "realizes-import", "grammar", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
-        return !ReadInPart(imported);
+        return !imported.ReadInPart;
     }
 
     // Takes no machine slot, so a query does not wait behind a running Trial or Assess.
@@ -776,7 +773,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         {
             var parsed = Run(batch, "realizes-batch", "analyses", Timeout.InfiniteTimeSpan, cancellationToken);
             // A project parsed directly had no import to refuse a partial grammar, whose answers must not be kept.
-            if (!Path.GetExtension(grammarPath).Equals(".json", StringComparison.OrdinalIgnoreCase) && ReadInPart(parsed))
+            if (!Path.GetExtension(grammarPath).Equals(".json", StringComparison.OrdinalIgnoreCase) && parsed.ReadInPart)
                 throw new RealizesIndexException("pangloss batch could not read the project's writing systems, so its answers are not kept.");
             kept = true;
             return analyses;

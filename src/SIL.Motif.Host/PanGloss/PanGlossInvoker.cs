@@ -372,6 +372,20 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
         CancellationToken cancellationToken, Action<int>? onStarted = null, PanGlossInvocationNote? note = null)
     {
+        var outcome = await LaunchOnceAsync(executable, request, containment, cap, cancellationToken, onStarted, note,
+            factsInMemory: true).ConfigureAwait(false);
+        // The room estimate was short and memory filled while the facts were written, so they go to disk.
+        if (request is PanGlossRequest.GrammarHealth { FactsContextJson: not null } &&
+            outcome is PanGlossOutcome.Refused refused && PanGlossOutcome.RanOutOfRoom(refused.StandardError))
+            return await LaunchOnceAsync(executable, request, containment, cap, cancellationToken, onStarted, note,
+                factsInMemory: false).ConfigureAwait(false);
+        return outcome;
+    }
+
+    private static async Task<PanGlossOutcome> LaunchOnceAsync(
+        string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
+        CancellationToken cancellationToken, Action<int>? onStarted, PanGlossInvocationNote? note, bool factsInMemory)
+    {
         if (request is PanGlossRequest.Import) CostTally.CountGrammarExport();
         var scratch = MachineScope.Scratch("SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
         var retained = request is PanGlossRequest.Batch { ArtifactDirectory: not null } or PanGlossRequest.Facts or PanGlossRequest.GrammarHealth { FactsContextJson: not null };
@@ -381,6 +395,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string? executableDigest = null;
         string? wordsDigest = null;
         WorkerMutexOwner? sharedLease = null;
+        ScratchFolder? factsFolder = null;
         var callersFolder = (request as PanGlossRequest.Batch)?.WorkDirectory;
         if (callersFolder is not null)
             scratch = MachineScope.FullPath(callersFolder);
@@ -392,6 +407,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             try
             {
+                if (factsInMemory && request is PanGlossRequest.GrammarHealth { FactsContextJson: not null, GrammarPath: var factsSource } &&
+                    (factsFolder = RamScratch.TryLendForFacts(factsSource)) is not null)
+                    scratch = Path.Combine(factsFolder.Path, "facts");
                 if (retained && Directory.Exists(scratch))
                     return new PanGlossOutcome.Unavailable($"The artifact directory already exists: '{scratch}'.");
                 Directory.CreateDirectory(scratch);
@@ -453,7 +471,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 }
                 if (retained && request is PanGlossRequest.Facts facts)
                     sourceDigest = BatchInvocationEvidence.DigestFile(facts.SnapshotPath);
-                if (request is PanGlossRequest.GrammarHealth { SnapshotPath: not null } health)
+                if (request is PanGlossRequest.GrammarHealth health &&
+                    (health.SnapshotPath is not null || health.FactsContextJson is not null))
                     sourceDigest = BatchInvocationEvidence.DigestFile(health.GrammarPath);
                 if (request is PanGlossRequest.PhonologyExamples phonology)
                     request = await PhonologyInvocationInputs.PrepareAsync(phonology, scratch, executable, cancellationToken)
@@ -558,18 +577,19 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                         $"pangloss {request.Subcommand} exited {exited.ExitCode}; {outcome.Message}" +
                         (string.IsNullOrWhiteSpace(standardError) ? string.Empty : Environment.NewLine + standardError.Trim()))
                     { TerminationSignal = exited.Signal };
-                if (request is PanGlossRequest.GrammarHealth { SnapshotPath: not null } healthRequest &&
+                if (request is PanGlossRequest.GrammarHealth healthRequest &&
+                    (healthRequest.SnapshotPath is not null || healthRequest.FactsContextJson is not null) &&
                     sourceDigest != BatchInvocationEvidence.DigestFile(healthRequest.GrammarPath))
                     return new PanGlossOutcome.Incomplete("The project changed while grammar-health was running.", standardError);
                 if (!retained || outcome is not PanGlossOutcome.Completed completed)
                     return outcome;
                 if (request is PanGlossRequest.GrammarHealth { FactsContextJson: not null } healthFacts)
                 {
-                    if (completed.FactsArtifact is not { } artifact ||
-                        artifact.SourceSha256 != BatchInvocationEvidence.DigestFile(healthFacts.SnapshotPath!))
+                    if (completed.FactsArtifact is not { } artifact || (healthFacts.SnapshotPath is { } exported &&
+                        artifact.SourceSha256 != BatchInvocationEvidence.DigestFile(exported)))
                         return new PanGlossOutcome.Incomplete("The grammar-health snapshot changed while facts were read.", standardError);
                     published = true;
-                    var lease = new Assess.AssessmentArtifactLease(scratch);
+                    var lease = new Assess.AssessmentArtifactLease(scratch) { Folder = factsFolder };
                     return completed with { ArtifactLease = lease, FactsArtifactLease = lease };
                 }
                 if (request is PanGlossRequest.Facts factsRequest)
@@ -663,6 +683,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             try { if (created && !published && callersFolder is null) Directory.Delete(scratch, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            if (!published) factsFolder?.Dispose();
         }
     }
 
