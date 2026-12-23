@@ -3,6 +3,7 @@ using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Queries;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
@@ -140,24 +141,20 @@ public sealed class GdrStoredReadTests(PristineProjectFixture pristine) : IDispo
     [Fact]
     public void SectionsThatCannotBeShownStillLeaveTheListStored()
     {
-        var path = Build("cycle", cache =>
+        // The second section is numbered with the first one's id, so that id names two sections.
+        var id = "";
+        var path = Build("unshowable", cache => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
-            var styles = cache.ServiceLocator.GetInstance<IStStyleFactory>();
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-            {
-                var first = styles.Create();
-                var second = styles.Create();
-                cache.LangProject.StylesOC.Add(first);
-                cache.LangProject.StylesOC.Add(second);
-                (first.Name, second.Name) = ("Loop A", "Loop B");
-                (first.BasedOnRA, second.BasedOnRA) = (second, first);
-            });
-        });
+            var records = SeededGdrs.Records(cache).PossibilitiesOS;
+            id = CanonicalId.FromGuid(records[0].Guid).Value;
+            records[1].Abbreviation.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(id, cache.DefaultAnalWs));
+        }));
         var list = List(path);
+        Assert.Equal(RefusalCodes.GdrAmbiguous, GdrQuery.Show(new GdrShowRequest(path, id), TestActors.Person).Refusal!.Code);
         File.WriteAllText(BaselineFile(path), "not a project");
 
         Assert.Equal(list, List(path));
-        Assert.False(GdrQuery.Show(new GdrShowRequest(path, "GDR-1"), TestActors.Person).Succeeded);
+        Assert.False(GdrQuery.Show(new GdrShowRequest(path, id), TestActors.Person).Succeeded);
     }
 
     [Fact]
