@@ -83,8 +83,8 @@ internal static class BacklogRenderer
         var name = proposal.Name ?? proposal.Label ?? proposal.Id;
         var state = proposal.State == "discarded" ? $"discarded ({proposal.Status})" : proposal.State;
         var applying = proposal.State == "applied";
-        // A standing read from a Trial that is still saved is today's, not the one the Apply saw.
-        var atApply = applying && proposal.Trial is null or { Kind: TrialStandingKind.NotTried };
+        // A standing read from a Trial that is still saved is today's; a kept gate is the Receipt's, from the Apply.
+        var atApply = applying && (proposal.TrialGate is not null || proposal.Trial is null or { Kind: TrialStandingKind.NotTried });
         var trial = (atApply ? "Trial when applied: " : "Trial: ") + (proposal.Trial switch
             {
                 null => "tried, result not kept",
