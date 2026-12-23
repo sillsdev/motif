@@ -1,5 +1,7 @@
 # Unreleased
 
+- New CLI command `motif check <draft|proposalId> --words <file|w1,w2> [--never <file|w1,w2>]` tries a Draft on at most 1,000 named words and reports readings gained and lost, never-forms that parse, new double readings and parser work. It applies the Draft to a copy of the project held in memory, stores nothing and authorizes nothing.
+- `explain`, `query --at <proposalId>` and `guide check --claims --at` build a Proposal without a current Trial copy in memory and delete it with the call. The `after-grammars` cache is gone, so a repeated call builds again; an `after-grammars` folder an earlier version left in Motif's data folder can be deleted by hand.
 - On a project copied with its store, `baseline capture` with a different worker root now records the folder it wrote, so later reads no longer use the original project's Baseline files.
 - SQLite temporary data now stays in memory, so reading and reporting on Assessments write much less to disk and use more memory when SQLite has temporary work; removing many stored words, compacting a store and building a new index over existing history still use temporary files.
 - `query words --vs approved:<file>` parses only the approved words that occur in the source, not every word of it, when nothing else in the query reads a parse (#2030). `readingsInfo` (`types`, `capped`, `timedOut`, `complete`) and `approved.complete` now describe those words only.

@@ -133,6 +133,7 @@ public sealed class ToolSurfaceTests
         "add-delete-lexeme-form",
         "apply --all-pending",
         "apply --proposal",
+        "check",
         "citations",
         "compose-add-example",
         "compose-add-exception-features",
@@ -213,7 +214,7 @@ public sealed class ToolSurfaceTests
     ];
 
     [Fact]
-    public void OnlyTheStagersTheRestoreAndTheProjectTagReadAndCopyOptOutOfToolExposure()
+    public void OnlyCheckTheStagersTheRestoreAndTheProjectTagReadAndCopyOptOutOfToolExposure()
     {
         var optedOut = CommandCatalog.All.Where(command => !command.ExposeAsAgentTool)
             .Select(command => command.Name)
@@ -222,6 +223,7 @@ public sealed class ToolSurfaceTests
 
         Assert.Equal(new[]
         {
+            "check",
             "compose-add-example",
             "compose-add-exception-features",
             "compose-author-wordform",
@@ -288,7 +290,7 @@ public sealed class ToolSurfaceTests
             command.Name is not ("store backup" or "store restore" or "store restore-point") &&
             command.Name is not ("project tag" or "project copy") && command.Name != "proposal trial" &&
             command.Name != "store prune" && command.Name != "store relocate" &&
-            command.Name != "worker stop"), command =>
+            command.Name != "worker stop" && command.Name != "check"), command =>
             Assert.True(command.ExposeAsAgentTool));
     }
 
