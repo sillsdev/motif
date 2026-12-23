@@ -67,7 +67,7 @@ public sealed class PendingChangesTests
 
         Assert.True(second.Succeeded, second.Refusal?.Message);
         Assert.True(first.Value!.Token.HasSameSemanticIdentity(second.Value!.Token));
-        Assert.NotEqual(first.Value.Token.BundleDigest, second.Value.Token.BundleDigest);
+        Assert.Equal(first.Value.Token.BundleDigest, second.Value.Token.BundleDigest);
         using var database = ProjectMotifDatabase.Open(_path);
         var project = new ProjectLocator(
             Path.GetFullPath(_path), Path.GetFileNameWithoutExtension(_path));

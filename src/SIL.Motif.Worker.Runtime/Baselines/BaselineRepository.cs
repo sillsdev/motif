@@ -617,6 +617,19 @@ public sealed class BaselineRepository
             relocate.Parameters.AddWithValue("$bundle", publication.Token.BundleDigest);
             relocate.ExecuteNonQuery();
         }
+        // A capture of these bytes after an Apply is a new one, or the Apply would hide this folder for good.
+        using (var renew = connection.CreateCommand())
+        {
+            renew.Transaction = transaction;
+            renew.CommandText = "UPDATE Baselines SET CapturedUtc = $captured, PublishedUtc = $published " +
+                "WHERE ProjectKey = $project AND BundleDigest = $bundle AND EXISTS " +
+                "(SELECT 1 FROM Receipts WHERE julianday(RecordedUtc) > julianday(Baselines.PublishedUtc));";
+            renew.Parameters.AddWithValue("$project", projectKey);
+            renew.Parameters.AddWithValue("$bundle", publication.Token.BundleDigest);
+            renew.Parameters.AddWithValue("$captured", publication.Token.CapturedUtc);
+            renew.Parameters.AddWithValue("$published", publishedUtc.ToString("O", CultureInfo.InvariantCulture));
+            renew.ExecuteNonQuery();
+        }
         // Identical bytes saved again take the newer save time, or Dry Run stays refused; an older time never wins.
         using (var restamp = connection.CreateCommand())
         {

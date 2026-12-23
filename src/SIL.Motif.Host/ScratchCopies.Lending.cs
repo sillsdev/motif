@@ -127,8 +127,11 @@ public static partial class ScratchCopies
         return fallback;
     }
 
-    // Lends inside a root the caller chose, which goes when its last folder does.
-    internal static ScratchFolder LendWithin(string root, string purpose) =>
+    /// <summary>
+    /// Lends an empty private folder inside <paramref name="root"/>, so it can be renamed to a sibling of that root's
+    /// folders. The root is removed with its last folder, and a folder a dead process left is deleted first.
+    /// </summary>
+    public static ScratchFolder LendWithin(string root, string purpose) =>
         LendIn(MachineScope.FullPath(root), purpose, RootKind.Within, null);
 
     // Unix temp folders are shared between users, so the root is named for this one.

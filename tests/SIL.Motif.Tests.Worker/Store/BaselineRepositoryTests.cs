@@ -55,6 +55,29 @@ public sealed class BaselineRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void RecapturingIdenticalBytesAfterAnApplyMakesTheBaselineCurrentAgain()
+    {
+        using var database = OpenDatabase("same-bytes-drift");
+        var repository = new BaselineRepository(database);
+        var publication = Publication("same", "sha256:" + new string('a', 64));
+        repository.Record("workspace", publication, DateTimeOffset.Parse("2026-08-23T12:00:00Z"),
+            DateTimeOffset.Parse("2026-08-23T11:00:00Z"), TestTextWords.Empty, Summary());
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO Proposals (ProposalId, Status) VALUES ('proposal', 'applied'); " +
+                "INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc) " +
+                "VALUES ('receipt', 'proposal', 'digest', '{}', '2026-08-23T13:00:00Z');";
+            command.ExecuteNonQuery();
+        }
+
+        repository.Record("workspace", publication, DateTimeOffset.Parse("2026-08-23T14:00:00Z"),
+            DateTimeOffset.Parse("2026-08-23T11:00:00Z"), TestTextWords.Empty, Summary());
+
+        Assert.Equal(DateTimeOffset.Parse("2026-08-23T14:00:00Z"), repository.GetCurrent("workspace")!.PublishedUtc);
+    }
+
+    [Fact]
     public void ABaselineWhosePublishedFileIsGoneIsNotAvailableToReadersThatOpenIt()
     {
         using var database = OpenDatabase("moved-root");

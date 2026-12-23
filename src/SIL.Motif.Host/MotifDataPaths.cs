@@ -21,9 +21,6 @@ public static class MotifDataPaths
     /// <summary>Worker-root family holding published Baseline directories.</summary>
     public const string BaselinesFolder = "baselines";
 
-    /// <summary>Worker-root family holding in-flight Baseline capture staging directories.</summary>
-    public const string CapturesFolder = "captures";
-
     /// <summary>Worker-root family holding cached post-Proposal after-grammar directories.</summary>
     public const string AfterGrammarsFolder = "after-grammars";
 
@@ -156,9 +153,6 @@ public static class MotifDataPaths
 
     /// <summary>The published Baselines folder inside <paramref name="workerRoot"/>.</summary>
     public static string Baselines(string workerRoot) => Path.Combine(workerRoot, BaselinesFolder);
-
-    /// <summary>The Baseline capture staging folder inside <paramref name="workerRoot"/>.</summary>
-    public static string Captures(string workerRoot) => Path.Combine(workerRoot, CapturesFolder);
 
     /// <summary>The after-grammar cache folder inside <paramref name="workerRoot"/>.</summary>
     public static string AfterGrammars(string workerRoot) => Path.Combine(workerRoot, AfterGrammarsFolder);

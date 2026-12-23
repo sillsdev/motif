@@ -62,7 +62,7 @@ public sealed record BaselineToken
     [JsonPropertyOrder(3)]
     public string CapturedUtc { get; }
 
-    /// <summary>The canonical digest of the transferred baseline bundle.</summary>
+    /// <summary>The digest that names this Baseline's published files.</summary>
     [JsonPropertyOrder(4)]
     public string BundleDigest { get; }
 

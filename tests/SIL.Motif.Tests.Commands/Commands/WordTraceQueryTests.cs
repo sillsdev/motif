@@ -554,7 +554,11 @@ public sealed class WordTraceQueryTests : IDisposable
         var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root,
             new SteppedClock(DateTimeOffset.Parse("2026-01-01T01:00:00Z"))).Value!;
         var request = new WordTraceRequest(path, "sagd");
-        if (!sameSave) File.SetLastWriteTimeUtc(path, first.SourceLastWriteUtc.UtcDateTime.AddMinutes(1));
+        if (!sameSave)
+        {
+            File.AppendAllText(path, "\n");
+            File.SetLastWriteTimeUtc(path, first.SourceLastWriteUtc.UtcDateTime.AddMinutes(1));
+        }
         var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root,
             new SteppedClock(DateTimeOffset.Parse("2026-01-01T02:00:00Z"))).Value!;
         if (sameSave)

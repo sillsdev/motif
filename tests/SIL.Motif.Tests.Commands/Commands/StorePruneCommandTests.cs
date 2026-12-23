@@ -1288,7 +1288,7 @@ public sealed class StorePruneCommandTests : IDisposable
             }
             Assert.NotNull(PendingRelease.Read(data, key, out _));
             // The project returns to the first state: its capture reuses the folder a release is still pending for.
-            using (BaselineSupersede.HoldIfPresent(data, Path.Combine(reused, "x.fwdata"), CancellationToken.None))
+            using (AssessmentRunLock.AcquireForBaselineRoot(data, CancellationToken.None))
                 BaselineSupersede.MarkReplacement(data, key, "sha256:" + BaselineDigest(2), "sha256:" + BaselineDigest(1));
             using var lease = ProjectParseLease.TryAcquire(database)!;
             PendingReleaseFinisher.Finish(database, locator, lease, data, CancellationToken.None);

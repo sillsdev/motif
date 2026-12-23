@@ -46,7 +46,6 @@ public sealed class JobRunnerHost : IDisposable
     private readonly object _gate = new object();
     private ProjectRuntimeRegistry? _runtimeRegistry;
     private ProjectLaneRegistry? _projectLanes;
-    private BaselineWorkspaceCatalog? _baselineWorkspaces;
     private string? _ownedTestRoot;
     private bool _ownsRuntimeRegistry;
     private Action<ProjectRuntimeRegistry>? _runtimeRegistryDisposeOverride;
@@ -100,7 +99,6 @@ public sealed class JobRunnerHost : IDisposable
         var host = new JobRunnerHost(userNamespace);
         var root = workerRoot ?? MachineScope.UniqueScratch("motif-runner-test-");
         var ownership = WorkspaceOwnership.Bootstrap(root);
-        host.ConfigureWorkspaces(ownership);
         host._ownedTestRoot = workerRoot is null ? root : null;
         if (composeRuntime)
         {
@@ -168,21 +166,6 @@ public sealed class JobRunnerHost : IDisposable
             });
             _ownsRuntimeRegistry = true;
             return _runtimeRegistry;
-        }
-    }
-
-    /// <summary>Composes the Baseline workspace catalog this runner publishes into.</summary>
-    internal void ConfigureWorkspaces(IWorkspaceOwnership ownership)
-    {
-        ArgumentNullException.ThrowIfNull(ownership);
-        lock (_gate)
-        {
-            ThrowIfDisposed();
-            if (_started)
-                throw new InvalidOperationException("Workspace composition is closed after the runner starts.");
-            if (_baselineWorkspaces is not null)
-                throw new InvalidOperationException("The runner workspace catalog is already composed.");
-            _baselineWorkspaces = new BaselineWorkspaceCatalog(ownership);
         }
     }
 
