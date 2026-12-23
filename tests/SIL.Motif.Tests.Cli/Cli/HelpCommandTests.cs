@@ -421,14 +421,14 @@ public sealed class HelpCommandTests : HelpTestBase
     [Fact]
     public void GuideQualifierSelectsTheGuideWhenItsCodeMatchesAnotherEntry()
     {
-        var result = Run("help", "guide:overview", "--json");
+        var result = Run("help", "guide:baseline", "--json");
 
         Assert.Equal(0, result.ExitCode);
         using var json = JsonDocument.Parse(result.Output);
         Assert.Equal("guide", json.RootElement.GetProperty("kind").GetString());
-        Assert.Equal("overview", json.RootElement.GetProperty("code").GetString());
-        Assert.Equal("Progress and project health", json.RootElement.GetProperty("title").GetString());
-        Assert.EndsWith("/guide/overview/", json.RootElement.GetProperty("url").GetString());
+        Assert.Equal("baseline", json.RootElement.GetProperty("code").GetString());
+        Assert.Equal("Baseline", json.RootElement.GetProperty("title").GetString());
+        Assert.EndsWith("/guide/baseline/", json.RootElement.GetProperty("url").GetString());
     }
 
     [Fact]

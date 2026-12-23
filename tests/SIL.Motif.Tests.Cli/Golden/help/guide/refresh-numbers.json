@@ -3,6 +3,6 @@
   "code": "refresh-numbers",
   "slug": "refresh-numbers",
   "title": "Refresh the project",
-  "description": "Use Refresh after saving changes in FieldWorks when you want Motif to read that saved state. Refresh captures a new Baseline and checks the grammar for Warnings. It does not parse words. Choose Parse all words after Refresh to measure the current Default Selection.",
+  "description": "After saving changes in FieldWorks, capture a new Baseline so Motif reads that saved state. It does not parse words.",
   "url": "https://motif-docs.pages.dev/guide/refresh-numbers/"
 }

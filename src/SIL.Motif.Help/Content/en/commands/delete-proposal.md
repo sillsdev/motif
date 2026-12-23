@@ -14,7 +14,7 @@ motif delete --proposal <id> --project "C:\FieldWorks\Projects\Koro\Koro.fwdata"
 
 ## What it prints
 
-The deleted Proposal's id and how many Trials were removed with it. In the window, a closed card on **Proposals** offers **Delete** for the same.
+The deleted Proposal's id and how many Trials were removed with it.
 
 ## Related commands
 

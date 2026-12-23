@@ -3,6 +3,6 @@
   "code": "review-a-proposal",
   "slug": "review-a-proposal",
   "title": "Review a Proposal",
-  "description": "Select a Proposal in Proposals. Read its Rationale and supported effects above Comments. You can keep several documents open, including Drafts and Waiting Proposals, without sharing their edits or Trial results.",
+  "description": "Read the Proposal with show, including its Rationale and Comments. --current puts the value the project holds now beside each proposed one.",
   "url": "https://motif-docs.pages.dev/guide/review-a-proposal/"
 }

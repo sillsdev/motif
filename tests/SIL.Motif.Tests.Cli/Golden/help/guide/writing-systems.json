@@ -2,7 +2,7 @@
   "kind": "guide",
   "code": "writing-systems",
   "slug": "writing-systems",
-  "title": "Writing systems in the window",
-  "description": "Motif uses the writing-system settings saved in the Baseline when it displays project language text. Text keeps its FieldWorks direction and style size in the window.",
+  "title": "Writing systems",
+  "description": "Motif reads the writing-system settings saved in the Baseline: fonts, font features, direction and style sizes. Show writing systems lists the values Motif recorded.",
   "url": "https://motif-docs.pages.dev/guide/writing-systems/"
 }

@@ -26,7 +26,7 @@
   },
   "drift": {
     "title": "Evidence no longer matches",
-    "description": "Drift means a Dry Run or an individual change no longer matches the project state it was made against. In the window, a change with missing or changed inputs is shown as ‘no longer fits’.",
+    "description": "Drift means a Dry Run or an individual change no longer matches the project state it was made against. A change with missing or changed inputs ‘no longer fits’.",
     "source": "Hand-written from CONTEXT.md."
   },
   "dry-run": {
@@ -101,7 +101,7 @@
   },
   "trial": {
     "title": "A Proposal tried on a copy",
-    "description": "A Trial applies a Proposal to a throwaway copy of the project and parses words again, so its numbers can sit beside today's. A Trial is out of date once the project or the Proposal changes; the window then says it needs another try.",
+    "description": "A Trial applies a Proposal to a throwaway copy of the project and parses words again, so its numbers can sit beside today's. A Trial is out of date once the project or the Proposal changes; it then needs another try.",
     "source": "Hand-written from CONTEXT.md."
   }
 }

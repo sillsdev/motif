@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "passage",
-  "slug": "passage",
-  "title": "Passage",
-  "description": "Passage is the reader in Texts. Each word shows where it stands: approved, a guess, needing an analysis, or waiting for Apply because you staged a change. Words that need an analysis are the gaps; Tab moves to the next word without an approved analysis.",
-  "url": "https://motif-docs.pages.dev/guide/passage/"
-}

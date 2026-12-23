@@ -2,8 +2,8 @@
 
 You bring knowledge of the language. An assistant can suggest a Proposal for you to review. Motif supplies recorded evidence, and you decide whether a proposed change fits.
 
-Claude works outside Motif's window. In Claude Desktop, name a word or warning to Claude. Claude records a Request with your optional note. See [Working with Claude](guide:ask-claude) and [Connect an assistant](guide:ai-assistants).
+In Claude Desktop, name a word or warning to Claude. Claude records a Request with your optional note. See [Working with Claude](guide:ask-claude) and [Connect an assistant](guide:ai-assistants).
 
 Ask a focused question about the word, the recorded evidence and examples that should still fail. Treat the answer as a hypothesis and check it against what speakers say and use. Edit rule definitions in FieldWorks; Motif shows names and available **Open in FieldWorks** links.
 
-Review a returned Proposal on **Proposals**. A Request never Applies it. You review the evidence and choose whether to Apply.
+[Review a returned Proposal](guide:review-a-proposal). A Request never Applies it. You review the evidence and choose whether to Apply.

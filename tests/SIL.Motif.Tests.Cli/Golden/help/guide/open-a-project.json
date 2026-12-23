@@ -3,6 +3,6 @@
   "code": "open-a-project",
   "slug": "open-a-project",
   "title": "Opening a project",
-  "description": "Open the project menu and choose Select new\u2026 to browse for a FieldWorks .fwdata file. To return to another project Motif knows, choose Open recent and select it, or choose it from the list on the initial Choose a project page. The window opens on Progress and shows the results from the last run. Opening a project doesn\u0027t parse anything.",
+  "description": "Name the project by its FieldWorks .fwdata file. open reads the saved project, reports its identity and key counts, and upgrades an older Motif store beside it after a backup.",
   "url": "https://motif-docs.pages.dev/guide/open-a-project/"
 }

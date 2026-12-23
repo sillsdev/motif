@@ -12,10 +12,10 @@ import { syncSiteContent, validateHelpLinks } from '../scripts/sync-core.mjs';
 const execFileAsync = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const guideSections = [
-	['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
-	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'settings', 'why-this-analysis', 'warnings'],
-	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
-	['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
+	['what-is-motif', 'install', 'open-a-project', 'default-selection', 'building-a-grammar'],
+	['proposals', 'ask-claude', 'grammar-guide', 'sources', 'why-this-analysis', 'warnings', 'settings'],
+	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
+	['baseline', 'assessment', 'pangloss', 'text-coverage', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs'],
 	['encoding/workflow', 'encoding/mechanism-ladder', 'encoding/stem-names', 'encoding/ask-the-linguist', 'encoding/suffix-prefix-slots', 'encoding/conditioned-allomorphs', 'encoding/feature-conditioned-slots', 'encoding/nasal-assimilation', 'encoding/no-inflection', 'encoding/archiphonemes', 'encoding/feature-rules', 'encoding/phonological-rules'],
 	['ai-assistants', 'parsimony-findings', ...JSON.parse(readFileSync(
@@ -147,9 +147,9 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 					description: 'Start with the agent workflow.',
 					helpPage: '# Using Motif from an agent\n\nStart with [Proposal](term:proposal).\n',
 				},
-				'overview': {
-					title: 'Catalog Overview',
-					description: 'Catalog description for the Overview page.',
+				'proposals': {
+					title: 'Catalog Proposals',
+					description: 'Catalog description for the Proposals page.',
 				},
 				'learn/index': {
 					title: 'Teach a dumb computer your language',
@@ -262,7 +262,7 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	assert.match(command, /Usage: motif open project/);
 	assert.doesNotMatch(command, /^# Open a project$/m);
 	assert.match(guideIndex, /What Motif does[\s\S]*Opening a project[\s\S]*Using Motif from an agent/);
-	assert.match(guideIndex, /Catalog Overview[\s\S]*\/guide\/overview\//);
+	assert.match(guideIndex, /Catalog Proposals[\s\S]*\/guide\/proposals\//);
 	assert.match(guideStart, /\/reference\/terms\/proposal\//);
 	assert.doesNotMatch(guideStart, /^# Using Motif from an agent$/m);
 	assert.match(guideWhat, /Picture coming later/);
@@ -286,9 +286,9 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	assert.match(learnIndex, /\/reference\/terms\/proposal\//);
 	const featureCards = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
 	assert.deepEqual(featureCards[0], {
-		title: 'Catalog Overview',
-		description: 'Catalog description for the Overview page.',
-		href: '/guide/overview/',
+		title: 'Catalog Proposals',
+		description: 'Catalog description for the Proposals page.',
+		href: '/guide/proposals/',
 	});
 	assert.match(await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8'), /sidebar:\n  order: 0/);
 	for (const [index, slug] of orderedLearnLessons.entries()) {
@@ -367,11 +367,11 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
 		/Guide outline references missing Guide entry: install/,
 	);
-	exportedHelp.entries.push(guideEntry('overview'));
+	exportedHelp.entries.push(guideEntry('proposals'));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
 		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
-		/Duplicate help entry: guide overview/,
+		/Duplicate help entry: guide proposals/,
 	);
 });
 
@@ -428,7 +428,7 @@ test('sync renders Guide metadata and content from the exported catalog', async 
 	const guideIndex = await readFile(path.join(site, 'src', 'content', 'docs', 'guide', 'index.md'), 'utf8');
 	assert.match(guideIndex, /\[Catalog title\]\(\/guide\/what-is-motif\/\)/);
 	const features = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
-	assert.equal(features[0].title, 'overview');
+	assert.equal(features[0].title, 'proposals');
 	const sentinel = path.join(site, 'src', 'route-escape.md');
 	await writeFile(sentinel, 'Keep this file unchanged.');
 	const exported = JSON.parse(await readFile(helpExportPath, 'utf8'));

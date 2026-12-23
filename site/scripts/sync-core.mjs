@@ -12,19 +12,19 @@ function parsimonyRecipeCodes() {
 const guideSections = [
 	{
 		title: 'Get started',
-		pages: ['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
+		pages: ['what-is-motif', 'install', 'open-a-project', 'default-selection', 'building-a-grammar'],
 	},
 	{
-		title: 'Pages of the window',
-		pages: ['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'settings', 'why-this-analysis', 'warnings'],
+		title: 'Review and explain',
+		pages: ['proposals', 'ask-claude', 'grammar-guide', 'sources', 'why-this-analysis', 'warnings', 'settings'],
 	},
 	{
 		title: 'Everyday tasks',
-		pages: ['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
+		pages: ['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
 	},
 	{
 		title: 'Concepts',
-		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
+		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	},
 	{
 		title: 'AI assistants',
@@ -54,7 +54,7 @@ const learnSidebarOrder = [
 	'working-with-an-ai-consultant',
 ];
 const learnOrderByCode = new Map(learnSidebarOrder.map((slug, index) => [`learn/${slug}`, index]));
-const homeFeatureCodes = ['overview', 'texts', 'why-this-analysis', 'warnings'];
+const homeFeatureCodes = ['proposals', 'review-a-proposal', 'why-this-analysis', 'warnings', 'query-a-corpus', 'grammar-guide'];
 const sampleIdByLearnPrefix = new Map([['turkish', 'synthetic-turkic']]);
 
 function yamlString(value) {

@@ -417,28 +417,6 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void ReadingProjectHealthHelpDistinguishesRecordedWorkFromElapsedTime()
-    {
-        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
-        var page = catalog.GetHelpPage(HelpEntryKind.Guide, "reading-the-overview")!;
-
-        Assert.Contains("distinct from elapsed time", page, StringComparison.Ordinal);
-        Assert.Contains("missing or stale measurement", page, StringComparison.Ordinal);
-        Assert.Contains("does not run the parser", page, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TextsHelpExplainsTheSelectionAndReader()
-    {
-        var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
-        var page = catalog.GetHelpPage(HelpEntryKind.Guide, "texts")!;
-
-        Assert.Contains("current Selection", page, StringComparison.Ordinal);
-        Assert.Contains("Opening Texts does not start a parse", page, StringComparison.Ordinal);
-        Assert.Contains("[Words](guide:words)", page, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void AssessHelpDescribesPerWordComparisonEvidenceAndAvailability()
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
@@ -506,16 +484,13 @@ public sealed class HelpCatalogTests
     {
         var catalog = HelpCatalog.Load(System.Globalization.CultureInfo.GetCultureInfo("en"));
         var guideKind = HelpEntryKind.Guide;
-        var overview = Assert.IsType<HelpEntry>(catalog.Find(guideKind, "overview"));
+        var proposals = Assert.IsType<HelpEntry>(catalog.Find(guideKind, "proposals"));
         var agent = Assert.IsType<HelpEntry>(catalog.Find(guideKind, "agents/start-here"));
         var learnIndex = Assert.IsType<HelpEntry>(catalog.Find(guideKind, "learn/index"));
 
-        Assert.Equal("Progress and project health", overview.Title);
-        Assert.Equal(
-            "Progress shows supported next actions for the open project. A Proposal appears as a next action " +
-            "when its stored standing says it is waiting for a decision. If there is no supported action, " +
-            "the page does not invent one.", overview.Description);
-        Assert.StartsWith("# Progress and project health", overview.HelpPage, StringComparison.Ordinal);
+        Assert.Equal("Proposals", proposals.Title);
+        Assert.StartsWith("A Proposal is a set of changes", proposals.Description, StringComparison.Ordinal);
+        Assert.StartsWith("# Proposals", proposals.HelpPage, StringComparison.Ordinal);
         Assert.Equal("agents/start-here", agent.Slug);
         Assert.Equal(
             HelpCatalog.SiteRoot + "/guide/agents/start-here/",
@@ -548,7 +523,7 @@ public sealed class HelpCatalogTests
         Assert.Contains("## Allomorph order", modelling, StringComparison.Ordinal);
         Assert.Contains("Features, their values, and inflection classes link by reference, not by name:",
             modelling, StringComparison.Ordinal);
-        Assert.Contains("choose **Refresh**", modelling, StringComparison.Ordinal);
+        Assert.Contains("capture a new Baseline", modelling, StringComparison.Ordinal);
     }
 
     [Fact]
