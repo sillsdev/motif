@@ -364,7 +364,7 @@ public sealed class JobQueueVerbArgvTests : IDisposable
 
         var result = Run("jobs list --all");
 
-        Assert.Contains("(store-needs-upgrade: run `motif open " + ProjectA + "`)", result.Output);
+        Assert.Contains("(store-needs-upgrade: run `motif open \"" + ProjectA + "\"`)", result.Output);
     }
 
     [Fact]
