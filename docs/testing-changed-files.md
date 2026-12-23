@@ -74,6 +74,15 @@ gate is CI on the pull request and the merge queue.
 Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold
 once.
 
+## Analyzers and generated documentation
+
+A developer's Debug build runs the compiler and its source generators but no analyzers
+(`Directory.Build.Analyzers.props`). CI's `linux-build` job runs every analyzer as an error on each pull request, and Release
+builds always run them. `MOTIF_ANALYZERS=1` runs them locally and compiles again whatever was built without them.
+
+The MCP assembly embeds the Contract and Commands documentation files through a staged copy under its `obj` directory
+(`src/SIL.Motif.Mcp/RequestFieldDocs.targets`), so it compiles again only when their text or a public surface changes.
+
 ## What a filtered build runs
 
 `build.ps1 -Project <names>` restores each named test project and `tools/SampleProjects`, then builds those that no compile stamp
