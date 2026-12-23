@@ -33,8 +33,7 @@ strings to preserve 64-bit integers. `CanonicalJson` supports the operation doma
 only, not arbitrary RFC 8785 floating-point values. See NOTICE for paper citations.
 
 Fugue's backward runs may interleave. Loro has a different concurrent move/delete
-policy, and historical raw moves beside abandoned slots may order differently.
-The test projects preserve both characterizations. A chunked order-statistic
+policy, and historical raw moves beside abandoned slots may order differently. A chunked order-statistic
 index gives `IndexOf`, `ElementAt` and `ElementsFrom` in time that grows with the
 square root of the list size, and inserts and moves at the tail are measured well
 under a millisecond on a 34,383-item list. Operation history and the pending
