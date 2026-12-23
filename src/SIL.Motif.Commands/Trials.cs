@@ -73,6 +73,18 @@ public static class Trials
         return selected is null ? null : ReadSelected(selected, context, includeWordResults: false);
     }
 
+    /// <summary>
+    /// The gating Trial's record, or the newest Trial's when only word-list Trials exist, reading no Dry Run and no
+    /// Assessment words: enough for its standing.
+    /// </summary>
+    internal static TrialRecord? GateStandingFor(MotifDatabase database, ProjectLocator project, CanonicalId id)
+    {
+        var context = CreateReadContext(database, project, standingOnly: true);
+        var trials = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).ToArray();
+        var selected = trials.FirstOrDefault(item => !TrialSampleKind.IsWorkingSet(item.Listing.Sample)) ?? trials.FirstOrDefault();
+        return selected is null ? null : ReadSelected(selected, context, includeWordResults: false, includeDryRun: false)?.Record;
+    }
+
     /// <summary>Reads the latest Trial for a Proposal, returning a successful null when none exists.</summary>
     public static CommandOutcome<TrialRecord?> Read(ReadTrialRequest request, string? parserPath = null)
     {
