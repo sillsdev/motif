@@ -597,7 +597,7 @@
     "source": "Hand-written for Proposal Difference retention."
   },
   "draft.discard-pending-changes": {
-    "why": "The pending-changes Draft holds a person's unapplied changes, so the CLI did not discard it and nothing changed. Apply or discard it in the window.",
+    "why": "The pending-changes Draft holds a person's unapplied changes, so the CLI did not discard it and nothing changed. Apply it, or take its changes out with remove-pending-change.",
     "source": "Hand-written for the Autonomous audience."
   },
   "command.autonomous-required": {

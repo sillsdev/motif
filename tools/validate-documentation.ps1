@@ -27,8 +27,6 @@ if (-not (Confirm-MotifFullRun -All -AllHere $AllHere -CI (Test-MotifCiRun))) { 
 $env:MSBUILDDISABLENODEREUSE = '1'
 $env:UseSharedCompilation = 'false'
 $runRoot = Join-Path $repoRoot ('bin/Release/documentation-validation/' + [Guid]::NewGuid().ToString('N'))
-# The window that recorded the Guide captures is gone; the site reads the checked-in captures.
-$walkthroughOutput = Join-Path $repoRoot 'site/fixtures/walkthroughs'
 
 $pinModule = Join-Path $PSScriptRoot 'PanGlossRelease.psm1'
 Import-Module $pinModule -Force
@@ -121,7 +119,6 @@ try {
     $env:MOTIF_SITE_SYNC_MODE = 'production'
     $env:MOTIF_HELP_EXPORT = $helpExportPath
     $env:MOTIF_HELP_CONTENT_ROOT = $helpRoot
-    $env:MOTIF_WALKTHROUGH_OUTPUT = $walkthroughOutput
     $env:MOTIF_CONTRACT_XML = $apiXml
     $env:MOTIF_SAMPLES_ROOT = $sampleInputRoot
     $env:MOTIF_SAMPLES_OUT = $samplesOutput

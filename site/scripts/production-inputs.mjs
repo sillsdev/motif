@@ -4,7 +4,6 @@ import path from 'node:path';
 const requiredPathArguments = [
 	'--help-export',
 	'--help-root',
-	'--walkthrough-output',
 	'--api-xml',
 	'--samples-root',
 	'--samples-out',
@@ -14,9 +13,6 @@ const requiredPathArguments = [
 
 export function validateProductionSyncArguments(argv, { repository, site }) {
 	const production = argv.includes('--production');
-	if (argv.includes('--require-videos') && !production) {
-		throw new Error('--require-videos requires --production.');
-	}
 	if (!production) return null;
 
 	const missing = requiredPathArguments.filter((name) => argumentValue(argv, name) === undefined);
@@ -40,10 +36,8 @@ export function validateProductionSyncArguments(argv, { repository, site }) {
 
 	const buildOutput = path.join(repositoryRoot, 'bin', configuration);
 	const validationOutput = path.join(buildOutput, 'documentation-validation');
-	if (!isWithin(inputs.helpExport, validationOutput) ||
-		!isWithin(inputs.walkthroughOutput, validationOutput) ||
-		!samePath(path.dirname(inputs.helpExport), path.dirname(inputs.walkthroughOutput))) {
-		throw new Error('Production Help export and walkthrough output must come from the same documentation validation run.');
+	if (!isWithin(inputs.helpExport, validationOutput)) {
+		throw new Error('Production Help export must come from a documentation validation run.');
 	}
 	const expectedApiXml = path.join(buildOutput, 'SIL.Motif.Contract.xml');
 	if (!samePath(inputs.apiXml, expectedApiXml)) {
@@ -64,7 +58,6 @@ export function validateProductionSyncArguments(argv, { repository, site }) {
 		...inputs,
 		configuration,
 		production: true,
-		requireVideos: argv.includes('--require-videos'),
 	};
 }
 

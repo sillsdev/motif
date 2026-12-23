@@ -1,6 +1,6 @@
 # The run model
 
-`src/SIL.TextEditing` holds the model. It has no Avalonia and no liblcm reference.
+`src/SIL.TextEditing` holds the model. It has no liblcm reference.
 
 ## Runs are shaped like ITsString
 
@@ -19,8 +19,7 @@ assigns one (ADR 0006).
 
 ## The host owns undo
 
-The editor keeps no undo stack. The host owns it, as FieldWorks' LCModel does (ADR 0003). The playground uses a stand-in,
-`SimpleUndoStack`; no LCModel undo glue exists yet.
+The library keeps no undo stack. The host owns it, as FieldWorks' LCModel does (ADR 0003).
 
 ## `RunList`
 
@@ -39,15 +38,14 @@ The editor keeps no undo stack. The host owns it, as FieldWorks' LCModel does (A
 ## Changes in place
 
 A change to a run's `PropertyBag` in place (`SetInt`, `SetStr`, or a write to `IntProps` or `StrProps`) is seen too. The bag tells the
-paragraphs that hold it, so `ChangeStamp` moves and a field shows the change. See
-[what a host calls after a change](spelling-and-language-service.md#what-a-host-calls-after-a-change) for the rest.
+paragraphs that hold it, so `ChangeStamp` moves.
 
 ## Rules
 
 - `Run.Text = null` throws `ArgumentNullException` (use an empty string). So do `Run.Props = null` and `Paragraph.Props = null`.
 - Looping over `Paragraph.Runs` while the list is added to, removed from or has a run replaced throws `InvalidOperationException`, as it
   does for a `List<Run>`. Changing a run's text or properties meanwhile is fine.
-- `Paragraph.Text` is safe to read from any thread while nothing changes the paragraph. The model itself is edited on the UI thread only
+- `Paragraph.Text` is safe to read from any thread while nothing changes the paragraph. The model itself is edited on one thread only
   (ADR 0024).
 
 ## Work counters

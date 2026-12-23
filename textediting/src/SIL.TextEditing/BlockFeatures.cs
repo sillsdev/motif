@@ -4,8 +4,7 @@ using System.Linq;
 
 namespace SIL.TextEditing
 {
-    /// <summary>The block kinds a field may hold beyond plain paragraphs (ADR 0033, owner decision Q79). A field has a set of them on
-    /// <see cref="DocumentEditor.BlockFeatures"/> beside <see cref="DocumentEditor.SingleParagraph"/>; a record schema's rich field has the same set. The default
+    /// <summary>The block kinds a field may hold beyond plain paragraphs (ADR 0033, owner decision Q79). A record schema's rich field has a set of them. The default
     /// is <see cref="All"/>, so a field that never sets it behaves as it always did. A paragraph is one kind at most, so <see cref="IBlockRecognizer.Recognize"/>
     /// answers with one flag, or <see cref="None"/> for a plain paragraph.</summary>
     [Flags]
@@ -14,7 +13,7 @@ namespace SIL.TextEditing
         /// <summary>Plain paragraphs only. As the answer of <see cref="IBlockRecognizer.Recognize"/>: the paragraph is plain.</summary>
         None = 0,
         /// <summary>Tables: one paragraph per row, in today's form a tab between cells. The default recogniser knows no table style (the host names them), so
-        /// a host that turns this off must give <see cref="DocumentEditor.BlockRecognizer"/> its table styles, for instance
+        /// a host that turns this off must give a recogniser with its table styles, for instance
         /// <c>MarkdownStyleNames.ToBlockRecognizer()</c>; until it does, no paragraph is a table row and nothing is flattened or refused.</summary>
         Tables = 1,
         /// <summary>Bulleted and numbered lists: one paragraph per item.</summary>
@@ -67,8 +66,8 @@ namespace SIL.TextEditing
         static HashSet<string> Set(IEnumerable<string>? names) => new HashSet<string>((names ?? Enumerable.Empty<string>()).Where(n => n != null), StringComparer.Ordinal);
 
         /// <summary>The names a new FieldWorks project has: Heading 1 to 3, Bulleted List and Numbered List, and <b>no table style</b> (the host names those). With
-        /// this recogniser no paragraph is a table row, so turning <see cref="BlockFeatures.Tables"/> off does nothing and <see cref="DocumentEditor.IsParagraphStyleAllowed"/>
-        /// says yes to every table style; a host with tables gives the field a recogniser that names its table styles.</summary>
+        /// this recogniser no paragraph is a table row, so turning <see cref="BlockFeatures.Tables"/> off does nothing and every table style is
+        /// allowed; a host with tables gives the field a recogniser that names its table styles.</summary>
         public static StyleBlockRecognizer Default { get; } = new StyleBlockRecognizer(
             new[] { "Heading 1", "Heading 2", "Heading 3" }, new[] { "Bulleted List", "Numbered List" }, null);
 
@@ -94,7 +93,7 @@ namespace SIL.TextEditing
         public void Flatten(Paragraph paragraph, BlockFeatures kind) => BlockFlattener.ToPlain(paragraph, kind, PlainStyle);
     }
 
-    /// <summary>What a flattening changed: how many paragraphs of each kind became plain. Reported to the host (<see cref="DocumentEditor.BlocksFlattened"/>).</summary>
+    /// <summary>What a flattening changed: how many paragraphs of each kind became plain.</summary>
     public sealed class BlockFlattening
     {
         internal BlockFlattening(int tableRows, int listItems, int headings)

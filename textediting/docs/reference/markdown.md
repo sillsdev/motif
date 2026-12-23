@@ -86,14 +86,10 @@ record reader places them in the file.
 
 ## Dependencies, trimming and AOT
 
-- No libpalaso, liblcm or Avalonia reference.
+- No libpalaso or liblcm reference.
 - Trimmable and AOT-compatible on net10.0.
-- `tests/AotCheck` proves it: `dotnet publish tests/AotCheck -r win-x64`, warnings are errors. Locally add `-p:NuGetAudit=false` while
-  issue 104 is open, and put vswhere on `PATH` (issue #164). It roots this library and Markdig whole, then runs `MarkdownCheck.cs` with the
-  public API only: every block and inline form, the front matter, the five link forms against a host that implements every interface, the
-  findings of each family, the abstract (`ParseInline`, `ToInlineMarkdown`), and two hosts.
-- AotCheck runs with invariant globalization, where `string.Normalize` does not decompose, so the NFD import runs there but its result is
-  not asserted. A host that needs NFD must not turn invariant globalization on.
+- CI publishes `fwmd` with native AOT, where warnings are errors.
+- With invariant globalization `string.Normalize` does not decompose. A host that needs NFD must not turn invariant globalization on.
 
 ## net48 binding redirects
 

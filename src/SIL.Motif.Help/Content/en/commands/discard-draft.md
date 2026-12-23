@@ -10,7 +10,7 @@ Over MCP a caller may discard only a Draft it created; another caller's Draft is
 motif discard-draft --project <fwdata> --draft probe-1 --revision <r>
 ```
 
-The pending-changes Draft is a person's own and is refused with `draft.discard-pending-changes`; apply or discard it in the window. A running Trial, pinned or cited evidence, and a `--revision` that no longer matches also keep the Draft.
+The pending-changes Draft is a person's own and is refused with `draft.discard-pending-changes`; apply it, or take its changes out with `remove-pending-change`. A running Trial, pinned or cited evidence, and a `--revision` that no longer matches also keep the Draft.
 
 A probe loop that leaves no Draft behind is `new`, a compose verb, read the result, then `discard-draft`.
 

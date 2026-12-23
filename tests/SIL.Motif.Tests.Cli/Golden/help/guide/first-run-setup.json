@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "first-run-setup",
-  "slug": "first-run-setup",
-  "title": "Choosing what to measure",
-  "description": "Motif measures words from the same texts and any added words each time, so its numbers can be compared from run to run. On a new project, Motif captures its first Baseline when you open the project, then opens setup. Setup takes four steps.",
-  "url": "https://motif-docs.pages.dev/guide/first-run-setup/"
-}

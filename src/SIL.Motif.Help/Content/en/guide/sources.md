@@ -1,13 +1,9 @@
 # Sources
 
-Open **Texts**, then its **Sources** side panel. A Source names external material; its **Context** is the books and chapters the project works on. **Current Chapter** records where you are working on this machine, including a chapter outside that Context. The folder on this machine and Current stay local.
+A Source names material outside your FieldWorks Texts: a Paratext project, a folder of documents, a word list or a list of non-words. A Source's **Context** is the books and chapters the project works on.
 
-The window reads Paratext Source names, saved Context and local settings. Select a Source to inspect these facts. **Stage Context in Proposal** proposes a change; it does not change the saved Context until you review and Apply the Proposal. **Add Paratext Source** also stages a Proposal. Enter the Source ID, name, versification and chapter range; an optional folder is saved locally when the Source is staged.
+- [`source list`](cmd:source%20list) and [`source show`](cmd:source%20show) read what is recorded.
+- [`source add`](cmd:source%20add) stages a new Source in the pending changes. With `--folder` it records a Paratext folder on this machine at once; the folder stays local.
+- [`source passage`](cmd:source%20passage) and [`source where`](cmd:source%20where) read a Source's text and places.
 
-External Passage text is unavailable through this reader. Paratext text is never imported into the FieldWorks project. The window does not offer .txt or JSONL Source ingestion, because the Source command contract does not support those kinds.
-
-Choose **FieldWorks Texts** to return to the available Text reader. Check Texts for the current Selection and choose a Text in Passage to read its stored analyses. FieldWorks Text selection is separate from the external Source Context. An existing Corpus is not treated as a Source.
-
-Removed, unreadable and outdated Sources are shown as such. Refresh the project to read a newer Baseline. No missing count is shown as zero, and opening Sources does not start a parse.
-
-Source changes use the pending Proposal. If another Proposal is the current staging target, choose **Return to Current Project** before staging a Source change. Folder and Current remain local commands.
+Staging a Source does not change the FieldWorks project until you apply it. Paratext text is never imported into the FieldWorks project. No missing count is shown as zero, and reading Sources does not start a parse.

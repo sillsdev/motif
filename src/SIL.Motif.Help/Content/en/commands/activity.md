@@ -18,7 +18,7 @@ motif activity --log "$HOME\.local\share\SIL\Motif\calls" --json
 
 The response counts all calls, the calls that came back as errors, calls per tool, refusals per refusal code, and the calls that followed or ignored the previous next step. It also reports:
 
-- Per lane: calls per tool, the share of calls with no lane, and the surface (`cli`, `mcp`, `window`) of each call.
+- Per lane: calls per tool, the share of calls with no lane, and the surface (`cli` or `mcp`) of each call.
 - Span: the first and last call time.
 - Repeats: for each lane and tool, the calls that repeated an argument set the lane had already used, how many carried `cursor`, `page` or `offset`, and the repeats per lane and UTC hour. Two calls match when their logged argument hashes match, so a log written without values still shows repeats.
 - Never called: released catalog verbs, and tools of the default MCP profile, that no call in the log names.

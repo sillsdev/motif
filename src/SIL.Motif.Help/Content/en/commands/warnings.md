@@ -57,7 +57,7 @@ Templates and slots reach words using their affixes as **membership candidates**
 
 Letters and phonemes reach **spelling candidates; not confirmed uses of the phoneme**. Spelling uses case-insensitive, canonically decomposed substring matching, which cannot establish phoneme identity. A feature owned by a phoneme keeps that same limit, including when reached through its feature system. A phoneme set follows its members' grammar references and omits spelling candidates.
 
-For a word with no analysis, an allomorph or entry also reaches spelling candidates through the vernacular forms recorded for the Baseline. This includes typed words the parser refused. The window calls these **spelling matches**, lists the words, and never presents the spelling alone as an exact use.
+For a word with no analysis, an allomorph or entry also reaches spelling candidates through the vernacular forms recorded for the Baseline. This includes typed words the parser refused. These are **spelling matches**; a spelling alone is never presented as an exact use.
 
 For each finding, exact uses take precedence over membership candidates, then spelling candidates. The lists never share a word. The overall counts apply that precedence across all findings, too. The words show use, not cause: a word that uses what a warning names may fail for some other reason.
 

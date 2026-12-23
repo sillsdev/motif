@@ -3,6 +3,6 @@
   "code": "cancel-a-long-run",
   "slug": "cancel-a-long-run",
   "title": "Cancelling a run",
-  "description": "While Parse all words runs, choose Cancel in the progress panel at the top of the window. The panel stays visible when you move between pages. If no word has finished for a long time, the panel shows a stalled-search notice. Cancel there if you do not want to keep waiting.",
+  "description": "While a command is parsing or waiting for a job, press Ctrl\u002BC in its terminal to cancel it. Press Ctrl\u002BC a second time to stop the parser processes and exit at once.",
   "url": "https://motif-docs.pages.dev/guide/cancel-a-long-run/"
 }

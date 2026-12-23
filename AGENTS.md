@@ -29,14 +29,14 @@ In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test r
 **Bare `./test.ps1` runs a small set picked from your diff by name, the same set a pull request runs; CI is the gate.**
 The rules are in [docs/testing-changed-files.md](docs/testing-changed-files.md).
 
-**Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**
-`.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs the six slow-scale App
-tests, the three 688,000-word memory tests, the 10,000-approval Apply test and the full layout grid; `-All` skips the
-ten and inspects one layout cell of three. This is the one deliberate exception to landing whole projects: do not
-filter in or out to cover it, and a green `-All` does not mean those tests passed. An eleventh test, the Commands
-project's 688,000-word `ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows`,
-also skips without the variable and is in no run: it is hand-only until a quiet-machine run shows it fits a hosted
-runner. The list, what each proves and how to run it by hand are in
+**The slow-scale tests run only in the scheduled slow run, and landing does not prove them.**
+`.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs them;
+`tools/Assert-SlowScaleRan.ps1` names the ones it must prove, and `-All` reports them as skipped. This is the one
+deliberate exception to landing whole projects: do not filter in or out to cover it, and a green `-All` does not mean
+those tests passed. The Commands project's 688,000-word
+`ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows` also skips without the
+variable and is in no run: it is hand-only until a quiet-machine run shows it fits a hosted runner. The list, what
+each proves and how to run it by hand are in
 [docs/testing-slow-run.md](docs/testing-slow-run.md).
 
 A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complete package built first. The package
@@ -115,8 +115,8 @@ has been found; apply the ban to every change and never commit serialized inputs
 System overrides for real-parser tests. With no switch it selects Unit and Integration;
 `-All` selects all three levels. A bare `dotnet test` leaves `MOTIF_TEST_LEVELS` unset and runs every test.
 It runs each selected test project as one or more processes, with concurrency capped at 0.6 of the
-available processor count (rounded down, one per 2 GiB of memory, minimum two, maximum twelve; on CI one fewer than the processors, at most eight; `MOTIF_TEST_PROCESSES=N` sets it). App tests run
-one at a time per process, so the App project is split into 20 shards (`MotifTestShards`) that run side by side; a run of one project never uses more shards than that cap, because a shard past it only waits and runs as a short second wave.** It discovers test projects listed in `Motif.sln` under `tests/`, so
+available processor count (rounded down, one per 2 GiB of memory, minimum two, maximum twelve; on CI one fewer than the processors, at most eight; `MOTIF_TEST_PROCESSES=N` sets it). A run of
+one project never uses more shards than that cap, because a shard past it only waits and runs as a short second wave.** It discovers test projects listed in `Motif.sln` under `tests/`, so
 adding a project includes it automatically. The cap leaves processor capacity for each test host's CLI,
 worker, and parser child processes. More than four worktrees testing at once oversubscribe the machine,
 so on a developer machine each run waits for one of a fifth of the processors' worth of machine-wide

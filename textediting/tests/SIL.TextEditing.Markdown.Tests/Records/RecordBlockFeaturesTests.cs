@@ -108,31 +108,6 @@ namespace SIL.TextEditing.Markdown.Tests.Records
         }
 
         [Fact]
-        public void The_fix_reads_as_the_editor_paste_of_the_same_block_does()
-        {
-            var c = RecordFixtures.All().First(x => x.SchemaName == "blocks" && x.Name.StartsWith("a table in a field that allows no blocks", StringComparison.Ordinal));
-            var options = RecordFixtures.Options(c);
-            var read = RecordFileReader.Read(c.Text!, c.Schema, options);
-            var paragraphs = ((RecordScalar)read.Document!.Find("plain")!).Paragraphs!.ToList();   // Intro., then the table's header row and body row
-
-            // The editor, in a field that allows no blocks, is pasted the same paragraphs.
-            var document = new Document();
-            document.Paragraphs.Add(new Paragraph { Style = "Normal", DefaultWs = "en" });
-            var editor = new DocumentEditor(document) { BlockFeatures = BlockFeatures.None, BlockRecognizer = options.Markdown.StyleNames.ToBlockRecognizer() };
-            editor.SetCaret(new TextPosition(0, 0));
-            editor.Paste(paragraphs.Select(p => p.Clone(false)).ToList());
-
-            var finding = read.Diagnostics.Single(d => d.Id == RecordDiagnosticIds.BlockNotAllowed);
-            string fixedText = read.Source.Substring(0, finding.Start) + finding.Replacement + read.Source.Substring(finding.End);
-            var again = RecordFileReader.Read(fixedText, c.Schema, options);
-            var fixedParagraphs = ((RecordScalar)again.Document!.Find("plain")!).Paragraphs!;
-            Assert.Equal(editor.Document.Paragraphs.Select(p => p.Text).ToArray(), fixedParagraphs.Select(p => p.Text).ToArray());
-            Assert.Equal(new[] { "Intro.", "Name | Gloss", "palit | buy" }, fixedParagraphs.Select(p => p.Text).ToArray());
-            Assert.All(editor.Document.Paragraphs.Skip(1), p => Assert.Equal("Normal", p.Style));
-            Assert.All(fixedParagraphs.Skip(1), p => Assert.Equal("Normal", p.Style));
-        }
-
-        [Fact]
         public void A_file_with_a_disallowed_block_still_reads_and_the_block_is_kept_in_the_document()
         {
             var c = RecordFixtures.All().First(x => x.SchemaName == "blocks" && x.Name.StartsWith("a heading in a field", StringComparison.Ordinal));

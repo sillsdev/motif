@@ -12,51 +12,6 @@ namespace SIL.TextEditing.Tests
         const string PrivateUse = "pq\U000F0001r";
 
         [Fact]
-        public void Text_is_unchanged_by_edits_elsewhere()
-        {
-            var text = Nfd + " | " + Surrogates + " | " + PrivateUse;
-            var e = new DocumentEditor(Doc(Para("en", "en", text), Para("en", "en", "other para")));
-            e.SetCaret(new TextPosition(1, 0));
-            e.TypeText("ZZ");
-            e.SetCaret(new TextPosition(1, 5));
-            e.Backspace();
-            Assert.Equal(text, e.Document.Paragraphs[0].Text);
-            Assert.Equal(Interchange.Utf16Hex(text), Interchange.Utf16Hex(e.Document.Paragraphs[0].Text));
-            e.SetCaret(new TextPosition(0, text.Length));
-            e.TypeText("!");
-            Assert.Equal(text + "!", e.Document.Paragraphs[0].Text);
-        }
-
-        [Fact]
-        public void Backspace_removes_the_combining_mark_first_then_the_base()
-        {
-            var e = new DocumentEditor(OneParagraph("café"));
-            e.SetCaret(new TextPosition(0, 5));
-            e.Backspace();
-            Assert.Equal("cafe", e.Document.Paragraphs[0].Text);
-            e.Backspace();
-            Assert.Equal("caf", e.Document.Paragraphs[0].Text);
-        }
-
-        [Fact]
-        public void Delete_removes_the_whole_cluster()
-        {
-            var e = new DocumentEditor(OneParagraph("café"));
-            e.SetCaret(new TextPosition(0, 3));
-            e.DeleteForward();
-            Assert.Equal("caf", e.Document.Paragraphs[0].Text);
-        }
-
-        [Fact]
-        public void Backspace_removes_a_whole_surrogate_pair()
-        {
-            var e = new DocumentEditor(OneParagraph("a\U0001F600b"));
-            e.SetCaret(new TextPosition(0, 3));
-            e.Backspace();
-            Assert.Equal("ab", e.Document.Paragraphs[0].Text);
-        }
-
-        [Fact]
         public void Offsets_are_utf16_and_an_object_counts_one()
         {
             var p = new Paragraph();

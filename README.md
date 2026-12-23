@@ -20,7 +20,7 @@ Your first 15 minutes:
 
 1. Read the [Grammar Guide](src/SIL.Motif.Help/Content/en/guide/grammar-guide.md) page and open your project's Guide.
 2. Run one [corpus query](docs/corpus-queries.md), for example the words that end in an affix you are unsure about.
-3. On [Texts](src/SIL.Motif.Help/Content/en/guide/texts.md), turn on View > Diagnostics, select a word, and open its Why This Analysis? fold ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
+3. Run `motif explain` on one word to see why the parser read it that way ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
 4. [Try a Proposal](src/SIL.Motif.Help/Content/en/guide/proposals.md): open one and read its [Trial review](src/SIL.Motif.Help/Content/en/guide/review-a-proposal.md).
 
 If something goes wrong, start with [when something goes wrong](src/SIL.Motif.Help/Content/en/guide/when-something-goes-wrong.md). The [release notes](docs/release-notes/) describe each build.

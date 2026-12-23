@@ -20,11 +20,6 @@ internal static class HeadlessSourceScanner
     {
         "SendInput", "keybd_event", "mouse_event", "SetForegroundWindow", "OpenClipboard", "SetClipboardData", "GetClipboardData"
     };
-    private static readonly HashSet<string> Backends = new HashSet<string>(StringComparer.Ordinal)
-    {
-        "UseWin32", "UsePlatformDetect", "UseX11", "UseAvaloniaNative"
-    };
-
     public static IEnumerable<int> Find(string source)
     {
         var tokens = Tokenize(source);
@@ -42,19 +37,12 @@ internal static class HeadlessSourceScanner
             if (token.Text == "Clipboard" && IsClipboard(tokens, i, forms || windows))
                 results.Add(token.Offset);
         }
-        var executable = tokens.Select((token, index) => (token, index))
-            .FirstOrDefault(item => (item.token.Literal && IsGuiExecutable(item.token.Text)
-                && !IsSourceDirectory(tokens, item.index)));
-        if (executable.token != null && tokens.Select((token, index) => (token, index))
-                .Any(item => !item.token.Literal && IsProcessReference(tokens, item.index)))
-            results.Add(executable.token.Offset);
         return results.Distinct().OrderBy(i => i);
     }
 
     private static bool IsForbiddenCall(List<Token> tokens, int i, bool staticClipboard)
     {
         var name = tokens[i].Text;
-        if (Backends.Contains(name)) return true;
         if (staticClipboard && (name.StartsWith("Set", StringComparison.Ordinal) || name.StartsWith("Get", StringComparison.Ordinal) || name.StartsWith("Contains", StringComparison.Ordinal) || name == "Clear" || name == "Flush"))
             return i == 0 || tokens[i - 1].Text != ".";
         if (!NativeCalls.Contains(name)) return false;
@@ -70,29 +58,6 @@ internal static class HeadlessSourceScanner
         var prefix = string.Join("", tokens.Take(i).Skip(Math.Max(0, i - 6)).Select(t => t.Text));
         if (prefix.EndsWith("System.Windows.", StringComparison.Ordinal) || prefix.EndsWith("System.Windows.Forms.", StringComparison.Ordinal)) return true;
         return imported && (i == 0 || tokens[i - 1].Text != ".");
-    }
-
-    private static bool IsGuiExecutable(string value)
-    {
-        var name = value.Replace('\\', '/').Split('/').Last();
-        return name.Equals("Playground.Desktop", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("Playground.Desktop.exe", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("Host48", StringComparison.OrdinalIgnoreCase)
-            || name.Equals("Host48.exe", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool IsSourceDirectory(List<Token> tokens, int index) =>
-        index >= 2 && tokens[index - 1].Text == "," && tokens[index - 2].Literal
-        && tokens[index - 2].Text == "src";
-
-    private static bool IsProcessReference(List<Token> tokens, int index)
-    {
-        var name = tokens[index].Text;
-        if (name == "Process" && index + 1 < tokens.Count)
-            return tokens[index + 1].Text == "." || tokens[index + 1].Text == "(";
-        return name == "ProcessStartInfo" || name == "ToolProcess" || name == "CliProcess"
-            || name == "InterruptibleCli" || name.EndsWith("ProcessLauncher", StringComparison.Ordinal)
-            || name.EndsWith("ProcessRunner", StringComparison.Ordinal);
     }
 
     private static List<Token> Tokenize(string source)

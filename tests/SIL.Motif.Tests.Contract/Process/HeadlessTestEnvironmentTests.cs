@@ -32,25 +32,4 @@ public sealed class HeadlessTestEnvironmentTests
 
         Assert.True(result.ExitCode == 0, $"The test startup retained a display variable: {result.Error}");
     }
-
-    [Theory]
-    [InlineData("textediting/run.ps1", "desktop10")]
-    [InlineData("textediting/docs/images/capture-hosts.ps1", null)]
-    public void TextEditingDesktopToolsRequireAnExplicitOptIn(string path, string? argument)
-    {
-        var root = Path.GetFullPath(Path.Combine(BuildOutput.ProductDirectory, "..", ".."));
-        var start = new ProcessStartInfo("pwsh");
-        start.ArgumentList.Add("-NoProfile");
-        start.ArgumentList.Add("-File");
-        start.ArgumentList.Add(Path.Combine(root, path));
-        if (argument is not null) start.ArgumentList.Add(argument);
-        start.Environment["DISPLAY"] = ":test";
-        start.Environment["WAYLAND_DISPLAY"] = "wayland-test";
-
-        var result = ToolProcess.Run(start);
-
-        Assert.True(result.ExitCode == 0, result.Error);
-        Assert.Contains("Skipped:", result.Output, StringComparison.Ordinal);
-        Assert.Contains("-InteractiveDesktop", result.Output, StringComparison.Ordinal);
-    }
 }

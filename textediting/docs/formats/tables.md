@@ -88,11 +88,10 @@ a&#x9;b
 
 ## Fields that do not allow tables
 
-A field's block features say whether it may hold tables, lists and headings (ADR 0033; `BlockFeatures`). When tables are off:
+A rich field's block features say whether it may hold tables, lists and headings (ADR 0033; `BlockFeatures`). When tables are off:
 
-- A paste, and so a Markdown paste, **flattens** a table: one plain paragraph per row, the cells joined by a space, a bar and a space
-  (`a | b`; an empty cell gives `a |  | b`). The field raises `BlocksFlattened`.
-- A table already in the field is kept.
+- `BlockFlattener` **flattens** a table: one plain paragraph per row, the cells joined by a space, a bar and a space
+  (`a | b`; an empty cell gives `a |  | b`).
 - In a record file, a table in a rich field that does not allow it is `fwmd.record.block-not-allowed`. Its fix is the same flattening
   (`records/05-blocks.json`).
 - `StyleBlockRecognizer.Default` names no table style. A host that turns tables off gives the field a recogniser that knows its table

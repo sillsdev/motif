@@ -4,7 +4,7 @@
 
 The caption reads "Saved 2026-11-26 from Baseline 3f9a0c21d4be; 37 rows in all; Motif recomputes this when shown." The table holds at most ten rows in the query's own columns and sort; "N rows in all" counts every row, with "at least N" when the parse behind the rows was incomplete.
 
-- Only this command (and the window's **Save table** button) writes a table. Showing, opening, `guide show` and `guide check` never do, and Motif always shows a recomputed result, never the stored one.
+- Only this command writes a table. Showing, opening, `guide show` and `guide check` never do, and Motif always shows a recomputed result, never the stored one.
 - Nothing reaches the FieldWorks project until a person applies the Draft. Without `--draft` the tables join the pending changes; a named Draft must already exist. A Guide-only Proposal is exempt from the Autonomous Trial gate, as with `guide edit`.
 - A block whose run line is another kind, is refused, or has no built parse index keeps the table it has; the answer names it and why. Build the index by running the block's line in a terminal (`guide check` prints it).
 - A table whose rows already match is left alone (`unchanged`); a new date alone does not restage it.

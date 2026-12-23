@@ -4,7 +4,7 @@ Motif keeps a small log of the commands and tools that were called on your compu
 
 ## What it records
 
-Every command line call, every MCP tool call and every window action adds one line. The line holds the time, the command or tool name, the names and sizes of its arguments, a short hash of them, how the call ended and how long it took. It does not hold the values you typed. A short hash of a one-word value can be guessed, so do not share the files outside your team.
+Every command line call and every MCP tool call adds one line. The line holds the time, the command or tool name, the names and sizes of its arguments, a short hash of them, how the call ended and how long it took. It does not hold the values you typed. A short hash of a one-word value can be guessed, so do not share the files outside your team.
 
 Motif writes one file per day and process under `calls` in the Motif worker root. On Windows the worker root defaults to `%LOCALAPPDATA%\SIL\Motif`. Motif deletes files older than 30 days. A failed write never fails or slows the call it records.
 

@@ -4,7 +4,7 @@
 
 ## When to use it
 
-Use it to see what is waiting for review, what needs another try, and which changes are your own and not yet applied. The Proposals page in the window reads the same list.
+Use it to see what is waiting for review, what needs another try, and which changes are your own and not yet applied.
 
 ## Example
 
@@ -23,13 +23,9 @@ Each Proposal carries its label, status and group: **WaitingForYou** (a complete
 
 `--label <label>` (MCP `label`) lists only the Proposals carrying that Backlog label; a label no Proposal carries lists none. Each card carries its `labels` and its own `links` when it has any, put there by `proposal label add` and `proposal link`.
 
-A stored Proposal or Draft whose content cannot be read is left out of the list and named in `unreadable`, with its id, its label when it has one, its draft name when it is a Draft, and why. Motif does not change or delete it. The window says how many could not be read and names them.
+A stored Proposal or Draft whose content cannot be read is left out of the list and named in `unreadable`, with its id, its label when it has one, its draft name when it is a Draft, and why. Motif does not change or delete it.
 
-A Proposal also lists its change kinds, such as two rules, one allomorph and one approved parse, and the ids of other Proposals that change one of the same words. Its Trial summary pairs five numbers, each as a value before and after: Text Coverage, approved words kept, approved words, parse time on this computer and the warning count. The Trial's parser work, in parser work against the Baseline, is reported beside them, and that is the figure to compare. The window shows it as **Work**, blank when the Trial cannot be compared with today's parse, and adds the time on this computer last. A Trial over only the touched words still pairs the totals: every word it did not measure keeps today's value. Chips count approved words the Trial lost and changes that no longer fit.
-
-## Trying a Proposal again
-
-In the window, **Try again** on a card measures the Proposal on a copy of the project. The copy is thrown away and your FieldWorks project is not changed. A card whose Trial is still running says **Trying…** and offers no second button.
+A Proposal also lists its change kinds, such as two rules, one allomorph and one approved parse, and the ids of other Proposals that change one of the same words. Its Trial summary pairs five numbers, each as a value before and after: Text Coverage, approved words kept, approved words, parse time on this computer and the warning count. The Trial's parser work, in parser work against the Baseline, is reported beside them, and that is the figure to compare. It is blank when the Trial cannot be compared with today's parse; the time on this computer comes last. A Trial over only the touched words still pairs the totals: every word it did not measure keeps today's value. It also counts approved words the Trial lost and changes that no longer fit.
 
 ## Output size
 

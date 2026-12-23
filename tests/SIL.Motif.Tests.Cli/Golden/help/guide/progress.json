@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "progress",
-  "slug": "progress",
-  "title": "Progress",
-  "description": "Progress shows supported next actions for the current project. A Proposal appears here when its stored standing says it is waiting for a decision. When no supported action is available, the page leaves it out.",
-  "url": "https://motif-docs.pages.dev/guide/progress/"
-}

@@ -3,6 +3,6 @@
   "code": "assessment",
   "slug": "assessment",
   "title": "Parse all words",
-  "description": "Parse all words asks PanGloss to parse the words you chose and keeps the result with the version of the project and the words it measured.",
+  "description": "A parse run asks PanGloss to parse the words you chose and keeps the result with the version of the project and the words it measured. Run it with assess:",
   "url": "https://motif-docs.pages.dev/guide/assessment/"
 }
