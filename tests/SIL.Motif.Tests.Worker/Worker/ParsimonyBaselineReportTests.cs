@@ -175,7 +175,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         _ = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
 
         Assert.NotNull(invoker.FactsRequest);
-        Assert.NotNull(invoker.FactsRequest!.SnapshotPath);
+        Assert.Null(invoker.FactsRequest!.SnapshotPath);
+        Assert.Equal(_baselines.GetCurrentEvidence(_projectKey)!.Baseline.FwDataPath, invoker.FactsRequest.GrammarPath);
         Assert.True(invoker.FactsRequest.FactsLight);
     }
 
@@ -3617,7 +3618,9 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
     private static string Sha256OfDirectory(string path)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        // The fake parser keeps its own record beside the grammar it is given.
         foreach (var file in Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
+                     .Where(file => !Path.GetFileName(file).StartsWith("_pangloss-", StringComparison.Ordinal))
                      .OrderBy(file => Path.GetRelativePath(path, file), StringComparer.Ordinal))
         {
             hash.AppendData(System.Text.Encoding.UTF8.GetBytes(Path.GetRelativePath(path, file)));

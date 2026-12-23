@@ -20,6 +20,9 @@ internal static class RamScratch
     // A snapshot has been measured at up to 5.2 times its project's bytes.
     private const int SnapshotBytesPerProjectByte = 6;
 
+    // Light facts have been measured at up to 7 times a tiny project's bytes, and under 3 times a mid-size one's.
+    private const int FactsBytesPerProjectByte = 7;
+
     private static readonly AsyncLocal<(string Root, long Cap, bool Shares)?> Override = new();
 
     /// <summary>Where folders in memory are lent, or null on a platform that has none.</summary>
@@ -63,6 +66,12 @@ internal static class RamScratch
         // A backup is compressed, to about a tenth of its project file.
         Path.GetExtension(projectPath).Equals(".fwbackup", StringComparison.OrdinalIgnoreCase)
             ? 10 * SnapshotBytesPerProjectByte : SnapshotBytesPerProjectByte);
+
+    /// <summary>
+    /// A new folder in memory for the grammar facts of <paramref name="projectPath"/>, or null when they belong on disk.
+    /// </summary>
+    internal static ScratchFolder? TryLendForFacts(string projectPath) =>
+        TryLendForProject("grammar-facts", projectPath, FactsBytesPerProjectByte);
 
     private static ScratchFolder? TryLendForProject(string purpose, string projectPath, int bytesPerProjectByte)
     {

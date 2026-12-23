@@ -881,11 +881,13 @@ internal static class Program
         var snapshotIndex = Array.IndexOf(args, "--snapshot-out");
         var factsIndex = Array.IndexOf(args, "--facts-out");
         var contextIndex = Array.IndexOf(args, "--facts-context");
-        if (snapshotIndex >= 0)
+        var writesFacts = factsIndex >= 0 && contextIndex >= 0;
+        if (snapshotIndex >= 0 || writesFacts)
         {
-            var snapshotPath = args[snapshotIndex + 1];
+            // Facts alone are built from the snapshot in memory; this fake keeps it beside them for as long as it reads it.
+            var snapshotPath = snapshotIndex >= 0 ? args[snapshotIndex + 1] : args[factsIndex + 1] + ".snapshot";
             File.WriteAllText(snapshotPath, FactsSnapshotJson());
-            if (factsIndex >= 0 && contextIndex >= 0)
+            if (writesFacts)
             {
                 var factsBehaviour = Behaviour.Read(directory, "facts");
                 if (factsBehaviour.Mode == "fail") return 1;
@@ -894,6 +896,7 @@ internal static class Program
                         factsBehaviour.Mode, Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-facts.json"),
                         args.Contains("--facts-light"));
             }
+            if (snapshotIndex < 0) File.Delete(snapshotPath);
         }
         var isFwData = Path.GetExtension(grammarPath).Equals(".fwdata", StringComparison.OrdinalIgnoreCase);
         var projectArgumentIndex = Array.IndexOf(args, "--fw-project");
