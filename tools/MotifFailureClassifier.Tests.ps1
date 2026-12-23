@@ -37,11 +37,11 @@ try {
     Assert-True (@(Get-MotifStillFailing -Failed $failed[0] -RerunResult $mixed).Count -eq 1) 'A rerun with a failed row was called passing.'
 
     # Only a plain test failure is rerun.
-    Assert-True (-not (Test-MotifNonTestFailure @('  P.One.shard1   3.0 s  passed 4  failed 2', '    P.One.shard1 did not finish cleanly, so tests may not have run: dotnet test exited with code 1'))) 'A plain failure was refused a rerun.'
-    Assert-True (Test-MotifNonTestFailure @('    P.One did not finish cleanly, so tests may not have run: dotnet test exited with code 1; test host aborted: crashed')) 'A crash was rerun.'
-    Assert-True (-not (Test-MotifNonTestFailure @('', 'plain'))) 'A blank log line broke the classifier.'
-    Assert-True (Test-MotifNonTestFailure @('  offline restore FAILED with exit code 1')) 'A tooling regression was rerun.'
-    Assert-True (Test-MotifNonTestFailure @('    reported zero test results (a shard with none means too many shards)')) 'A shard with no results was rerun.'
+    Assert-True (-not [bool](Get-MotifNonTestFailureLine @('  P.One.shard1   3.0 s  passed 4  failed 2', '    P.One.shard1 did not finish cleanly, so tests may not have run: dotnet test exited with code 1'))) 'A plain failure was refused a rerun.'
+    Assert-True ([bool](Get-MotifNonTestFailureLine @('    P.One did not finish cleanly, so tests may not have run: dotnet test exited with code 1; test host aborted: crashed'))) 'A crash was rerun.'
+    Assert-True (-not [bool](Get-MotifNonTestFailureLine @('', 'plain'))) 'A blank log line broke the classifier.'
+    Assert-True ([bool](Get-MotifNonTestFailureLine @('  offline restore FAILED with exit code 1'))) 'A tooling regression was rerun.'
+    Assert-True ([bool](Get-MotifNonTestFailureLine @('    reported zero test results (a shard with none means too many shards)'))) 'A shard with no results was rerun.'
 
     # Issues: one per title and kind, a comment on the open one.
     $calls = [System.Collections.Generic.List[string]]::new()
@@ -58,6 +58,41 @@ try {
     $open = { param($a) $calls.Add($a -join ' '); if ($a[1] -eq 'list') { '[{"number":7,"title":"Flaky test: N.C.Fails"},{"number":8,"title":"Flaky test: N.C.Fails2"}]' } }
     Publish-MotifTestIssue -Kind Flaky -TestName 'N.C.Fails' -RunUrl 'https://run' -Gh $open
     Assert-True (@($calls | Where-Object { $_ -like 'issue comment 7 *' }).Count -eq 1 -and @($calls | Where-Object { $_ -like 'issue create*' }).Count -eq 0) 'A known flaky test did not comment on its issue.'
+
+    # The nightly's issues: one per platform, from the run's jobs and whatever results they uploaded.
+    $artifacts = Join-Path $scratch 'artifacts'
+    $many = @{}; 1..30 | ForEach-Object { $many["N.C.Test$_"] = 'Failed' }
+    New-Trx (Join-Path $artifacts 'test-results-macos-15/test-results/P.Mac/P.Mac.trx') $many
+    New-Trx (Join-Path $artifacts 'test-results-macos-15/test-results-rerun-1/P.Mac/P.Mac.trx') @{ 'N.C.Rerun' = 'Failed' }
+    New-Item -ItemType Directory -Path (Join-Path $artifacts 'shard-results-2') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $artifacts 'shard-results-2/non-test-failures.txt') 'offline restore FAILED with exit code 1'
+    function New-Job($name, $conclusion, $step) {
+        @{ name = $name; conclusion = $conclusion; steps = @(@{ name = $step; conclusion = $conclusion }) } | ConvertTo-Json -Depth 3 -Compress
+    }
+    $jobs = @(
+        New-Job 'build-and-test (macos-15, osx-arm64)' 'failure' 'Test'
+        New-Job 'build-and-test (windows-latest, win-x64)' 'timed_out' 'Build'
+        New-Job 'build-and-test (ubuntu-22.04, linux-x64)' 'failure' 'Require the build and every shard'
+        New-Job 'linux-test (shard 2)' 'failure' 'Test (shard)'
+        New-Job 'linux-checks' 'success' 'Hygiene gates'
+    )
+    $filed = @{}
+    $nightly = {
+        param($a)
+        if ($a[0] -eq 'api') { $jobs }
+        elseif ($a[0] -ne 'issue') { }
+        elseif ($a[1] -eq 'list') { '[{"number":9,"title":"Nightly failure: build-and-test (windows-latest, win-x64)"}]' }
+        elseif ($a[1] -eq 'create') { $filed[$a[3]] = $a[-1] }
+        elseif ($a[1] -eq 'comment') { $filed["comment $($a[2])"] = $a[-1] }
+    }
+    & (Join-Path $repoRoot 'tools/Publish-NightlyFailure.ps1') -ArtifactDirectory $artifacts -Gh $nightly
+    Assert-True ($filed.Count -eq 3) "Expected one issue per failed platform, got: $($filed.Keys -join '; ')"
+    $mac = $filed['Nightly failure: build-and-test (macos-15, osx-arm64)']
+    Assert-True ($mac -match 'Failed tests: 30, the first 20' -and $mac -notmatch 'N\.C\.Rerun' -and
+        ([regex]::Matches($mac, '- P\.Mac: ')).Count -eq 20) "The failed tests are not listed: $mac"
+    Assert-True ($filed['comment 9'] -match 'win-x64\): Build' -and $filed['comment 9'] -match 'No failed test result') 'A failure before tests did not update the open issue.'
+    $linuxBody = $filed['Nightly failure: build-and-test (ubuntu-22.04, linux-x64)']
+    Assert-True ($linuxBody -match 'linux-test \(shard 2\): Test \(shard\)' -and $linuxBody -match 'offline restore FAILED') "Linux lacks its cause: $linuxBody"
 
     # The driver, with a fake test script: first run fails one test, the rerun classifies it.
     $fake = Join-Path $scratch 'fake-test.ps1'
@@ -92,6 +127,7 @@ exit 1
     $env:FAKE_MARKER = '  offline restore FAILED with exit code 1'
     $output = & pwsh -NoProfile -File $driver -Configuration $configuration -TestScript $fake 2>&1 | Out-String
     Assert-True ($LASTEXITCODE -ne 0 -and $output -notmatch 'rerunning') "A tooling failure was rerun: $output"
+    Assert-True ((Get-Content -LiteralPath (Join-Path $binRoot 'test-results/non-test-failures.txt')) -match 'offline restore FAILED') 'The tooling failure was not kept for the nightly issue.'
     Write-Host 'MotifFailureClassifier tests passed.'
 }
 finally {

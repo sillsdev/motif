@@ -39,18 +39,14 @@ function Get-MotifFailedTests {
 }
 
 # A tooling regression, crashed host or empty shard is never rerun, because rerunning the failed tests would hide it.
-function Test-MotifNonTestFailure {
+function Get-MotifNonTestFailureLine {
     [CmdletBinding()]
     param([Parameter(Mandatory)][AllowEmptyCollection()][AllowEmptyString()][string[]] $LogLine)
     foreach ($line in $LogLine) {
-        if ($line -match 'FAILED with exit code|reported zero test results|^\s*stopped:') { return $true }
-        if ($line -match 'did not finish cleanly, so tests may not have run: (.*)$') {
-            foreach ($reason in $Matches[1] -split '; ') {
-                if ($reason -notmatch '^dotnet test exited with code') { return $true }
-            }
-        }
+        if ($line -match 'FAILED with exit code|reported zero test results|^\s*stopped:') { $line.Trim() }
+        elseif ($line -match 'did not finish cleanly, so tests may not have run: (.*)$' -and
+            @($Matches[1] -split '; ' | Where-Object { $_ -notmatch '^dotnet test exited with code' })) { $line.Trim() }
     }
-    return $false
 }
 
 function Get-MotifRerunFilter {
@@ -80,7 +76,8 @@ function Publish-MotifTestIssue {
         [Parameter(Mandatory)][ValidateSet('Flaky', 'Broken', 'Nightly')][string] $Kind,
         [Parameter(Mandatory)][string] $TestName,
         [Parameter(Mandatory)][string] $RunUrl,
-        [Parameter(Mandatory)][scriptblock] $Gh
+        [Parameter(Mandatory)][scriptblock] $Gh,
+        [string] $Detail
     )
     $flaky = $Kind -eq 'Flaky'
     $label = if ($flaky) { 'flaky-test' } else { 'failing-test' }
@@ -94,6 +91,7 @@ function Publish-MotifTestIssue {
         $found = (& $Gh @('issue', 'list', '--label', $label, '--state', 'open', '--search', "in:title `"$title`"", '--json', 'number,title', '--limit', '30')) | ConvertFrom-Json
         $existing = @($found | Where-Object { $_.title -ceq $title }) | Select-Object -First 1
         $body = "${what}: $TestName`n`nRun: $RunUrl"
+        if ($Detail) { $body += "`n`n$Detail" }
         if ($existing) {
             & $Gh @('issue', 'comment', [string] $existing.number, '--body', $body) | Out-Null
         }
@@ -105,5 +103,46 @@ function Publish-MotifTestIssue {
     catch { Write-Host "::warning::could not file the $label issue for ${TestName}: $($_.Exception.Message)" }
 }
 
-Export-ModuleMember -Function Get-MotifTestBaseName, Get-MotifTrxResults, Get-MotifFailedTests, Test-MotifNonTestFailure,
-    Get-MotifRerunFilter, Get-MotifStillFailing, Publish-MotifTestIssue
+# One entry per platform whose nightly did not pass, from the run's jobs and the results those jobs uploaded.
+function Get-MotifNightlyFailure {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]] $Job,
+        [Parameter(Mandatory)][string] $ArtifactDirectory,
+        [int] $First = 20
+    )
+    $bad = 'failure', 'cancelled', 'timed_out'
+    $failedJobs = @($Job | Where-Object { $_.conclusion -in $bad })
+    # A failed plan job leaves no Windows or macOS leg to name.
+    foreach ($leg in $failedJobs | Where-Object { $_.name -like 'build-and-test (*' -or $_.name -ceq 'plan' }) {
+        $os = if ($leg.name -match '\(([^,)]+)') { $Matches[1] } else { '' }
+        # The Linux leg is the aggregate: its steps and results belong to the jobs it waits for.
+        $linux = $os -like 'ubuntu*'
+        $jobs = @($leg) + @(if ($linux) { $failedJobs | Where-Object { $_.name -like 'linux-*' } })
+        $steps = @(foreach ($one in $jobs) {
+                foreach ($step in $one.steps | Where-Object { $_.conclusion -in $bad }) { "- $($one.name): $($step.name)" }
+            })
+        $pattern = if ($linux) { 'shard-results-*' } else { "test-results-$os" }
+        $folders = @(Get-Item -Path (Join-Path $ArtifactDirectory $pattern) -ErrorAction SilentlyContinue |
+            ForEach-Object {
+                $nested = Join-Path $_.FullName 'test-results'
+                if (Test-Path -LiteralPath $nested) { $nested } else { $_.FullName }
+            })
+        $tooling = @($folders | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter 'non-test-failures.txt' -File } |
+            ForEach-Object { Get-Content -LiteralPath $_.FullName } | Select-Object -Unique -First $First)
+        $tests = @($folders | ForEach-Object { Get-MotifFailedTests -ResultsDirectory $_ })
+        $detail = @(
+            if ($steps) { "Failed steps:"; $steps | Select-Object -First $First; '' }
+            if ($tooling) { 'Failures that are not test results:'; $tooling | ForEach-Object { "- $_" }; '' }
+            if ($tests) {
+                "Failed tests: $($tests.Count), the first $([Math]::Min($First, $tests.Count)):"
+                $tests | Select-Object -First $First | ForEach-Object { "- $($_.Project): $($_.BaseName)" }
+            }
+            else { 'No failed test result was uploaded; see the run.' }
+        ) -join "`n"
+        [pscustomobject]@{ Name = $leg.name; Detail = $detail }
+    }
+}
+
+Export-ModuleMember -Function Get-MotifTestBaseName, Get-MotifTrxResults, Get-MotifFailedTests, Get-MotifNonTestFailureLine,
+    Get-MotifRerunFilter, Get-MotifStillFailing, Publish-MotifTestIssue, Get-MotifNightlyFailure

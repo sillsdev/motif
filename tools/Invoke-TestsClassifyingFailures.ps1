@@ -72,7 +72,11 @@ if ($MissBase -and $failed.Count -gt 0) {
     }
     catch { Write-Host "::warning title=pull-request selection::The miss could not be worked out: $($_.Exception.Message)" }
 }
-if (Test-MotifNonTestFailure -LogLine @(Get-Content -LiteralPath $log)) {
+$notTests = @(Get-MotifNonTestFailureLine -LogLine @(Get-Content -LiteralPath $log))
+if ($notTests) {
+    # Uploaded with the results, so the nightly's issue can name what broke.
+    New-Item -ItemType Directory -Path $resultsDirectory -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $resultsDirectory 'non-test-failures.txt') -Value $notTests
     Write-Host 'The run failed for a reason other than failed tests (crashed or hung host, tooling regression); no rerun.'
     exit 1
 }
