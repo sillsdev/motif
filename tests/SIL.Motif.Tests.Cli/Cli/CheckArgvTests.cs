@@ -34,13 +34,17 @@ public sealed class CheckArgvTests
         var check = new CheckResponse("d", "r", "baseline", 150, 0,
             new CheckRows<CheckReadings>(0, []), new CheckRows<CheckReadings>(0, []), 0,
             new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
-            new CheckRows<string>(150, silent), [], new CheckParserWork(0, 0, 0), 0, null);
+            new CheckRows<string>(150, silent), Enumerable.Range(0, 120).Select(i => "warning " + i.ToString("000")).ToArray(),
+            new CheckParserWork(0, 0, 0), 0, null);
 
         var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
 
         Assert.Contains("w099", text, StringComparison.Ordinal);
         Assert.DoesNotContain("  w100" + Environment.NewLine, text, StringComparison.Ordinal);
         Assert.Contains("and 50 more; --json lists every one", text, StringComparison.Ordinal);
+        Assert.Contains("warning 099", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("warning 100" + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("and 20 more parser warnings; --json lists every one", text, StringComparison.Ordinal);
     }
 
     [Theory]
