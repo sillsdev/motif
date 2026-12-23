@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Threading;
 using SIL.LCModel;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host.LcmUtils;
@@ -35,8 +36,16 @@ internal static class LoadedProjectDigest
         var before = ProgressSourceIdentity.Metadata(path);
         var hash = Hash(path);
         var cache = load();
-        // A file written while it was read says nothing about the model.
-        if (hash is not null && Stamped(path, before)) Models.AddOrUpdate(cache, new Loaded(path, hash, baseline));
+        try
+        {
+            // A file written while it was read says nothing about the model.
+            if (hash is not null && Stamped(path, before)) Models.AddOrUpdate(cache, new Loaded(path, hash, baseline));
+        }
+        catch
+        {
+            cache.Dispose();
+            throw;
+        }
         return cache;
     }
 
@@ -46,9 +55,24 @@ internal static class LoadedProjectDigest
         if (!Models.TryGetValue(live, out var loaded) || !FwDataProjectLoader.HasNoPendingChange(live) || Hash(loaded.Path) != loaded.Hash)
             return BaselineSemanticDigest.Compute(live) == token.SemanticSnapshotDigest;
         if (loaded.Baseline is { } baseline && baseline.Token.BundleDigest == token.BundleDigest &&
-            baseline.Token.SemanticSnapshotDigest == token.SemanticSnapshotDigest && Hash(baseline.FwDataPath) == loaded.Hash)
+            baseline.Token.SemanticSnapshotDigest == token.SemanticSnapshotDigest && Hash(baseline.FwDataPath) == loaded.Hash &&
+            IsIntact(baseline))
             return true;
         return (loaded.Digest ??= BaselineSemanticDigest.Compute(live)) == token.SemanticSnapshotDigest;
+    }
+
+    // The Baseline's file stands for its digest only while it is the file the digest was computed from.
+    private static bool IsIntact(BaselineRecord baseline)
+    {
+        try
+        {
+            return BaselineCapturePublisher.IsIntact(baseline.FwDataPath, baseline.Token.BundleDigest,
+                CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static bool Stamped(string path, IReadOnlyList<ProgressFileStamp> before)
