@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 
 namespace SIL.Motif.Host.Store;
@@ -92,6 +93,10 @@ internal static class StoreCarry
             kept[table] = CopyTable(target, table, shared);
         }
         foreach (var (table, columns) in OneRow) CopyOneRow(target, table, columns);
+        try { StoreCarryDeclarations.Write(target); }
+        catch (Exception exception) when (exception is SqliteException or JsonException or InvalidOperationException
+            or KeyNotFoundException)
+        { throw Refusal("the Trials' declarations", exception.Message, exception); }
         CheckForeignKeys(target);
         return kept;
     }

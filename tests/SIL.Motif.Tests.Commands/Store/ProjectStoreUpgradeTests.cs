@@ -295,7 +295,7 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             "CurrentParsimonyBundles",
             "query_snapshot", "query_forms", "query_stems", "query_uses", "query_objects",
         ];
-        // These hold a person's Trial declarations; keeping them is still an open question.
+        // These hold a person's Trial declarations, which the upgrade copies onto the open Proposals before it drops them.
         string[] holdWhatAPersonDeclared =
             ["Jobs", "JobPayloads", "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents"];
 
