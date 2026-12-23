@@ -8,7 +8,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="Latest">Read only the newest Trial job's identity; takes no other selector.</param>
 /// <param name="Limit">Read mode only: the words each top list names, from 1 to 200 (default 5).</param>
 /// <param name="Out">A JSON Lines file to write: the whole report as line 1, then the row lines, then the check line when a check was asked for.</param>
-/// <param name="Select">With out: any comma-separated combination of report (line 1), rows (every row line) and stopped (stopped lines only); default report,rows.</param>
+/// <param name="Select">With out: any comma-separated combination of report (line 1), rows (every row line) and stopped (stopped lines only); default report,rows. Or open alone: every word with no reading that the report holds or excuses, in the form --expect-open reads.</param>
 /// <param name="RefreshReport">Rebuild the report from the retained evidence and read the new report.</param>
 /// <param name="ExpectLoss">With refresh: a file of declared losses, one word or word and analysis id per line.</param>
 /// <param name="ExpectCapped">With refresh: a file of words expected to stop on a parser budget, one per line.</param>
@@ -18,7 +18,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="MaxDoubled">Check: the most doubled words allowed, counting every doubled word.</param>
 /// <param name="MaxDoubledFrac">Check: the most doubled words allowed as a fraction from 0 to 1 of the words that parsed before, counting only doubled words not declared with expect-gold-doubled.</param>
 /// <param name="ExpectGoldDoubled">Check, or with refresh a declaration: a file of word and reason lines for gold words allowed to gain a Reading.</param>
-/// <param name="ExpectOpen">With refresh: a file of word and reason lines for approved or gold words meant to stay without a reading.</param>
+/// <param name="ExpectOpen">With refresh: a file of word and reason lines for approved or gold words meant to stay without a reading; written once with select open, reviewed, and given to every later Trial.</param>
 /// <param name="KeepCase">Check: compare words without folding case.</param>
 /// <param name="Force">With out: replace an existing file; an agent replaces only a file Motif wrote that is unchanged since.</param>
 /// <param name="WriteReceipt">Check: the file to write a receipt to when the check is green; an agent writes it only where --out may go, and replaces only a receipt Motif wrote.</param>
