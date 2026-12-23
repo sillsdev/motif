@@ -91,6 +91,12 @@ keeps two builds from writing it at once). If that build fails, none of its targ
 all of them again. On a developer machine it uses two MSBuild nodes (`MOTIF_BUILD_NODES` wins; CI has no cap). Every build runs
 with `DOTNET_TieredPGO=0` unless the caller set it.
 
+## The compiler server
+
+A build compiles through one compiler server, which halves the CPU of a build that recompiles many projects and does
+nothing for one edit inside a method body. The server is private to the worktree and the build and stops with it. It
+takes up to about 1 GB of memory while the build runs. [AGENTS.md](../AGENTS.md) gives the rules.
+
 ## Waits and receipts
 
 Motif's scripts do no admission. Whoever runs them does: `stile run --class normal -- pwsh ./build.ps1` and

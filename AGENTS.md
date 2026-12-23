@@ -199,7 +199,11 @@ in the same worktree fails with the owner details. `test.ps1` hands its lock to 
 so the build does not contend with its caller.
 
 Both scripts keep caller-selected values and otherwise set `MSBUILDDISABLENODEREUSE=1`,
-`UseSharedCompilation=false` and `DOTNET_CLI_USE_MSBUILD_SERVER=0`. While holding the lock, they
+`UseSharedCompilation=false` and `DOTNET_CLI_USE_MSBUILD_SERVER=0`. `build.ps1`, and so a `test.ps1`
+that builds, compiles through a compiler server of its own instead: the pipe is named for the worktree
+and the build, the server holds workstation GC and exits after two idle minutes, and the build stops it
+when it ends. The next build in the worktree stops one a killed build left. A caller who sets
+`UseSharedCompilation` or `SharedCompilationId` decides instead. While holding the lock, they
 clean up stale build and test processes only when their command line, executable or
 working directory proves ownership by this checkout. The root must end at a path separator, so a
 neighboring worktree such as `motif.worktrees/x` survives a sweep for `motif`. Comparisons ignore case
