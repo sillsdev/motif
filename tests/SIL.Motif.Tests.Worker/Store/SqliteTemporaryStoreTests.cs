@@ -62,10 +62,9 @@ public sealed class SqliteTemporaryStoreTests : IDisposable
     [Fact]
     public void ReadingWordsNeverSortsTheirPayloads()
     {
-        var statements = Enum.GetValues<AssessmentRepository.WordProjection>().Select(AssessmentRepository.WordReadSql)
+        var statements = Enum.GetValues<AssessmentRepository.WordProjection>().Select(WordReader.WordReadSql)
             .Append(AssessmentRepository.CompactHopSql)
-            .Append(AssessmentRepository.TimeoutHopSql)
-            .Append(AssessmentRepository.BaselineBudgetSql);
+            .Append(WordReader.FactsSql);
         using var connection = _database.OpenConnection();
         foreach (var sql in statements)
         {
