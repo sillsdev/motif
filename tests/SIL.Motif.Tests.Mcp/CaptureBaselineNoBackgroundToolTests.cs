@@ -1,7 +1,10 @@
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Mcp;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker;
@@ -16,7 +19,7 @@ namespace SIL.Motif.Tests.Mcp;
 public sealed class CaptureBaselineNoBackgroundToolTests(PristineProjectFixture pristine)
 {
     [Fact]
-    public async Task NoBackgroundCapturesWithoutQueueingAnyJobAndTheDefaultQueuesTheSourceIndex()
+    public async Task NoBackgroundCapturesWithoutQueueingAnyJobAndTheDefaultQueuesTheSourceIndexAfterASave()
     {
         var path = pristine.CopyProjectFile();
         using var privateRoot = PrivateManagedRoot.Use(Path.GetDirectoryName(path)!);
@@ -35,6 +38,13 @@ public sealed class CaptureBaselineNoBackgroundToolTests(PristineProjectFixture 
         Assert.NotEqual(true, foreground.IsError);
         Assert.Empty(ActiveJobKinds(path));
 
+        // Unchanged, the index just built is current; only a save leaves one to queue.
+        using (var cache = new FwDataProjectLoader().LoadCache(path))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
         var background = await MotifMcpServer.CallAsync(context, tools, "motif_capture_baseline",
             new Dictionary<string, JsonElement> { ["project"] = JsonSerializer.SerializeToElement(path) },
             CancellationToken.None);

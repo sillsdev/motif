@@ -2106,12 +2106,14 @@ try
                         string.IsNullOrWhiteSpace(captureProject))
                         return Usage(BaselineUsage(), asJson);
                     var captureNoBackground = flags.ContainsKey("no-background");
-                    result = RenderCommand(CaptureBaseline(captureProject, ResolveRoot(), captureNoBackground));
+                    var captured = CaptureBaseline(captureProject, ResolveRoot(), captureNoBackground);
+                    result = RenderCommand(captured);
                     if (result.ExitCode == 0 && !captureNoBackground)
                     {
                         _ = BaselineBundlePrebuild.QueueAfterCapture(
                             captureProject, JobRunnerLaunchOptions.FromEnvironment().ParserPath);
-                        startRunner(captureProject, Warn);
+                        if (BaselineBundlePrebuild.NeedsRunner(captureProject, captured.Value!))
+                            startRunner(captureProject, Warn);
                     }
                     break;
 

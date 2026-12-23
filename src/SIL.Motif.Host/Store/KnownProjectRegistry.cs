@@ -19,6 +19,9 @@ public sealed class KnownProjectRegistry
     public KnownProjectRegistry(MachineDatabase database) =>
         _database = database ?? throw new ArgumentNullException(nameof(database));
 
+    /// <summary>The machine store's file, so a caller can tell whether the list may have changed.</summary>
+    internal string StorePath => _database.FullPath;
+
     /// <summary>How stale <c>LastSeenUtc</c> may get before a repeat sighting of an unchanged project rewrites it.</summary>
     internal static readonly TimeSpan SeenResolution = TimeSpan.FromHours(1);
 

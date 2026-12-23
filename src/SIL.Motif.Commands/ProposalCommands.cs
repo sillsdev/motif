@@ -2561,7 +2561,9 @@ public static partial class ProposalCommands
             var loadedSidecars = ProgressSourceIdentity.CaptureSidecars(project.FullFwDataPath);
             try
             {
-                cache = lease is null ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease);
+                var published = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+                cache = LoadedProjectDigest.Load(project.FullFwDataPath, published, () => lease is null
+                    ? loader.LoadCache(project.FullFwDataPath) : loader.LoadCacheForWrite(project.FullFwDataPath, lease));
             }
             catch (ProjectModelOlderException exception)
             {

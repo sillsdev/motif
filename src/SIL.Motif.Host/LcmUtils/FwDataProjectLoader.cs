@@ -729,6 +729,11 @@ public class FwDataProjectLoader
 
     private static readonly ConditionalWeakTable<LcmCache, OpenedProject> OpenedProjects = new();
 
+    /// <summary>Whether no unit of work is open and every committed one has been saved.</summary>
+    public static bool HasNoPendingChange(LcmCache cache) =>
+        cache.ActionHandlerAccessor.CurrentDepth == 0 &&
+        !cache.ServiceLocator.GetInstance<IUndoStackManager>().HasUnsavedChanges;
+
     internal static bool IsOpenedForWrite(LcmCache cache) =>
         OpenedProjects.TryGetValue(cache, out var opened) && opened.Mode == OpenMode.Write;
 
