@@ -125,7 +125,7 @@ internal static class AgentTools
                 if (captured.Succeeded && !noBackground)
                 {
                     _ = BaselineBundlePrebuild.QueueAfterCapture(c.ProjectPath, c.JobParserPath);
-                    c.StartRunner();
+                    if (BaselineBundlePrebuild.NeedsRunner(c.ProjectPath, captured.Value!)) c.StartRunner();
                 }
                 return Task.FromResult(ToolOutcome.From(captured,
                     _ => "Now read with motif_query or motif_overview."));
