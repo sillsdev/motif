@@ -37,13 +37,14 @@ public static class TrialReviewReads
 
     // Only the summary names the Guide sections the Proposal affects (#1282).
     private static CommandOutcome<TrialReviewResult> WithGuideSections(CommandOutcome<TrialReviewResult> read,
-        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project) =>
+        SIL.Motif.Host.Store.MotifDatabase database, SIL.Motif.Contract.Projects.ProjectLocator project,
+        GuideSectionsAffected? known = null) =>
         read.Value is AvailableTrialResult { Report.Detail: DetailLevel.Summary } available
             ? CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Report = available.Report with
                 {
-                    GuideSections = ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId),
+                    GuideSections = known ?? ProposalGuideSections.Read(database, project, available.Report.Pins.ProposalId),
                     Reaffirmations = ProposalGuideSections.Reaffirmations(database, available.Report.Pins.ProposalId),
                 },
             })
@@ -116,8 +117,10 @@ public static class TrialReviewReads
     /// <param name="proposal">The proposal id.</param>
     /// <param name="job">The finished Trial job id.</param>
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
+    /// <param name="guideSections">Guide sections already read from the Baseline; null reads them here.</param>
     public static CommandOutcome<TrialReviewResult> ReadJob(
-        string projectPath, string productVersion, string proposal, string job, string? parserPath = null) =>
+        string projectPath, string productVersion, string proposal, string job, string? parserPath = null,
+        GuideSectionsAffected? guideSections = null) =>
         ProjectStoreCommand.Run<TrialReviewResult>(projectPath, productVersion, (database, project) =>
         {
             var commands = new TrialReviewCommands(database, parserPath);
@@ -129,7 +132,7 @@ public static class TrialReviewReads
             return TrialRetirementPaging.Apply(WithGuideSections(WithDroppedGrammar(CommandOutcome<TrialReviewResult>.Success(available with
             {
                 Gate = available.Report.Gate ?? GateOf(available, [], ReadGateWords(commands, key, proposal, available)),
-            }), database), database, project));
+            }), database), database, project, guideSections));
         });
 
     /// <summary>
@@ -143,10 +146,11 @@ public static class TrialReviewReads
     /// <param name="timeout">How long a busy store is retried.</param>
     /// <param name="cancellationToken">Ends the retry.</param>
     /// <param name="parserPath">The active parser override, when supplied by the caller.</param>
+    /// <param name="guideSections">Guide sections already read from the Baseline; null reads them here.</param>
     public static CommandOutcome<TrialReviewResult> ReadJobAfterWait(
         string projectPath, string productVersion, string proposal, string job, TimeSpan timeout,
-        CancellationToken cancellationToken = default, string? parserPath = null) =>
-        JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath), job, timeout,
+        CancellationToken cancellationToken = default, string? parserPath = null, GuideSectionsAffected? guideSections = null) =>
+        JobWait.RunStoreWithinAsync(() => ReadJob(projectPath, productVersion, proposal, job, parserPath, guideSections), job, timeout,
             cancellationToken).GetAwaiter().GetResult();
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>

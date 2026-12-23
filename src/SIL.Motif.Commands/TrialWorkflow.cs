@@ -11,7 +11,7 @@ using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>How hard <see cref="TrialWorkflow.Enqueue(EnqueueTrialRequest, string, string?, BaselineMode, CancellationToken, Action, Action{string})"/> insists on a Baseline.</summary>
+/// <summary>How hard <see cref="TrialWorkflow.Enqueue(EnqueueTrialRequest, string, string?, BaselineMode, CancellationToken, Action, Action{string}, bool)"/> insists on a Baseline.</summary>
 public enum BaselineMode
 {
     /// <summary>A Baseline that cannot be assessed is reported and the Trial is queued without one.</summary>
@@ -27,6 +27,9 @@ public enum BaselineMode
 /// <param name="Affected">The Affected Set and the universe the Trial froze; null for a Trial that measures a list of its own.</param>
 public sealed record TrialEnqueued(JobEnqueuedResponse Job, string? BaselineWarning, SIL.Motif.Contract.Responses.TrialAffected? Affected = null)
 {
+    /// <summary>The Guide sections the Proposal affects, when the caller asked for them and the Baseline could answer.</summary>
+    public SIL.Motif.Contract.Responses.GuideSectionsAffected? GuideSections { get; init; }
+
     /// <summary>The line that tells the caller which universe the Trial parses and why; null when the Trial froze no set.</summary>
     public string? AffectedNote => Affected is null ? null
         : Affected.Universe == SIL.Motif.Contract.Responses.TrialUniverse.WholeCorpus
@@ -55,14 +58,16 @@ public static class TrialWorkflow
     /// <param name="cancellationToken">Cancels the Baseline measurement.</param>
     /// <param name="onAdmitted">Called once the Trial holds its parse admission, so a caller can start the runner meanwhile.</param>
     /// <param name="onProgress">Told when the Trial queues behind another parse of the project, so the caller can show the wait.</param>
+    /// <param name="withGuideSections">Read the affected Guide sections while the Baseline is open, for a report that follows.</param>
     public static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
         string? parserPath, BaselineMode mode, CancellationToken cancellationToken, Action? onAdmitted = null,
-        Action<string>? onProgress = null) =>
-        Enqueue(request, managedRoot, parserPath, mode, cancellationToken, requireExplicitRefresh: false, onAdmitted, onProgress);
+        Action<string>? onProgress = null, bool withGuideSections = false) =>
+        Enqueue(request, managedRoot, parserPath, mode, cancellationToken, requireExplicitRefresh: false, onAdmitted, onProgress,
+            withGuideSections);
 
     internal static CommandOutcome<TrialEnqueued> Enqueue(EnqueueTrialRequest request, string managedRoot,
         string? parserPath, BaselineMode mode, CancellationToken cancellationToken, bool requireExplicitRefresh,
-        Action? onAdmitted = null, Action<string>? onProgress = null) =>
+        Action? onAdmitted = null, Action<string>? onProgress = null, bool withGuideSections = false) =>
         TrialAffectedFreeze.ScopeOf(request) is { Succeeded: false } badScope
             ? CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!) :
         EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
@@ -88,6 +93,7 @@ public static class TrialWorkflow
             if (resolved.Value is null && !request.AllWords && mode == BaselineMode.Required &&
                 request.BaselineAssessmentIds is null && TrialBaselines.RequireDefault(request) is { } missing)
                 return CommandOutcome<TrialEnqueued>.Refused(missing);
+            var guideSections = withGuideSections ? GuideSectionsOf(request) : null;
             var enqueued = EnqueueCore(request,
                 (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
                     TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken,
@@ -96,8 +102,8 @@ public static class TrialWorkflow
                 mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
             if (waitedMs is { } waited && enqueued.Succeeded)
                 enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });
-            return request.Affected is null || !enqueued.Succeeded ? enqueued
-                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Affected = request.Affected });
+            return !enqueued.Succeeded ? enqueued
+                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Affected = request.Affected, GuideSections = guideSections });
         }, onAdmitted, onProgress, cancellationToken));
 
     /// <summary>As the public overload, with the Baseline measurement supplied by the caller.</summary>
@@ -112,6 +118,11 @@ public static class TrialWorkflow
         string? expectedParserPath = null, ProjectParseLease? admission = null, CancellationToken cancellationToken = default) =>
         EnqueueWithUpdateGate(() => EnqueueCore(request, (words, limits, _, _, _, _) => assess(words, limits), mode,
             expectedParserPath, admission, cancellationToken));
+
+    private static SIL.Motif.Contract.Responses.GuideSectionsAffected? GuideSectionsOf(EnqueueTrialRequest request) =>
+        ProjectStoreCommand.Run<SIL.Motif.Contract.Responses.GuideSectionsAffected?>(request.FwDataPath, request.ProductVersion,
+            (database, project) => CommandOutcome<SIL.Motif.Contract.Responses.GuideSectionsAffected?>.Success(
+                ProposalGuideSections.ReadOpenBaseline(database, project, request.ProposalId))).Value;
 
     private static CommandOutcome<TrialEnqueued> EnqueueWithUpdateGate(Func<CommandOutcome<TrialEnqueued>> enqueue)
     {

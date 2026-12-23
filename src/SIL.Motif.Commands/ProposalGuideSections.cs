@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Baselines;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.Motif.Commands.Queries.Subjects;
@@ -131,18 +132,42 @@ internal static class ProposalGuideSections
         try
         {
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-            return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks, (cache, _) =>
-            {
-                var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposalId, cache);
-                return operations.Succeeded
-                    ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId)
-                    : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
-            });
+            return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks,
+                (cache, _) => Of(database, proposalId, cache));
         }
         catch (Exception ex) when (IsReadFailure(ex))
         {
             return new GuideSectionsAffected(0, [], Unavailable: "The saved project could not be read: " + Bound(ex.Message));
         }
+    }
+
+    /// <summary>
+    /// As <see cref="Read"/>, from a Baseline the caller already has open. Null when the saved project has changed since
+    /// that Baseline, or the read fails: <see cref="Read"/> then answers.
+    /// </summary>
+    internal static GuideSectionsAffected? ReadOpenBaseline(MotifDatabase database, ProjectLocator project, string proposalId)
+    {
+        try
+        {
+            var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
+            if (baseline is null || !File.Exists(baseline.FwDataPath) ||
+                File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks != baseline.SourceLastWriteUtc.UtcDateTime.Ticks)
+                return null;
+            using var reader = BaselineReadScope.Open(baseline.FwDataPath);
+            return Of(database, proposalId, reader.Cache);
+        }
+        catch (Exception ex) when (IsReadFailure(ex))
+        {
+            return null;
+        }
+    }
+
+    private static GuideSectionsAffected Of(MotifDatabase database, string proposalId, LcmCache cache)
+    {
+        var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposalId, cache);
+        return operations.Succeeded
+            ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId)
+            : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
     }
 
     /// <summary>

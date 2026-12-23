@@ -1457,7 +1457,7 @@ try
                     ResolveRoot(), null, BaselineMode.BestEffort, cancellationToken,
                     // A waiting Trial needs a runner; once admitted its cold start overlaps the pre-queue work.
                     onAdmitted: flags.ContainsKey("wait") ? () => startRunner(trialProject, trialWarnings) : null,
-                    onProgress: Progress);
+                    onProgress: Progress, withGuideSections: flags.ContainsKey("wait"));
                 if (!queued.Succeeded)
                     return RenderCommand(CommandOutcome<JobEnqueuedResponse>.Refused(queued.Refusal!), successAsJson: false);
                 if (queued.Value!.AffectedNote is { } affectedNote)
@@ -1479,7 +1479,8 @@ try
                 {
                     var reportStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                     var trialReview = TrialReviewReads.ReadJobAfterWait(
-                        trialProject, CliProductVersion(), positionals[0], trialJobId, trialWaitTimeout, cancellationToken);
+                        trialProject, CliProductVersion(), positionals[0], trialJobId, trialWaitTimeout, cancellationToken,
+                        guideSections: queued.Value.GuideSections);
                     var rendered = RenderCommand(TrialCostCli.Apply(trialReview, trialCostTop));
                     if (flags.ContainsKey("verbose"))
                         WriteTrialPhases(trialProject, positionals[0], trialJobId, System.Diagnostics.Stopwatch.GetElapsedTime(reportStarted));
