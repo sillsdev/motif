@@ -59,6 +59,10 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   many worktrees build at once, N is 2 with -Project (each more node compiles MSBuild itself again, more CPU
   than a few compiles win back) and otherwise a quarter of the processors, at least two.
 
+  Compiler server: one per build, on a pipe named for the worktree and the build, stopped when the build ends. Its
+  GC conserves memory (DOTNET_GCConserveMemory=9), it exits after two idle minutes, and the next build in the worktree stops one that a
+  killed build left. Setting UseSharedCompilation or SharedCompilationId replaces all of this.
+
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
 
@@ -128,6 +132,10 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 if (-not $IsWindows -and -not $HygieneOnly) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
+$callerSharedCompilation = $env:UseSharedCompilation
+$callerCompilationId = $env:SharedCompilationId
+# Before the process policy, which turns shared compilation off wherever nothing has chosen.
+$compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot
 Set-MotifBuildProcessPolicy
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
 
@@ -136,6 +144,9 @@ try {
     if (-not $NoProcessSweep) {
         Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
     }
+    # A killed build leaves its server behind; the lock says no other build of this worktree is using one.
+    $null = Stop-MotifCompilerServer -PipeName (Get-MotifCompilerPipePrefix -RepoRoot $repoRoot)
+    if ($compilerPipe) { Start-MotifCompilerServer -PipeName $compilerPipe }
 
 $stepTimes = [System.Collections.Generic.List[object]]::new()
 $stepClock = $null
@@ -295,6 +306,8 @@ if ($Project) {
     Invoke-StampedRestore -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects restore failed.'
     $buildTargets = @($buildTargets) + $sampleProjectsTarget
 }
+# Restore can outlast the idle limit.
+if ($compilerPipe) { Start-MotifCompilerServer -PipeName $compilerPipe }
 Invoke-MotifStampedCompile -RepoRoot $repoRoot -Configuration $Configuration -Target $buildTargets -Snapshot $treeSnapshot `
     -Force:$Force -BuildArgument $nodeArguments -OnSkip { param($label) Write-GateSkipped "dotnet build $label" } `
     -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)" }
@@ -391,9 +404,15 @@ finally {
         buildSeconds = $script:buildSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
+        if ($compilerPipe) { $null = Stop-MotifCompilerServer -PipeName $compilerPipe }
         if (-not $NoProcessSweep) {
             Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
         }
     }
-    finally { Exit-MotifWorktreeLock -LockHandle $processLock }
+    finally {
+        # This script also runs inside a caller's shell, where a leftover value would look like the caller's choice.
+        $env:UseSharedCompilation = $callerSharedCompilation
+        $env:SharedCompilationId = $callerCompilationId
+        Exit-MotifWorktreeLock -LockHandle $processLock
+    }
 }

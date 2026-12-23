@@ -238,7 +238,9 @@ $testTemporaryDirectory = Initialize-MotifTestTemporaryDirectory -RepoRoot $repo
 $scratch = $null
 if ($testTemporaryDirectory -and $IsWindows) { Write-Host "Test temporary folder: $testTemporaryDirectory" }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
+$callerSharedCompilation = $env:UseSharedCompilation
 Set-MotifBuildProcessPolicy
+$policySharedCompilation = $env:UseSharedCompilation
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
 $script:buildSeconds = 0.0
@@ -417,6 +419,8 @@ else {
     $buildArguments = @{ Configuration = $Configuration }
     if ($Project) { $buildArguments.Project = $Project -join ',' }
     if ($NoProcessSweep) { $buildArguments.NoProcessSweep = $true }
+    # This script's own setting must not look like a choice to build.ps1.
+    $env:UseSharedCompilation = $callerSharedCompilation
     if ($countingPython) {
         $buildCounts = Join-Path ([IO.Path]::GetTempPath()) "motif-build-writes-$PID"
         New-Item -ItemType Directory -Force -Path $buildCounts | Out-Null
@@ -439,6 +443,7 @@ else {
         & pwsh -NoProfile -File (Join-Path $repoRoot 'build.ps1') @buildArguments
         $buildExitCode = $LASTEXITCODE
     }
+    $env:UseSharedCompilation = $policySharedCompilation
 }
 Write-PhaseDuration 'build gate'
 $ioAfterBuild = Get-MotifProcessIo
@@ -1052,6 +1057,7 @@ catch {
 finally {
     # A bare dotnet test run from the same shell afterwards must not inherit the skip.
     $env:MOTIF_TEST_PACKAGE_LEFT_TO_CI = $null
+    $env:UseSharedCompilation = $callerSharedCompilation
     # After Ctrl-C the jobs and their processes may still be writing into the scratch folder removed below.
     if ($jobs) { $jobs | Stop-Job -ErrorAction SilentlyContinue }
     if (-not $NoProcessSweep) {
