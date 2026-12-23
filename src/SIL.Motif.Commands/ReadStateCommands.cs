@@ -48,22 +48,21 @@ public static class ReadStateCommands
             : Change(request);
     }
 
+    private const string NoBaselineMessage =
+        "A current Baseline is required before changing Read marks. Run `motif baseline capture` first.";
+
     private static CommandOutcome<WordReadStateResponse> Change(WordReadStateRequest request)
     {
         // Marks live in the store and need a current Baseline there, so any other store has nothing to change.
-        if (ProjectStoreCommand.RefuseUnlessStoreIsCurrent(request.ProjectPath, _ =>
-                request.ExpectedContext is not null ? ContextChanged()
-                : request.IsRead == true ? Invalid("A current Baseline is required before marking a word Read.")
-                : Success([], hasBaseline: false),
+        if (ProjectStoreCommand.RefuseUnlessStoreIsCurrent(request.ProjectPath, _ => NoBaseline(),
             (database, project) => new BaselineRepository(database).GetCurrentTextWords(
-                ProjectWorkspaceKey.Compute(project), [request.TextId]) is null
-                ? request.ExpectedContext is not null ? ContextChanged()
-                    : request.IsRead == true ? Invalid("A current Baseline is required before marking a word Read.")
-                    : Success([], hasBaseline: false)
-                : null) is { } refused)
+                ProjectWorkspaceKey.Compute(project), [request.TextId]) is null ? NoBaseline() : null) is { } refused)
             return refused;
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText,
             (database, project) => ReadOrChange(database, project, request));
+
+        CommandOutcome<WordReadStateResponse> NoBaseline() => request.ExpectedContext is not null
+            ? ContextChanged() : Invalid(NoBaselineMessage);
     }
 
     internal static CommandOutcome<WordReadStateResponse> ReadValid(
@@ -106,10 +105,8 @@ public static class ReadStateCommands
             return ContextChanged();
         if (current is null)
         {
-            if (pruneInvalidReads) repository.DeleteForText(request.TextId);
-            if (request.IsRead == true)
-                return Invalid("A current Baseline is required before marking a word Read.");
-            return Complete(Success([], hasBaseline: false));
+            return request.IsRead is null ? Complete(Success([], hasBaseline: false))
+                : Invalid(NoBaselineMessage);
         }
 
         var text = current.Projection.Texts.SingleOrDefault(candidate => candidate.TextId == request.TextId);

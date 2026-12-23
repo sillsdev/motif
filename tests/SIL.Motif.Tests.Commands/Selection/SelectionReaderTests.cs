@@ -1107,6 +1107,8 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
             OlderStoreFixture.Execute(db, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
         project.Catalog.OpenOwned(project.Locator).Dispose();
 
+        Assert.Contains("baseline capture", project.UnreadWithoutABaseline()?.Message);
+
         // Unmeasured words cannot be checked yet, and editing another mark must not erase theirs.
         if (editAnotherMarkFirst) project.Unread(project.Measure(null), 999);
 
@@ -1196,6 +1198,9 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         }
 
         public void Unread(BaselineToken token, int index) => ReadState(token, isRead: false, [Anchor(index)]);
+
+        public Refusal? UnreadWithoutABaseline() => ReadStateCommands.Execute(
+            new WordReadStateRequest(Locator.FullFwDataPath, _text.TextId, IsRead: false)).Refusal;
 
         public int[] ReadIndexes(BaselineToken token) =>
             ReadState(token).ReadOccurrences.Select(anchor => anchor.Index).Order().ToArray();
