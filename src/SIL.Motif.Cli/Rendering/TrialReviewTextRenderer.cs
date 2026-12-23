@@ -85,7 +85,7 @@ public static class TrialReviewTextRenderer
         if (report.OpenWaivedWords is { Count: > 0 } openWaived)
             text.AppendLine("Words without a reading, declared with --expect-open: " + string.Join(", ", openWaived.Select(row => row.Replace('\t', ' '))));
         if (report.DeclaredOpenButRead is { Count: > 0 } openRead)
-            text.AppendLine("Declared open but now read: " + string.Join(", ", openRead));
+            text.AppendLine("No longer open, remove from the --expect-open file: " + string.Join(", ", openRead));
         if (report.ExpectedCappedWords is { Count: > 0 } expectedCapped)
             text.AppendLine("expected-capped (declared with --expect-capped, stopped on a parser budget; the limit each word hit is shown): " + string.Join(", ", expectedCapped.Select(row => row.Replace("\t", " (") + ")")));
         if (report.DeclaredCappedButParsed is { Count: > 0 } cappedParsed)

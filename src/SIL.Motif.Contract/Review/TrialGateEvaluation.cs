@@ -84,7 +84,9 @@ public static class TrialGateEvaluation
             (NothingMeasuredReason(result) ?? (words.ChangedCanaryWords.Count > 0
                 ? CanaryReason(words.ChangedCanaryWords, ChangedCanary)
                 : words.UncomparableCanaryWords.Count > 0
-                    ? CanaryReason(words.UncomparableCanaryWords, UncomparableCanary) : null)) is { } alsoHeld)
+                    ? CanaryReason(words.UncomparableCanaryWords, UncomparableCanary)
+                    : words.UnjudgedOpenWords.Count > 0 && !HoldsOnUnjudgedOpenWords(gate.Reason)
+                        ? UnjudgedOpenReason(words.UnjudgedOpenWords) : null)) is { } alsoHeld)
             gate = gate with { Reason = gate.Reason + " " + alsoHeld };
         // The stored gate names only the first stopped words, so it does not grow with them.
         return gate.StoppedWords.Count <= ReportView.StoppedWordsShown ? gate : gate with
@@ -152,10 +154,7 @@ public static class TrialGateEvaluation
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
             return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
         if (words.UnjudgedOpenWords.Count > 0)
-            return new TrialGate(TrialGateState.Unmeasured,
-                words.UnjudgedOpenWords.Count + " approved or gold word(s) have no reading after this change and their Baseline " +
-                "parse did not finish, so a loss cannot be ruled out and they cannot be declared open: " +
-                Named(words.UnjudgedOpenWords) + ". Parse them with a larger limit, " + NoLossWaiverRemedy,
+            return new TrialGate(TrialGateState.Unmeasured, UnjudgedOpenReason(words.UnjudgedOpenWords),
                 lostCount, matched, [], stopped);
         if (result.Report.OpenWords is { Count: > 0 } open)
             return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
@@ -185,7 +184,20 @@ public static class TrialGateEvaluation
         return string.Join(", ", named) + (more > 0 ? " and " + more + " more" : "");
     }
 
-    private static string OpenReason(IReadOnlyList<string> open) =>
+    private const string UnjudgedOpen = " parse did not finish, so a loss cannot be ruled out and they cannot be declared open: ";
+
+    private static string UnjudgedOpenReason(IReadOnlyList<string> words) =>
+        words.Count + " approved or gold word(s) have no reading after this change and their Baseline" + UnjudgedOpen +
+        Named(words) + ". Parse them with a larger limit, " + NoLossWaiverRemedy;
+
+    /// <summary>Whether a gate reason names words with no reading whose Baseline parse did not finish.</summary>
+    /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
+    public static bool HoldsOnUnjudgedOpenWords(string? reason) =>
+        reason is not null && reason.Contains(UnjudgedOpen, StringComparison.Ordinal);
+
+    /// <summary>The gate reason for words with no reading: names them and the two commands that clear the hold.</summary>
+    /// <param name="open">The open words of the report.</param>
+    public static string OpenReason(IReadOnlyList<string> open) =>
         open.Count + " approved or gold word(s) have no reading after this change: " + Named(open) +
         ". Give each a reading, or declare those meant to stay without one with --expect-open <file> (word<TAB>reason lines). " +
         "`motif proposal trial --project <fwdata> <proposalId> --out <file> --select open` writes them all in that form; then " +

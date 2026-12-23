@@ -278,6 +278,42 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         Assert.Equal(2, File.ReadAllLines(file).Length);
     }
 
+    [Fact]
+    public void ACheckIsNotGreenAndWritesNoReceiptWhileWordsAreOpen()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("silent", [], []), Word("kept", [1], [1])],
+            memberships: Gold("silent", "kept"));
+        var receipt = Path.Combine(fixture.Root, "receipt.json");
+
+        var answer = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, MaxDoubled: 9, WriteReceipt: receipt), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        Assert.False(answer.Value!.Green, answer.Value.Json);
+        Assert.False(File.Exists(receipt), answer.Value.Json);
+        var held = JsonNode.Parse(answer.Value.Json)!["gateHold"]!.GetValue<string>();
+        Assert.Contains("have no reading after this change: silent.", held, StringComparison.Ordinal);
+        Assert.Contains("--select open", held, StringComparison.Ordinal);
+        Assert.Contains("--refresh-report --expect-open", held, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AListedWordThatNowHasAReadingIsReportedAsNoLongerOpenAndHoldsNothing()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("silent", [], []), Word("fixed", [1], [1])],
+            memberships: Gold("silent", "fixed"), open: ["silent\topen", "fixed\topen"]);
+
+        var answer = ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal), TestActors.Person);
+
+        Assert.True(answer.Succeeded, answer.Refusal?.Message);
+        var summary = JsonNode.Parse(answer.Value!.Json)!;
+        Assert.Equal("green", summary["gate"]!["state"]!.GetValue<string>());
+        Assert.Equal(1, summary["counts"]!["noLongerOpen"]!.GetValue<int>());
+        Assert.Equal("fixed", summary["top"]!["noLongerOpen"]!["words"]![0]!.GetValue<string>());
+    }
+
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Gold(params string[] words) => inputs => inputs with
     {
         Cases = [.. inputs.Cases.Select(planned => words.Contains(planned.Word)

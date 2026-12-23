@@ -257,10 +257,15 @@ public static class ProposalTrialReads
         var (expectations, problem) = Expectations(request);
         if (problem is not null) return new(null, null, false, false, problem);
         var gate = ((AvailableTrialResult)read.Value).Gate?.Reason;
-        var unmeasured = TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null;
+        // Expected rows and limits say nothing about a word with no reading, so a check cannot pass over its hold.
+        var open = report.OpenWords is { Count: > 0 } words ? TrialGateEvaluation.OpenReason(words)
+            : TrialGateEvaluation.HoldsOnUnjudgedOpenWords(gate) ? gate : null;
+        var holds = new[] { TrialGateEvaluation.HoldsOnMeasurement(gate) ? gate : null, open }.OfType<string>()
+            .Distinct(StringComparer.Ordinal).ToArray();
+        var gateHold = holds.Length == 0 ? null : string.Join(" ", holds);
         var delta = TrialReadingDelta.Check(new ReadTrialDeltaRequest(request.ProjectPath, JobId: report.Pins.TrialJobId), expectations!, actor,
             new ManifestOptions(false, request.KeepCase), request.WriteReceipt, null, bounded ? Vet : null,
-            withholdReceipt: unmeasured is not null || report.DroppedGrammar is { IsClean: false });
+            withholdReceipt: gateHold is not null || report.DroppedGrammar is { IsClean: false });
         if (!delta.Succeeded) return new(null, null, false, false, delta.Refusal);
         var body = ProjectionJson.ToNode(delta.Value!)!.AsObject();
         foreach (var key in new[] { "classes", "manifests", "groups", "remapped" }) body.Remove(key);
@@ -274,12 +279,12 @@ public static class ProposalTrialReads
         // The report's own gate, which a file holding only this line would otherwise not say.
         if (report.Gate is { } own)
             body["gate"] = new JsonObject { ["state"] = own.State.Name(), ["reason"] = own.Reason };
-        if (unmeasured is not null)
+        if (gateHold is not null)
         {
-            body["gateHold"] = unmeasured;
-            summary["gateHold"] = unmeasured;
+            body["gateHold"] = gateHold;
+            summary["gateHold"] = gateHold;
         }
-        var green = unmeasured is null && state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
+        var green = gateHold is null && state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
         return new(body, summary, green, delta.Value.Receipt is not null, null);
     }
 
@@ -435,6 +440,7 @@ public static class ProposalTrialReads
             ["expectedLosses"] = Count(gate?["expectedLosses"]), ["stopped"] = report["stoppedWordsTotal"]?.GetValue<long>() ?? Count(report["stoppedWords"]),
             ["held"] = Count(report["heldWords"]), ["heldWaived"] = Count(report["heldWaivedWords"]),
             ["open"] = Count(report["openWords"]), ["openWaived"] = Count(report["openWaivedWords"]),
+            ["noLongerOpen"] = Count(report["declaredOpenButRead"]),
             ["incomplete"] = report["summary"]?["incomplete"]?.DeepClone(), ["flags"] = report["summary"]?["flags"]?.DeepClone(),
         };
         if (facts is not null && summary["counts"] is JsonObject counted)
@@ -459,6 +465,7 @@ public static class ProposalTrialReads
             ["unexpectedLosses"] = Words(gate?["unexpectedLosses"]), ["stopped"] = Words(report["stoppedWords"]),
             ["lost"] = Words(report["losses"]?["newNoParseWords"]).Concat(Words(report["losses"]?["newApprovedLossWords"])).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
             ["held"] = Words(report["heldWords"]), ["open"] = Words(report["openWords"]),
+            ["noLongerOpen"] = Words(report["declaredOpenButRead"]),
         };
         if (facts is not null)
         {

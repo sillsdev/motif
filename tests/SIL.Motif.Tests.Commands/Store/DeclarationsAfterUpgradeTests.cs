@@ -182,6 +182,21 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
             "The backup made by this upgrade has them if the old store did.", note, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AWordDeclaredOpenAtTheStartIsReadFromTheReportWhenItsTrialJobIsGone()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Saved(old, "r", "purged", "p-open", "2026-03-02T10:00:00Z",
+                new { openWaivedWords = new[] { "kimya\tno root yet" } });
+
+        OpenCurrent();
+
+        var block = Assert.Single(Blocks(Assert.Single(Notes())));
+        Assert.Equal(StayOpen + AtStart("2026-03-02"), block.Key);
+        Assert.Equal(["kimya\tno root yet"], block.Value);
+    }
+
     private const string NotListed = "; a newer report of this Trial does not list it";
 
     [Fact]
