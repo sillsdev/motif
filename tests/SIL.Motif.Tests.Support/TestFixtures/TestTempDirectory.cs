@@ -14,8 +14,7 @@ namespace SIL.Motif.Tests.TestFixtures;
 /// <para>
 /// The first use in a process points <c>MOTIF_TEMP_ROOT</c> at <see cref="RunRoot"/>, so <c>MachineScope.TempRoot</c>
 /// in the test process, and in the CLI and runner processes it starts with their environment, lands under that root
-/// without mutating <c>TMPDIR</c>, <c>TMP</c> or <c>TEMP</c> (except during a coverage-map build, where coverlet's
-/// child tracker reads <c>Path.GetTempPath()</c>). On Linux, when <see cref="OriginalTempPath"/> is not already under
+/// without mutating <c>TMPDIR</c>, <c>TMP</c> or <c>TEMP</c>. On Linux, when <see cref="OriginalTempPath"/> is not already under
 /// <c>/dev/shm</c>, <see cref="ScratchBase"/> is <c>/dev/shm</c> so test scratch stays off SSD: the process waits
 /// up to <see cref="ScratchWaitLimit"/> for it to be writable with at least 512 MiB free and <c>MemAvailable</c> at
 /// least 4 GiB, then ends the process with the figures, which the test console shows as the reason. Only
@@ -94,12 +93,7 @@ public sealed class TestTempDirectory : IDisposable
         Directory.CreateDirectory(RunRoot);
         var nowUtc = DateTime.UtcNow;
         SweepDeadRoots(OriginalTempPath, RunRoot, StartTicksOfProcess, nowUtc, MinimumAge);
-        // Redirect OS temp only during a coverage-map build so coverlet child hits land inside RunRoot.
-        string[] variables = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable))
-            ? [MotifSettings.TempRoot]
-            : ["TMPDIR", "TMP", "TEMP", MotifSettings.TempRoot];
-        foreach (string variable in variables)
-            Environment.SetEnvironmentVariable(variable, RunRoot);
+        Environment.SetEnvironmentVariable(MotifSettings.TempRoot, RunRoot);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteTree(RunRoot);
         System.Runtime.Loader.AssemblyLoadContext.Default.Unloading += _ => DeleteTree(RunRoot);
     }

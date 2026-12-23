@@ -21,17 +21,10 @@ public sealed class TestTempDirectoryTests
         Assert.StartsWith("motif-tests-" + Environment.ProcessId + "-", Path.GetFileName(TestTempDirectory.RunRoot), StringComparison.Ordinal);
 
         var systemTemp = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.GetTempPath()));
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(ShardedTestFramework.CoverageMapVariable)))
-        {
-            Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.OriginalTempPath), systemTemp);
-            Assert.NotEqual(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot), systemTemp);
-            foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
-                Assert.NotEqual(TestTempDirectory.RunRoot, Environment.GetEnvironmentVariable(variable));
-        }
-        else
-        {
-            Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot), systemTemp);
-        }
+        Assert.Equal(Path.TrimEndingDirectorySeparator(TestTempDirectory.OriginalTempPath), systemTemp);
+        Assert.NotEqual(Path.TrimEndingDirectorySeparator(TestTempDirectory.RunRoot), systemTemp);
+        foreach (var variable in new[] { "TMPDIR", "TMP", "TEMP" })
+            Assert.NotEqual(TestTempDirectory.RunRoot, Environment.GetEnvironmentVariable(variable));
     }
 
     [Fact]
