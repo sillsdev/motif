@@ -109,7 +109,6 @@ public sealed class MotifDataPathsTests
         Assert.Equal(Path.Combine(workerRoot, "assessment-runs"), MotifDataPaths.AssessmentRuns(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "assessment-sources"), MotifDataPaths.AssessmentSources(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "baselines"), MotifDataPaths.Baselines(workerRoot));
-        Assert.Equal(Path.Combine(workerRoot, "after-grammars"), MotifDataPaths.AfterGrammars(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "pangloss"), MotifDataPaths.PanGloss(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "pangloss", "work"), MotifDataPaths.PanGlossWork(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "pangloss", "markers"), MotifDataPaths.PanGlossMarkers(workerRoot));

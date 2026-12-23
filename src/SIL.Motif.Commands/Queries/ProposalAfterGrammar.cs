@@ -7,10 +7,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
-using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
-using SIL.Motif.Runner.AppliedLog;
-using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -26,19 +23,17 @@ namespace SIL.Motif.Commands.Queries;
 /// </summary>
 internal sealed class ProposalAfterGrammar : IDisposable
 {
-    private readonly string? _scratchRoot;
-    private readonly AfterGrammarCache.Entry? _cached;
+    private readonly ProposedProject? _copy;
 
     private ProposalAfterGrammar(string fwDataPath, string rootDirectory, BaselineToken baseline, string tracedAgainst,
-        string builtFrom, string? scratchRoot, AfterGrammarCache.Entry? cached = null)
+        string builtFrom, ProposedProject? copy)
     {
-        _cached = cached;
         FwDataPath = fwDataPath;
         RootDirectory = rootDirectory;
         Baseline = baseline;
         TracedAgainst = tracedAgainst;
         BuiltFrom = builtFrom;
-        _scratchRoot = scratchRoot;
+        _copy = copy;
     }
 
     /// <summary>The saved project PanGloss reads.</summary>
@@ -57,10 +52,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
     internal string BuiltFrom { get; }
 
     /// <summary>Whether this is a Trial's own copy rather than a scratch build.</summary>
-    internal bool IsTrialCopy => _scratchRoot is null && _cached is null;
-
-    /// <summary>Whether this build was read from the cache rather than made by this call.</summary>
-    internal bool IsCacheHit { get; private init; }
+    internal bool IsTrialCopy => _copy is null;
 
     /// <summary>The Trial job whose copy this is, or null for a scratch build.</summary>
     internal string? TrialJobId { get; private init; }
@@ -104,14 +96,13 @@ internal sealed class ProposalAfterGrammar : IDisposable
 
     /// <summary>Resolves the after grammar: a Trial copy that is current, else a scratch build.</summary>
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, ProjectLocator project,
-        BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null,
-        bool useCache = true) =>
+        BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null) =>
         Resolve(database, current, project, proposalId, ReadLookup(database, project, proposalId), cancellationToken,
-            notice: notice, useCache: useCache);
+            notice);
 
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, BaselineRecord? current,
         ProjectLocator project, string proposalId, TrialCopyLookup lookup, CancellationToken cancellationToken,
-        AfterGrammarCaching? caching = null, Action<string>? notice = null, bool useCache = true)
+        Action<string>? notice = null)
     {
         var progress = notice ?? (_ => { });
         if (current is null) return TracedGrammar.NoBaseline<ProposalAfterGrammar>(project.FullFwDataPath);
@@ -144,84 +135,38 @@ internal sealed class ProposalAfterGrammar : IDisposable
                 { TrialJobId = trial.JobId });
         }
 
-        var intentDigest = IntentDigest.Compute(proposal);
-        caching ??= AfterGrammarCaching.Default;
-        var cache = useCache
-            ? AfterGrammarCache.ForBaseline(current.RootDirectory, caching.MaxBytes, caching.MaxEntries, caching.Clock)
-            : null;
-        string? key = null;
-        cache?.SweepOrphans();
-        if (cache is not null)
-        {
-            key = AfterGrammarCache.Key(intentDigest, prerequisites.Select(item => item.IntentDigest), current.Token,
-                caching.ParserIdentity, caching.BuildIdentity);
-            if (cache.TryGet(key) is { } hit)
-            {
-                progress($"Proposal {proposalId}: using its cached after grammar (key {key[..12]}).");
-                return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(hit.ProjectFile,
-                    Path.GetDirectoryName(hit.ProjectFile)!, current.Token, label,
-                    $"a scratch build of the Proposal's current content applied to a copy of Baseline {current.Token.BundleDigest}, " +
-                    $"kept from an earlier call; not the Trial copy, because {because}", null, hit) { IsCacheHit = true });
-            }
-        }
-
-        var scratchRoot = cache?.NewBuildDirectory() ??
-            MachineScope.Scratch("SIL.Motif.TraceAfter", Guid.NewGuid().ToString("N"));
+        ProposedProject? copy = null;
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            progress($"Proposal {proposalId}: building its after grammar (copy, load, apply, save); " +
-                (cache is null ? "not cached." : "cached for the next call."));
+            progress($"Proposal {proposalId}: building its after grammar (copy, load, apply, save).");
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var saved = Build(current, scratchRoot, proposal, prerequisites, cancellationToken);
+            using (Host.PanGloss.AssessmentRunLock.AcquireForBaseline(current.FwDataPath))
+                copy = ProposedProject.Open(current.FwDataPath, cancellationToken);
+            copy.Apply(proposal, prerequisites, cancellationToken);
+            copy.Close();
             progress($"Proposal {proposalId}: after grammar built in {clock.Elapsed.TotalSeconds:0.#} s.");
-            var built = $"a scratch build of the Proposal's current content applied to a copy of Baseline {current.Token.BundleDigest}; " +
-                $"not the Trial copy, because {because}";
-            if (cache is not null && key is not null &&
-                cache.Publish(key, scratchRoot, Path.GetRelativePath(scratchRoot, saved)) is { } entry)
-                return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(entry.ProjectFile,
-                    Path.GetDirectoryName(entry.ProjectFile)!, current.Token, label, built, null, entry));
-            return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(saved,
-                Path.GetDirectoryName(saved)!, current.Token, label, built, scratchRoot));
+            return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(copy.FwDataPath,
+                copy.RootDirectory, current.Token, label,
+                $"a scratch build of the Proposal's current content applied to a copy of Baseline {current.Token.BundleDigest}; " +
+                $"not the Trial copy, because {because}", copy));
         }
         catch (ProposalRefusalException exception)
         {
-            DeleteQuietly(scratchRoot);
+            copy?.Dispose();
             return Unavailable(proposalId, because, $"The Proposal does not apply to a copy of the Baseline ({exception.Code}): {exception.Message}");
         }
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
             or UnauthorizedAccessException)
         {
-            DeleteQuietly(scratchRoot);
+            copy?.Dispose();
             return Unavailable(proposalId, because, exception.Message);
         }
         catch
         {
-            DeleteQuietly(scratchRoot);
+            copy?.Dispose();
             throw;
         }
-    }
-
-    /// <summary>Builds the after state under the scratch folder; returns the saved project file.</summary>
-    private static string Build(BaselineRecord current, string scratchRoot, Contract.Model.Proposal proposal,
-        IReadOnlyList<FrozenProposalRevision> prerequisites, CancellationToken cancellationToken)
-    {
-        var loader = new FwDataProjectLoader();
-        var cache = new ScratchCacheFactory(loader).CreateFromFileCopy(current.FwDataPath, scratchRoot,
-            coordinateProjectFile: false, cancellationToken);
-        using var scratch = DryRunScratch.Adopt(cache, $"after-state trace copy under {scratchRoot}");
-        var applied = ProjectAppliedLog.ReadAll(scratch.PeekCache()).Select(entry => entry.ProposalId).ToArray();
-        var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
-            prerequisites.Select(item => item.Validate()).ToArray(), applied);
-        ProposalDryRunner.Run(scratch, plan, cancellationToken: cancellationToken);
-        loader.Save(cache);
-        var saved = MachineScope.FullPath(cache.ProjectId.Path);
-        // LibLCM writes a sibling .bak copy on Save; drop it before publishing or retaining the scratch folder.
-        var backup = Path.ChangeExtension(saved, ".bak");
-        try { if (File.Exists(backup)) File.Delete(backup); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-        return saved;
     }
 
     private static CommandOutcome<ProposalAfterGrammar> Unavailable(string proposalId, string because, string detail) =>
@@ -233,16 +178,5 @@ internal sealed class ProposalAfterGrammar : IDisposable
             new Dictionary<string, string> { ["proposalId"] = proposalId }));
 
     /// <inheritdoc />
-    public void Dispose()
-    {
-        if (_scratchRoot is not null) DeleteQuietly(_scratchRoot);
-        _cached?.Dispose();
-    }
-
-    private static void DeleteQuietly(string path)
-    {
-        try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
+    public void Dispose() => _copy?.Dispose();
 }

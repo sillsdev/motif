@@ -200,7 +200,7 @@ public class ScratchCacheFactory
             if (ProjectApplyLease.IsLeaseFile(file)) continue;
             // The paired Motif store is owned separately; a scratch cache only needs FieldWorks files.
             if (IsMotifStoreFile(file, projectName)) continue;
-            // LibLCM backup files are stale copies that bloat scratch and cached after-grammars.
+            // LibLCM backup files are stale copies that bloat scratch copies.
             if (file.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) continue;
             using var startup = coordinateProjectFile && file.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase)
                 ? ProjectStartupGate.Enter(file, cancellationToken, sourceIndex: true) : null;

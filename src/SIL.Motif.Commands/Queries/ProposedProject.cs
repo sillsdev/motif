@@ -82,6 +82,9 @@ internal sealed class ProposedProject : IDisposable
         File.Delete(Path.ChangeExtension(FwDataPath, ".bak"));
     }
 
+    /// <summary>Releases the opened copy and keeps its files, for a caller that only reads them from here on.</summary>
+    internal void Close() => _scratch.Dispose();
+
     /// <inheritdoc />
     public void Dispose()
     {
