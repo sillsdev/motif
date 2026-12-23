@@ -750,7 +750,7 @@ public static partial class ProposalCommands
                 var wasReopened = repository.DiscardDraft(request.DraftName, draft.ProposalJson,
                     DraftDiscardTrials.Remover(database, project, removedTrials), emptyDraftId);
                 if (!wasReopened) Review.ReviewMarks.ClearAll(database, draft.ProposalId.Value);
-                TrialScratchRetention.DeleteJobs(removedTrials);
+                TrialScratchRetention.DeleteJobs(removedTrials, ProjectWorkspaceKey.Compute(project));
 
                 return CommandOutcome<DraftDiscardedResponse>.Success(
                     new DraftDiscardedResponse(request.DraftName, wasReopened));

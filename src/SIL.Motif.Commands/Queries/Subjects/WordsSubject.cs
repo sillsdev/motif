@@ -81,7 +81,7 @@ internal sealed record WordsStore(
         {
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
             if (baseline is null || !File.Exists(baseline.FwDataPath)) return CommandOutcome<IReadOnlyList<string>>.Success([]);
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            using var reader = BaselineReadScope.Open(baseline.FwDataPath);
             return CommandOutcome<IReadOnlyList<string>>.Success(FormSegmentation.Graphemes(reader.Cache));
         }).Value ?? [];
 
@@ -116,7 +116,7 @@ internal sealed record WordsStore(
                     "The exact Baseline file is unavailable. Capture a new Baseline to read its analyses."));
             var liveSave = File.Exists(located.FullFwDataPath)
                 ? new DateTimeOffset(File.GetLastWriteTimeUtc(located.FullFwDataPath), TimeSpan.Zero) : (DateTimeOffset?)null;
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            using var reader = BaselineReadScope.Open(baseline.FwDataPath);
             var decomposed = forms.ToDictionary(form => form, form => form.Normalize(NormalizationForm.FormD), StringComparer.Ordinal);
             var context = BaselineWordContext.Read(reader.Cache, SavedProjectNavigation.Read(located.FullFwDataPath, baseline.Token.ProjectIdentity),
                 [.. decomposed.Values.Distinct(StringComparer.Ordinal)]);
@@ -293,6 +293,8 @@ internal static class WordsSubject
             if (declared is null) return Refuse(problem!, expectFlag, [], expectNext);
             declaredChanges = declared;
         }
+        // Reads share one Baseline load, released before a grammar is built or parsed to bound peak memory.
+        using var baselineReads = BaselineReadScope.Begin();
         var source = Source(request);
         if (!source.Succeeded) return CommandOutcome<JsonObject>.Refused(source.Refusal!);
         var (corpusPath, label, needsTexts, textIds, examples) = source.Value!;
@@ -324,89 +326,80 @@ internal static class WordsSubject
             WordsGuides? guides = null;
             if (wantsGuide)
             {
+                if (request.At is not (null or QueryState.BaselineText)) BaselineReadScope.ReleaseActiveCache();
                 var read = store.Guides(request.ProjectPath!, request.At, cancellationToken);
                 if (!read.Succeeded) return CommandOutcome<JsonObject>.Refused(read.Refusal!);
                 guides = read.Value!;
                 if (GuideSubject.Unknown(guides.Index, request.Where, "guide") is { } noSection) return CommandOutcome<JsonObject>.Refused(noSection);
             }
             var parseRead = request.At is not null && (withParse || wantsPattern || NamesParse(request));
-            // A no-limit parse read parses in growing chunks and stops once the budget is full.
-            var chunks = limit is null && output is null && !all && group.Count == 0 && parseRead ? new[] { 25, 50, 100, ResultPaging.MaxLimit } : [limit ?? ResultPaging.MaxLimit];
-            CommandOutcome<JsonObject> Attempt(int rowsWanted)
+            // The engine is asked once for as many rows as a page can hold, and Page cuts them to the read budget.
+            var rowsWanted = limit ?? ResultPaging.MaxLimit;
+            var forms = new CorpusFormsRequest(corpusPath, string.IsNullOrWhiteSpace(request.Where) ? null : WordsAnswer.EngineWhere(request.Where),
+                FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, rowsWanted + offset) + 1, ProjectPath: request.ProjectPath,
+                GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
+                Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
             {
-                var forms = new CorpusFormsRequest(corpusPath, string.IsNullOrWhiteSpace(request.Where) ? null : WordsAnswer.EngineWhere(request.Where),
-                    FoldCase: request.FoldCase, Limit: all || group.Count > 0 ? int.MaxValue : Math.Max(1, rowsWanted + offset) + 1, ProjectPath: request.ProjectPath,
-                    GroupBy: group.Count == 0 ? null : string.Join(',', group.Select(WordsAnswer.EngineColumn)), Sum: "tokens", Sample: sample, Seed: seed,
-                    Twin: request.Twin is { Count: > 0 } ? request.Twin : null, NoWait: request.NoWait, At: request.At, Vs: request.Vs)
+                ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, GlossWritingSystems = glossWritingSystems, Signature = request.Signature, ReadParse = parseRead, WithParse = withParse, LazyRows = output is not null, Dispositions = dispositions, Guides = guides?.ByWord,
+                PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
+                WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
+                WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
+                WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
+            };
+            if (request.At is not null || request.Vs is not null) BaselineReadScope.ReleaseActiveCache();
+            var outcome = engine is null
+                ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
+                : engine(forms);
+            if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
+            if (output is not null)
+                return WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
+                    group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken);
+            var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
+            if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
+                for (var index = 0; index < engineRows.Count; index++)
+                    engineRows[index]![WordsAnswer.ParsePreset] = outcome.Value.Rows[index].Parse is { } parse ? ParseJson.Of(parse, parseInfo.GlossWritingSystems) : null;
+            if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
+                for (var index = 0; index < readingRows.Count; index++)
                 {
-                    ApprovedVs = true, ExportVs = true, WithExport = output?.Format == WordsExportFormat.FormatName, GlossWritingSystems = glossWritingSystems, Signature = request.Signature, ReadParse = parseRead, WithParse = withParse, LazyRows = output is not null, Dispositions = dispositions, Guides = guides?.ByWord,
-                    PatternOf = wantsPattern ? readingsOf => [.. guides!.Patterns.Cover(readingsOf.Readings).Select(pattern => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pattern.Id).Value)] : null,
-                    WithCause = WordsAnswer.Names(plainSelect, ReadingColumns.Cause) || WordsAnswer.Names(plainSelect, ReadingColumns.CauseDetail),
-                    WithMorphSeq = WordsAnswer.Names(plainSelect, ReadingColumns.MorphSeq),
-                    WithAmbiguity = WordsAnswer.Names(plainSelect, ReadingColumns.Ambiguity) || WordsAnswer.Names(plainSelect, ReadingColumns.AmbiguityIds),
-                };
-                var outcome = engine is null
-                    ? CorpusQueryCommand.Forms(forms, actor, JobRunnerLaunchOptions.ResolveParserPath(), cancellationToken, (Action<string>?)null)
-                    : engine(forms);
-                if (!outcome.Succeeded) return CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
-                if (output is not null)
-                    return WordsOutStream.Write(outcome.Value!, request, output, offset, label, needsTexts, examples, textSet, examplesHeader,
-                        group, withParse, presets, chosenPresets, plainSelect, declaredChanges, store, actor, cancellationToken);
-                var response = ProjectionJson.ToNode(outcome.Value!)!.AsObject();
-                if (withParse && response["rows"] is JsonArray engineRows && engineRows.Count == outcome.Value!.Rows.Count && outcome.Value.ParseInfo is { } parseInfo)
-                    for (var index = 0; index < engineRows.Count; index++)
-                        engineRows[index]![WordsAnswer.ParsePreset] = outcome.Value.Rows[index].Parse is { } parse ? ParseJson.Of(parse, parseInfo.GlossWritingSystems) : null;
-                if ((forms.WithCause || forms.WithMorphSeq || forms.WithAmbiguity) && response["rows"] is JsonArray readingRows && readingRows.Count == outcome.Value!.Rows.Count)
-                    for (var index = 0; index < readingRows.Count; index++)
-                    {
-                        var forRow = outcome.Value.Rows[index];
-                        if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
-                        if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
-                        if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
-                        if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
-                        if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
-                    }
-                if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
-                    for (var index = 0; index < patternRows.Count; index++)
-                        patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
-                if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = examples ? "examples" : "texts";
-                var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
-                if (textSet is not null) header["texts"] = textSet.Header();
-                if (examplesHeader is not null) header["examples"] = examplesHeader;
-                if (request.At is not null) header["at"] = request.At;
-                if (request.Vs is not null) header["vs"] = request.Vs;
-                if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                if (request.Signature is not null) header["signature"] = request.Signature;
-                if (withParse && outcome.Value!.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
-                if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
-                var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? string.Join(',', subject.DefaultSelect) : plainSelect;
-                var reshaped = WordsAnswer.Reshape(response, group, header);
-                if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
-                {
-                    var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
-                    WordsAnswer.AddShape(reshaped, graphemes);
-                    if (graphemes.Count == 0)
-                        reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
+                    var forRow = outcome.Value.Rows[index];
+                    if (forRow.Cause is not null) readingRows[index]!["cause"] = forRow.Cause;
+                    if (forRow.CauseDetail is not null) readingRows[index]!["causeDetail"] = forRow.CauseDetail;
+                    if (forRow.Ambiguity is not null) readingRows[index]!["ambiguity"] = forRow.Ambiguity;
+                    if (forRow.AmbiguityIds is not null) readingRows[index]!["ambiguityIds"] = JsonSerializer.SerializeToNode(forRow.AmbiguityIds);
+                    if (forRow.MorphSeq is not null) readingRows[index]!["morphSeq"] = JsonSerializer.SerializeToNode(forRow.MorphSeq);
                 }
-                if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
-                var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
-                if (!arranged.Succeeded) return arranged;
-                var answer = arranged.Value!;
-                if (presets)
-                {
-                    var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, limit ?? rowsWanted, paged: true);
-                    if (!joined.Succeeded) return joined;
-                }
-                return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit, limit is null ? rowsWanted : null));
-            }
-            CommandOutcome<JsonObject> page = Attempt(chunks[0]);
-            for (var step = 1; step < chunks.Length && page.Succeeded && page.Value!["nextCursor"] is not null; step++)
+            if (wantsPattern && response["rows"] is JsonArray patternRows && patternRows.Count == outcome.Value!.Rows.Count)
+                for (var index = 0; index < patternRows.Count; index++)
+                    patternRows[index]![PatternColumn] = new JsonArray([.. SIL.Motif.Host.Gdr.GuidePatternRules.Cell(outcome.Value.Rows[index].Pattern ?? []).Select(id => (JsonNode)id)]);
+            if (needsTexts && response["corpus"] is JsonObject corpus) corpus["source"] = examples ? "examples" : "texts";
+            var header = new JsonObject { ["subject"] = subject.Name, ["in"] = label };
+            if (textSet is not null) header["texts"] = textSet.Header();
+            if (examplesHeader is not null) header["examples"] = examplesHeader;
+            if (request.At is not null) header["at"] = request.At;
+            if (request.Vs is not null) header["vs"] = request.Vs;
+            if (outcome.Value!.VsExport is { } vsExport) header["vsExport"] = JsonSerializer.SerializeToNode(vsExport, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            if (request.Signature is not null) header["signature"] = request.Signature;
+            if (withParse && outcome.Value!.ParseInfo is { } parseHeader) header["parseInfo"] = parseHeader.ToJson();
+            if (outcome.Value!.ParseLimits is { } parseLimits) header["parseLimits"] = ProjectionJson.ToNode(parseLimits);
+            var selected = (presets || withParse) && string.IsNullOrWhiteSpace(plainSelect) ? string.Join(',', subject.DefaultSelect) : plainSelect;
+            var reshaped = WordsAnswer.Reshape(response, group, header);
+            if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
             {
-                var shown = (page.Value["rows"] as JsonArray)?.Count ?? 0;
-                if (shown < chunks[step - 1]) break;
-                page = Attempt(chunks[step]);
+                var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
+                WordsAnswer.AddShape(reshaped, graphemes);
+                if (graphemes.Count == 0)
+                    reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
             }
-            return page;
+            if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
+            var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
+            if (!arranged.Succeeded) return arranged;
+            var answer = arranged.Value!;
+            if (presets)
+            {
+                var joined = JoinAnalyses(answer, request.ProjectPath!, store, chosenPresets, offset, rowsWanted, paged: true);
+                if (!joined.Succeeded) return joined;
+            }
+            return CommandOutcome<JsonObject>.Success(WordsAnswer.Page(answer, group.Count > 0, offset, limit));
         }
         finally
         {
@@ -551,7 +544,11 @@ internal static class WordsSubject
         if (!located.Succeeded) return CommandOutcome<TextsRead>.Refused(located.Refusal!);
         var made = folder;
         var saved = named is { Count: > 0 } ? null : QueryTexts.ReadDefault(projectPath);
-        return ProjectStoreCommand.RunOperation(projectPath, () => ProjectReadCache.ReadSaved(located.Value!, (copy, cache) =>
+        var fwdata = located.Value!.FullFwDataPath;
+        var baseline = ProjectStoreCommand.ReadExisting(projectPath, CommandOutcome<BaselineRecord?>.Success(null), (database, project) =>
+            CommandOutcome<BaselineRecord?>.Success(new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))));
+        return ProjectStoreCommand.RunOperation(projectPath, () => ProjectReadCache.ReadCurrent(located.Value!,
+            baseline.Succeeded ? baseline.Value : null, File.GetLastWriteTimeUtc(fwdata).Ticks, (cache, savedTicks) =>
         {
             var set = QueryTexts.Resolve(cache, projectPath, saved, named);
             if (!set.Succeeded) return CommandOutcome<TextsRead>.Refused(set.Refusal!);

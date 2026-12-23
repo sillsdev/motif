@@ -435,7 +435,7 @@ public static class ProjectStoreCommand
     private const string StorageFailureMessage = "The project could not access required storage.";
 
     // BUSY, LOCKED, PROTOCOL and IOERR clear when storage recovers, so a caller may retry them.
-    private static Refusal StoreRefusal(Exception exception, string ioCode, string fwDataPath) => exception switch
+    internal static Refusal StoreRefusal(Exception exception, string ioCode, string fwDataPath) => exception switch
     {
         MotifStoreUpgradeFailedException failure => UpgradeFailedRefusal(failure, fwDataPath),
         MotifStoreVersionException version => new Refusal(

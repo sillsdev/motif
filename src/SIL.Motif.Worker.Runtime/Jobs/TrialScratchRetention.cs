@@ -5,6 +5,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Worker.Jobs;
@@ -21,7 +22,7 @@ internal static class TrialScratchRetention
         var proposals = ProposalStatuses(database);
         var protectedJobs = ReviewReportRetention.ProtectedTrialJobs(database);
         var candidates = jobs.Where(job => job.JobId == currentJobId || JobStateMachine.IsTerminal(job.Status))
-            .Where(job => Directory.Exists(TrialScratchPath.ForJob(job.JobId)))
+            .Where(job => IsOwn(TrialScratchPath.ForJob(job.JobId), workspaceKey))
             .Where(job => !protectedJobs.Contains(job.JobId))
             .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
             .ThenByDescending(job => job.JobId, StringComparer.Ordinal).ToArray();
@@ -32,6 +33,10 @@ internal static class TrialScratchRetention
             TryDelete(TrialScratchPath.ForJob(job.JobId));
         TrySweepReviewInputs(database);
     }
+
+    // An unmarked folder has no owner to delete it for, so only the age sweep removes it.
+    private static bool IsOwn(string directory, string workspaceKey) =>
+        Directory.Exists(directory) && TrialScratchPath.OwnerOf(directory) == workspaceKey;
 
     private static Dictionary<string, string> ProposalStatuses(MotifDatabase database)
     {
@@ -76,14 +81,15 @@ internal static class TrialScratchRetention
         return jobs;
     }
 
-    internal static void DeleteJobs(IEnumerable<string> jobIds)
+    internal static void DeleteJobs(IEnumerable<string> jobIds, string workspaceKey)
     {
-        foreach (var jobId in jobIds) TryDelete(TrialScratchPath.ForJob(jobId), markIfBusy: true);
+        foreach (var directory in jobIds.Select(TrialScratchPath.ForJob).Where(folder => IsOwn(folder, workspaceKey)))
+            TryDelete(directory, markIfBusy: true);
     }
 
     internal static void DeleteProposal(MotifDatabase database, CanonicalId proposalId)
     {
-        try { DeleteJobs(JobsForProposal(database, proposalId)); }
+        try { DeleteJobs(JobsForProposal(database, proposalId), ProjectWorkspaceKey.Compute(database.Project)); }
         catch (Microsoft.Data.Sqlite.SqliteException) { }
         TrySweepReviewInputs(database);
     }
@@ -126,38 +132,54 @@ internal static class TrialScratchRetention
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return;
-        var active = new HashSet<string>(StringComparer.Ordinal);
-        var known = new HashSet<string>(StringComparer.Ordinal);
-        var kept = new HashSet<string>(StringComparer.Ordinal);
+        // Keyed by owner too: a copied store carries job ids, and its records must not decide the original's folder.
+        var swept = new HashSet<string>(StringComparer.Ordinal);
+        var active = new HashSet<(string Owner, string Name)>();
+        var known = new HashSet<(string Owner, string Name)>();
+        var keepable = new List<(string Owner, string Name, string CreatedUtc, string JobId)>();
         foreach (var (database, workspaceKey) in projects)
         {
+            swept.Add(workspaceKey);
             var jobs = new JobRepository(database).ListByProjectAndKind(workspaceKey, TrialJobHandler.TrialKind);
             var proposals = ProposalStatuses(database);
             var protectedJobs = ReviewReportRetention.ProtectedTrialJobs(database);
-            foreach (var jobId in protectedJobs) active.Add(Path.GetFileName(TrialScratchPath.ForJob(jobId)));
+            (string Owner, string Name) Key(string jobId) =>
+                (workspaceKey, Path.GetFileName(TrialScratchPath.ForJob(jobId)));
+            foreach (var jobId in protectedJobs) active.Add(Key(jobId));
             foreach (var job in jobs)
             {
-                var name = Path.GetFileName(TrialScratchPath.ForJob(job.JobId));
-                known.Add(name);
-                if (!JobStateMachine.IsTerminal(job.Status) || protectedJobs.Contains(job.JobId)) active.Add(name);
+                known.Add(Key(job.JobId));
+                if (!JobStateMachine.IsTerminal(job.Status) || protectedJobs.Contains(job.JobId)) active.Add(Key(job.JobId));
             }
-            foreach (var job in jobs.Where(job => JobStateMachine.IsTerminal(job.Status) && CanKeep(job, proposals))
-                         .Where(job => Directory.Exists(Path.Combine(root, Path.GetFileName(TrialScratchPath.ForJob(job.JobId)))))
-                         .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
-                         .ThenByDescending(job => job.JobId, StringComparer.Ordinal).Take(MaximumCount()))
-                kept.Add(Path.GetFileName(TrialScratchPath.ForJob(job.JobId)));
+            keepable.AddRange(jobs.Where(job => JobStateMachine.IsTerminal(job.Status) && CanKeep(job, proposals))
+                .Where(job => Directory.Exists(Path.Combine(root, Key(job.JobId).Name)))
+                .Select(job => (workspaceKey, Key(job.JobId).Name, job.CreatedUtc, job.JobId)));
         }
+
+        // An owner that no swept store answers to (a moved project, a damaged marker) counts as no owner.
+        string? Owner(string directory) =>
+            TrialScratchPath.OwnerOf(directory) is { } recorded && swept.Contains(recorded) ? recorded : null;
+        var kept = keepable.GroupBy(job => job.Owner)
+            .SelectMany(project => project
+                .Where(job => (Owner(Path.Combine(root, job.Name)) ?? job.Owner) == job.Owner)
+                .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
+                .ThenByDescending(job => job.JobId, StringComparer.Ordinal).Take(MaximumCount()))
+            .Select(job => (job.Owner, job.Name)).ToHashSet();
 
         var cutoff = (nowUtc ?? DateTime.UtcNow) - (maximumAge ?? MaximumAge());
         foreach (var directory in Directory.EnumerateDirectories(root))
         {
             var name = Path.GetFileName(directory);
-            if (name.Length != 64 || name.Any(character => !Uri.IsHexDigit(character)) || active.Contains(name)) continue;
+            if (name.Length != 64 || name.Any(character => !Uri.IsHexDigit(character))) continue;
             try
             {
                 if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
-                if (IsMarkedForDeletion(directory) || (!kept.Contains(name) &&
-                    (known.Contains(name) || Directory.GetLastWriteTimeUtc(directory) < cutoff))) TryDelete(directory);
+                var owner = Owner(directory);
+                bool Named(HashSet<(string Owner, string Name)> set) =>
+                    owner is null ? set.Any(entry => entry.Name == name) : set.Contains((owner, name));
+                if (Named(active)) continue;
+                if (IsMarkedForDeletion(directory) || (!Named(kept) && ((owner is not null && Named(known)) ||
+                    Directory.GetLastWriteTimeUtc(directory) < cutoff))) TryDelete(directory);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Projects;
 using System.Text.Json;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
@@ -72,7 +73,7 @@ public static class ProposalLifecycleCommand
             Review.ReviewMarks.ClearAll(connection, transaction, id);
             ProposalDeletion.Delete(connection, transaction, record.ProposalId);
             transaction.Commit();
-            TrialScratchRetention.DeleteJobs(trials.Select(job => job.JobId));
+            TrialScratchRetention.DeleteJobs(trials.Select(job => job.JobId), ProjectWorkspaceKey.Compute(project));
             TrialScratchRetention.TrySweepReviewInputs(database);
         }
         catch (ProposalRetainedByExampleSetException exception)

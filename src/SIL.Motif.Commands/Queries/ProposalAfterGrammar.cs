@@ -92,7 +92,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
 
     private static TrialCopyLookup ReadLookup(MotifDatabase database, ProjectLocator project, string proposalId) =>
         new(Trials.LatestFor(database, project, proposalId),
-            jobId => TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)));
+            jobId => TrialScratchPath.ProjectFileForJob(jobId, ProjectWorkspaceKey.Compute(project)));
 
     /// <summary>Resolves the after grammar: a Trial copy that is current, else a scratch build.</summary>
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, ProjectLocator project,

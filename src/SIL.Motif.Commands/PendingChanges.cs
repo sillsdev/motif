@@ -1399,9 +1399,9 @@ public static class PendingChanges
             ComputeFitSummary(cache, draft, changes, provenance, currentBaseline?.Token);
 
         IReadOnlyList<ChangeFit> ComputeTrialFit(EvidenceSet set) => TrialFitMemo.GetOrCompute(proposalId!, revision,
-            set.Origin.JobId, set.Origin.JobId is { } job && TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(job)) is not null,
+            set.Origin.JobId, set.Origin.JobId is { } job && TrialScratchPath.ProjectFileForJob(job, ProjectWorkspaceKey.Compute(project)) is not null,
             () => ComputeFitSummary(draft, changes, provenance, ChangeFitPreflight.Check(
-                ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)), set, null)));
+                ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft)), set, null, ProjectWorkspaceKey.Compute(project))));
     }
 
     private static EvidenceSet? TrialSetFor(MotifDatabase database, ProjectLocator project, string proposalId)

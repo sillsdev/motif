@@ -208,7 +208,7 @@ internal sealed class CorpusStates : IDisposable
         {
             case QueryStateKind.Trial:
             {
-                var copy = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(state.Value));
+                var copy = TrialScratchPath.ProjectFileForJob(state.Value, ProjectWorkspaceKey.Compute(project));
                 if (copy is null)
                     return Fail(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         $"Trial {state.Value} kept no copy: it was cleared, or never ran. Run the Trial again to bring its details back."));

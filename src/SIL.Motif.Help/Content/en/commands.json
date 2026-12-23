@@ -3034,7 +3034,7 @@
   },
   "project copy": {
     "title": "Copy a project",
-    "description": "Copies a project's saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new path and captures a Baseline there, so the copy reads at once. The copy has its own Motif store and tag, and carries no Proposal, Draft or Trial.",
+    "description": "Copies a project's saved .fwdata, WritingSystemStore, SharedSettings and .motif.toml to a new path and captures a Baseline there, so the copy reads at once. The copy has its own Motif store and tag, and carries no Proposal, Draft or Trial. With --with-store the copy gets the source's store instead, without an upgrade or a Baseline, for trying a change on real records.",
     "source": "Hand-written from the project copy contract and command behavior."
   },
   "project export": {

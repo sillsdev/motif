@@ -675,7 +675,8 @@ public static class JobCommands
                     return CommandOutcome<JobStatusResponse>.Refused(invalidCursor);
                 if (request.Limit is { } asked && !ResultPaging.IsValid(invocationOffset, asked))
                     return CommandOutcome<JobStatusResponse>.Refused(ReadPaging.InvalidLimit());
-                invocations = PanGlossInvocationStore.Read(request.JobId, invocationOffset, request.Limit);
+                if (!PanGlossInvocationStore.IsForeign(request.JobId, ProjectWorkspaceKey.Compute(project)))
+                    invocations = PanGlossInvocationStore.Read(request.JobId, invocationOffset, request.Limit);
                 if (request.JobId == PanGlossInvocationStore.Unscoped)
                     return CommandOutcome<JobStatusResponse>.Success(new JobStatusResponse(request.JobId,
                         ProjectWorkspaceKey.Compute(project), false, null, null, null, null, null, null, null)

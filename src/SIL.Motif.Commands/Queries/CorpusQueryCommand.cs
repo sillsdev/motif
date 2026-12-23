@@ -275,6 +275,8 @@ public static class CorpusQueryCommand
         var resolved = ProjectSources.Resolve(request.CorpusPath, request.ProjectPath);
         if (!resolved.Succeeded) return CommandOutcome<CorpusFormsResponse>.Refused(resolved.Refusal!);
         var corpusPath = resolved.Value!.Path;
+        // Reading the Sources loads the Baseline, which must not stay loaded through a parse.
+        if (request.GrammarPath is not null) SIL.Motif.Host.Baselines.BaselineReadScope.ReleaseActiveCache();
         CorpusWordList corpus;
         IReadOnlyList<CorpusSourceInfo> sources;
         var loadStart = clock.Elapsed.TotalMilliseconds;

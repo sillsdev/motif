@@ -471,7 +471,7 @@ internal sealed class TrialJobHandler
         using var scratchLease = TrialScratchRetention.Lock(scratchRoot);
         while (!scratchLease.TryAcquire())
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-        AllocateScratchRoot(claim.Job.JobId);
+        AllocateScratchRoot(claim.Job.JobId, workspaceKey);
         CandidateRun candidate;
         try
         {
@@ -1158,11 +1158,12 @@ internal sealed class TrialJobHandler
         return kinds;
     }
 
-    private static string AllocateScratchRoot(string jobId)
+    private static string AllocateScratchRoot(string jobId, string workspaceKey)
     {
         var path = TrialScratchPath.ForJob(jobId);
         TryDeleteDirectory(path);
         Directory.CreateDirectory(path);
+        TrialScratchPath.Claim(path, workspaceKey);
         return path;
     }
 

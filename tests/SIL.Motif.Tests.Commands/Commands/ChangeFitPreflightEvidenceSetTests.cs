@@ -96,7 +96,7 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
             loader.Save(cache);
         }
 
-        var fits = ChangeFitPreflight.Check(proposal, TrialSet(token), null);
+        var fits = ChangeFitPreflight.Check(proposal, TrialSet(token), null, "workspace");
 
         Assert.All(fits, fit => Assert.True(fit.StillFits, fit.Reason));
         using var live = loader.LoadScratchCopy(_path);
@@ -109,7 +109,7 @@ public sealed class ChangeFitPreflightEvidenceSetTests : IDisposable
     {
         var (_, proposal, token) = StageSpellingChange();
 
-        var fit = Assert.Single(ChangeFitPreflight.Check(proposal, TrialSet(token), null));
+        var fit = Assert.Single(ChangeFitPreflight.Check(proposal, TrialSet(token), null, "workspace"));
 
         Assert.Equal(ChangeFitStatus.Uncertain, fit.Status);
         Assert.Equal(ChangeFitReasons.TrialScratchGone, fit.Uncertainty?.Reason);
