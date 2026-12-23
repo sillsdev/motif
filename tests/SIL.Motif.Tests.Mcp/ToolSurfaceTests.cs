@@ -129,7 +129,6 @@ public sealed class ToolSurfaceTests
 
     // Verbs that are not MCP tools: the HumanOnly list plus Developer-surface verbs and opted-out ones.
     private static readonly string[] PinnedNotOnMcp = [
-        "accept-new-set",
         "add-delete-lexeme-form",
         "apply --all-pending",
         "apply --proposal",
@@ -184,9 +183,6 @@ public sealed class ToolSurfaceTests
         "proposal picture add",
         "proposal picture remove",
         "proposal picture show",
-        "put-pending-change",
-        "recheck-pending-changes",
-        "reconfirm-pending-change",
         "remove-analysis",
         "reopen --proposal",
         "source approve",
@@ -200,7 +196,6 @@ public sealed class ToolSurfaceTests
         "source set-versification",
         "store restore",
         "store restore-point",
-        "trial --pending",
         "word read-state",
     ];
 

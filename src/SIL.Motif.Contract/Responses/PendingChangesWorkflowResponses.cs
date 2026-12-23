@@ -42,29 +42,3 @@ public sealed record ApplyPendingResult
     /// <summary>Short text a person can use to understand the pending changes that were applied.</summary>
     [JsonPropertyOrder(3)] public string Summary { get; }
 }
-
-/// <summary>The outcome of measuring one pending revision.</summary>
-/// <param name="Trial">The Trial that measured this revision.</param>
-/// <param name="Numbers">What the Trial did to the touched words' approved analyses.</param>
-public sealed record MeasurePendingResult(TrialRecord Trial, ReviewNumbersResponse Numbers)
-{
-    /// <summary>Whether every requested word produced complete correctness evidence.</summary>
-    public bool EvidenceComplete => Numbers.EvidenceComplete;
-
-    /// <summary>The pending Draft revision used by this Trial.</summary>
-    public string Revision { get; init; } = string.Empty;
-
-    /// <summary>The job that produced this outcome.</summary>
-    public string JobId => Trial.JobId;
-}
-
-/// <summary>
-/// Reports completed work while Motif measures words for one pending revision, including the worker's
-/// latest sequential word evidence when parsing has begun.
-/// </summary>
-/// <param name="Completed">The number of words whose Trial work has finished.</param>
-/// <param name="Total">The number of words requested.</param>
-public sealed record MeasureProgress(int Completed, int Total)
-{
-    public SIL.Motif.Contract.Jobs.TrialWordProgress? WordProgress { get; init; }
-}

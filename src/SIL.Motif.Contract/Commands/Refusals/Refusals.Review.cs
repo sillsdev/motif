@@ -4,9 +4,6 @@ namespace SIL.Motif.Contract.Commands;
 
 public static partial class RefusalCodes
 {
-    public const string ReviewAssessmentNotFound = "review.assessment-not-found";
-    public const string ReviewNumbersUnavailable = "review.numbers-unavailable";
-    public const string ReviewWrongAssessmentKind = "review.wrong-assessment-kind";
     /// <summary>The report summary remains available but its requested detail is not retained.</summary>
     public const string ReviewDetailUnavailable = "review.detail-unavailable";
     /// <summary>A review mark lacks an entry, a content digest or an evidence digest.</summary>
@@ -19,9 +16,6 @@ public static partial class RefusalCatalog
 {
     private static IEnumerable<RefusalSpec> SpecsReview() =>
     [
-        Spec(RefusalCodes.ReviewAssessmentNotFound, FailureReason.NotFound),
-        Spec(RefusalCodes.ReviewNumbersUnavailable, FailureReason.Refused),
-        Spec(RefusalCodes.ReviewWrongAssessmentKind, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ReviewDetailUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.ReviewInvalidMark, FailureReason.InvalidArgument),
         Spec(RefusalCodes.ReviewUnreadable, FailureReason.StoreInconsistent),

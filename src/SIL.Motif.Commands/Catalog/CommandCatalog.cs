@@ -35,7 +35,7 @@ namespace SIL.Motif.Commands.Catalog;
 /// <remarks>
 /// The report list reaches <see cref="ReportCommands.ListKinds"/>, waited Dry Runs reach
 /// <see cref="JobCommands.WaitForDryRun"/>, waited Trials reach <see cref="JobCommands.WaitForJob"/>,
-/// pending Trials reach <see cref="PendingChangesWorkflow.Measure"/>, every Apply verb reaches the one Apply path
+/// every Apply verb reaches the one Apply path
 /// in <see cref="PendingChangesWorkflow"/>, and a saved trace reaches <see cref="Queries.WordTraceQuery.Load"/>.
 /// Each has its own entry. Every other name is the literal CLI
 /// verb (or its complete space-separated nested form, such as <c>"jobs show"</c>) that reaches its one named
@@ -128,28 +128,13 @@ public static class CommandCatalog
         new CommandDescriptor("record export", typeof(RecordExportRequest), typeof(RecordExportResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "record export", new[] { "record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--force] [--json]" }) },
         new CommandDescriptor("pending-changes", typeof(PendingChangesRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "pending-changes", new[] { "pending-changes --project <fwdata> [--json]" }) },
-        new CommandDescriptor("put-pending-change", typeof(PutPendingChangeRequest),
-            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Commands", "put-pending-change", new[] { "put-pending-change --project <fwdata> --expected-revision <revision> " +
-                "--change-id <id> --kind <kind> --word <word> [--wordform-id <id>] " +
-                "[--assessment <id> --reading-index <zero-based> --reading-json <json>] " +
-                "[--stored-analysis-id <id>] [--display-reading <text>] [--occurrence-text-id <guid> " +
-                "--occurrence-paragraph-id <guid> --occurrence-segment-id <guid> " +
-                "--occurrence-index <zero-based>] [--expected-context <json>] [--json]" }) },
         new CommandDescriptor("remove-analysis", typeof(RemoveAnalysisRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Commands", "remove-analysis", new[] { "remove-analysis --project <fwdata> --expected-revision <revision> " +
                 "(--analysis-id <id> --change-id <id> --wordform-id <id> --word <word> " +
                 "| --analysis-ids <id,id,...> | --text-id <guid>) [--json]" }) },
-        new CommandDescriptor("accept-new-set", typeof(AcceptNewSetRequest),
-            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Commands", "accept-new-set", new[] { "accept-new-set --project <fwdata> --expected-revision <revision> " +
-                "--assessment <id> (--wordform-id <id> | --text-id <guid> | --selection) [--json]" }) },
         new CommandDescriptor("remove-pending-change", typeof(RemovePendingChangeRequest),
             typeof(PendingChangesSnapshot), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "remove-pending-change", new[] { "remove-pending-change --project <fwdata> --expected-revision <revision> " +
                 "(--change-id <id> | --change-ids <id,id,...> | --all-agent-staged) [--json]" }) },
-        new CommandDescriptor("recheck-pending-changes", typeof(RecheckPendingChangesRequest),
-            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "recheck-pending-changes", new[] { "recheck-pending-changes --project <fwdata> --expected-revision <revision> [--json]" }) },
-        new CommandDescriptor("reconfirm-pending-change", typeof(ReconfirmPendingChangeRequest),
-            typeof(PendingChangesSnapshot), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Commands", "reconfirm-pending-change", new[] { "reconfirm-pending-change --project <fwdata> --expected-revision <revision> " +
-                "--change-id <id> [--json]" }) },
         new CommandDescriptor("apply --all-pending", typeof(ApplyPendingRequest),
             typeof(ApplyPendingResult), CommandSurface.Released, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Commands", "apply", new[] { "apply --all-pending --project <fwdata> [--revision <r>] [--autonomous] [--message <text>] [--note] [--lock-wait-timeout-ms <ms>] [--no-background] [--effects] [--json]" }) },
         new CommandDescriptor("find-composer", typeof(FindComposerRequest), typeof(FindComposerResponse),
@@ -501,12 +486,6 @@ public static class CommandCatalog
             {
                 "trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-seconds <seconds>] --wait " +
                 "[--wait-terminal] [--wait-timeout-ms <ms>] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--verbose] [--json]",
-            }) },
-        new CommandDescriptor("trial --pending", typeof(MeasurePendingRequest),
-            typeof(MeasurePendingResult), CommandSurface.Developer, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Commands", "trial", new[]
-            {
-                "trial --pending --project <fwdata> [--draft <id>] [--revision <r>] --words <w,…> " +
-                "--wait [--wait-terminal] [--wait-timeout-ms <ms>] [--before-correctness <assessmentId>] [--json]",
             }) },
         new CommandDescriptor("jobs wait", typeof(JobsWaitRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Jobs", "jobs", new[] { "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]" }) },
         new CommandDescriptor("jobs show", typeof(ShowJobRequest), typeof(JobStatusResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Jobs", "jobs", new[] { "jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]" }) },

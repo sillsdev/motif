@@ -287,8 +287,7 @@ try
     if (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal)) &&
         (flags.Keys.Any(key => key.StartsWith("no-background", StringComparison.Ordinal) && key != "no-background") ||
          verb is not ("baseline" or "assess" or "dry-run" or "trial" or "apply") ||
-         (verb == "baseline" && positionals.FirstOrDefault() != "capture") ||
-         (verb == "trial" && flags.ContainsKey("pending"))))
+         (verb == "baseline" && positionals.FirstOrDefault() != "capture")))
         return Usage("--no-background is a switch without a value, taken by baseline capture, assess, dry-run, " +
             "trial and apply.", flags.ContainsKey("json") || asJson);
     if (command is not null && !commandPolicy.IsAvailable(command))
@@ -1092,63 +1091,6 @@ try
                 pendingProject, CliProductVersion())));
             break;
 
-        case "put-pending-change":
-            if (!flags.TryGetValue("project", out var putProject) ||
-                !flags.TryGetValue("expected-revision", out var putRevision) ||
-                !flags.TryGetValue("change-id", out var putId) ||
-                !flags.TryGetValue("kind", out var putKind) ||
-                !flags.TryGetValue("word", out var putWord))
-                return Usage("Usage: motif put-pending-change --project <fwdata> " +
-                    "--expected-revision <revision> --change-id <id> --kind <kind> --word <word> " +
-                    "[--wordform-id <id>] [--assessment <id> --reading-index <zero-based> " +
-                    "--reading-json <json>] [--stored-analysis-id <id>] " +
-                    "[--occurrence-text-id <guid> --occurrence-paragraph-id <guid> " +
-                    "--occurrence-segment-id <guid> --occurrence-index <zero-based>] " +
-                    "[--expected-context <json>] [--json]", asJson);
-            if (!TryParseExpectedContext(flags.GetValueOrDefault("expected-context"), out var putExpectedContext))
-                return Usage("--expected-context must contain one ExpectedContext object.", asJson);
-            ParseAnalysis? chosenReading = null;
-            if (flags.TryGetValue("reading-json", out var readingJson))
-            {
-                try { chosenReading = System.Text.Json.JsonSerializer.Deserialize<ParseAnalysis>(readingJson); }
-                catch (System.Text.Json.JsonException)
-                {
-                    return Usage("--reading-json must contain one ParseAnalysis object.", asJson);
-                }
-            }
-            int? readingIndex = null;
-            if (flags.TryGetValue("reading-index", out var indexText))
-            {
-                if (!int.TryParse(indexText, out var parsedIndex) || parsedIndex < 0)
-                    return Usage("--reading-index must be a zero-based nonnegative integer.", asJson);
-                readingIndex = parsedIndex;
-            }
-            var occurrenceFlags = new[]
-            {
-                "occurrence-text-id", "occurrence-paragraph-id", "occurrence-segment-id", "occurrence-index",
-            };
-            var hasOccurrence = occurrenceFlags.Any(flags.ContainsKey);
-            OccurrenceAnchor? occurrence = null;
-            if (hasOccurrence)
-            {
-                if (occurrenceFlags.Any(name => !flags.ContainsKey(name)) ||
-                    !TryObjectGuid(flags.GetValueOrDefault("occurrence-text-id"), out var textId) ||
-                    !TryObjectGuid(flags.GetValueOrDefault("occurrence-paragraph-id"), out var paragraphId) ||
-                    !TryObjectGuid(flags.GetValueOrDefault("occurrence-segment-id"), out var segmentId) ||
-                    !int.TryParse(flags.GetValueOrDefault("occurrence-index"), out var occurrenceIndex) ||
-                    occurrenceIndex < 0)
-                    return Usage("Occurrence requires --occurrence-text-id, --occurrence-paragraph-id, " +
-                        "--occurrence-segment-id, and a nonnegative --occurrence-index.", asJson);
-                occurrence = new OccurrenceAnchor(textId, paragraphId, segmentId, occurrenceIndex);
-            }
-            result = RenderProposal(PendingChanges.Put(new PutPendingChangeRequest(
-                putProject, CliProductVersion(), putRevision,
-                new ChangeIntent(putId, putKind, flags.GetValueOrDefault("wordform-id") ?? "",
-                    putWord, flags.GetValueOrDefault("assessment"), chosenReading,
-                    flags.GetValueOrDefault("stored-analysis-id"), flags.GetValueOrDefault("display-reading"),
-                    readingIndex, Occurrence: occurrence)) { ExpectedContext = putExpectedContext }, actor));
-            break;
-
         case "remove-analysis":
             var hasSingleAnalysis = flags.TryGetValue("analysis-id", out var removeAnalysisId);
             var hasAnalysisSelection = flags.TryGetValue("analysis-ids", out var removeAnalysisIdsText);
@@ -1175,24 +1117,6 @@ try
                 hasAnalysisText ? removeAnalysisTextGuid : null), actor));
             break;
 
-        case "accept-new-set":
-            var hasWordformScope = flags.TryGetValue("wordform-id", out var acceptWordformId);
-            var hasTextScope = flags.TryGetValue("text-id", out var acceptTextId);
-            var acceptTextGuid = Guid.Empty;
-            var hasSelectionScope = flags.ContainsKey("selection");
-            if (!flags.TryGetValue("project", out var acceptProject) ||
-                !flags.TryGetValue("expected-revision", out var acceptRevision) ||
-                !flags.TryGetValue("assessment", out var acceptAssessment) ||
-                (hasWordformScope ? 1 : 0) + (hasTextScope ? 1 : 0) + (hasSelectionScope ? 1 : 0) != 1 ||
-                hasTextScope && !TryObjectGuid(acceptTextId, out acceptTextGuid))
-                return Usage("Usage: motif accept-new-set --project <fwdata> " +
-                    "--expected-revision <revision> --assessment <id> " +
-                    "(--wordform-id <id> | --text-id <guid> | --selection) [--json]", asJson);
-            result = RenderProposal(PendingChanges.AcceptNewSet(new AcceptNewSetRequest(
-                acceptProject, CliProductVersion(), acceptRevision, acceptAssessment,
-                acceptWordformId, hasTextScope ? acceptTextGuid : null, hasSelectionScope), actor));
-            break;
-
         case "remove-pending-change":
             var removeIdsGiven = flags.TryGetValue("change-ids", out var removePendingIdsText);
             var removeOneGiven = flags.TryGetValue("change-id", out var removePendingId);
@@ -1209,25 +1133,6 @@ try
             result = RenderProposal(PendingChanges.Remove(new RemovePendingChangeRequest(
                 removePendingProject, CliProductVersion(), removePendingRevision, removeOneGiven ? removePendingId : null,
                 ChangeIds: removePendingIds, AllAgentStaged: removeAllGiven), actor));
-            break;
-
-        case "recheck-pending-changes":
-            if (!flags.TryGetValue("project", out var recheckProject) ||
-                !flags.TryGetValue("expected-revision", out var recheckRevision))
-                return Usage("Usage: motif recheck-pending-changes --project <fwdata> " +
-                    "--expected-revision <revision> [--json]", asJson);
-            result = RenderProposal(PendingChanges.Recheck(new RecheckPendingChangesRequest(
-                recheckProject, CliProductVersion(), recheckRevision)));
-            break;
-
-        case "reconfirm-pending-change":
-            if (!flags.TryGetValue("project", out var reconfirmProject) ||
-                !flags.TryGetValue("expected-revision", out var reconfirmRevision) ||
-                !flags.TryGetValue("change-id", out var reconfirmId))
-                return Usage("Usage: motif reconfirm-pending-change --project <fwdata> " +
-                    "--expected-revision <revision> --change-id <id> [--json]", asJson);
-            result = RenderProposal(PendingChanges.Reconfirm(new ReconfirmPendingChangeRequest(
-                reconfirmProject, CliProductVersion(), reconfirmRevision, reconfirmId)));
             break;
 
         case "find-composer":
@@ -1299,44 +1204,9 @@ try
             break;
 
         case "trial":
-            if (flags.ContainsKey("pending"))
-            {
-                if (flags.ContainsKey("max-seconds"))
-                    return Usage("motif trial --pending has no flag --max-seconds. Queue a Trial of the Draft without " +
-                        "--pending to set its time limit.", asJson);
-                if (positionals.Count != 0 || !flags.ContainsKey("wait") ||
-                    !flags.TryGetValue("project", out var pendingTrialProject) ||
-                    !flags.TryGetValue("words", out var pendingTrialWords))
-                {
-                    return Usage(
-                        "Usage: motif trial --pending --project <fwdata> [--draft <id>] [--revision <r>] " +
-                        "--words <w,…> --wait [--wait-terminal] [--wait-timeout-ms <ms>] " +
-                        "[--before-correctness <assessmentId>] [--json]", asJson);
-                }
-                var words = pendingTrialWords.Split(',',
-                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (words.Length == 0)
-                    return Usage("Usage: motif trial --pending requires at least one --words value.", asJson);
-                if (ParseWaitTimeout(flags,
-                    "Usage: motif trial --pending --project <fwdata> [--draft <id>] [--revision <r>] " +
-                    "--words <w,…> --wait [--wait-terminal] [--wait-timeout-ms <ms>] " +
-                    "[--before-correctness <assessmentId>] [--json]", asJson, out var pendingWaitTimeout)
-                    is { } pendingTrialUsage)
-                    return pendingTrialUsage;
-                result = RunWithConsoleCancellation(cancellationToken => RenderCommand(
-                    PendingChangesWorkflow.Measure(new MeasurePendingRequest(
-                        pendingTrialProject, flags.GetValueOrDefault("draft"),
-                        flags.GetValueOrDefault("revision"), words,
-                        flags.GetValueOrDefault("before-correctness")), new Progress<MeasureProgress>(),
-                        cancellationToken, pendingWaitTimeout, waitForTerminal: waitForTerminal).GetAwaiter().GetResult()));
-                break;
-            }
             const string TrialUsage = "Usage: motif trial --project <fwdata> <proposalId> [--scope auto|affected|all] [--max-seconds <seconds>] [--wait] [--no-background] [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-gain <file>] [--cost-top <n>] [--json]";
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var trialProject))
                 return Usage(TrialUsage, asJson);
-            if (flags.ContainsKey("words"))
-                return Usage("motif trial has no flag --words outside --pending: a Trial measures the Affected Set and a canary. " +
-                    "Use --scope all to parse every word of the Texts and the corpus, or `motif assess --words` to measure named words. " + TrialUsage, asJson);
             if (flags.TryGetValue("scope", out var trialScope) && !SIL.Motif.Contract.Responses.TrialUniverse.Scopes.Contains(trialScope))
                 return Usage("--scope takes 'auto' (the default: screen for the words the Proposal can change when that pays), " +
                     "'affected' (always screen) or 'all' (every word of the Texts and the corpus). " + TrialUsage, asJson);

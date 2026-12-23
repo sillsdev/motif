@@ -84,6 +84,8 @@ internal static class CliFlagCheck
                 "<proposalId> --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>]', then run apply again."),
         ("trial", flag => flag is "all-words" or "review-set" or "no-base-sample" or "touched" or "siblings",
             flag => "A Trial measures the Affected Set and a canary. Use --scope all to parse every word of the Texts and the corpus."),
+        ("trial", flag => flag == "words",
+            _ => "A Trial measures the Affected Set and a canary. Use --scope all to parse every word of the Texts and the corpus, or 'motif assess --words' to measure named words."),
         ("proposal comment edit", flag => flag is "author" or "person", _ => OnlyAddTakesAuthor),
         ("proposal comment delete", flag => flag is "author" or "person", _ => OnlyAddTakesAuthor),
         ("proposal rationale", flag => flag == "clear", _ => "A Rationale cannot be cleared, only rewritten: give --text or --file."),

@@ -34,19 +34,6 @@ public sealed record PutPendingChangeRequest(
     public ExpectedContext? ExpectedContext { get; init; }
 }
 
-/// <summary>Accepts the missing parser readings for one word, one Selection, or one Text.</summary>
-/// <param name="FwDataPath">The path to the FieldWorks project's <c>.fwdata</c> file.</param>
-/// <param name="ProductVersion">The Motif product version expected by the caller.</param>
-/// <param name="ExpectedRevision">The pending-change revision the caller expects to remain current.</param>
-/// <param name="AssessmentId">The Assessment that contains the readings to accept.</param>
-/// <param name="WordformId">The one wordform to accept, or <see langword="null"/> for another scope.</param>
-/// <param name="TextId">The Text to accept, or <see langword="null"/> for another scope.</param>
-/// <param name="Selection">Whether to use every word in the named Assessment's Selection.</param>
-/// <param name="ProposalId">The Proposal whose Draft receives the readings, or <see langword="null"/> for pending changes.</param>
-public sealed record AcceptNewSetRequest(
-    string FwDataPath, string ProductVersion, string ExpectedRevision, string AssessmentId,
-    string? WordformId = null, Guid? TextId = null, bool Selection = false, string? ProposalId = null);
-
 /// <summary>Stages removal of one stored analysis from its wordform.</summary>
 public sealed record RemoveAnalysisRequest(
     string FwDataPath, string ProductVersion, string ExpectedRevision,
@@ -64,11 +51,3 @@ public sealed record RemoveAnalysisRequest(
 public sealed record RemovePendingChangeRequest(
     string FwDataPath, string ProductVersion, string ExpectedRevision, string? ChangeId = null, string? ProposalId = null,
     IReadOnlyList<string>? ChangeIds = null, bool AllAgentStaged = false);
-
-/// <summary>Checks pending changes against the current Baseline and renews only fingerprints that still fit.</summary>
-public sealed record RecheckPendingChangesRequest(
-    string FwDataPath, string ProductVersion, string ExpectedRevision, string? ProposalId = null);
-
-/// <summary>Refreshes one pending change's occurrence evidence when its semantic fit still holds.</summary>
-public sealed record ReconfirmPendingChangeRequest(
-    string FwDataPath, string ProductVersion, string ExpectedRevision, string ChangeId, string? ProposalId = null);

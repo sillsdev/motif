@@ -58,50 +58,29 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public async Task AChangedWordInTheSameSegmentBecomesUncertainAndCanBeReconfirmedAndApplied()
+    public void AChangedWordInTheSameSegmentIsUncertainAndApplyRefusesIt()
     {
         var project = CreateProject();
         var pending = Collect(project);
-        var intentDigest = PendingIntentDigest(project.Path);
-        var originalFingerprint = ReadFingerprint(project.Path);
 
         EditSentenceWord(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId,
             1, "changedword", "motifanalysed changedword.");
-        Capture(project);
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
-
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        var uncertain = Assert.Single(checkedChanges.Value!.FitSummary);
-        Assert.Equal("uncertain", uncertain.Status);
-        Assert.False(uncertain.StillFits);
-        var checkedFingerprint = ReadFingerprint(project.Path);
-        Assert.Equal(originalFingerprint.Occurrence!.Anchor, checkedFingerprint.Occurrence!.Anchor);
-        Assert.Equal(originalFingerprint.Occurrence.WordformId, checkedFingerprint.Occurrence.WordformId);
-        Assert.Equal(originalFingerprint.Occurrence.AnalysisId, checkedFingerprint.Occurrence.AnalysisId);
-        Assert.Equal(originalFingerprint.Occurrence.Token, checkedFingerprint.Occurrence.Token);
-        Assert.Equal(originalFingerprint.Occurrence.ParseIsCurrent, checkedFingerprint.Occurrence.ParseIsCurrent);
-        Assert.Equal(originalFingerprint.Occurrence.WordDigest, checkedFingerprint.Occurrence.WordDigest);
-        Assert.Equal(originalFingerprint.Occurrence.Tokens, checkedFingerprint.Occurrence.Tokens);
-        Assert.NotEqual(originalFingerprint.BaselineToken, checkedFingerprint.BaselineToken);
-        Assert.Equal("changedword", Assert.Single(uncertain.Uncertainty!.AfterTokens,
-            token => token.Index == 1).Form);
-        Assert.Equal("motifanalysed", Assert.Single(uncertain.Uncertainty.BeforeTokens,
-            token => token.Index == 0).Form);
         var refusedApply = PendingChangesWorkflow.Apply(new ApplyPendingRequest(
-            project.Path, checkedChanges.Value.DraftId, checkedChanges.Value.Revision, TestActors.Person));
+            project.Path, pending.DraftId, pending.Revision, TestActors.Person));
+
         Assert.Equal("apply.change-uncertain", refusedApply.Refusal?.Code);
-        Assert.Contains(uncertain.ChangeId, refusedApply.Refusal!.Message, StringComparison.Ordinal);
-        Assert.Contains("check again", refusedApply.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(Assert.Single(pending.Changes).ChangeId, refusedApply.Refusal!.Message,
+            StringComparison.Ordinal);
+        Assert.Contains("remove-pending-change", refusedApply.Refusal.Message, StringComparison.Ordinal);
+    }
 
-        var reconfirmed = PendingChanges.Reconfirm(new ReconfirmPendingChangeRequest(
-            project.Path, ProductVersion, checkedChanges.Value.Revision, uncertain.ChangeId));
-
-        Assert.True(reconfirmed.Succeeded, reconfirmed.Refusal?.Message);
-        Assert.Equal("fits", Assert.Single(reconfirmed.Value!.FitSummary).Status);
-        Assert.Equal(intentDigest, PendingIntentDigest(project.Path));
+    [Fact]
+    public async Task AQueuedDryRunKeepsItsFrozenContentAndTheChangeCanBeApplied()
+    {
+        var project = CreateProject();
+        var pending = Collect(project);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(
-            project.Path, ProductVersion, PendingChanges.DraftName, reconfirmed.Value.Revision));
+            project.Path, ProductVersion, PendingChanges.DraftName, pending.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         var runner = IsolatedRunner.Process(project.Root);
         var queued = JobCommands.EnqueueDryRun(new EnqueueDryRunRequest(
@@ -210,12 +189,9 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
 
         EditSentenceWord(project.Path, project.Text.SecondParagraphId, project.Text.SecondSegmentId,
             0, "changed-other-paragraph", "changed-other-paragraph");
-        Capture(project);
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        Assert.Equal("fits", Assert.Single(checkedChanges.Value!.FitSummary).Status);
+        Assert.Equal("fits", fit.Status);
     }
 
     [Fact]
@@ -256,14 +232,9 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.SegmentsOS[0].Delete());
             new FwDataProjectLoader().SavePrivate(cache);
         }
-        Touch(project.Path);
-        Capture(project);
 
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        var fit = Assert.Single(checkedChanges.Value!.FitSummary);
         Assert.Equal("uncertain", fit.Status);
         Assert.Contains("Segment", fit.Uncertainty!.Reason, StringComparison.Ordinal);
     }
@@ -280,14 +251,9 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = false);
             new FwDataProjectLoader().SavePrivate(cache);
         }
-        Touch(project.Path);
-        Capture(project);
 
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        var fit = Assert.Single(checkedChanges.Value!.FitSummary);
         Assert.Equal("uncertain", fit.Status);
         Assert.Contains("parse", fit.Uncertainty!.Reason, StringComparison.OrdinalIgnoreCase);
     }
@@ -313,50 +279,14 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     }
 
     [Fact]
-    public void ReconfirmRefusesWhenTheNewOccurrenceEvidenceIsStillUncertain()
-    {
-        var project = CreateProject();
-        var pending = Collect(project);
-        SetParseCurrent(project.Path, project.Text.FirstParagraphId, false);
-        Capture(project);
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        Assert.Equal("uncertain", Assert.Single(checkedChanges.Value!.FitSummary).Status);
-
-        var reconfirmed = PendingChanges.Reconfirm(new ReconfirmPendingChangeRequest(
-            project.Path, ProductVersion, checkedChanges.Value.Revision,
-            Assert.Single(checkedChanges.Value.Changes).ChangeId));
-
-        Assert.Equal("change.occurrence-unavailable", reconfirmed.Refusal?.Code);
-    }
-
-    [Fact]
-    public void ReconfirmRefusesAChangeThatDoesNotNeedAnotherCheckWithItsOwnCode()
-    {
-        var project = CreateProject();
-        var pending = Collect(project);
-        var change = Assert.Single(pending.Changes);
-
-        var reconfirmed = PendingChanges.Reconfirm(new ReconfirmPendingChangeRequest(
-            project.Path, ProductVersion, pending.Revision, change.ChangeId));
-
-        Assert.Equal("change.reconfirm-unneeded", reconfirmed.Refusal?.Code);
-    }
-
-    [Fact]
     public void SplittingTheAnchoredSegmentMakesTheChangeUncertain()
     {
         var project = CreateProject();
         var pending = Collect(project);
         SplitFirstSegment(project.Path, project.Text.FirstParagraphId);
-        Capture(project);
 
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        var fit = Assert.Single(checkedChanges.Value!.FitSummary);
         Assert.Equal("uncertain", fit.Status);
         Assert.Contains("Segment", fit.Uncertainty!.Reason, StringComparison.Ordinal);
     }
@@ -368,13 +298,10 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         var pending = Collect(project, occurrenceIndex: 1);
         InsertRepeatedWordBeforeAnchor(project.Path, project.Text.FirstParagraphId,
             project.Text.FirstSegmentId);
-        Capture(project);
 
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        Assert.Equal("uncertain", Assert.Single(checkedChanges.Value!.FitSummary).Status);
+        Assert.Equal("uncertain", fit.Status);
     }
 
     [Fact]
@@ -384,13 +311,10 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         var pending = Collect(project, occurrenceIndex: 1);
         Assert.Equal(1, ReadOccurrenceWordPosition(project.Path));
         InsertPunctuationBeforeWords(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId);
-        Capture(project);
 
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        Assert.Equal("fits", Assert.Single(checkedChanges.Value!.FitSummary).Status);
+        Assert.Equal("fits", fit.Status);
     }
 
     [Fact]
@@ -416,15 +340,11 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         EditSentenceWord(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId,
             1, "changedword", "motifanalysed changedword.");
         ChangeTargetAnalysis(project.Path, project.Text.ApprovedAnalysisId, pristine.Seed.SecondEntryId);
-        Capture(project);
 
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
+        var fit = LiveFit(project);
 
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        var fit = Assert.Single(checkedChanges.Value!.FitSummary);
         Assert.Equal("no-longer-fits", fit.Status);
-        Assert.Contains("reading", string.Join(" ", fit.Reasons), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("reading", fit.Reason, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -434,13 +354,8 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         var pending = Collect(project);
         EditSentenceWord(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId,
             1, "changedword", "motifanalysed changedword.");
-        Capture(project);
-        var checkedChanges = PendingChanges.Recheck(new RecheckPendingChangesRequest(
-            project.Path, ProductVersion, pending.Revision));
-        Assert.True(checkedChanges.Succeeded, checkedChanges.Refusal?.Message);
-        Assert.Equal("uncertain", Assert.Single(checkedChanges.Value!.FitSummary).Status);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(
-            project.Path, ProductVersion, PendingChanges.DraftName, checkedChanges.Value.Revision));
+            project.Path, ProductVersion, PendingChanges.DraftName, pending.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         using (var database = ProjectMotifDatabase.Open(project.Path))
         {
@@ -455,9 +370,9 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             project.Path, ProductVersion, finalized.Value!.ProposalId, TestActors.Person, Force: true));
 
         Assert.Equal("apply.change-uncertain", applied.Refusal?.Code);
-        Assert.Contains(Assert.Single(checkedChanges.Value.FitSummary).ChangeId,
+        Assert.Contains(Assert.Single(pending.Changes).ChangeId,
             applied.Refusal!.Message, StringComparison.Ordinal);
-        Assert.Contains("check again", applied.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("remove-pending-change", applied.Refusal.Message, StringComparison.Ordinal);
     }
 
     public void Dispose()
@@ -491,6 +406,19 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         var scenario = new Scenario(cache.ProjectId.Path, _root, text, otherWordformId);
         Capture(scenario);
         return scenario;
+    }
+
+    // Apply's own check of the saved project, without a new Baseline: where a change can be uncertain.
+    private static ChangeFitResult LiveFit(Scenario project)
+    {
+        var pending = PendingChanges.Load(new PendingChangesRequest(project.Path, ProductVersion)).Value!;
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(
+            project.Path, ProductVersion, PendingChanges.DraftName, pending.Revision));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var check = ProposalCommands.Preflight(new PreflightRequest(
+            project.Path, ProductVersion, finalized.Value!.ProposalId));
+        Assert.True(check.Succeeded, check.Refusal?.Message);
+        return Assert.Single(check.Value!.Changes);
     }
 
     private PendingChangesSnapshot Collect(Scenario project, int occurrenceIndex = 0,

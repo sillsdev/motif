@@ -105,15 +105,6 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
             var before = await RunParserAsync(projectPath, words, "o7-sample-before");
             Assert.NotEmpty(before.Single(word => word.Word == words[0]).Analyses);
             Assert.Empty(before.Single(word => word.Word == words[1]).Analyses);
-            var baselineAssessment = AssessCommand.Assess(
-                new AssessRequest(projectPath,
-                    new SelectionRequest(false, [], words, false, null,
-                        PerWordParserWorkLimit: new ParserWorkLimit(200_000_000)),
-                    PerWordLimitMs: 5000, PerWordParserWorkLimit: new ParserWorkLimit(200_000_000)),
-                workerRoot, PanGlossExecutable.TryLocate(), null, CancellationToken.None);
-            Assert.True(baselineAssessment.Succeeded, baselineAssessment.Refusal?.Message);
-            var beforeCorrectnessId = baselineAssessment.Value!.Measurements
-                .Single(measurement => measurement.Kind == AssessmentKinds.Correctness).AssessmentId;
             var createdDraft = ProposalCommands.New(new NewDraftRequest(
                 projectPath, MotifProductVersion.CurrentText, PendingChanges.DraftName, "Rewrite rule sample check"), TestActors.Person);
             Assert.True(createdDraft.Succeeded, createdDraft.Refusal?.Message);
@@ -140,22 +131,8 @@ public sealed class RewriteRuleSampleTrialTests(ITestOutputHelper output)
                 proposalId, null, operations);
             SavePendingDraft(projectPath, proposal);
 
-            var trialWaitMs = Wait.Scaled(TimeSpan.FromMinutes(3)).TotalMilliseconds
-                .ToString("0", CultureInfo.InvariantCulture);
-            var trialStart = CliProcess.CreateStartInfo(workerRoot,
-                PanGlossExecutable.TryLocate(), true,
-                "trial", "--pending", "--project", projectPath, "--words", string.Join(',', words),
-                "--wait", "--wait-timeout-ms", trialWaitMs, "--before-correctness", beforeCorrectnessId, "--json");
-            trialStart.Environment[RunnerOptions.NamespaceVariable] = Guid.NewGuid().ToString("N");
-            trialStart.Environment[RunnerOptions.IdleVariable] = "1";
-            var trial = await CliProcess.RunAsync(trialStart);
-            Assert.True(trial.ExitCode == 0, trial.Error + Environment.NewLine + trial.Output);
-            using var response = JsonDocument.Parse(trial.Output);
-            Assert.True(response.RootElement.GetProperty("evidenceComplete").GetBoolean(), trial.Output);
-            var numbers = response.RootElement.GetProperty("numbers");
-            Assert.Equal(2, numbers.GetProperty("sharedWordCount").GetInt32());
-            Assert.Equal(0, numbers.GetProperty("touchedWordsCovered").GetInt32());
-            output.WriteLine("trial=" + response.RootElement.GetRawText());
+            await DraftTrials.RunAsync(projectPath, proposalId.Value, words,
+                IsolatedRunner.Process(workerRoot, PanGlossExecutable.TryLocate()));
 
             using (var cacheLease = ProjectApplyLease.TryAcquire(projectPath)!)
             using (var cache = loader.LoadCacheForWrite(projectPath, cacheLease))

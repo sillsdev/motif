@@ -6,12 +6,9 @@ public static partial class RefusalCodes
 {
     public const string ChangeAnalysisIdentityRequired = "change.analysis-identity-required";
     public const string ChangeAnalysisOwnerInvalid = "change.analysis-owner-invalid";
-    public const string ChangeAssessmentIncomplete = "change.assessment-incomplete";
-    public const string ChangeAssessmentKind = "change.assessment-kind";
     public const string ChangeAssessmentMissing = "change.assessment-missing";
     public const string ChangeAssessmentRequired = "change.assessment-required";
     public const string ChangeAssessmentStale = "change.assessment-stale";
-    public const string ChangeAssessmentWordMissing = "change.assessment-word-missing";
     public const string ChangeBaselineMissing = "change.baseline-missing";
     public const string ChangeCannotCompose = "change.cannot-compose";
     public const string ChangeInvalidIdentity = "change.invalid-identity";
@@ -20,8 +17,6 @@ public static partial class RefusalCodes
     public const string ChangeProjectSaving = "change.project-saving";
     public const string ChangeOccurrenceUnavailable = "change.occurrence-unavailable";
     public const string ChangeOccurrenceWordformMismatch = "change.occurrence-wordform-mismatch";
-    public const string ChangeReconfirmNotAllowed = "change.reconfirm-not-allowed";
-    public const string ChangeReconfirmUnneeded = "change.reconfirm-unneeded";
     public const string ChangeReadingMissing = "change.reading-missing";
     public const string ChangeRefreshRequired = "change.refresh-required";
     /// <summary>The record of an agent's use of a grant could not be written, so the removal was not made.</summary>
@@ -42,12 +37,9 @@ public static partial class RefusalCatalog
     [
         Spec(RefusalCodes.ChangeAnalysisIdentityRequired, FailureReason.Refused),
         Spec(RefusalCodes.ChangeAnalysisOwnerInvalid, FailureReason.Refused),
-        Spec(RefusalCodes.ChangeAssessmentIncomplete, FailureReason.Refused),
-        Spec(RefusalCodes.ChangeAssessmentKind, FailureReason.Refused),
         Spec(RefusalCodes.ChangeAssessmentMissing, FailureReason.Refused),
         Spec(RefusalCodes.ChangeAssessmentRequired, FailureReason.Refused),
         Spec(RefusalCodes.ChangeAssessmentStale, FailureReason.Refused),
-        Spec(RefusalCodes.ChangeAssessmentWordMissing, FailureReason.Refused),
         Spec(RefusalCodes.ChangeBaselineMissing, FailureReason.Refused),
         Spec(RefusalCodes.ChangeCannotCompose, FailureReason.Refused),
         Spec(RefusalCodes.ChangeInvalidIdentity, FailureReason.Refused),
@@ -57,8 +49,6 @@ public static partial class RefusalCatalog
             NextStep.Repeat()),
         Spec(RefusalCodes.ChangeOccurrenceUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.ChangeOccurrenceWordformMismatch, FailureReason.Refused),
-        Spec(RefusalCodes.ChangeReconfirmNotAllowed, FailureReason.Refused),
-        Spec(RefusalCodes.ChangeReconfirmUnneeded, FailureReason.Refused),
         Spec(RefusalCodes.ChangeReadingMissing, FailureReason.Refused),
         Spec(RefusalCodes.ChangeRefreshRequired, FailureReason.Refused),
         Spec(RefusalCodes.ChangeHistoryUnwritable, FailureReason.Refused, NextStep.PersonStep()),

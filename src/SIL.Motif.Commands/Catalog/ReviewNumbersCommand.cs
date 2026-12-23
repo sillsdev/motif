@@ -1,5 +1,4 @@
 using SIL.Motif.Contract;
-using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -7,48 +6,9 @@ using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Catalog;
 
-/// <summary>Reads one Trial and compares its correctness over words shared with the earlier Assessment.</summary>
+/// <summary>Compares one Trial's correctness over words shared with the earlier Assessment.</summary>
 public static class ReviewNumbersCommand
 {
-    /// <summary>The Assessment identities and expected number of touched words for one Review Trial.</summary>
-    public sealed record Request(string ProjectPath, string? BeforeAssessmentId, string TrialAssessmentId,
-        int TouchedWordCount);
-
-    /// <summary>Reads both recorded Assessments and returns one comparison.</summary>
-    public static CommandOutcome<ReviewNumbersResponse> Read(Request request) =>
-        ProjectStoreCommand.ReadExisting(request.ProjectPath,
-            CommandOutcome<ReviewNumbersResponse>.Refused(new Refusal("review.assessment-not-found", FailureReason.NotFound, "The Assessment was not found.")),
-            (database, _) =>
-        {
-            var repository = new AssessmentRepository(database);
-            AssessmentRecord trial;
-            AssessmentRecord? before = null;
-            try
-            {
-                trial = repository.Get(request.TrialAssessmentId);
-                if (request.BeforeAssessmentId is { } id) before = repository.Get(id);
-            }
-            catch (KeyNotFoundException exception)
-            {
-                return CommandOutcome<ReviewNumbersResponse>.Refused(new Refusal("review.assessment-not-found",
-                    FailureReason.NotFound, exception.Message));
-            }
-            if (trial.Kind != RegressionChecker.RequiredKind ||
-                before is not null && before.Kind != RegressionChecker.RequiredKind)
-                return CommandOutcome<ReviewNumbersResponse>.Refused(new Refusal("review.wrong-assessment-kind",
-                    FailureReason.InvalidArgument, "Review numbers require Correctness Assessments."));
-            try
-            {
-                return CommandOutcome<ReviewNumbersResponse>.Success(
-                    Summarize(before, trial, request.TouchedWordCount));
-            }
-            catch (Exception exception) when (exception is ReportRefusalException or ComparisonRefusalException)
-            {
-                return CommandOutcome<ReviewNumbersResponse>.Refused(new Refusal("review.numbers-unavailable",
-                    FailureReason.Refused, exception.Message));
-            }
-        });
-
     /// <summary>Summarizes both Assessments over their shared words, using the regression comparison.</summary>
     public static ReviewNumbersResponse Summarize(AssessmentRecord? before, AssessmentRecord trial,
         int touchedWordCount)

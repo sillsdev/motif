@@ -25,8 +25,7 @@ ChatGPT reach the same local server.
 Every CLI verb is an MCP tool, with the same arguments (snake_case of the flag names) and the same
 response JSON, except an explicit list a person or the CLI keeps, set by the owner and pinned exactly by
 `HumanOnlyListTests`. HumanOnly is the agent class of that list and nothing else. It has four groups:
-approvals (`accept-new-set`, `put-pending-change`, `reconfirm-pending-change`,
-`remove-analysis`, `source approve`, `parsimony negative confirm`, `parsimony negative retract`); Apply and store
+approvals (`remove-analysis`, `source approve`, `parsimony negative confirm`, `parsimony negative retract`); Apply and store
 restore (`apply`, `apply --all-pending`, `apply --proposal`, `store restore`); `delete --proposal`; and edits to the
 `[gate]` policy, which is a configuration file and has no verb. `remove-pending-change` is not on it: an agent removes
 a pending change only when an agent staged it, and one a person staged, or with no recorded stager, is refused naming

@@ -54,13 +54,8 @@ public sealed class ProcessRunnerLauncherTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling",
                 CanonicalId.FromGuid(wordformId).Value, "launched-word")), TestActors.Person).Value!;
 
-        var measured = await PendingChangesWorkflow.Measure(new MeasurePendingRequest(path, pending.DraftId!,
-            pending.Revision, ["launched-word"]), new Progress<MeasureProgress>(), CancellationToken.None,
-            TimeSpan.FromSeconds(60), IsolatedRunner.Process(root));
+        await DraftTrials.RunAsync(path, pending.DraftId!, ["launched-word"], IsolatedRunner.Process(root));
 
-        Assert.True(measured.Succeeded, measured.Refusal?.Message);
-        Assert.Equal(JobStatus.Completed, JobCommands.Show(new ShowJobRequest(path,
-            measured.Value!.JobId, version)).Value!.Status);
         Assert.True(File.Exists(Path.Combine(root, "motif.db")), "The runner did not open its root's machine database.");
         Assert.Equal(before, MotifVariables());
     }

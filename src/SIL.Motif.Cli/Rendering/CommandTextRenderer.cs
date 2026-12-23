@@ -117,8 +117,6 @@ public static class CommandTextRenderer
             ProposalTrialAnswer r => System.Text.Json.Nodes.JsonNode.Parse(r.Json)!.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
             TrialRecord r => RenderTrial(r),
             TrialReviewResult r => TrialReviewTextRenderer.Render(r),
-            ReviewNumbersResponse r => RenderReviewNumbers(r),
-            MeasurePendingResult r => RenderReviewNumbers(r.Numbers),
             JobEnqueuedResponse r => r.JobId + Environment.NewLine,
             JobStatusResponse r => RenderJobStatus(r),
             JobQueueListResponse r => RenderJobQueueList(r),
@@ -1419,21 +1417,6 @@ public static class CommandTextRenderer
         }
         return text.ToString().TrimEnd();
     }
-
-    private static string RenderReviewNumbers(ReviewNumbersResponse numbers) => (numbers.Comparability switch
-    {
-        ReviewComparability.NoEarlierAssessment =>
-            $"{numbers.TouchedWordsCovered} of {numbers.TouchedWordCount} touched words kept their approved " +
-            "analyses. There is no earlier Assessment to compare.",
-        ReviewComparability.DifferentAssessor =>
-            "These Assessments were made by different Assessors and cannot be compared.",
-        ReviewComparability.NoSharedWords =>
-            "The regression check could not compare these Assessments because they share no words.",
-        ReviewComparability.Compared =>
-            $"Among {numbers.SharedWordCount} shared {(numbers.SharedWordCount == 1 ? "word" : "words")}, " +
-            $"approved kept: {numbers.ApprovedKeptBefore} → {numbers.ApprovedKeptAfter}.",
-        _ => throw new ArgumentOutOfRangeException(nameof(numbers), numbers.Comparability, null),
-    }) + Environment.NewLine;
 
     private static string RenderJobStatus(JobStatusResponse response)
     {

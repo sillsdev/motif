@@ -188,7 +188,6 @@
   "SIL.Motif.Tests.Cli.ReportCommandsTests": 1.6,
   "SIL.Motif.Tests.Cli.ReportProjectionIntegrationTests": 4.9,
   "SIL.Motif.Tests.Cli.RetiredCorpusFormsCliTests": 0.3,
-  "SIL.Motif.Tests.Cli.ReviewNumbersTextRenderingTests": 0.0,
   "SIL.Motif.Tests.Cli.SameProjectApplyConcurrencyTests": 17.8,
   "SIL.Motif.Tests.Cli.SelectionSetupArgvTests": 30.8,
   "SIL.Motif.Tests.Cli.SelectiveEditingTests": 9.0,

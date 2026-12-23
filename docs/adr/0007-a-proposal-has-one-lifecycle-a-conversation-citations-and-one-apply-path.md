@@ -118,8 +118,8 @@ The first route requires the Proposal's current Trial Dry Run; with `--force` it
 `--all-pending` queues a fresh Dry Run and needs no prior Trial; its JSON, exit codes and reconciliation
 signal retain their shared contract. 
 
-Pending changes are identified by a stored role, never their Draft name; `trial --pending` uses the same
-Trial as `trial <id>`. Every Draft edit, including composition, compares and swaps against the revision
+Pending changes are identified by a stored role, never their Draft name; `trial <id>` measures them as it
+measures any Proposal. Every Draft edit, including composition, compares and swaps against the revision
 read, refusing races rather than losing edits. Readiness is computed from exact evidence; no recorded
 approval substitutes for it. Apply/read-back and unforceable stale-field rules are in ADR 0017.
 
