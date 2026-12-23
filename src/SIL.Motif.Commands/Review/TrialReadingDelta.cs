@@ -513,7 +513,8 @@ public static class TrialReadingDelta
                 var normalized = form.Normalize(NormalizationForm.FormC);
                 if (!bDispatched && !aDispatched)
                 {
-                    if (approvedWords.Contains(normalized)) absent.Add(normalized);
+                    // Only the report's own case says a writing system should hold the word; declared words are sought in all.
+                    if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) absent.Add(normalized);
                     continue;
                 }
 
