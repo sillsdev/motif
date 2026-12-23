@@ -27,7 +27,7 @@ public static class MotifSchema
     public const string SystemAuthorLabel = "Motif";
 
     /// <summary>The schema generation this assembly creates and requires.</summary>
-    public const int CurrentSchema = 96;
+    public const int CurrentSchema = 97;
 
     /// <summary>The worker version an open at the given schema ceiling requires.</summary>
     internal static Version MinimumWorkerVersion(int schema) => schema is >= 1 and <= CurrentSchema
@@ -44,7 +44,7 @@ public static class MotifSchema
             command.Transaction = transaction;
             command.CommandText = IndexedCorpusDdl + SourceIndexDdl + MetadataDdl + CorpusDdl + GrammarCoverageDdl + ProposalWorkflowDdl + SelectionDdl + AssessmentDdl + JobDdl +
                 BaselineDdl + BaselineTextWordsDdl + BaselineTextReadIndexDdl + ProgressDdl + RetainedInvocationDdl + ParsimonyBundleDdl + ParsimonyBundleLifetimeDdl +
-                GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl +
+                GrammarCheckDdl + PendingChangeFitDdl + ReviewMarkDdl + WordLayerDdl +
                 ReadOccurrenceDdl + ParserRefusalDdl + ProposalDifferenceDdl + PhonologyExampleDdl +
                 PhonologyAssessmentDdl + BeforeAssessmentBindingDdl + ReviewReportDdl + RequestDdl + HypothesisDdl + QueryDdl + StoreRelocationDdl + WordTypeDispositionDdl + CorpusScreenSummaryDdl + BacklogDdl + StoreIdentityDdl;
             command.ExecuteNonQuery();
@@ -160,6 +160,7 @@ public static class MotifSchema
             "MotifMetadata", "Corpora", "CorpusDocuments", "GrammarCoverageSegmentations",
             "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank", "Assessments", "AssessedWords", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessmentInvocations",
             "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
+            "ResultLayers", "Morphs", "Judgements", "WordResults",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
             "RetainedInvocationMembers", "NamedSelections", "CorpusWordOpinions", "DefaultSelection", "ParsimonySelection",
@@ -186,7 +187,7 @@ public static class MotifSchema
             "IX_Proposals_DraftName", "IX_Proposals_OpenRole", "IX_ProposalRationaleRevisions_Proposal",
             "IX_ProposalComments_Proposal", "IX_ProposalPictures_Proposal", "IX_Assessments_Proposal", "IX_Assessments_Kind",
             "IX_Assessments_BaseAssessmentId", "IX_Assessments_SelectionWordsPayload",
-            "IX_Assessments_ScopePayload", "IX_Assessments_WorkDeltaPayload",
+            "IX_Assessments_ScopePayload", "IX_Assessments_WorkDeltaPayload", "IX_Assessments_LayerId", "IX_ResultLayers_Base",
             "IX_RetainedInvocations_Project", "IX_RetainedInvocations_SelectionDescriptorPayload",
             "IX_RetainedInvocations_ScopePayload", "IX_RetainedInvocationMembers_Assessment",
             "IX_ParsimonyBundles_ProjectCreated", "IX_ParsimonyReaderLeases_BundleExpiry",
@@ -348,7 +349,8 @@ public static class MotifSchema
             "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
-            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "BacklogLinks" => "AUTOINCREMENT",
+            "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "BacklogLinks" or "ResultLayers" => "AUTOINCREMENT",
+            "WordResults" => "WITHOUT ROWID",
             _ => null
         };
         using var command = connection.CreateCommand();
@@ -489,7 +491,9 @@ public static class MotifSchema
         "IX_ProposalComments_Proposal" => "ProposalComments",
         "IX_ProposalPictures_Proposal" => "ProposalPictures",
         "IX_Assessments_Proposal" or "IX_Assessments_Kind" or "IX_Assessments_BaseAssessmentId" or
-            "IX_Assessments_SelectionWordsPayload" or "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" => "Assessments",
+            "IX_Assessments_SelectionWordsPayload" or "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or
+            "IX_Assessments_LayerId" => "Assessments",
+        "IX_ResultLayers_Base" => "ResultLayers",
         "IX_RetainedInvocations_Project" or "IX_RetainedInvocations_SelectionDescriptorPayload"
             or "IX_RetainedInvocations_ScopePayload" => "RetainedInvocations",
         "IX_RetainedInvocationMembers_Assessment" => "RetainedInvocationMembers",
@@ -529,7 +533,8 @@ public static class MotifSchema
         "IX_GrammarChecks_Proposal" or "IX_AssessedWords_MorphologyJson" or "IX_AssessedWords_CorrectnessJson" or
         "IX_AssessedWords_ReadingGradesJson" or "IX_AssessedWords_AnalysisComparisonJson" or "IX_AssessedWords_MissedApprovedJson" or
         "IX_Assessments_BaseAssessmentId" or "IX_Assessments_SelectionWordsPayload" or
-        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or "IX_ReviewReportEvents_PayloadHash"
+        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or "IX_ReviewReportEvents_PayloadHash" or
+        "IX_Assessments_LayerId" or "IX_ResultLayers_Base"
             or "IX_RetainedInvocations_SelectionDescriptorPayload" or "IX_RetainedInvocations_ScopePayload";
 
     private static IReadOnlyList<string> IndexColumnsFor(string index) => index switch
@@ -558,6 +563,8 @@ public static class MotifSchema
         "IX_Assessments_SelectionWordsPayload" => ["SelectionWordsPayload"],
         "IX_Assessments_ScopePayload" => ["ScopePayload"],
         "IX_Assessments_WorkDeltaPayload" => ["WorkDeltaPayload"],
+        "IX_Assessments_LayerId" => ["LayerId"],
+        "IX_ResultLayers_Base" => ["BaseLayerId"],
         "IX_RetainedInvocations_Project" => ["ProjectKey"],
         "IX_RetainedInvocations_SelectionDescriptorPayload" => ["SelectionDescriptorPayload"],
         "IX_RetainedInvocations_ScopePayload" => ["ScopePayload"],
@@ -615,7 +622,11 @@ public static class MotifSchema
             new("PhonologyAssessmentBindings", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
             new("PhonologyAssessmentBindings", "RevisionId", "RevisionId", "NO ACTION", "NO ACTION", "NONE")],
         "PhonologyAssessmentDependencies" => [new("PhonologyAssessmentBindings", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE")],
-        "Assessments" => [new("AssessmentWordPayloads", "WorkDeltaPayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
+        "ResultLayers" => [new("ResultLayers", "BaseLayerId", "LayerId", "NO ACTION", "NO ACTION", "NONE")],
+        "WordResults" => [new("Judgements", "JudgementId", "JudgementId", "NO ACTION", "NO ACTION", "NONE"),
+            new("ResultLayers", "LayerId", "LayerId", "NO ACTION", "NO ACTION", "NONE")],
+        "Assessments" => [new("ResultLayers", "LayerId", "LayerId", "NO ACTION", "NO ACTION", "NONE"),
+            new("AssessmentWordPayloads", "WorkDeltaPayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
             new("AssessmentWordPayloads", "ScopePayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
             new("AssessmentWordPayloads", "SelectionWordsPayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
             new("Assessments", "BaseAssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
@@ -781,7 +792,15 @@ public static class MotifSchema
             C("Assessor", "TEXT", true), C("Kind", "TEXT", true), C("ScopeJson", "TEXT", true),
             C("ScopeDigest", "TEXT", true), C("TokeniserName", "TEXT"), C("TokeniserVersion", "TEXT"),
             C("BaselineToken", "TEXT", true), C("InvocationId", "TEXT"), C("ReplacesAssessmentId", "TEXT"), C("SubjectKind", "TEXT", true), C("SubjectJson", "TEXT"),
-            C("BaseAssessmentId", "TEXT"), C("SelectionWordsPayload", "BLOB"), C("ScopePayload", "BLOB"), C("WorkDeltaPayload", "BLOB")],
+            C("BaseAssessmentId", "TEXT"), C("SelectionWordsPayload", "BLOB"), C("ScopePayload", "BLOB"), C("WorkDeltaPayload", "BLOB"),
+            C("LayerId", "INTEGER")],
+        "ResultLayers" => [C("LayerId", "INTEGER", false, 1), C("BaseLayerId", "INTEGER")],
+        "Morphs" => [C("MorphId", "INTEGER", false, 1), C("MorphJson", "TEXT", true)],
+        "Judgements" => [C("JudgementId", "INTEGER", false, 1), C("JudgementJson", "TEXT", true)],
+        "WordResults" =>
+        [C("LayerId", "INTEGER", true, 1), C("Word", "TEXT", true, 2), C("Ordinal", "INTEGER", true),
+            C("Ending", "INTEGER", true), C("ElapsedMs", "INTEGER"), C("ParserWork", "INTEGER"), C("Readings", "BLOB"),
+            C("JudgementId", "INTEGER", true), C("ExtraJson", "TEXT")],
         "AssessmentWordPayloads" => [C("Hash", "BLOB", true, 1), C("Payload", "BLOB", true)],
         "AssessmentWordSetBindings" => [C("AssessmentId", "TEXT", true, 1), C("OwnerAssessmentId", "TEXT", true)],
         "AssessedWords" =>
@@ -1477,6 +1496,7 @@ public static class MotifSchema
             SelectionWordsPayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             ScopePayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             WorkDeltaPayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
+            LayerId INTEGER NULL REFERENCES ResultLayers(LayerId),
             CHECK ((SubjectKind = 'words' AND Kind != 'PhonologyExamples' AND SubjectJson IS NULL
                 AND SelectionName IS NOT NULL AND (SelectionWordsJson IS NOT NULL OR SelectionWordsPayload IS NOT NULL) AND SelectionSha256 IS NOT NULL
                 AND TokeniserName IS NOT NULL AND TokeniserVersion IS NOT NULL)
@@ -1494,6 +1514,7 @@ public static class MotifSchema
         CREATE INDEX IX_Assessments_SelectionWordsPayload ON Assessments(SelectionWordsPayload) WHERE SelectionWordsPayload IS NOT NULL;
         CREATE INDEX IX_Assessments_ScopePayload ON Assessments(ScopePayload) WHERE ScopePayload IS NOT NULL;
         CREATE INDEX IX_Assessments_WorkDeltaPayload ON Assessments(WorkDeltaPayload) WHERE WorkDeltaPayload IS NOT NULL;
+        CREATE INDEX IX_Assessments_LayerId ON Assessments(LayerId) WHERE LayerId IS NOT NULL;
 
         CREATE TABLE AssessmentWordPayloads (
             Hash BLOB NOT NULL PRIMARY KEY,
