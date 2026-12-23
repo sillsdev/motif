@@ -1245,7 +1245,7 @@ public sealed class ComposeRecordParsimonyDispositionTests : IDisposable, IClass
         public string ReasonFor(string disposition) => disposition switch
         {
             "keep" => KeepReason,
-            "ask" => "The question is pending; no grammar change is proposed.",
+            "ask" => $"The question on {MeasureId} is pending; no grammar change is proposed.",
             "defer" => DeferReason,
             _ => throw new ArgumentOutOfRangeException(nameof(disposition)),
         };

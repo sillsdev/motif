@@ -129,6 +129,7 @@ public abstract partial class TrialSurfaceParityBase
                 "--keep-case", "--write-receipt", Out("receipt-proposal.json")], ["check-rows2.jsonl", "receipt-proposal.json"]),
             ("check-inline", [.. Base, "--job", run.Job, "--json", "--expect-retired", empty], []),
         };
+        if (only is not null) Assert.Contains(calls, item => item.Call == only);
         var update = Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1";
         var directory = AfterDirectory(name);
         if (update) Directory.CreateDirectory(directory);
