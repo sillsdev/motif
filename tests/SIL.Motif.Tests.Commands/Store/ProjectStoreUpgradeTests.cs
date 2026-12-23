@@ -242,6 +242,29 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void CoverageAndScreenHistoryIsCarried()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Execute(old, """
+                INSERT INTO GrammarCoverageSegmentations (Id, Payload) VALUES ('seg', '{"inventory":1}');
+                INSERT INTO GrammarCoverageMeasurements (StampId, Payload) VALUES ('stamp', '{"summary":1}');
+                INSERT INTO GrammarCoverageNoAnalysisRank (StampId, NegativeWeight, WordformId, WritingSystemId, FormNfd)
+                    VALUES ('stamp', -7, 'w1', 'qaa', 'mutu');
+                INSERT INTO CorpusScreenSummaries (GrammarKind, GrammarDigest, CorpusDigest, Backend, ParserIdentity, BaselineDigest,
+                    TakenUtc, SummaryJson) VALUES ('k', 'g', 'c', 'b', 'p', 'gone', '2026-01-01', '{"may":3}');
+                """);
+
+        OpenCurrent();
+
+        using var db = Open(Store);
+        Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM GrammarCoverageSegmentations WHERE Id = 'seg' AND Payload = '{\"inventory\":1}';"));
+        Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM GrammarCoverageMeasurements m JOIN GrammarCoverageNoAnalysisRank r " +
+            "USING (StampId) WHERE m.StampId = 'stamp' AND m.Payload = '{\"summary\":1}' AND r.NegativeWeight = -7 AND r.FormNfd = 'mutu';"));
+        Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM CorpusScreenSummaries WHERE BaselineDigest = 'gone' AND SummaryJson = '{\"may\":3}';"));
+    }
+
+    [Fact]
     public void ALargeValueIsCarriedWithoutPassingThroughManagedMemory()
     {
         const int Size = 32 * 1024 * 1024;
@@ -284,8 +307,7 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             "IndexedCorpusGenerations", "IndexedCorpusHeads", "IndexedCorpusShards", "IndexedCorpusDocuments", "IndexedCorpusForms",
             "IndexedCorpusOccurrences", "IndexedCorpusShardWeights", "IndexedCorpusWeights",
             "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
-            "ParserRefusals", "GrammarCoverageSegmentations", "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank",
-            "CorpusScreenSummaries",
+            "ParserRefusals",
             "AssessmentInvocations", "Assessments", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessedWords",
             "ParsedAnalyses", "AssessmentPins", "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows",
             "PhonologyAssessmentDependencies", "GrammarChecks", "PendingChangeFits", "Reports",
@@ -295,7 +317,7 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             "CurrentParsimonyBundles",
             "query_snapshot", "query_forms", "query_stems", "query_uses", "query_objects",
         ];
-        // These hold a person's Trial declarations, which the upgrade copies onto the open Proposals before it drops them.
+        // These hold Trial declarations; the upgrade notes them on open Proposals.
         string[] holdWhatAPersonDeclared =
             ["Jobs", "JobPayloads", "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents"];
 
