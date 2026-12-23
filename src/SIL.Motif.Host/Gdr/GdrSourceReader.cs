@@ -71,21 +71,35 @@ public static class GdrSourceReader
         ArgumentNullException.ThrowIfNull(cache);
         var found = new List<GdrSourceCitation>();
         if (GdrSectionSupport.SourceLists(cache).Length == 0) return found;
-        var repository = cache.ServiceLocator.ObjectRepository;
         foreach (var section in GdrSectionSupport.AllGuideLists(cache).SelectMany(guide => guide.ReallyReallyAllPossibilities).Where(item => !GdrSectionSupport.IsGuideData(item)))
-            foreach (var paragraph in section.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>() ?? [])
+            found.AddRange(CitationsIn(cache, section.Guid,
+                section.DiscussionOA?.ParagraphsOS.OfType<IStTxtPara>().Select(paragraph => Line(paragraph.Contents)) ?? []));
+        return found;
+    }
+
+    /// <summary>A paragraph as its text and the object data of its runs, which <see cref="CitationsIn"/> reads.</summary>
+    public static (string Text, IReadOnlyList<string?> ObjData) Line(ITsString? contents) => contents is null ? ("", []) :
+        (contents.Text ?? "", Enumerable.Range(0, contents.RunCount)
+            .Select(run => (string?)contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData)).ToArray());
+
+    /// <summary>The links to source items in one section's paragraphs, stored or still only in a Draft.</summary>
+    public static IReadOnlyList<GdrSourceCitation> CitationsIn(LcmCache cache, Guid section,
+        IEnumerable<(string Text, IReadOnlyList<string?> ObjData)> paragraphs)
+    {
+        ArgumentNullException.ThrowIfNull(cache);
+        ArgumentNullException.ThrowIfNull(paragraphs);
+        var found = new List<GdrSourceCitation>();
+        var repository = cache.ServiceLocator.ObjectRepository;
+        foreach (var (line, objData) in paragraphs)
+        {
+            var cited = new HashSet<Guid>();
+            foreach (var data in objData)
             {
-                if (paragraph.Contents is not { } contents) continue;
-                var cited = new HashSet<Guid>();
-                for (var run = 0; run < contents.RunCount; run++)
-                {
-                    var data = contents.get_Properties(run).GetStrPropValue((int)FwTextPropType.ktptObjData);
-                    if (string.IsNullOrEmpty(data) || DefaultObjectMapper.Instance.Describe(data) is not { Guid: { } guid }) continue;
-                    if (!cited.Add(guid) || !repository.TryGetObject(guid, out var target) || !IsSource(cache, target)) continue;
-                    var line = contents.Text ?? "";
-                    found.Add(new GdrSourceCitation(section.Guid, guid, line, Locator.Match(line) is { Success: true } match ? match.Groups["at"].Value : null));
-                }
+                if (string.IsNullOrEmpty(data) || DefaultObjectMapper.Instance.Describe(data) is not { Guid: { } guid }) continue;
+                if (!cited.Add(guid) || !repository.TryGetObject(guid, out var target) || !IsSource(cache, target)) continue;
+                found.Add(new GdrSourceCitation(section, guid, line, Locator.Match(line) is { Success: true } match ? match.Groups["at"].Value : null));
             }
+        }
         return found;
     }
 
