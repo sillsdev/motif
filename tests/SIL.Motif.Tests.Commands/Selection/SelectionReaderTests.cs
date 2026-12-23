@@ -1095,59 +1095,146 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
         Assert.Equal(hasCachedFits, ReadPendingFitRows(database).Count > 0);
     }
 
-    [Fact]
-    public void ReadMarksSurviveAStoreUpgradeAndReturnOnceTheWordsAreMeasuredAgain()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadMarksSurviveAStoreUpgradeAndReturnOnceTheWordsAreMeasuredAgain(bool editAnotherMarkFirst)
     {
-        Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(text.FirstParagraphId);
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () => paragraph.ParseIsCurrent = true);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var projectPath = cache.ProjectId.Path;
-        var managedRoot = Path.Combine(_root, "managed");
-        Directory.CreateDirectory(managedRoot);
-        var project = new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath));
-        var catalog = new ProjectDatabaseCatalog(MotifSchema.CurrentSchema, new Version(1, 0));
-        using (var database = catalog.OpenOwned(project))
-            new NamedSelectionRepository(database).SetDefault("Default", [text.TextId], [],
-                new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
-
-        BaselineToken Measure(string? id)
-        {
-            var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
-            Assert.True(capture.Succeeded, capture.Refusal?.Message);
-            if (id is null) return capture.Value!.Token;
-            using var database = catalog.OpenOwned(project);
-            RecordSelectionAssessment(database, project, capture.Value!.Token, id, null, DateTimeOffset.UtcNow);
-            return capture.Value.Token;
-        }
-
-        CommandOutcome<WordReadStateResponse> ReadState(BaselineToken token, bool? isRead = null,
-            IReadOnlyList<OccurrenceAnchor>? occurrences = null) => ReadStateCommands.Execute(
-                new WordReadStateRequest(projectPath, text.TextId, IsRead: isRead, Occurrences: occurrences)
-                { ExpectedContext = new ExpectedContext(token) });
-
-        var before = Measure("before-upgrade");
-        var marked = ReadState(before, isRead: true);
-        Assert.True(marked.Succeeded, marked.Refusal?.Message);
-        Assert.NotEmpty(marked.Value!.ReadOccurrences);
-        var store = ProjectDatabaseCatalog.DatabasePathFor(project);
+        using var project = new MarkedWords(pristine, _root);
+        var store = ProjectDatabaseCatalog.DatabasePathFor(project.Locator);
         StoreFiles.Quiesce(store);
         using (var db = OlderStoreFixture.Open(store))
             OlderStoreFixture.Execute(db, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
-        catalog.OpenOwned(project).Dispose();
+        project.Catalog.OpenOwned(project.Locator).Dispose();
 
         // Unmeasured words cannot be checked yet, and editing another mark must not erase theirs.
-        var unmeasured = Measure(null);
-        var another = marked.Value.ReadOccurrences[0] with { Index = 999 };
-        var other = ReadState(unmeasured, isRead: false, occurrences: [another]);
-        Assert.True(other.Succeeded, other.Refusal?.Message);
+        if (editAnotherMarkFirst) project.Unread(project.Measure(null), 999);
 
-        var after = Measure("after-upgrade");
-        var read = ReadState(after);
-        Assert.True(read.Succeeded, read.Refusal?.Message);
-        Assert.Equal(marked.Value.ReadOccurrences, read.Value!.ReadOccurrences);
+        Assert.Equal([0, 1], project.ReadIndexes(project.Measure("after-upgrade")));
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("first")]
+    [InlineData("second")]
+    [InlineData("both")]
+    public void ReadMarksStayOnTheirWordsWhenTheWordsMoveWhileSomeAreNotMeasured(string measured)
+    {
+        using var project = new MarkedWords(pristine, _root);
+        project.InsertPunctuationFirst();
+        var edited = measured == "none" ? project.Measure(null) : project.Measure("edited", word => measured switch
+        {
+            "first" => word != MarkedWords.SecondWord,
+            "second" => word == MarkedWords.SecondWord,
+            _ => true,
+        });
+        project.Unread(edited, 999);
+
+        Assert.Equal([1, 2], project.ReadIndexes(project.Measure("all")));
+    }
+
+    [Fact]
+    public void UnreadingAMovedWordThatIsNotMeasuredKeepsItUnread()
+    {
+        using var project = new MarkedWords(pristine, _root);
+        project.InsertPunctuationFirst();
+        project.Unread(project.Measure(null), 1);
+
+        Assert.Equal([2], project.ReadIndexes(project.Measure("all")));
+    }
+
+    /// <summary>A project whose first sentence holds two measured words, both marked Read.</summary>
+    private sealed class MarkedWords : IDisposable
+    {
+        public const string SecondWord = "second-word";
+
+        private readonly LcmCache _cache;
+        private readonly SeededText _text;
+        private readonly string _managedRoot;
+
+        public MarkedWords(PristineProjectFixture pristine, string root)
+        {
+            Directory.CreateDirectory(root);
+            _cache = pristine.NewScratch();
+            _text = SeededProject.SeedText(_cache, pristine.Seed);
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                var word = _cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString(SecondWord, _cache.DefaultVernWs));
+                Segment.AnalysesRS.Insert(1, word);
+                SetSentence($"{SeededProject.AnalysedWordForm} {SecondWord}{SeededProject.PunctuationForm}");
+            });
+            new FwDataProjectLoader().SavePrivate(_cache);
+            _managedRoot = Path.Combine(root, "managed");
+            Directory.CreateDirectory(_managedRoot);
+            var path = _cache.ProjectId.Path;
+            Locator = new ProjectLocator(Path.GetFullPath(path), Path.GetFileNameWithoutExtension(path));
+            using (var database = Catalog.OpenOwned(Locator))
+                new NamedSelectionRepository(database).SetDefault("Default", [_text.TextId], [],
+                    new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null), null);
+            var marked = ReadState(Measure("marking"), isRead: true,
+                [Anchor(0), Anchor(1)]);
+            Assert.Equal(2, marked.ReadOccurrences.Count);
+        }
+
+        public ProjectLocator Locator { get; }
+        public ProjectDatabaseCatalog Catalog { get; } = new(MotifSchema.CurrentSchema, new Version(1, 0));
+
+        private ISegment Segment =>
+            _cache.ServiceLocator.GetInstance<ISegmentRepository>().GetObject(_text.FirstSegmentId);
+
+        public BaselineToken Measure(string? id, Func<string, bool>? measured = null)
+        {
+            var capture = BaselineCaptureCommand.Capture(
+                new BaselineCaptureRequest(Locator.FullFwDataPath), _managedRoot);
+            Assert.True(capture.Succeeded, capture.Refusal?.Message);
+            if (id is null) return capture.Value!.Token;
+            using var database = Catalog.OpenOwned(Locator);
+            RecordSelectionAssessment(database, Locator, capture.Value!.Token, id, null, DateTimeOffset.UtcNow,
+                measured);
+            return capture.Value.Token;
+        }
+
+        public void Unread(BaselineToken token, int index) => ReadState(token, isRead: false, [Anchor(index)]);
+
+        public int[] ReadIndexes(BaselineToken token) =>
+            ReadState(token).ReadOccurrences.Select(anchor => anchor.Index).Order().ToArray();
+
+        public void InsertPunctuationFirst()
+        {
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                var comma = _cache.ServiceLocator.GetInstance<IPunctuationFormFactory>().Create();
+                comma.Form = TsStringUtils.MakeString(",", _cache.DefaultVernWs);
+                Segment.AnalysesRS.Insert(0, comma);
+                SetSentence($", {SeededProject.AnalysedWordForm} {SecondWord}{SeededProject.PunctuationForm}");
+            });
+            new FwDataProjectLoader().SavePrivate(_cache);
+            File.SetLastWriteTimeUtc(Locator.FullFwDataPath,
+                File.GetLastWriteTimeUtc(Locator.FullFwDataPath).AddMinutes(1));
+        }
+
+        public void Dispose() => _cache.Dispose();
+
+        private void SetSentence(string contents)
+        {
+            var paragraph = _cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
+                .GetObject(_text.FirstParagraphId);
+            paragraph.Contents = TsStringUtils.MakeString(contents, _cache.DefaultVernWs);
+            paragraph.ParseIsCurrent = true;
+        }
+
+        private OccurrenceAnchor Anchor(int index) =>
+            new(_text.TextId, _text.FirstParagraphId, _text.FirstSegmentId, index);
+
+        private WordReadStateResponse ReadState(BaselineToken token, bool? isRead = null,
+            IReadOnlyList<OccurrenceAnchor>? occurrences = null)
+        {
+            var outcome = ReadStateCommands.Execute(new WordReadStateRequest(Locator.FullFwDataPath, _text.TextId,
+                IsRead: isRead, Occurrences: occurrences) { ExpectedContext = new ExpectedContext(token) });
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            return outcome.Value!;
+        }
     }
 
     [Theory]
@@ -2511,13 +2598,15 @@ public sealed class SelectionReaderTests(PristineProjectFixture pristine) : IDis
     }
 
     private static AssessmentRecord RecordSelectionAssessment(MotifDatabase database, ProjectLocator project,
-        BaselineToken baseline, string assessmentId, string? replacesAssessmentId, DateTimeOffset savedUtc)
+        BaselineToken baseline, string assessmentId, string? replacesAssessmentId, DateTimeOffset savedUtc,
+        Func<string, bool>? measured = null)
     {
         var current = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
             includeResolvedReadings: false, includeWordContext: false);
         Assert.True(current.Succeeded, current.Refusal?.Message);
         var selection = current.Value!.Selection!.Selection;
-        var words = selection.Words.Select(word => new AssessedWord(word, "analysed", [])).ToArray();
+        var words = selection.Words.Where(word => measured is null || measured(word))
+            .Select(word => new AssessedWord(word, "analysed", [])).ToArray();
         new AssessmentRepository(database).Record(NewAssessment(assessmentId, baseline, selection, words,
             replacesAssessmentId, savedUtc));
         return new AssessmentRepository(database).Get(assessmentId);

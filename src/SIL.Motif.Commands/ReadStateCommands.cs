@@ -87,7 +87,8 @@ public static class ReadStateCommands
         bool pruneInvalidReads = true, Action<TextWordsProjection>? onProjectionRead = null)
     {
         var repository = new ReadStateRepository(database);
-        using var write = request.ExpectedContext is null ? null : repository.BeginTransaction(deferred: !pruneInvalidReads);
+        using var write = request.ExpectedContext is null && !pruneInvalidReads
+            ? null : repository.BeginTransaction(deferred: !pruneInvalidReads);
         CommandOutcome<WordReadStateResponse> Complete(CommandOutcome<WordReadStateResponse> outcome)
         {
             if (outcome.Succeeded) write?.Commit();
@@ -126,20 +127,12 @@ public static class ReadStateCommands
 
         var assessmentDigests = CurrentAssessmentDigests(database, current.Baseline.Token, text,
             request.AssessmentIds);
-        if (request.IsRead is null)
-        {
-            var valid = ValidateReadRecords(current.Projection, text, assessmentDigests, saved, out var waiting);
-            if (pruneInvalidReads)
-            {
-                Revalidate(repository, saved, valid, waiting);
-                return Complete(Success(Shown(waiting), hasBaseline: true));
-            }
-            return Complete(Success(valid.Select(item => item.Occurrence).Distinct().ToArray(),
-                hasBaseline: true));
-        }
+        var kept = ValidateReadRecords(current.Projection, text, assessmentDigests, saved);
+        var measured = kept.Where(item => item.Measured).Select(item => item.Occurrence).ToHashSet();
+        var unmeasured = kept.Select(item => item.Occurrence).Where(item => !measured.Contains(item)).ToHashSet();
+        if (request.IsRead is null) return Complete(Success(measured.ToArray(), hasBaseline: true));
 
-        var checkedReads = ValidateReadRecords(current.Projection, text, assessmentDigests, saved, out var unmeasured);
-        Revalidate(repository, saved, checkedReads, unmeasured);
+        Revalidate(repository, saved, kept);
 
         var targets = request.Occurrences ?? AllOccurrences(text);
         if (request.IsRead == false)
@@ -173,33 +166,25 @@ public static class ReadStateCommands
     }
 
     private static void Revalidate(ReadStateRepository repository, IReadOnlyList<ReadOccurrenceRecord> saved,
-        IReadOnlyList<ReadOccurrenceValidation> valid, IReadOnlySet<OccurrenceAnchor> unmeasured)
+        IReadOnlyList<ReadOccurrenceValidation> kept)
     {
-        var byOriginal = valid.ToDictionary(item => item.Original);
+        var byOriginal = kept.ToDictionary(item => item.Original);
+        var moved = kept.Where(item => item.Occurrence != item.Original).OrderBy(item => item.Measured).ToArray();
+        // Every old index is cleared before any mark is written at its new one, so a move never overwrites a mark.
         foreach (var record in saved)
         {
-            if (!byOriginal.TryGetValue(record.Occurrence, out var current))
-            {
-                if (unmeasured.Contains(record.Occurrence)) continue;
+            if (!byOriginal.TryGetValue(record.Occurrence, out var item) || item.Occurrence != item.Original)
                 repository.Delete(record.Occurrence);
-                continue;
-            }
-            if (current.Occurrence != record.Occurrence)
-            {
-                repository.Delete(record.Occurrence);
-                repository.Upsert(new ReadOccurrenceRecord(current.Occurrence,
-                    JsonSerializer.Serialize(current.Fingerprint, JsonOptions)));
-            }
         }
+        foreach (var item in moved)
+            repository.Upsert(new ReadOccurrenceRecord(item.Occurrence, item.FingerprintJson));
     }
 
     private static IReadOnlyList<ReadOccurrenceValidation> ValidateReadRecords(TextWordsProjection projection,
         TextWordsProjectedText text, IReadOnlyDictionary<string, string> assessmentDigests,
-        IReadOnlyList<ReadOccurrenceRecord> saved, out HashSet<OccurrenceAnchor> unmeasured)
+        IReadOnlyList<ReadOccurrenceRecord> saved)
     {
-        // A mark whose words have no result on this Baseline cannot be judged yet, so it is hidden but not deleted.
-        unmeasured = [];
-        var valid = new List<ReadOccurrenceValidation>(saved.Count);
+        var kept = new List<ReadOccurrenceValidation>(saved.Count);
         foreach (var record in saved)
         {
             try
@@ -214,20 +199,24 @@ public static class ReadStateCommands
                 {
                     continue;
                 }
-                if (!expected.Assessments.SequenceEqual(current.Assessments))
+                if (expected.Assessments.SequenceEqual(current.Assessments))
                 {
-                    if (expected.Assessments.Select(item => item.Form).SequenceEqual(current.Assessments.Select(item => item.Form)) &&
-                        expected.Assessments.Zip(current.Assessments).All(pair => pair.Second.Digest is null || pair.First == pair.Second))
-                        unmeasured.Add(record.Occurrence);
-                    continue;
+                    kept.Add(new(record.Occurrence, anchor, JsonSerializer.Serialize(current, JsonOptions), true));
                 }
-                valid.Add(new ReadOccurrenceValidation(record.Occurrence, anchor, current));
+                // A mark whose words have no result on this Baseline cannot be judged yet: it is hidden, not deleted.
+                else if (expected.Assessments.Select(item => item.Form)
+                        .SequenceEqual(current.Assessments.Select(item => item.Form)) &&
+                    expected.Assessments.Zip(current.Assessments)
+                        .All(pair => pair.Second.Digest is null || pair.First == pair.Second))
+                {
+                    kept.Add(new(record.Occurrence, anchor, record.FingerprintJson, false));
+                }
             }
             catch (JsonException)
             {
             }
         }
-        return valid;
+        return kept;
     }
 
     private static FingerprintStatus CaptureFingerprint(TextWordsProjection projection, TextWordsProjectedText text,
@@ -368,7 +357,7 @@ public static class ReadStateCommands
     private sealed record ReadAssessmentEvidence(string Form, string? Digest);
 
     private sealed record ReadOccurrenceValidation(
-        OccurrenceAnchor Original, OccurrenceAnchor Occurrence, ReadOccurrenceFingerprint Fingerprint);
+        OccurrenceAnchor Original, OccurrenceAnchor Occurrence, string FingerprintJson, bool Measured);
 
     private enum FingerprintStatus
     {
