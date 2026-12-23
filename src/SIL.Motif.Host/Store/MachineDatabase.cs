@@ -124,7 +124,7 @@ public sealed class MachineDatabase : IDisposable
     }
 
     // Copies every KnownProjects row for the columns both schemas have.
-    private static IReadOnlyDictionary<string, long>? CarryKnownProjects(SqliteConnection target, string backupStore)
+    private static StoreCarryResult? CarryKnownProjects(SqliteConnection target, string backupStore)
     {
         using var source = new MotifSqliteConnection(new SqliteConnectionStringBuilder
         { DataSource = backupStore, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
