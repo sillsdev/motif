@@ -69,16 +69,12 @@ public sealed class JobClaims : IJobClaimProtocol
     }
 
     /// <summary>
-    /// Trials and every other kind come first, then the automatic candidate Parsimony job, and the Baseline-side
-    /// prebuild last: it is queued as soon as Capture completes, so it must never start ahead of a Trial or a
-    /// candidate job that is already queued (a prebuild already running is not preempted).
+    /// Trials and every other kind come first, then the candidate Parsimony job, and the Baseline's summary last: it
+    /// is queued as soon as Capture completes, so it must never start ahead of queued work someone waits for.
     /// </summary>
     internal const string ClaimOrder =
-        "(CASE WHEN Kind = 'parsimony-candidate' THEN 1 " +
-        "WHEN Kind = '" + SIL.Motif.Worker.Parsimony.ParsimonyJobHandler.JobKind + "' AND " +
-        "CASE WHEN json_valid(" + Input + ") THEN json_extract(" + Input + ", '$.note') END LIKE '" +
-        SIL.Motif.Worker.Parsimony.ParsimonyAutoRun.BaselineBundleNotePrefix + "%' THEN 2 ELSE 0 END), " +
-        "QueueOrder, JobId";
+        "(CASE Kind WHEN 'parsimony-candidate' THEN 1 " +
+        "WHEN '" + SIL.Motif.Worker.Parsimony.BaselineSummaryJob.JobKind + "' THEN 2 ELSE 0 END), QueueOrder, JobId";
 
     /// <summary>Reads the identity and position of one project's next claimable row, without claiming it.</summary>
     /// <remarks>

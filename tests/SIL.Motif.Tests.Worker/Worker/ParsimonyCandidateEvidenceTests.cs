@@ -321,7 +321,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         Func<JobRecord, string, JobRecord>? sourceOf = null, bool baselineReportFirst = false,
         IReadOnlyList<string>? groupMeasureIds = null, string? existingParserPath = null,
         ParsimonyScopeBinding? candidateScope = null, SIL.Motif.Contract.Retirement.RetirementExpectationTranslation? translation = null,
-        bool serialSides = false, bool baselineFromAutomaticRun = false)
+        bool serialSides = false)
     {
         var proposalJson = proposalText ?? DisableProhibitionProposal(_prohibitionGuid);
         var source = DryRunSourceBinding.Capture(_token, _publishedRoot, _publishedFwDataPath);
@@ -357,8 +357,7 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         }
         using var invoker = new PanGlossInvoker(parserPath);
         var scope = new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null);
-        if (baselineFromAutomaticRun) await RunQueuedBaselineBundleAsync(invoker, parserPath);
-        else if (baselineReportFirst) await RunBaselineReportAsync(invoker, parserPath, scope, groupMeasureIds);
+        if (baselineReportFirst) await RunBaselineReportAsync(invoker, parserPath, scope, groupMeasureIds);
         scope = candidateScope ?? scope;
         _invocationsBeforeCandidate = FakeParser.Invocations(parserPath).Count;
         var sourceJob = sourceOf is null ? dryRunJob : sourceOf(_jobs.Get(dryRunJob.JobId)!, proposalJson);
@@ -461,53 +460,6 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
         claim.Transition(outcome.Status, outcome.Category, outcome.ResultJson);
     }
 
-    // Queues the Baseline bundle the way the Dry Run does, and runs that job.
-    private async Task RunQueuedBaselineBundleAsync(PanGlossInvoker invoker, string parserPath)
-    {
-        var queued = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath);
-        Assert.NotNull(queued);
-        Assert.Null(ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath));
-        var claimed = new JobClaims(_database, parserKey: ParserIdentity.KeyOf(parserPath)).Claim(_projectKey,
-            "candidate-evidence-test", AfterTheBaselineBundleDelay, TimeSpan.FromMinutes(5));
-        Assert.Equal(queued, claimed!.JobId);
-        var claim = new ClaimedJob(_jobs, claimed);
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
-        var outcome = await handler.RunAsync(claim, CancellationToken.None);
-        Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        claim.Transition(outcome.Status, outcome.Category, outcome.ResultJson);
-        Assert.Null(ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath));
-    }
-
-    [Fact]
-    public async Task TheFirstCandidateAfterTheQueuedBaselineBundleReusesItsBeforeSide()
-    {
-        var group = ParsimonyAdmission.MeasureIdsFor(ParsimonyGroupRequest.Grammar);
-
-        var (outcome, claim, parserPath) = await RunCandidateAsync((invoker, _) => invoker,
-            groupMeasureIds: group, baselineFromAutomaticRun: true);
-
-        var completed = Assert.IsType<JobOutcome>(outcome);
-        Assert.True(completed.Status == JobStatus.Completed, completed.ResultJson);
-        claim.Transition(completed.Status, completed.Category, completed.ResultJson);
-        Assert.Equal(["grammar-health"], FakeParser.Invocations(parserPath).Skip(_invocationsBeforeCandidate));
-        var response = JsonSerializer.Deserialize<ParsimonyCandidateEvidenceResponse>(completed.ResultJson!,
-            SIL.Motif.Contract.MotifJson.CreateOptions())!;
-        Assert.Equal(group.Skip(1), response.MoreMeasures!.Select(item => item.MeasureId));
-        Assert.DoesNotContain(response.StageTimings!, timing => timing is { Stage: "facts", Side: "baseline" });
-    }
-
-    [Fact]
-    public void ABaselineBundleIsQueuedAgainOnlyForANewBaselineToken()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        Assert.NotNull(ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath));
-        Assert.Null(ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath));
-        var next = new BaselineToken(_token.ProjectIdentity, "sha256:" + new string('3', 64), _token.ProjectionVersion,
-            _token.CapturedUtc, "sha256:" + new string('4', 64));
-        Assert.NotNull(ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, next, parserPath));
-    }
-
     [Fact]
     public async Task SidesBuiltAtTheSameTimeWriteTheSameReportsAsSidesBuiltInSequence()
     {
@@ -604,158 +556,6 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     }
 
     // The two sides run at once, so only the multiset of commands is fixed, not their interleaving.
-    [Fact]
-    public void ATrialAndACandidateQueuedAfterABaselineBundleAreClaimedBeforeIt()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        var prebuild = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath)!;
-        var trial = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey, TrialJobHandler.TrialKind, "{}",
-            "2026-10-07T00:00:05Z").JobId;
-        var candidate = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey,
-            ParsimonyCandidateEvidenceBuilder.JobKind, "{}", "2026-10-07T00:00:00Z").JobId;
-        var claims = new JobClaims(_database, parserKey: ParserIdentity.KeyOf(parserPath));
-        var order = new List<string>();
-        for (var step = 0; step < 3; step++)
-        {
-            var head = claims.PeekHead(_projectKey, AfterTheBaselineBundleDelay)!.Value;
-            order.Add(head.JobId);
-            Assert.NotNull(claims.Claim(_projectKey, "owner", AfterTheBaselineBundleDelay, TimeSpan.FromMinutes(5)));
-        }
-
-        Assert.Equal([trial, candidate, prebuild], order);
-    }
-
-    // The prebuild has no not-before, so any later instant claims it; a fixed one keeps the tests clock-free.
-    private const string AfterTheBaselineBundleDelay = "2999-01-01T00:00:00Z";
-
-    [Fact]
-    public void TheBaselineBundleHasNoNotBeforeAndIsClaimableAtOnce()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        var prebuild = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath)!;
-        var claims = new JobClaims(_database, parserKey: ParserIdentity.KeyOf(parserPath));
-
-        Assert.Null(_jobs.Get(prebuild)!.NotBeforeUtc);
-        Assert.Equal(prebuild, claims.PeekHead(_projectKey, JobTimestamp.FormatUtc(DateTimeOffset.UtcNow))!.Value.JobId);
-    }
-
-    [Fact]
-    public void ATrialQueuedWhileTheBaselineBundleWaitsIsClaimedBeforeIt()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        var prebuild = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath)!;
-        var trial = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey, TrialJobHandler.TrialKind, "{}",
-            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow)).JobId;
-        var claims = new JobClaims(_database, parserKey: ParserIdentity.KeyOf(parserPath));
-
-        var first = claims.Claim(_projectKey, "owner", AfterTheBaselineBundleDelay, TimeSpan.FromMinutes(5));
-
-        Assert.Equal(trial, first!.JobId);
-        Assert.Equal(prebuild, claims.PeekHead(_projectKey, AfterTheBaselineBundleDelay)!.Value.JobId);
-    }
-
-    [Fact]
-    public async Task ACaptureQueuesTheBaselineBundleOnlyAfterItCompletes()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        long BundleJobs()
-        {
-            using var connection = _database.OpenConnection();
-            using var count = connection.CreateCommand();
-            count.CommandText = "SELECT COUNT(*) FROM Jobs WHERE Kind = $kind;";
-            count.Parameters.AddWithValue("$kind", ParsimonyJobHandler.JobKind);
-            return (long)count.ExecuteScalar()!;
-        }
-        long duringCapture = -1;
-        var handler = ProjectJobHandlers.WithBaselineBundlePrebuildAfter(
-            (_, _) => { if (duringCapture < 0) duringCapture = BundleJobs(); return Task.FromResult<JobOutcome?>(new JobOutcome(JobStatus.Completed)); },
-            () => _ = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath));
-
-        await handler(null!, CancellationToken.None);
-        await handler(null!, CancellationToken.None);
-
-        Assert.Equal(0, duringCapture);
-        Assert.Equal(1, BundleJobs());
-    }
-
-    [Fact]
-    public async Task AFailedCaptureQueuesNoBaselineBundle()
-    {
-        var enqueued = 0;
-        var handler = ProjectJobHandlers.WithBaselineBundlePrebuildAfter(
-            (_, _) => Task.FromResult<JobOutcome?>(new JobOutcome(JobStatus.Failed)), () => enqueued++);
-
-        await handler(null!, CancellationToken.None);
-
-        Assert.Equal(0, enqueued);
-    }
-
-    [Fact]
-    public async Task AFailingBaselineBundleEnqueueDoesNotFailTheCapture()
-    {
-        var expected = new JobOutcome(JobStatus.Completed);
-        var handler = ProjectJobHandlers.WithBaselineBundlePrebuildAfter(
-            (_, _) => Task.FromResult<JobOutcome?>(expected), () => throw new IOException("x"));
-
-        Assert.Same(expected, await handler(null!, CancellationToken.None));
-    }
-
-    [Fact]
-    public async Task ADryRunQueuesTheBaselineBundleExactlyOnce()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        var dryRuns = 0;
-        var handler = ProjectJobHandlers.WithBaselineBundlePrebuild(
-            (_, _) => { dryRuns++; return Task.FromResult<JobOutcome?>(null); },
-            () => _ = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, _token, parserPath));
-
-        await handler(null!, CancellationToken.None);
-        await handler(null!, CancellationToken.None);
-
-        Assert.Equal(2, dryRuns);
-        using var connection = _database.OpenConnection();
-        using var count = connection.CreateCommand();
-        count.CommandText = "SELECT COUNT(*) FROM Jobs JOIN JobPayloads USING (JobId) WHERE Kind = $kind AND json_extract(InputJson, '$.note') = $note;";
-        count.Parameters.AddWithValue("$kind", ParsimonyJobHandler.JobKind);
-        count.Parameters.AddWithValue("$note", ParsimonyAutoRun.BaselineBundleNote(_token));
-        Assert.Equal(1L, count.ExecuteScalar());
-    }
-
-    [Fact]
-    public async Task AFailingBaselineBundleEnqueueDoesNotFailTheDryRun()
-    {
-        var expected = new JobOutcome(JobStatus.Completed);
-        foreach (Exception failure in new Exception[]
-                 { new InvalidOperationException("x"), new IOException("x"), new Microsoft.Data.Sqlite.SqliteException("x", 5) })
-        {
-            var handler = ProjectJobHandlers.WithBaselineBundlePrebuild(
-                (_, _) => Task.FromResult<JobOutcome?>(expected), () => throw failure);
-
-            Assert.Same(expected, await handler(null!, CancellationToken.None));
-        }
-    }
-
-    [Fact]
-    public async Task ABaselineBundleForAReplacedBaselineIsSkippedWhenItRuns()
-    {
-        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
-        var other = new BaselineToken(_token.ProjectIdentity, "sha256:" + new string('5', 64), _token.ProjectionVersion,
-            _token.CapturedUtc, "sha256:" + new string('6', 64));
-        var jobId = ParsimonyAutoRun.EnqueueBaselineBundle(_database, _projectKey, other, parserPath)!;
-        var claimed = new JobClaims(_database, parserKey: ParserIdentity.KeyOf(parserPath)).Claim(_projectKey,
-            "candidate-evidence-test", AfterTheBaselineBundleDelay, TimeSpan.FromMinutes(5));
-        Assert.Equal(jobId, claimed!.JobId);
-        using var invoker = new PanGlossInvoker(parserPath);
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
-
-        var outcome = await handler.RunAsync(new ClaimedJob(_jobs, claimed), CancellationToken.None);
-
-        Assert.Equal(JobStatus.Completed, outcome!.Status);
-        Assert.Contains("stale-baseline", outcome.ResultJson, StringComparison.Ordinal);
-        Assert.Empty(FakeParser.Invocations(parserPath));
-    }
-
     public static TheoryData<string, bool> SideFailures => new()
     {
         { "baseline-refused", false }, { "baseline-cancelled", false }, { "candidate-refused", false },

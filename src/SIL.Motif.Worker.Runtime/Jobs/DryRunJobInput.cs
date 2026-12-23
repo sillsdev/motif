@@ -16,7 +16,7 @@ public sealed record DryRunJobInput(
 {
     public const int CurrentSchemaVersion = 1;
 
-    /// <summary>True when the Dry Run was queued foreground-only: it queues no Parsimony Baseline bundle job.</summary>
+    /// <summary>True when the Dry Run was queued foreground-only: nothing commits after it returns.</summary>
     [JsonPropertyName("noBackground")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool NoBackground { get; init; }

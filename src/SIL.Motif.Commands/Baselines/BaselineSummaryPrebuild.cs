@@ -9,16 +9,16 @@ using SIL.Motif.Worker.Jobs;
 namespace SIL.Motif.Commands.Baselines;
 
 /// <summary>
-/// Queues the Baseline-side Parsimony bundle right after a Capture, so it builds while the owner composes and reads.
+/// Queues the Baseline's Parsimony summary right after a Capture, so the Capture does not wait for it.
 /// </summary>
 /// <remarks>
 /// A Capture itself runs no job, so each front end calls this after a successful one and then
 /// wakes the runner when <see cref="NeedsRunner"/> says so, except after a <see cref="BaselineCaptureRequest.NoBackground"/> capture, which queues nothing. The job waits behind every Trial and candidate job in the claim order, is queued once per
-/// Baseline token, and is advisory: a store error leaves the Dry Run to queue it later, as before.
+/// Baseline token, and is advisory: after a store error the Trial that needs the summary makes it.
 /// </remarks>
-public static class BaselineBundlePrebuild
+public static class BaselineSummaryPrebuild
 {
-    /// <summary>Queues the prebuild for the project's current Baseline, if there is one and a parser to run it.</summary>
+    /// <summary>Queues the summary of the project's current Baseline, if there is one and a parser to run it.</summary>
     /// <param name="fwDataPath">The project's saved <c>.fwdata</c> path.</param>
     /// <param name="parserPath">The PanGloss executable the job is pinned to, or null for none.</param>
     /// <returns>Whether a job was queued, so the caller knows to wake the runner.</returns>
@@ -33,7 +33,7 @@ public static class BaselineBundlePrebuild
                 var current = new BaselineRepository(database).GetCurrentPublished(workspaceKey)?.Token;
                 var jobId = current is null
                     ? null
-                    : ParsimonyAutoRun.EnqueueBaselineBundle(database, workspaceKey, current, parserPath);
+                    : BaselineSummaryJob.Enqueue(database, workspaceKey, current, parserPath);
                 return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success(jobId ?? string.Empty);
             });
             return queued.Succeeded && !string.IsNullOrEmpty(queued.Value);

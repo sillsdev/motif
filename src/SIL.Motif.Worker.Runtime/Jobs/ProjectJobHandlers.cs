@@ -36,25 +36,10 @@ public static class ProjectJobHandlers
     public const string ParsimonyKind = ParsimonyJobHandler.JobKind;
 
     /// <summary>
-    /// Queues the Baseline-side prebuild the automatic Parsimony job will reuse when a Dry Run starts (the fallback
-    /// for a Baseline captured before the prebuild existed), then runs the Dry Run. The queueing is advisory: a store or file error never fails the Dry Run, and the
-    /// automatic job builds its own Baseline side when none is stored.
+    /// Queues the Baseline's Parsimony summary as soon as a Capture (Baseline refresh) completes. Advisory: a store
+    /// or file error never fails the Capture.
     /// </summary>
-    internal static JobRunnerLoop.Handler WithBaselineBundlePrebuild(JobRunnerLoop.Handler dryRun, Action enqueue,
-        Func<ClaimedJob, bool>? foregroundOnly = null) =>
-        (job, token) =>
-        {
-            try { if (foregroundOnly?.Invoke(job) != true) enqueue(); }
-            catch (Exception exception) when (exception is Microsoft.Data.Sqlite.SqliteException or IOException or
-                                                  InvalidOperationException) { }
-            return dryRun(job, token);
-        };
-
-    /// <summary>
-    /// Queues the Baseline-side prebuild as soon as a Capture (Baseline refresh) completes, so it runs while the owner
-    /// composes and reads, not ahead of the Trial. Advisory in the same way as <see cref="WithBaselineBundlePrebuild"/>.
-    /// </summary>
-    internal static JobRunnerLoop.Handler WithBaselineBundlePrebuildAfter(JobRunnerLoop.Handler capture, Action enqueue) =>
+    internal static JobRunnerLoop.Handler WithBaselineSummaryAfter(JobRunnerLoop.Handler capture, Action enqueue) =>
         async (job, token) =>
         {
             var outcome = await capture(job, token).ConfigureAwait(false);
@@ -115,20 +100,19 @@ public static class ProjectJobHandlers
                     ? BaselineParseUseReader.Read(database, baselines, workspaceKey, running!.MeasuredToken!) : null)));
         running = dryRun;
 
-        void enqueuePrebuild()
+        void enqueueSummary()
         {
             if (baselines.GetCurrentPublished(workspaceKey)?.Token is { } current)
-                _ = ParsimonyAutoRun.EnqueueBaselineBundle(database, workspaceKey, current, options.ParserPath);
+                _ = BaselineSummaryJob.Enqueue(database, workspaceKey, current, options.ParserPath);
         }
 
         var handlers = new Dictionary<string, JobRunnerLoop.Handler>(StringComparer.Ordinal)
         {
             [SIL.Motif.Worker.Sources.SourceIndexRefresh.JobKind] = (_, token) =>
                 Task.FromResult<JobOutcome?>(SIL.Motif.Worker.Sources.SourceIndexRefresh.Run(database, token)),
-            [BaselineRefreshKind] = WithBaselineBundlePrebuildAfter((_, token) => refresh.RunAsync(project, token),
-                enqueuePrebuild),
-            [DryRunKind] = WithBaselineBundlePrebuild((job, token) => dryRun.RunAsync(job, project, token),
-                enqueuePrebuild, job => IsForeground(job.Job.InputJson)),
+            [BaselineRefreshKind] = WithBaselineSummaryAfter((_, token) => refresh.RunAsync(project, token),
+                enqueueSummary),
+            [DryRunKind] = (job, token) => dryRun.RunAsync(job, project, token),
             [ParsimonyKind] = (job, token) => new ParsimonyJobHandler(database, baselines, workspaceKey,
                 project, options, invoker).RunAsync(job, token),
             [PhonologyCheckJobHandler.JobKind] = (job, token) =>
@@ -137,6 +121,10 @@ public static class ProjectJobHandlers
                 new ParsimonyCandidateEvidenceBuilder(database, workspaceKey, project, options, invoker, lanes)
                     .RunAsync(job, token),
         };
+
+        if (options.ParserPath is { } parserPath)
+            handlers[BaselineSummaryJob.JobKind] = (_, token) =>
+                BaselineSummaryJob.RunAsync(baselines, workspaceKey, invoker, parserPath, token);
 
         var interruptedLedgers = new System.Collections.Concurrent.ConcurrentDictionary<string, TrialReviewLedger>(StringComparer.Ordinal);
         var publishOomJobs = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.Ordinal);
