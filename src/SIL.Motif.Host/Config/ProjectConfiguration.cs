@@ -115,10 +115,6 @@ public sealed record ProjectConfiguration
         GateWordSets = gateWordSets;
     }
 
-    /// <summary>The warning limits <c>[parsimony] limits</c> replaces, by measure id.</summary>
-    public IReadOnlyDictionary<string, SIL.Motif.Contract.Parsimony.ParsimonyWarningLimit> ParsimonyLimits { get; init; } =
-        new Dictionary<string, SIL.Motif.Contract.Parsimony.ParsimonyWarningLimit>();
-
     /// <summary>Every declared Assessment scope, at least one.</summary>
     public IReadOnlyList<AssessmentScopeConfiguration> Scopes { get; }
 
