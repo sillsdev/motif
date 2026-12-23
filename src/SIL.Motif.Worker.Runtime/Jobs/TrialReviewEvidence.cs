@@ -244,20 +244,36 @@ public static class TrialReviewEvidence
         }
     }
 
+    internal enum ReadingIdentity { Ignored, Identified, Unidentified }
+
+    /// <summary>
+    /// Whether a stored reading counts when two sides are compared: a guessed one and one without morphs do not, and
+    /// one that is not wholly lexicon-backed, or whose signature is incomplete, has no identity.
+    /// </summary>
+    internal static ReadingIdentity Classify(ParseAnalysis? analysis,
+        out SIL.Motif.Contract.HandAnalysis.ReadingSignature? signature)
+    {
+        signature = null;
+        if (analysis?.Morphs is not { Count: > 0 } || !analysis.Morphs.All(morph => morph is not null))
+            return ReadingIdentity.Ignored;
+        var acceptance = Acceptance(MorphemeAcceptance(analysis));
+        if (acceptance == ReadingAcceptance.Guessed) return ReadingIdentity.Ignored;
+        if (acceptance != ReadingAcceptance.LexiconBacked) return ReadingIdentity.Unidentified;
+        var read = analysis.Signature ?? new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null).Read(analysis);
+        if (!ReadingManifestFormat.IsComplete(read)) return ReadingIdentity.Unidentified;
+        signature = read;
+        return ReadingIdentity.Identified;
+    }
+
     internal static bool TryReadLexiconReadings(ParseWordEvidence? morphology, out List<ReadingCopy> readings)
     {
         readings = [];
         if (morphology?.Analyses is not { Count: > 0 } analyses) return true;
         foreach (var analysis in analyses)
         {
-            if (analysis?.Morphs is not { Count: > 0 } || !analysis.Morphs.All(morph => morph is not null)) continue;
-            var morphs = MorphemeAcceptance(analysis);
-            var acceptance = Acceptance(morphs);
-            if (acceptance == ReadingAcceptance.Guessed) continue;
-            if (acceptance != ReadingAcceptance.LexiconBacked) return false;
-            var signature = analysis.Signature ?? new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null).Read(analysis);
-            if (!ReadingManifestFormat.IsComplete(signature)) return false;
-            readings.Add(new ReadingCopy(signature.Id, signature));
+            var identity = Classify(analysis, out var signature);
+            if (identity == ReadingIdentity.Unidentified) return false;
+            if (signature is not null) readings.Add(new ReadingCopy(signature.Id, signature));
         }
         return true;
     }
