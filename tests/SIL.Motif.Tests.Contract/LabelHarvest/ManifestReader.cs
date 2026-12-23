@@ -1,6 +1,6 @@
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
-/// <summary>The columns of <c>manifest/liblcm-inventory.tsv</c> this tool needs — read-only, for computing
+/// <summary>The columns of <c>manifest/liblcm-inventory.tsv</c> the harvest needs — read-only, for computing
 /// coverage against the harvested labels. Never writes back to the manifest.</summary>
 public sealed record ManifestRow(string Class, string Field, string Scope);
 

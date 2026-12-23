@@ -332,6 +332,44 @@ try {
             [IO.Directory]::CreateDirectory($empty) | Out-Null
             $env:MOTIF_SIL_ICU_STAGE = $empty
             Assert-IcuRefusal 'lacks' 'A stage without the libraries throws with the fix.'
+
+            # A stage holds version links and unlisted libraries; the output gets the listed names only, as files.
+            $fakeRepo = Join-Path $root 'icu-repo'
+            [IO.Directory]::CreateDirectory((Join-Path $fakeRepo 'tools')) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $repoRoot 'tools/icu-payload.json') -Destination (Join-Path $fakeRepo 'tools')
+            $rid = if (-not $IsMacOS) { 'linux-x64' }
+                elseif ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'osx-arm64' }
+                else { 'osx-x64' }
+            $listed = @((Get-Content -LiteralPath (Join-Path $repoRoot 'tools/icu-payload.json') -Raw |
+                ConvertFrom-Json).rids.PSObject.Properties[$rid].Value.libraries)
+            $full = Join-Path $root 'full-stage'
+            [IO.Directory]::CreateDirectory($full) | Out-Null
+            foreach ($library in $listed) {
+                [IO.File]::WriteAllText((Join-Path $full "real-$library"), $library)
+                New-Item -ItemType SymbolicLink -Path (Join-Path $full $library) -Target "real-$library" | Out-Null
+            }
+            [IO.File]::WriteAllText((Join-Path $full 'libicutest.unlisted'), 'unlisted')
+            $env:MOTIF_SIL_ICU_STAGE = $full
+            if (-not (Copy-MotifStagedIcu -RepoRoot $fakeRepo -Configuration 'Debug')) { throw 'Copying a complete stage failed.' }
+            foreach ($output in 'bin/Debug', 'bin/Debug/tests') {
+                $copied = @(Get-ChildItem -LiteralPath (Join-Path $fakeRepo $output) -File)
+                Assert-Equal (($listed | Sort-Object) -join ' ') (($copied.Name | Sort-Object) -join ' ') "The names in $output."
+                Assert-Equal 0 @($copied | Where-Object LinkType).Count "No copied library in $output is a link."
+            }
+            # A current copy is left alone; an older build's link is replaced, not written through.
+            $kept = Join-Path $fakeRepo "bin/Debug/$($listed[0])"
+            $time = (Get-Item -LiteralPath $kept).LastWriteTimeUtc
+            [IO.File]::WriteAllText($kept, ('x' * $listed[0].Length))
+            (Get-Item -LiteralPath $kept).LastWriteTimeUtc = $time
+            $linked = Join-Path $fakeRepo "bin/Debug/$($listed[1])"
+            $older = Join-Path $fakeRepo 'bin/Debug/older'
+            [IO.File]::WriteAllText($older, 'older')
+            Remove-Item -LiteralPath $linked
+            New-Item -ItemType SymbolicLink -Path $linked -Target 'older' | Out-Null
+            if (-not (Copy-MotifStagedIcu -RepoRoot $fakeRepo -Configuration 'Debug')) { throw 'Copying again failed.' }
+            Assert-Equal ('x' * $listed[0].Length) ([IO.File]::ReadAllText($kept)) 'A current copy is not rewritten.'
+            Assert-Equal $null (Get-Item -LiteralPath $linked).LinkType 'An old link is replaced by a file.'
+            Assert-Equal 'older' ([IO.File]::ReadAllText($older)) 'Nothing is written through the old link.'
         }
         finally { $env:MOTIF_SIL_ICU_STAGE = $savedStage }
     }

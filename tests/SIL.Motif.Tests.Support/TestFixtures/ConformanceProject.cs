@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
@@ -146,36 +147,28 @@ public sealed class ConformanceProject : IDisposable
         return new PinnedManifest(commit!, files, oracleSelections);
     }
 
-    private static string ResolveCacheRoot(string? suppliedPath, string commit)
+    private static string ResolveCacheRoot(string? suppliedPath, string commit) =>
+        string.IsNullOrWhiteSpace(suppliedPath) ? PinnedCacheRoot(commit) : Path.GetFullPath(suppliedPath);
+
+    /// <summary>
+    /// The verified copy every worktree of this user reads: <c>MOTIF_TEST_CONFORMANCE</c>, else the entry in the
+    /// pinned-input cache that <c>tools/MotifPinnedInputs.psm1</c> fills.
+    /// </summary>
+    public static string PinnedCacheRoot(string commit)
     {
-        if (!string.IsNullOrWhiteSpace(suppliedPath))
-            return Path.GetFullPath(suppliedPath);
+        var configured = Environment.GetEnvironmentVariable("MOTIF_TEST_CONFORMANCE");
+        if (!string.IsNullOrWhiteSpace(configured)) return Path.GetFullPath(configured);
 
-        var configuredPath = Environment.GetEnvironmentVariable("MOTIF_TEST_CONFORMANCE");
-        if (!string.IsNullOrWhiteSpace(configuredPath))
-            return Path.GetFullPath(configuredPath);
-
-        var repositoryRoot = FindRepositoryRoot();
-        RejectLinkedPath(
-            repositoryRoot,
-            Path.Combine("bin", ".cache", "conformance-oracle-v2", commit)
-                .Replace(Path.DirectorySeparatorChar, '/'));
-        return Path.Combine(repositoryRoot, "bin", ".cache", "conformance-oracle-v2", commit);
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
-             directory is not null;
-             directory = directory.Parent)
+        var cache = Environment.GetEnvironmentVariable("MOTIF_PINNED_INPUT_CACHE");
+        if (string.IsNullOrWhiteSpace(cache))
         {
-            var gitMarker = Path.Combine(directory.FullName, ".git");
-            if (File.Exists(gitMarker) || Directory.Exists(gitMarker))
-                return directory.FullName;
+            cache = HostPlatform.IsWindows
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "motif", "pinned-inputs")
+                : Path.Combine(Environment.GetEnvironmentVariable("HOME")!, ".cache", "motif", "pinned-inputs");
         }
 
-        throw new InvalidDataException(
-            $"Cannot locate the Motif checkout. Set MOTIF_TEST_CONFORMANCE or run {ProvisioningCommand}.");
+        return Path.Combine(Path.GetFullPath(cache), "conformance", commit);
     }
 
     private static Dictionary<string, byte[]> ReadVerifiedFiles(

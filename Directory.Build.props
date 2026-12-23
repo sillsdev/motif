@@ -53,8 +53,7 @@
     so a development build exercises the same lookup a shipped one does. Windows apphosts have .exe;
     Linux and macOS apphosts have no suffix.
 
-    Tests and spikes take subdirectories of their own (tests/Directory.Build.props,
-    spikes/Directory.Build.props). A test host left running holds a lock on whatever directory it was
+    Tests take a subdirectory of their own (tests/Directory.Build.props). A test host left running holds a lock on whatever directory it was
     launched from, and that must not be the product's; and the suite's fake PanGloss executable must
     never come to rest beside the real CLI, where parser discovery would prefer it.
   -->

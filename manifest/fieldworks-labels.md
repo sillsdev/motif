@@ -1,6 +1,6 @@
 # FieldWorks label harvest
 
-Built by `spikes/SIL.Motif.Spikes.LabelHarvest` per
+Built by a harvest of FieldWorks' configuration files, per
 [ADR 0013](../docs/adr/0013-the-operation-catalog-is-generated-from-the-liblcm-model.md) decision 5, implementing what
 [the research note](../docs/references/generator-and-manifest.md) found. This document does
 not redo that investigation — it reports what the tool actually produced when run against it.
@@ -155,8 +155,5 @@ descriptions mechanically — a human still has to pick, per ADR 0013's decision
 `manifest/liblcm-inventory.tsv`'s dialect exactly. Columns: `Class`, `Field`, `Label`, `Tooltip`, `Source`,
 `SourceDetail`, `Confidence`.
 
-Regenerate with:
-
-```
-dotnet run --project spikes/SIL.Motif.Spikes.LabelHarvest -- <FieldWorks checkout root> manifest/liblcm-inventory.tsv manifest/fieldworks-labels.tsv
-```
+There is no program that regenerates the file. The harvesting code, and the tests that pin it, are in
+`tests/SIL.Motif.Tests.Contract/LabelHarvest`.

@@ -55,7 +55,7 @@ public class FieldWorksPathResolverTests
     }
 
     /// <summary>
-    /// This repo's own convention (spikes/SIL.Motif.Spikes.LabelHarvest's FindDefault does the same walk):
+    /// This repo's own convention:
     /// .../repos/motif next to .../repos/FieldWorks. Exercised here, unlike the two tests above, against a
     /// synthetic sibling pair built under a temp folder rather than a real FieldWorks checkout — proving the
     /// default upward walk itself works, with no override, is independent of what the checkout contains.

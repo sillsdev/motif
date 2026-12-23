@@ -227,7 +227,7 @@ $script:HygieneRunner = '^build\.ps1$|^tools/[^/]*\.(ps1|psm1)$|^Motif\.sln$|(^|
 # The files each hygiene gate reads. A tool that starts reading something else must add it here.
 $script:HygieneInputs = @{
     'comment-hygiene' = @{
-        Content = '^(src|tests|spikes|tools)/.*\.(cs|csproj|props|targets)$|^tools/.*\.ps1$|^[^/]*\.(ps1|csproj|props|targets)$'
+        Content = '^(src|tests|tools)/.*\.(cs|csproj|props|targets)$|^tools/.*\.ps1$|^[^/]*\.(ps1|csproj|props|targets)$'
         Names = '\.md$' # a comment's Markdown path is only checked to exist
     }
     'docs-hygiene' = @{

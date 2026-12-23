@@ -918,7 +918,7 @@ internal static class TestHygiene
 
             if (path != WaitFixtureFile &&
                 !path.StartsWith("tests/FakePanGloss/", StringComparison.Ordinal) &&
-                !path.StartsWith("tests/LockHolder/", StringComparison.Ordinal))
+                !path.StartsWith("tests/TestHelper/", StringComparison.Ordinal))
             {
                 foreach (Match sleep in TestSleep.Matches(line))
                 {

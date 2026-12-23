@@ -1,6 +1,6 @@
 using System.Xml.Linq;
 
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// Harvests mechanism 3: tool labels from <c>Lists/Edit/toolConfiguration.xml</c>, joined to their

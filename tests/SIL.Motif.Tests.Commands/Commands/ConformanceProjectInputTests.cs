@@ -84,14 +84,7 @@ public sealed class ConformanceProjectInputTests
 
     private static string CopyPinnedCacheToTemporaryDirectory()
     {
-        var source = Environment.GetEnvironmentVariable("MOTIF_TEST_CONFORMANCE");
-        if (string.IsNullOrWhiteSpace(source))
-        {
-            var repositoryRoot = FindRepositoryRoot();
-            source = Path.Combine(
-                repositoryRoot, "bin", ".cache", "conformance-oracle-v2",
-                "f150e2a005ce639f7d68ef17fb0db25b2f6aaa3c");
-        }
+        var source = ConformanceProject.PinnedCacheRoot("f150e2a005ce639f7d68ef17fb0db25b2f6aaa3c");
 
         var target = CreateTemporaryDirectory();
         foreach (var sourcePath in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
@@ -103,20 +96,6 @@ public sealed class ConformanceProjectInputTests
         }
 
         return target;
-    }
-
-    private static string FindRepositoryRoot()
-    {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
-             directory is not null;
-             directory = directory.Parent)
-        {
-            var gitMarker = Path.Combine(directory.FullName, ".git");
-            if (File.Exists(gitMarker) || Directory.Exists(gitMarker))
-                return directory.FullName;
-        }
-
-        throw new InvalidOperationException("Cannot locate the Motif checkout.");
     }
 
     private static string CreateTemporaryDirectory()

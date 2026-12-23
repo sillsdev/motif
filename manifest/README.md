@@ -44,7 +44,7 @@ typed logical references in the Notebook value, rather than direct custom fields
 
 **`fieldworks-labels.tsv` — harvested, not authored.** What FieldWorks already shows a linguist for a given
 `(class, field)`, scraped from `strings-en.xml`, the `.fwlayout` slice system and the Lists tool config by
-`spikes/SIL.Motif.Spikes.LabelHarvest`. One row per *distinct* label, because the same field carries different
+the code in `tests/SIL.Motif.Tests.Contract/LabelHarvest`. One row per *distinct* label, because the same field carries different
 labels in different layouts — `MoInflAffixSlot.Name` is "Name" in one and "Slot Name" in another — and picking
 one silently would bake a view-specific label into a contract. 768 rows covering 193 of 494 in-scope fields
 (39.1%); 212 rows flagged `ambiguous`. **These are labels, not descriptions: only 20 rows carry any prose.**

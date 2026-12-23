@@ -1,6 +1,6 @@
 using System.Xml.Linq;
 
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// Harvests mechanism 1 from <c>strings-en.xml</c>: class names and possibility-list "kind" names. That

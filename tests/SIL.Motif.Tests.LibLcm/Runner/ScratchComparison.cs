@@ -3,7 +3,7 @@ using SIL.LCModel.Core.WritingSystems;
 using SIL.LCModel.Infrastructure;
 using SIL.WritingSystems;
 
-namespace SIL.Motif.Spikes.ScratchCache;
+namespace SIL.Motif.Tests.Runner;
 
 /// <summary>
 /// Compares a scratch <see cref="LcmCache"/> against the live cache it was derived from, on the axes the
@@ -14,7 +14,7 @@ public static class ScratchComparison
 {
     /// <param name="sampleSize">
     /// How many senses to compare textually. Sampling is honest here: exhaustive comparison would fluff
-    /// every object in both caches, which changes the very cost the spike is measuring.
+    /// every object in both caches, which changes what the cache has loaded.
     /// </param>
     public static ComparisonReport Compare(LcmCache live, LcmCache scratch, string strategy, int sampleSize = 50)
     {

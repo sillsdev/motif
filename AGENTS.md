@@ -51,9 +51,9 @@ work out which projects a change reaches. Do not run `./test.ps1 -All` on a deve
 and takes the CPU that other worktrees need. When a check is red, read which tests failed first; rerun the job only when every
 failed test is a known flake with an issue. A lander's report names the head commit and its CI run.
 
-The pinned test inputs (the synthetic samples and the conformance fixture) are copied into each new worktree from one
-checksum-verified cache per user, and `test.ps1` provisions any that are missing before it builds;
-`pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
+The pinned test inputs (the synthetic samples and the conformance fixture) come from one checksum-verified cache per
+user: the fixture is read there, the samples are copied into each new worktree, and `test.ps1` provisions any that are
+missing before it builds; `pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
 
 **A rebase needs green CI again.** The checks must be green on the new head commit. Do not rebase only to pick up `main`: the
 merge queue tests the change on the current `main`. Rebase when there is a conflict, or when the change depends on newer code.
@@ -234,7 +234,6 @@ bin/Debug/tests/SIL.Motif.Tests.Cli.dll
 bin/Debug/tests/SIL.Motif.Tests.Mcp.dll
 bin/Debug/tests/SIL.Motif.Tests.Worker.dll
 bin/Debug/tests/fake-pangloss/      the suite's fake parser
-bin/Debug/spikes/                   the throwaway harnesses
 ```
 
 `Release` reads the same with `Release` in place of `Debug`. The three apphosts sit together on
@@ -341,7 +340,7 @@ change it. Code says what it does, git says when, and GitHub issues track open w
 | `<!-- -->` in `.csproj`/`.props`/`.targets` | line-level bans apply (plan/issue, dates, slice status, history, attribution); length cap and api-doc completeness do not — see SKILL.md |
 
 Zero tolerance, no baseline: a baseline records the current count as acceptable, and re-baselining
-after a rule change relabels old debt as the new normal. `src/`, `tests/`, `spikes/` and `tools/` are
+after a rule change relabels old debt as the new normal. `src/`, `tests/` and `tools/` are
 all scanned on the same terms — exempting a directory is a baseline wearing a different hat. So are
 `.csproj`, `.props` and `.targets` files there and at the repo root, alongside `.cs` and `.ps1`.
 

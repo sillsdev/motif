@@ -54,6 +54,10 @@ try {
     Assert-True ((Get-Content -LiteralPath (Join-Path $first 'a/data') -Raw) -eq 'pinned') 'a damaged worktree copy is replaced from the cache'
     Assert-True ((Count-Fills) -eq 1) 'replacing it needs no fill'
 
+    # Without a target the set is read from the cache itself.
+    $read = { Install-MotifPinnedInput -Set 'set' -Key 'pin' -Verify $verify -Fill $fill }
+    Assert-True ((& $read) -eq $entry -and (Count-Fills) -eq 1) 'a set read in place is the cache entry'
+
     # Wrong checksum in the cache.
     Set-Content -LiteralPath (Join-Path $entry 'a/data') -Value 'damaged' -NoNewline
     $null = Install 'three' 3> $null

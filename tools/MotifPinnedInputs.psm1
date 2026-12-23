@@ -188,6 +188,7 @@ function Clear-MotifPinnedInputLeftover {
 <#
   .SYNOPSIS
   Make Target a verified copy of one pinned input set, filling the machine cache first when it lacks the set.
+  Without a Target the set is read where it is: the result is the verified cache entry.
 
   .DESCRIPTION
   A Target that passes Verify is left alone; one that fails is replaced from the cache. A cache entry <Set>/<Key>
@@ -203,18 +204,18 @@ function Install-MotifPinnedInput {
     param(
         [Parameter(Mandatory)][string] $Set,
         [Parameter(Mandatory)][string] $Key,
-        [Parameter(Mandatory)][string] $Target,
+        [string] $Target,
         [Parameter(Mandatory)][scriptblock] $Verify,
         [Parameter(Mandatory)][scriptblock] $Fill
     )
     $pinnedFolder = Join-Path (Get-MotifPinnedInputCacheRoot) $Set
-    $pinnedParent = Split-Path -Parent $Target
-    if (Test-Path -LiteralPath $pinnedParent) {
+    $pinnedParent = if ($Target) { Split-Path -Parent $Target }
+    if ($Target -and (Test-Path -LiteralPath $pinnedParent)) {
         Get-ChildItem -LiteralPath $pinnedParent -Force -Filter '.partial-*' |
             Where-Object LastWriteTimeUtc -LT ([datetime]::UtcNow.AddDays(-1)) |
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     }
-    if (Test-Path -LiteralPath $Target) {
+    if ($Target -and (Test-Path -LiteralPath $Target)) {
         try {
             $null = & $Verify $Target
             Clear-MotifPinnedInputLeftover -Folder $pinnedFolder -Key $Key
@@ -251,6 +252,10 @@ function Install-MotifPinnedInput {
         }
     }
 
+    if (-not $Target) {
+        Clear-MotifPinnedInputLeftover -Folder $pinnedFolder -Key $Key
+        return $pinnedEntry
+    }
     $null = New-Item -ItemType Directory -Force -Path $pinnedParent
     $pinnedStaged = Join-Path $pinnedParent ".partial-$([guid]::NewGuid().ToString('N'))"
     try {

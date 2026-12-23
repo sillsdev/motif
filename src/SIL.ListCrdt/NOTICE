@@ -3,8 +3,7 @@ SIL.ListCrdt is MIT licensed (see LICENSE).
 The implementation was ported deliberately from the local L1 ListCrdt spike
 (commits d6130c4, e5677cd, 1703149, c819563), which was written from papers.
 No third-party implementation source was copied, including the Apache-2.0
-fugue/ directory (Collabs). LoroCs 1.17.1 (MIT) is a separate test-only oracle;
-its code and native binaries are not included in this package.
+fugue/ directory (Collabs).
 
 Algorithm references:
 - Matthew Weidner and Martin Kleppmann, The Art of the Fugue: Minimizing

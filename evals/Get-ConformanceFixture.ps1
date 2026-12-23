@@ -180,10 +180,8 @@ if (-not [string]::IsNullOrWhiteSpace($env:MOTIF_TEST_CONFORMANCE)) {
     return
 }
 
-Assert-NoLinks $repositoryRoot 'bin/.cache/conformance-oracle-v2'
 Import-Module (Join-Path $repositoryRoot 'tools/MotifPinnedInputs.psm1')
-$target = Join-Path $repositoryRoot "bin/.cache/conformance-oracle-v2/$commit"
-$null = Install-MotifPinnedInput -Set 'conformance' -Key $commit -Target $target `
+$entry = Install-MotifPinnedInput -Set 'conformance' -Key $commit `
     -Verify { param($root) Assert-VerifiedCache $root } `
     -Fill {
         param($root)
@@ -196,4 +194,4 @@ $null = Install-MotifPinnedInput -Set 'conformance' -Key $commit -Target $target
             Receive-MotifPinnedDownload -Url $uri -Path $destination -ExpectedBytes ([int]$file.bytes) -ExpectedHash ([string]$file.sha256)
         }
     }
-Write-Output (Assert-VerifiedCache $target)
+Write-Output (Assert-VerifiedCache $entry)

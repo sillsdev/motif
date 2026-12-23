@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// Writes <see cref="LabelRow"/>s in the exact TSV dialect <c>manifest/liblcm-inventory.tsv</c> uses:

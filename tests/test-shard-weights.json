@@ -1,6 +1,4 @@
 {
-  "SIL.ListCrdt.LoroDifferential.LoroDifferentialTests": 1.6,
-  "SIL.ListCrdt.LoroDifferential.ResidualMoveDifferenceTests": 0.1,
   "SIL.ListCrdt.Tests.AuthoringTests": 0.0,
   "SIL.ListCrdt.Tests.BlockMoveTests": 0.2,
   "SIL.ListCrdt.Tests.FuzzTests": 7.4,
