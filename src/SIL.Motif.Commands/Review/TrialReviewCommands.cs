@@ -244,11 +244,12 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
         {
             var causes = new List<CauseGroup>();
             long? total = null;
+            var unit = "words";
             foreach (var group in section)
             {
                 var page = repository.ReadPage(new ReviewPageRequest(report.Pins.ProjectKey, new ReviewReportId(report.ReportId),
                     group.Section, Set: set, Outcome: group.Outcome, Limit: Math.Max(1, Math.Min(5, remaining))));
-                total = page.TotalInSection;
+                (total, unit) = (page.TotalInSection, page.Unit);
                 var count = page.TotalMatching;
                 if (count == 0) continue;
                 var samples = repository.ReadFailureSamples(new ReviewPageRequest(report.Pins.ProjectKey,
@@ -261,7 +262,7 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
             }
             if (causes.Count > 0 || selected is not null)
                 sections.Add(new SectionView(section.Key.Section, section.Key.Label, "Stored Trial evidence", report.Pins.EvidenceManifestDigest,
-                    new SectionCounts("cases", total, null, null), causes, [], []));
+                    new SectionCounts(unit, total, null, null), causes, [], []));
         }
         foreach (var section in new[] { "warnings", "parsimony" }.Where(section => selected is null || section == selected))
         {

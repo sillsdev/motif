@@ -83,24 +83,35 @@ public sealed partial class ReviewReportRepository
         if (limit is < 0 or > 30 || !WordSections.Contains(request.Section))
             throw new ArgumentException("Invalid failure sample request.", nameof(request));
         if (limit == 0) return [];
-        var keys = new List<string>();
+        var found = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var order = new List<string>();
         using (var connection = _database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
         {
-            RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
+            var header = RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
+            var words = WordsOf(connection, transaction, header, request.ReportId);
             var args = FilterArguments(request).ToList();
             args.Add(("$report", request.ReportId.Value));
-            args.Add(("$limit", limit));
-            var sql = "SELECT c.CaseKey FROM ReviewReportCases c WHERE c.ReportId=$report" + WordFilter(request) +
+            var sql = "SELECT c.CaseKey,c.Word,c.WritingSystemId FROM ReviewReportCases c WHERE c.ReportId=$report" + WordFilter(request) +
                 " ORDER BY (SELECT SUM(json_extract(m.FactsJson,'$.weight')) FROM ReviewReportMemberships m " +
                 "WHERE m.ReportId=c.ReportId AND m.CaseKey=c.CaseKey AND m.Role='sampled-tokens') DESC, " +
                 "(SELECT COUNT(*) FROM ReviewReportMemberships m WHERE m.ReportId=c.ReportId AND m.CaseKey=c.CaseKey) DESC, " +
-                "c.WordSort,c.WritingSystemSort,c.CaseKey LIMIT $limit;";
+                "c.WordSort,c.WritingSystemSort,c.CaseKey;";
             using var command = PageCommand(connection, transaction, sql, args.ToArray());
             using var reader = command.ExecuteReader();
-            while (reader.Read()) keys.Add(reader.GetString(0));
+            while (reader.Read())
+            {
+                var word = words.Of(reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2));
+                if (!found.TryGetValue(word, out var keys))
+                {
+                    found[word] = keys = [];
+                    order.Add(word);
+                }
+                keys.Add(reader.GetString(0));
+            }
         }
-        return keys.Select(key => ReadWord(request.ProjectKey, request.ReportId, key, 1).Row).ToArray();
+        return order.Take(limit).Select(word => OneRow(found[word]
+            .Select(key => ReadWord(request.ProjectKey, request.ReportId, key, 1).Row).ToArray())).ToArray();
     }
 
     /// <summary>Shortlists distinct affected forms by their sampled weight and retains bounded positions.</summary>
@@ -109,12 +120,12 @@ public sealed partial class ReviewReportRepository
     {
         if (request.Section != "sampled-tokens" || limit is < 0 or > 5)
             throw new ArgumentException("Invalid sampled failure request.", nameof(request));
-        var keys = new List<(string Key, long Positions)>();
-        long forms, positions;
+        var cases = new List<(string Word, string Key, long Positions, long Weight)>();
         using (var connection = _database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
         {
-            RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
+            var header = RequireDetail(connection, transaction, request.ProjectKey, request.ReportId);
+            var words = WordsOf(connection, transaction, header, request.ReportId);
             var args = FilterArguments(request).ToList();
             args.Add(("$report", request.ReportId.Value));
             var setFilter = request.Set is null ? "" : " AND m.SetId IN (SELECT value FROM json_each($set))";
@@ -122,34 +133,30 @@ public sealed partial class ReviewReportRepository
                 "SUM(json_extract(m.FactsJson,'$.weight')) AS Weight FROM ReviewReportMemberships m " +
                 "WHERE m.ReportId=$report AND m.Role='sampled-tokens'" + setFilter + " GROUP BY m.CaseKey) ";
             var source = " FROM weights w JOIN ReviewReportCases c ON c.ReportId=$report AND c.CaseKey=w.CaseKey WHERE 1=1" + WordFilter(request);
-            using (var count = PageCommand(connection, transaction, grouped + "SELECT COUNT(*),COALESCE(SUM(w.Positions),0)" + source, args.ToArray()))
-            using (var reader = count.ExecuteReader())
-            {
-                reader.Read();
-                forms = reader.GetInt64(0);
-                positions = reader.GetInt64(1);
-            }
-            if (limit > 0)
-            {
-                args.Add(("$limit", limit));
-                using var command = PageCommand(connection, transaction, grouped + "SELECT c.CaseKey,w.Positions" + source +
-                    " ORDER BY w.Weight DESC,w.Positions DESC,c.WordSort,c.WritingSystemSort,c.CaseKey LIMIT $limit;", args.ToArray());
-                using var reader = command.ExecuteReader();
-                while (reader.Read()) keys.Add((reader.GetString(0), reader.GetInt64(1)));
-            }
+            using var command = PageCommand(connection, transaction, grouped +
+                "SELECT c.Word,c.WritingSystemId,c.CaseKey,w.Positions,w.Weight" + source +
+                " ORDER BY c.WordSort,c.WritingSystemSort,c.CaseKey;", args.ToArray());
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+                cases.Add((words.Of(reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1)), reader.GetString(2),
+                    reader.GetInt64(3), reader.IsDBNull(4) ? 0 : reader.GetInt64(4)));
         }
+        var forms = cases.GroupBy(item => item.Word, StringComparer.Ordinal).Select(word => (
+            Keys: word.Select(item => item.Key).ToArray(), Positions: word.Sum(item => item.Positions),
+            Weight: word.Sum(item => item.Weight))).ToArray();
         var samples = new List<ReviewWordRow>();
         var bytes = 16 * 1024;
-        foreach (var (key, total) in keys)
+        foreach (var (keys, total, _) in forms.OrderByDescending(item => item.Weight)
+                     .ThenByDescending(item => item.Positions).Take(limit))
         {
-            var word = ReadWord(request.ProjectKey, request.ReportId, key, 1).Row;
+            var word = OneRow(keys.Select(key => ReadWord(request.ProjectKey, request.ReportId, key, 1).Row).ToArray());
             var examples = new List<TokenRow>();
             using var connection = _database.OpenConnection();
             using var command = connection.CreateCommand();
-            command.CommandText = "SELECT FactsJson FROM ReviewReportMemberships WHERE ReportId=$report AND CaseKey=$case AND Role='sampled-tokens'" +
-                (request.Set is null ? "" : " AND SetId IN (SELECT value FROM json_each($set))") + " ORDER BY Ordinal LIMIT 3;";
+            command.CommandText = "SELECT FactsJson FROM ReviewReportMemberships WHERE ReportId=$report AND CaseKey IN (SELECT value FROM json_each($cases)) AND Role='sampled-tokens'" +
+                (request.Set is null ? "" : " AND SetId IN (SELECT value FROM json_each($set))") + " ORDER BY CaseKey,Ordinal LIMIT 3;";
             command.Parameters.AddWithValue("$report", request.ReportId.Value);
-            command.Parameters.AddWithValue("$case", key);
+            command.Parameters.AddWithValue("$cases", JsonSerializer.Serialize(keys));
             if (request.Set is not null) command.Parameters.AddWithValue("$set", SelectorValues(request.Set));
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -160,7 +167,7 @@ public sealed partial class ReviewReportRepository
                     member.Weight, Excerpt(member.SourceLocator ?? ""), word.Before, word.After, word.Links));
             }
             var sample = word with { SamplePositions = examples, SamplePositionsTotal = total,
-                Links = word.Links.Append(ChildLink(request.ProjectKey, request.ReportId, key, "memberships")).ToArray() };
+                Links = word.Links.Append(ChildLink(request.ProjectKey, request.ReportId, word.CaseKey, "memberships")).ToArray() };
             int Size() => JsonSerializer.SerializeToUtf8Bytes<ReviewRow>(sample, ReviewJson.Options).Length;
             while (examples.Count > 0 && bytes + Size() > PageBytes) examples.RemoveAt(examples.Count - 1);
             if (bytes + Size() > PageBytes) sample = (ReviewWordRow)StubRow(sample);
@@ -169,7 +176,7 @@ public sealed partial class ReviewReportRepository
             bytes += size;
             samples.Add(sample);
         }
-        return (forms, positions, samples);
+        return (forms.LongLength, forms.Sum(item => item.Positions), samples);
     }
 
     /// <summary>Counts retained new warning or finding rows by their producer-backed group.</summary>
@@ -758,30 +765,30 @@ public sealed partial class ReviewReportRepository
         if (exactCase is not null) args.Add(("$exact", exactCase));
         args.Add(("$report", request.ReportId.Value));
         var sectionFilter = WordFilter(request with { Set = null, Flag = null, Filter = null, Outcome = null }) + exact;
-        var dbTotal = Count(connection, transaction, "SELECT COUNT(*) FROM ReviewReportCases c WHERE c.ReportId=$report" + sectionFilter, args);
+        var words = WordsOf(connection, transaction, header, request.ReportId);
+        // An indexed report keeps rows only for the cases that changed, so its whole list comes from the inputs.
         var total = header.IsDeltaIndexed && exactCase is null && request.Section == "wordforms"
-            ? header.Summary.Summary.SectionCounts.FirstOrDefault(item => item.Section == "wordforms")?.Total ?? dbTotal
-            : dbTotal;
-        var matching = Count(connection, transaction, "SELECT COUNT(*) FROM ReviewReportCases c WHERE c.ReportId=$report" + filter, args);
+            ? (SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
+                ?? throw new ReviewDetailUnavailableException()).Cases
+                .Select(item => words.Of(item.Word, item.WritingSystemId)).Distinct(StringComparer.Ordinal).LongCount()
+            : CountWords(connection, transaction, sectionFilter, args, words);
+        var matching = CountWords(connection, transaction, filter, args, words);
         var tuple = last is null ? null : ReadTuple(last, 3);
         args.Add(("$word", tuple is null ? null : ReadSortKey(tuple[0])));
         args.Add(("$ws", tuple is null ? null : ReadSortKey(tuple[1])));
         args.Add(("$case", tuple?[2]));
-        args.Add(("$limit", request.Limit + 1));
         var sql = "SELECT c.CaseKey,c.WordKey,c.Word,c.WritingSystemId,c.FactsJson,c.WordSort,c.WritingSystemSort FROM ReviewReportCases c " +
             "WHERE c.ReportId=$report" + filter + " AND ($case IS NULL OR (c.WordSort,c.WritingSystemSort,c.CaseKey) > ($word,$ws,$case)) " +
-            "ORDER BY c.WordSort,c.WritingSystemSort,c.CaseKey LIMIT $limit;";
+            "ORDER BY c.WordSort,c.WritingSystemSort,c.CaseKey;";
         using var command = PageCommand(connection, transaction, sql, args.ToArray());
         using var reader = command.ExecuteReader();
         var buf = new ReviewPageBuffer(request.Limit);
-        string? anchor = null;
-        while (reader.Read())
+        IEnumerable<(ReviewWordRow, string)> Cases()
         {
-            var row = ReadWordRow(connection, transaction, request.ProjectKey, request.ReportId, reader);
-            if (!buf.TryAdd(row)) break;
-            anchor = JsonSerializer.Serialize(new[] { Convert.ToBase64String(reader.GetFieldValue<byte[]>(5)),
-                Convert.ToBase64String(reader.GetFieldValue<byte[]>(6)), reader.GetString(0) });
+            while (reader.Read())
+                yield return (ReadWordRow(connection, transaction, request.ProjectKey, request.ReportId, reader), RowAnchor(reader));
         }
+        var anchor = AddWords(buf, Cases(), words);
         var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor!, null, null)) : null;
         return new ReviewPage(request.Section, digest, "words", total, matching, buf.Items.Count, request.Limit, next,
@@ -857,71 +864,80 @@ public sealed partial class ReviewReportRepository
         var args = FilterArguments(request).ToList();
         args.Add(("$report", request.ReportId.Value));
         var filter = WordFilter(request);
-        var total = (long)inputs.Cases.Count;
-        var matching = Count(connection, transaction, "SELECT COUNT(*) FROM ReviewReportCases c WHERE c.ReportId=$report" + filter, args)
-            + omitted.Length;
+        var words = new ReviewWordIdentity(inputs.Cases.Select(item => (item.Word, item.WritingSystemId)));
+        var total = (long)inputs.Cases.Select(item => words.Of(item.Word, item.WritingSystemId))
+            .Distinct(StringComparer.Ordinal).Count();
+        var matching = (long)Spellings(connection, transaction,
+                "SELECT c.Word,c.WritingSystemId FROM ReviewReportCases c WHERE c.ReportId=$report" + filter, args)
+            .Concat(omitted.Select(item => (inputs.Cases[item.Index].Word, inputs.Cases[item.Index].WritingSystemId)))
+            .Select(item => words.Of(item.Item1, item.Item2)).Distinct(StringComparer.Ordinal).Count();
 
+        // One word more than the page holds is read, to see where the last one ends.
         var prefetchWords = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = omittedPos; i < omitted.Length && i < omittedPos + request.Limit; i++)
-            prefetchWords.Add(inputs.Cases[omitted[i].Index].Word);
+        var prefetched = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = omittedPos; i < omitted.Length; i++)
+        {
+            var planned = inputs.Cases[omitted[i].Index];
+            prefetched.Add(words.Of(planned.Word, planned.WritingSystemId));
+            if (prefetched.Count > request.Limit + 1) break;
+            prefetchWords.Add(planned.Word);
+        }
         var evidence = SparseReportHydrator.LoadEvidenceForWords(_database, connection, transaction, header, prefetchWords);
 
         args.Add(("$word", tuple is null ? null : ReadSortKey(tuple[0])));
         args.Add(("$ws", tuple is null ? null : ReadSortKey(tuple[1])));
         args.Add(("$case", tuple?[2]));
-        args.Add(("$limit", request.Limit + 1));
         var sql = "SELECT c.CaseKey,c.WordKey,c.Word,c.WritingSystemId,c.FactsJson,c.WordSort,c.WritingSystemSort FROM ReviewReportCases c " +
             "WHERE c.ReportId=$report" + filter + " AND ($case IS NULL OR (c.WordSort,c.WritingSystemSort,c.CaseKey) > ($word,$ws,$case)) " +
-            "ORDER BY c.WordSort,c.WritingSystemSort,c.CaseKey LIMIT $limit;";
+            "ORDER BY c.WordSort,c.WritingSystemSort,c.CaseKey;";
         using var command = PageCommand(connection, transaction, sql, args.ToArray());
         using var reader = command.ExecuteReader();
-        var dbHasRow = reader.Read();
         var buf = new ReviewPageBuffer(request.Limit);
-        string? anchor = null;
-        while (dbHasRow || omittedPos < omitted.Length)
+        IEnumerable<(ReviewWordRow, string)> Cases()
         {
-            bool takeDb;
-            if (!dbHasRow) takeDb = false;
-            else if (omittedPos >= omitted.Length) takeDb = true;
-            else
+            var dbHasRow = reader.Read();
+            while (dbHasRow || omittedPos < omitted.Length)
             {
-                var dbKey = (SparseReportHydrator.NormalizeSortText(reader.GetString(2)),
-                    reader.IsDBNull(3) ? "" : reader.GetString(3), reader.GetString(0));
-                takeDb = SparseReportHydrator.CompareCaseKeys(dbKey, omitted[omittedPos].SortKey) <= 0;
-            }
-            ReviewRow row;
-            string nextAnchor;
-            if (takeDb)
-            {
-                row = ReadWordRow(connection, transaction, request.ProjectKey, request.ReportId, reader);
-                nextAnchor = JsonSerializer.Serialize(new[] { Convert.ToBase64String(reader.GetFieldValue<byte[]>(5)),
-                    Convert.ToBase64String(reader.GetFieldValue<byte[]>(6)), reader.GetString(0) });
-            }
-            else
-            {
-                var item = omitted[omittedPos];
+                bool takeDb;
+                if (!dbHasRow) takeDb = false;
+                else if (omittedPos >= omitted.Length) takeDb = true;
+                else
+                {
+                    var dbKey = (SparseReportHydrator.NormalizeSortText(reader.GetString(2)),
+                        reader.IsDBNull(3) ? "" : reader.GetString(3), reader.GetString(0));
+                    takeDb = SparseReportHydrator.CompareCaseKeys(dbKey, omitted[omittedPos].SortKey) <= 0;
+                }
+                if (takeDb)
+                {
+                    yield return (ReadWordRow(connection, transaction, request.ProjectKey, request.ReportId, reader),
+                        RowAnchor(reader));
+                    dbHasRow = reader.Read();
+                    continue;
+                }
+                var item = omitted[omittedPos++];
                 var planned = inputs.Cases[item.Index];
                 evidence.TryGetBefore(planned.WritingSystemId, planned.Word, out var bw);
                 evidence.TryGetAfter(planned.WritingSystemId, planned.Word, out var aw);
-                row = SparseReportHydrator.BuildWordRow(request.ProjectKey, request.ReportId, planned, bw, aw);
                 var sk = item.SortKey;
-                nextAnchor = JsonSerializer.Serialize(new[] {
-                    Convert.ToBase64String(Encoding.BigEndianUnicode.GetBytes(sk.WordSort)),
-                    Convert.ToBase64String(Encoding.BigEndianUnicode.GetBytes(sk.WsSort)),
-                    planned.CaseKey });
+                yield return (SparseReportHydrator.BuildWordRow(request.ProjectKey, request.ReportId, planned, bw, aw),
+                    JsonSerializer.Serialize(new[] {
+                        Convert.ToBase64String(Encoding.BigEndianUnicode.GetBytes(sk.WordSort)),
+                        Convert.ToBase64String(Encoding.BigEndianUnicode.GetBytes(sk.WsSort)),
+                        planned.CaseKey }));
             }
-            if (!buf.TryAdd(row)) break;
-            anchor = nextAnchor;
-            if (takeDb) dbHasRow = reader.Read();
-            else omittedPos++;
         }
+        var anchor = AddWords(buf, Cases(), words);
         var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor!, null, null)) : null;
         return new ReviewPage(request.Section, digest, "words", total, matching, buf.Items.Count, request.Limit, next,
             buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
-    private static ReviewRow ReadWordRow(SqliteConnection connection, SqliteTransaction transaction,
+    private static string RowAnchor(SqliteDataReader reader) => JsonSerializer.Serialize(new[] {
+        Convert.ToBase64String(reader.GetFieldValue<byte[]>(5)), Convert.ToBase64String(reader.GetFieldValue<byte[]>(6)),
+        reader.GetString(0) });
+
+    private static ReviewWordRow ReadWordRow(SqliteConnection connection, SqliteTransaction transaction,
         string project, ReviewReportId report, SqliteDataReader reader)
     {
         var key = reader.GetString(0);
@@ -1644,7 +1660,11 @@ public sealed partial class ReviewReportRepository
 
     private static ReviewRow StubRow(ReviewRow row) => row switch
     {
-        ReviewWordRow word => word with { Word = Clip(word.Word), Causes = [], SetIds = [] },
+        ReviewWordRow word => word with
+        {
+            Word = Clip(word.Word), Causes = [], SetIds = [],
+            OtherCases = word.OtherCases?.Where(item => item.FlagIds.Count > 0).ToArray(),
+        },
         TokenRow token => token with { SourceLocator = Clip(token.SourceLocator) },
         CellRow cell => cell with { Features = [] },
         DiagnosticRow warning => warning with { SubjectIds = [], Description = Clip(warning.Description) },

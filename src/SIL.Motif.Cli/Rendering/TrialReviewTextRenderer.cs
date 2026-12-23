@@ -300,9 +300,18 @@ public static class TrialReviewTextRenderer
         $"missing {Count(side.ApprovedMissing)}, unknown {Count(side.ApprovedUnknown)}" +
         (side.StopDetails is { Count: > 0 } details ? "; " + string.Join("; ", details) : "");
 
+    // Every other case of the word is named, with its own result where that differs from the row's.
+    private static string OtherCases(WordRow word) => word.OtherCases is not { } others ? "" : string.Concat(others.Select(other =>
+    {
+        var own = SideSummary(word.Before) + " before; " + SideSummary(word.After) + " after";
+        var result = SideSummary(other.Before) + " before; " + SideSummary(other.After) + " after";
+        return "; also case " + other.CaseKey + (other.SetIds.Count > 0 ? " in " + string.Join(", ", other.SetIds) : "") +
+            ": " + (result == own ? "same result" : result);
+    }));
+
     private static string Row(ReviewRow row) => row switch
     {
-        WordRow word => word.Word + " (" + word.CaseKey + ")" +
+        WordRow word => word.Word + " (" + word.CaseKey + ")" + OtherCases(word) +
             (word.Work.PercentChange is { } change ? " " + change.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture) + "%" : "") +
             (word.SamplePositions is { } positions ? $"; {Count(word.SamplePositionsTotal)} positions: " +
                 string.Join(", ", positions.Select(position => position.OccurrenceId + " " + position.SourceLocator)) : ""),

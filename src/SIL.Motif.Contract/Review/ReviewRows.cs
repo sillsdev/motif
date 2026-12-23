@@ -5,6 +5,16 @@ using SIL.Motif.Contract.HandAnalysis;
 
 namespace SIL.Motif.Contract.Review;
 
+/// <summary>Another case of the word a row lists: a further wordform or set member, with its own result.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record WordCase(
+    [property: JsonRequired] string CaseKey,
+    [property: JsonRequired] WordSide Before,
+    [property: JsonRequired] WordSide After,
+    [property: JsonRequired] IReadOnlyList<ReviewFlagId> FlagIds,
+    [property: JsonRequired] IReadOnlyList<string> SetIds,
+    [property: JsonRequired] IReadOnlyList<ReadTarget> Links);
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WordRow(
     [property: JsonRequired] string CaseKey,
@@ -34,12 +44,20 @@ public sealed record WordRow(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? SamplePositionsTotal { get; init; }
 
+    /// <summary>
+    /// The word's other cases, when a list holds more than one: a list names a word once, and the row's own facts
+    /// are those of the case that failed, if one did. Absent when the word has one case.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<WordCase>? OtherCases { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
     private void Validate()
     {
         if (CaseKey is null ||
+            OtherCases is not null && OtherCases.Any(item => item is null) ||
             WordKey is null ||
             Word is null ||
             Before is null ||

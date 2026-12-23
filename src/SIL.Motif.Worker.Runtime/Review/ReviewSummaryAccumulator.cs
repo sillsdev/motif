@@ -25,7 +25,7 @@ public sealed class ReviewSummaryAccumulator
     private readonly Counter _tokenBefore = new(), _tokenAfter = new();
     private readonly Dictionary<string, (bool? Before, bool? After, bool BeforePartial, bool AfterPartial)> _words =
         new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _onlyWritingSystem = new(StringComparer.Ordinal);
+    private readonly ReviewWordIdentity _identity;
     private readonly HashSet<string> _incompleteWords = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Set, string Cell), (bool? Before, bool? After, bool BeforePartial, bool AfterPartial)> _cells = [];
     private readonly HashSet<(string Set, string Role)> _sets = [];
@@ -47,10 +47,7 @@ public sealed class ReviewSummaryAccumulator
     public ReviewSummaryAccumulator(IEnumerable<ReviewSetBinding>? sets = null,
         IReadOnlyList<ReviewPlannedCase>? cases = null)
     {
-        foreach (var spelling in (cases ?? []).Where(item => item.WritingSystemId is not null)
-                     .GroupBy(item => item.Word, StringComparer.Ordinal))
-            if (spelling.Select(item => item.WritingSystemId).Distinct(StringComparer.Ordinal).Count() == 1)
-                _onlyWritingSystem[spelling.Key] = spelling.First().WritingSystemId!;
+        _identity = new ReviewWordIdentity((cases ?? []).Select(item => (item.Word, item.WritingSystemId)));
         if (sets is null) return;
         foreach (var set in sets) _sets.Add((set.Id, set.Role));
     }
@@ -74,7 +71,7 @@ public sealed class ReviewSummaryAccumulator
         ArgumentNullException.ThrowIfNull(item);
         if (!_cases.Add(item.CaseKey)) return;
         // One word is one spelling in one writing system, however many cases hold it.
-        var word = WordOf(item);
+        var word = _identity.Of(item.Word, item.WritingSystemId);
         var observed = (Before: ReviewCoverage.Observed(item.Before), After: ReviewCoverage.Observed(item.After),
             BeforePartial: item.Before.Completion != Completion.Complete,
             AfterPartial: item.After.Completion != Completion.Complete);
@@ -244,25 +241,22 @@ public sealed class ReviewSummaryAccumulator
         };
     }
 
-    private string WordOf(ReviewCaseDelta item) =>
-        (item.WritingSystemId ?? _onlyWritingSystem.GetValueOrDefault(item.Word)) + "\0" + item.Word;
-
     private void AddNegative(ReviewCaseDelta item)
     {
         // Parsed is false for a side the inventory rejected: no Reading, though the search has no completion.
         if (item.Before.Parsed == true ||
             item.Limitations.Contains(ReviewCaseClassifier.LowercaseAcceptedBefore, StringComparer.Ordinal))
-            _alreadyAcceptedNegative.Add(WordOf(item));
+            _alreadyAcceptedNegative.Add(_identity.Of(item.Word, item.WritingSystemId));
         else if (!item.NewlyAcceptedNegative && (item.Before.Parsed is null || item.After.Parsed is null ||
                      item.Limitations.Contains(ReviewCaseClassifier.LowercaseUnmeasured, StringComparer.Ordinal)))
-            _unknownNegative.Add(WordOf(item));
+            _unknownNegative.Add(_identity.Of(item.Word, item.WritingSystemId));
     }
 
     private void AddControl(ReviewCaseDelta item, ReviewMembership member)
     {
         if (!_controlTotals.TryGetValue(member.Role, out var totals))
             _controlTotals[member.Role] = totals = new ControlTotals();
-        var word = WordOf(item);
+        var word = _identity.Of(item.Word, item.WritingSystemId);
         totals.Words.Add(word);
         if (member.ExpectationIds.Count == 0) totals.Unresolved.Add((member.SetId, member.CaseId, ""));
         foreach (var id in member.ExpectationIds.Distinct(StringComparer.Ordinal))

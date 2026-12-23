@@ -751,6 +751,14 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
                 "case-negative", "case-sampled", "case-stopped"],
             Stored(sparse));
 
+        // The two cases of "alpha" are one listed word, whether their rows were stored or are read from the inputs.
+        foreach (var id in new[] { full, sparse })
+        {
+            var page = new ReviewReportRepository(_database).ReadPage(new ReviewPageRequest("project", id, "wordforms", Limit: 50));
+            Assert.Equal((12L, 12L, 12), (page.TotalInSection, page.TotalMatching, page.Items.Count));
+            var alpha = Assert.Single(page.Items.Cast<ReviewWordRow>(), row => row.Word == "alpha");
+            Assert.Single(alpha.OtherCases!);
+        }
         var expected = ReadEverything(full, planned);
         var actual = ReadEverything(sparse, planned);
         Assert.Equal(expected.Count, actual.Count);

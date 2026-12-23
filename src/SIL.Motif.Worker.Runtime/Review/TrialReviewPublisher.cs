@@ -34,7 +34,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     /// <summary>Runs between building a report and storing it, so a test can publish in that window.</summary>
     internal static readonly AsyncLocal<Action?> BeforeStoringForTests = new();
 
-    private const string Algorithm = "review-v4";
+    private const string Algorithm = "review-v5";
+
+    /// <summary>Lets a test publish as an earlier counting rule did.</summary>
+    internal static readonly AsyncLocal<string?> AlgorithmForTests = new();
     private readonly MotifDatabase _database = database ?? throw new ArgumentNullException(nameof(database));
 
     /// <summary>Classifies the retained observations and atomically publishes their summary and detail.</summary>
@@ -73,6 +76,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var before = Index(ledger.Before);
         var after = Index(ledger.After);
         var accumulator = new ReviewSummaryAccumulator(inputs.Sets, inputs.Cases);
+        var identity = new ReviewWordIdentity(inputs.Cases.Select(item => (item.Word, item.WritingSystemId)));
         var parsimony = TrialReviewParsimony.Read(_database, job, input, baseline, IntentDigest.Compute(proposal));
         var hasWarnings = ledger.BeforeWarnings is not null && ledger.AfterWarnings is not null;
         var warningDelta = hasWarnings ? ReviewFindingComparison.Compare(new ReviewFindingInputs(
@@ -257,7 +261,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 if (declared.Length > 0 && formUnmeasured) unmeasuredForms.Add(item.Word);
             }
             if (item.NewNoParse || item.NewApprovedLoss)
-                foreach (var loss in item.ReadingLosses) overlappingLosses.Add((item.WordKey, loss.ReadingIdentity));
+                foreach (var loss in item.ReadingLosses) overlappingLosses.Add((identity.Of(item.Word, item.WritingSystemId), loss.ReadingIdentity));
             if (item.NewlyAcceptedNegative)
             {
                 foreach (var membership in item.Memberships.Where(membership => membership.Role == "negative"))
@@ -273,11 +277,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var facts = accumulator.Snapshot();
         // Each later declaration, with who made it and when, is part of what the report was built from.
         var declaredLines = declaredAfter.Select(item => item.Line).Order(StringComparer.Ordinal).ToArray();
+        var algorithm = AlgorithmForTests.Value ?? Algorithm;
         string digest;
         using (var hashing = new HashingCountingStream())
         {
             JsonSerializer.Serialize(hashing, new { input = reference.Sha256, job.JobId,
-                job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm = Algorithm },
+                job.InputJson, job.ResultJson, ledger, parsimony = parsimony?.ResultDigest, algorithm },
                 MotifJson.CreateOptions());
             foreach (var item in later.OrderBy(item => item.Kind, StringComparer.Ordinal))
                 hashing.Write(System.Text.Encoding.UTF8.GetBytes("\n" + item.Kind + ":" + item.DeclaredBy + "\t" + item.DeclaredUtc +
@@ -294,7 +299,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             (input.Prerequisites ?? []).Select(item => new PrerequisitePin(item.ProposalId, item.IntentDigest)).ToArray(),
             job.JobId, baseline, new CandidatePin(job.JobId, ledger.CandidateFileDigest, null), dryRun?.Pin, checkpoints, inputs.Sets.Count,
             Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
-            parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, Algorithm);
+            parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings)
             with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
                 ParseCost = work is null ? null : ParseCostBuilder.Build(inputs, before, after, work) };
