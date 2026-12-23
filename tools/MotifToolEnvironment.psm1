@@ -215,17 +215,26 @@ function Copy-MotifStagedIcu {
     $libraries = @($payload.libraries | ForEach-Object { [string] $_ })
     $stage = $env:MOTIF_SIL_ICU_STAGE
 
-    $sources = @($libraries | ForEach-Object { Join-Path $stage $_ })
     foreach ($destination in @(
             (Join-Path $RepoRoot "bin/$Configuration/$($payload.nativeOutputDirectory)"),
             (Join-Path $RepoRoot "bin/$Configuration/tests/$($payload.nativeOutputDirectory)"))) {
         [System.IO.Directory]::CreateDirectory($destination) | Out-Null
-        # Only the names the payload lists: every load and dependency asks by those. -L turns a stage's version
-        # links into the files they name.
-        & cp -pL $sources $destination
-        if ($LASTEXITCODE -ne 0) {
-            Write-Host "Copying SIL ICU from $stage to $destination failed." -ForegroundColor Red
-            return $false
+        # Only the names the payload lists: every load and dependency asks by those.
+        foreach ($library in $libraries) {
+            $source = Get-Item -LiteralPath (Join-Path $stage $library) -ErrorAction SilentlyContinue
+            if ($source -and $source.LinkType) { $source = $source.ResolveLinkTarget($true) }
+            $target = Join-Path $destination $library
+            $current = Get-Item -LiteralPath $target -ErrorAction SilentlyContinue
+            # cp -p keeps the source's time, so the same size and time mean this copy is current.
+            if ($source -and $current -and -not $current.LinkType -and $current.Length -eq $source.Length -and
+                [Math]::Abs(($current.LastWriteTimeUtc - $source.LastWriteTimeUtc).TotalSeconds) -lt 1) { continue }
+            # An older build left a link here, and cp would write through it.
+            Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+            & cp -pL (Join-Path $stage $library) $target
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "Copying SIL ICU $library from $stage to $destination failed." -ForegroundColor Red
+                return $false
+            }
         }
     }
     return $true

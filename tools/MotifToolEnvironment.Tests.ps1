@@ -356,6 +356,20 @@ try {
                 Assert-Equal (($listed | Sort-Object) -join ' ') (($copied.Name | Sort-Object) -join ' ') "The names in $output."
                 Assert-Equal 0 @($copied | Where-Object LinkType).Count "No copied library in $output is a link."
             }
+            # A current copy is left alone; an older build's link is replaced, not written through.
+            $kept = Join-Path $fakeRepo "bin/Debug/$($listed[0])"
+            $time = (Get-Item -LiteralPath $kept).LastWriteTimeUtc
+            [IO.File]::WriteAllText($kept, ('x' * $listed[0].Length))
+            (Get-Item -LiteralPath $kept).LastWriteTimeUtc = $time
+            $linked = Join-Path $fakeRepo "bin/Debug/$($listed[1])"
+            $older = Join-Path $fakeRepo 'bin/Debug/older'
+            [IO.File]::WriteAllText($older, 'older')
+            Remove-Item -LiteralPath $linked
+            New-Item -ItemType SymbolicLink -Path $linked -Target 'older' | Out-Null
+            if (-not (Copy-MotifStagedIcu -RepoRoot $fakeRepo -Configuration 'Debug')) { throw 'Copying again failed.' }
+            Assert-Equal ('x' * $listed[0].Length) ([IO.File]::ReadAllText($kept)) 'A current copy is not rewritten.'
+            Assert-Equal $null (Get-Item -LiteralPath $linked).LinkType 'An old link is replaced by a file.'
+            Assert-Equal 'older' ([IO.File]::ReadAllText($older)) 'Nothing is written through the old link.'
         }
         finally { $env:MOTIF_SIL_ICU_STAGE = $savedStage }
     }
