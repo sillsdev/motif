@@ -20,7 +20,7 @@ internal static class BuildOutput
 
     /// <summary>Runs the CLI in its own process with named test faults set; see <see cref="CliProcess.UnderFaultHost"/>.</summary>
     internal static string FaultHost { get; } = Path.Combine(AppContext.BaseDirectory,
-        HostPlatform.IsWindows ? "fault-host.exe" : "fault-host");
+        HostPlatform.IsWindows ? "motif-fault-host.exe" : "motif-fault-host");
 
     /// <summary>The other process a test needs: it holds a worker lock or appends invocation records, by first argument.</summary>
     internal static string TestHelper { get; } = Path.Combine(AppContext.BaseDirectory,
