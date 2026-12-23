@@ -157,7 +157,7 @@ public sealed class PanGlossInvocationRecordTests : IDisposable
         using var relocated = Use();
         using (PanGlossInvocationStore.BeginScope("job-gone")) PanGlossInvocationStore.Append(Sample("x", "y"));
         Assert.True(PanGlossInvocationStore.Exists("job-gone"));
-        PanGlossInvocationStore.Remove("job-gone");
+        PanGlossInvocationStore.Remove("job-gone", "workspace");
         Assert.False(PanGlossInvocationStore.Exists("job-gone"));
         Assert.Null(PanGlossInvocationStore.Read("job-gone", 0, null));
     }

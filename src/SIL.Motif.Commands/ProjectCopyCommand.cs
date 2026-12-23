@@ -11,6 +11,8 @@ using SIL.Motif.Scripture;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 
@@ -45,6 +47,8 @@ namespace SIL.Motif.Commands;
 /// </remarks>
 public static class ProjectCopyCommand
 {
+    private const string StagingPrefix = ".motif-copy-";
+
     /// <summary>Copies the project and captures the copy's Baseline under the real managed root.</summary>
     public static CommandOutcome<ProjectCopiedResponse> Copy(ProjectCopyRequest request, Actor actor) => Copy(request, actor, null);
 
@@ -142,7 +146,7 @@ public static class ProjectCopyCommand
         var manifests = DeclaredManifests(source, destination, config, out var manifestRefusal);
         if (manifestRefusal is not null) return manifestRefusal;
 
-        var staging = Path.Combine(destinationFolder, ".motif-copy-" + Guid.NewGuid().ToString("N"));
+        var staging = Path.Combine(destinationFolder, StagingPrefix + Guid.NewGuid().ToString("N"));
         var written = new List<string>();
         var rollback = new Rollback(storePath, root, copyLocator, deleteFile);
         IReadOnlyList<string> leftovers = [];
@@ -202,7 +206,13 @@ public static class ProjectCopyCommand
             {
                 var stagedStore = Path.Combine(staging, stem + ".motif.db");
                 MotifDatabase.BackUpExisting(sourceStore, stagedStore);
-                MotifDatabase.DetachCopiedStore(stagedStore, copyLocator, ProjectWorkspaceKey.Compute);
+                // Folders named by a job id are claimed for the source before the copy can act on the same id.
+                var sourceKey = ProjectWorkspaceKey.Compute(located.Value!);
+                foreach (var jobId in MotifDatabase.DetachCopiedStore(stagedStore, copyLocator, ProjectWorkspaceKey.Compute))
+                {
+                    TrialScratchPath.Claim(TrialScratchPath.ForJob(jobId), sourceKey);
+                    PanGlossInvocationStore.Claim(jobId, sourceKey);
+                }
                 rollback.NoteCorpora(corpora);
                 if (CopyCorpora(source, destination, corpora, written, () => SavedSources(located.Value!)) is { } refused)
                 {
@@ -387,6 +397,10 @@ public static class ProjectCopyCommand
         suggestedTag = null;
         try
         {
+            var folder = Path.GetDirectoryName(destination)!;
+            if (!File.Exists(destination) && Directory.Exists(folder) &&
+                Directory.EnumerateDirectories(folder, StagingPrefix + "*").Any())
+                return $" A copy that was stopped left these files: it has no project file. Next: delete '{folder}' and copy again.";
             if (!File.Exists(destination) || KnownProjectRecorder.ReadTag(managedRoot, copy) is not null) return "";
             suggestedTag = ProjectTags.DefaultFree(destination, destination, TakenTags(managedRoot).Contains);
         }
@@ -477,7 +491,11 @@ public static class ProjectCopyCommand
                     new MotifStoreVersionException(storePath, "A newer Motif wrote this store; install it to copy the store.")
                     { Newer = true }, source.FullFwDataPath));
             MotifDatabase.RefuseOtherProjectOrNewerWorker(storePath, source, MotifProductVersion.Current);
-            var bytes = new[] { storePath, storePath + "-wal", source.FullFwDataPath }
+            // The store counts twice: editing the copy journals the pages it changes.
+            var folder = Path.GetDirectoryName(source.FullFwDataPath)!;
+            var bytes = new[] { storePath, storePath, storePath + "-wal", source.FullFwDataPath }
+                .Concat(new[] { "corpora", "WritingSystemStore", "SharedSettings" }.Select(name => Path.Combine(folder, name))
+                    .Where(Directory.Exists).SelectMany(path => Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)))
                 .Where(File.Exists).Sum(file => new FileInfo(file).Length);
             if (!MotifSqliteStore.HasRoom(destinationFolder, bytes, out var neededMb, out var freeMb))
                 return Refused(RefusalCodes.ProjectCopyFailed, FailureReason.Refused,

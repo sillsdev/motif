@@ -15,6 +15,11 @@ using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Worker.Jobs;
+using System.Text.Json;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -54,7 +59,23 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project, NoBackground: true), _managedRoot);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var key = ProjectWorkspaceKey.Compute(new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
-        var sql = "INSERT INTO Proposals (ProposalId, Status, AnchorJson) VALUES ('p1', 'proposed', '{}');" +
+        // Rows that name shared folders. Their parents are not seeded, so the references are left unchecked.
+        var sql = "PRAGMA foreign_keys = OFF;" +
+            "INSERT INTO RetainedInvocations (InvocationId, ProjectKey, BaselineToken, BaselineRootDirectory, BaselineFwDataPath, " +
+            "BaselineSourceLastWriteUtc, BaselinePublishedUtc, SavedUtc, SelectionDescriptorJson, SelectionDescriptorSha256, " +
+            $"ExpectedKindsJson, Assessor, ScopeJson, ScopeDigest, ArtifactInvocationId) VALUES ('ri', '{key}', 't', 'r', 'f', " +
+            "'2026', '2026', '2026', '{}', 'd', '[]', 'a', '{}', 'd', 'i');" +
+            "INSERT INTO RetainedInvocationMembers (InvocationId, Kind, AssessmentId) VALUES ('ri', 'k', 'as');" +
+            "INSERT INTO ParsimonyBundles (BundleId, BaselineTokenJson, ProjectKey, BaselineDigest, MaterialKey, EvidenceDirectory, " +
+            "GrammarFactsPath, EvidencePath, BaselineRootDirectory, InputKind, ModelFingerprint, GrammarFactsSchemaVersion, " +
+            $"GrammarFactsSha256, EvidenceSchemaVersion, EvidenceSha256, CreatedUtc) VALUES ('b', '{{}}', '{key}', 'd', 'm', 'e', " +
+            "'g', 'p', 'r', 'baseline', 'f', 1, 's', 1, 's', '2026');" +
+            $"INSERT INTO CurrentParsimonyBundles (ProjectKey, InputKind, BundleId) VALUES ('{key}', 'baseline', 'b');" +
+            "INSERT INTO ParsimonyBundleReferences VALUES ('b', 'k', 'r', '2026');" +
+            "INSERT INTO ParsimonyReaderLeases VALUES ('l', 'b', 'o', '2026', '2026', '2026');" +
+            "INSERT INTO ParsimonyBuildClaims (BundleId, ProjectKey, JobId, ClaimToken, BaselineRootDirectory, WorkingDirectory, " +
+            $"CreatedUtc) VALUES ('c', '{key}', 'j', 't', 'r', 'w', '2026');" +
+            "INSERT INTO Proposals (ProposalId, Status, AnchorJson) VALUES ('p1', 'proposed', '{}');" +
             "INSERT INTO ProposalComments (ProposalId, PersonName, Text, CreatedUtc) VALUES ('p1', 'A', 'kept', '2026-01-01T00:00:00Z');";
         foreach (var (id, status, failure) in new[]
         {
@@ -64,6 +85,11 @@ public sealed class ProjectCopyCommandTests : IDisposable
             sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, FailureCategory) " +
                 $"VALUES ('{id}', '{key}', 'trial', '{status}', '{id}', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', '{failure}');" +
                 $"INSERT INTO JobPayloads (JobId, InputJson) VALUES ('{id}', '{{}}');";
+        // A stored terminal Job always records when it was archived.
+        sql += "UPDATE Jobs SET ArchivedUtc = UpdatedUtc WHERE Status IN ('completed', 'interrupted');";
+        sql += "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc) " +
+            $"VALUES ('dry', '{key}', 'dry-run', 'completed', 'dry', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');" +
+            "UPDATE Jobs SET ArchivedUtc = UpdatedUtc WHERE JobId = 'dry';";
         Execute(StoreOf(project), sql);
         return project;
     }
@@ -104,7 +130,12 @@ public sealed class ProjectCopyCommandTests : IDisposable
         Assert.Equal("copy", Scalar(store, "SELECT FieldWorksProjectIdentity FROM MotifMetadata;"));
         Assert.NotEqual(storeId, Scalar(store, "SELECT StoreId FROM MotifStoreIdentity;"));
         Assert.Equal(1L, Scalar(store, "SELECT COUNT(*) FROM Proposals WHERE AnchorJson IS NULL;"));
-        Assert.Equal(0L, Scalar(store, "SELECT COUNT(*) FROM Baselines;"));
+        foreach (var table in new[]
+        {
+            "Baselines", "RetainedInvocations", "RetainedInvocationMembers", "ParsimonyBundles", "CurrentParsimonyBundles",
+            "ParsimonyBundleReferences", "ParsimonyReaderLeases", "ParsimonyBuildClaims",
+        })
+            Assert.Equal(0L, Scalar(store, $"SELECT COUNT(*) FROM {table};"));
         Assert.Equal(1L, MotifDatabase.ReadExisting(store, new ProjectLocator(Path.GetFullPath(Destination), "copy"), (_, _) => 1L));
     }
 
@@ -140,21 +171,85 @@ public sealed class ProjectCopyCommandTests : IDisposable
     [Fact]
     public void AnOlderStoreIsCopiedAsItIsAndUpgradesWhenTheCopyIsOpened()
     {
-        var project = SourceWithStore();
-        var older = MotifSchema.CurrentSchema - 1;
-        Execute(StoreOf(project), $"PRAGMA user_version = {older};");
+        var project = ProjectWithWordList("words.tsv", writeFile: true);
+        OlderStoreFixture.Create(StoreOf(project),
+            new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
+        File.WriteAllBytes(StoreOf(project) + ".use.lock", []);
         var before = Snapshot(project);
 
         var copied = CopyWithStore(project);
 
         Assert.True(copied.Succeeded, copied.Refusal?.Message);
         Assert.Equal(before, Snapshot(project));
-        Assert.Equal((long)older, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
-        MotifDatabase.OpenOwned(StoreOf(Destination), new ProjectLocator(Path.GetFullPath(Destination), "copy"),
-            MotifSchema.CurrentSchema, MotifProductVersion.Current).Dispose();
+        Assert.Equal((long)OlderStoreFixture.Schema, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
+        Assert.Equal(0L, Scalar(StoreOf(Destination), "SELECT COUNT(*) FROM Baselines;"));
+        using (CopyDatabase()) { }
         Assert.Equal((long)MotifSchema.CurrentSchema, Scalar(StoreOf(Destination), "PRAGMA user_version;"));
-        Assert.Equal("kept", Scalar(StoreOf(Destination), "SELECT Text FROM ProposalComments;"));
-        Assert.Equal((long)older, Scalar(StoreOf(project), "PRAGMA user_version;"));
+        Assert.Equal("Please look again",
+            Scalar(StoreOf(Destination), "SELECT Text FROM ProposalComments WHERE CommentId = 7;"));
+        Assert.Equal((long)OlderStoreFixture.Schema, Scalar(StoreOf(project), "PRAGMA user_version;"));
+    }
+
+    private MotifDatabase CopyDatabase() => MotifDatabase.OpenOwned(StoreOf(Destination),
+        new ProjectLocator(Path.GetFullPath(Destination), "copy"), MotifSchema.CurrentSchema, MotifProductVersion.Current);
+
+    [Fact]
+    public void WorkOnACopyLeavesTheOriginalsTrialCopyAndRunRecords()
+    {
+        var project = SourceWithStore();
+        var sourceKey = ProjectWorkspaceKey.Compute(new ProjectLocator(project, Path.GetFileNameWithoutExtension(project)));
+        var jobId = "job-" + Guid.NewGuid().ToString("N");
+        var proposalId = CanonicalId.Mint("proposal/");
+        var input = JsonSerializer.Serialize(new TrialJobInput(JsonSerializer.Serialize(new
+        {
+            contractVersions = new Dictionary<string, string>(), proposalId = proposalId.Value, operations = Array.Empty<object>(),
+        }), null), MotifJson.CreateOptions());
+        Execute(StoreOf(project), "INSERT INTO Jobs (JobId, ProjectKey, Kind, Status, LineageId, CreatedUtc, UpdatedUtc, ArchivedUtc) " +
+            $"VALUES ('{jobId}', '{sourceKey}', 'trial', 'completed', '{jobId}', '2026-01-01T00:00:00Z', " +
+            "'2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');" +
+            $"INSERT INTO JobPayloads (JobId, InputJson) VALUES ('{jobId}', '{input}');");
+        var folder = TrialScratchPath.ForJob(jobId);
+        Directory.CreateDirectory(folder);
+        var kept = Path.Combine(folder, "original.fwdata");
+        File.WriteAllText(kept, "the original's Trial copy");
+        using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "invocations"));
+        Directory.CreateDirectory(PanGlossInvocationStore.Directory());
+        var records = Path.Combine(PanGlossInvocationStore.Directory(), jobId + ".jsonl");
+        File.WriteAllText(records, "{}\n");
+
+        var copied = CopyWithStore(project);
+
+        Assert.True(copied.Succeeded, copied.Refusal?.Message);
+        var copyKey = ProjectWorkspaceKey.Compute(new ProjectLocator(Path.GetFullPath(Destination), "copy"));
+        Assert.Null(TrialScratchPath.ProjectFileForJob(jobId, copyKey));
+        Assert.Equal(kept, TrialScratchPath.ProjectFileForJob(jobId, sourceKey));
+        using var copy = CopyDatabase();
+        // Discard and delete name the jobs; Apply and purge name the Proposal; a Trial prunes; the runner sweeps.
+        TrialScratchRetention.DeleteJobs([jobId], copyKey);
+        TrialScratchRetention.DeleteProposal(copy, proposalId);
+        TrialScratchRetention.PruneProject(copy, copyKey, jobId);
+        TrialScratchRetention.Sweep([(copy, copyKey)], TrialScratchPath.Root);
+        new JobRepository(copy).DeleteArchived(jobId);
+
+        Assert.True(File.Exists(kept));
+        Assert.True(File.Exists(records));
+        TrialScratchRetention.DeleteJobs([jobId], sourceKey);
+        PanGlossInvocationStore.Remove(jobId, sourceKey);
+        Assert.False(Directory.Exists(folder));
+        Assert.False(File.Exists(records));
+    }
+
+    [Fact]
+    public void ACopyStoppedByAKillSaysWhatToDelete()
+    {
+        var project = SourceWithStore();
+        Directory.CreateDirectory(Path.Combine(DestinationFolder, ".motif-copy-stopped"));
+        File.WriteAllText(StoreOf(Destination), "a half copy");
+
+        var copied = CopyWithStore(project);
+
+        Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, copied.Refusal?.Code);
+        Assert.Contains("delete '" + Path.GetFullPath(DestinationFolder) + "'", copied.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

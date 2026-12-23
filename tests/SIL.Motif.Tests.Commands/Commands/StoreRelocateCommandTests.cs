@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -49,6 +50,28 @@ public sealed class StoreRelocateCommandTests : IDisposable
         var rows = Query(StoreOf(Copy), "SELECT OldFwDataPath, NewFwDataPath, RelocatedUtc, Basis FROM StoreRelocations;");
         Assert.Equal([$"{Path.GetFullPath(Original)}|{Path.GetFullPath(Copy)}|{at:O}|project-guid"], rows);
         Assert.True(result.Value.OldProjectStillExists);
+    }
+
+    [Fact]
+    public void AMovedProjectKeepsItsTrialCopyButACopiedProjectDoesNot()
+    {
+        CopyProject(ProjectGuid);
+        var jobId = "job-" + Guid.NewGuid().ToString("N");
+        var folder = TrialScratchPath.ForJob(jobId);
+        Directory.CreateDirectory(folder);
+        var kept = Path.Combine(folder, "Koro.fwdata");
+        File.WriteAllText(kept, "a Trial copy");
+        string Key(string project) =>
+            ProjectWorkspaceKey.Compute(new ProjectLocator(Path.GetFullPath(project), "Koro"));
+        TrialScratchPath.Claim(folder, Key(Original));
+        File.Delete(Original);
+
+        var result = StoreRelocateCommand.Run(Confirmed(Copy) with { MatchByName = true },
+            new SteppedClock(DateTimeOffset.UnixEpoch));
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(kept, TrialScratchPath.ProjectFileForJob(jobId, Key(Copy)));
+        Directory.Delete(folder, recursive: true);
     }
 
     [Fact]

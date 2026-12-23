@@ -50,7 +50,7 @@ public sealed class ReviewTraceCommands(MotifDatabase database)
             if (existing is not null) return Page(existing, request.Cursor, request.Limit, TraceOrigin.Stored);
             if (request.Cursor is not null) return Refuse("The trace cursor no longer has retained data.");
             var grammar = request.Side == Side.Before ? input.BaselineFile :
-                TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(pins.TrialJobId));
+                TrialScratchPath.ProjectFileForJob(pins.TrialJobId, request.ProjectKey);
             var parser = PanGlossExecutable.TryLocate();
             if (grammar is null || !File.Exists(grammar) || HashFile(grammar) != grammarDigest || parser is null ||
                 !File.Exists(parser) || !string.Equals(HashFile(parser), parserDigest, StringComparison.Ordinal))

@@ -243,7 +243,8 @@ public static class TrialReadingDelta
                 : job.Status is JobStatus.Completed
                     ? $"Trial {jobId} completed at {job.UpdatedUtc} but its evidence export is no longer retained (evicted or swept)."
                     : $"Trial {jobId} is {job.Status} (last update {job.UpdatedUtc}) and has retained no evidence export.";
-        var copy = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(jobId)) is not null;
+        var copy = TrialScratchPath.ProjectFileForJob(jobId,
+            ProjectWorkspaceKey.Compute(database.Project)) is not null;
         var next = (copy ? $"The Trial's frozen copy is still there: read its words with query words --at trial:{jobId} --project {projectPath}. " : "") +
             $"For a per-Reading read, run the Trial again (motif trial --project {projectPath} <proposalId>) and read the new job.";
         return new Refusal(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, why + " " + next,

@@ -54,7 +54,7 @@ public static class InspectQuery
                 var selected = EvidenceSets.ForTrial(database, project, trial);
                 if (!selected.Succeeded) return CommandOutcome<InspectResponse>.Refused(selected.Refusal!);
                 var scratchRoot = TrialScratchPath.ForJob(trial.JobId);
-                var scratchProject = TrialScratchPath.ProjectFile(scratchRoot);
+                var scratchProject = TrialScratchPath.ProjectFileForJob(trial.JobId, ProjectWorkspaceKey.Compute(project));
                 if (scratchProject is null)
                     return CommandOutcome<InspectResponse>.Refused(new Refusal("trial.scratch-gone",
                         FailureReason.NotFound, "The Trial's details were cleared. Run the Trial again to bring them back."));

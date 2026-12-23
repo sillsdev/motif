@@ -231,15 +231,51 @@ public static class PanGlossInvocationStore
         return new PanGlossInvocationPage(scope, lines.Length, items, next, ReadDropped(path));
     }
 
-    /// <summary>Removes a scope's records; called when its job is purged.</summary>
-    public static void Remove(string scope)
+    private const string OwnerSuffix = ".owner";
+
+    /// <summary>
+    /// Records <paramref name="workspaceKey"/> as the owner of a job's records that have none. A copied store carries
+    /// job ids, so a copy claims the records for the project they were made for.
+    /// </summary>
+    internal static void Claim(string scope, string workspaceKey)
+    {
+        var path = PathOf(scope);
+        if (File.Exists(path) && !File.Exists(path + OwnerSuffix)) File.WriteAllText(path + OwnerSuffix, workspaceKey);
+    }
+
+    /// <summary>Whether a scope's records name an owner other than <paramref name="workspaceKey"/>.</summary>
+    internal static bool IsForeign(string scope, string workspaceKey)
+    {
+        var owner = PathOf(scope) + OwnerSuffix;
+        return File.Exists(owner) && File.ReadAllText(owner) != workspaceKey;
+    }
+
+    /// <summary>Moves every record <paramref name="oldKey"/> owns to <paramref name="newKey"/>, for a moved project.</summary>
+    internal static void Reown(string oldKey, string newKey)
     {
         try
         {
+            if (!System.IO.Directory.Exists(Directory())) return;
+            foreach (var owner in System.IO.Directory.EnumerateFiles(Directory(), "*" + OwnerSuffix))
+                if (File.ReadAllText(owner) == oldKey) File.WriteAllText(owner, newKey);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// Removes a scope's records when its job is purged from the project keyed <paramref name="workspaceKey"/>,
+    /// leaving records another project owns.
+    /// </summary>
+    public static void Remove(string scope, string workspaceKey)
+    {
+        try
+        {
+            if (IsForeign(scope, workspaceKey)) return;
             var path = PathOf(scope);
             using (AcquireLock(path)) File.Delete(path);
             File.Delete(path + DroppedSuffix);
             File.Delete(path + ".lock");
+            File.Delete(path + OwnerSuffix);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }

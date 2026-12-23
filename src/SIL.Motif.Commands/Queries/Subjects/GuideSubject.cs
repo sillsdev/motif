@@ -255,7 +255,7 @@ internal static class GuideSubject
             {
                 if (state.Kind == QueryStateKind.Trial)
                 {
-                    var copy = TrialScratchPath.ProjectFile(TrialScratchPath.ForJob(state.Value));
+                    var copy = TrialScratchPath.ProjectFileForJob(state.Value, ProjectWorkspaceKey.Compute(located));
                     if (copy is null)
                         return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                             $"Trial {state.Value} kept no copy: it was cleared, or never ran. Run the Trial again to bring its Guide back."));

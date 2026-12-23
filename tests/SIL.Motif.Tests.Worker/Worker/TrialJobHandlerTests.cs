@@ -2246,6 +2246,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var job = CreateTrialJob(json);
         Assert.Equal(JobStatus.Completed, RunAndFinish(handler, job).Status);
         var path = TrialScratchPath.ForJob(job.JobId);
+        Assert.Equal(ProjectWorkspaceKey.Compute(_project), TrialScratchPath.OwnerOf(path));
         using (var lease = TrialScratchRetention.Lock(path))
         {
             Assert.True(lease.TryAcquire());
@@ -2269,6 +2270,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         var job = CreateTrialJob(json, startRunning: false);
         var path = TrialScratchPath.ForJob(job.JobId);
         Directory.CreateDirectory(path);
+        TrialScratchPath.Claim(path, ProjectWorkspaceKey.Compute(_project));
 
         _proposals.DiscardDraft("new-draft");
 

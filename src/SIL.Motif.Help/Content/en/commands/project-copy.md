@@ -29,9 +29,16 @@ In the copied store:
 | Proposals, Drafts, revisions, comments, pictures, Receipts, Assessments, Reports, review marks, Backlog, Hypotheses, opinions, Corpora | carried |
 | A Proposal's bound Dry Run | unbound, so an Apply to the copy needs a fresh Dry Run |
 | Queued, waiting, running and infrastructure-interrupted Jobs | removed |
-| Finished Jobs | carried as history |
+| Dry Run Jobs, finished or not, which name the original's Baseline files | removed |
+| Other finished Jobs | carried as history |
 | Baselines, retained invocations and Parsimony bundles, which name folders Motif shares between projects | removed; rebuilt when needed |
 | Project path, name, workspace key, store id and tag | the copy's own |
+
+Because queued and running Jobs are not in the copy, a change that treats them differently, such as an upgrade that refuses while Jobs are queued, cannot be tried on it.
+
+A finished Trial in the copy keeps its record but not its private project copy or parser run records: those stay the original's, so the copy answers that the Trial's details were cleared, and nothing done in the copy deletes them. Run a Trial on the copy to get its own.
+
+The copy drops retained invocations, which name the original's Baseline folders. Assessments the original keeps only for them may be pruned by a later save in the copy.
 
 Folders beside the store (`<store>.trial-exports`, `.review-*`, `.job-inputs`), backups and restore points are not copied, so detail or evidence that lived only there is not available in the copy.
 

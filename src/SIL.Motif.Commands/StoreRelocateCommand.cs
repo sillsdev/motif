@@ -1,3 +1,5 @@
+using SIL.Motif.Worker.Jobs;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host;
 using System.Text.RegularExpressions;
 using SIL.Motif.Contract.Commands;
@@ -109,6 +111,14 @@ public static partial class StoreRelocateCommand
                 string.Equals(evidence, "project-guid", StringComparison.Ordinal) &&
                 (!File.Exists(result.OldFwDataPath) ||
                  string.Equals(FwDataProjectGuid.TryRead(result.OldFwDataPath), newGuid, StringComparison.OrdinalIgnoreCase));
+            // A moved project keeps its Trial copies and records; one whose old file remains keeps nothing of them.
+            if (result.Changed && !File.Exists(result.OldFwDataPath))
+            {
+                var oldKey = Worker.Projects.ProjectWorkspaceKey.Compute(oldProject);
+                var newKey = Worker.Projects.ProjectWorkspaceKey.Compute(project);
+                TrialScratchPath.Reown(oldKey, newKey);
+                PanGlossInvocationStore.Reown(oldKey, newKey);
+            }
             var relocation = KnownProjectRecorder.TryRelocate(
                 managedRoot ?? RunnerOptions.ResolveRoot(), oldProject, project, transferTag);
             var registrationFailure = relocation.Failure is null

@@ -223,16 +223,17 @@ public static class ChangeFitPreflight
     /// <param name="proposal">The Proposal whose collected changes are checked.</param>
     /// <param name="set">The evidence set the changes were made against.</param>
     /// <param name="projectCache">The saved project, read for a project set.</param>
+    /// <param name="workspaceKey">The project whose Trial copy is read for a Trial set.</param>
     /// <param name="requireSameBaseline">Whether a change made against an older Baseline stops fitting.</param>
     /// <returns>One result per collected change operation.</returns>
     public static IReadOnlyList<ChangeFitResult> Check(Proposal proposal, EvidenceSet set, LcmCache? projectCache,
-        bool requireSameBaseline = true)
+        string workspaceKey, bool requireSameBaseline = true)
     {
         if (set.Origin.Kind != EvidenceOriginKind.Trial)
             return Check(projectCache ?? throw new ArgumentNullException(nameof(projectCache)), proposal,
                 set.Baseline, requireSameBaseline);
         var scratch = set.Origin.JobId is { } jobId
-            ? TrialScratchPath.ProjectCopyForJob(jobId) : null;
+            ? TrialScratchPath.ProjectCopyForJob(jobId, workspaceKey) : null;
         if (scratch is null)
         {
             var token = JsonSerializer.Serialize(set.Baseline, MotifJson.CreateOptions());
