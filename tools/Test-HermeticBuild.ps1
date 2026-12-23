@@ -22,7 +22,7 @@
   Passed to build.ps1: CI's linux-checks job runs the hygiene gates in parallel, so the build job skips them.
 
   .PARAMETER SkipTest
-  Build only; CI's linux-hermetic-test job runs the test half against the uploaded build.
+  Build only; CI's linux-hermetic-test job runs the test half against the uploaded build, nightly and on dispatch.
 
   .PARAMETER TestOnly
   Run only the test project, against an existing build of the same configuration (a downloaded CI build).

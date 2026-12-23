@@ -1,13 +1,51 @@
 name: CLI package
 
 on:
-  # PR branches run under pull_request only, and merge-queue branches (gh-readonly-queue/**) not at all: this
-  # workflow is not a required check, and a push run beside each PR or queue entry doubles the Windows and Linux jobs.
-  # It is not in the merge queue either, so the push to main is its post-landing run. A pull request runs the package
-  # checks only when a packaging-relevant path changed (see nightly-change).
-  push:
-    branches: [main]
+  # No push and no merge-queue run: the checks take runner minutes and packaging rarely changes, so they run nightly,
+  # before a release (a dispatch), and on a pull request that changes a packaging file listed here. Not a required check.
   pull_request:
+    paths:
+      - '.github/workflows/package.yml'
+      # Package scripts and what they read.
+      - 'tools/package-release.ps1'
+      - 'tools/package-cli-smoke.ps1'
+      - 'tools/New-CliArchive.ps1'
+      - 'tools/Refresh-ReleaseManifest.ps1'
+      - 'tools/test-package-stage.ps1'
+      - 'tools/Copy-ThirdPartyNotices.ps1'
+      - 'tools/Stage-TunnelClient.ps1'
+      - 'tools/Test-PanGlossInterfaces.ps1'
+      - 'tools/PanGlossRelease.psm1'
+      - 'tools/Get-ProductVersion.ps1'
+      - 'tools/MotifReleaseVersion*.ps*1'
+      - 'tools/MotifReleasePublication*.ps*1'
+      - 'tools/icu-payload.json'
+      - 'tools/stage-sil-icu.sh'
+      - 'plugin/**'
+      - '.claude-plugin/**'
+      # What the package jobs build with.
+      - 'build.ps1'
+      - 'tools/MotifProcessHygiene.psm1'
+      - 'tools/MotifTestRunPlan.psm1'
+      - 'src/**/*.csproj'
+      # The portable package test and what prepares its package.
+      - 'tools/Prepare-TestArtifacts.ps1'
+      - 'tools/Test-PrepareTestArtifacts.Tests.ps1'
+      - 'tests/SIL.Motif.Tests.Cli/Integration/PortableWorkerPackageTests.cs'
+      - 'tests/SIL.Motif.Tests.Support/TestFixtures/PortablePackageFactAttribute.cs'
+      # Parser and tunnel pins, shared build properties, package versions.
+      - 'pangloss-release.json'
+      - 'tunnel-client-release.json'
+      - '**/Directory.Build*.props'
+      - '**/Directory.Build.targets'
+      - '**/Directory.Packages.props'
+      - 'SilVersions.props'
+      - 'global.json'
+      - 'nuget.config'
+      # Licence files copied into packages.
+      - 'LICENSE'
+      - 'THIRD-PARTY-NOTICES.md'
+      - 'licenses/**'
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -29,7 +67,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  # Newer pushes to a branch or PR cancel the older run; main, tags and dispatched runs (releases) always finish.
+  # Newer pushes to a PR cancel the older run; nightly, tag and dispatched runs (releases) always finish.
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
@@ -43,31 +81,6 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            if (context.eventName === 'pull_request') {
-              // The release checks take 17 to 21 minutes each. Run them on a pull request only when a path that
-              // packaging reads changed. This is a denylist of what packaging never reads (tests, docs, the website, agent
-              // notes, spikes, and every workflow but this one), so a new path defaults to running. If the listing fails,
-              // run them. Push, nightly and dispatch runs are unchanged: they always run the checks.
-              let files;
-              try {
-                files = await github.paginate(github.rest.pulls.listFiles, {
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  pull_number: context.payload.pull_request.number,
-                  per_page: 100,
-                });
-              } catch (error) {
-                core.warning(`could not list the pull request files; running the release checks: ${error.message}`);
-                core.setOutput('changed', 'true');
-                return;
-              }
-              const unrelated = /^(tests|docs|site|spikes|\.claude)\/|^(README|AGENTS|CLAUDE|CONTEXT)\.md$|^\.github\/(?!workflows\/package\.yml$)/;
-              const paths = files.flatMap(file => file.previous_filename ? [file.filename, file.previous_filename] : [file.filename]);
-              const relevant = paths.find(path => !unrelated.test(path));
-              core.info(relevant ? `packaging-relevant change: ${relevant}` : 'no packaging-relevant change; skipping the release checks');
-              core.setOutput('changed', (paths.length === 0 || relevant) ? 'true' : 'false');
-              return;
-            }
             if (context.eventName !== 'schedule') {
               core.setOutput('changed', 'true');
               return;
@@ -84,7 +97,7 @@ jobs:
               status: 'success',
               per_page: 100,
             });
-            const previous = runs.data.workflow_runs.find(run => run.id !== context.runId);
+            const previous = runs.data.workflow_runs.find(run => run.id !== context.runId && run.event !== 'pull_request');
             if (!previous) {
               core.setOutput('changed', 'true');
               return;
@@ -287,9 +300,106 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # PortableWorkerPackageTests, which no other run builds a package for: the packaged CLI starts its sibling Worker.
+  portable-package-test:
+    needs: [nightly-change]
+    if: needs.nightly-change.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, rid: linux-x64 }
+          - { os: windows-latest, rid: win-x64 }
+    name: portable-package-test (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      MSBUILDDISABLENODEREUSE: '1'
+      UseSharedCompilation: 'false'
+      ICU_RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-portable-${{ hashFiles('**/*.csproj', '**/Directory.Build.props', '**/Directory.Packages.props', 'SilVersions.props', 'nuget.config') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-package-
+
+      - name: Provision approved synthetic sample inputs
+        shell: pwsh
+        run: |
+          $path = ./evals/Get-SyntheticSamples.ps1 -Download
+          "MOTIF_SYNTHETIC_SAMPLES=$path" >> $env:GITHUB_ENV
+
+      - name: Fetch SIL ICU runtime
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          root=$(bash tools/stage-sil-icu.sh "$RUNNER_TEMP/sil-icu/linux-x64" | tail -1)
+          printf 'MOTIF_SIL_ICU_STAGE=%s\n' "$root" >> "$GITHUB_ENV"
+
+      - name: Build the Cli tests
+        shell: pwsh
+        run: ./build.ps1 -Configuration Release -SkipHygiene -Project SIL.Motif.Tests.Cli
+
+      - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
+        shell: pwsh
+        run: |
+          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
+          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime $env:ICU_RID -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build the portable package and test it
+        shell: pwsh
+        env:
+          MOTIF_TEST_RESULTS_ROOT: ${{ runner.temp }}/motif-test-results
+        run: ./test.ps1 -Configuration Release -SkipBuild -All -Project SIL.Motif.Tests.Cli -Filter FullyQualifiedName~PortableWorkerPackageTests
+
+      - name: Check the package preparation
+        shell: pwsh
+        run: ./tools/Test-PrepareTestArtifacts.Tests.ps1 -Configuration Release
+
+      - name: Upload test logs
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: portable-package-test-logs-${{ matrix.rid }}
+          path: ${{ runner.temp }}/motif-test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # A red nightly run has no reviewer, so it files an issue per failed job, as a failed nightly test does.
+  report-nightly-failure:
+    needs: [nightly-change, package-windows, package-linux, portable-package-test]
+    if: always() && github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: File an issue for each failed job
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          $jobs = $env:NEEDS | ConvertFrom-Json
+          $failed = @($jobs.PSObject.Properties | Where-Object { $_.Value.result -in 'failure', 'cancelled' } | ForEach-Object { $_.Name })
+          ./tools/Publish-NightlyFailure.ps1 -Name $failed
+
   release:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_release
-    needs: [package-windows, package-linux]
+    needs: [package-windows, package-linux, portable-package-test]
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     permissions:

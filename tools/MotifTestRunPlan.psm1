@@ -11,32 +11,15 @@ function Get-MotifTestArtifactRequirements {
         [string] $Filter
     )
 
-    $fullyQualifiedNameOnly = $false
-    if (-not [string]::IsNullOrWhiteSpace($Filter)) {
-        $remaining = [regex]::Replace($Filter, '(?i)FullyQualifiedName\s*(?:~|=)\s*[^&|()]*', '')
-        $remaining = $remaining -replace '[&|()\s]', ''
-        $fullyQualifiedNameOnly = $remaining.Length -eq 0 -and
-            $Filter -match '(?i)FullyQualifiedName\s*(?:~|=)'
-    }
-
-    $prepareAllSelectedTests = [string]::IsNullOrWhiteSpace($Filter) -or -not $fullyQualifiedNameOnly
-    $portableSelected = $SelectedProjects -contains 'SIL.Motif.Tests.Cli' -and
-        ($prepareAllSelectedTests -or $Filter -match 'PortableWorkerPackageTests')
+    # The portable package is costly and the package workflow runs its one test, so a run builds it only when
+    # -Filter names that class. Left out is a selection that would hold the test without naming it.
+    $selected = ($All -or $System) -and $SelectedProjects -contains 'SIL.Motif.Tests.Cli'
+    $named = $Filter -match 'PortableWorkerPackageTests'
 
     [pscustomobject]@{
-        PortableWorkerPackage = ($All -or $System) -and $portableSelected
+        PortableWorkerPackage = $selected -and $named
+        PortablePackageLeftOut = $selected -and -not $named -and $Filter -notmatch '(?i)FullyQualifiedName\s*[~=]'
     }
-}
-
-<#
-  .SYNOPSIS
-  Whether a selected portable package test is left to CI: outside CI, unless -Filter names its class.
-#>
-function Test-MotifPortablePackageLeftToCi {
-    [CmdletBinding()]
-    param([bool] $Selected, [string] $Filter, [string] $CiVariable)
-
-    $Selected -and $CiVariable -notmatch '^(?i:true|1|yes)$' -and $Filter -notmatch 'PortableWorkerPackageTests'
 }
 
 <#
@@ -176,60 +159,4 @@ function Assert-MotifRunPartition {
     }
 }
 
-<#
-  .SYNOPSIS
-  Returns the shard index (0..ShardCount-1) that ShardedTestFramework.Assign deals TargetClass to, or -1 if absent.
-
-  .DESCRIPTION
-  Matches ShardedTestFramework.Assign exactly: distinct class names are sorted by weight descending (1.0 when missing),
-  breaking ties ascending with StringComparer.Ordinal, and each class goes to the lightest shard so far (lowest index
-  on a tie). Used to prepare the portable Worker package only on the CLI shard running PortableWorkerPackageTests.
-#>
-function Get-MotifClassShard {
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)][string[]] $ClassNames,
-        [Parameter(Mandatory)][string] $TargetClass,
-        [Parameter(Mandatory)][int] $ShardCount,
-        [hashtable] $Weights
-    )
-
-    if ($ShardCount -lt 1) { throw 'ShardCount must be at least 1.' }
-    $distinct = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($name in $ClassNames) {
-        if (-not [string]::IsNullOrWhiteSpace($name)) { [void] $distinct.Add($name) }
-    }
-    if (-not $distinct.Contains($TargetClass)) { return -1 }
-    if ($ShardCount -eq 1) { return 0 }
-
-    $items = [string[]]::new($distinct.Count)
-    $distinct.CopyTo($items)
-    $weightLookup = [System.Collections.Generic.Dictionary[string, double]]::new([StringComparer]::Ordinal)
-    if ($Weights) {
-        foreach ($entry in $Weights.GetEnumerator()) {
-            $weightLookup[[string] $entry.Key] = [double] $entry.Value
-        }
-    }
-    [Array]::Sort($items, [Comparison[string]] {
-        param($left, $right)
-        $lw = if ($weightLookup.ContainsKey($left)) { $weightLookup[$left] } else { 1.0 }
-        $rw = if ($weightLookup.ContainsKey($right)) { $weightLookup[$right] } else { 1.0 }
-        $byWeight = $rw.CompareTo($lw)
-        if ($byWeight -ne 0) { return $byWeight }
-        return [StringComparer]::Ordinal.Compare($left, $right)
-    })
-
-    $load = [double[]]::new($ShardCount)
-    foreach ($name in $items) {
-        $lightest = 0
-        for ($shard = 1; $shard -lt $ShardCount; $shard++) {
-            if ($load[$shard] -lt $load[$lightest]) { $lightest = $shard }
-        }
-        if ($name -ceq $TargetClass) { return $lightest }
-        $weight = if ($weightLookup.ContainsKey($name)) { $weightLookup[$name] } else { 1.0 }
-        $load[$lightest] += $weight
-    }
-    return -1
-}
-
-Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Test-MotifPortablePackageLeftToCi, Get-MotifClassShard, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition
+Export-ModuleMember -Function Get-MotifTestArtifactRequirements, Get-MotifTestProcessConcurrency, Get-MotifTestThreadCount, Get-MotifShardCount, Get-MotifRunPartition, Assert-MotifRunPartition

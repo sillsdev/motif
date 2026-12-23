@@ -1059,7 +1059,6 @@ function Get-MotifChangedPlan {
 
     $plan = [pscustomobject]@{
         Projects = @{}; SelectionEntries = @(); ClassCount = 0; Seconds = 0.0; EstimatedSeconds = 0.0
-        NeedsPortable = $false
     }
     if ($Selection.Full) { return $plan }
     $weights = @{}
@@ -1075,7 +1074,6 @@ function Get-MotifChangedPlan {
         $plan.Projects[$project].Classes.Add($seconds)
         $plan.Projects[$project].Seconds += $seconds
         $entries.Add($name)
-        if ($name -match 'PortableWorkerPackageTests') { $plan.NeedsPortable = $true }
     }
     foreach ($declared in @($Selection.DeclaredEntries)) {
         $entries.Add($declared.Entry)
@@ -1084,7 +1082,6 @@ function Get-MotifChangedPlan {
             $plan.Projects[$declared.Project].Classes.Add(1.0)
             $plan.Projects[$declared.Project].Seconds += 1.0
         }
-        if ($declared.Entry -match 'PortableWorkerPackageTests') { $plan.NeedsPortable = $true }
     }
     $plan.SelectionEntries = @($entries | Select-Object -Unique)
     $plan.ClassCount = $Selection.Classes.Count

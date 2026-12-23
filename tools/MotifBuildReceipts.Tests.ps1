@@ -72,22 +72,22 @@ try {
         $rows = Get-MotifStepWrites -Directory $steps -DiskWrites ([ordered]@{ grossBytes = 10MB; cancelledBytes = 0; buildGrossBytes = 1MB; buildCancelledBytes = 0 })
         Assert-Equal 'test.ps1 and uncounted steps,build gate,a step' ($rows.step -join ',') 'Rows are sorted by size.'
 
-        # The CI limit: the package step is left out, and a figure that is not whole fails like one over the limit.
+        # The CI limit counts every step, and a figure that is not whole only warns.
         $shards = Join-Path $base 'shards'
         function Test-Limit([object[]] $Uncounted, [long] $Gross, [int] $Expected = 1) {
             New-Item -ItemType Directory -Force -Path (Join-Path $shards 'shard-results-0') | Out-Null
             @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(
-                    @{ step = 'portable package preparation'; grossBytes = 500MB }, @{ step = 'the big one'; grossBytes = 4MB }) } |
+                    @{ step = 'the big one'; grossBytes = 4MB }) } |
                 ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
             $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitBytes 10000000
             return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $said -join "`n" }
         }
-        Assert-Equal 0 (Test-Limit @() 509MB).Code 'Under the limit without the package step.'
-        $over = Test-Limit @() 511MB
+        Assert-Equal 0 (Test-Limit @() 9MB).Code 'Under the limit.'
+        $over = Test-Limit @() 11MB
         if ($over.Code -ne 1 -or $over.Text -notmatch 'largest writer is the big one') { throw "Over the limit names the largest writer: $($over.Text)" }
-        $partial = Test-Limit @('a step: no receipt') 501MB
+        $partial = Test-Limit @('a step: no receipt') 1MB
         if ($partial.Code -ne 0 -or $partial.Text -notmatch '::warning::INCOMPLETE') { throw "An incomplete figure only warns: $($partial.Text)" }
-        Assert-Equal 1 (Test-Limit @() 501MB -Expected 2).Code 'A shard without a record fails.'
+        Assert-Equal 1 (Test-Limit @() 1MB -Expected 2).Code 'A shard without a record fails.'
 
         # On disk on purpose: a write to tmpfs is not counted.
         $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")
@@ -99,13 +99,6 @@ try {
 
             $whole = [ordered]@{ grossBytes = 2MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @() }
             if ((Format-MotifDiskWrites -DiskWrites $whole) -match 'INCOMPLETE|at least') { throw 'A whole figure reads as partial.' }
-
-            $split = [ordered]@{
-                grossBytes = 5MB; cancelledBytes = 0; buildGrossBytes = 0; uncounted = @(); notMeasured = @('one', 'two')
-                steps = @([pscustomobject]@{ step = 'portable package preparation'; grossBytes = 3MB; cancelledBytes = 0 })
-            }
-            $printed = @(Format-MotifDiskWrites -DiskWrites $split)
-            Assert-Equal '  package step 3.0 MiB; everything else 2.0 MiB|  not measured: whatever outlives one, two' ($printed[1..2] -join '|') 'The total without the package step, and what no figure covers.'
 
             # Bookkeeping that fails leaves the command's exit code alone.
             $gone = New-Item -ItemType Directory -Path (Join-Path $disk 'gone')

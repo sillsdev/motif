@@ -81,14 +81,6 @@ jobs:
             -CacheDirectory (Join-Path $env:RUNNER_TEMP "motif-pangloss/$env:ICU_RID")
           "MOTIF_PANGLOSS_EXE=$($artifact.Path)" >> $env:GITHUB_ENV
 
-      # The Cli tests publish a self-contained worker offline from the NuGet cache (NU1100 on a cold cache otherwise), as ci.yml does.
-      - name: Prefetch self-contained runtime packs (the portable-package restore is offline)
-        shell: pwsh
-        run: |
-          $env:MOTIF_PACKAGE_INTERMEDIATE_ROOT = Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/obj'
-          dotnet restore src/SIL.Motif.Cli/SIL.Motif.Cli.csproj --runtime $env:ICU_RID -p:SelfContained=true -p:MotifPortablePackage=true "-p:MotifBinRoot=$(Join-Path $env:RUNNER_TEMP 'runtime-pack-prefetch/bin/')" --nologo -v q
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
       - name: Build this shard's partial map (under coverlet)
         shell: pwsh
         run: ./test.ps1 -Configuration Release -BuildMap -AllowFailedTests -RunShard "${{ matrix.shard }}/$env:MAP_SHARDS" -MapPath bin/.cache/test-map/partial-${{ matrix.shard }}.json

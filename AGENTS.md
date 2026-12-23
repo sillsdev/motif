@@ -41,8 +41,9 @@ also skips without the variable and is in no run: it is hand-only until a quiet-
 runner. The list, what each proves and how to run it by hand are in
 [docs/testing-slow-run.md](docs/testing-slow-run.md).
 
-A local `-All` also leaves out `PortableWorkerPackageTests`, which needs a complete package built first; CI runs it on
-every full run. The run prints the command to run it here.
+A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complete package built first. The package
+workflow (`package.yml`) runs it nightly, before a release, and on a pull request that changes a packaging file listed
+there. The run prints the command to run it here.
 
 **Landers rely on CI, not on a full local run.** Locally, run the test classes you changed, the closest related ones and
 `./build.ps1 -HygieneOnly`, then push a draft pull request. It may land once it is reviewed and every check that ran on its
@@ -190,9 +191,9 @@ yourself is kept. Three things stay outside, by design:
   receipt records the folder and the reason under
   `scratch`. A run holds a lock in its folder, so the sweep never removes a live run.
 
-`tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu jobs: linux-build runs the build, and
-linux-hermetic-test runs one test project against it, each with `HOME` read-only, so a tool that starts writing a new per-user cache fails there and
-names the path.
+`tools/Test-HermeticBuild.ps1` enforces this on CI's Ubuntu jobs: linux-build runs the build with `HOME` read-only on every
+run, and linux-hermetic-test runs one test project against it the same way, nightly and on dispatch, so a tool that starts
+writing a new per-user cache fails there and names the path.
 
 **Build and test process hygiene.** `build.ps1` and `test.ps1` take an exclusive per-worktree lock at
 `bin/.cache/run.lock`; `run.lock.json` records its owner PID, start time and context. A concurrent run

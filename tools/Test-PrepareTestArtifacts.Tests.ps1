@@ -1,7 +1,6 @@
 [CmdletBinding()]
 param(
-    [string] $Configuration = 'Debug',
-    [int] $PreparationProcessId = 0
+    [string] $Configuration = 'Debug'
 )
 
 Set-StrictMode -Version Latest
@@ -41,15 +40,6 @@ finally {
     }
 }
 
-$preparationStart = $null
-if ($PreparationProcessId -gt 0) {
-    $preparation = Get-Process -Id $PreparationProcessId -ErrorAction SilentlyContinue
-    if ($preparation) {
-        $preparationStart = $preparation.StartTime
-        $preparation.WaitForExit()
-    }
-}
-
 $preparedRoot = Join-Path $configurationRoot 'tests/prepared'
 $preparedPackage = Join-Path $preparedRoot 'portable-worker-package'
 $suffix = if ($IsWindows) { '.exe' } else { '' }
@@ -61,9 +51,6 @@ foreach ($asset in @("motif$suffix", "SIL.Motif.Worker$suffix", 'SIL.Motif.Worke
 $validationPath = Join-Path $preparedRoot 'portable-worker-package-validation.json'
 if (-not (Test-Path -LiteralPath $validationPath -PathType Leaf)) {
     throw "Artifact preparation did not write its validation record: $validationPath"
-}
-if ($preparationStart -and (Get-Item -LiteralPath $validationPath).LastWriteTime -lt $preparationStart) {
-    throw 'The validation record predates the preparation that just ran.'
 }
 $validation = Get-Content -LiteralPath $validationPath -Raw | ConvertFrom-Json
 if ([string]::IsNullOrWhiteSpace([string] $validation.runtimeIdentifier)) {
