@@ -459,7 +459,7 @@ public static class TrialReadingDelta
         {
             foreach (var (ws, bIds) in beforePartitions)
                 foreach (var bId in bIds)
-                    foreach (var w in ReadIncompleteWords(database, bId))
+                    foreach (var w in new AssessmentRepository(database).ReadOwnIncompleteWords(bId))
                         if (input?.Affected is null ||
                             caseKeysByWsWord.ContainsKey((ws, w)) ||
                             expandedBeforeLowercase.Contains((ws, w)))
@@ -582,18 +582,6 @@ public static class TrialReadingDelta
         command.CommandText = "SELECT 1 FROM ReviewReports WHERE ReportId=$id AND DetailAvailable=1 AND IsDeltaIndexed=1;";
         command.Parameters.AddWithValue("$id", reportId);
         return command.ExecuteScalar() is not null;
-    }
-
-    private static IEnumerable<string> ReadIncompleteWords(MotifDatabase database, string assessmentId)
-    {
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Word FROM AssessedWords WHERE AssessmentId = $id AND IsIncomplete != 0;";
-        command.Parameters.AddWithValue("$id", assessmentId);
-        using var reader = command.ExecuteReader();
-        var list = new List<string>();
-        while (reader.Read()) list.Add(reader.GetString(0));
-        return list;
     }
 
     private static IReadOnlySet<string>? CollectTargetWords(MotifDatabase database, TrialHandle handle,
