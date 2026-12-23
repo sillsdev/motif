@@ -1518,6 +1518,8 @@ try
             break;
 
         case "parsimony":
+            if (flags.GetValueOrDefault("out") is "true" or "")
+                return Usage("--out needs a file path.", asJson);
             if (flags.ContainsKey("rule-attempts"))
             {
                 if (positionals.Count != 0 || !flags.TryGetValue("project", out var attemptProject) ||

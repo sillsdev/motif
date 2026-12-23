@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Commands.Baselines;
 using System.Diagnostics;
 using System.Text.Json;
+using SIL.Motif.Cli;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Baselines;
@@ -132,6 +133,31 @@ public sealed class ParsimonyArgvTests : IDisposable
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("parsimony.invalid-measure", result.Output + result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWholeReportCommandRepeatsARepeatedFlagOncePerValue()
+    {
+        var command = PagingFlags.OutCommand("parsimony", new Dictionary<string, string>
+        {
+            ["assessment"] = "coverage/one\ncoverage/two",
+            ["wait"] = "true",
+        });
+
+        Assert.Equal("motif parsimony --assessment coverage/one --assessment coverage/two --wait --out <file>",
+            command);
+    }
+
+    [Theory]
+    [InlineData("--wait")]
+    [InlineData("--group", "all")]
+    public async Task OutWithoutAFileIsRefusedBeforeAnythingIsMeasured(params string[] path)
+    {
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(FactsParser(),
+            ["parsimony", "--project", _project, .. path, "--out", "--json"]));
+
+        Assert.NotEqual(0, result.ExitCode);
+        Assert.Contains("--out needs a file path.", result.Output + result.Error, StringComparison.Ordinal);
     }
 
     [Fact]
