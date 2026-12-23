@@ -274,7 +274,7 @@ internal static class GuideSubject
                 if (baseline is null)
                     return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.QueryStateUnavailable, FailureReason.Refused,
                         BaselineAdvice.Missing("The project has no Baseline yet, or its published copy is missing.", located.FullFwDataPath)));
-                using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+                using var reader = BaselineReadScope.Open(baseline.FwDataPath);
                 return use(IndexOf(reader.Cache), reader.Cache);
             });
     }
