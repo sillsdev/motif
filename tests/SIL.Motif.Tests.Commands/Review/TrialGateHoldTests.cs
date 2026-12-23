@@ -314,6 +314,55 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         Assert.Equal("fixed", summary["top"]!["noLongerOpen"]!["words"]![0]!.GetValue<string>());
     }
 
+    [Theory]
+    [InlineData("no reading before")]
+    [InlineData("stopped on both sides")]
+    public void AWordMeantToParseWhoseParseDidNotFinishHoldsAndCannotBeDeclaredOpen(string which)
+    {
+        var word = which == "no reading before"
+            ? Word("slow", [], []) with { AfterCapped = true }
+            : Word("slow", [], []) with { Complete = false };
+
+        var report = ReportOf([word, Word("kept", [1], [1])], Gold("slow", "kept"), open: ["slow\topen"]);
+
+        Assert.Equal(TrialGateState.Unmeasured, report.Report.Gate!.State);
+        Assert.Contains("did not finish, so they are not judged and cannot be declared open: slow.",
+            report.Report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Null(report.Report.OpenWaivedWords);
+    }
+
+    [Fact]
+    public void ADeclaredBudgetStopExcusesAnUnreadWord()
+    {
+        var report = ReportOf([Word("slow", [], []) with { AfterCapped = true }, Word("kept", [1], [1])],
+            Gold("slow", "kept"), capped: ["slow"]);
+
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+    }
+
+    [Fact]
+    public void ASpellingStillOpenInOneWritingSystemIsNotReportedAsNoLongerOpen()
+    {
+        var report = ReportOf(
+            [Word("twice", [], []) with { WritingSystemId = "one" }, Word("twice", [1], [1]) with { WritingSystemId = "two" }],
+            Gold("twice"), open: ["twice\topen"]);
+
+        Assert.Equal(["twice\topen"], report.Report.OpenWaivedWords);
+        Assert.Null(report.Report.DeclaredOpenButRead);
+    }
+
+    [Fact]
+    public void AReportWithOpenAndDeclaredWordsNamesOnlyPublishedProperties()
+    {
+        var report = ReportOf([Word("silent", [], []), Word("mute", [], []), Word("fixed", [], [2])],
+            Gold("silent", "mute", "fixed"), open: ["silent\topen", "fixed\topen"]);
+        var json = JsonSerializer.Serialize(report.Report, ReviewJson.Options);
+
+        foreach (var property in new[] { "openWords", "openWaivedWords", "declaredOpenButRead", "heldWaivedWords",
+                     "expectedCappedWords" })
+            AssertMatchesSchema(json, "ReportView", property);
+    }
+
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Gold(params string[] words) => inputs => inputs with
     {
         Cases = [.. inputs.Cases.Select(planned => words.Contains(planned.Word)
@@ -333,10 +382,10 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
     };
 
     private static AvailableTrialResult ReportOf(ProposalCompareExports.FormSpec[] forms,
-        Func<FrozenReviewInputs, FrozenReviewInputs> memberships, string[]? open = null)
+        Func<FrozenReviewInputs, FrozenReviewInputs> memberships, string[]? open = null, string[]? capped = null)
     {
         using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project, forms, memberships: memberships, open: open);
+        var proposal = Publish(fixture.Project, forms, memberships: memberships, open: open, capped: capped);
         var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/held",
             TimeSpan.FromMinutes(1));
         Assert.True(read.Succeeded, read.Refusal?.Message);
@@ -382,13 +431,13 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
 
     private static string Publish(string project, ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
         TrialAffected? affected = null, bool freeze = false,
-        Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null)
+        Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null, string[]? capped = null)
     {
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/held", canaryWords: canary,
-                affected: affected, expectedOpen: open, freeze: freeze
+                affected: affected, expectedOpen: open, expectedCapped: capped, freeze: freeze
                     ? inputs => WithDeclaredSets(located, inputs)
                     : memberships);
             ProposalCompareExports.RecordCurrentBaseline(database, located);

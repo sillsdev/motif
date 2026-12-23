@@ -23,7 +23,7 @@ public static class TrialGateEvaluation
         /// <summary>Canary words that had an analysis in the Baseline and could not be compared with it.</summary>
         public IReadOnlyList<string> UncomparableCanaryWords { get; init; } = [];
 
-        /// <summary>Approved or gold words with no reading after the change whose Baseline parse did not finish.</summary>
+        /// <summary>Approved or gold words with no reading whose parse, before or after the change, did not finish.</summary>
         public IReadOnlyList<string> UnjudgedOpenWords { get; init; } = [];
     }
 
@@ -191,7 +191,7 @@ public static class TrialGateEvaluation
         Named(words) + ". Declare an intended budget stop with --expect-capped, or parse them with a larger limit, " +
         NoLossWaiverRemedy;
 
-    /// <summary>Whether a gate reason names words with no reading whose Baseline parse did not finish.</summary>
+    /// <summary>Whether a gate reason names words with no reading whose parse did not finish.</summary>
     /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>
     public static bool HoldsOnUnjudgedOpenWords(string? reason) =>
         reason is not null && reason.Contains(UnjudgedOpen, StringComparison.Ordinal);
