@@ -89,11 +89,7 @@ public static class CommandTextRenderer
             RetirementProposalReviewProjection p => ProjectionText.Render(p),
             RetirementReviewQueryResponse r => RenderRetirementReview(r),
             CorpusAddedResponse r => RenderCorpusAdded(r),
-            CorpusDocumentAddedResponse r => RenderCorpusDocumentAdded(r),
             CorpusBundleAddedResponse r => RenderCorpusBundleAdded(r),
-            CorpusViewerDocument r => RenderCorpusViewerDocument(r),
-            CorpusRangeResponse r => RenderCorpusRange(r),
-            RebuildCorpusIndexResponse r => $"Indexed {r.CorpusCount:N0} Corpora.{Environment.NewLine}",
             PhonologyExamplesSavedResponse r => RenderPhonologyExamplesSaved(r),
             PhonologyExamplesListResponse r => RenderPhonologyExamplesList(r),
             PhonologyExamplesPageResponse r => RenderPhonologyExamplesPage(r),
@@ -226,42 +222,6 @@ public static class CommandTextRenderer
             _ => throw new NotSupportedException($"No text rendering registered for '{typeof(T)}'."),
         };
         return new CommandResult(0, text);
-    }
-
-    private static string RenderCorpusViewerDocument(CorpusViewerDocument response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"Document {response.DocumentId} in Corpus {response.CorpusId}: " +
-            $"{response.Text.Length:N0} characters, {response.Boundaries.Count:N0} word boundaries; sha256 {response.Sha256}.");
-        text.AppendLine(response.BoundaryDescription);
-        text.AppendLine("Boundaries:");
-        foreach (var boundary in response.Boundaries.Take(TextListLimit)) RenderCorpusSpan(text, "  Boundary", boundary);
-        AppendTextListOverflow(text, response.Boundaries.Count, TextListLimit);
-        text.AppendLine("Wordforms:");
-        foreach (var wordform in response.Wordforms.Take(TextListLimit))
-        {
-            text.AppendLine($"  {wordform.Wordform}: {wordform.Frequency:N0}");
-            foreach (var occurrence in wordform.Occurrences.Take(TextListLimit))
-                RenderCorpusSpan(text, "    Occurrence", occurrence);
-            AppendTextListOverflow(text, wordform.Occurrences.Count, TextListLimit);
-        }
-        AppendTextListOverflow(text, response.Wordforms.Count, TextListLimit);
-        text.AppendLine(response.Text);
-        return text.ToString();
-    }
-
-    private static void RenderCorpusSpan(StringBuilder text, string label, CorpusWordSpan span) =>
-        text.AppendLine($"{label}: {span.Surface}; UTF-16 [{span.Utf16Start:N0}, {span.Utf16Start + span.Utf16Length:N0}); " +
-            $"UTF-8 bytes [{span.Utf8Start:N0}, {span.Utf8Start + span.Utf8Length:N0}).");
-
-    private static string RenderCorpusRange(CorpusRangeResponse response)
-    {
-        var text = new StringBuilder();
-        text.AppendLine($"Document range at byte {response.Offset:N0}: {response.Bytes.Length:N0} bytes " +
-            $"(sha256 {response.Sha256}).");
-        text.Append(Encoding.UTF8.GetString(response.Bytes));
-        if (response.Bytes.Length == 0 || response.Bytes[^1] != (byte)'\n') text.AppendLine();
-        return text.ToString();
     }
 
     private static string RenderDecisionEvidenceExportPage(DecisionEvidenceExportResponse response)
@@ -1086,9 +1046,6 @@ public static class CommandTextRenderer
         sb.AppendLine($"  Tokenisation: {r.Tokeniser} {r.TokeniserVersion}");
         sb.AppendLine();
         sb.AppendLine(r.DerivationNote);
-        sb.AppendLine();
-        sb.AppendLine(
-            "Add documents with: motif add-document --corpus " + r.CorpusId + " --doc <id> --source <file-or-url>");
         return sb.ToString();
     }
 
@@ -1277,18 +1234,6 @@ public static class CommandTextRenderer
         sb.AppendLine();
         sb.AppendLine("Next: motif project initialize --project \"" + r.FwDataPath + "\" --confirm \"" +
             "Initialize this project to work with Motif Proposals?\"");
-        return sb.ToString();
-    }
-
-    private static string RenderCorpusDocumentAdded(CorpusDocumentAddedResponse r)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine($"Added document '{r.DocumentId}' to corpus '{r.CorpusId}'.");
-        sb.AppendLine($"  Title:      {r.Title}");
-        sb.AppendLine($"  Source:     {r.Source}");
-        sb.AppendLine($"  Characters: {r.CharacterCount:N0}");
-        sb.AppendLine($"  SHA-256:    {r.ContentSha256}");
-        if (!string.IsNullOrWhiteSpace(r.Licence)) sb.AppendLine($"  Licence:    {r.Licence}");
         return sb.ToString();
     }
 

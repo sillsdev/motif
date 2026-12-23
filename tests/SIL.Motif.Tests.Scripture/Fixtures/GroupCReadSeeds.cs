@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
@@ -111,9 +113,7 @@ internal static class GroupCReadSeeds
         var documents = new[] { "doc1", "doc2", "doc3" };
         foreach (var id in documents)
         {
-            var pasted = CorpusCommands.PasteDocument(new PasteCorpusDocumentRequest(path, MotifProductVersion.CurrentText, "NOTES", id,
-                id == "doc2" ? new string('T', 30_000) : "Document " + id, "some text for " + id, null, null));
-            if (!pasted.Succeeded) throw new InvalidOperationException(pasted.Refusal?.Message);
+            AddDocument(path, "NOTES", id, id == "doc2" ? new string('T', 30_000) : "Document " + id, "some text for " + id);
         }
         return (path, documents);
     }
@@ -137,11 +137,19 @@ internal static class GroupCReadSeeds
         var documents = Enumerable.Range(0, Documents).Select(index => "doc" + index.ToString("D3")).ToArray();
         foreach (var id in documents)
         {
-            var pasted = CorpusCommands.PasteDocument(new PasteCorpusDocumentRequest(path, MotifProductVersion.CurrentText, "NOTES", id,
-                "Document " + id + " " + new string('d', 40), "some text for " + id, null, null));
-            if (!pasted.Succeeded) throw new InvalidOperationException(pasted.Refusal?.Message);
+            AddDocument(path, "NOTES", id, "Document " + id + " " + new string('d', 40), "some text for " + id);
         }
         return (path, documents, items.Select(item => item.Id).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    private static void AddDocument(string path, string corpusId, string documentId, string title, string text)
+    {
+        var project = new ProjectLocator(path, Path.GetFileNameWithoutExtension(path));
+        using var database = MotifDatabase.OpenOwned(
+            ProjectDatabaseCatalog.DatabasePathFor(project), project, MotifSchema.CurrentSchema, new Version(1, 0));
+        var store = CorpusCommands.StoreFor(database);
+        store.Save(store.Load(corpusId)!.With(new CorpusDocument(documentId, title, new DocumentSource.Paste(), text,
+            Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text))), DateTimeOffset.UtcNow)));
     }
 
     /// <summary>A call-log folder of many tools, lanes and sessions, so the summary needs several pages.</summary>

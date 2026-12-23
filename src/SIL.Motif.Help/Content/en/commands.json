@@ -4,11 +4,6 @@
     "description": "Reads the call log Motif writes by itself and reports calls by tool, errors, refusals by code, and how often the agent followed the advice it was given. Nothing is sent anywhere.",
     "source": "Authored from the agent activity log contract."
   },
-  "add-document": {
-    "title": "Add a Corpus Document",
-    "description": "Reads one source file or URL into a named Corpus Document and records its origin and licence details. Use it to preserve where an individual Document came from.",
-    "source": "Hand-written from docs/cli-api.md and command behavior."
-  },
   "add-set-gloss": {
     "title": "Set a sense gloss",
     "description": "Stages the explicitly authored gloss of one sense in one writing system in a Draft. Dry Run and Trial the Draft before Finalize; only a person can Apply.",
@@ -2505,14 +2500,6 @@
     "fields": {
       "draft": "The name of the Draft to discard.",
       "revision": "Optional Draft revision; the discard is refused if the Draft has changed since."
-    }
-  },
-  "discard-empty-drafts": {
-    "title": "Discard empty drafts",
-    "description": "Removes every Draft that was never finalized and holds no changes, such as the ones a failed compose leaves after a new. A Draft with changes, a Rationale or Comments, a Finalized or reopened Draft, or one that cannot be discarded is kept and listed with the reason. Over MCP only the caller's own Drafts are discarded.",
-    "source": "Authored from the typed command contract.",
-    "fields": {
-      "prefix": "Optional text; only Drafts whose name starts with it are considered."
     }
   },
   "disposition list": {

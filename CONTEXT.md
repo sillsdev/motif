@@ -644,7 +644,7 @@ The final non-mutating comparison against the live model immediately before Appl
 measured evidence still matches the project; it is not the earlier, reusable Dry Run.
 It runs per change as well as per Proposal: each change carries the wordform and analysis identities it
 touches and the Baseline token it was made against, and a change whose inputs are gone or different fails
-and blocks Apply. The CLI verb is `preflight`.
+and blocks Apply. Apply runs it itself.
 _Avoid_: dry run, assessment, validation pass
 
 **Readiness**:

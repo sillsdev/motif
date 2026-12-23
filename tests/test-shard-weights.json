@@ -335,7 +335,6 @@
   "SIL.Motif.Tests.Commands.DerivationalFromStemNameDraftTests": 24.7,
   "SIL.Motif.Tests.Commands.DeterministicAssessCommandTests": 185.5,
   "SIL.Motif.Tests.Commands.DigitAndHyphenRealParserTests": 24.5,
-  "SIL.Motif.Tests.Commands.DiscardEmptyDraftsTests": 13.1,
   "SIL.Motif.Tests.Commands.DiscardTrialedDraftTests": 2.5,
   "SIL.Motif.Tests.Commands.DoubledWordStatisticsTests": 0.1,
   "SIL.Motif.Tests.Commands.DraftAppendSlotConflictTests": 3.3,

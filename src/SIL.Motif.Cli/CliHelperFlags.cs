@@ -12,10 +12,6 @@ internal static class CliHelperFlags
     /// <summary><c>PagingFlags.Paged</c>: the page, and a file of every row.</summary>
     internal static readonly string[] Paged = [.. Paging, "out", "force", "project"];
 
-    /// <summary>The licence capability flags: <c>HasAnyLicenceFlag</c> and <c>CorpusCommands.CapabilitiesFromFlags</c>.</summary>
-    internal static readonly string[] Licence =
-        ["may-derive", "may-redistribute", "may-use-commercially", "requires-attribution", "licence-basis"];
-
     /// <summary><c>TryReadCitation</c>.</summary>
     internal static readonly string[] Citation = ["cite-source", "cite-locator"];
 

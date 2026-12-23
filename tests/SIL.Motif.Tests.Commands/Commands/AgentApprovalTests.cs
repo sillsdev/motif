@@ -262,13 +262,7 @@ public sealed class AgentApprovalTests : SourceApprovalTestBase, IClassFixture<S
         var id = finalized.Value!.ProposalId;
 
         Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-            ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "agent-dup"), TestActors.Agent).Refusal?.Code);
-        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
             ProposalCommands.Reopen(new ReopenRequest(world.Path, Version, "agent-reopen", id), TestActors.Agent).Refusal?.Code);
-        var operations = ProposalCommands.Show(new(world.Path, Version, id), TestActors.Person).Value!.Operations.Select(o => o.OperationId).ToList();
-        Assert.Equal(RefusalCodes.ComposeApprovePersonOnly,
-            ProposalCommands.Split(new SplitRequest(world.Path, Version, id, [new SplitGroup("agent-split", operations)], Force: false), TestActors.Agent).Refusal?.Code);
-        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(world.Path, Version, id, "person-dup"), TestActors.Person).Succeeded);
     }
 
     [Fact]

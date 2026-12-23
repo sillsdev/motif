@@ -161,8 +161,7 @@ list them per operation (`cites:` in text, `citation` in JSON and MCP responses)
 person. They are not project data and do not enter the semantic snapshot/diff, FieldWorks applied log or
 stored Receipt. Apply responses project cited rows from existing Proposal provenance.
 
-`motif citations --project <fwdata> [--uncited]` reads Applied operations with their citations, or only
-uncited operations, from Motif's store. It remains Developer until used on a grammar project. Citation
+Citation
 corrections require no remeasurement: reopen, cite, Finalize; same-digest finalization rewrites that
 revision's JSON rather than adding a revision. Evidence stays current but the review mark resets. A shared
 bibliography is not part of this contract. Adding citation input to measured MCP authoring awaits an A/B

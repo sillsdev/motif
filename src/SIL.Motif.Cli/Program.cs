@@ -952,15 +952,6 @@ try
                 successAsJson: false);
             break;
 
-        case "discard-empty-drafts":
-            if (!flags.TryGetValue("project", out var emptyDraftsProject))
-                return Usage("Usage: motif discard-empty-drafts --project <fwdata> [--prefix <text>]", asJson);
-            result = RenderProposal(
-                ProposalCommands.DiscardEmptyDrafts(
-                    new DiscardEmptyDraftsRequest(emptyDraftsProject, CliProductVersion(), flags.GetValueOrDefault("prefix")), actor),
-                successAsJson: false);
-            break;
-
         case "reopen":
             if (!flags.TryGetValue("project", out var reopenProposalProject) ||
                 !flags.TryGetValue("proposal", out var reopenProposalId) || string.IsNullOrWhiteSpace(reopenProposalId))
@@ -987,16 +978,6 @@ try
                 withdrawProposal), actor));
             break;
 
-        case "duplicate":
-            if (!flags.TryGetValue("project", out var dupProject) ||
-                !flags.TryGetValue("draft", out var dupDraftName) || positionals.Count != 1)
-                return Usage("Usage: motif duplicate --project <fwdata> --draft <newName> <proposalId>", asJson);
-            result = RenderProposal(
-                ProposalCommands.Duplicate(
-                    new DuplicateRequest(dupProject, CliProductVersion(), positionals[0], dupDraftName), actor),
-                successAsJson: false);
-            break;
-
         case "remove-operations":
             if (!flags.TryGetValue("project", out var removeProject) ||
                 !flags.TryGetValue("draft", out var removeDraftName) || positionals.Count == 0)
@@ -1009,34 +990,6 @@ try
             result = RenderProposal(
                 ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
                     removeProject, CliProductVersion(), removeDraftName, positionals, removeForce)),
-                successAsJson: false);
-            break;
-
-        case "split":
-            if (!flags.TryGetValue("project", out var splitProject) || positionals.Count < 2)
-            {
-                return Usage(
-                    "Usage: motif split --project <fwdata> <proposalId> <draftName>=<opId>[,<opId>...] " +
-                    "[<draftName>=<opId>[,<opId>...] ...] [--force]", asJson);
-            }
-            var splitForce = flags.TryGetValue("force", out var splitForceRaw) && IsTruthyFlag(splitForceRaw);
-            var splitGroups = new List<SplitGroup>();
-            foreach (var spec in positionals.Skip(1))
-            {
-                var eq = spec.IndexOf('=');
-                if (eq <= 0 || eq == spec.Length - 1)
-                {
-                    return Usage(
-                        $"Invalid split group '{spec}'. Expected '<draftName>=<opId>[,<opId>...]'.", asJson);
-                }
-                var groupDraftName = spec[..eq];
-                var groupOpIds = spec[(eq + 1)..]
-                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                splitGroups.Add(new SplitGroup(groupDraftName, groupOpIds));
-            }
-            result = RenderProposal(
-                ProposalCommands.Split(new SplitRequest(
-                    splitProject, CliProductVersion(), positionals[0], splitGroups, splitForce), actor),
                 successAsJson: false);
             break;
 
@@ -1285,25 +1238,6 @@ try
             result = RenderCommand(FindComposerCommand.Find(new FindComposerRequest(
                 flags.GetValueOrDefault("goal"), flags.GetValueOrDefault("subject"),
                 flags.GetValueOrDefault("detail", "concise"))));
-            break;
-
-        case "review-numbers":
-            if (!flags.TryGetValue("project", out var reviewProject) ||
-                !flags.TryGetValue("to", out var reviewTrial) ||
-                !flags.TryGetValue("touched-words", out var touchedWordsText) ||
-                !int.TryParse(touchedWordsText, out var touchedWords) || touchedWords < 0)
-                return Usage("Usage: motif review-numbers --project <fwdata> " +
-                    "[--from <assessmentId>] --to <assessmentId> --touched-words <count> [--json]", asJson);
-            result = RenderCommand(ReviewNumbersCommand.Read(new ReviewNumbersCommand.Request(
-                reviewProject, flags.GetValueOrDefault("from"), reviewTrial, touchedWords)));
-            break;
-
-        case "preflight":
-            if (!flags.TryGetValue("project", out var preflightProject) ||
-                positionals.Count != 1 || flags.ContainsKey("draft"))
-                return Usage("Usage: motif preflight --project <fwdata> <proposalId> [--json]", asJson);
-            result = RenderProposal(ProposalCommands.Preflight(new PreflightRequest(
-                preflightProject, CliProductVersion(), positionals[0])));
             break;
 
         case "check":
@@ -1606,23 +1540,6 @@ try
                 next => PagingFlags.NextCommand("log", [], logNextFlags, next, logLimit)), actor));
             break;
 
-        case "citations":
-            if (!flags.TryGetValue("project", out var citationsProject))
-                return Usage(UsageLineFor("citations"), asJson);
-            if (flags.Keys.Any(name => name is not ("project" or "json" or "uncited" or "limit" or "cursor" or "out" or "force")))
-                return Usage(UsageLineFor("citations"), asJson);
-            int? citationsLimit = null;
-            if (flags.ContainsKey("limit"))
-            {
-                if (!PagingFlags.TryLimit(flags, 0, out var citationsLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
-                citationsLimit = citationsLimitNumber;
-            }
-            var citationsNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-            result = RenderProposal(ProposalCommands.Citations(new CitationsRequest(citationsProject, CliProductVersion(),
-                flags.ContainsKey("uncited"), citationsLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
-                flags.ContainsKey("force"), next => PagingFlags.NextCommand("citations", [], citationsNextFlags, next, citationsLimit)), actor));
-            break;
-
         case "evidence":
             if (positionals.Count == 2 && positionals[0] == "show")
             {
@@ -1661,69 +1578,6 @@ try
                 break;
             }
             return Usage(UsageLineFor("evidence show"), asJson);
-
-        case "add-document":
-            if (!flags.TryGetValue("project", out var addDocumentProject) ||
-                !flags.TryGetValue("corpus", out var documentCorpus) ||
-                !flags.TryGetValue("doc", out var documentId) ||
-                !flags.TryGetValue("source", out var documentPathOrUrl))
-            {
-                return Usage(
-                    "Usage: motif add-document --project <fwdata> --corpus <id> --doc <id> " +
-                    "--source <file-or-url> [--title <text>] [--licence <text>] [--may-derive true|false] " +
-                    "[--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] " +
-                    "[--licence-basis <text>]", asJson);
-            }
-
-            // No flags means "same as corpus", not "nothing established": pass null, not Unknown, or it overrides one.
-            var documentCapabilities = HasAnyLicenceFlag(flags)
-                ? CorpusCommands.CapabilitiesFromFlags(flags)
-                : null;
-
-            result = RenderCommand(CorpusCommands.AddDocument(new AddDocumentRequest(
-                addDocumentProject,
-                CliProductVersion(),
-                documentCorpus,
-                documentId,
-                documentPathOrUrl,
-                flags.GetValueOrDefault("title"),
-                flags.GetValueOrDefault("licence"),
-                documentCapabilities)));
-            break;
-
-        case "corpus-paste":
-            if (!flags.TryGetValue("project", out var pasteProject) || !flags.TryGetValue("corpus", out var pasteCorpus) ||
-                !flags.TryGetValue("doc", out var pasteDocument) || !flags.TryGetValue("title", out var pasteTitle) ||
-                !flags.TryGetValue("text", out var pasteText))
-                return Usage(UsageLineFor("corpus-paste"), asJson);
-            result = RenderCommand(CorpusCommands.PasteDocument(new PasteCorpusDocumentRequest(pasteProject,
-                CliProductVersion(), pasteCorpus, pasteDocument, pasteTitle, pasteText, flags.GetValueOrDefault("licence"),
-                HasAnyLicenceFlag(flags) ? CorpusCommands.CapabilitiesFromFlags(flags) : null)));
-            break;
-
-        case "corpus-reindex":
-            if (!flags.TryGetValue("project", out var reindexProject))
-                return Usage(UsageLineFor("corpus-reindex"), asJson);
-            result = RenderCommand(CorpusCommands.RebuildIndex(new RebuildCorpusIndexRequest(reindexProject, CliProductVersion())));
-            break;
-
-        case "corpus-open":
-            if (!flags.TryGetValue("project", out var corpusOpenProject) ||
-                !flags.TryGetValue("corpus", out var corpusOpenId) || !flags.TryGetValue("doc", out var corpusOpenDocument))
-                return Usage(UsageLineFor("corpus-open"), asJson);
-            result = RenderCommand(CorpusCommands.OpenDocument(new OpenCorpusDocumentRequest(
-                corpusOpenProject, CliProductVersion(), corpusOpenId, corpusOpenDocument)));
-            break;
-
-        case "corpus-range":
-            if (!flags.TryGetValue("project", out var rangeProject) || !flags.TryGetValue("corpus", out var rangeCorpus) ||
-                !flags.TryGetValue("doc", out var rangeDocument) || !flags.TryGetValue("sha256", out var rangeHash) ||
-                !flags.TryGetValue("offset", out var rangeOffsetText) || !long.TryParse(rangeOffsetText, out var rangeOffset) ||
-                !flags.TryGetValue("length", out var rangeLengthText) || !int.TryParse(rangeLengthText, out var rangeLength))
-                return Usage(UsageLineFor("corpus-range"), asJson);
-            result = RenderCommand(CorpusCommands.ReadRange(new CorpusRangeRequest(rangeProject, CliProductVersion(),
-                rangeCorpus, rangeDocument, rangeHash, rangeOffset, rangeLength)));
-            break;
 
         case "config":
             if (positionals.Count == 0)
@@ -4450,14 +4304,6 @@ static void PrintSection(TextWriter writer, string section, string header, Comma
     }
     writer.WriteLine();
 }
-
-/// <summary>Whether the caller said anything at all about what a licence permits.</summary>
-static bool HasAnyLicenceFlag(Dictionary<string, string> flags) =>
-    flags.ContainsKey("may-derive")
-    || flags.ContainsKey("may-redistribute")
-    || flags.ContainsKey("may-use-commercially")
-    || flags.ContainsKey("requires-attribution")
-    || flags.ContainsKey("licence-basis");
 
 static bool TryParseReadOccurrences(string? value, Guid textId,
     out IReadOnlyList<OccurrenceAnchor>? occurrences)

@@ -365,7 +365,7 @@ public sealed class ProposalWorkflowTests : IDisposable
     }
 
     [Fact]
-    public void Citations_ListsEveryAppliedOperationWithItsSource_AndCanListOnlyTheUncitedOnes()
+    public void ApplyReportsTheSourceOfEachCitedOperation()
     {
         var first = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         var second = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
@@ -380,7 +380,6 @@ public sealed class ProposalWorkflowTests : IDisposable
             ws, "uncited gloss"), TestActors.Person).Value!.OperationId;
         DraftRationale.Author(_fwDataPath, "glosses", "Two glosses", "One cited, one not.");
         var id = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "glosses")).Value!.ProposalId;
-        Assert.Empty(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion), TestActors.Person).Value!.Rows);
         Assert.True(RunDryRun(id).Succeeded);
         var apply = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true));
         Assert.True(apply.Succeeded, apply.Refusal?.Message);
@@ -388,20 +387,10 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal((id, cited, "Steere 1870", "p. 142"),
             (receiptCitation.ProposalId, receiptCitation.OperationId, receiptCitation.Citation!.Source,
                 receiptCitation.Citation.Locator));
-
-        var all = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion), TestActors.Person).Value!;
-        Assert.Equal((1, 2, 1), (all.AppliedProposals, all.Operations, all.Cited));
-        var citedRow = Assert.Single(all.Rows, row => row.OperationId == cited);
-        Assert.Equal((id, "Two glosses", "lexical/lexSense/setGloss", first),
-            (citedRow.ProposalId, citedRow.Label, citedRow.Kind, citedRow.Target));
-        Assert.Equal(new CitationView("Steere 1870", "p. 142"), citedRow.Citation);
-        var onlyUncited = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, UncitedOnly: true), TestActors.Person).Value!;
-        Assert.Equal(uncited, Assert.Single(onlyUncited.Rows).OperationId);
-        Assert.Equal(1, onlyUncited.Cited);
     }
 
     [Fact]
-    public void CitationsAndLogPageByLimitAndCursorAndWriteEveryRowToAFile()
+    public void LogPagesByLimitAndWritesEveryRowToAFile()
     {
         var first = CanonicalId.FromGuid(_seed.FirstSenseId).Value;
         var second = CanonicalId.FromGuid(_seed.SecondSenseId).Value;
@@ -415,25 +404,8 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.True(RunDryRun(id).Succeeded);
         Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, id, TestActors.Person, Force: true)).Succeeded);
 
-        var firstPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1,
-            NextStep: next => "motif citations --cursor " + next), TestActors.Person).Value!;
-        Assert.Equal((1, 2, "motif citations --cursor " + firstPage.NextCursor), (firstPage.Rows.Count, firstPage.Total, firstPage.NextStep));
-        var secondPage = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Limit: 1, Cursor: firstPage.NextCursor), TestActors.Person).Value!;
-        Assert.Single(secondPage.Rows);
-        Assert.Null(secondPage.NextCursor);
-        Assert.NotEqual(firstPage.Rows[0].OperationId, secondPage.Rows[0].OperationId);
-        Assert.Equal((1, 2, 1), (firstPage.AppliedProposals, firstPage.Operations, firstPage.Cited));
-        Assert.Equal("paging.invalid", ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Cursor: "nope"), TestActors.Person).Refusal!.Code);
-
-        var file = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "citations.json");
-        var written = ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file), TestActors.Person).Value!;
-        Assert.Equal(2, written.Out!.Rows);
-        Assert.Null(written.NextCursor);
-        Assert.True(File.Exists(file));
-        Assert.False(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.Citations(new CitationsRequest(_fwDataPath, ProductVersion, Out: file, Force: true), TestActors.Person).Succeeded);
-
-        var log = ProposalCommands.Log(new LogRequest(_fwDataPath, Limit: 1, Out: Path.ChangeExtension(file, ".log.json")), TestActors.Person).Value!;
+        var file = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "log.json");
+        var log = ProposalCommands.Log(new LogRequest(_fwDataPath, Limit: 1, Out: file), TestActors.Person).Value!;
         Assert.Equal((1, 1, 1), (log.EntryCount, log.Entries.Count, log.Out!.Rows));
         Assert.Null(log.NextCursor);
         var many = new AppliedLogProjection("p", 3, [Entry("a"), Entry("b"), Entry("c")], []).Window(1, 1);
@@ -1091,10 +1063,6 @@ public sealed class ProposalWorkflowTests : IDisposable
         var fit = Assert.Single(preflight.Value!.Changes);
         Assert.False(fit.StillFits);
         Assert.Contains("deleted", fit.Reason, StringComparison.OrdinalIgnoreCase);
-        var textPreflight = RunPreflightCli(created.Value.ProposalId, false);
-        Assert.Contains("no longer fits", textPreflight, StringComparison.Ordinal);
-        var jsonPreflight = JsonNode.Parse(RunPreflightCli(created.Value.ProposalId, true))!;
-        Assert.False(jsonPreflight["changes"]![0]!["stillFits"]!.GetValue<bool>());
         var apply = ProposalCommands.Apply(new ApplyRequest(
             _fwDataPath, ProductVersion, created.Value.ProposalId, TestActors.Person, Force: true));
         Assert.False(apply.Succeeded);
@@ -1357,17 +1325,6 @@ public sealed class ProposalWorkflowTests : IDisposable
         command.Parameters.AddWithValue("$id", proposalId);
         command.Parameters.AddWithValue("$digest", intentDigest);
         Assert.Equal(expectedCount, (long)command.ExecuteScalar()!);
-    }
-
-    private string RunPreflightCli(string proposalId, bool json)
-    {
-        var start = CliProcess.NewStart();
-        start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        start.Environment["MOTIF_AUTONOMOUS"] = "1";
-        var result = CliInProcess.RunCommandLine(start,
-            $"preflight --project \"{_fwDataPath}\" {proposalId}" + (json ? " --json" : ""));
-        Assert.Equal(0, result.ExitCode);
-        return result.Output;
     }
 
 }

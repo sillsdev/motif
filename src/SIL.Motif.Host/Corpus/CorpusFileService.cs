@@ -191,46 +191,6 @@ public sealed class CorpusFileService
         return new StoredCorpus(corpusId, sidecar.Provenance, documents) { PublicationRevision = Hash(sidecarBytes) };
     }
 
-    /// <summary>Reads a Document snapshot and identifies the exact bytes returned by its hash.</summary>
-    public (string Text, string Sha256) ReadDocument(string corpusId, string documentId)
-    {
-        var document = ReadSidecar(corpusId).Documents.SingleOrDefault(d => d.DocumentId == documentId)
-            ?? throw new FileNotFoundException("The Document is absent from the corpus sidecar.", documentId);
-        var path = DocumentPath(corpusId, document.RelativePath);
-        var bytes = File.ReadAllBytes(path);
-        return (Utf8.GetString(bytes), Hash(bytes));
-    }
-
-    /// <summary>Returns an exact byte range only if the entire file still has the expected hash.</summary>
-    public byte[] ReadRange(string corpusId, string documentId, string expectedSha256, long offset, int length)
-    {
-        var sidecar = ReadSidecar(corpusId);
-        var document = sidecar.Documents.SingleOrDefault(d => d.DocumentId == documentId)
-            ?? throw new FileNotFoundException("The Document is absent from the corpus sidecar.", documentId);
-        using var stream = new FileStream(DocumentPath(corpusId, document.RelativePath),
-            FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (offset < 0 || length < 0 || length > 1024 * 1024 || offset > stream.Length || length > stream.Length - offset)
-            throw new ArgumentOutOfRangeException(nameof(offset));
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var result = new byte[length];
-        var buffer = new byte[64 * 1024];
-        long position = 0;
-        int count;
-        while ((count = stream.Read(buffer)) != 0)
-        {
-            hash.AppendData(buffer, 0, count);
-            var start = Math.Max(position, offset);
-            var end = Math.Min(position + count, offset + length);
-            if (start < end)
-                Buffer.BlockCopy(buffer, (int)(start - position), result, (int)(start - offset), (int)(end - start));
-            position += count;
-        }
-        var actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
-        if (!StringComparer.OrdinalIgnoreCase.Equals(actual, expectedSha256))
-            throw new InvalidDataException("The Document changed since the requested hash was recorded.");
-        return result;
-    }
-
     private string DocumentPath(string corpusId, string relativePath)
     {
         if (!IsValidDocumentName(relativePath))

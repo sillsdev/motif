@@ -25,7 +25,7 @@ shows in the PR that the agent check covers it, with a test per route:
 How the routes are guarded (one check, by effect, in `ProposalCommands.AgentApprovalRefusal`, code `compose.approve-person-only`):
 
 - An agent is MCP, `MOTIF_AUTONOMOUS`, or `--autonomous` (`Actor.IsAgent`). Typed verbs, `compose`, `compose-batch`,
-  record import, `put-pending-change`, Duplicate, Reopen and Split all reach the check before anything is saved.
+  record import, `put-pending-change` and Reopen all reach the check before anything is saved.
 - It refuses by operation kind: `addRefEvaluations`, `removeRefEvaluations`, `scripture/source/approveOccurrence`,
   `scripture/source/clearOccurrence`, a `customField/*` write to `MotifApprovals` (name compared without case), and a
   person's `answer/record`. It never matches an item's Description. It also refuses `analysis/wfiWordform/setSpellingStatus` and

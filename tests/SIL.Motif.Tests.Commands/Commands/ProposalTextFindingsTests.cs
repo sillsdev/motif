@@ -553,24 +553,6 @@ public sealed class ProposalTextFindingsTests(PristineProjectFixture pristine) :
     }
 
     [Fact]
-    public void ADuplicateOrSplitCopyOfARationaleWithFindingsCannotBeFinalizedUntilItIsFixed()
-    {
-        var path = ProjectWithBaseline();
-        var id = Finalized(path, "copied");
-        Assert.True(ProjectStoreCommand.Run(path, Version, (database, _) => CommandOutcome<string>.Success(
-            new ProposalRepository(database).SetRationale(CanonicalId.Parse(id), MissingLink) ? "" : null!)).Succeeded);
-        var operation = Assert.Single(Show(path, id).Operations).OperationId;
-
-        Assert.True(ProposalCommands.Duplicate(new DuplicateRequest(path, Version, id, "copied-duplicate"), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.Split(new SplitRequest(path, Version, id,
-            [new SplitGroup("copied-split", [operation])], Force: false), TestActors.Person).Succeeded);
-
-        foreach (var copy in new[] { "copied-duplicate", "copied-split" })
-            Assert.Equal(RefusalCodes.ProposalRationaleFindings,
-                DraftRationale.Finalize(new FinalizeRequest(path, Version, copy)).Refusal?.Code);
-    }
-
-    [Fact]
     public void WhenTheBaselineCannotBeReadAReadyRevisionAndFinalizeAreRefusedAndACommentStillSaves()
     {
         var path = ProjectWithBaseline();

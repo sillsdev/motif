@@ -475,16 +475,6 @@ public sealed record ReopenRequest(string FwDataPath, string ProductVersion, str
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="SourceProposalId">The explicitly authored source proposal id value.</param>
-/// <param name="NewDraftName">The explicitly authored new draft name value.</param>
-public sealed record DuplicateRequest(
-    string FwDataPath, string ProductVersion, string SourceProposalId, string NewDraftName);
-
-/// <summary>One group <see cref="SplitRequest"/> sends its share of the source Proposal's operations to.</summary>
-public sealed record SplitGroup(string DraftName, IReadOnlyList<string> OperationIds);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
 /// <param name="DraftName">The name of the Draft being authored.</param>
 /// <param name="OperationIds">The exact operation identities to remove from the Draft.</param>
 /// <param name="Force">Whether to override the requested command constraint.</param>
@@ -493,18 +483,6 @@ public sealed record RemoveOperationsRequest(
     string ProductVersion,
     string DraftName,
     IReadOnlyList<string> OperationIds,
-    bool Force);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="SourceProposalId">The explicitly authored source proposal id value.</param>
-/// <param name="Groups">The explicitly authored groups value.</param>
-/// <param name="Force">Whether to override the requested command constraint.</param>
-public sealed record SplitRequest(
-    string FwDataPath,
-    string ProductVersion,
-    string SourceProposalId,
-    IReadOnlyList<SplitGroup> Groups,
     bool Force);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
@@ -579,18 +557,6 @@ public sealed record PreflightRequest(string FwDataPath, string ProductVersion, 
 public sealed record LogRequest(string FwDataPath, int? Limit = null, string? Cursor = null, string? Out = null, bool Force = false,
     [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
 
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="UncitedOnly">List only the Applied operations that cite no source.</param>
-/// <param name="Limit">The most rows one page holds, 1 to 200; with none, as many as fit the read budget.</param>
-/// <param name="Cursor">The nextCursor of the page before.</param>
-/// <param name="Out">A file to write every row to, or the page when limit or cursor is given; the answer carries its receipt.</param>
-/// <param name="Force">Whether out may replace an existing file.</param>
-/// <param name="NextStep">Builds the command that reads the page after this one from its cursor.</param>
-public sealed record CitationsRequest(string FwDataPath, string ProductVersion, bool UncitedOnly = false, int? Limit = null,
-    string? Cursor = null, string? Out = null, bool Force = false,
-    [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
-
 /// <summary>Authors a new inflection feature in a Draft through its closed intent.</summary>
 /// <param name="FwDataPath">The saved project this Draft belongs to.</param>
 /// <param name="ProductVersion">The Motif version opening the paired store.</param>
@@ -644,11 +610,6 @@ public sealed record EvidenceListRequest(
 /// <param name="Limit">The most records in the page, 1 to 500.</param>
 public sealed record EvidenceExportRequest(
     string FwDataPath, string ProductVersion, string? Tier = null, string? Cursor = null, int Limit = 500);
-
-/// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
-/// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
-/// <param name="NamePrefix">When set, only Drafts whose name starts with it are considered.</param>
-public sealed record DiscardEmptyDraftsRequest(string FwDataPath, string ProductVersion, string? NamePrefix = null);
 
 /// <summary>Requests a person's paragraph edit of one rich-text field be staged in the pending-changes Draft.</summary>
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>

@@ -16,5 +16,4 @@ A probe loop that leaves no Draft behind is `new`, a compose verb, read the resu
 
 ## Related commands
 
-- [Discard empty drafts](cmd:discard-empty-drafts) removes every never-finalized Draft that holds no changes.
 - [Start a Proposal](cmd:new) makes the Draft.
