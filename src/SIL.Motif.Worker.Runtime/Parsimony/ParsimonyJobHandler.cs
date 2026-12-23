@@ -134,14 +134,7 @@ public sealed class ParsimonyJobHandler
 
             var parserIdentity = _pipeline.ParserIdentity();
             var tokenJson = EvidenceBundlePipeline.TokenJson(baseline.Token);
-            var contextJson = JsonSerializer.Serialize(new
-            {
-                schema = PanGlossInterfaceVersions.FactsContextSchemaId,
-                schemaVersion = PanGlossInterfaceVersions.FactsContextVersion,
-                baselineToken = baseline.Token,
-                inputKind = "baseline",
-                dryRunDigest = (string?)null,
-            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var contextJson = ParsimonyFactsContext.ForBaseline(baseline.Token);
             var factsPhase = Enter("facts");
             var factsWait = claimed.ObserveParserWait(factsPhase);
             var factsOutcome = await _invoker.RunAsync(

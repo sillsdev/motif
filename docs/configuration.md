@@ -99,6 +99,8 @@ Save the named Selection first. A review word-set JSONL manifest is an alternati
 
 This reuses the existing `[gain-gate] mode` (`off`, `advisory`, `hold`) and `min-attested-per-object` (default 1.5), plus `[parsimony] block-on` (default empty). These policies are frozen alongside the declaration and required sets' membership, expectation and source digests. A held gain, opted-in Parsimony hold, new second reading on an approved word, missing required evidence, or unexpected loss prevents green. A second-reading hold is resolved by declaring the word with `--expect-gold-doubled`, on the Trial or afterwards with `proposal trial --refresh-report`, or by a fresh Trial after independent approval. `--expect-loss`, `--expect-gold-doubled` and `--expect-capped` each excuse only the words named. Ordinary Readiness and a person's Apply retain their separate contracts (ADR 0021 and ADR 0022).
 
+`[parsimony] limits` replaces the starting warning limit of a Parsimony summary check, as in `limits = ["P-env-duplicate=5", "P-statement-unused=5 or 20%"]`: a check warns above the count, or above the percentage of what it looked at when that is larger. A limit never blocks, and the released `parsimony` run does not read it yet.
+
 Autonomous Apply checks the current declaration and source digests, the newest Trial's revision and Baseline, and the loaded live semantic project state and writing-system file contents under the Apply lease. Changed external state refuses with `apply.trial-gate`; capture a new Baseline and Trial before retrying. Reports without retained compact gate facts are unmeasured; `proposal trial --refresh-report` rebuilds from retained SQLite delta-overlay Assessments and shared inputs when available, otherwise rerun the Trial.
 
 ## Agents

@@ -44,7 +44,7 @@ public static class ProjectConfigurationFile
 
     private static readonly HashSet<string> RegressionKeys = new(StringComparer.Ordinal) { "gate" };
     private static readonly HashSet<string> GainGateKeys = new(StringComparer.Ordinal) { "mode", "min-attested-per-object" };
-    private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold" };
+    private static readonly HashSet<string> ParsimonyKeys = new(StringComparer.Ordinal) { "block-on", "fold", "limits" };
     private static readonly HashSet<string> ParserKeys = new(StringComparer.Ordinal) { "work-limit", "second-pass-work-limit", "affected-budget-ms" };
     private static readonly HashSet<string> AgentsKeys = new(StringComparer.Ordinal) { "may-remove-unknown-author" };
     private static readonly HashSet<string> AlertsKeys = new(StringComparer.Ordinal) { "doubled-slop" };
@@ -66,6 +66,7 @@ public static class ProjectConfigurationFile
         double? gateMinimum = null;
         List<string>? blockOn = null;
         List<string>? fold = null;
+        Dictionary<string, ParsimonyWarningLimit>? limits = null;
         List<string>? gateSets = null;
         ParserWorkLimit? projectWorkLimit = null;
         ParserWorkLimit? secondPassWorkLimit = null;
@@ -191,6 +192,17 @@ public static class ProjectConfigurationFile
                             throw Malformed(path, lineNumber, $"'{rule}' is not a fold rule; write it as from>to, such as iy>y");
                         break;
                     }
+                    if (key == "limits")
+                    {
+                        limits = new(StringComparer.Ordinal);
+                        foreach (var entry in ParseStringArray(path, lineNumber, key, rawValue))
+                        {
+                            if (!ParsimonyWarningLimits.TryParse(entry, out var id, out var limit) || !limits.TryAdd(id, limit))
+                                throw Malformed(path, lineNumber, $"'{entry}' is not a warning limit; write each check once " +
+                                    "as <check>=<count> or <check>=<count> or <percent>%, such as P-env-duplicate=3");
+                        }
+                        break;
+                    }
                     blockOn = ParseStringArray(path, lineNumber, key, rawValue);
                     foreach (var id in blockOn.Where(id => !BlockingPolicy.BlockCapable.Contains(id)))
                         throw Malformed(path, lineNumber,
@@ -231,7 +243,7 @@ public static class ProjectConfigurationFile
         return new ProjectConfiguration(scopes, gate ?? true, reviewSets,
             new GainGatePolicy(gateMode ?? GainGatePolicy.Default.Mode,
                 gateMinimum ?? GainGatePolicy.Default.MinAttestedPerObject),
-            blockOn, fold, gateSets) { ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
+            blockOn, fold, gateSets) { ParsimonyLimits = limits ?? [], ParserWorkLimit = projectWorkLimit, SecondPassWorkLimit = secondPassWorkLimit, AffectedBudgetMs = affectedBudgetMs,
             DoubledSlop = doubledSlop ?? ProjectConfiguration.DefaultDoubledSlop,
             MayRemoveUnknownAuthor = mayRemoveUnknownAuthor ?? false, TrialCanary = trialCanary ?? ProjectConfiguration.DefaultTrialCanary,
             RetentionBackups = retentionBackups ?? ProjectConfiguration.DefaultRetentionBackups };
@@ -301,7 +313,8 @@ public static class ProjectConfigurationFile
                 configuration.GainGate.MinAttestedPerObject.ToString("R", CultureInfo.InvariantCulture));
         }
 
-        if (configuration.ParsimonyBlockOn.Count > 0 || configuration.ParsimonyFold.Count > 0)
+        if (configuration.ParsimonyBlockOn.Count > 0 || configuration.ParsimonyFold.Count > 0 ||
+            configuration.ParsimonyLimits.Count > 0)
         {
             sb.AppendLine();
             sb.AppendLine($"[{ParsimonyTable}]");
@@ -309,6 +322,10 @@ public static class ProjectConfigurationFile
                 sb.AppendLine($"block-on = [{string.Join(", ", configuration.ParsimonyBlockOn.Select(Quote))}]");
             if (configuration.ParsimonyFold.Count > 0)
                 sb.AppendLine($"fold = [{string.Join(", ", configuration.ParsimonyFold.Select(Quote))}]");
+            if (configuration.ParsimonyLimits.Count > 0)
+                sb.AppendLine("limits = [" + string.Join(", ", configuration.ParsimonyLimits
+                    .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+                    .Select(pair => Quote($"{pair.Key}={pair.Value}"))) + "]");
         }
 
         foreach (var scope in configuration.Scopes)
