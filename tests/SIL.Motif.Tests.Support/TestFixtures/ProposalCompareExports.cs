@@ -45,6 +45,9 @@ public static class ProposalCompareExports
         /// <summary>The phoneme inventory could not segment the word on the after side.</summary>
         public bool AfterRejected { get; init; }
 
+        /// <summary>The after side hit the parser work limit with no reading; the before side finished.</summary>
+        public bool AfterCapped { get; init; }
+
         /// <summary>The exact stored rows of both sides, replacing all the above; a null side holds no row for the word.</summary>
         public (AssessedWord? Before, AssessedWord? After)? Rows { get; init; }
     }
@@ -221,11 +224,12 @@ public static class ProposalCompareExports
 
                 if (spec.BeforeRejected) bEvidence = bEvidence with { InvalidShape = true, Analyses = [] };
                 if (spec.AfterRejected) aEvidence = aEvidence with { InvalidShape = true, Analyses = [] };
+                if (spec.AfterCapped) aEvidence = aEvidence with { Capped = true, Analyses = [] };
 
                 if (spec.Dispatched)
                 {
                     var bOutcome = !spec.Complete ? "stopped" : bEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
-                    var aOutcome = !spec.Complete ? "stopped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
+                    var aOutcome = !spec.Complete ? "stopped" : spec.AfterCapped ? "capped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
                     beforeWords.Add(new AssessedWord(spec.Form, bOutcome, []) { Morphology = bEvidence });
                     afterWords.Add(new AssessedWord(spec.Form, aOutcome, []) { Morphology = aEvidence });
                     beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence));
@@ -237,7 +241,7 @@ public static class ProposalCompareExports
                     afterObs.Add(new TrialReviewObservation(caseKey, spec.Form, "not-measured", null));
                 }
 
-                if (spec.Dispatched && spec.Complete)
+                if (spec.Dispatched && spec.Complete && !spec.AfterCapped)
                 {
                     measuredCount++;
                     if (bEvidence.Analyses.Count > 0) parsedBeforeCount++;

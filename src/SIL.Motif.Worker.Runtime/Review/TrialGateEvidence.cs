@@ -49,6 +49,9 @@ internal sealed class TrialGateEvidence
         _declaredCapped.Contains(Key(item.Word)) &&
         (beforeRejected || Finished(item.Before)) && Finished(item.After);
 
+    /// <summary>True when the word was declared expected-capped and its After parse stopped on a parser budget alone.</summary>
+    internal bool ExpectsCapped(ReviewCaseDelta item) => _declaredCapped.Contains(Key(item.Word)) && CappedOnly(item.After);
+
     private static bool Finished(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || CappedOnly(side);
 
     /// <summary>Adds a lowercase form to the words that lost their parse.</summary>

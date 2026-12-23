@@ -184,11 +184,12 @@ public static class TrialGateEvaluation
         return string.Join(", ", named) + (more > 0 ? " and " + more + " more" : "");
     }
 
-    private const string UnjudgedOpen = " parse did not finish, so a loss cannot be ruled out and they cannot be declared open: ";
+    private const string UnjudgedOpen = " parse of each did not finish, so they are not judged and cannot be declared open: ";
 
     private static string UnjudgedOpenReason(IReadOnlyList<string> words) =>
-        words.Count + " approved or gold word(s) have no reading after this change and their Baseline" + UnjudgedOpen +
-        Named(words) + ". Parse them with a larger limit, " + NoLossWaiverRemedy;
+        words.Count + " approved or gold word(s) have no reading and a Baseline or changed" + UnjudgedOpen +
+        Named(words) + ". Declare an intended budget stop with --expect-capped, or parse them with a larger limit, " +
+        NoLossWaiverRemedy;
 
     /// <summary>Whether a gate reason names words with no reading whose Baseline parse did not finish.</summary>
     /// <param name="reason">The reason of a gate made by <see cref="GateOf"/>.</param>

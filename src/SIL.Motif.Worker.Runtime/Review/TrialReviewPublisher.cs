@@ -268,10 +268,18 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 {
                     if (declaredAsOpen) openButRead.Add(item.Word);
                 }
-                else if (meantToParse && item.After.Parsed == false && !spellings.Any(twin => twin.ParsedBefore))
+                else if (meantToParse && item.Before.Parsed != true && !spellings.Any(twin => twin.ParsedBefore))
                 {
-                    if (item.Before.Parsed == false) unread.Add(item.Word);
-                    else if (item.Before.Parsed is null) unjudgedOpen.Add(item.Word);
+                    // An unfinished parse on either side leaves the word unjudged; only a declared budget stop excuses it.
+                    if (item.After.Parsed is null)
+                    {
+                        if (!named.ExpectsCapped(item)) unjudgedOpen.Add(item.Word);
+                    }
+                    else if (item.After.Parsed == false)
+                    {
+                        if (item.Before.Parsed == false) unread.Add(item.Word);
+                        else unjudgedOpen.Add(item.Word);
+                    }
                 }
             }
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
@@ -413,6 +421,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + goldWaivers[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
+        // A spelling still open in one writing system must keep its line, whatever another writing system read.
+        openButRead.ExceptWith(unread);
+        openButRead.ExceptWith(unjudgedOpen);
         var openWords = unread.Where(word => !declaredOpen.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
         var openWaived = unread.Where(word => declaredOpen.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + declaredOpen[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
