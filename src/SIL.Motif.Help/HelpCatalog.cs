@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Resources;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -17,9 +16,6 @@ public enum HelpEntryKind
     /// <summary>A released command available from the CLI.</summary>
     Command,
 
-    /// <summary>A user interface control identified by its AutomationId.</summary>
-    Ui,
-
     /// <summary>A product term defined in the shared glossary.</summary>
     Term,
 
@@ -28,7 +24,7 @@ public enum HelpEntryKind
 }
 
 /// <summary>A localized Help entry with its stable code, presentation fields, optional page, and online route.</summary>
-/// <param name="Kind">The kind of command, interface control, glossary term, or Guide.</param>
+/// <param name="Kind">The kind of command, glossary term, or Guide.</param>
 /// <param name="Code">The stable item code; Guide codes retain their slash-separated hierarchy.</param>
 /// <param name="Slug">The route slug; Guide slugs retain their slash-separated hierarchy.</param>
 /// <param name="Title">The short human-readable heading.</param>
@@ -130,10 +126,8 @@ public sealed class HelpCatalog
 {
     private const string EnglishLocale = "en";
     private const string SiteRootValue = "https://motif-docs.pages.dev";
-    private static readonly ResourceManager InterfaceTitles = new(
-        "SIL.Motif.Help.InterfaceTitles.InterfaceTitles", typeof(HelpCatalog).Assembly);
     private static readonly Regex HelpLinkPattern = new(
-        @"\]\((?<kind>cmd|term|ui|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
+        @"\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
     private static readonly Regex MarkdownInlineLinkPattern = new(
         @"\[(?<text>[^\]]+)\]\([^)]+\)", RegexOptions.CultureInvariant);
     private static readonly Regex MarkdownMarksPattern = new(@"[*_`]", RegexOptions.CultureInvariant);
@@ -167,7 +161,7 @@ public sealed class HelpCatalog
     /// <summary>Every composer Subject with its title and description, in id order.</summary>
     public IReadOnlyList<SubjectHelp> Subjects { get; }
 
-    /// <summary>All command, interface, glossary, and Guide entries in stable kind and code order.</summary>
+    /// <summary>All command, glossary, and Guide entries in stable kind and code order.</summary>
     public IReadOnlyList<HelpEntry> Entries => _entries.Value;
 
     /// <summary>Loads the selected culture, using English for each missing metadata field and page.</summary>
@@ -192,9 +186,7 @@ public sealed class HelpCatalog
             {
                 english.TryGetValue(code, out var englishMetadata);
                 localized.TryGetValue(code, out var localizedMetadata);
-                var title = kind == HelpEntryKind.Ui
-                    ? UiTitle(englishMetadata, localizedMetadata, selectedCulture)
-                    : localizedMetadata?.Title ?? englishMetadata?.Title;
+                var title = localizedMetadata?.Title ?? englishMetadata?.Title;
                 var description = localizedMetadata?.Description ?? englishMetadata?.Description;
                 var source = localizedMetadata?.Source ?? englishMetadata?.Source;
                 description = description?.Replace("{subjects}", SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList(), StringComparison.Ordinal);
@@ -219,15 +211,8 @@ public sealed class HelpCatalog
                 if (locale == EnglishLocale)
                     return ReadGuideEntriesFromIndex(
                         ReadResource(GuideIndexResource)
-                            ?? throw new InvalidDataException($"The Help Guide index '{GuideIndexResource}' is not embedded."),
-                        selectedCulture);
-                var localizedGuides = locale == EnglishLocale
-                    ? Array.Empty<KeyValuePair<string, string>>()
-                    : ReadGuidePages(locale);
-                return BuildGuideEntries(
-                    locale,
-                    WithGeneratedShortcutPage(EnglishLocale, locale == EnglishLocale ? selectedCulture : null),
-                    locale == EnglishLocale ? localizedGuides : WithGeneratedShortcutPage(locale, selectedCulture));
+                            ?? throw new InvalidDataException($"The Help Guide index '{GuideIndexResource}' is not embedded."));
+                return BuildGuideEntries(locale, ReadGuidePages(EnglishLocale), ReadGuidePages(locale));
             },
             ReadRefusalWhy(locale), ReadSubjects(locale));
     }
@@ -256,11 +241,6 @@ public sealed class HelpCatalog
     /// <param name="code">The exact entry code.</param>
     public string BuildUrl(HelpEntryKind kind, string code) =>
         Find(kind, code)?.Url ?? throw new ArgumentException($"No {KindCode(kind)} entry has code '{code}'.", nameof(code));
-
-    /// <summary>Builds the online URL for a Walkthrough.</summary>
-    /// <param name="id">The stable Walkthrough id.</param>
-    public string BuildWalkthroughUrl(string id) =>
-        SiteRoot + LocalePrefix(Locale) + "/guide/walkthroughs/" + Uri.EscapeDataString(id) + "/";
 
     /// <summary>Returns one diagnostic for each unresolved cmd, term, ui, or guide link in a Help page.</summary>
     public IReadOnlyList<string> ValidateLinks() => ValidateLinks(Entries);
@@ -326,7 +306,7 @@ public sealed class HelpCatalog
         }))
         {
             writer.WriteStartObject();
-            foreach (var (rawCode, markdown) in WithGeneratedShortcutPage(EnglishLocale, CultureInfo.GetCultureInfo(EnglishLocale)))
+            foreach (var (rawCode, markdown) in ReadGuidePages(EnglishLocale))
             {
                 var code = ManifestResourceLookup.NormalizeName(rawCode);
                 var metadata = ReadGuideMetadata(markdown);
@@ -344,7 +324,7 @@ public sealed class HelpCatalog
         return Encoding.UTF8.GetString(stream.ToArray()) + "\n";
     }
 
-    private static IReadOnlyList<HelpEntry> ReadGuideEntriesFromIndex(string indexJson, CultureInfo culture)
+    private static IReadOnlyList<HelpEntry> ReadGuideEntriesFromIndex(string indexJson)
     {
         using var document = JsonDocument.Parse(indexJson);
         var entries = new List<HelpEntry>();
@@ -356,9 +336,7 @@ public sealed class HelpCatalog
                 property.Value.GetProperty("title").GetString()!,
                 property.Value.GetProperty("description").GetString()!,
                 "Guide Markdown",
-                () => code == "keyboard-shortcuts"
-                    ? KeyboardShortcutCatalog.RenderHelpPage(culture)
-                    : ReadResource($"help/{EnglishLocale}/guide/{code}.md"),
+                () => ReadResource($"help/{EnglishLocale}/guide/{code}.md"),
                 BuildUrl(EnglishLocale, HelpEntryKind.Guide, code), null, null, null, null));
         }
 
@@ -409,18 +387,11 @@ public sealed class HelpCatalog
             .Select(name => (Name: name, LogicalName: ManifestResourceLookup.NormalizeName(name)))
             .Where(resource => resource.LogicalName.StartsWith(prefix, StringComparison.Ordinal)
                 && resource.LogicalName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(resource => resource.LogicalName, StringComparer.Ordinal)
             .Select(resource => new KeyValuePair<string, string>(
                 resource.LogicalName[prefix.Length..^3],
                 ReadResource(assembly, resource.Name)))
+            .OrderBy(page => page.Key, StringComparer.Ordinal)
             .ToArray();
-    }
-
-    private static KeyValuePair<string, string>[] WithGeneratedShortcutPage(string locale, CultureInfo? culture = null)
-    {
-        var pages = ReadGuidePages(locale).ToDictionary(page => page.Key, page => page.Value, StringComparer.Ordinal);
-        pages["keyboard-shortcuts"] = KeyboardShortcutCatalog.RenderHelpPage(culture ?? CultureInfo.GetCultureInfo(locale));
-        return pages.OrderBy(page => page.Key, StringComparer.Ordinal).ToArray();
     }
 
     private static GuideMetadata ReadGuideMetadata(string markdown)
@@ -486,28 +457,6 @@ public sealed class HelpCatalog
         return merged;
     }
 
-    /// <summary>Title-only projection for callers that also generate Guide pages.</summary>
-    /// <param name="culture">The requested resource culture, including its regional fallback chain.</param>
-    internal static IReadOnlyDictionary<string, string> ReadUiTitles(CultureInfo culture)
-    {
-        var locale = culture.TwoLetterISOLanguageName;
-        if (string.IsNullOrWhiteSpace(locale) || locale == "iv") locale = EnglishLocale;
-        var english = ReadMetadata(EnglishLocale, HelpEntryKind.Ui);
-        var localized = locale == EnglishLocale ? new Dictionary<string, Metadata>() : ReadMetadata(locale, HelpEntryKind.Ui);
-        return english.Keys.Concat(localized.Keys).Distinct(StringComparer.Ordinal).ToDictionary(code => code,
-            code => UiTitle(english.GetValueOrDefault(code), localized.GetValueOrDefault(code), culture)
-                ?? throw new InvalidDataException($"Help UI title for '{code}' is missing."), StringComparer.Ordinal);
-    }
-
-    private static string? UiTitle(Metadata? english, Metadata? localized, CultureInfo culture)
-    {
-        var resourceId = english?.TitleResource ?? localized?.TitleResource;
-        return resourceId is null
-            ? localized?.Title ?? english?.Title
-            : InterfaceTitles.GetString(resourceId, culture)
-                ?? throw new InvalidDataException($"Window title resource '{resourceId}' is missing.");
-    }
-
     private static Dictionary<string, Metadata> ReadMetadata(string locale, HelpEntryKind kind)
     {
         var resource = ReadResource($"help/{locale}/{KindPlural(kind)}.json");
@@ -533,8 +482,7 @@ public sealed class HelpCatalog
                 value.TryGetProperty("guides", out var guides)
                     ? guides.EnumerateArray().Select(guide => guide.GetString()!).ToArray()
                     : null,
-                value.TryGetProperty("redirect", out var redirect) ? redirect.GetString() : null,
-                value.TryGetProperty("titleResource", out var titleResource) ? titleResource.GetString() : null));
+                value.TryGetProperty("redirect", out var redirect) ? redirect.GetString() : null));
         }
 
         return result;
@@ -597,7 +545,6 @@ public sealed class HelpCatalog
         var section = kind switch
         {
             HelpEntryKind.Command => "commands",
-            HelpEntryKind.Ui => "controls",
             HelpEntryKind.Term => "terms",
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -609,7 +556,6 @@ public sealed class HelpCatalog
     private static string KindPlural(HelpEntryKind kind) => kind switch
     {
         HelpEntryKind.Command => "commands",
-        HelpEntryKind.Ui => "ui",
         HelpEntryKind.Term => "terms",
         HelpEntryKind.Guide => "guide",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -618,7 +564,6 @@ public sealed class HelpCatalog
     private static string KindFolder(HelpEntryKind kind) => kind switch
     {
         HelpEntryKind.Command => "commands",
-        HelpEntryKind.Ui => "ui",
         HelpEntryKind.Term => "terms",
         HelpEntryKind.Guide => "guide",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -627,7 +572,6 @@ public sealed class HelpCatalog
     private static string KindCode(HelpEntryKind kind) => kind switch
     {
         HelpEntryKind.Command => "command",
-        HelpEntryKind.Ui => "ui",
         HelpEntryKind.Term => "term",
         HelpEntryKind.Guide => "guide",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
@@ -636,7 +580,6 @@ public sealed class HelpCatalog
     private static HelpEntryKind ParseKind(string code) => code switch
     {
         "cmd" => HelpEntryKind.Command,
-        "ui" => HelpEntryKind.Ui,
         "term" => HelpEntryKind.Term,
         "guide" => HelpEntryKind.Guide,
         _ => throw new ArgumentOutOfRangeException(nameof(code)),
@@ -650,7 +593,7 @@ public sealed class HelpCatalog
 
     private sealed record Metadata(
         string? Title, string? Description, string? Source, Dictionary<string, string>? Fields = null,
-        string[]? Goals = null, string[]? Guides = null, string? Redirect = null, string? TitleResource = null);
+        string[]? Goals = null, string[]? Guides = null, string? Redirect = null);
 
     // A translation supplies the fields it has; English fills the rest, as it does for every other field.
     private static IReadOnlyDictionary<string, string>? MergeFields(

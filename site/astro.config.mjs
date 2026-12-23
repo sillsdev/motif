@@ -41,7 +41,6 @@ export default defineConfig({
 					items: [
 						{ label: 'Commands', items: [{ autogenerate: { directory: 'reference/commands' } }] },
 						{ label: 'Terms', items: [{ autogenerate: { directory: 'reference/terms' } }] },
-						{ label: 'Controls', items: [{ autogenerate: { directory: 'reference/controls' } }] },
 						{ label: 'API', items: [{ autogenerate: { directory: 'reference/api' } }] },
 					],
 				},

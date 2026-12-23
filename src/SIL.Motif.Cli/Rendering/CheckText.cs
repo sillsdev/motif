@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using SIL.Motif.Contract.Responses;
+
+namespace SIL.Motif.Cli.Rendering;
+
+internal static class CheckText
+{
+    internal static string Render(CheckResponse check)
+    {
+        var text = new StringBuilder();
+        void Line(FormattableString line) => text.AppendLine(line.ToString(CultureInfo.InvariantCulture));
+        void Rows<T>(string title, CheckRows<T> rows, Func<T, string> row)
+        {
+            Line($"{title}: {rows.Total}");
+            foreach (var item in rows.Rows) text.AppendLine("  " + row(item));
+            if (rows.Total > rows.Rows.Count) Line($"  and {rows.Total - rows.Rows.Count} more");
+        }
+
+        Line($"Check of {check.Draft} ({check.Revision}) against the {(check.ComparedWith == "baseline" ? "Baseline" : "saved project")}.");
+        Line($"{check.Words} words; before readings from stored evidence: {check.BeforeFromStore}.");
+        Rows("Words that gained readings", check.Gained, Readings);
+        Rows("Words that lost readings", check.Lost, Readings);
+        if (check.SameTextOtherObjects > 0)
+            Line($"Words with readings that read the same but name other objects: {check.SameTextOtherObjects}");
+        Rows("New double readings", check.Doubled, row => $"{row.Word}: {row.Before} -> {row.After}");
+        if (check.Never.Named == 0)
+            Line($"Never-forms: 0 judged, none named.");
+        else
+        {
+            Line($"Never-forms: {check.Never.Judged} of {check.Never.Named} judged, {check.Never.Parsing.Count} parse.");
+            foreach (var row in check.Never.Parsing) text.AppendLine("  parses " + Readings(row));
+            foreach (var row in check.Never.Unknown) Line($"  unknown {row.Word}: {row.Why}");
+        }
+        Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
+        Rows("Words with no reading before and after", check.NoReading, word => word);
+        foreach (var warning in check.ParserWarnings) text.AppendLine(warning);
+        Line($"Parser work over {check.ParserWork.Words} rows: {check.ParserWork.Before} -> {check.ParserWork.After}.");
+        text.AppendLine(check.Authorizes);
+        var written = check.MegabytesWritten is { } megabytes
+            ? megabytes.ToString("0.##", CultureInfo.InvariantCulture) + " MB written" : "MB written not measured here";
+        Line($"Cost: {check.Seconds} s, {written}.");
+        return text.ToString();
+    }
+
+    private static string Readings(CheckReadings row) => row.Word + ": " + string.Join(" | ", row.Readings);
+}

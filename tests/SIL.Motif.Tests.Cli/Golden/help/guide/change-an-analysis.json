@@ -3,6 +3,6 @@
   "code": "change-an-analysis",
   "slug": "change-an-analysis",
   "title": "Changing an analysis",
-  "description": "In Texts or Words, find the word, then choose the analysis and the opinion you want for it: approve or disapprove it, or make it Unknown. Opinions change one analysis at a time, in the text. To keep one reading at several places of the same word, use the word panel described in Passage. The available action may vary with the word\u2019s current state and the reading you select.",
+  "description": "compose-edit-analysis-decision stages one decision about a word\u0027s analysis in a Draft: approve it, disapprove it, return it to unknown, mark the spelling incorrect, or keep a parser reading as an unknown analysis.",
   "url": "https://motif-docs.pages.dev/guide/change-an-analysis/"
 }

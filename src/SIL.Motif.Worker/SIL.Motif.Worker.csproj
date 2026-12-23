@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\SIL.Motif.Worker.Runtime\SIL.Motif.Worker.Runtime.csproj" />
-    <InternalsVisibleTo Include="fault-host" />
+    <InternalsVisibleTo Include="motif-fault-host" />
   </ItemGroup>
   <ItemGroup Condition="'$(BuildingSolutionFile)' == 'true'">
     <ProjectReference Include="..\SIL.Motif.Cli\SIL.Motif.Cli.csproj" ReferenceOutputAssembly="false" Private="false" />

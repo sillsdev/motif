@@ -8,7 +8,7 @@
 
 ```
 ./build.ps1     # comment hygiene, then compile
-./test.ps1      # the above, then only the tests the diff can affect (all levels)
+./test.ps1      # the above, then a small set picked from the diff by name (all levels)
 ./test.ps1 -All # the above, then every test project at every level; CI runs this for you
 ```
 
@@ -18,28 +18,25 @@ gate entirely, which is how the rules below decay into suggestions. `./test.ps1`
 first, so one green run means clean comments, a compile without errors, and passing tests. A local Debug build
 runs no analyzers; CI's `linux-build` job runs all of them as errors, and `MOTIF_ANALYZERS=1` runs them locally.
 
-In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
-The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. The gate is CI: green pull request checks, then the merge queue's full run.
+The default `./test.ps1` run is not a merge gate: it runs only the selection below. The gate is CI: green pull request checks, then the merge queue's full run.
 CI and release validation use `-All`; pull requests and the merge queue run Ubuntu 22.04 only, while Windows and macOS run once nightly (`schedule`) and on manual `workflow_dispatch` (Intel macOS on manual dispatch only; failures on main file issues).
 
 - **Permanent CI cost rule (2026-12-17):** macOS CI runners cost money and must only run once per night (`schedule`) and on manual `workflow_dispatch` — never on `pull_request`, `merge_group`, or `push` (enforced by `CiMacOsScheduleTests`).
 
 In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. A pull request runs a small set instead (`test.ps1 -PullRequestBase`, one or two shards): the test classes the diff changes or adds, `FooTests` for a changed `Foo.cs`, the smoke set, and the tooling tests when a tool, script or workflow changed; the label `full-tests` asks for the whole suite. It fails on any failed test; `tools/Invoke-TestsClassifyingFailures.ps1` reruns each failed test once only to report it as flaky (passed on rerun) or broken (failed again). The merge queue runs the full suite, the one full run of each change. Code reaches main only through the merge queue, because a pull request runs only a small part of the tests.
 
-**Bare `./test.ps1` runs only the tests your diff can affect; CI is the gate.** The rules, the shared map and the
-changes whose tests the map cannot always see, which CI covers (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in
-[docs/testing-changed-files.md](docs/testing-changed-files.md). It never runs a partial set it cannot vouch for: with no map it
-fetches one, then stops and says how to get one. If you cannot get one, push and read CI.
+**Bare `./test.ps1` runs a small set picked from your diff by name, the same set a pull request runs; CI is the gate.**
+The rules are in [docs/testing-changed-files.md](docs/testing-changed-files.md).
 
-**Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**
-`.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs the six slow-scale App
-tests, the three 688,000-word memory tests, the 10,000-approval Apply test and the full layout grid; `-All` skips the
-ten and inspects one layout cell of three. This is the one deliberate exception to landing whole projects: do not
-filter in or out to cover it, and a green `-All` does not mean those tests passed. An eleventh test, the Commands
-project's 688,000-word `ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows`,
-also skips without the variable and is in no run: it is hand-only until a quiet-machine run shows it fits a hosted
-runner. The list, what each proves and how to run it by hand are in
+**The slow-scale tests run only in the scheduled slow run, and landing does not prove them.**
+`.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs them;
+`tools/Assert-SlowScaleRan.ps1` names the ones it must prove, and `-All` reports them as skipped. This is the one
+deliberate exception to landing whole projects: do not filter in or out to cover it, and a green `-All` does not mean
+those tests passed. The Commands project's 688,000-word
+`ProposalDifferenceCommandsTests.ProducingADifferenceOverALargeWordListReportsMemoryAndRows` also skips without the
+variable and is in no run: it is hand-only until a quiet-machine run shows it fits a hosted runner. The list, what
+each proves and how to run it by hand are in
 [docs/testing-slow-run.md](docs/testing-slow-run.md).
 
 A `-All` run also leaves out `PortableWorkerPackageTests`, which needs a complete package built first. The package
@@ -54,9 +51,9 @@ work out which projects a change reaches. Do not run `./test.ps1 -All` on a deve
 and takes the CPU that other worktrees need. When a check is red, read which tests failed first; rerun the job only when every
 failed test is a known flake with an issue. A lander's report names the head commit and its CI run.
 
-The pinned test inputs (the synthetic samples and the conformance fixture) are copied into each new worktree from one
-checksum-verified cache per user, and `test.ps1` provisions any that are missing before it builds;
-`pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
+The pinned test inputs (the synthetic samples and the conformance fixture) come from one checksum-verified cache per
+user: the fixture is read there, the samples are copied into each new worktree, and `test.ps1` provisions any that are
+missing before it builds; `pwsh ./evals/Get-PinnedInputs.ps1` does the same by hand.
 
 **A rebase needs green CI again.** The checks must be green on the new head commit. Do not rebase only to pick up `main`: the
 merge queue tests the change on the current `main`. Rebase when there is a conflict, or when the change depends on newer code.
@@ -80,7 +77,7 @@ references through `./build.ps1 -Project <name>`; the runtime interface gate sep
 tooling regression scripts, which a run without `-Project` still runs.
 `build.ps1` skips a gate (grammar guard, the hygiene gates, restore, compile, interface gate, Help golden) only when a hash of all its inputs and the outputs it ran against match its last pass, kept under `bin/.cache/gate-stamps` (opt-in: `build.ps1 -EnableGateStamps` marks the worktree, or set `MOTIF_GATE_STAMPS=1`; rig, lane and CI runs are strict by default; `-Force` or `MOTIF_GATE_STAMPS=0` runs everything; a failed gate, or a tree edited during the run, leaves no stamp). So after one `./build.ps1 -Project A,B`, repeat filtered runs cost no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 A local Debug build carries no commit sha in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
-A new worktree's first build starts from a saved build seed when one fits (`.stile/on-worktree-new`); see [docs/testing-changed-files.md](docs/testing-changed-files.md#build-seeds).
+Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold once.
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project
 that starts another apphost by path needs its own `ProjectReference` to it.
 
@@ -118,8 +115,8 @@ has been found; apply the ban to every change and never commit serialized inputs
 System overrides for real-parser tests. With no switch it selects Unit and Integration;
 `-All` selects all three levels. A bare `dotnet test` leaves `MOTIF_TEST_LEVELS` unset and runs every test.
 It runs each selected test project as one or more processes, with concurrency capped at 0.6 of the
-available processor count (rounded down, one per 2 GiB of memory, minimum two, maximum twelve; on CI one fewer than the processors, at most eight; `MOTIF_TEST_PROCESSES=N` sets it). App tests run
-one at a time per process, so the App project is split into 20 shards (`MotifTestShards`) that run side by side; a run of one project never uses more shards than that cap, because a shard past it only waits and runs as a short second wave.** It discovers test projects listed in `Motif.sln` under `tests/`, so
+available processor count (rounded down, one per 2 GiB of memory, minimum two, maximum twelve; on CI one fewer than the processors, at most eight; `MOTIF_TEST_PROCESSES=N` sets it). A run of
+one project never uses more shards than that cap, because a shard past it only waits and runs as a short second wave.** It discovers test projects listed in `Motif.sln` under `tests/`, so
 adding a project includes it automatically. The cap leaves processor capacity for each test host's CLI,
 worker, and parser child processes. More than four worktrees testing at once oversubscribe the machine,
 so on a developer machine each run waits for one of a fifth of the processors' worth of machine-wide
@@ -202,7 +199,11 @@ in the same worktree fails with the owner details. `test.ps1` hands its lock to 
 so the build does not contend with its caller.
 
 Both scripts keep caller-selected values and otherwise set `MSBUILDDISABLENODEREUSE=1`,
-`UseSharedCompilation=false` and `DOTNET_CLI_USE_MSBUILD_SERVER=0`. While holding the lock, they
+`UseSharedCompilation=false` and `DOTNET_CLI_USE_MSBUILD_SERVER=0`. `build.ps1`, and so a `test.ps1`
+that builds, compiles through a compiler server of its own instead: the pipe is named for the worktree
+and the build, the server's GC conserves memory, it exits after two idle minutes, and the build stops it
+when it ends. The next build in the worktree stops one a killed build left. A caller who sets
+`UseSharedCompilation` or `SharedCompilationId` decides instead. While holding the lock, they
 clean up stale build and test processes only when their command line, executable or
 working directory proves ownership by this checkout. The root must end at a path separator, so a
 neighboring worktree such as `motif.worktrees/x` survives a sweep for `motif`. Comparisons ignore case
@@ -237,7 +238,6 @@ bin/Debug/tests/SIL.Motif.Tests.Cli.dll
 bin/Debug/tests/SIL.Motif.Tests.Mcp.dll
 bin/Debug/tests/SIL.Motif.Tests.Worker.dll
 bin/Debug/tests/fake-pangloss/      the suite's fake parser
-bin/Debug/spikes/                   the throwaway harnesses
 ```
 
 `Release` reads the same with `Release` in place of `Debug`. The three apphosts sit together on
@@ -344,7 +344,7 @@ change it. Code says what it does, git says when, and GitHub issues track open w
 | `<!-- -->` in `.csproj`/`.props`/`.targets` | line-level bans apply (plan/issue, dates, slice status, history, attribution); length cap and api-doc completeness do not — see SKILL.md |
 
 Zero tolerance, no baseline: a baseline records the current count as acceptable, and re-baselining
-after a rule change relabels old debt as the new normal. `src/`, `tests/`, `spikes/` and `tools/` are
+after a rule change relabels old debt as the new normal. `src/`, `tests/` and `tools/` are
 all scanned on the same terms — exempting a directory is a baseline wearing a different hat. So are
 `.csproj`, `.props` and `.targets` files there and at the repo root, alongside `.cs` and `.ps1`.
 

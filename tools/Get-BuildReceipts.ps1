@@ -1,13 +1,13 @@
 <#
   .SYNOPSIS
-  Prints the median and p90 of the per-machine build seed and build/test run receipts.
+  Prints the median and p90 of the per-machine build/test run receipts.
 
   .DESCRIPTION
-  Reads <git common dir>/motif-build-receipts/restore.jsonl and runs.jsonl (see MotifBuildReceipts.psm1). Restores are
-  grouped by outcome (exact, ancestor, miss); runs by mode (build, test) with admit wait, build and test seconds.
+  Reads <git common dir>/motif-build-receipts/runs.jsonl (see MotifBuildReceipts.psm1). Runs are grouped by mode (build,
+  test) with build and test seconds.
 
   .PARAMETER Last
-  Only the newest N lines of each log; 0 reads all.
+  Only the newest N lines of the log; 0 reads all.
 
   .EXAMPLE
   pwsh tools/Get-BuildReceipts.ps1
@@ -40,11 +40,9 @@ function Write-Stat {
     '{0,-22} {1,-18} n={2,-4} median {3,8:N1}  p90 {4,8:N1}' -f $Label, $Field, $values.Count, (Get-Percentile $values 0.5), (Get-Percentile $values 0.9)
 }
 
-$restores = @(Get-Lines 'restore')
-foreach ($group in $restores | Group-Object result) { Write-Stat "restore $($group.Name)" $group.Group 'seconds'; Write-Stat "restore $($group.Name)" $group.Group 'changedFiles' }
 $runs = @(Get-Lines 'runs')
 foreach ($group in $runs | Group-Object mode) {
     foreach ($field in 'buildSeconds', 'testSeconds', 'totalSeconds') { Write-Stat "run $($group.Name)" $group.Group $field }
     "{0,-22} exit codes: {1}" -f "run $($group.Name)", (($group.Group | Group-Object exitCode | ForEach-Object { "$($_.Name) x$($_.Count)" }) -join ', ')
 }
-if ($restores.Count -eq 0 -and $runs.Count -eq 0) { "no receipts under $directory" }
+if ($runs.Count -eq 0) { "no receipts under $directory" }

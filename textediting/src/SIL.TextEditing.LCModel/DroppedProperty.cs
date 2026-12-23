@@ -49,12 +49,10 @@ namespace SIL.TextEditing.LCModel
 
         /// <summary>The paragraph, when the conversion was of a document (<see cref="TsStringConversion.ToTextParagraphs"/>); null for
         /// <see cref="TsStringConversion.ToTsString(System.Collections.Generic.IReadOnlyList{Run}, IWritingSystemHandles, string, System.Action{DroppedProperty}?)"/>,
-        /// <see cref="TsStringConversion.ToStyleRules"/> and <see cref="TsStringClipboard.FragmentToXml"/>.</summary>
+        /// <see cref="TsStringConversion.ToStyleRules"/>.</summary>
         public int? ParagraphIndex { get; }
 
-        /// <summary>The run, or null for a paragraph's StyleRules. For <see cref="TsStringClipboard.FragmentToXml"/>, which joins
-        /// the paragraphs of a fragment into one string, it is the index into the joined runs (paragraph separators included), and
-        /// <see cref="ParagraphIndex"/> is null.</summary>
+        /// <summary>The run, or null for a paragraph's StyleRules.</summary>
         public int? RunIndex { get; }
 
         /// <summary>Whether liblcm refuses the property itself or only this value of it.</summary>

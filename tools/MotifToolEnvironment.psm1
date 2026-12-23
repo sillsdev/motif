@@ -194,7 +194,7 @@ function Assert-MotifStagedIcu {
 
 <#
   .SYNOPSIS
-  Copy the staged SIL ICU libraries beside the product, the test hosts and the fault host, off Windows.
+  Copy the staged SIL ICU libraries beside the product and the test hosts, off Windows.
 
   .DESCRIPTION
   On Windows the SIL ICU package supplies its libraries through the build. On Linux and macOS they
@@ -215,18 +215,24 @@ function Copy-MotifStagedIcu {
     $libraries = @($payload.libraries | ForEach-Object { [string] $_ })
     $stage = $env:MOTIF_SIL_ICU_STAGE
 
-    $pattern = if ($IsMacOS) { 'libicu*.dylib' } else { 'libicu*.so*' }
     foreach ($destination in @(
             (Join-Path $RepoRoot "bin/$Configuration/$($payload.nativeOutputDirectory)"),
-            (Join-Path $RepoRoot "bin/$Configuration/tests/$($payload.nativeOutputDirectory)"),
-            (Join-Path $RepoRoot "bin/$Configuration/tests/fault-host/$($payload.nativeOutputDirectory)"))) {
+            (Join-Path $RepoRoot "bin/$Configuration/tests/$($payload.nativeOutputDirectory)"))) {
         [System.IO.Directory]::CreateDirectory($destination) | Out-Null
-        # cp -a keeps the version symlinks the loader resolves.
-        & cp -a (Get-ChildItem -LiteralPath $stage -Filter $pattern).FullName $destination
-        if ($LASTEXITCODE -ne 0) { return $false }
+        # Only the names the payload lists: every load and dependency asks by those.
         foreach ($library in $libraries) {
-            if (-not (Test-Path -LiteralPath (Join-Path $destination $library))) {
-                Write-Host "The staged SIL ICU folder $stage has no $library." -ForegroundColor Red
+            $source = Get-Item -LiteralPath (Join-Path $stage $library) -ErrorAction SilentlyContinue
+            if ($source -and $source.LinkType) { $source = $source.ResolveLinkTarget($true) }
+            $target = Join-Path $destination $library
+            $current = Get-Item -LiteralPath $target -ErrorAction SilentlyContinue
+            # cp -p keeps the source's time, so the same size and time mean this copy is current.
+            if ($source -and $current -and -not $current.LinkType -and $current.Length -eq $source.Length -and
+                [Math]::Abs(($current.LastWriteTimeUtc - $source.LastWriteTimeUtc).TotalSeconds) -lt 1) { continue }
+            # An older build left a link here, and cp would write through it.
+            Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+            & cp -pL (Join-Path $stage $library) $target
+            if ($LASTEXITCODE -ne 0) {
+                Write-Host "Copying SIL ICU $library from $stage to $destination failed." -ForegroundColor Red
                 return $false
             }
         }

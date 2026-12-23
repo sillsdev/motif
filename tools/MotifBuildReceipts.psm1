@@ -2,10 +2,10 @@ Set-StrictMode -Version Latest
 
 <#
   .SYNOPSIS
-  Per-machine receipts for build seeds and build/test runs, and the run timing.
+  Per-machine receipts for build/test runs, and the run timing.
 
   .DESCRIPTION
-  Receipts are JSON lines under <git common dir>/motif-build-receipts/ (restore.jsonl, runs.jsonl), shared by every
+  Receipts are JSON lines under <git common dir>/motif-build-receipts/ (runs.jsonl), shared by every
   worktree of the clone. Writing one never throws: a receipt is a measurement, never a reason to fail a build.
   Get-BuildReceipts.ps1 prints the median and p90 of what they hold.
   A test run's diskWrites (bytes) counts test.ps1 and the descendants that were waited for. It does not count an
@@ -36,7 +36,7 @@ function Open-MotifReceiptLock {
 }
 
 function Add-MotifReceipt {
-    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][ValidateSet('restore', 'runs')][string] $Log, [Parameter(Mandatory)][hashtable] $Value)
+    param([Parameter(Mandatory)][string] $RepoRoot, [Parameter(Mandatory)][ValidateSet('runs')][string] $Log, [Parameter(Mandatory)][hashtable] $Value)
     $lock = $null
     try {
         $directory = Get-MotifReceiptDirectory -RepoRoot $RepoRoot

@@ -94,8 +94,8 @@ submodule checkout, and the folder remains independently extractable.
 
 ### D10. The shared field keeps both framework lines and its own gate
 
-The folder builds netstandard2.0 with Avalonia 11.3 for FieldWorks' .NET Framework 4.8 and net10.0 with
-Avalonia 12 for Motif. Nearest-directory settings keep Motif's shared output directory, runtime forcing,
+The folder builds netstandard2.0 for FieldWorks' .NET Framework 4.8 and net10.0 for Motif. It holds no UI
+control. Nearest-directory settings keep Motif's shared output directory, runtime forcing,
 implicit usings, dependency-injection package and Product name out. `Directory.Build.Common.props` contains
 only shared language version, nullable, warnings-as-errors and deterministic-build policy.
 
@@ -105,7 +105,7 @@ SIL.LCModel. `LOCAL_NUGET_REPO` works in both. Raising pins re-tests net48. The 
 both lines, tests net10.0/net48 and publishes a native AOT check.
 
 Motif build/test scripts and their cross-platform matrix build only the referenced net10.0 libraries:
-App's core and Avalonia fields, Host's Project/LCModel/Markdown/core for Guide reads, and Runner's LCModel
+Host's Project/LCModel/Markdown/core for Guide reads, and Runner's LCModel
 load-back support. They do not run the folder's independent suite. Project references select net10.0 with
 `SetTargetFramework="TargetFramework=net10.0"`, never `AdditionalProperties`, to avoid concurrent builds
 into one obj folder. Placeholder format fixtures follow [ADR 0002](0002-grammar-data-never-belongs-in-motif.md).

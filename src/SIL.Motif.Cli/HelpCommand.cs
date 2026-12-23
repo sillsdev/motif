@@ -13,9 +13,7 @@ namespace SIL.Motif.Cli;
 public static class HelpCommand
 {
     private static readonly Regex MarkdownLinkPattern = new(
-        @"\[(?<text>[^\]]+)\]\((?<kind>cmd|term|ui|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
-    private static readonly Regex ScreenshotPattern = new(
-        @"!\[(?<alt>[^\]]*)\]\(shot:(?<id>[^/)]+)/(?<step>[^)]+)\)", RegexOptions.CultureInvariant);
+        @"\[(?<text>[^\]]+)\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
     private const string EncodingGuidePrefix = "encoding/";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -497,7 +495,7 @@ public static class HelpCommand
 
     private static string ResolvePage(string page, HelpCatalog catalog)
     {
-        var resolved = MarkdownLinkPattern.Replace(page, match =>
+        return MarkdownLinkPattern.Replace(page, match =>
         {
             var text = match.Groups["text"].Value;
             var linkKind = match.Groups["kind"].Value;
@@ -509,19 +507,11 @@ public static class HelpCommand
                 _ => $"{text} ({catalog.BuildUrl(ParseKind(linkKind), code)})",
             };
         });
-        return ScreenshotPattern.Replace(resolved, match =>
-        {
-            var alt = match.Groups["alt"].Value;
-            var url = catalog.BuildWalkthroughUrl(match.Groups["id"].Value)
-                + "#" + Uri.EscapeDataString(match.Groups["step"].Value);
-            return string.IsNullOrWhiteSpace(alt) ? "Screenshot: " + url : alt + ": " + url;
-        });
     }
 
     private static HelpEntryKind ParseKind(string kind) => kind switch
     {
         "term" => HelpEntryKind.Term,
-        "ui" => HelpEntryKind.Ui,
         "guide" => HelpEntryKind.Guide,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
@@ -529,7 +519,6 @@ public static class HelpCommand
     private static string KindCode(HelpEntryKind kind) => kind switch
     {
         HelpEntryKind.Command => "command",
-        HelpEntryKind.Ui => "ui",
         HelpEntryKind.Term => "term",
         HelpEntryKind.Guide => "guide",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),

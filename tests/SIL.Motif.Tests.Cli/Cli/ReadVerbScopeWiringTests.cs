@@ -29,7 +29,7 @@ public sealed class ReadVerbScopeWiringTests : IDisposable
         // A new verb may write the store until it is listed here.
         var expected = new[]
         {
-            "dry-run", "dry-run --wait", "explain", "grammar check", "jobs cancel", "jobs move", "jobs requeue",
+            "check", "dry-run", "dry-run --wait", "explain", "grammar check", "jobs cancel", "jobs move", "jobs requeue",
             "parsimony --dry-run", "parsimony --dry-run --wait", "parsimony --measure all --wait", "parsimony --wait",
             "parsimony view", "trial --wait",
         };

@@ -9,7 +9,7 @@ namespace SIL.TextEditing.LCModel.Tests
 {
     /// <summary>What liblcm's real serializers (SIL.LCModel.Core only) do with one property: the oracle every refusal rule is checked
     /// against. Two paths, as a project uses them: a paragraph's StyleRules (<c>TsStringUtils.GetXmlRep</c> then <c>GetTextProps</c>) and
-    /// a string's runs (<see cref="TsStringClipboard.ToXml"/> then <see cref="TsStringClipboard.FromXml"/>, liblcm's TsStringSerializer).
+    /// a string's runs (<see cref="ToXml"/> then <see cref="FromXml"/>, liblcm's TsStringSerializer).
     /// Each is followed by a save of what was read, because liblcm can read a value it then cannot write.</summary>
     static class LiblcmOracle
     {
@@ -26,6 +26,12 @@ namespace SIL.TextEditing.LCModel.Tests
         }
 
         static readonly HandlesFactory Factory = new HandlesFactory(Handles.Instance);
+
+        /// <summary>One ITsString as liblcm writes it.</summary>
+        public static string ToXml(ITsString text) => TsStringSerializer.SerializeTsStringToXml(text, Factory, 0, true, false);
+
+        /// <summary>The ITsString liblcm reads back from <see cref="ToXml"/>.</summary>
+        public static ITsString FromXml(string xml) => TsStringSerializer.DeserializeTsStringFromXml(xml, Factory);
 
         public static Outcome Int(bool styleRules, int tpt, int variation, int value)
         {
@@ -89,8 +95,8 @@ namespace SIL.TextEditing.LCModel.Tests
         {
             try
             {
-                var back = TsStringClipboard.FromXml(TsStringClipboard.ToXml(text, Handles.Instance), Handles.Instance);
-                TsStringClipboard.ToXml(back, Handles.Instance);
+                var back = FromXml(ToXml(text));
+                ToXml(back);
                 return true;
             }
             catch (Exception)
@@ -112,8 +118,8 @@ namespace SIL.TextEditing.LCModel.Tests
                 else
                 {
                     var text = TsStringUtils.MakeString("text", props);
-                    var read = TsStringClipboard.FromXml(TsStringClipboard.ToXml(text, Handles.Instance), Handles.Instance);
-                    TsStringClipboard.ToXml(read, Handles.Instance);
+                    var read = FromXml(ToXml(text));
+                    ToXml(read);
                     back = read.get_Properties(0);
                 }
                 return judge(back);

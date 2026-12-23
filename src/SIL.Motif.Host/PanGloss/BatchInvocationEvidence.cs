@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using System.Security.Cryptography;
 using System.Text;
@@ -106,6 +107,21 @@ public sealed record BatchInvocationEvidence(
     /// <summary>Identifies a batch diagnostic that can prevent the grammar search from being complete.</summary>
     public static bool IsUnsupportedGrammarWarning(string warning) =>
         warning.Contains("cannot be loaded as an affix rule", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The diagnostics among <paramref name="warnings"/> that mean the search may have been incomplete.</summary>
+    public static string[] UnsupportedGrammarWarnings(IEnumerable<string> warnings) =>
+        warnings.Where(IsUnsupportedGrammarWarning).ToArray();
+
+    /// <summary><see cref="UnsupportedGrammarWarnings"/> of the warnings a batch wrote to standard error.</summary>
+    public static string[] UnsupportedGrammarWarningsIn(string standardError) =>
+        UnsupportedGrammarWarnings(SplitWarnings(ExtractWarnings(standardError)));
+
+    /// <summary>
+    /// The row with <paramref name="warnings"/> added to what was unavailable to it, so that what it did not find is
+    /// not read as absent. A word the parser could not segment was never searched and is left as it is.
+    /// </summary>
+    public static ParseWordEvidence WithUnsupportedGrammar(ParseWordEvidence row, IReadOnlyList<string> warnings) =>
+        warnings.Count == 0 || row.InvalidShape ? row : row with { Unavailable = row.Unavailable.Concat(warnings).ToArray() };
 
     /// <summary>Hashes a file's bytes, independently of parser semantic identities.</summary>
     public static string DigestFile(string path)

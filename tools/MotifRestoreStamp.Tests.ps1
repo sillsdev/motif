@@ -1,4 +1,4 @@
-# Restore stamps written by the build seed (Write-MotifRestoreStamps); no dotnet build, throws on failure.
+# When build.ps1's restore stamp is still current; no dotnet build, throws on failure.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
@@ -17,6 +17,15 @@ function Test-RestoreSkipped {
     return (Start-MotifGate -RepoRoot $Root -Name "restore-$($Target -replace '[/\\]', '_')" -Key $key -Snapshot $snapshot -Peek).Skip
 }
 
+# A restore that passed, as Invoke-StampedRestore records it.
+function Complete-TestRestore {
+    param([string] $Root, [string] $Target)
+    $snapshot = Get-MotifTreeSnapshot -RepoRoot $Root
+    $key = Get-MotifRestoreGateKey -Snapshot $snapshot -RelativeTarget $Target
+    $gate = Start-MotifGate -RepoRoot $Root -Name "restore-$($Target -replace '[/\\]', '_')" -Key $key -Force -Snapshot $snapshot
+    Complete-MotifGate $gate -State @(Get-MotifFileState -RepoRoot $Root -RelativePath @(Get-MotifAssetsFiles -Snapshot $snapshot))
+}
+
 $savedStamps = $env:MOTIF_GATE_STAMPS
 $savedCi = $env:CI
 $root = Join-Path ([IO.Path]::GetTempPath()) ("motif-restore-stamp-test-" + [guid]::NewGuid().ToString('N'))
@@ -27,24 +36,19 @@ try {
     & git -C $root init -q
     $project = Join-Path $root 'tests/T'
     New-Item -ItemType Directory -Path (Join-Path $project 'obj') | Out-Null
-    New-Item -ItemType Directory -Path (Join-Path $root 'tests/NoAssets') | Out-Null
     Set-Content -LiteralPath (Join-Path $root 'Motif.sln') -Value 'sln'
     Set-Content -LiteralPath (Join-Path $project 'T.csproj') -Value '<Project><ItemGroup><PackageReference Include="A" Version="1.0.0" /></ItemGroup></Project>'
     Set-Content -LiteralPath (Join-Path $project 'T.cs') -Value 'class T {}'
-    Set-Content -LiteralPath (Join-Path $root 'tests/NoAssets/NoAssets.csproj') -Value '<Project />'
     Set-Content -LiteralPath (Join-Path $project 'obj/project.assets.json') -Value '{}'
     Set-Content -LiteralPath (Join-Path $root '.gitignore') -Value "obj/`nbin/"
     & git -C $root add -A
     & git -C $root -c user.name=t -c user.email=t@t commit -q -m init
 
-    Assert-Equal $false (Test-MotifGateStampsEnabled -RepoRoot $root) 'A fresh worktree has gate stamps off.'
-    $targets = @('Motif.sln', 'tests/T/T.csproj', 'tests/NoAssets/NoAssets.csproj')
-    Assert-Equal 2 (Write-MotifRestoreStamps -RepoRoot $root -RelativeTarget $targets) 'The solution and the project with assets are stamped; the one without is not.'
-    Assert-Equal $true (Test-MotifGateStampsEnabled -RepoRoot $root) 'Writing the stamps turns gate stamps on.'
+    Enable-MotifGateStamps -RepoRoot $root
+    foreach ($target in 'Motif.sln', 'tests/T/T.csproj') { Complete-TestRestore $root $target }
 
     Assert-Equal $true (Test-RestoreSkipped $root 'Motif.sln') 'Matching inputs skip the solution restore.'
     Assert-Equal $true (Test-RestoreSkipped $root 'tests/T/T.csproj') 'Matching inputs skip the project restore.'
-    Assert-Equal $false (Test-RestoreSkipped $root 'tests/NoAssets/NoAssets.csproj') 'A target without assets restores.'
 
     Add-Content -LiteralPath (Join-Path $project 'T.cs') -Value '// edit'
     Assert-Equal $true (Test-RestoreSkipped $root 'tests/T/T.csproj') 'A source edit is not a restore input.'
@@ -63,7 +67,7 @@ try {
     Assert-Equal $false (Test-RestoreSkipped $root 'tests/T/T.csproj') 'A rewritten assets file restores.'
 
     $buildText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../build.ps1')
-    if ($buildText -notmatch 'Get-MotifRestoreGateKey') { throw 'build.ps1 must compute its restore key with Get-MotifRestoreGateKey, the key the seed stamps.' }
+    if ($buildText -notmatch 'Get-MotifRestoreGateKey') { throw 'build.ps1 must compute its restore key with Get-MotifRestoreGateKey.' }
 }
 finally {
     $env:MOTIF_GATE_STAMPS = $savedStamps

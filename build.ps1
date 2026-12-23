@@ -41,22 +41,6 @@
   from the merge-base with origin/main plus untracked files, because the rest are byte-identical to commits that
   main's range and tip checks already vetted. CI, and a checkout with no origin/main, always scan everything.
 
-.PARAMETER STILE_SEED_PRODUCER
-  Environment variable, not a parameter. "1" turns seed-producer mode on (stile's follow-main sets it). Unset, empty
-  or "0" mean off, a normal build; any other value throws. Seed mode skips the checks CI already runs: the
-  grammar-data guard, comment, documentation hygiene, the PanGloss interface gate and
-  the Help golden. Everything a worktree restores still compiles, and ICU and the pinned PanGloss are staged.
-  Each step then prints `seed-step <slug> <seconds>` (seconds with one invariant-culture decimal), a skipped step
-  prints `seed-step <slug> skipped`, and the last line is `seed-step total <seconds>`. -HygieneOnly cannot be combined.
-  tools/SampleProjects is in Motif.sln, so it still compiles and its obj dir is in the seed.
-  Seed mode also builds with a shared Roslyn compiler server (UseSharedCompilation=true) on a pipe private to this
-  worktree (SharedCompilationId motif-seed-<hash of the worktree path>), so it never joins another agent's server. A
-  Contract plus Commands bump measured about 43% less CPU (about 600 s against 1060 s) and 49% less build-step
-  time. MSBuild node reuse stays off, so no MSBuild node outlives the build. The server is ended at the end of
-  build.ps1, in a finally block so a failed build ends it too; only the process on that pipe is killed. A normal build
-  keeps the sandbox policy (no compiler server, no node reuse). A caller-set UseSharedCompilation or SharedCompilationId wins; a caller-set
-  SharedCompilationId names a server the caller owns, so build.ps1 does not shut it down.
-
 .PARAMETER NoProcessSweep
 Keep the worktree lock and process policy but skip stale-process cleanup.
 
@@ -75,15 +59,15 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   many worktrees build at once, N is 2 with -Project (each more node compiles MSBuild itself again, more CPU
   than a few compiles win back) and otherwise a quarter of the processors, at least two.
 
+  Compiler server: one per build, on a pipe named for the worktree and the build, stopped when the build ends. Its
+  GC conserves memory (DOTNET_GCConserveMemory=9), it exits after two idle minutes, and the next build in the worktree stops one that a
+  killed build left. Setting UseSharedCompilation or SharedCompilationId replaces all of this.
+
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
 
   Analyzers: a local Debug build runs no analyzers (Directory.Build.Analyzers.props); CI and Release builds run them all
   as errors. MOTIF_ANALYZERS=1 turns them on, and compiles again what was built without them.
-
-  .PARAMETER BinaryLog
-  Write an MSBuild binary log of the compile to this path (relative paths are under the repository root). stile's seed
-  no-op check (`[build.incremental]` in .stile/manifest.toml) replays it and counts CoreCompile executions.
 
   .EXAMPLE
   ./build.ps1
@@ -100,33 +84,19 @@ param(
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
     [switch] $Force,
-    [switch] $EnableGateStamps,
-    [string] $BinaryLog
+    [switch] $EnableGateStamps
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
-# Seed producer mode (follow-main); any other value fails.
-$seedProducerRaw = $env:STILE_SEED_PRODUCER
-if ($null -ne $seedProducerRaw -and $seedProducerRaw -ne '' -and $seedProducerRaw -notin @('0', '1')) {
-    throw "STILE_SEED_PRODUCER must be 1, 0 or unset, not '$seedProducerRaw'."
-}
-$seedProducer = $seedProducerRaw -eq '1'
 $runClock = [Diagnostics.Stopwatch]::StartNew()
 $script:runExit = $null
 $script:buildSeconds = 0.0
 # Exit here so the receipt records the code; an exception leaves it null (recorded as 1).
 function Exit-Run { param([int] $Code) $script:runExit = $Code; exit $Code }
-if (Test-Path -LiteralPath (Join-Path $repoRoot 'bin/.seed-incomplete')) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
-    Write-Host (Clear-MotifIncompleteSeed -RepoRoot $repoRoot)
-}
 if ($HygieneOnly -and ($SkipHygiene -or $Project)) { throw '-HygieneOnly cannot be combined with -SkipHygiene or -Project.' }
-if ($seedProducer -and $HygieneOnly) { throw 'STILE_SEED_PRODUCER=1 builds a seed; it cannot be combined with -HygieneOnly.' }
-# Seed mode skips every pure check CI runs; see the .PARAMETER STILE_SEED_PRODUCER help.
-if ($seedProducer) { $SkipHygiene = $true }
 $solution = Join-Path $repoRoot 'Motif.sln'
 # pwsh -File hands -Project A,B over as one string, so a comma-separated list is split here.
 $Project = @($Project | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
@@ -162,8 +132,10 @@ Initialize-MotifToolEnvironment -RepoRoot $repoRoot
 if (-not $IsWindows -and -not $HygieneOnly) { Assert-MotifStagedIcu -RepoRoot $repoRoot }
 Import-Module (Join-Path $repoRoot 'tools/MotifProcessHygiene.psm1') -Force
 Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
-# Seed mode first, so its compiler server is set before the sandbox policy fills the unset values.
-if ($seedProducer) { Set-MotifSeedCompilerPolicy -RepoRoot $repoRoot }
+$callerSharedCompilation = $env:UseSharedCompilation
+$callerCompilationId = $env:SharedCompilationId
+# Before the process policy, which turns shared compilation off wherever nothing has chosen.
+$compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot
 Set-MotifBuildProcessPolicy
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
 
@@ -172,23 +144,15 @@ try {
     if (-not $NoProcessSweep) {
         Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
     }
+    # A killed build leaves its server behind; the lock says no other build of this worktree is using one.
+    $null = Stop-MotifCompilerServer -PipeName (Get-MotifCompilerPipePrefix -RepoRoot $repoRoot)
+    if ($compilerPipe) { Start-MotifCompilerServer -PipeName $compilerPipe }
 
 $stepTimes = [System.Collections.Generic.List[object]]::new()
 $stepClock = $null
 $stepName = $null
-# Seed mode prints one parseable line per finished step: `seed-step <name with underscores> <seconds>`.
 function Complete-StepClock {
-    $seconds = $script:stepClock.Elapsed.TotalSeconds
-    $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $seconds })
-    if ($seedProducer) {
-        $slug = ($script:stepName -replace '[^A-Za-z0-9.]+', '_').Trim('_')
-        Write-Host ('seed-step {0} {1}' -f $slug, $seconds.ToString('F1', [Globalization.CultureInfo]::InvariantCulture))
-    }
-}
-function Write-SeedSkipped {
-    param([string] $Slug)
-    if ($null -ne $script:stepClock) { Complete-StepClock; $script:stepClock = $null }
-    Write-Host "seed-step $Slug skipped"
+    $script:stepTimes.Add([pscustomobject]@{ Name = $script:stepName; Seconds = $script:stepClock.Elapsed.TotalSeconds })
 }
 function Write-Step {
     param([string] $Text)
@@ -201,7 +165,6 @@ function Write-Step {
 
 function Write-StepTimes {
     if ($null -ne $script:stepClock) { Complete-StepClock; $script:stepClock = $null }
-    if ($seedProducer) { Write-Host ('seed-step total {0}' -f $runClock.Elapsed.TotalSeconds.ToString('F1', [Globalization.CultureInfo]::InvariantCulture)) }
     Write-Host ''
     Write-Host 'Build gate step times:'
     foreach ($step in $script:stepTimes) { Write-Host ('  {0,7:N1} s  {1}' -f $step.Seconds, $step.Name) }
@@ -232,8 +195,7 @@ elseif ($env:LOCAL_NUGET_REPO) {
     Write-Host "==> LOCAL_NUGET_REPO is set but '$env:LOCAL_NUGET_REPO' does not exist -- ignoring" -ForegroundColor Yellow
 }
 
-if ($seedProducer) { Write-SeedSkipped 'grammar_data_worktree_guard' }
-elseif ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
+if ($SkipHygiene) { Write-Step 'grammar-data worktree guard -- SKIPPED (-SkipHygiene)' }
 else {
 $grammarGate = Get-MotifGrammarGuardGate -RepoRoot $repoRoot -Snapshot $treeSnapshot -FullScan:$FullGrammarScan -Force:$Force
 if ($grammarGate.Skip) { Write-GateSkipped 'grammar-data worktree guard' }
@@ -250,8 +212,7 @@ else {
 }
 }
 
-if ($seedProducer) { Write-SeedSkipped 'hygiene' }
-elseif ($SkipHygiene) {
+if ($SkipHygiene) {
     Write-Step 'comment, documentation, test hygiene -- SKIPPED (-SkipHygiene)'
 }
 else {
@@ -314,10 +275,6 @@ Import-Module $restoreModule -Force
 $buildNodes = Get-MotifBuildNodeLimit -Filtered:([bool] $Project)
 $nodeText = if ($buildNodes -gt 0) { "-m:$buildNodes" } else { 'no node cap' }
 $nodeArguments = @(if ($buildNodes -gt 0) { "-m:$buildNodes" })
-if ($BinaryLog) {
-    $binaryLogPath = [IO.Path]::GetFullPath($BinaryLog, $repoRoot)
-    $nodeArguments += "-bl:$binaryLogPath"
-}
 
 # Restore runs again when a restore input or an assets file changed.
 $assetsFiles = if ($treeSnapshot) { @(Get-MotifAssetsFiles -Snapshot $treeSnapshot) } else { @() }
@@ -349,6 +306,8 @@ if ($Project) {
     Invoke-StampedRestore -Target $sampleProjectsTarget -Label 'SIL.Motif.SampleProjects' -FailureText 'SampleProjects restore failed.'
     $buildTargets = @($buildTargets) + $sampleProjectsTarget
 }
+# Restore can outlast the idle limit.
+if ($compilerPipe) { Start-MotifCompilerServer -PipeName $compilerPipe }
 Invoke-MotifStampedCompile -RepoRoot $repoRoot -Configuration $Configuration -Target $buildTargets -Snapshot $treeSnapshot `
     -Force:$Force -BuildArgument $nodeArguments -OnSkip { param($label) Write-GateSkipped "dotnet build $label" } `
     -OnStart { param($labels) Write-Step "dotnet build $labels ($Configuration, $nodeText)" }
@@ -396,8 +355,7 @@ $parserHashes = foreach ($parserFile in @($parserTarget, $env:MOTIF_PANGLOSS_EXE
 $interfaceStrict = $Configuration -eq 'Release' -or $env:CI -match '^(?i:true|1|yes)$'
 $interfaceGate = Start-MotifGate -RepoRoot $repoRoot -Name "interface-gate-$Configuration" `
     -Key (Get-GateKey 'interface-gate' @("strict=$interfaceStrict", "parsers=$($parserHashes -join ',')", "exe=$($env:MOTIF_PANGLOSS_EXE)")) -Force:$Force -Snapshot $treeSnapshot
-if ($seedProducer) { Write-SeedSkipped 'pangloss_interface_gate' }
-elseif ($interfaceGate.Skip) { Write-GateSkipped 'PanGloss interface gate' }
+if ($interfaceGate.Skip) { Write-GateSkipped 'PanGloss interface gate' }
 else {
 Write-Step 'PanGloss interface gate'
 $interfaceGateArguments = @{
@@ -420,8 +378,7 @@ Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoo
 }
 
 $helpGate = Start-MotifGate -RepoRoot $repoRoot -Name "help-golden-$Configuration" -Key (Get-GateKey 'help-golden') -Force:$Force -Snapshot $treeSnapshot
-if ($seedProducer) { Write-SeedSkipped 'help_golden' }
-elseif ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
+if ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
 else {
     Write-Step 'Help golden'
     Import-Module (Join-Path $repoRoot 'tools/MotifHelpGolden.psm1') -Force
@@ -435,23 +392,10 @@ else {
     Complete-MotifGate $helpGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
-# A clean Debug build of an origin/main commit is saved as a build seed; a failed save fails the build.
-if ($Configuration -eq 'Debug' -and -not $Project) {
-    Write-Step 'build seed'
-    Import-Module (Join-Path $repoRoot 'tools/MotifBuildSeed.psm1') -Force
-    try { Write-Host (Save-MotifBuildSeed -RepoRoot $repoRoot) }
-    catch {
-        Write-Host "The build itself succeeded; only the build seed failed: $($_.Exception.Message)" -ForegroundColor Red
-        Write-StepTimes
-        Exit-Run 1
-    }
-}
-
 Write-StepTimes
 Write-Host ''
-$hygieneText = if ($seedProducer) { 'seed producer, hygiene, interface gate and Help golden skipped' } elseif ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation hygiene' }
-$gateText = if ($seedProducer) { '' } else { ', PanGloss interface gate and Help golden all passed' }
-Write-Host "Build OK: $hygieneText, restore, $targetText compiles$gateText." -ForegroundColor Green
+$hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation hygiene' }
+Write-Host "Build OK: $hygieneText, restore, $targetText compiles, PanGloss interface gate and Help golden all passed." -ForegroundColor Green
 Exit-Run 0
 }
 finally {
@@ -460,15 +404,15 @@ finally {
         buildSeconds = $script:buildSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
-        try {
-            if (-not $NoProcessSweep) {
-                Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
-            }
-        }
-        finally {
-            # Seed mode's warm compiler server uses this worktree's own pipe; none stays, even on failure.
-            if ($seedProducer) { $null = Stop-MotifSeedCompiler -RepoRoot $repoRoot }
+        if ($compilerPipe) { $null = Stop-MotifCompilerServer -PipeName $compilerPipe }
+        if (-not $NoProcessSweep) {
+            Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
         }
     }
-    finally { Exit-MotifWorktreeLock -LockHandle $processLock }
+    finally {
+        # This script also runs inside a caller's shell, where a leftover value would look like the caller's choice.
+        $env:UseSharedCompilation = $callerSharedCompilation
+        $env:SharedCompilationId = $callerCompilationId
+        Exit-MotifWorktreeLock -LockHandle $processLock
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "kind": "command",
+  "code": "check",
+  "slug": "check",
+  "title": "Try a Draft on words",
+  "description": "Applies a Draft to a private copy of the project, held in memory on Linux, and says which readings of the named words are gained or lost, which never-forms parse, and what parser work changes. Stores and authorizes nothing.",
+  "usage": [
+    "Usage: motif check \u003Cdraft|proposalId\u003E --project \u003Cfwdata\u003E (--words \u003Cword,word\u003E | --words-file \u003Cpath\u003E) [--never \u003Cword,word\u003E | --never-file \u003Cpath\u003E] [--json]"
+  ],
+  "surface": "Released",
+  "url": "https://motif-docs.pages.dev/reference/commands/check/"
+}

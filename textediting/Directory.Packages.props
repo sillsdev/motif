@@ -5,28 +5,7 @@
 
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <!-- FieldWorks pins Avalonia 11.3.17 (net48 via netstandard2.0); Motif pins Avalonia 12.1.2 (net10.0). -->
-    <AvaloniaV11>11.3.17</AvaloniaV11>
-    <AvaloniaV12>12.1.2</AvaloniaV12>
   </PropertyGroup>
-
-  <!-- Avalonia 12 for every net10.0 flavour; Avalonia 11 for net48 and netstandard2.0. These are item conditions, not
-       properties, so they see the project's final TargetFramework (a single-target project sets it after this file). -->
-  <ItemGroup Condition="$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
-    <PackageVersion Include="Avalonia" Version="$(AvaloniaV12)" />
-    <PackageVersion Include="Avalonia.Headless" Version="$(AvaloniaV12)" />
-    <PackageVersion Include="Avalonia.Skia" Version="$(AvaloniaV12)" />
-    <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaV12)" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="$(AvaloniaV12)" />
-  </ItemGroup>
-  <ItemGroup Condition="!$([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net10.0'))">
-    <PackageVersion Include="Avalonia" Version="$(AvaloniaV11)" />
-    <PackageVersion Include="Avalonia.Headless" Version="$(AvaloniaV11)" />
-    <PackageVersion Include="Avalonia.Skia" Version="$(AvaloniaV11)" />
-    <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaV11)" />
-    <PackageVersion Include="Avalonia.Themes.Fluent" Version="$(AvaloniaV11)" />
-    <PackageVersion Include="Avalonia.Win32.Interoperability" Version="$(AvaloniaV11)" />
-  </ItemGroup>
 
   <!-- libpalaso (ADR 0002) at the host's version, from SilVersions.props (ADR 0034). -->
   <ItemGroup>

@@ -8,7 +8,7 @@
 motif request create --project <fwdata> --kind word --target <word> --label <word> [--note "Please check the plural"]
 ```
 
-`--kind` is `word`, `warning` or `matrix-cell`. `--target` is the word, Warning or cell as the window names it, and `--label` is a short name a person can read. The note is optional, at most 2000 characters, and stays the linguist's own words.
+`--kind` is `word`, `warning` or `matrix-cell`. `--target` is the word, Warning or cell as its report names it, and `--label` is a short name a person can read. The note is optional, at most 2000 characters, and stays the linguist's own words.
 
 A Request is answered when the Proposal that answers it is finalized. It opens again if that Proposal is withdrawn or replaced before anyone decides, and stays answered if the linguist declines it.
 

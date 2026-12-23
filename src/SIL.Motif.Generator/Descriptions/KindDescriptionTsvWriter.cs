@@ -4,9 +4,8 @@ namespace SIL.Motif.Generator.Descriptions;
 
 /// <summary>
 /// Writes <see cref="KindDescription"/> rows in the exact dialect <see cref="KindDescriptionTsvParser"/>
-/// reads: tab-separated, every value double-quoted, CRLF line endings, no BOM — matching
-/// <c>SIL.Motif.Spikes.LabelHarvest</c>'s <c>LabelTsvWriter</c> so the whole manifest family shares one
-/// convention.
+/// reads: tab-separated, every value double-quoted, CRLF line endings, no BOM, the convention the whole
+/// manifest family shares.
 /// </summary>
 public static class KindDescriptionTsvWriter
 {

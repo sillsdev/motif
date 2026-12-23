@@ -49,6 +49,22 @@ public sealed class SavedProjectFileCopier
     internal Func<Task>? AfterFwDataHandleOpened { get; set; }
 
     /// <summary>
+    /// The saved files a capture takes from a project, each with its path relative to the project folder.
+    /// </summary>
+    public static IEnumerable<(string Relative, string Path)> CapturedFiles(string fwDataPath)
+    {
+        var folder = System.IO.Path.GetDirectoryName(fwDataPath)!;
+        yield return (System.IO.Path.GetFileName(fwDataPath), fwDataPath);
+        var store = System.IO.Path.Combine(folder, WritingSystemStore);
+        if (Directory.Exists(store))
+            foreach (var path in Directory.EnumerateFiles(store, "*.ldml", SearchOption.TopDirectoryOnly)
+                         .OrderBy(System.IO.Path.GetFileName, StringComparer.Ordinal))
+                yield return (WritingSystemStore + "/" + System.IO.Path.GetFileName(path), path);
+        foreach (var path in WritingSystemSettingsFiles.Find(folder))
+            yield return ("SharedSettings/" + System.IO.Path.GetFileName(path), path);
+    }
+
+    /// <summary>
     /// Copies <paramref name="sourceFwDataPath"/> and its project's top-level
     /// <c>WritingSystemStore/*.ldml</c> files into <paramref name="destinationDirectory"/>, which is
     /// created if needed. Validates the copied <c>.fwdata</c> is a complete <c>languageproject</c>
@@ -75,30 +91,15 @@ public sealed class SavedProjectFileCopier
             sourceFwDataPath, destinationFwDataPath, AfterFwDataHandleOpened, cancellationToken).ConfigureAwait(false);
         ValidateCompleteLanguageProject(destinationFwDataPath);
 
-        var writingSystemPaths = new List<string>();
-        var sourceWritingSystemFolder = Path.Combine(Path.GetDirectoryName(sourceFwDataPath)!, WritingSystemStore);
-        if (!Directory.Exists(sourceWritingSystemFolder) ||
-            !Directory.EnumerateFiles(sourceWritingSystemFolder, "*.ldml", SearchOption.TopDirectoryOnly).Any())
+        if (!CapturedFiles(sourceFwDataPath).Any(file => file.Relative.StartsWith(WritingSystemStore + "/", StringComparison.Ordinal)))
             throw ProjectWritingSystemsUnavailableException.MissingStore(sourceFwDataPath);
+        var writingSystemPaths = new List<string>();
+        foreach (var (relative, path) in CapturedFiles(sourceFwDataPath).Skip(1))
         {
-            var destinationWritingSystemFolder = Path.Combine(destinationDirectory, WritingSystemStore);
-            Directory.CreateDirectory(destinationWritingSystemFolder);
-            foreach (var sourceLdmlPath in Directory
-                         .EnumerateFiles(sourceWritingSystemFolder, "*.ldml", SearchOption.TopDirectoryOnly)
-                         .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal))
-            {
-                var destinationLdmlPath = Path.Combine(destinationWritingSystemFolder, Path.GetFileName(sourceLdmlPath));
-                await CopyFileAsync(sourceLdmlPath, destinationLdmlPath, null, cancellationToken).ConfigureAwait(false);
-                writingSystemPaths.Add(destinationLdmlPath);
-            }
-        }
-
-        foreach (var sourceSettings in WritingSystemSettingsFiles.Find(Path.GetDirectoryName(sourceFwDataPath)!))
-        {
-            var destinationSettingsFolder = Path.Combine(destinationDirectory, "SharedSettings");
-            Directory.CreateDirectory(destinationSettingsFolder);
-            await CopyFileAsync(sourceSettings, Path.Combine(destinationSettingsFolder, Path.GetFileName(sourceSettings)),
-                null, cancellationToken).ConfigureAwait(false);
+            var destination = Path.Combine(destinationDirectory, relative.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await CopyFileAsync(path, destination, null, cancellationToken).ConfigureAwait(false);
+            if (relative.StartsWith(WritingSystemStore + "/", StringComparison.Ordinal)) writingSystemPaths.Add(destination);
         }
 
         return new SavedProjectFilesCopy(new PrivateProjectCopy(destinationFwDataPath), writingSystemPaths, sourceLastWriteUtc);

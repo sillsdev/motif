@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "keyboard-shortcuts",
-  "slug": "keyboard-shortcuts",
-  "title": "Keyboard Shortcuts",
-  "description": "Inside text inputs, Ctrl\u002BC/X/V and Ctrl\u002BZ/Y use the control\u0027s own copy, cut, paste, undo and redo. Elsewhere, Ctrl\u002BC copies selected text or the focused word, Ctrl\u002BV does nothing, Ctrl\u002BZ undoes the last staging action, and Ctrl\u002BY redoes it; on macOS use \u2318, with \u2318\u002BShift\u002BZ also redoing. Letter shortcuts work when focus is outside text entry. In Words, A, D and U stage an opinion for the focused analysis. In Texts, Enter keeps the focused word\u0027s analysis, Shift\u002BEnter keeps it at all the places like this one, Tab moves to the next word without an approved analysis, and Shift\u002BF10 opens the word\u0027s opinion tiles. See Passage. In Texts, Up and Down focus the first word on the previous or next line, Page Up and Page Down move by a screen of visible lines, and Home and End focus the first or last line of the Text. For the available display choices, see Settings.",
-  "url": "https://motif-docs.pages.dev/guide/keyboard-shortcuts/"
-}

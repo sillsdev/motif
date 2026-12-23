@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "texts",
-  "slug": "texts",
-  "title": "Texts",
-  "description": "Texts shows the reader and the current Selection in Sources and Passage. Open the side panel to inspect Paratext Source metadata or choose FieldWorks Texts. Check the FieldWorks Texts to include in the current Selection, then choose a Text in the reader to open its Passage and available analyses. Opening Texts does not start a parse.",
-  "url": "https://motif-docs.pages.dev/guide/texts/"
-}

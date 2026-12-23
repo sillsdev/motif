@@ -16,7 +16,7 @@ motif reopen --proposal <id> --project <project> [--draft <name>] --json
 
 ## What it prints
 
-The Proposal's id, the name of its Draft and how many changes it holds. In the window, **Reopen** on a closed card on **Proposals** does the same. Try the Proposal again before applying it.
+The Proposal's id, the name of its Draft and how many changes it holds. Try the Proposal again before applying it.
 
 ## Related commands
 

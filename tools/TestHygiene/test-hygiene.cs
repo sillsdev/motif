@@ -352,8 +352,8 @@ internal static class TestHygiene
             "Install is called once from the ProcessWritingSystemRepositoryInitializer module initializer at test-host start, so child processes inherit it and no test writes it"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/ProcessWritingSystemRepository.cs", "Environment.SetEnvironmentVariable(MotifSettings.UserDataHome",
             "Install is called once from the ProcessWritingSystemRepositoryInitializer module initializer at test-host start, so child processes inherit it and no test writes it"),
-        new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "Environment.SetEnvironmentVariable(variable, RunRoot)",
-            "installs MOTIF_TEMP_ROOT once at module load so child processes inherit RunRoot (and OS temp vars only during a coverage-map build)"),
+        new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "Environment.SetEnvironmentVariable(MotifSettings.TempRoot, RunRoot)",
+            "installs MOTIF_TEMP_ROOT once at module load so child processes inherit RunRoot"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, value)",
             "the one scoped writer of a non-Motif variable, for a test of what a child process or the process environment carries; it throws for a Motif setting"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestProcessEnvironment.cs", "Environment.SetEnvironmentVariable(name, previous)",
@@ -405,7 +405,7 @@ internal static class TestHygiene
         new("src/SIL.Motif.Projection/ProjectWritingSystemsUnavailableException.cs", "Path.GetDirectoryName(Path.GetFullPath(fwDataPath))",
             "Projection is referenced by Host, so it sits below Host and cannot reach MachineScope"),
         new("tests/SIL.Motif.Tests.Contract/TestInfrastructure/TestTempDirectoryTests.cs", "Path.GetFullPath(Path.GetTempPath())",
-            "verifies TestTempDirectory leaves the process's Path.GetTempPath() at OriginalTempPath unless a coverage-map build is active"),
+            "verifies TestTempDirectory leaves the process's Path.GetTempPath() at OriginalTempPath"),
         new("tests/SIL.Motif.Tests.Support/TestFixtures/TestTempDirectory.cs", "OriginalTempPath = Path.GetFullPath(Path.GetTempPath());",
             "captures the real OS temp path at startup so RunRoot, dead-root sweep and outside-leak checks inspect the system temp folder"),
         new("tests/SIL.Motif.Tests.Worker/Worker/MachineScopeTempRootTests.cs", "Assert.Equal(Path.GetTempPath(), MachineScope.TempRoot);",
@@ -618,9 +618,6 @@ internal static class TestHygiene
         ("tests/SIL.Motif.Tests.Worker/Worker/UnixWorkerMutexTests.cs",
             ["Task.Delay(1);"],
             "polling and brief critical-section hold for cross-process Unix flock mutex contention testing"),
-        ("tests/SIL.Motif.Tests.Support/TestFixtures/CoverageMapRecorder.cs",
-            ["Thread.Sleep(20);"],
-            "short backoff retry when another parallel test process holds the shared coverage map file"),
         ("tests/SIL.Motif.Tests.Support/TestFixtures/FixtureDiskCache.cs",
             ["Thread.Sleep(200);"],
             "bounded backoff retry while another test process builds or locks the fixture disk cache"),
@@ -685,7 +682,7 @@ internal static class TestHygiene
         "src/|!src/SIL.Motif.Host/MotifDataPaths.cs|!src/SIL.Motif.Host/Platform/InstallLayout.cs";
 
     private static readonly Regex DataPathLiteral = new(
-        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|after-grammars|affected-screen|affected-screen-cache|pangloss-invocations|pending-release|missing-projects|entry-owners|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""");
+        """(?:"(?:assessment-runs|assessment-sources|baselines|captures|affected-screen|affected-screen-cache|pangloss-invocations|pending-release|missing-projects|entry-owners|motif\.db|tunnel-processes|default-proposal-checks\.json|scripture-local\.json|installation-id|realizes-parse-index|SIL\.Motif\.Trial|\.trial-exports|\.review-readings|\.review-inputs|\.review-before|\.review-evidence|\.job-inputs|\.motif-backups|\.motif-restore)"|"SIL"\s*,\s*"Motif")""");
 
     private static readonly Regex IdentityImport = new(
         @"EntryPoint\s*=\s*""(?:statx|l?f?stat(?:\$INODE64)?|SystemNative_[LF]?Stat|GetFileInformationByHandle(?:Ex)?|f?stat(?:at)?(?:64)?)""");
@@ -921,7 +918,7 @@ internal static class TestHygiene
 
             if (path != WaitFixtureFile &&
                 !path.StartsWith("tests/FakePanGloss/", StringComparison.Ordinal) &&
-                !path.StartsWith("tests/LockHolder/", StringComparison.Ordinal))
+                !path.StartsWith("tests/TestHelper/", StringComparison.Ordinal))
             {
                 foreach (Match sleep in TestSleep.Matches(line))
                 {

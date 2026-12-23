@@ -21,7 +21,7 @@ function Assert-Throws([scriptblock] $Action, [string] $Pattern, [string] $Messa
 
 $root = Join-Path ([IO.Path]::GetTempPath()) "motif-pinned-inputs-$([guid]::NewGuid().ToString('N'))"
 $saved = @{}
-foreach ($name in 'MOTIF_PINNED_INPUT_CACHE', 'MOTIF_TEST_CONFORMANCE', 'MOTIF_SYNTHETIC_SAMPLES', 'MOTIF_BUILD_SEED', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY') {
+foreach ($name in 'MOTIF_PINNED_INPUT_CACHE', 'MOTIF_TEST_CONFORMANCE', 'MOTIF_SYNTHETIC_SAMPLES', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY') {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
     [Environment]::SetEnvironmentVariable($name, $null)
 }
@@ -53,6 +53,10 @@ try {
     $null = Install 'one' 3> $null
     Assert-True ((Get-Content -LiteralPath (Join-Path $first 'a/data') -Raw) -eq 'pinned') 'a damaged worktree copy is replaced from the cache'
     Assert-True ((Count-Fills) -eq 1) 'replacing it needs no fill'
+
+    # Without a target the set is read from the cache itself.
+    $read = { Install-MotifPinnedInput -Set 'set' -Key 'pin' -Verify $verify -Fill $fill }
+    Assert-True ((& $read) -eq $entry -and (Count-Fills) -eq 1) 'a set read in place is the cache entry'
 
     # Wrong checksum in the cache.
     Set-Content -LiteralPath (Join-Path $entry 'a/data') -Value 'damaged' -NoNewline
@@ -199,7 +203,6 @@ while ($true) {
 
         if (-not $IsWindows) {
             $env:MOTIF_TEST_CONFORMANCE = $null
-            $env:MOTIF_BUILD_SEED = '0'
             $env:NO_PROXY = $null
             $env:HTTPS_PROXY = $env:HTTP_PROXY = $address
             $clock.Restart()
@@ -247,7 +250,7 @@ while ($true) {
     $both = 'conformance fixture,synthetic samples'
     Assert-True ((Needs @{}) -eq $both) 'a full run reads both sets'
     Assert-True ((Needs @{ Project = 'SIL.Motif.Tests.LibLcm' }) -eq 'synthetic samples') 'LibLcm reads the samples'
-    Assert-True ((Needs @{ Project = 'SIL.Motif.Tests.Commands' }) -eq 'conformance fixture') 'Commands reads the fixture'
+    Assert-True ((Needs @{ Project = 'SIL.Motif.Tests.Commands' }) -eq $both) 'Commands reads the fixture, and the samples through its motif check tests'
     Assert-True ((Needs @{ Filter = 'FullyQualifiedName~SyntheticBantuSampleTests' }) -eq 'synthetic samples') 'a class filter'
     Assert-True ((Needs @{ Filter = 'FullyQualifiedName~ConformanceProjectFixtureTests|Name=SyntheticSampleWordsParseThroughMotifAssess' }) -eq $both) 'a filter of two names'
     Assert-True ((Needs @{ Filter = 'FullyQualifiedName~NoSuchThing' }) -eq '') 'an unrelated filter reads neither'

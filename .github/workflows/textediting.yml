@@ -1,7 +1,7 @@
 name: textediting
 
-# The gate of textediting/, SIL.TextEditing (textediting/docs/adr/0034, ADR 0092): both Avalonia lines, the net10.0 and net48 tests of
-# SIL.TextEditing.sln, and a native AOT publish. Motif's own matrix and test.ps1 do not run these. This file moves out with the folder.
+# The gate of textediting/, SIL.TextEditing (textediting/docs/adr/0034): the net10.0 and net48 tests of SIL.TextEditing.sln and a
+# native AOT publish of fwmd. Motif's own matrix and test.ps1 do not run these. This file moves out with the folder.
 # It also runs when a file the folder imports changes: the shared-settings file and SilVersions.props.
 
 permissions:
@@ -67,10 +67,10 @@ jobs:
       - name: Show the Pandoc version
         run: pandoc --version
 
-      - name: Build everything (libraries, tests, samples)
+      - name: Build everything (libraries, tests, tools)
         run: dotnet build SIL.TextEditing.sln -c Release
 
-      # Each test project targets net48 (Avalonia 11.3.17 through netstandard2.0) and net10.0 (Avalonia 12), except the second-dispatcher tests, which are net10.0 only.
+      # Each test project targets net48, against the netstandard2.0 libraries, and net10.0.
       - name: Test both target frameworks
         env:
           PANDOC_VERSION: 3.9.0.2
@@ -94,16 +94,19 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # Warnings are errors, so a trim or AOT warning in either library fails the publish.
-      - name: Publish a net10.0 app that references both libraries with NativeAOT
-        run: dotnet publish tests/AotCheck/AotCheck.csproj -c Release -r win-x64
-
-      # Run the published exe: it exercises libpalaso (SLDR init and JSON parsing), which trimming can break silently.
-      - name: Run the published app
-        run: bin/AotCheck/Release/net10.0/win-x64/publish/AotCheck.exe
-
+      # Warnings are errors, so a trim or AOT warning in fwmd or the libraries it references fails the publish.
       - name: Publish fwmd with NativeAOT
         run: dotnet publish tools/fwmd/fwmd.csproj -c Release -r win-x64 -p:FwmdAot=true
 
-      - name: Check the published fwmd help
-        run: bin/fwmd/Release/net10.0/win-x64/publish/fwmd.exe --help
+      # A conversion, not --help: only running the reader and the writer shows that the trimmed native code works.
+      - name: Convert a conformance case with the published fwmd
+        shell: pwsh
+        run: |
+          $case = Get-Content tests/conformance/03-escapes.json -Raw | ConvertFrom-Json |
+              Where-Object name -CEQ 'reading takes underscore emphasis, an asterisk bullet and a plus bullet'
+          if (-not $case) { throw 'The conformance case is missing.' }
+          $sample = Join-Path $env:RUNNER_TEMP 'sample.md'
+          Set-Content $sample $case.markdown -NoNewline
+          $written = ((& bin/fwmd/Release/net10.0/win-x64/publish/fwmd.exe format $sample) -join "`n") + "`n"
+          if ($LASTEXITCODE -ne 0) { throw "fwmd exited $LASTEXITCODE." }
+          if ($written -cne $case.canonical) { throw "fwmd wrote:`n$written" }

@@ -12,19 +12,19 @@ function parsimonyRecipeCodes() {
 const guideSections = [
 	{
 		title: 'Get started',
-		pages: ['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
+		pages: ['what-is-motif', 'install', 'open-a-project', 'default-selection', 'building-a-grammar'],
 	},
 	{
-		title: 'Pages of the window',
-		pages: ['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes'],
+		title: 'Review and explain',
+		pages: ['proposals', 'ask-claude', 'grammar-guide', 'sources', 'why-this-analysis', 'warnings', 'settings'],
 	},
 	{
 		title: 'Everyday tasks',
-		pages: ['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
+		pages: ['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
 	},
 	{
 		title: 'Concepts',
-		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
+		pages: ['baseline', 'assessment', 'pangloss', 'text-coverage', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	},
 	{
 		title: 'AI assistants',
@@ -54,7 +54,7 @@ const learnSidebarOrder = [
 	'working-with-an-ai-consultant',
 ];
 const learnOrderByCode = new Map(learnSidebarOrder.map((slug, index) => [`learn/${slug}`, index]));
-const homeFeatureCodes = ['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes'];
+const homeFeatureCodes = ['proposals', 'review-a-proposal', 'why-this-analysis', 'warnings', 'query-a-corpus', 'grammar-guide'];
 const sampleIdByLearnPrefix = new Map([['turkish', 'synthetic-turkic']]);
 
 function yamlString(value) {
@@ -142,37 +142,16 @@ function entrySiteRoute(entry, siteRoot, locale) {
 		const prefix = {
 			command: '/reference/commands/',
 			term: '/reference/terms/',
-			ui: '/reference/controls/',
 		}[entry.kind];
 		if (prefix && route.startsWith(prefix)) {
-			relativePath = `reference/${entry.kind === 'ui' ? 'controls' : `${entry.kind}s`}/${segment(route.slice(prefix.length, -1))}.md`;
+			relativePath = `reference/${entry.kind}s/${segment(route.slice(prefix.length, -1))}.md`;
 		}
 	}
 	if (!relativePath) throw new Error(`Help entry URL does not match its kind: ${entry.kind} ${entry.code}`);
 	return { relativePath, href: url.pathname };
 }
 
-function publicWalkthroughAsset(id, asset) {
-	return `/walkthroughs/${id}/${asset.replaceAll('\\', '/')}`;
-}
-
-function walkPath(root, id, asset) {
-	const walkRoot = path.resolve(root, id);
-	const target = path.resolve(walkRoot, asset);
-	if (!target.startsWith(`${walkRoot}${path.sep}`)) throw new Error(`Walkthrough asset escapes its directory: ${asset}`);
-	return target;
-}
-
-function resolveHelpTarget(kind, code, entries, walkthroughs, unknownLinks) {
-	if (kind === 'shot') {
-		const [id, stepId, ...rest] = code.split('/');
-		if (!id || !stepId || rest.length) return null;
-		const manifest = walkthroughs.get(id);
-		const step = manifest?.steps.find((candidate) => candidate.id === stepId);
-		if (!step) return null;
-		return publicWalkthroughAsset(id, step.screenshot);
-	}
-
+function resolveHelpTarget(kind, code, entries, unknownLinks) {
 	// CommonMark forbids spaces in a link target, so multi-word codes arrive percent-encoded, as HelpCatalog expects.
 	const entryKind = kind === 'cmd' ? 'command' : kind;
 	code = decodeURIComponent(code);
@@ -186,24 +165,20 @@ function resolveHelpTarget(kind, code, entries, walkthroughs, unknownLinks) {
 	return entryUrlPath(entry);
 }
 
-function rewriteHelpLinks(markdown, entries, walkthroughs, unknownLinks) {
-	const withScreenshots = markdown.replace(/!\[([^\]]*)\]\(shot:([^)]+)\)/g, (_, alt, code) => {
-		const target = resolveHelpTarget('shot', code, entries, walkthroughs);
-		return target ? `![${alt}](${target})` : alt;
-	});
-	return withScreenshots.replace(/(!?\[[^\]]*\]\()((?:cmd|term|ui|guide):[^)]+)(\))/g, (_, prefix, target, suffix) => {
+function rewriteHelpLinks(markdown, entries, unknownLinks) {
+	return markdown.replace(/(!?\[[^\]]*\]\()((?:cmd|term|guide):[^)]+)(\))/g, (_, prefix, target, suffix) => {
 		const colon = target.indexOf(':');
-		const destination = resolveHelpTarget(target.slice(0, colon), target.slice(colon + 1), entries, walkthroughs, unknownLinks);
+		const destination = resolveHelpTarget(target.slice(0, colon), target.slice(colon + 1), entries, unknownLinks);
 		return `${prefix}${destination}${suffix}`;
 	});
 }
 
-export function validateHelpLinks(entries, walkthroughs = new Map()) {
+export function validateHelpLinks(entries) {
 	const unknownLinks = [];
 	for (const entry of entries) {
 		if (typeof entry.helpPage !== 'string') continue;
 		const entryUnknownLinks = [];
-		rewriteHelpLinks(entry.helpPage, entries, walkthroughs, entryUnknownLinks);
+		rewriteHelpLinks(entry.helpPage, entries, entryUnknownLinks);
 		unknownLinks.push(...entryUnknownLinks.map((message) => `${entry.kind} ${entry.code}: ${message}`));
 	}
 	return unknownLinks;
@@ -230,14 +205,14 @@ function rewriteDeveloperLinks(markdown, sourcePath, docsRoot, includedDocs, rep
 	});
 }
 
-async function writeHelpPages({ contentRoot, locale, entries, siteRoot, walkthroughs }) {
+async function writeHelpPages({ contentRoot, locale, entries, siteRoot }) {
 	for (const entry of entries.filter((candidate) => candidate.kind !== 'guide')) {
 		if (entry.helpPage !== null && typeof entry.helpPage !== 'string') {
 			throw new Error(`Help entry has invalid Help page content: ${entry.kind} ${entry.code}`);
 		}
 		const route = entrySiteRoute(entry, siteRoot, locale);
 		const markdown = stripFrontmatterAndComments(entry.helpPage ?? '');
-		const body = stripDuplicateTitle(rewriteHelpLinks(markdown, entries, walkthroughs), entry.title);
+		const body = stripDuplicateTitle(rewriteHelpLinks(markdown, entries), entry.title);
 		const content = `${frontmatter(entry.title, entry.description)}${entry.kind === 'command' ? commandMetadata(entry) : ''}${body || entry.description}\n`;
 		const localeRoot = locale === 'en' ? contentRoot : path.join(contentRoot, locale);
 		const destination = path.join(localeRoot, ...route.relativePath.split('/'));
@@ -246,7 +221,7 @@ async function writeHelpPages({ contentRoot, locale, entries, siteRoot, walkthro
 	}
 }
 
-async function writeGuidePages({ contentRoot, locale, entries, siteRoot, walkthroughs }) {
+async function writeGuidePages({ contentRoot, locale, entries, siteRoot }) {
 	const guideEntries = entries.filter((entry) => entry.kind === 'guide');
 	const guideByCode = new Map(guideEntries.map((entry) => [entry.code, entry]));
 	const outlineCodes = new Set();
@@ -264,7 +239,7 @@ async function writeGuidePages({ contentRoot, locale, entries, siteRoot, walkthr
 		const route = entrySiteRoute(entry, siteRoot, locale);
 		if (!route.relativePath.startsWith('guide/')) throw new Error(`Guide entry URL is not a Guide route: ${entry.code}`);
 		const markdown = stripFrontmatterAndComments(entry.helpPage);
-		const body = stripDuplicateTitle(rewriteHelpLinks(markdown, entries, walkthroughs), entry.title);
+		const body = stripDuplicateTitle(rewriteHelpLinks(markdown, entries), entry.title);
 		const localeRoot = locale === 'en' ? contentRoot : path.join(contentRoot, locale);
 		const destination = path.join(localeRoot, ...route.relativePath.split('/'));
 		await mkdir(path.dirname(destination), { recursive: true });
@@ -287,7 +262,7 @@ async function writeGuidePages({ contentRoot, locale, entries, siteRoot, walkthr
 		const route = entrySiteRoute(entry, siteRoot, locale);
 		if (!route.relativePath.startsWith('learn/')) throw new Error(`Learn entry URL is not a Learn route: ${entry.code}`);
 		const markdown = stripFrontmatterAndComments(entry.helpPage);
-		const body = stripDuplicateTitle(rewriteHelpLinks(markdown, entries, walkthroughs), entry.title);
+		const body = stripDuplicateTitle(rewriteHelpLinks(markdown, entries), entry.title);
 		const localeRoot = locale === 'en' ? contentRoot : path.join(contentRoot, locale);
 		const destination = path.join(localeRoot, ...route.relativePath.split('/'));
 		await mkdir(path.dirname(destination), { recursive: true });
@@ -435,82 +410,6 @@ async function writeSamplesPage({ samplesRoot, samplesOut, contentRoot, publicRo
 	return sampleIds.length;
 }
 
-async function listWalkthroughDirectories(root) {
-	try {
-		const directManifest = path.join(root, 'manifest.json');
-		await readFile(directManifest, 'utf8');
-		return [{ directory: root, id: path.basename(root) }];
-	} catch (error) {
-		if (error.code !== 'ENOENT') throw error;
-	}
-	const entries = await readdir(root, { withFileTypes: true }).catch((error) => error.code === 'ENOENT' ? [] : Promise.reject(error));
-	return entries.filter((entry) => entry.isDirectory()).map((entry) => ({ directory: path.join(root, entry.name), id: entry.name })).sort((a, b) => a.id.localeCompare(b.id));
-}
-
-function validateWalkthrough(manifest, directoryId) {
-	if (manifest.id !== directoryId || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(manifest.id)) {
-		throw new Error(`Invalid Walkthrough id: ${manifest.id}`);
-	}
-	if (!manifest.locale || !manifest.title || !manifest.description || !Array.isArray(manifest.steps) || !manifest.steps.length) {
-		throw new Error(`Incomplete Walkthrough manifest: ${manifest.id}`);
-	}
-	const stepIds = new Set();
-	for (const step of manifest.steps) {
-		if (!step.id || stepIds.has(step.id) || !step.caption || !step.screenshot || !step.annotated || !Array.isArray(step.callouts)) {
-			throw new Error(`Invalid Walkthrough step in ${manifest.id}`);
-		}
-		stepIds.add(step.id);
-	}
-	if (manifest.clip !== null && (!manifest.clip || !manifest.clip.webm || !manifest.clip.mp4 || !manifest.clip.webp || !manifest.clip.poster)) {
-		throw new Error(`Invalid Walkthrough clip in ${manifest.id}`);
-	}
-}
-
-async function copyWalkthroughAssets({ walkthroughRoot, item, manifest, publicRoot }) {
-	const destinationRoot = path.join(publicRoot, 'walkthroughs', manifest.id);
-	await mkdir(destinationRoot, { recursive: true });
-	const assets = new Set();
-	for (const step of manifest.steps) {
-		assets.add(step.screenshot);
-		assets.add(step.annotated);
-	}
-	if (manifest.clip) {
-		Object.values(manifest.clip).forEach((asset) => assets.add(asset));
-	}
-	assets.add(`captions.${manifest.locale}.vtt`);
-	for (const asset of assets) {
-		const source = item.directory === walkthroughRoot && item.id === manifest.id
-			? path.join(item.directory, asset)
-			: walkPath(walkthroughRoot, manifest.id, asset);
-		const destination = path.join(destinationRoot, asset);
-		await mkdir(path.dirname(destination), { recursive: true });
-		await copyFile(source, destination);
-	}
-}
-
-async function writeWalkthroughPages({ walkthroughRoot, contentRoot, dataRoot, publicRoot }) {
-	const walkthroughs = new Map();
-	const items = await listWalkthroughDirectories(walkthroughRoot);
-	for (const item of items) {
-		const manifestPath = path.join(item.directory, 'manifest.json');
-		const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-		validateWalkthrough(manifest, item.id);
-		walkthroughs.set(manifest.id, manifest);
-		await copyWalkthroughAssets({ walkthroughRoot, item, manifest, publicRoot });
-		const dataDirectory = path.join(dataRoot, manifest.id);
-		await mkdir(dataDirectory, { recursive: true });
-		await writeFile(path.join(dataDirectory, 'manifest.json'), JSON.stringify(manifest, null, 2));
-		const pageLocaleRoot = manifest.locale === 'en' ? contentRoot : path.join(contentRoot, manifest.locale);
-		const destination = path.join(pageLocaleRoot, 'guide', 'walkthroughs', `${manifest.id}.mdx`);
-		await mkdir(path.dirname(destination), { recursive: true });
-		const componentPath = '../../../../components/Walkthrough.astro';
-		const dataPath = `../../../../data/walkthroughs/${manifest.id}/manifest.json`;
-		const page = `${frontmatter(manifest.title, manifest.description, 1000)}import Walkthrough from '${componentPath}';\nimport manifest from '${dataPath}';\n\n<Walkthrough manifest={manifest} assetBase="/walkthroughs/${manifest.id}" />\n`;
-		await writeFile(destination, page);
-	}
-	return walkthroughs;
-}
-
 async function writeDeveloperDocs({ repository, docsRoot, contentRoot }) {
 	// ADRs stay on GitHub: they record how decisions were reached, which is not what a site reader came for.
 	const rootEntries = await readdir(docsRoot, { withFileTypes: true });
@@ -543,7 +442,7 @@ async function cleanGeneratedPaths(paths) {
 // Reads a Help export: a `help --all --json` file, or the repository's golden folder, where `_envelope.json` holds the
 // top-level fields and each entry is its own `<kind>/<code>.json` file; the `helpPage` is read from the Help content
 // root, `<locale>/<kind folder>/<slug>.md`, because the golden does not copy the pages.
-const helpKindFolders = { command: 'commands', ui: 'ui', term: 'terms', guide: 'guide' };
+const helpKindFolders = { command: 'commands', term: 'terms', guide: 'guide' };
 export async function readHelpExport(helpExportPath, helpRoot) {
 	if (!(await stat(helpExportPath)).isDirectory()) return JSON.parse(await readFile(helpExportPath, 'utf8'));
 	const helpExport = JSON.parse(await readFile(path.join(helpExportPath, '_envelope.json'), 'utf8'));
@@ -559,7 +458,7 @@ export async function readHelpExport(helpExportPath, helpRoot) {
 	return helpExport;
 }
 
-export async function syncSiteContent({ repository, site, helpExportPath, helpRoot, walkthroughRoot, docsRoot, apiXmlPath, samplesRoot, samplesOut }) {
+export async function syncSiteContent({ repository, site, helpExportPath, helpRoot, docsRoot, apiXmlPath, samplesRoot, samplesOut }) {
 	const contentRoot = path.join(site, 'src', 'content', 'docs');
 	const publicRoot = path.join(site, 'public');
 	const helpExport = await readHelpExport(helpExportPath, helpRoot);
@@ -568,14 +467,11 @@ export async function syncSiteContent({ repository, site, helpExportPath, helpRo
 	const generatedPaths = [
 		path.join(contentRoot, 'reference', 'commands'),
 		path.join(contentRoot, 'reference', 'terms'),
-		path.join(contentRoot, 'reference', 'controls'),
 		path.join(contentRoot, 'reference', 'api'),
 		path.join(contentRoot, 'guide'),
 		path.join(localeRoot, 'learn'),
 		path.join(localeRoot, 'samples'),
 		path.join(contentRoot, 'developers'),
-		path.join(site, 'src', 'data', 'walkthroughs'),
-		path.join(publicRoot, 'walkthroughs'),
 		path.join(publicRoot, 'downloads', 'samples'),
 	];
 	await cleanGeneratedPaths(generatedPaths);
@@ -592,14 +488,8 @@ export async function syncSiteContent({ repository, site, helpExportPath, helpRo
 		seenEntries.add(key);
 		entrySiteRoute(entry, helpExport.siteRoot, helpExport.locale);
 	}
-	const walkthroughs = await writeWalkthroughPages({
-		walkthroughRoot,
-		contentRoot,
-		dataRoot: path.join(site, 'src', 'data', 'walkthroughs'),
-		publicRoot,
-	});
-	await writeHelpPages({ contentRoot, locale: helpExport.locale, entries: helpExport.entries, siteRoot: helpExport.siteRoot, walkthroughs });
-	const learn = await writeGuidePages({ contentRoot, locale: helpExport.locale, entries: helpExport.entries, siteRoot: helpExport.siteRoot, walkthroughs });
+	await writeHelpPages({ contentRoot, locale: helpExport.locale, entries: helpExport.entries, siteRoot: helpExport.siteRoot });
+	const learn = await writeGuidePages({ contentRoot, locale: helpExport.locale, entries: helpExport.entries, siteRoot: helpExport.siteRoot });
 	const dataRoot = path.join(site, 'src', 'data');
 	await mkdir(dataRoot, { recursive: true });
 	await writeFile(path.join(dataRoot, 'guide-features.json'), `${JSON.stringify(learn.features, null, 2)}\n`);
@@ -620,5 +510,5 @@ export async function syncSiteContent({ repository, site, helpExportPath, helpRo
 	const apiPage = path.join(contentRoot, 'reference', 'api', 'index.md');
 	await mkdir(path.dirname(apiPage), { recursive: true });
 	await writeFile(apiPage, `${frontmatter('API Reference', 'Public contract types generated from XML documentation comments.')}${apiMarkdown}`);
-	return { entries: helpExport.entries.length, walkthroughs: walkthroughs.size, learnLessons: learn.learnLessons, samples };
+	return { entries: helpExport.entries.length, learnLessons: learn.learnLessons, samples };
 }

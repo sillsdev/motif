@@ -55,7 +55,7 @@ namespace SIL.TextEditing.LCModel.Tests
         static ITsTextProps LoadBack(ITsString tss)
         {
             Assert.True(LiblcmOracle.LoadsString(tss), "liblcm cannot load the string the adapter built");
-            return TsStringClipboard.FromXml(TsStringClipboard.ToXml(tss, H), H).get_Properties(0);
+            return LiblcmOracle.FromXml(LiblcmOracle.ToXml(tss)).get_Properties(0);
         }
 
         // ---- a property liblcm refuses by number ----------------------------------------------------------------------------------------
@@ -376,45 +376,6 @@ namespace SIL.TextEditing.LCModel.Tests
             Assert.Equal(1, back.GetIntPropValues(Rtl, out _));
             Assert.Equal(-1, paragraph.Props.IntProps[Rtl].Value);   // the bag is untouched
         }
-        [Fact]
-        public void A_copied_fragment_loads_back_without_the_refused_property()
-        {
-            var p = new Paragraph { Runs = new RunList(new[] { RunWith(160) }), DefaultWs = "en" };
-            var dropped = new List<DroppedProperty>();
-            var xml = TsStringClipboard.FragmentToXml(new[] { p }, H, onDropped: dropped.Add);
-            Assert.Single(dropped);
-            TsStringClipboard.FromXml(xml, H);
-        }
-
-        [Fact]
-        public void A_copied_fragment_reports_the_index_into_its_joined_runs_and_no_paragraph()
-        {
-            var first = new Paragraph { Runs = new RunList(new[] { new Run { Text = "a", Ws = "en" } }), DefaultWs = "en" };
-            var second = new Paragraph { Runs = new RunList(new[] { new Run { Text = "b", Ws = "en" }, RunWith(Bold, VarEnum, 9) }), DefaultWs = "en" };
-            var dropped = new List<DroppedProperty>();
-            var xml = TsStringClipboard.FragmentToXml(new[] { first, second }, H, onDropped: dropped.Add);
-            var d = Assert.Single(dropped);
-            // Runs: "a", the separator, "b", "cell": the refused value is on the fourth.
-            Assert.Equal((3, (int?)null), (d.RunIndex, d.ParagraphIndex));
-            TsStringClipboard.FromXml(xml, H);
-        }
-
-        [Fact]
-        public void The_clipboard_form_reports_what_a_copy_leaves_out_and_still_writes_a_loadable_payload()
-        {
-            var form = new TsStringClipboardForm(H);
-            var fragment = new[] { new Paragraph { Runs = new RunList(new[] { RunWith(152), RunWith(Bold, VarEnum, 5) }), DefaultWs = "en" } };
-
-            Assert.NotNull(form.Write(fragment));   // no callback: dropped silently
-            var dropped = new List<DroppedProperty>();
-            form.OnDropped = dropped.Add;
-            var xml = (string)form.Write(fragment)!;
-            Assert.Equal(new[] { 3, 152 }, dropped.Select(d => d.Number).OrderBy(n => n));
-            Assert.All(dropped, d => Assert.Null(d.ParagraphIndex));
-            TsStringClipboard.FromXml(xml, H);
-            Assert.Null(form.Write(new Paragraph[0]));
-        }
-
         // ---- every swept failure, through the adapter -----------------------------------------------------------------------------------
 
         [Fact]

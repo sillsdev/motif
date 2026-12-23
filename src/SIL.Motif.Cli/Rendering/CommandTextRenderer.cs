@@ -151,6 +151,7 @@ public static class CommandTextRenderer
             WarningsResponse r => RenderWarnings(r),
             ProposalDifferenceProduceResponse r => RenderProposalDifference(r),
             ActivitySummary r => RenderActivity(r),
+            CheckResponse r => CheckText.Render(r),
             ObjectUsesResponse r => RenderUses(r),
             InspectResponse r => RenderInspect(r),
             WordTraceResponse r => RenderTrace(r),

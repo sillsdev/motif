@@ -61,7 +61,7 @@ internal static class AutonomousTrialGate
     internal static bool LiveMatchesBaseline(LcmCache live, SIL.Motif.Contract.Baselines.BaselineToken baseline) =>
         baseline.ProjectionVersion == BaselineSemanticDigest.ProjectionVersion &&
         baseline.ProjectIdentity == live.LangProject.Guid.ToString("D") &&
-        baseline.SemanticSnapshotDigest == BaselineSemanticDigest.Compute(live);
+        LoadedProjectDigest.Matches(live, baseline);
 
     private static string NotCurrentReason(TrialJobListing job, bool proposalEdited, Freshness freshness)
     {

@@ -12,10 +12,10 @@ import { syncSiteContent, validateHelpLinks } from '../scripts/sync-core.mjs';
 const execFileAsync = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const guideSections = [
-	['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
-	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'keyboard-shortcuts', 'settings', 'why-this-analysis', 'timing', 'warnings', 'review-changes'],
-	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
-	['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
+	['what-is-motif', 'install', 'open-a-project', 'default-selection', 'building-a-grammar'],
+	['proposals', 'ask-claude', 'grammar-guide', 'sources', 'why-this-analysis', 'warnings', 'settings'],
+	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
+	['baseline', 'assessment', 'pangloss', 'text-coverage', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs'],
 	['encoding/workflow', 'encoding/mechanism-ladder', 'encoding/stem-names', 'encoding/ask-the-linguist', 'encoding/suffix-prefix-slots', 'encoding/conditioned-allomorphs', 'encoding/feature-conditioned-slots', 'encoding/nasal-assimilation', 'encoding/no-inflection', 'encoding/archiphonemes', 'encoding/feature-rules', 'encoding/phonological-rules'],
 	['ai-assistants', 'parsimony-findings', ...JSON.parse(readFileSync(
@@ -84,7 +84,7 @@ async function builtCliPath() {
 	return available[0] ?? null;
 }
 
-test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => {
+test('sync builds catalog, API, and Developer pages', async (t) => {
 	const root = await mkdtemp(path.join(os.tmpdir(), 'motif-site-'));
 	t.after(() => rm(root, { recursive: true, force: true }));
 
@@ -92,7 +92,6 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	const site = path.join(repository, 'site');
 	const helpRoot = path.join(repository, 'help');
 	const help = path.join(helpRoot, 'en');
-	const walks = path.join(root, 'walks');
 	const docs = path.join(repository, 'docs');
 	const samples = path.join(repository, 'samples');
 	const sampleBuild = path.join(root, 'sample-build');
@@ -100,14 +99,11 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 
 	await mkdir(path.join(help, 'commands'), { recursive: true });
 	await mkdir(path.join(help, 'terms'), { recursive: true });
-	await mkdir(path.join(help, 'ui'), { recursive: true });
 	await mkdir(path.join(help, 'guide', 'agents'), { recursive: true });
 	await mkdir(path.join(help, 'guide', 'learn'), { recursive: true });
 	await mkdir(path.join(docs, 'adr'), { recursive: true });
 	await mkdir(path.join(samples, 'synthetic-turkic'), { recursive: true });
 	await mkdir(sampleBuild, { recursive: true });
-	await mkdir(path.join(walks, 'open-project'), { recursive: true });
-	await mkdir(path.join(walks, 'open-project', 'steps'), { recursive: true });
 	const exportedHelp = {
 		locale: 'en',
 		siteRoot: 'https://motif-docs.pages.dev',
@@ -118,7 +114,7 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 				slug: 'open-project',
 				title: 'Open a project',
 				description: 'Loads a language project into Motif.',
-				helpPage: '# Open a project\n\nLearn about [Proposal](term:proposal), [the agent guide](guide:agents/start-here), [lessons](guide:learn/index), and [stems](guide:learn/stems-and-the-lexicon).\n\n![Project view](shot:open-project/overview)\n',
+				helpPage: '# Open a project\n\nLearn about [Proposal](term:proposal), [the agent guide](guide:agents/start-here), [lessons](guide:learn/index), and [stems](guide:learn/stems-and-the-lexicon).\n',
 				usage: ['Usage: motif open project'],
 				surface: 'Released',
 				url: 'https://motif-docs.pages.dev/reference/commands/open-project/',
@@ -132,20 +128,11 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 				helpPage: '# Proposal\n\nA named set of changes.\n',
 				url: 'https://motif-docs.pages.dev/reference/terms/proposal/',
 			},
-			{
-				kind: 'ui',
-				code: 'Motif.Overview.Refresh',
-				slug: 'motif-overview-refresh',
-				title: 'Refresh numbers',
-				description: 'Capture a new Baseline and measure it again.',
-				helpPage: '# Refresh numbers\n\nMeasure after FieldWorks saves.\n',
-				url: 'https://motif-docs.pages.dev/reference/controls/motif-overview-refresh/',
-			},
 			...fixtureGuideEntries({
 				'what-is-motif': {
 					title: 'What Motif does',
 					description: 'Measure a grammar and try changes safely.',
-					helpPage: '# What Motif does\n\nMeasure a grammar and try changes safely.\n\n![Picture coming later](shot:not-built/step-one)\n',
+					helpPage: '# What Motif does\n\nMeasure a grammar and try changes safely.\n',
 				},
 				'open-a-project': {
 					title: 'Opening a project',
@@ -157,9 +144,9 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 					description: 'Start with the agent workflow.',
 					helpPage: '# Using Motif from an agent\n\nStart with [Proposal](term:proposal).\n',
 				},
-				'overview': {
-					title: 'Catalog Overview',
-					description: 'Catalog description for the Overview page.',
+				'proposals': {
+					title: 'Catalog Proposals',
+					description: 'Catalog description for the Proposals page.',
 				},
 				'learn/index': {
 					title: 'Teach a dumb computer your language',
@@ -183,7 +170,6 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 		'# Physical command copy\n\nThis must not replace exported command content.\n',
 	);
 	await writeFile(path.join(help, 'terms', 'proposal.md'), '# Physical term copy\n\nThis must not replace exported term content.\n');
-	await writeFile(path.join(help, 'ui', 'motif-overview-refresh.md'), '# Physical control copy\n\nThis must not replace exported control content.\n');
 	await writeFile(path.join(help, 'guide', 'what-is-motif.md'), '# Physical Guide copy\n\nThis must not replace exported Guide content.\n');
 	await writeFile(path.join(help, 'guide', 'open-a-project.md'), '# Physical Guide copy\n\nThis must not replace exported Guide content.\n');
 	await writeFile(path.join(help, 'guide', 'agents', 'start-here.md'), '# Physical Guide copy\n\nThis must not replace exported Guide content.\n');
@@ -215,39 +201,9 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	await writeFile(path.join(docs, 'adr', '0001-example.md'), '---\nlayout: old\n---\n\n# Example decision\n\n<!-- remove this -->\n\n[Design](../design.md#rules)\n');
 	await writeFile(path.join(docs, 'design.md'), '# Design\n\n## Rules\n\nSee [the decision](adr/0001-example.md).\n');
 	await writeFile(path.join(docs, 'issues.md'), '# Issues\n\nIssue records belong to the Developer section.\n');
-	await writeFile(path.join(walks, 'open-project', 'steps', '01-overview.png'), 'image');
-	await writeFile(path.join(walks, 'open-project', 'steps', '01-overview-annotated.png'), 'annotated');
-	await writeFile(path.join(walks, 'open-project', 'captions.en.vtt'), 'WEBVTT\n');
-	await writeFile(path.join(walks, 'open-project', 'clip.webm'), 'video');
-	await writeFile(path.join(walks, 'open-project', 'clip.mp4'), 'video');
-	await writeFile(path.join(walks, 'open-project', 'clip.webp'), 'image');
-	await writeFile(
-		path.join(walks, 'open-project', 'manifest.json'),
-		JSON.stringify({
-			id: 'open-project',
-			locale: 'en',
-			title: 'Open a project',
-			description: 'Open a project and reach its Overview.',
-			width: 1280,
-			height: 720,
-			fps: 30,
-			steps: [
-				{
-					id: 'overview',
-					caption: 'View the project Overview.',
-					startMs: 0,
-					endMs: 3000,
-					screenshot: 'steps/01-overview.png',
-					annotated: 'steps/01-overview-annotated.png',
-					callouts: [{ x: 10, y: 10, width: 20, height: 20, label: '1' }],
-				},
-			],
-			clip: { webm: 'clip.webm', mp4: 'clip.mp4', webp: 'clip.webp', poster: 'steps/01-overview.png' },
-		}),
-	);
 	await writeFile(apiXml, '<doc><members><member name="T:SIL.Motif.Contract.MotifJson"><summary>JSON conventions.</summary></member><member name="M:SIL.Motif.Contract.MotifJson.CreateOptions"><summary>Creates fresh options.</summary></member></members></doc>');
 
-	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
+	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
 
 	const command = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'commands', 'open-project.md'), 'utf8');
 	const guideIndex = await readFile(path.join(site, 'src', 'content', 'docs', 'guide', 'index.md'), 'utf8');
@@ -256,17 +212,14 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	const design = await readFile(path.join(site, 'src', 'content', 'docs', 'developers', 'design.md'), 'utf8');
 	const issueDoc = await readFile(path.join(site, 'src', 'content', 'docs', 'developers', 'issues.md'), 'utf8');
 	const api = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'api', 'index.md'), 'utf8');
-	const walkthroughPage = await readFile(path.join(site, 'src', 'content', 'docs', 'guide', 'walkthroughs', 'open-project.mdx'), 'utf8');
 	const learnPage = await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'synthetic-turkic-plural-harmony.md'), 'utf8');
 	const learnIndex = await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8');
 	const term = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'terms', 'proposal.md'), 'utf8');
-	const control = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'controls', 'motif-overview-refresh.md'), 'utf8');
 	const samplesPage = await readFile(path.join(site, 'src', 'content', 'docs', 'samples', 'index.md'), 'utf8');
 
 	assert.match(command, /\/reference\/terms\/proposal\//);
 	assert.match(command, /Learn about/);
 	assert.doesNotMatch(command, /Physical command copy/);
-	assert.match(command, /\/walkthroughs\/open-project\/steps\/01-overview\.png/);
 	assert.ok(command.includes('[the agent guide](/guide/agents/start-here/)'));
 	assert.ok(command.includes('[lessons](/learn/)'));
 	assert.ok(command.includes('[stems](/learn/stems-and-the-lexicon/)'));
@@ -274,24 +227,18 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	assert.match(command, /Usage: motif open project/);
 	assert.doesNotMatch(command, /^# Open a project$/m);
 	assert.match(guideIndex, /What Motif does[\s\S]*Opening a project[\s\S]*Using Motif from an agent/);
-	assert.match(guideIndex, /Catalog Overview[\s\S]*\/guide\/overview\//);
+	assert.match(guideIndex, /Catalog Proposals[\s\S]*\/guide\/proposals\//);
 	assert.match(guideStart, /\/reference\/terms\/proposal\//);
 	assert.doesNotMatch(guideStart, /^# Using Motif from an agent$/m);
-	assert.match(guideWhat, /Picture coming later/);
 	assert.doesNotMatch(guideWhat, /Physical Guide copy/);
-	assert.doesNotMatch(guideWhat, /shot:not-built/);
 	assert.match(term, /A named set of changes\./);
 	assert.doesNotMatch(term, /Physical term copy/);
-	assert.match(control, /Measure after FieldWorks saves/);
-	assert.doesNotMatch(control, /Physical control copy/);
 	await assert.rejects(access(path.join(site, 'src', 'content', 'docs', 'developers', 'adr')));
 	assert.match(design, /https:\/\/github\.com\/sillsdev\/motif\/blob\/main\/docs\/adr\/0001-example\.md/);
 	assert.match(issueDoc, /Issue records belong to the Developer section\./);
 	assert.match(api, /## `SIL\.Motif\.Contract\.MotifJson`/);
 	assert.match(api, /### `CreateOptions`/);
 	assert.match(api, /Creates fresh options\./);
-	assert.match(walkthroughPage, /<Walkthrough/);
-	assert.equal(await readFile(path.join(site, 'public', 'walkthroughs', 'open-project', 'clip.webm'), 'utf8'), 'video');
 	assert.match(learnPage, /Fix vowel harmony/);
 	assert.doesNotMatch(learnPage, /Physical Learn copy/);
 	assert.match(learnPage, /\/reference\/commands\/open-project\//);
@@ -300,9 +247,9 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	assert.match(learnIndex, /\/reference\/terms\/proposal\//);
 	const featureCards = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
 	assert.deepEqual(featureCards[0], {
-		title: 'Catalog Overview',
-		description: 'Catalog description for the Overview page.',
-		href: '/guide/overview/',
+		title: 'Catalog Proposals',
+		description: 'Catalog description for the Proposals page.',
+		href: '/guide/proposals/',
 	});
 	assert.match(await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8'), /sidebar:\n  order: 0/);
 	for (const [index, slug] of orderedLearnLessons.entries()) {
@@ -337,7 +284,7 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 		helpPage: '# Compare parsing before and after a fix\n\nThis lesson measures parse results before and after repairing the sample.\n',
 	}));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
-	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
+	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
 	const learnIndexWithSpeed = await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8');
 	assert.match(learnIndexWithSpeed, /The authored Learn introduction survives sync\./);
 	assert.doesNotMatch(learnIndexWithSpeed, /synthetic-turkic-speed-benchmark/);
@@ -364,7 +311,7 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	exportedHelp.entries.find((entry) => entry.kind === 'command').helpPage =
 		'# Open a project\n\nRead [Proposal](term:proposal) and [the agent guide](guide:agents/start-here).\n';
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
-	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
+	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
 	await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8');
 	await assert.rejects(readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'synthetic-turkic-plural-harmony.md'), 'utf8'), { code: 'ENOENT' });
 	await assert.rejects(readFile(path.join(site, 'src', 'data', 'synthetic-turkic-performance.json'), 'utf8'), { code: 'ENOENT' });
@@ -372,20 +319,20 @@ test('sync builds catalog, Walkthrough, API, and Developer pages', async (t) => 
 	exportedHelp.entries.push(guideEntry('unlisted-page'));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
-		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
+		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
 		/Guide page is missing from the published outline: unlisted-page/,
 	);
 	exportedHelp.entries = exportedHelp.entries.filter((entry) => entry.kind !== 'guide' || entry.code !== 'install');
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
-		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
+		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
 		/Guide outline references missing Guide entry: install/,
 	);
-	exportedHelp.entries.push(guideEntry('overview'));
+	exportedHelp.entries.push(guideEntry('proposals'));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
-		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), walkthroughRoot: walks, docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
-		/Duplicate help entry: guide overview/,
+		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
+		/Duplicate help entry: guide proposals/,
 	);
 });
 
@@ -397,7 +344,6 @@ test('sync renders Guide metadata and content from the exported catalog', async 
 	const site = path.join(repository, 'site');
 	const helpRoot = path.join(repository, 'help');
 	const help = path.join(helpRoot, 'en');
-	const walks = path.join(root, 'walks');
 	const docs = path.join(repository, 'docs');
 	const samples = path.join(repository, 'samples');
 	const sampleBuild = path.join(root, 'sample-build');
@@ -427,7 +373,6 @@ test('sync renders Guide metadata and content from the exported catalog', async 
 		site,
 		helpExportPath,
 		helpRoot,
-		walkthroughRoot: walks,
 		docsRoot: docs,
 		apiXmlPath: apiXml,
 		samplesRoot: samples,
@@ -442,7 +387,7 @@ test('sync renders Guide metadata and content from the exported catalog', async 
 	const guideIndex = await readFile(path.join(site, 'src', 'content', 'docs', 'guide', 'index.md'), 'utf8');
 	assert.match(guideIndex, /\[Catalog title\]\(\/guide\/what-is-motif\/\)/);
 	const features = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
-	assert.equal(features[0].title, 'overview');
+	assert.equal(features[0].title, 'proposals');
 	const sentinel = path.join(site, 'src', 'route-escape.md');
 	await writeFile(sentinel, 'Keep this file unchanged.');
 	const exported = JSON.parse(await readFile(helpExportPath, 'utf8'));
@@ -451,7 +396,7 @@ test('sync renders Guide metadata and content from the exported catalog', async 
 		target.url = 'https://motif-docs.pages.dev/guide/ok' + separator + '..' + separator + '..' + separator + '..' + separator + '..' + separator + 'route-escape/';
 		await writeFile(helpExportPath, JSON.stringify(exported));
 		await assert.rejects(syncSiteContent({
-			repository, site, helpExportPath, helpRoot, walkthroughRoot: walks,
+			repository, site, helpExportPath, helpRoot,
 			docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild,
 		}), /Invalid help entry route: guide what-is-motif/);
 		assert.equal(await readFile(sentinel, 'utf8'), 'Keep this file unchanged.');
@@ -493,7 +438,6 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		site,
 		helpExportPath,
 		helpRoot: path.join(repositoryRoot, 'src', 'SIL.Motif.Help', 'Content'),
-		walkthroughRoot: path.join(fixtureRoot, 'walkthroughs'),
 		docsRoot: path.join(repositoryRoot, 'docs'),
 		apiXmlPath: path.join(fixtureRoot, 'SIL.Motif.Contract.xml'),
 		samplesRoot: path.join(fixtureRoot, 'samples'),
@@ -504,16 +448,11 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 	const expectedPages = [
 		['command', 'assess'],
 		['term', 'proposal'],
-		['guide', 'overview'],
+		['guide', 'pangloss'],
 		['guide', 'agents/start-here'],
 		['guide', 'learn/index'],
 		['guide', 'learn/stems-and-the-lexicon'],
 	];
-	const shortcuts = helpExport.entries.filter((entry) => entry.kind === 'ui' && entry.code.startsWith('shortcut-'));
-	assert.ok(shortcuts.length > 0, 'The built CLI must export the window shortcut controls.');
-	assert.equal(entries.get('ui:shortcut-page-title')?.title, 'Keyboard Shortcuts');
-	assert.equal(entries.get('ui:shortcut-open-word-card')?.title, 'Open the Word Card');
-	expectedPages.push(...shortcuts.map((entry) => ['ui', entry.code]), ['guide', 'keyboard-shortcuts']);
 	for (const entry of helpExport.entries) {
 		assert.ok(entry.helpPage === null || typeof entry.helpPage === 'string', `${entry.kind} ${entry.code} must export a Help page or null.`);
 		if (entry.kind === 'guide') assert.equal(typeof entry.helpPage, 'string', `Guide ${entry.code} must export its Help page.`);
@@ -527,8 +466,7 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 			? urlPath === '/learn' ? 'learn/index.md' : urlPath.startsWith('/learn/')
 				? `learn/${urlPath.slice('/learn/'.length)}.md` : `guide/${urlPath.slice('/guide/'.length)}.md`
 			: kind === 'command' ? `reference/commands/${urlPath.slice('/reference/commands/'.length)}.md`
-				: kind === 'term' ? `reference/terms/${urlPath.slice('/reference/terms/'.length)}.md`
-					: `reference/controls/${urlPath.slice('/reference/controls/'.length)}.md`;
+				: `reference/terms/${urlPath.slice('/reference/terms/'.length)}.md`;
 		const page = await readFile(path.join(site, 'src', 'content', 'docs', relativePath), 'utf8');
 		assert.ok(page.includes(`title: ${JSON.stringify(entry.title)}`), `${kind} ${code} must use its exported title.`);
 		assert.ok(page.includes(`description: ${JSON.stringify(entry.description)}`), `${kind} ${code} must use its exported description.`);
@@ -554,7 +492,7 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 	assert.ok(guideIndex.includes(`[${pangloss.title}](/guide/pangloss/)`));
 	const featureCards = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
 	assert.deepEqual(featureCards.map(({ title, description }) => ({ title, description })),
-		['overview', 'texts', 'why-this-analysis', 'timing', 'warnings', 'review-changes'].map((code) => {
+		['proposals', 'review-a-proposal', 'why-this-analysis', 'warnings', 'query-a-corpus', 'grammar-guide'].map((code) => {
 			const entry = entries.get(`guide:${code}`);
 			assert.ok(entry, `The CLI export must include Guide ${code}.`);
 			return { title: entry.title, description: entry.description };
@@ -587,7 +525,6 @@ test('sync reads the golden Help folder and takes each Help page from the Help c
 		site,
 		helpExportPath: path.join(repositoryRoot, 'tests', 'SIL.Motif.Tests.Cli', 'Golden', 'help'),
 		helpRoot,
-		walkthroughRoot: path.join(fixtureRoot, 'walkthroughs'),
 		docsRoot: path.join(repositoryRoot, 'docs'),
 		apiXmlPath: path.join(fixtureRoot, 'SIL.Motif.Contract.xml'),
 		samplesRoot: path.join(fixtureRoot, 'samples'),
@@ -599,5 +536,5 @@ test('sync reads the golden Help folder and takes each Help page from the Help c
 	const page = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'commands', 'assess.md'), 'utf8');
 	assert.ok(marker.length > 0);
 	assert.ok(page.includes(marker), 'The command page must render the text of its Help content file.');
-	await access(path.join(site, 'src', 'content', 'docs', 'guide', 'overview.md'));
+	await access(path.join(site, 'src', 'content', 'docs', 'guide', 'proposals.md'));
 });

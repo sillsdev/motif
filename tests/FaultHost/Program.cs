@@ -1,5 +1,6 @@
 using SIL.Motif.Host;
 using SIL.Motif.Host.Output;
+using SIL.Motif.Host.Platform;
 
 namespace SIL.Motif.FaultHost;
 
@@ -8,7 +9,7 @@ namespace SIL.Motif.FaultHost;
 /// test reaches a fault point without the product reading a test switch from its environment.
 /// </summary>
 /// <remarks>
-/// As the CLI: <c>fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] -- cli arguments</c>.
+/// As the CLI: <c>motif-fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] -- cli arguments</c>.
 /// As the runner the CLI starts (its <c>--worker-exe</c> names this program): the same faults, one per line, in
 /// <see cref="WorkerFaultsVariable"/>, which only this program reads; the arguments are the runner's own.
 /// </remarks>
@@ -57,15 +58,20 @@ internal static class Program
                         scopes.Add(TestPoints.FailWritingSystemFor.Set(Value(faults, ref index)));
                         break;
                     default:
-                        InvocationOutput.Notice(NoticeKinds.Error, "fault-host: unknown fault '" + faults[index] + "'.");
+                        InvocationOutput.Notice(NoticeKinds.Error, "motif-fault-host: unknown fault '" + faults[index] + "'.");
                         return 64;
                 }
             }
 
+            // The product's runner is a level up: this program's own folder holds none.
+            if (!faults.Contains("--worker-exe"))
+                scopes.Add(TestPoints.WorkerExecutable.Set(Path.GetFullPath(Path.Combine(
+                    AppContext.BaseDirectory, "..", InstallLayout.ExecutableName("SIL.Motif.Worker")))));
+
             if (asWorker) return SIL.Motif.Worker.Program.Main(args).GetAwaiter().GetResult();
             if (separator < 0)
             {
-                InvocationOutput.Notice(NoticeKinds.Error, "fault-host: the CLI arguments must follow a '--'.");
+                InvocationOutput.Notice(NoticeKinds.Error, "motif-fault-host: the CLI arguments must follow a '--'.");
                 return 64;
             }
 
@@ -78,5 +84,5 @@ internal static class Program
     }
 
     private static string Value(string[] faults, ref int index) =>
-        ++index < faults.Length ? faults[index] : throw new ArgumentException("fault-host: '" + faults[index - 1] + "' needs a value.");
+        ++index < faults.Length ? faults[index] : throw new ArgumentException("motif-fault-host: '" + faults[index - 1] + "' needs a value.");
 }

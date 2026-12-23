@@ -2,11 +2,9 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
-    <AssemblyName>fault-host</AssemblyName>
+    <AssemblyName>motif-fault-host</AssemblyName>
     <RootNamespace>SIL.Motif.FaultHost</RootNamespace>
     <IsPackable>false</IsPackable>
-    <!-- Below the tests' output, as the lock holder is, so nothing here is found as the product's neighbour. -->
-    <OutputPath>$(MotifBinRoot)tests\fault-host\</OutputPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,4 +12,19 @@
     <ProjectReference Include="..\..\src\SIL.Motif.Host\SIL.Motif.Host.csproj" />
     <ProjectReference Include="..\..\src\SIL.Motif.Worker\SIL.Motif.Worker.csproj" />
   </ItemGroup>
+
+  <!--
+    This builds into the tests' output and runs the product files already there. It calls the runner in its own
+    process, so the runner's apphost stays out: a test host that found one beside itself would start a real runner.
+  -->
+  <Target Name="MotifLeaveOutRunnerAppHost" DependsOnTargets="GetCopyToOutputDirectoryItems"
+          BeforeTargets="_CopyOutOfDateSourceItemsToOutputDirectory;_CopySourceItemsToOutputDirectoryAlways">
+    <ItemGroup>
+      <!-- An apphost is copied from obj/apphost and takes its name only from TargetPath. -->
+      <_SourceItemsToCopyToOutputDirectory Remove="@(_SourceItemsToCopyToOutputDirectory)"
+        Condition="'%(TargetPath)' == 'SIL.Motif.Worker' or '%(TargetPath)' == 'SIL.Motif.Worker.exe'" />
+      <_SourceItemsToCopyToOutputDirectoryAlways Remove="@(_SourceItemsToCopyToOutputDirectoryAlways)"
+        Condition="'%(TargetPath)' == 'SIL.Motif.Worker' or '%(TargetPath)' == 'SIL.Motif.Worker.exe'" />
+    </ItemGroup>
+  </Target>
 </Project>

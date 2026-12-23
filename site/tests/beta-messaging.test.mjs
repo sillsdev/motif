@@ -51,7 +51,7 @@ test('the home page renders the approved beta hero, audience situations, FAQ, an
 	assert.match(html, />Download the beta</);
 	assert.match(html, /Beta for Windows · Free and open source · Not yet an officially supported SIL product/);
 
-	const audienceMarkup = html.slice(html.indexOf('id="who-its-for"'), html.indexOf('id="clips"'));
+	const audienceMarkup = html.slice(html.indexOf('id="who-its-for"'), html.indexOf('id="faster-parsing"'));
 	const audience = audienceMarkup.replace(/<[^>]+>/g, '').replace(/&#39;|&#x27;|&apos;/gi, "'");
 	for (const situation of [
 		"You've described the morphology, but the parser still disagrees.",
@@ -100,7 +100,7 @@ test('the home page renders the approved beta hero, audience situations, FAQ, an
 	}
 
 	const guideFeatures = JSON.parse(await readFile(path.join(siteRoot, 'src', 'data', 'guide-features.json'), 'utf8'));
-	assert.equal(guideFeatures.length, 7, 'the preview fixture exports all seven homepage Guide features');
+	assert.equal(guideFeatures.length, 6, 'the preview fixture exports all six homepage Guide features');
 	const featureGrid = html.match(/<div class="home-feature-grid">([\s\S]*?)<\/div>/)?.[1] ?? '';
 	assert.notEqual(featureGrid, '', 'the home page renders its exported Guide features');
 	for (const feature of guideFeatures) {

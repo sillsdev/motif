@@ -24,7 +24,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="SIL.Motif.Tests.Cli" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.Support" />
-    <InternalsVisibleTo Include="fault-host" />
+    <InternalsVisibleTo Include="motif-fault-host" />
   </ItemGroup>
 
 </Project>

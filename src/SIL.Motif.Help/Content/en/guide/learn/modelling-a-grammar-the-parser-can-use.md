@@ -32,4 +32,4 @@ When a parse takes longer than expected, read each word's parser work after [Par
 
 ## Change one thing at a time
 
-After each change: save in FieldWorks, choose **Refresh**, then choose **Parse all words** before checking the words you expected to change, plus a few that shouldn't. One change per measurement tells you what each change did.
+After each change: save in FieldWorks, [capture a new Baseline](guide:refresh-numbers), then parse again before checking the words you expected to change, plus a few that shouldn't. One change per measurement tells you what each change did.

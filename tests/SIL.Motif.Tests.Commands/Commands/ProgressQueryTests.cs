@@ -76,6 +76,11 @@ public sealed class ProgressQueryTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal("paging.invalid", wrongFilter.Refusal?.Code);
         Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(path)));
 
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+        {
+            SeededProject.SeedText(cache, pristine.Seed);
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
         Capture(path);
         var old = ProgressQuery.Query(new ProgressRequest(path, all, "passages", 1, page.Value.NextCursor));
         Assert.Equal("progress.revision-changed", old.Refusal?.Code);

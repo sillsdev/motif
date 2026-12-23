@@ -1,8 +1,10 @@
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Parsimony;
 using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Commands.Baselines;
 
@@ -11,7 +13,7 @@ namespace SIL.Motif.Commands.Baselines;
 /// </summary>
 /// <remarks>
 /// A Capture itself runs no job, so each front end calls this after a successful one and then
-/// wakes the runner, except after a <see cref="BaselineCaptureRequest.NoBackground"/> capture, which queues nothing. The job waits behind every Trial and candidate job in the claim order, is queued once per
+/// wakes the runner when <see cref="NeedsRunner"/> says so, except after a <see cref="BaselineCaptureRequest.NoBackground"/> capture, which queues nothing. The job waits behind every Trial and candidate job in the claim order, is queued once per
 /// Baseline token, and is advisory: a store error leaves the Dry Run to queue it later, as before.
 /// </remarks>
 public static class BaselineBundlePrebuild
@@ -40,6 +42,27 @@ public static class BaselineBundlePrebuild
                                               InvalidOperationException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether to wake the runner after a capture. A reused Baseline with no job waiting leaves it nothing to do, and
+    /// an idle runner costs more processor time than the capture.
+    /// </summary>
+    public static bool NeedsRunner(string fwDataPath, BaselineCaptureResponse capture)
+    {
+        if (!capture.ReusedExistingBytes) return true;
+        try
+        {
+            var active = ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, project) =>
+                SIL.Motif.Contract.Commands.CommandOutcome<string>.Success(new JobRepository(database)
+                    .ListActive(ProjectWorkspaceKey.Compute(project)).Count > 0 ? "active" : ""));
+            return !active.Succeeded || active.Value!.Length > 0;
+        }
+        catch (Exception exception) when (exception is Microsoft.Data.Sqlite.SqliteException or IOException or
+                                              InvalidOperationException)
+        {
+            return true;
         }
     }
 }

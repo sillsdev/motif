@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "overview",
-  "slug": "overview",
-  "title": "Progress and project health",
-  "description": "Progress shows supported next actions for the open project. A Proposal appears as a next action when its stored standing says it is waiting for a decision. If there is no supported action, the page does not invent one.",
-  "url": "https://motif-docs.pages.dev/guide/overview/"
-}

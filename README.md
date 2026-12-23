@@ -20,7 +20,7 @@ Your first 15 minutes:
 
 1. Read the [Grammar Guide](src/SIL.Motif.Help/Content/en/guide/grammar-guide.md) page and open your project's Guide.
 2. Run one [corpus query](docs/corpus-queries.md), for example the words that end in an affix you are unsure about.
-3. On [Texts](src/SIL.Motif.Help/Content/en/guide/texts.md), turn on View > Diagnostics, select a word, and open its Why This Analysis? fold ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
+3. Run `motif explain` on one word to see why the parser read it that way ([Help](src/SIL.Motif.Help/Content/en/guide/why-this-analysis.md)).
 4. [Try a Proposal](src/SIL.Motif.Help/Content/en/guide/proposals.md): open one and read its [Trial review](src/SIL.Motif.Help/Content/en/guide/review-a-proposal.md).
 
 If something goes wrong, start with [when something goes wrong](src/SIL.Motif.Help/Content/en/guide/when-something-goes-wrong.md). The [release notes](docs/release-notes/) describe each build.
@@ -72,7 +72,7 @@ Install the .NET 10 SDK and use the repository gates:
 
 ```powershell
 ./build.ps1
-./test.ps1       # the tests your diff can affect; CI runs the full suite (-All), the merge gate
+./test.ps1       # a small set picked from your diff by name; CI runs the full suite (-All), the merge gate
 ```
 
 [AGENTS.md](AGENTS.md) covers build prerequisites, testing and contribution rules; [CONTEXT.md](CONTEXT.md) is the binding glossary. Find contracts and references in the [documentation map](docs/README.md), development practice in [development workflow](docs/development-workflow.md), settings in [configuration](docs/configuration.md), and decisions in the [ADR index](docs/adr/README.md). English Help in [Content/en](src/SIL.Motif.Help/Content/en/) is the translation source; translations arrive through Crowdin. The [site](site/) builds from that Help.

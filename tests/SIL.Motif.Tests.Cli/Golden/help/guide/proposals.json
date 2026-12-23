@@ -3,6 +3,6 @@
   "code": "proposals",
   "slug": "proposals",
   "title": "Proposals",
-  "description": "Proposals lists every set of changes people and assistants have proposed. A Proposal shows Built by, Model and Question only when an MCP session recorded them. Choose a name in Open Proposals. Each selected Proposal stays open as a document, with its own Rationale, Comments and evidence. Choose an open document\u0027s name to return to it. Switching documents keeps your typing; Close Proposal asks you to save or cancel an unsaved edit first.",
+  "description": "A Proposal is a set of changes a person or an assistant has proposed. proposals lists them, grouped by what to do next, with the numbers each one\u0027s latest Trial measured. A Proposal shows who built it, the model and the question only when an MCP session recorded them.",
   "url": "https://motif-docs.pages.dev/guide/proposals/"
 }

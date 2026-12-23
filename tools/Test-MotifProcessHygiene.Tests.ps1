@@ -29,15 +29,40 @@ function Assert-True {
     if (-not $Condition) { throw $Message }
 }
 
-# The seed compiler server is found by its pipe name, quoted or not, and never by a longer or other name.
-$seedPipe = 'motif-seed-0123456789abcdef'
-$seedPlain = "/dotnet/sdk/Roslyn/bincore/VBCSCompiler -pipename:$seedPipe"
-$seedQuoted = "C:\dotnet\sdk\Roslyn\bincore\VBCSCompiler.exe `"-pipename:$seedPipe`""
-Assert-True (Test-MotifSeedCompilerCommandLine -CommandLine $seedPlain -Pipe $seedPipe) 'Plain -pipename argument was not matched.'
-Assert-True (Test-MotifSeedCompilerCommandLine -CommandLine $seedQuoted -Pipe $seedPipe) 'Quoted "-pipename:" argument was not matched.'
-Assert-True (-not (Test-MotifSeedCompilerCommandLine -CommandLine "$seedPlain-x" -Pipe $seedPipe)) 'A longer pipe name was matched.'
-Assert-True (-not (Test-MotifSeedCompilerCommandLine -CommandLine '/x/VBCSCompiler -pipename:other' -Pipe $seedPipe)) 'Another pipe was matched.'
-Assert-True (-not (Test-MotifSeedCompilerCommandLine -CommandLine "/x/dotnet -pipename:$seedPipe" -Pipe $seedPipe)) 'A non-compiler process was matched.'
+$compilerPipe = 'motif-cc-0123456789ab-01234567'
+$compiler = '/sdk/Roslyn/bincore/VBCSCompiler'
+Assert-True (Test-MotifCompilerServerCommandLine -CommandLine "$compiler -pipename:$compilerPipe" -PipeName $compilerPipe) `
+    'The server on this pipe was not recognised.'
+Assert-True (Test-MotifCompilerServerCommandLine -CommandLine "dotnet VBCSCompiler.dll `"-pipename:$compilerPipe`"" `
+        -PipeName $compilerPipe) 'A quoted pipe argument was not recognised.'
+Assert-True (Test-MotifCompilerServerCommandLine -CommandLine "$compiler -pipename:$compilerPipe" `
+        -PipeName 'motif-cc-0123456789ab-') 'A killed build''s server was not found by its worktree.'
+Assert-True (-not (Test-MotifCompilerServerCommandLine -CommandLine "$compiler -pipename:${compilerPipe}ff" `
+            -PipeName $compilerPipe)) 'A longer pipe name was taken for this one.'
+Assert-True (-not (Test-MotifCompilerServerCommandLine -CommandLine "$compiler -pipename:motif-cc-ba9876543210-01234567" `
+            -PipeName 'motif-cc-0123456789ab-')) 'Another worktree''s server was taken for this one.'
+Assert-True (-not (Test-MotifCompilerServerCommandLine -CommandLine "grep -pipename:$compilerPipe" -PipeName $compilerPipe)) `
+    'A process that is not a compiler server was matched.'
+
+$savedCompilation = @($env:UseSharedCompilation, $env:SharedCompilationId)
+try {
+    $env:UseSharedCompilation = $null
+    $env:SharedCompilationId = $null
+    $chosenPipe = Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot
+    Assert-True ($env:UseSharedCompilation -eq 'true' -and $env:SharedCompilationId -eq $chosenPipe -and
+        $chosenPipe.StartsWith((Get-MotifCompilerPipePrefix -RepoRoot $scriptRepoRoot))) 'The build got no compiler server.'
+    foreach ($choice in @(@('false', $null), @($null, 'caller-pipe'))) {
+        $env:UseSharedCompilation = $choice[0]
+        $env:SharedCompilationId = $choice[1]
+        Assert-True (-not (Set-MotifCompilerServerPolicy -RepoRoot $scriptRepoRoot) -and
+            $env:UseSharedCompilation -eq $choice[0] -and $env:SharedCompilationId -eq $choice[1]) `
+            'A caller-selected compiler setting was replaced.'
+    }
+}
+finally {
+    $env:UseSharedCompilation = $savedCompilation[0]
+    $env:SharedCompilationId = $savedCompilation[1]
+}
 
 function Test-ProcessAlive {
     param([int] $ProcessId)

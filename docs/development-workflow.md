@@ -98,8 +98,8 @@ automatic authority over a normative contract or its tests.
 
 For documentation-only changes, inspect links and names and check Markdown structure and whitespace.
 Repository policy requires `./build.ps1` every time; it runs the comment and token gates before compiling.
-The normal build and test commands are `./build.ps1` and `./test.ps1`. A bare `./test.ps1` runs only the tests the diff can
-affect ([testing-changed-files.md](testing-changed-files.md)); `-All` runs every project at every level (CI runs it; a developer machine
+The normal build and test commands are `./build.ps1` and `./test.ps1`. A bare `./test.ps1` runs a small set picked from the diff by name:
+changed, same-named and smoke classes; CI runs the rest ([testing-changed-files.md](testing-changed-files.md)); `-All` runs every project at every level (CI runs it; a developer machine
 refuses it without `-AllHere "<reason>"`) and `-System` selects System tests.
 Use `-Project <name-or-path>` to select a test project and `-Filter <expression>` with `-Project` to
 narrow its tests. Do not claim a full .NET run for Markdown-only work.

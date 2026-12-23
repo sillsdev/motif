@@ -1,3 +1,5 @@
 <Project>
   <!-- Keeps file-tool settings local to the checker. -->
+  <!-- File-based apps default to AOT, which restores the ILCompiler for a run that never publishes. -->
+  <PropertyGroup><PublishAot>false</PublishAot></PropertyGroup>
 </Project>

@@ -3,6 +3,6 @@
   "code": "when-something-goes-wrong",
   "slug": "when-something-goes-wrong",
   "title": "When something goes wrong",
-  "description": "If a command or action is refused, first read the message in Motif. It often explains what needs to change, such as saving in FieldWorks, refreshing the Baseline, or removing a change that no longer fits.",
+  "description": "If a command is refused, first read the message. It names a refusal code and often what to do next, such as saving in FieldWorks, capturing a new Baseline, or removing a change that no longer fits.",
   "url": "https://motif-docs.pages.dev/guide/when-something-goes-wrong/"
 }

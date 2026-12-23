@@ -157,7 +157,6 @@ jobs:
       cost_figures: ${{ steps.cost.outputs.figures }}
     env:
       MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
       ICU_RID: linux-x64
       # The most shards a full run is dealt into; a smaller selection uses fewer (test.ps1 -PlanShards).
       TEST_SHARDS_MAX: '6'
@@ -678,7 +677,6 @@ jobs:
     env:
       CODE: ${{ needs.changes.outputs.code }}
       MSBUILDDISABLENODEREUSE: '1'
-      UseSharedCompilation: 'false'
       ICU_RID: ${{ matrix.icu_rid }}
 
     steps:

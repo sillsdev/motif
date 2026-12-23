@@ -3,6 +3,6 @@
   "code": "apply-to-fieldworks",
   "slug": "apply-to-fieldworks",
   "title": "Apply to FieldWorks",
-  "description": "In Proposals, open the Proposal you want to apply and read its proposed changes, Rationale and evidence. Complete Before you apply, then choose Apply\u2026. Motif activates that Proposal, reads its current review and checks whether Apply is available. Before you confirm, the question names the backup: Motif does not back up your project, so back it up in FieldWorks first (How to Back Up a Project in FieldWorks opens FieldWorks\u0027 own help). Confirm Apply only when you want those changes written to FieldWorks.",
+  "description": "Only a person can Apply. Read the Proposal\u0027s changes, Rationale and evidence first (Review a Proposal), back up the project in FieldWorks, because Motif does not back it up, and close the project in FieldWorks.",
   "url": "https://motif-docs.pages.dev/guide/apply-to-fieldworks/"
 }

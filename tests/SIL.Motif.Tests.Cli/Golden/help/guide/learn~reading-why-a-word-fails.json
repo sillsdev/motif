@@ -3,6 +3,6 @@
   "code": "learn/reading-why-a-word-fails",
   "slug": "learn/reading-why-a-word-fails",
   "title": "Reading why a word fails",
-  "description": "Why This Analysis? records the parser\u0027s search for the selected word. Turn on View \u2192 Diagnostics, select a word in Texts, open the grey fold in the word panel, and read the result.",
+  "description": "explain records the parser\u0027s search for one word:",
   "url": "https://motif-docs.pages.dev/learn/reading-why-a-word-fails/"
 }

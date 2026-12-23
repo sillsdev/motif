@@ -27,8 +27,6 @@ with a `.1` suffix. `MOTIF_TRACE_MAX_BYTES` selects another positive limit for e
 than the limit is dropped. `MOTIF_TRACE_FILE` selects the path; otherwise the trace uses a per-user file in the
 temporary folder. Multiple processes coordinate writes to the same path.
 
-With `MOTIF_DEVELOPER_COMMANDS=1` set, start the app with `--text-editor-preview` to open a developer-only window that shows the SIL.TextEditing field with sample text.
-
 Motif stages the parser pinned in [`pangloss-release.json`](../pangloss-release.json). Set `MOTIF_PANGLOSS_EXE` to use a different executable. Evaluation data is pinned separately; fetch it with `pwsh ./evals/Get-TestGrammars.ps1` or set `MOTIF_TEST_GRAMMARS` to a checkout at the pin.
 
 The documentation site consumes the Help export. With Node 22.12 or later, export it with `motif help --all --json`, set `MOTIF_HELP_EXPORT` to the export, then run `npm ci`, `npm test` and `npm run build` in `site/`.

@@ -96,7 +96,6 @@ public sealed class ShardedTestFrameworkLeakTests
     [
         ShardedTestFramework.ShardVariable,
         ShardedTestFramework.WeightsVariable,
-        ShardedTestFramework.CoverageMapVariable,
         TestFailureLog.PathVariable,
         TestClassSelection.Variable,
         "MOTIF_TEST_LEVELS",

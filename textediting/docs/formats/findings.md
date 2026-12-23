@@ -171,8 +171,7 @@ These capability statements are metadata, not additional finding ids. See the [C
 
 `SIL.TextEditing.LCModel` reports each property it leaves out of an `ITsString` or StyleRules because liblcm cannot load it back (ADR
 0016, amended). These are **not** `MarkdownDiagnostic`s. Each is a `DroppedProperty` passed to an optional `Action<DroppedProperty>`
-callback of `TsStringConversion.ToTsString`, `ToStyleRules`, `ToTextParagraphs` and `TsStringClipboard.FragmentToXml`, or to
-`TsStringClipboardForm.OnDropped`. A `DroppedProperty` has the property `Number`, `ParagraphIndex`, `RunIndex`, `Reason`, `Detail` and
+callback of `TsStringConversion.ToTsString`, `ToStyleRules` and `ToTextParagraphs`. A `DroppedProperty` has the property `Number`, `ParagraphIndex`, `RunIndex`, `Reason`, `Detail` and
 `Message`; it has no line, column or severity. With no callback the property is dropped silently. The run model's property bag keeps it
 either way.
 

@@ -1,8 +1,7 @@
 namespace SIL.Motif.Generator.Descriptions.Harvest;
 
 /// <summary>
-/// Finds a FieldWorks checkout, the way <c>SIL.Motif.Spikes.LabelHarvest</c>'s <c>Program.FindDefault</c>
-/// already does for that harvest, and the way <see cref="ModelSource.ModelPathResolver"/>'s checkout fallback
+/// Finds a FieldWorks checkout, the way <see cref="ModelSource.ModelPathResolver"/>'s checkout fallback
 /// does for liblcm — except FieldWorks ships no NuGet package at all, so a checkout is the only option here,
 /// not a fallback.
 /// </summary>

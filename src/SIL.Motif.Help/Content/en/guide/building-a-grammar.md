@@ -1,12 +1,12 @@
 # Building a grammar: a suggested order
 
-This page describes the order in which linguists usually build a morphological grammar for FieldWorks, and the reason for each step. It is advice, not a rule. Motif does not check, enforce or remember where you are in it, and nothing in the window is greyed out or reordered by it. Motif has no setting for the type of language, and FieldWorks has none either. Work in whatever order your language and your data suggest, and go back to any part when a test shows a gap.
+This page describes the order in which linguists usually build a morphological grammar for FieldWorks, and the reason for each step. It is advice, not a rule. Motif does not check, enforce or remember where you are in it, and it does not restrict or reorder any command. Motif has no setting for the type of language, and FieldWorks has none either. Work in whatever order your language and your data suggest, and go back to any part when a test shows a gap.
 
 The method follows H. Andrew Black, *A Conceptual Introduction to Morphological Parsing for FieldWorks Language Explorer* (SIL, 3 July 2025), which ships in the FieldWorks 9 Help. Black organises his guide by mechanism, not as a numbered procedure. The order below is our reading of his tips and worked examples, so where it says "Black §2.1.1" it names the section that supports one step, not a sequence he sets out himself. Lessons from our own grammar builds are labelled **In our experience**; they are not from Black or from any textbook.
 
 Black states the goal this way: "The idea is to use the morphotactic mechanisms to correctly describe the facts of the language and thereby not only provide correct parses, but also rule out false parses" (§2, opening). So the aim is a grammar that parses what is a word and does not parse what is not. Neither Black nor Motif sets a percentage to reach.
 
-You make grammar and lexicon changes in FieldWorks. Motif shows what the parser did with them: save in FieldWorks, choose **Refresh**, then [Parse all words](term:parse-all-words) to measure again.
+You make grammar and lexicon changes in FieldWorks. Motif shows what the parser did with them: save in FieldWorks, [capture a new Baseline](guide:refresh-numbers), then [Parse all words](term:parse-all-words) to measure again.
 
 ## Texts and words to test on
 
@@ -16,7 +16,7 @@ You make grammar and lexicon changes in FieldWorks. Motif shows what the parser 
 
 Our own suggestion, which has no source: Motif measures only the Default Selection, so you can leave one Text out of it and add it later to see how the grammar does on words you did not tune it to.
 
-**In Motif.** Setup asks you to choose texts or add words in **What Should Motif Measure Every Time?**; choose **Configure…** from the project menu to change it later (see [Choosing what to measure](guide:first-run-setup)). In **Texts** or **Words**, choose **Set analysis** on a word and mark its spelling Incorrect; the change stays pending until you review and apply it in **Proposals** (see [Texts](guide:texts) and [Keyboard shortcuts](guide:keyboard-shortcuts)).
+**In Motif.** Save the Texts and words as the [Default Selection](guide:default-selection). [Stage a decision](guide:change-an-analysis) to mark a spelling Incorrect; the change stays pending until a person applies it.
 
 ## Sounds
 
@@ -24,7 +24,7 @@ Our own suggestion, which has no source: Motif measures only the Default Selecti
 
 **Why.** Black §3.1.3 says environments for allomorphs are defined "once the set of phonemes and natural classes are defined", and §3.1.1 says you need a list of all the phonemes to use environments or natural classes. For the rule-based parser, §6.2.1 says every phoneme used in the orthography must be defined, and a word with even one undefined phoneme is "guaranteed to not give an analysis"; §6.2.2 says features must give each phoneme a distinct set of values; §6.2.3 and §6.2.4 say to be as specific as practical. Black's worked example in §6.1.2.1.4.1 (Figure 51) runs: create the features, make sure every phoneme is defined, assign the features, then write ordered rules. The fieldwork textbooks also take sounds first: Bowern's chapter 5 is titled "Fieldwork on Phonetics and Phonology", before chapters 6 and 7 on morphology and syntax.
 
-**In Motif.** A word PanGloss cannot read shows **PanGloss can’t read it** with its recorded reason. If the reason names the project’s phonemes, inspect the phoneme inventory before parsing again (see [Texts](guide:texts)). **Why This Analysis?** traces the selected word (see [Why This Analysis?](guide:why-this-analysis)).
+**In Motif.** A word PanGloss cannot read is reported with its recorded reason. If the reason names the project’s phonemes, inspect the phoneme inventory before parsing again. [`explain`](cmd:explain) traces one word (see [Why This Analysis?](guide:why-this-analysis)).
 
 ## Words and their parts
 
@@ -32,7 +32,7 @@ Our own suggestion, which has no source: Motif measures only the Default Selecti
 
 **Why.** Black §1.2 lists what a parser must know: the forms and glosses of prefixes, infixes, roots and suffixes, which affixes go with which roots, their relative order, and when a shape is legitimate. For a word made of one morpheme, §2 says to add a lexical entry and set the morpheme type of its allomorph to a root or stem type; §4.2 lists the morpheme types the parser keys on. On classification, §2.1.1 says an unclassified affix "is relatively unconstrained as to where it can appear", so the parser may return incorrect parses, and "the best solution, of course, is to classify the affix as being either inflectional or derivational". §2.1.5 gives criteria for deciding (Bickford's table) and adds that they "are not hard and fast rules". Label an affix unclassified when you do not know yet, and change it when you do.
 
-**In Motif.** Parse your Selection and open **Progress**. [Text Coverage](term:text-coverage) says how many of your chosen words parse. Read it as one measure among several: it is not a score for the grammar (see [Reading project health](guide:reading-the-overview)).
+**In Motif.** Parse your Selection and read [`overview`](cmd:overview). [Text Coverage](term:text-coverage) says how many of your chosen words parse. Read it as one measure among several: it is not a score for the grammar.
 
 ## Where affixes go
 
@@ -40,7 +40,7 @@ Our own suggestion, which has no source: Motif measures only the Default Selecti
 
 **Why.** Black §2.1.2.1 to §2.1.2.5 cover templates, optional slots, multiple templates, discontinuous morphemes and the interaction with categories. Black's Morphotactics section (§2) opens by saying morphotactics controls the order of morphemes and which can co-occur.
 
-**In Motif.** After a change in FieldWorks, parse again and open **Why This Analysis?** on a word that should contain the affix. It shows what the parser built and where it stopped.
+**In Motif.** After a change in FieldWorks, parse again and [explain](guide:why-this-analysis) a word that should contain the affix. It shows what the parser built and where it stopped.
 
 ## Allomorphs
 
@@ -50,7 +50,7 @@ Our own suggestion, which has no source: Motif measures only the Default Selecti
 
 **In our experience.** Give each stem its class as you add it. In a Tamil build, a restriction that limited a past-tense suffix to one inflection class made nine types that had parsed stop parsing, because two verb stems had no class yet. Eight parsed again once those two stems were given the class (Tamil checkpoint report).
 
-**In Motif.** The **Lost** list in **Texts** marks a word FieldWorks holds an Approved analysis for that the grammar no longer builds (see [Texts](guide:texts)).
+**In Motif.** A parse reports the words for which FieldWorks holds an Approved analysis that the grammar no longer builds (see [Parse all words](guide:assessment)).
 
 ## Agreement
 
@@ -78,7 +78,7 @@ Our own suggestion, which has no source: Motif measures only the Default Selecti
 
 **Why.** Black §6.1.2 notes that these rules are ordered, so that the output of one is the input to the next, and §6.2 lists the checks that make the rule-based parser work. The sequence "once there are stems and affixes to test them on" is ours.
 
-**In Motif.** **Why This Analysis?** lists the rules on the best path of a trace, and says that **Tried** does not mean **Applied** (see [Why This Analysis?](guide:why-this-analysis)).
+**In Motif.** [`explain`](cmd:explain) lists the rules on the best path of a trace, and says that **Tried** does not mean **Applied** (see [Why This Analysis?](guide:why-this-analysis)).
 
 ## Ad hoc rules, last
 
@@ -88,7 +88,7 @@ Our own suggestion, which has no source: Motif measures only the Default Selecti
 
 ## Keep null morphemes few
 
-Black §4.1.1 says one "wants to avoid having null allomorphs if for no other reason than that they can make the parser run rather slowly". If a null allomorph is the best analysis, keep it. The **Timing** page shows which words are slow.
+Black §4.1.1 says one "wants to avoid having null allomorphs if for no other reason than that they can make the parser run rather slowly". If a null allomorph is the best analysis, keep it. The parser work recorded for each word shows which words are slow.
 
 ## How this varies by type of language
 
@@ -96,7 +96,7 @@ Motif has no typology setting, and FieldWorks has none either. A language's type
 
 ## Optional checks
 
-You may also list a whole closed class, such as all the demonstratives or all the pronouns, and check that each parses. You may also lay out a paradigm table for one stem and look for empty cells. Motif does not measure either one; the checks are yours to run with **Why This Analysis?**.
+You may also list a whole closed class, such as all the demonstratives or all the pronouns, and check that each parses. You may also lay out a paradigm table for one stem and look for empty cells. Motif does not measure either one; the checks are yours to run with [`explain`](cmd:explain).
 
 ## Going back
 

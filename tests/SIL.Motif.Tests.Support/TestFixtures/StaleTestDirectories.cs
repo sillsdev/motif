@@ -22,7 +22,7 @@ public static class StaleTestDirectories
     public static readonly string[] TemporaryRoots =
         ["SIL.Motif.Tests.Pristine", "SIL.Motif.Tests.Large", "SIL.Motif.Tests.WritingSystems", WorkerRootsFolder,
             "SIL.Motif.Tests.CommandScratch", Path.Combine("SIL.Motif.Walkthrough", "engine"),
-            "SIL.Motif.WalkthroughDiffs", StoredSelectionFixture.TemporaryRootFolder];
+            StoredSelectionFixture.TemporaryRootFolder];
 
     /// <summary>Sweeps each of <see cref="TemporaryRoots"/>; never throws.</summary>
     public static void SweepTemporaryRoots()

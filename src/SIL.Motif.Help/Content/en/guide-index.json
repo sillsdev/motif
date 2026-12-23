@@ -17,19 +17,19 @@
   },
   "ai-assistants": {
     "title": "Connect an assistant",
-    "description": "Claude is not in Motif's window. You work with Claude in Claude Desktop, through the MCP only: Motif gives Claude Desktop no command-line or shell access. For Claude Code and the command line, see Using Motif from an agent. Claude can use Motif's project tools to draft a Proposal, run a Dry Run and run a Trial. It cannot Apply. You review the Proposal in Motif and choose Apply yourself."
+    "description": "You work with Claude in Claude Desktop, through the MCP only: Motif gives Claude Desktop no command-line or shell access. For Claude Code and the command line, see Using Motif from an agent. Claude can use Motif's project tools to draft a Proposal, run a Dry Run and run a Trial. It cannot Apply. You review the Proposal and apply it yourself with motif apply."
   },
   "apply-to-fieldworks": {
     "title": "Apply to FieldWorks",
-    "description": "In Proposals, open the Proposal you want to apply and read its proposed changes, Rationale and evidence. Complete Before you apply, then choose Apply…. Motif activates that Proposal, reads its current review and checks whether Apply is available. Before you confirm, the question names the backup: Motif does not back up your project, so back it up in FieldWorks first (How to Back Up a Project in FieldWorks opens FieldWorks' own help). Confirm Apply only when you want those changes written to FieldWorks."
+    "description": "Only a person can Apply. Read the Proposal's changes, Rationale and evidence first (Review a Proposal), back up the project in FieldWorks, because Motif does not back it up, and close the project in FieldWorks."
   },
   "ask-claude": {
     "title": "Working with Claude",
-    "description": "You work with Claude in Claude Desktop, through the MCP. Motif's window has no Claude button or panel."
+    "description": "You work with Claude in Claude Desktop, through the MCP."
   },
   "assessment": {
     "title": "Parse all words",
-    "description": "Parse all words asks PanGloss to parse the words you chose and keeps the result with the version of the project and the words it measured."
+    "description": "A parse run asks PanGloss to parse the words you chose and keeps the result with the version of the project and the words it measured. Run it with assess:"
   },
   "back-up-and-upgrade-the-store": {
     "title": "Back up the store, and what happens with an older store",
@@ -41,7 +41,7 @@
   },
   "building-a-grammar": {
     "title": "Building a grammar: a suggested order",
-    "description": "This page describes the order in which linguists usually build a morphological grammar for FieldWorks, and the reason for each step. It is advice, not a rule. Motif does not check, enforce or remember where you are in it, and nothing in the window is greyed out or reordered by it. Motif has no setting for the type of language, and FieldWorks has none either. Work in whatever order your language and your data suggest, and go back to any part when a test shows a gap."
+    "description": "This page describes the order in which linguists usually build a morphological grammar for FieldWorks, and the reason for each step. It is advice, not a rule. Motif does not check, enforce or remember where you are in it, and it does not restrict or reorder any command. Motif has no setting for the type of language, and FieldWorks has none either. Work in whatever order your language and your data suggest, and go back to any part when a test shows a gap."
   },
   "call-log": {
     "title": "The call log",
@@ -49,15 +49,11 @@
   },
   "cancel-a-long-run": {
     "title": "Cancelling a run",
-    "description": "While Parse all words runs, choose Cancel in the progress panel at the top of the window. The panel stays visible when you move between pages. If no word has finished for a long time, the panel shows a stalled-search notice. Cancel there if you do not want to keep waiting."
+    "description": "While a command is parsing or waiting for a job, press Ctrl+C in its terminal to cancel it. Press Ctrl+C a second time to stop the parser processes and exit at once."
   },
   "change-an-analysis": {
     "title": "Changing an analysis",
-    "description": "In Texts or Words, find the word, then choose the analysis and the opinion you want for it: approve or disapprove it, or make it Unknown. Opinions change one analysis at a time, in the text. To keep one reading at several places of the same word, use the word panel described in Passage. The available action may vary with the word’s current state and the reading you select."
-  },
-  "compare-proposals": {
-    "title": "Compare Proposals",
-    "description": "Check two Proposals in Proposals, then choose Compare 2 Proposals. The comparison shows exactly that pair side by side. Choose Back to Proposals to return to the open documents; your edits and checks are still there."
+    "description": "compose-edit-analysis-decision stages one decision about a word's analysis in a Draft: approve it, disapprove it, return it to unknown, mark the spelling incorrect, or keep a parser reading as an unknown analysis."
   },
   "corpus": {
     "title": "Corpus",
@@ -67,13 +63,9 @@
     "title": "Default Selection",
     "description": "The Default Selection is the set of Texts and added words Motif measures when you run the project without choosing another Selection. Motif saves it with the project. Each parse keeps the exact word list it measured, so changing the Default Selection does not rewrite earlier results."
   },
-  "diagnostics": {
-    "title": "Diagnostics",
-    "description": "Turn on Diagnostics in the health details or the View menu to add this page to the rail. Inspect the stored grammar check here. The choice belongs to you and starts off. Turning Diagnostics off closes Diagnostics and removes diagnostic details from the window."
-  },
   "drift": {
     "title": "Stale numbers and changes",
-    "description": "In the window, Motif marks a pending change as No longer fits when the FieldWorks project has changed something that choice depended on, such as the word form or an analysis. This means the pending choice cannot safely be applied as written. It is different from stale numbers, which mean stored measurement evidence describes an earlier project state."
+    "description": "A pending change no longer fits when the FieldWorks project has changed something that choice depended on, such as the word form or an analysis. The choice cannot safely be applied as written. This is different from stale numbers, which mean stored measurement evidence describes an earlier project state."
   },
   "encoding/archiphonemes": {
     "title": "Archiphonemes and the glottal stop",
@@ -123,25 +115,17 @@
     "title": "Work through one grammar question",
     "description": "Start by learning what the saved project and words already show. Make one small Proposal, try it against observed examples and counterexamples, and hand the measured result to the linguist."
   },
-  "first-run-setup": {
-    "title": "Choosing what to measure",
-    "description": "Motif measures words from the same texts and any added words each time, so its numbers can be compared from run to run. On a new project, Motif captures its first Baseline when you open the project, then opens setup. Setup takes four steps."
-  },
   "grammar-guide": {
     "title": "Grammar Guide",
-    "description": "Grammar Guide lists the saved Guide sections for the open project as parts and sections, the structured explanation of your grammar. Read it here beside your texts, and edit its writing here when you want to. The grammar itself, such as rules and categories, is read and edited only in FieldWorks."
+    "description": "The Grammar Guide is the structured explanation of your grammar, kept in the FieldWorks project as parts and sections. The grammar itself, such as rules and categories, is read and edited only in FieldWorks."
   },
   "guide-query-blocks": {
     "title": "Query blocks in the Grammar Guide",
-    "description": "A Grammar Guide section can carry a live query over a corpus. The window shows the answer as a table beside the text that explains it. The query only reads."
+    "description": "A Grammar Guide section can carry a live query over a corpus, beside the text that explains it. The query only reads."
   },
   "install": {
     "title": "Installing Motif",
     "description": "Motif ships as a command-line package with no window. Download Motif-cli-<version>-win-x64.zip or Motif-cli-<version>-linux-x64.tar.gz from the Motif Releases page, and extract it to a folder you keep. Beta downloads are marked as prereleases. The folder holds motif, the Worker, the PanGloss parser, the language library Motif needs and the assistant plugin. You do not need FieldWorks installed to run it, and nothing else to download."
-  },
-  "keyboard-shortcuts": {
-    "title": "Keyboard Shortcuts",
-    "description": "Inside text inputs, Ctrl+C/X/V and Ctrl+Z/Y use the control's own copy, cut, paste, undo and redo. Elsewhere, Ctrl+C copies selected text or the focused word, Ctrl+V does nothing, Ctrl+Z undoes the last staging action, and Ctrl+Y redoes it; on macOS use ⌘, with ⌘+Shift+Z also redoing. Letter shortcuts work when focus is outside text entry. In Words, A, D and U stage an opinion for the focused analysis. In Texts, Enter keeps the focused word's analysis, Shift+Enter keeps it at all the places like this one, Tab moves to the next word without an approved analysis, and Shift+F10 opens the word's opinion tiles. See Passage. In Texts, Up and Down focus the first word on the previous or next line, Page Up and Page Down move by a screen of visible lines, and Home and End focus the first or last line of the Text. For the available display choices, see Settings."
   },
   "learn/affixes-slots-and-templates": {
     "title": "Affixes, slots, and templates",
@@ -165,7 +149,7 @@
   },
   "learn/reading-why-a-word-fails": {
     "title": "Reading why a word fails",
-    "description": "Why This Analysis? records the parser's search for the selected word. Turn on View → Diagnostics, select a word in Texts, open the grey fold in the word panel, and read the result."
+    "description": "explain records the parser's search for one word:"
   },
   "learn/stems-and-the-lexicon": {
     "title": "Stems and the lexicon",
@@ -185,19 +169,15 @@
   },
   "open-a-project": {
     "title": "Opening a project",
-    "description": "Open the project menu and choose Select new… to browse for a FieldWorks .fwdata file. To return to another project Motif knows, choose Open recent and select it, or choose it from the list on the initial Choose a project page. The window opens on Progress and shows the results from the last run. Opening a project doesn't parse anything."
-  },
-  "overview": {
-    "title": "Progress and project health",
-    "description": "Progress shows supported next actions for the open project. A Proposal appears as a next action when its stored standing says it is waiting for a decision. If there is no supported action, the page does not invent one."
+    "description": "Name the project by its FieldWorks .fwdata file. open reads the saved project, reports its identity and key counts, and upgrades an older Motif store beside it after a backup."
   },
   "pangloss": {
     "title": "PanGloss",
-    "description": "In Texts, PanGloss runs the project's grammar on selected texts and compares its analyses with what FieldWorks stores."
+    "description": "PanGloss is the parser Motif runs. It parses words with the project's grammar, and Motif compares its analyses with what FieldWorks stores. Motif records parser warnings and refusals alongside the results."
   },
   "parsimony-findings": {
     "title": "Proposal Parsimony",
-    "description": "Parsimony is advisory evidence about a Proposal. Turn on View → Diagnostics to make diagnostic content available. There is no separate Parsimony page."
+    "description": "Parsimony is advisory evidence about a grammar or a Proposal. The Parsimony commands measure it, and parsimony status and parsimony show read what is stored."
   },
   "parsimony/recipes/b-adhoc-is-slot-order": {
     "title": "Prohibitions could state order",
@@ -299,77 +279,49 @@
     "title": "A reviewed negative parses",
     "description": "A reviewed negative that parses is direct evidence of a possible restriction problem. The repair must target the witnessed structure and preserve valid readings."
   },
-  "passage": {
-    "title": "Passage",
-    "description": "Passage is the reader in Texts. Each word shows where it stands: approved, a guess, needing an analysis, or waiting for Apply because you staged a change. Words that need an analysis are the gaps; Tab moves to the next word without an approved analysis."
-  },
   "pending-changes": {
     "title": "Pending Changes",
-    "description": "Changes staged from a word stay pending until a person applies them. Open Proposals to inspect the pending document and its Comments and evidence. Staging does not write changes to FieldWorks."
-  },
-  "progress": {
-    "title": "Progress",
-    "description": "Progress shows supported next actions for the current project. A Proposal appears here when its stored standing says it is waiting for a decision. When no supported action is available, the page leaves it out."
+    "description": "Changes you stage to words stay pending until a person applies them. proposals lists them as your changes not applied yet, and show reads them with their Comments. Staging does not write changes to FieldWorks."
   },
   "proposals": {
     "title": "Proposals",
-    "description": "Proposals lists every set of changes people and assistants have proposed. A Proposal shows Built by, Model and Question only when an MCP session recorded them. Choose a name in Open Proposals. Each selected Proposal stays open as a document, with its own Rationale, Comments and evidence. Choose an open document's name to return to it. Switching documents keeps your typing; Close Proposal asks you to save or cancel an unsaved edit first."
+    "description": "A Proposal is a set of changes a person or an assistant has proposed. proposals lists them, grouped by what to do next, with the numbers each one's latest Trial measured. A Proposal shows who built it, the model and the question only when an MCP session recorded them."
   },
   "query-a-corpus": {
     "title": "Query a corpus",
     "description": "A corpus query asks what your texts show about your grammar. It can tell you which words carry an affix, how many words parse, and which words a change would lose. The query only reads. It does not change your project."
   },
-  "reading-the-overview": {
-    "title": "Reading project health",
-    "description": "The health strip reports facts available from the saved project and stored results. A warning is a finding to inspect, not an instruction to change the grammar. Open Diagnostics when enabled to read stored warnings."
-  },
   "refresh-numbers": {
     "title": "Refresh the project",
-    "description": "Use Refresh after saving changes in FieldWorks when you want Motif to read that saved state. Refresh captures a new Baseline and checks the grammar for Warnings. It does not parse words. Choose Parse all words after Refresh to measure the current Default Selection."
+    "description": "After saving changes in FieldWorks, capture a new Baseline so Motif reads that saved state. It does not parse words."
   },
   "replace-a-pending-change": {
     "title": "Replace a Pending Change",
-    "description": "Return to the word in Texts. Press Ctrl+Z (⌘+Z on macOS) to take back the last staged choice, or stage the new choice for the same place. There is no on-screen Undo button, and Ctrl+Z takes back only the most recent staging action. Read the word's current context before making another choice. Undo affects staging only and does not reverse an applied Proposal."
+    "description": "Read the pending changes with show, take the old change out with remove-pending-change, then stage the new one. Removing a change affects staging only and does not reverse an applied Proposal."
   },
   "review-a-proposal": {
     "title": "Review a Proposal",
-    "description": "Select a Proposal in Proposals. Read its Rationale and supported effects above Comments. You can keep several documents open, including Drafts and Waiting Proposals, without sharing their edits or Trial results."
-  },
-  "review-changes": {
-    "title": "Review Changes in a Proposal",
-    "description": "Review changes within the selected document on Proposals. Read its Rationale, supported evidence and Comments, then prepare Apply using the current command readiness. There is no separate Review Changes page."
+    "description": "Read the Proposal with show, including its Rationale and Comments. --current puts the value the project holds now beside each proposed one."
   },
   "settings": {
-    "title": "Settings",
-    "description": "Open Settings from the bottom of the left navigation rail, or choose Tools → Options…. Settings changes how Motif looks. It also holds the keyboard shortcut list, project parsing limits, grammar-check defaults, problem reports and version information. Help → Help Topics opens guidance for the current page. Display choices are remembered for this user on this computer; a project's parsing limits are saved with that project's Default Selection."
+    "title": "Limits, checks and data folders",
+    "description": "A project's Default Selection carries the parser work limit per word and the time policy. Change them without replacing the chosen Texts and words with selection set-limits:"
   },
   "sources": {
     "title": "Sources",
-    "description": "Open Texts, then its Sources side panel. A Source names external material; its Context is the books and chapters the project works on. Current Chapter records where you are working on this machine, including a chapter outside that Context. The folder on this machine and Current stay local."
-  },
-  "switch-projects": {
-    "title": "Switching projects",
-    "description": "Use the project menu at the top of the Motif window to move between FieldWorks projects."
+    "description": "A Source names material outside your FieldWorks Texts: a Paratext project, a folder of documents, a word list or a list of non-words. A Source's Context is the books and chapters the project works on."
   },
   "text-coverage": {
     "title": "Text Coverage",
     "description": "Text Coverage measures how much of the Default Selection produced a completed parse in the saved results. The Overview command reports selected words and their places separately: one written form can appear many times in a Text."
   },
-  "texts": {
-    "title": "Texts",
-    "description": "Texts shows the reader and the current Selection in Sources and Passage. Open the side panel to inspect Paratext Source metadata or choose FieldWorks Texts. Check the FieldWorks Texts to include in the current Selection, then choose a Text in the reader to open its Passage and available analyses. Opening Texts does not start a parse."
-  },
-  "the-window": {
-    "title": "The Motif window",
-    "description": "The window has five main pages: Progress, Texts, Words, Grammar Guide, and Proposals. Choose a page in the rail on the left. Settings stays at the bottom of the rail."
-  },
   "warnings": {
     "title": "Warnings",
-    "description": "Turn on View → Diagnostics, then open the Warnings tab on Diagnostics. It reads the stored grammar check for the current project. Opening the page does not start a check or a parse."
+    "description": "grammar check checks the grammar against the current Baseline and stores its findings. warnings reads them; it does not start a check or a parse."
   },
   "what-is-motif": {
     "title": "What Motif does",
-    "description": "Motif reads a saved FieldWorks project and records how its parser handles a Selection of words. It helps you inspect texts, word analyses, stored grammar warnings and Proposals for changes. FieldWorks remains the place where you edit the project; Motif writes changes only when you choose Apply."
+    "description": "Motif reads a saved FieldWorks project and records how its parser handles a Selection of words. From the command line, or through an assistant, you inspect word parses, stored grammar warnings and Proposals for changes. FieldWorks remains the place where you edit the project; Motif writes changes only when a person applies them."
   },
   "when-a-change-no-longer-fits": {
     "title": "When a Change No Longer Fits",
@@ -377,18 +329,14 @@
   },
   "when-something-goes-wrong": {
     "title": "When something goes wrong",
-    "description": "If a command or action is refused, first read the message in Motif. It often explains what needs to change, such as saving in FieldWorks, refreshing the Baseline, or removing a change that no longer fits."
+    "description": "If a command is refused, first read the message. It names a refusal code and often what to do next, such as saving in FieldWorks, capturing a new Baseline, or removing a change that no longer fits."
   },
   "why-this-analysis": {
     "title": "Why This Analysis?",
-    "description": "Why This Analysis? is a grey fold in the word panel on Texts. It is visible only when View → Diagnostics is on. With Diagnostics off the word panel is unchanged and Motif does no diagnostic work."
-  },
-  "words": {
-    "title": "Words",
-    "description": "Words lists every written shape in the whole Context: all the chapters or documents you have chosen to work on, and none of the ones left for Later. Choosing a different Current chapter in Texts does not change this list or its counts."
+    "description": "explain says why the parser did what it did for a word, in the Baseline or after a Proposal."
   },
   "writing-systems": {
-    "title": "Writing systems in the window",
-    "description": "Motif uses the writing-system settings saved in the Baseline when it displays project language text. Text keeps its FieldWorks direction and style size in the window."
+    "title": "Writing systems",
+    "description": "Motif reads the writing-system settings saved in the Baseline: fonts, font features, direction and style sizes. Show writing systems lists the values Motif recorded."
   }
 }
