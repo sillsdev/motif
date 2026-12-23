@@ -310,8 +310,7 @@ public sealed class RunnerSpineTests : IDisposable
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _root;
         // This suite starts and manages its own runners explicitly; RunnerKickRaceTests covers the kick itself.
-        CliProcess.UnderFaultHost(start, "--no-runner");
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return CliInProcess.RunStart(start);
     }
 
 
