@@ -254,8 +254,19 @@ jobs:
       # The Release build is the hermetic check: it compiles once, with a read-only HOME, so no second Debug compile is needed.
       # The hygiene gates run in linux-checks and the nightly adds a read-only-home test run (linux-hermetic-test).
       - name: Build under a read-only home
-        shell: pwsh
-        run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -SkipHygiene -SkipTest
+        shell: bash
+        run: |
+          busy() { awk '/^cpu /{print $2+$3+$4+$7+$8+$9}' /proc/stat; }
+          available() { awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo; }
+          before=$(available)
+          (while :; do available; sleep 1; done > "$RUNNER_TEMP/memory") &
+          sampler=$!
+          cpu=$(busy); start=$(date +%s); code=0
+          pwsh ./tools/Test-HermeticBuild.ps1 -Configuration Release -SkipHygiene -SkipTest || code=$?
+          lowest=$(sort -n "$RUNNER_TEMP/memory" | head -1)
+          echo "::notice::build step cpu_s=$(( ($(busy) - cpu) / 100 )) wall_s=$(( $(date +%s) - start )) memory_used_MB=$(( before - lowest )) available_at_lowest_MB=$lowest processors=$(nproc)"
+          kill $sampler
+          exit $code
 
       # build.ps1 downloaded the pinned PanGloss into .tmp/pangloss; save it before a later failure can lose it.
       - name: Save pinned PanGloss release
