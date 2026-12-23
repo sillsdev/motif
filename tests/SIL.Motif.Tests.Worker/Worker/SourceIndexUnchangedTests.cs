@@ -188,7 +188,7 @@ public sealed class SourceIndexUnchangedTests : IDisposable
 
         var failure = SourceIndexRefresh.BuildInForeground(_database);
 
-        // LibLCM refuses the dangling reference, so the rebuild fails aloud where a skip would call the index current.
+        // The rebuild cannot resolve the dangling reference and fails aloud; a skip would call the index current.
         Assert.NotEmpty(_textsRead);
         Assert.Contains(form.ToString("D"), failure);
         Assert.False(SourceIndexRefresh.IsCurrent(_database));
