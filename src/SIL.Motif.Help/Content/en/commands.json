@@ -3277,35 +3277,10 @@
     "description": "Reads a bounded page of word places from a published Source index: a Paratext chapter or a FieldWorks Text. Missing or stale indexes require a refresh; reads never rebuild them and approved state is unavailable.",
     "source": "Hand-written from the Source Passage read contract."
   },
-  "source remove": {
-    "title": "Remove a Source",
-    "description": "Stages a Source as Removed in the pending changes; the item and its id stay in the list.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
-  "source restore": {
-    "title": "Restore a Source",
-    "description": "Stages a Removed Source as Active in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
-  "source set-context": {
-    "title": "Change a Source's Context",
-    "description": "Stages the books and chapters a Source covers in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
   "source set-folder": {
     "title": "Record a Source's folder",
     "description": "Records the Paratext folder of a Source on this machine. Local and instant: no Draft, nothing synced.",
     "source": "Hand-written from the SourceLocalCommand behavior."
-  },
-  "source set-name": {
-    "title": "Rename a Source",
-    "description": "Stages a new display name for a Source in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
-  },
-  "source set-versification": {
-    "title": "Change a Source's versification",
-    "description": "Stages a new versification for a Source in the pending changes.",
-    "source": "Hand-written from the ProposalCommands.Sources behavior."
   },
   "source show": {
     "title": "Show one Source",

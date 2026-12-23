@@ -89,34 +89,6 @@ public sealed record SourceCorpusProvenance(
     string? LicenceBasis = null, bool? MayDerive = null, bool? MayRedistribute = null, bool? MayUseCommercially = null,
     bool? RequiresAttribution = null);
 
-/// <summary>Stages a new display name for a Source.</summary>
-/// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Source">The Source id, in the project or staged.</param>
-/// <param name="Name">The new display name.</param>
-public sealed record SourceSetNameRequest(string ProjectPath, string Source, string Name);
-
-/// <summary>Stages a new Context for a Source.</summary>
-/// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Source">The Source id, in the project or staged.</param>
-/// <param name="Context">The new books and chapters, in the Source's versification.</param>
-public sealed record SourceSetContextRequest(string ProjectPath, string Source, string Context);
-
-/// <summary>Stages a new versification for a Source; its Context must still read in it.</summary>
-/// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Source">The Source id, in the project or staged.</param>
-/// <param name="Versification">The new versification name.</param>
-public sealed record SourceSetVersificationRequest(string ProjectPath, string Source, string Versification);
-
-/// <summary>Stages the removal of a Source: its status becomes Removed, the item and its id stay.</summary>
-/// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Source">The Source id, in the project or staged.</param>
-public sealed record SourceRemoveRequest(string ProjectPath, string Source);
-
-/// <summary>Stages the restoring of a Removed Source: its status becomes Active.</summary>
-/// <param name="ProjectPath">The recorded project path.</param>
-/// <param name="Source">The Source id, in the project or staged.</param>
-public sealed record SourceRestoreRequest(string ProjectPath, string Source);
-
 /// <summary>
 /// Stages the approval of one Occurrence of a Paratext Source: to Approve an Occurrence is to choose the analysis it
 /// has. Give a stored analysis, or a parser reading with its wordform to add the analysis in the same Draft.

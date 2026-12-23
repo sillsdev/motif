@@ -2512,26 +2512,6 @@ try
                         flags.GetValueOrDefault("origin"), flags.GetValueOrDefault("licence"), flags.GetValueOrDefault("filter"),
                         CorpusProvenanceFromFlags(flags), flags.GetValueOrDefault("bundle")), actor));
                     break;
-                case "set-name" when positionals.Count == 3:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetName(
-                        new SourceSetNameRequest(sourceProject, positionals[1], positionals[2]), actor));
-                    break;
-                case "set-context" when positionals.Count == 3:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetContext(
-                        new SourceSetContextRequest(sourceProject, positionals[1], positionals[2]), actor));
-                    break;
-                case "set-versification" when positionals.Count == 3:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceSetVersification(
-                        new SourceSetVersificationRequest(sourceProject, positionals[1], positionals[2]), actor));
-                    break;
-                case "remove" when positionals.Count == 2:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceRemove(
-                        new SourceRemoveRequest(sourceProject, positionals[1]), actor));
-                    break;
-                case "restore" when positionals.Count == 2:
-                    result = StageSource(sourceProject, () => ProposalCommands.StageSourceRestore(
-                        new SourceRestoreRequest(sourceProject, positionals[1]), actor));
-                    break;
                 case "approve" when positionals.Count == 3:
                     result = StageSource(sourceProject, () => ProposalCommands.StageSourceApprove(new SourceApproveRequest(
                         sourceProject, positionals[1], positionals[2], flags.GetValueOrDefault("analysis"),
@@ -2545,7 +2525,6 @@ try
                     return Usage(string.Join(" OR ", new[]
                     {
                         "source list", "source show", "source passage", "source where", "source set-folder", "source clear-folder", "source add",
-                        "source set-name", "source set-context", "source set-versification", "source remove", "source restore",
                         "source approve", "source clear",
                     }.Select(UsageLineFor)), asJson);
             }
