@@ -93,12 +93,12 @@ public sealed class TrialRuleCasesTests
             "loss | mismatch/green | could-not-run", "listed manifests pass, the others block"),
         new("shared-spelling-same", Two("1", "1", "1", "1"), "green | green/green | ready"),
         new("shared-spelling-first-lost", Two("1", "n", "1", "1"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
-        new("shared-spelling-second-lost", Two("1", "1", "1", "n"), "loss | green/green | ready", "D1: delta and Readiness pass"),
-        new("shared-spelling-second-lost-approved", Two("1", "1", "1", "n", true), "loss | green/green | ready", "D1: delta and Readiness pass"),
+        new("shared-spelling-second-lost", Two("1", "1", "1", "n"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
+        new("shared-spelling-second-lost-approved", Two("1", "1", "1", "n", true), "loss | mismatch/gate-failed | regression"),
         new("shared-spelling-both-lost", Two("1", "n", "1", "n"), "loss | mismatch/green | ready", "report blocks, listed manifests pass"),
-        new("shared-spelling-second-changed", Two("1", "1", "1", "2"), "green | green/green | ready"),
-        new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | green/green | ready", "D1: delta and Readiness pass"),
-        new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | green/green | ready"),
+        new("shared-spelling-second-changed", Two("1", "1", "1", "2"), "green | mismatch/green | ready"),
+        new("shared-spelling-second-capped", Two("1", "1", "1", "c"), "unmeasured | unmeasured/unmeasured | stopped"),
+        new("shared-spelling-second-unresolved", Two("1", "1", "1", "u"), "green | unmeasured/unmeasured | ready", "delta alone blocks"),
     ];
 
     public static TheoryData<string> Names => [.. Cases.Select(item => item.Name)];
@@ -118,6 +118,18 @@ public sealed class TrialRuleCasesTests
         Assert.Equal(item.Verdict, $"{report} | {bare}/{listed} | {ready}");
         var agree = (report == "green") == (listed == "green") && (listed == "green") == (ready == "ready");
         Assert.Equal(agree, item.Differs is null);
+    }
+
+    [Theory]
+    [InlineData("1", false)]
+    [InlineData("14", false)]
+    [InlineData("1", true)]
+    [InlineData("14", true)]
+    public async Task ACapAloneDoesNotPassALossThatAnotherWritingSystemsGainHides(string after, bool gold)
+    {
+        using var trial = await RecordedTrial.Run(new Case("hidden-loss", Two("12", after, "n", "3", gold), ""));
+
+        Assert.Equal(ReadingExpectationStates.GateFailed, trial.DeltaState(new TrialExpectations(MaxDoubled: 5)));
     }
 
     private sealed class RecordedTrial : IDisposable
@@ -166,9 +178,12 @@ public sealed class TrialRuleCasesTests
             return state;
         }
 
-        internal string DeltaState(IReadOnlyList<string> retired, IReadOnlyList<string> added)
+        internal string DeltaState(IReadOnlyList<string> retired, IReadOnlyList<string> added) =>
+            DeltaState(new TrialExpectations(retired, added));
+
+        internal string DeltaState(TrialExpectations expectations)
         {
-            var read = TrialReadingDelta.Check(Request, new TrialExpectations(retired, added), TestActors.Person);
+            var read = TrialReadingDelta.Check(Request, expectations, TestActors.Person);
             Assert.True(read.Succeeded, read.Refusal?.Message);
             return read.Value!.Expectations!.State;
         }
@@ -183,14 +198,20 @@ public sealed class TrialRuleCasesTests
             return DeltaState(Rows(ReadingExpectationKinds.Retired), Rows(ReadingExpectationKinds.Added));
         }
 
+        // Apply's own choice over this Trial's Assessments, one for each writing system.
         internal string Ready()
         {
-            // As Apply does: one Assessment per writing system, and the first ready one, newest first, stands for all.
-            var decisions = _forms.GroupBy(form => form.WritingSystemId).Reverse().Select(side => Readiness.Evaluate(
-                Assessment("after", side.Select(form => form.Rows!.Value.After)),
-                Assessment("before", side.Select(form => form.Rows!.Value.Before)), "token", "token",
-                gateOnRegression: true)).ToArray();
-            var decision = decisions.FirstOrDefault(candidate => candidate.Reasons.Count == 0) ?? decisions[0];
+            var sides = _forms.GroupBy(form => form.WritingSystemId ?? "")
+                .ToDictionary(side => side.Key, side => side.ToArray(), StringComparer.Ordinal);
+            var candidates = new ProposalCommands.CandidateTrial(
+                [.. sides.Keys.Order(StringComparer.Ordinal).Select(side => new ProposalCommands.CandidateRecord(side, side))],
+                SeveralWritingSystems: sides.Count > 1);
+            var decision = ProposalCommands.ChooseCandidate([candidates],
+                side => Record(side, sides[side].Select(form => form.Rows!.Value.After)),
+                (candidate, demanded) => Readiness.Evaluate(
+                    Assessment("after", sides[candidate!.AssessmentId].Select(form => form.Rows!.Value.After)),
+                    Assessment("before", sides[candidate.AssessmentId].Select(form => form.Rows!.Value.Before)),
+                    "token", "token", gateOnRegression: true, demanded), []).Decision;
             if (decision.Reasons.Count == 0) return "ready";
             if (decision.IsRegression) return "regression";
             var reasons = string.Join(" ", decision.Reasons);
@@ -249,6 +270,15 @@ public sealed class TrialRuleCasesTests
             return new CorrectnessAssessment(id, "pangloss", "none", "1",
                 new StoredScope.Trial("all", [], [], TimeSpan.FromSeconds(1), SIL.Motif.Contract.Assess.ParserWorkLimit.Default),
                 Selection.Create("cases", words.Select(word => word.Word).Distinct()), "grammar", words);
+        }
+
+        private static AssessmentRecord Record(string id, IEnumerable<AssessedWord?> rows)
+        {
+            var words = rows.OfType<AssessedWord>().ToArray();
+            var selection = Selection.Create("cases", words.Select(word => word.Word).Distinct());
+            return new AssessmentRecord(id, null, null, "pangloss", AssessmentKind.Correctness.ToStoredKind(), "{}",
+                "scope", new AssessmentSubject.Words(selection, "none", "1"), "token", null, null, "grammar", null, null,
+                null, "2026-09-24T12:00:00Z", new AssessmentRecordDetails.Words(words));
         }
 
         private static string Morph(int number, int part) => new Guid(number, (short)part, 0, new byte[8]).ToString("D");
