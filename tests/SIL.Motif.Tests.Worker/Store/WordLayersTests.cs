@@ -159,6 +159,39 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
+    public void AnAppendedRunThatOnlyTookOtherTimesAddsNoRowAndReadsItsOwnTimesAndNoneOfTheBasesJudging()
+    {
+        var judged = Word("judged", 1) with
+        {
+            ElapsedMs = 5, OccurrenceCount = 3, ProjectStanding = "approved", ReadingGrades = ["approved"],
+            AnalysisComparison = new WordAnalysisComparison([], [], []), MissedApprovedCount = 0, MissedApproved = [],
+        };
+        var first = Write(null, judged, Word("lost", 2) with { ElapsedMs = 6 });
+        AssessedWord[] later =
+        [
+            Word("judged", 1) with { ElapsedMs = 50, ProjectStanding = "approved" },
+            Word("lost") with { ElapsedMs = null },
+        ];
+
+        long second;
+        using (var connection = Open())
+        using (var transaction = connection.BeginTransaction())
+        {
+            second = WordLayers.Append(connection, transaction, first, WordLayers.Prepare(later)).LayerId;
+            transaction.Commit();
+        }
+
+        using var after = Open();
+        Assert.Equal(later.Select(word => JsonSerializer.Serialize(word)),
+            WordLayers.Read(after, null, second).Select(word => JsonSerializer.Serialize(word)));
+        Assert.Equal(3, Count("WordResults"));
+        Assert.Equal(50, WordLayers.Find(after, null, second, "judged")!.ElapsedMs);
+        Assert.Equal(["judged:50", "lost:"], WordLayers.Facts(after, null, second)
+            .Select(fact => $"{fact.Word}:{fact.ElapsedMs}"));
+        Assert.Equal(5, WordLayers.Find(after, null, first, "judged")!.ElapsedMs);
+    }
+
+    [Fact]
     public void AWriteThatIsNotCommittedLeavesTheLastLayers()
     {
         var first = Write(null, Plain("a", 1));

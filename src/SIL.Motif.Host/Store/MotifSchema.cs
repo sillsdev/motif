@@ -184,7 +184,7 @@ public static class MotifSchema
             "IX_Proposals_DraftName", "IX_Proposals_OpenRole", "IX_ProposalRationaleRevisions_Proposal",
             "IX_ProposalComments_Proposal", "IX_ProposalPictures_Proposal", "IX_Assessments_Proposal", "IX_Assessments_Kind",
             "IX_Assessments_BaseAssessmentId", "IX_Assessments_SelectionWordsPayload",
-            "IX_Assessments_ScopePayload", "IX_Assessments_LayerId", "IX_ResultLayers_Base",
+            "IX_Assessments_ScopePayload", "IX_Assessments_LayerId", "IX_ResultLayers_Base", "IX_Morphs_Hash", "IX_Judgements_Hash",
             "IX_RetainedInvocations_Project", "IX_RetainedInvocations_SelectionDescriptorPayload",
             "IX_RetainedInvocations_ScopePayload", "IX_RetainedInvocationMembers_Assessment",
             "IX_ParsimonyBundles_ProjectCreated", "IX_ParsimonyReaderLeases_BundleExpiry",
@@ -483,6 +483,8 @@ public static class MotifSchema
             "IX_Assessments_SelectionWordsPayload" or "IX_Assessments_ScopePayload" or
             "IX_Assessments_LayerId" => "Assessments",
         "IX_ResultLayers_Base" => "ResultLayers",
+        "IX_Morphs_Hash" => "Morphs",
+        "IX_Judgements_Hash" => "Judgements",
         "IX_RetainedInvocations_Project" or "IX_RetainedInvocations_SelectionDescriptorPayload"
             or "IX_RetainedInvocations_ScopePayload" => "RetainedInvocations",
         "IX_RetainedInvocationMembers_Assessment" => "RetainedInvocationMembers",
@@ -543,6 +545,7 @@ public static class MotifSchema
         "IX_Assessments_ScopePayload" => ["ScopePayload"],
         "IX_Assessments_LayerId" => ["LayerId"],
         "IX_ResultLayers_Base" => ["BaseLayerId"],
+        "IX_Morphs_Hash" or "IX_Judgements_Hash" => ["Hash"],
         "IX_RetainedInvocations_Project" => ["ProjectKey"],
         "IX_RetainedInvocations_SelectionDescriptorPayload" => ["SelectionDescriptorPayload"],
         "IX_RetainedInvocations_ScopePayload" => ["ScopePayload"],
@@ -762,9 +765,10 @@ public static class MotifSchema
             C("BaselineToken", "TEXT", true), C("InvocationId", "TEXT"), C("ReplacesAssessmentId", "TEXT"), C("SubjectKind", "TEXT", true), C("SubjectJson", "TEXT"),
             C("BaseAssessmentId", "TEXT"), C("SelectionWordsPayload", "BLOB"), C("ScopePayload", "BLOB"),
             C("LayerId", "INTEGER")],
-        "ResultLayers" => [C("LayerId", "INTEGER", false, 1), C("BaseLayerId", "INTEGER")],
-        "Morphs" => [C("MorphId", "INTEGER", false, 1), C("MorphJson", "TEXT", true)],
-        "Judgements" => [C("JudgementId", "INTEGER", false, 1), C("JudgementJson", "TEXT", true)],
+        "ResultLayers" => [C("LayerId", "INTEGER", false, 1), C("BaseLayerId", "INTEGER"), C("WordTimes", "BLOB")],
+        "Morphs" => [C("MorphId", "INTEGER", false, 1), C("Hash", "INTEGER", true), C("MorphJson", "TEXT", true)],
+        "Judgements" =>
+            [C("JudgementId", "INTEGER", false, 1), C("Hash", "INTEGER", true), C("JudgementJson", "TEXT", true)],
         "WordResults" =>
         [C("LayerId", "INTEGER", true, 1), C("Word", "TEXT", true, 2), C("Ordinal", "INTEGER", true),
             C("Ending", "INTEGER", true), C("ElapsedMs", "INTEGER"), C("ParserWork", "INTEGER"), C("Readings", "BLOB"),
@@ -1499,12 +1503,15 @@ public static class MotifSchema
     internal const string WordLayerDdl = """
         CREATE TABLE ResultLayers (
             LayerId INTEGER PRIMARY KEY AUTOINCREMENT,
-            BaseLayerId INTEGER NULL REFERENCES ResultLayers(LayerId)
+            BaseLayerId INTEGER NULL REFERENCES ResultLayers(LayerId),
+            WordTimes BLOB NULL
         );
         CREATE INDEX IX_ResultLayers_Base ON ResultLayers(BaseLayerId) WHERE BaseLayerId IS NOT NULL;
 
-        CREATE TABLE Morphs (MorphId INTEGER PRIMARY KEY, MorphJson TEXT NOT NULL);
-        CREATE TABLE Judgements (JudgementId INTEGER PRIMARY KEY, JudgementJson TEXT NOT NULL);
+        CREATE TABLE Morphs (MorphId INTEGER PRIMARY KEY, Hash INTEGER NOT NULL, MorphJson TEXT NOT NULL);
+        CREATE INDEX IX_Morphs_Hash ON Morphs(Hash);
+        CREATE TABLE Judgements (JudgementId INTEGER PRIMARY KEY, Hash INTEGER NOT NULL, JudgementJson TEXT NOT NULL);
+        CREATE INDEX IX_Judgements_Hash ON Judgements(Hash);
 
         CREATE TABLE WordResults (
             LayerId INTEGER NOT NULL REFERENCES ResultLayers(LayerId),

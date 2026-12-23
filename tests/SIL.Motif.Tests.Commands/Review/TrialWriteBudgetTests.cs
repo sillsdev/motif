@@ -402,8 +402,8 @@ public sealed class TrialWriteBudgetTests : IDisposable
                 checkCmd.CommandText = "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = $a;";
                 checkCmd.Parameters.AddWithValue("$a", afterAssessmentId);
                 var deltaWordRows = Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
-                // Every word's measured time differs from the Baseline's, so each has its own row in the Trial's layer.
-                Assert.Equal((long)wordCount, deltaWordRows);
+                // Two slices change their ending or readings and one only its parser work; every other word only its time.
+                Assert.Equal((long)deltaSlice * 3, deltaWordRows);
             }
 
             Assert.Equal(0L, SidecarDeadDirsSize(database));

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Immutable;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -19,7 +20,9 @@ namespace SIL.Motif.Worker.Store;
 /// </summary>
 /// <remarks>
 /// A chain is a layer and its bases. A later layer's row for a word wins, and a layer removes nothing: which words
-/// belong to an Assessment is for the caller's word list to say. The parser's raw signature is not stored, and a word
+/// belong to an Assessment is for the caller's word list to say. A layer that <see cref="Append"/> writes over a base
+/// holds rows only for the words whose result differs, and the time of every word of its list: a word it inherits reads
+/// with its result, that time, and none of what the base's run judged beyond correctness and standing. The parser's raw signature is not stored, and a word
 /// with <see cref="AssessedWord.Analyses"/> is refused. Every call works inside the caller's transaction.
 /// </remarks>
 internal static class WordLayers
@@ -79,12 +82,12 @@ internal static class WordLayers
     public static long Insert(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
         PreparedLayer prepared) =>
         InsertRows(connection, transaction, baseLayerId,
-            prepared.Rows.Select(Numbered(connection, transaction, prepared)));
+            prepared.Rows.Select(Numbered(connection, transaction, prepared)), wordTimes: null);
 
     /// <summary>
-    /// Stores a whole word list over <paramref name="baseLayerId"/>: only the rows that differ from the base's, when the
-    /// list holds every word of the base in the base's order, and otherwise all of them as a layer with no base. Either
-    /// way <see cref="Read"/> of the new layer gives back exactly the list.
+    /// Stores a whole word list over <paramref name="baseLayerId"/>: only the words whose result differs from the base's,
+    /// when the list holds every word of the base in the base's order, and otherwise all of them as a layer with no base.
+    /// Either way <see cref="Read"/> of the new layer gives back exactly the list.
     /// </summary>
     /// <returns>The new layer's id, and whether the list holds every word of the base.</returns>
     /// <exception cref="ArgumentException">A word is listed twice.</exception>
@@ -100,13 +103,13 @@ internal static class WordLayers
         var covers = covered == held.Count;
         // The base's words first and in its order, so that the layer's new words follow them.
         if (!covers || !listed.Take(covered).SequenceEqual(order, StringComparer.Ordinal))
-            return (InsertRows(connection, transaction, null, prepared.Rows.Select(numbered)), covers);
+            return (InsertRows(connection, transaction, null, prepared.Rows.Select(numbered), wordTimes: null), covers);
 
         return (InsertRows(connection, transaction, baseLayerId,
-            Differing(connection, transaction, baseLayerId, prepared.Rows.Select(numbered))), true);
+            Differing(connection, transaction, baseLayerId, prepared.Rows.Select(numbered)), WordTimes(prepared)), true);
     }
 
-    // The base's rows are read a batch at a time, never all beside the new ones.
+    // The words whose result the base does not already give. The base's rows are read a batch at a time.
     private static IEnumerable<Row> Differing(SqliteConnection connection, SqliteTransaction transaction,
         long baseLayerId, IEnumerable<Row> rows)
     {
@@ -115,13 +118,62 @@ internal static class WordLayers
         {
             var held = Winners(connection, transaction, chain, [.. batch.Select(row => row.Word)])
                 .ToDictionary(row => row.Word, StringComparer.Ordinal);
+            var judged = Entries(connection, transaction,
+                "SELECT JudgementId, JudgementJson FROM Judgements WHERE JudgementId IN",
+                held.Values.Concat(batch).Select(row => row.JudgementId));
             foreach (var row in batch)
                 if (!held.TryGetValue(row.Word, out var old) || old.Ending != row.Ending ||
-                    old.ElapsedMs != row.ElapsedMs || old.ParserWork != row.ParserWork ||
-                    old.JudgementId != row.JudgementId || old.ExtraJson != row.ExtraJson ||
-                    !old.Readings.AsSpan().SequenceEqual(row.Readings))
+                    old.ParserWork != row.ParserWork || !old.Readings.AsSpan().SequenceEqual(row.Readings) ||
+                    Inherited(judged[old.JudgementId]) != judged[row.JudgementId] ||
+                    InheritedExtra(old.ExtraJson) != row.ExtraJson)
                     yield return row;
         }
+    }
+
+    // What a later run that gave the same result says of the word, as judgement and extra text.
+    private static string Inherited(string judgement) => Serialize(
+        Deserialize<Judgement>(judgement, ParseMorphEvidence.JsonOptions).Inherited(), ParseMorphEvidence.JsonOptions);
+
+    private static string? InheritedExtra(string? extra)
+    {
+        if (extra is null) return null;
+        var json = Serialize(
+            Deserialize<Extra>(extra, ParseMorphEvidence.StoredJsonOptions) with { Occurrences = null },
+            ParseMorphEvidence.StoredJsonOptions);
+        return json == "{}" ? null : json;
+    }
+
+    // Every word's time by its position in the list: unsigned LEB128 of the milliseconds and one, zero for none.
+    private static byte[] WordTimes(PreparedLayer prepared)
+    {
+        var times = new int?[prepared.Rows.Length];
+        foreach (var row in prepared.Rows) times[row.Ordinal] = row.ElapsedMs;
+        using var packed = new MemoryStream();
+        using (var brotli = new BrotliStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+            foreach (var time in times)
+            {
+                var value = time is { } ms ? (ulong)ms + 1 : 0;
+                for (; value >= 0x80; value >>= 7) brotli.WriteByte((byte)(value | 0x80));
+                brotli.WriteByte((byte)value);
+            }
+
+        return packed.ToArray();
+    }
+
+    private static List<int?> ReadWordTimes(byte[] packed)
+    {
+        using var brotli = new BrotliStream(new MemoryStream(packed), CompressionMode.Decompress);
+        using var bytes = new MemoryStream();
+        brotli.CopyTo(bytes);
+        var raw = bytes.ToArray();
+        var times = new List<int?>();
+        for (var at = 0; at < raw.Length;)
+        {
+            var value = Next(raw, ref at);
+            times.Add(value == 0 ? null : checked((int)(value - 1)));
+        }
+
+        return times;
     }
 
     // The chain's words in the order a whole read gives them.
@@ -161,13 +213,14 @@ internal static class WordLayers
     }
 
     private static long InsertRows(SqliteConnection connection, SqliteTransaction transaction, long? baseLayerId,
-        IEnumerable<Row> rows)
+        IEnumerable<Row> rows, byte[]? wordTimes)
     {
         long layerId;
         using (var insert = Command(connection, transaction,
-            "INSERT INTO ResultLayers (BaseLayerId) VALUES ($base) RETURNING LayerId;"))
+            "INSERT INTO ResultLayers (BaseLayerId, WordTimes) VALUES ($base, $times) RETURNING LayerId;"))
         {
             insert.Parameters.AddWithValue("$base", (object?)baseLayerId ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$times", (object?)wordTimes ?? DBNull.Value);
             layerId = (long)insert.ExecuteScalar()!;
         }
 
@@ -212,7 +265,7 @@ internal static class WordLayers
         var after = Chain(connection, transaction, afterLayerId);
         var stacked = after.Count >= before.Count && after.GetRange(0, before.Count).SequenceEqual(before);
         var now = Winners(connection, transaction,
-            stacked ? after.GetRange(before.Count, after.Count - before.Count) : after, null).ToList();
+            stacked ? after.GetRange(before.Count, after.Count - before.Count) : after, null, whole: !stacked).ToList();
         var held = Winners(connection, transaction, before, stacked ? [.. now.Select(row => row.Word)] : null)
             .ToDictionary(row => row.Word, StringComparer.Ordinal);
         var judged = new Dictionary<long, string>();
@@ -335,21 +388,26 @@ internal static class WordLayers
         var common = before.GetRange(0, shared);
 
         Dictionary<string, Row> Own(List<long> chain) =>
-            Winners(connection, transaction, chain.GetRange(shared, chain.Count - shared), null)
+            Winners(connection, transaction, chain.GetRange(shared, chain.Count - shared), null, whole: shared == 0)
                 .ToDictionary(row => row.Word, StringComparer.Ordinal);
         var ownBefore = Own(before);
         var ownAfter = Own(after);
-        var missing = ownBefore.Keys.Where(word => !ownAfter.ContainsKey(word))
-            .Concat(ownAfter.Keys.Where(word => !ownBefore.ContainsKey(word))).ToList();
-        var inherited = common.Count == 0 || missing.Count == 0 ? []
-            : Winners(connection, transaction, common, missing).ToDictionary(row => row.Word, StringComparer.Ordinal);
+        // A word only one side holds itself is what the other side inherits, read through its whole chain.
+        Dictionary<string, Row> Inherits(List<long> chain, IEnumerable<string> words, Dictionary<string, Row> own)
+        {
+            var missing = words.Where(word => !own.ContainsKey(word)).ToList();
+            return missing.Count == 0 ? [] : Winners(connection, transaction, chain, missing)
+                .ToDictionary(row => row.Word, StringComparer.Ordinal);
+        }
+        var inheritedBefore = Inherits(before, ownAfter.Keys, ownBefore);
+        var inheritedAfter = Inherits(after, ownBefore.Keys, ownAfter);
         var corrected = CorrectnessJudgements(connection, transaction);
 
         var changes = new List<WordChange>();
         foreach (var word in ownBefore.Keys.Union(ownAfter.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            var old = ownBefore.GetValueOrDefault(word) ?? inherited.GetValueOrDefault(word);
-            var now = ownAfter.GetValueOrDefault(word) ?? inherited.GetValueOrDefault(word);
+            var old = ownBefore.GetValueOrDefault(word) ?? inheritedBefore.GetValueOrDefault(word);
+            var now = ownAfter.GetValueOrDefault(word) ?? inheritedAfter.GetValueOrDefault(word);
             if (old is not null && now is not null && old.Ending == now.Ending &&
                 old.Readings.AsSpan().SequenceEqual(now.Readings)) continue;
             var oldFacts = old is null ? null : FactsOf(old, corrected);
@@ -369,17 +427,20 @@ internal static class WordLayers
         SqliteTransaction? transaction, long layerId, IReadOnlyList<string>? words = null)
     {
         var chain = Chain(connection, transaction, layerId);
-        // Layer ids rise along a chain, so a higher one is newer. Work is summed in halves: SUM fails beyond 64 bits.
+        if (chain.Count > 1)
+        {
+            var timed = Winners(connection, transaction, chain, words)
+                .Where(row => row.ElapsedMs > 0 && row.ParserWork > 0).ToList();
+            return (timed.Sum(row => (decimal)row.ParserWork!.Value), timed.Sum(row => (decimal)row.ElapsedMs!.Value));
+        }
+
+        // Work is summed in halves: SUM fails beyond 64 bits.
         using var command = Command(connection, transaction, """
             SELECT SUM(ParserWork >> 32), SUM(ParserWork & 4294967295), SUM(ElapsedMs)
-            FROM WordResults AS r
-            WHERE r.LayerId IN (SELECT value FROM json_each($chain)) AND r.ElapsedMs > 0 AND r.ParserWork > 0
-            """ + (chain.Count == 1 ? "" : """
-
-              AND NOT EXISTS (SELECT 1 FROM json_each($chain) AS c CROSS JOIN WordResults AS n
-                  ON n.LayerId = c.value AND n.Word = r.Word WHERE c.value > r.LayerId)
-            """) + (words is null ? "" : " AND r.Word IN (SELECT value FROM json_each($words))"));
-        command.Parameters.AddWithValue("$chain", JsonSerializer.Serialize(chain));
+            FROM WordResults
+            WHERE LayerId = $layer AND ElapsedMs > 0 AND ParserWork > 0
+            """ + (words is null ? "" : " AND Word IN (SELECT value FROM json_each($words))"));
+        command.Parameters.AddWithValue("$layer", layerId);
         if (words is not null) command.Parameters.AddWithValue("$words", JsonSerializer.Serialize(words));
         using var reader = command.ExecuteReader();
         reader.Read();
@@ -430,10 +491,10 @@ internal static class WordLayers
     }
 
     private sealed record Row(string Word, int Ordinal, int Ending, int? ElapsedMs, long? ParserWork,
-        byte[]? Readings, long JudgementId, string? ExtraJson, string? LowercaseOf);
+        byte[]? Readings, long JudgementId, string? ExtraJson, string? LowercaseOf, bool IsInherited = false);
 
     private static IEnumerable<Row> Winners(SqliteConnection connection, SqliteTransaction? transaction,
-        List<long> chain, IReadOnlyList<string>? words, bool layerOrder = false)
+        List<long> chain, IReadOnlyList<string>? words, bool layerOrder = false, bool whole = true)
     {
         using var command = Command(connection, transaction, """
             SELECT Word, Ordinal, Ending, ElapsedMs, ParserWork, Readings, JudgementId, ExtraJson,
@@ -445,6 +506,7 @@ internal static class WordLayers
 
         // A later layer's row replaces the earlier one without moving it.
         var winners = new Dictionary<string, Row>(StringComparer.Ordinal);
+        var own = new HashSet<string>(StringComparer.Ordinal);
         foreach (var id in chain)
         {
             layer.Value = id;
@@ -456,14 +518,34 @@ internal static class WordLayers
                         reader.IsDBNull(5) ? null : (byte[])reader[5], reader.GetInt64(6),
                         reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetString(8)));
             rows.Sort(static (a, b) => a.Ordinal.CompareTo(b.Ordinal));
-            foreach (var row in rows) winners[row.Word] = row;
+            foreach (var row in rows)
+            {
+                winners[row.Word] = row;
+                if (id == chain[^1]) own.Add(row.Word);
+            }
         }
+
+        // A layer appended over its base says every word's time, and which words it left as they were.
+        if (whole && chain.Count > 1 && TimesOf(connection, transaction, chain[^1]) is { } times)
+            foreach (var (word, row) in winners.ToList())
+            {
+                if ((uint)row.Ordinal >= (uint)times.Count)
+                    throw new InvalidDataException($"Layer {chain[^1]} holds no time for '{word}'.");
+                winners[word] = row with { ElapsedMs = times[row.Ordinal], IsInherited = !own.Contains(word) };
+            }
 
         if (words is null || layerOrder) return winners.Values;
         var ordered = new List<Row>(winners.Count);
         foreach (var word in words)
             if (winners.Remove(word, out var row)) ordered.Add(row);
         return ordered;
+    }
+
+    private static List<int?>? TimesOf(SqliteConnection connection, SqliteTransaction? transaction, long layerId)
+    {
+        using var command = Command(connection, transaction, "SELECT WordTimes FROM ResultLayers WHERE LayerId = $layer;");
+        command.Parameters.AddWithValue("$layer", layerId);
+        return command.ExecuteScalar() is byte[] packed ? ReadWordTimes(packed) : null;
     }
 
     private static HashSet<long> CorrectnessJudgements(SqliteConnection connection, SqliteTransaction? transaction)
@@ -622,13 +704,14 @@ internal static class WordLayers
                     });
                 if (!_judgements.TryGetValue(row.JudgementId, out var judgement))
                     throw new InvalidDataException($"Judgement {row.JudgementId} is missing.");
+                if (row.IsInherited) judgement = judgement.Inherited();
                 words.Add(new AssessedWord(row.Word, Outcomes[outcome], [], row.ElapsedMs)
                 {
                     Morphology = evidence,
                     ParserWork = row.ParserWork,
                     IsIncomplete = (row.Ending & Incomplete) != 0,
                     Attempts = extra.Attempts,
-                    OccurrenceCount = extra.Occurrences,
+                    OccurrenceCount = row.IsInherited ? null : extra.Occurrences,
                     LowercaseOf = extra.LowercaseOf,
                     Correctness = judgement.Correctness,
                     ReadingGrades = judgement.Grades,
@@ -814,32 +897,39 @@ internal static class WordLayers
     internal sealed record PreparedRow(string Word, int Ordinal, int Ending, int? ElapsedMs, long? ParserWork,
         byte[]? Readings, int Judgement, string? ExtraJson);
 
-    // A dictionary table: equal text has one number. It is loaded whole, so the table needs no unique index.
+    // A dictionary table: equal text has one number. Only the texts a write uses are looked up, by their hash.
     private sealed class Numbering
     {
         private readonly Dictionary<string, long> _ids = new(StringComparer.Ordinal);
+        private readonly SqliteCommand _find;
         private readonly SqliteCommand _insert;
         private long _last;
 
         public Numbering(SqliteConnection connection, SqliteTransaction transaction, string table, string id, string json)
         {
-            using (var load = Command(connection, transaction, $"SELECT {id}, {json} FROM {table};"))
-            using (var reader = load.ExecuteReader())
-                while (reader.Read())
-                {
-                    _ids[reader.GetString(1)] = reader.GetInt64(0);
-                    _last = Math.Max(_last, reader.GetInt64(0));
-                }
-            _insert = Command(connection, transaction, $"INSERT INTO {table} ({id}, {json}) VALUES ($id, $json);");
+            using (var last = Command(connection, transaction, $"SELECT IFNULL(MAX({id}), 0) FROM {table};"))
+                _last = (long)last.ExecuteScalar()!;
+            _find = Command(connection, transaction, $"SELECT {id} FROM {table} WHERE Hash = $hash AND {json} = $json;");
+            _insert = Command(connection, transaction,
+                $"INSERT INTO {table} ({id}, Hash, {json}) VALUES ($id, $hash, $json);");
+            foreach (var command in new[] { _find, _insert })
+            {
+                command.Parameters.Add("$hash", SqliteType.Integer);
+                command.Parameters.Add("$json", SqliteType.Text);
+            }
             _insert.Parameters.Add("$id", SqliteType.Integer);
-            _insert.Parameters.Add("$json", SqliteType.Text);
         }
 
         public long Id(string json)
         {
             if (_ids.TryGetValue(json, out var id)) return id;
+            var hash = BinaryPrimitives.ReadInt64LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+            _find.Parameters["$hash"].Value = hash;
+            _find.Parameters["$json"].Value = json;
+            if (_find.ExecuteScalar() is long held) return _ids[json] = held;
             id = ++_last;
             _insert.Parameters["$id"].Value = id;
+            _insert.Parameters["$hash"].Value = hash;
             _insert.Parameters["$json"].Value = json;
             _insert.ExecuteNonQuery();
             return _ids[json] = id;
@@ -854,6 +944,8 @@ internal static class WordLayers
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Standing { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? MissedCount { get; init; }
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<ParserReading>? Missed { get; init; }
+
+        public Judgement Inherited() => new() { Correctness = Correctness, Standing = Standing };
 
         public static Judgement Of(AssessedWord word) => new()
         {
