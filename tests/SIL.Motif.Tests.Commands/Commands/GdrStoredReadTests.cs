@@ -114,6 +114,52 @@ public sealed class GdrStoredReadTests(PristineProjectFixture pristine) : IDispo
         Assert.Equal(RefusalCodes.GdrNotFound, GdrQuery.Show(new GdrShowRequest(path, "GDR-999"), TestActors.Person).Refusal!.Code);
     }
 
+    public static TheoryData<Type> ShapingAssemblies => new()
+    {
+        typeof(SIL.Motif.Runner.Operations.GdrSectionOperationKinds),
+        typeof(SIL.TextEditing.Markdown.DefaultObjectMapper),
+        typeof(SIL.Motif.Contract.Ids.CanonicalId),
+    };
+
+    [Theory]
+    [MemberData(nameof(ShapingAssemblies))]
+    public void AFileAnotherBuildOfAShapingAssemblyWroteIsReadFromTheProjectAndWrittenAgain(Type inAssembly)
+    {
+        var path = Build("build-" + inAssembly.Name);
+        var expected = Printed(GdrQuery.Show(new GdrShowRequest(path, "GDR-1"), TestActors.Person));
+        var stored = GuideReadFile.PathFor(BaselineFile(path));
+        var whole = File.ReadAllText(stored);
+        var module = inAssembly.Assembly.ManifestModule.ModuleVersionId.ToString("N");
+        Assert.Contains(module, whole.Split('\n')[0]);
+        File.WriteAllText(stored, whole.Replace(module, Guid.NewGuid().ToString("N")));
+
+        Assert.Equal(expected, Printed(GdrQuery.Show(new GdrShowRequest(path, "GDR-1"), TestActors.Person)));
+        Assert.Equal(whole, File.ReadAllText(stored));
+    }
+
+    [Fact]
+    public void SectionsThatCannotBeShownStillLeaveTheListStored()
+    {
+        var path = Build("cycle", cache =>
+        {
+            var styles = cache.ServiceLocator.GetInstance<IStStyleFactory>();
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var first = styles.Create();
+                var second = styles.Create();
+                cache.LangProject.StylesOC.Add(first);
+                cache.LangProject.StylesOC.Add(second);
+                (first.Name, second.Name) = ("Loop A", "Loop B");
+                (first.BasedOnRA, second.BasedOnRA) = (second, first);
+            });
+        });
+        var list = List(path);
+        File.WriteAllText(BaselineFile(path), "not a project");
+
+        Assert.Equal(list, List(path));
+        Assert.False(GdrQuery.Show(new GdrShowRequest(path, "GDR-1"), TestActors.Person).Succeeded);
+    }
+
     [Fact]
     public void ANewCaptureGivesTheNewTextAndTheReplacedFileGoesWithItsBaseline()
     {

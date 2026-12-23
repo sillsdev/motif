@@ -329,9 +329,10 @@ public sealed class UserDataSweep
             }
             try
             {
-                Delete(entry);
+                // Before the folder: a file that will not go then keeps its entry, and a later sweep tries both again.
                 if (family == MotifDataPaths.BaselinesFolder)
                     foreach (var file in GuideReads(entry)) Delete(file);
+                Delete(entry);
                 EntryOwners.Remove(_root, family, key);
                 removed++;
             }
@@ -717,7 +718,8 @@ public sealed class UserDataSweep
                     sidecars.Add(entry.Path + ".owner");
                     sidecars.Add(entry.Path + ".prune");
                 }
-                else if (entry.Family == MotifDataPaths.BaselinesFolder) sidecars.AddRange(GuideReads(entry.Path));
+                var guideReads = entry.Family == MotifDataPaths.BaselinesFolder ? GuideReads(entry.Path) : [];
+                sidecars.AddRange(guideReads);
                 var ownerMarker = EntryOwners.MarkerPathIfPresent(_root, entry.Family, entry.Key);
                 if (_allowed is not null && !_allowed.Contains(entry.Path))
                 {
@@ -726,6 +728,8 @@ public sealed class UserDataSweep
                 }
                 if (!_dryRun)
                 {
+                    foreach (var file in guideReads)
+                        if (_allowed is null || _allowed.Contains(file)) File.Delete(file);
                     Delete(entry.Path);
                     foreach (var sidecar in sidecars)
                         if (File.Exists(sidecar) && (_allowed is null || _allowed.Contains(sidecar))) File.Delete(sidecar);

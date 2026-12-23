@@ -1,11 +1,10 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using SIL.LCModel;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.PanGloss;
-using SIL.TextEditing.LCModel;
-using SIL.TextEditing.Project;
 
 namespace SIL.Motif.Host.Gdr;
 
@@ -20,10 +19,29 @@ public static class GuideReadFile
     private sealed record Header(string Build, string Project, GdrListResponse List, int StyleSets, int[] StyleOf);
 
     // Another build may read the project differently, so only the build that wrote a file reads it.
-    private static readonly string Build = string.Join('.', new[] { typeof(GuideReadFile), typeof(ProjectStyles), typeof(TsStringConversion) }
-        .Select(type => type.Module.ModuleVersionId.ToString("N")));
+    private static readonly string Build = string.Join('.', Shaping().Select(assembly => assembly.ManifestModule.ModuleVersionId.ToString("N")));
 
     private static readonly JsonSerializerOptions Json = new() { Converters = { new Utf16Strings() } };
+
+    // This assembly and every SIL assembly it can reach through our own, so that no hand-kept list can miss one.
+    private static IEnumerable<Assembly> Shaping()
+    {
+        var root = typeof(GuideReadFile).Assembly;
+        var found = new SortedDictionary<string, Assembly>(StringComparer.Ordinal) { [root.GetName().Name!] = root };
+        var pending = new Stack<Assembly>([root]);
+        while (pending.TryPop(out var from))
+        {
+            foreach (var reference in from.GetReferencedAssemblies())
+            {
+                var name = reference.Name!;
+                if (!name.StartsWith("SIL.", StringComparison.Ordinal) || found.ContainsKey(name)) continue;
+                var loaded = found[name] = Assembly.Load(reference);
+                if (name.StartsWith("SIL.Motif.", StringComparison.Ordinal) || name.StartsWith("SIL.TextEditing", StringComparison.Ordinal))
+                    pending.Push(loaded);
+            }
+        }
+        return found.Values;
+    }
 
     /// <summary>Where the file of the Baseline holding <paramref name="fwDataPath"/> is.</summary>
     public static string PathFor(string fwDataPath) => Path.GetDirectoryName(MachineScope.FullPath(fwDataPath)) + MotifDataPaths.GuideReadSuffix;
@@ -61,8 +79,8 @@ public static class GuideReadFile
         });
 
     /// <summary>
-    /// Reads every section from the open Baseline copy and stores them. A Guide that cannot be read whole, or a file that
-    /// cannot be written, leaves none; the caller's own answer does not depend on it.
+    /// Stores what the open Baseline copy shows of every section. A section that cannot be shown is left out, and a file
+    /// that cannot be written is not left behind.
     /// </summary>
     public static void TryWrite(string fwDataPath, string projectName, LcmCache cache, GdrStyleCatalog styleCatalog)
     {
@@ -80,7 +98,15 @@ public static class GuideReadFile
             var sections = new string[list.Records.Count];
             for (var index = 0; index < sections.Length; index++)
             {
-                if (GdrReader.Show(cache, list.Records[index].Id, projectName, styleCatalog) is not { } shown) return;
+                GdrShowResponse? shown;
+                try { shown = GdrReader.Show(cache, list.Records[index].Id, projectName, styleCatalog); }
+                catch (GdrRefusalException)
+                {
+                    // Left out, so that the list is still stored and this section's read states the refusal.
+                    (styleOf[index], sections[index]) = (-1, "");
+                    continue;
+                }
+                if (shown is null) return;
                 var styles = JsonSerializer.Serialize(shown.Styles, Json);
                 styleOf[index] = styleSets.IndexOf(styles);
                 if (styleOf[index] < 0)
