@@ -173,6 +173,49 @@ internal static class WordLayers
         return [.. rows.Select(row => FactsOf(row, corrected))];
     }
 
+    /// <summary>
+    /// The words whose ending or counted readings differ between two layers, ordered by word. Only the layers the two
+    /// chains do not share are scanned; a word one of them lacks is looked up in the shared ones.
+    /// </summary>
+    public static List<WordChange> Compare(SqliteConnection connection, SqliteTransaction? transaction,
+        long beforeLayerId, long afterLayerId)
+    {
+        var before = Chain(connection, transaction, beforeLayerId);
+        var after = Chain(connection, transaction, afterLayerId);
+        var shared = 0;
+        while (shared < before.Count && shared < after.Count && before[shared] == after[shared]) shared++;
+        var common = before.GetRange(0, shared);
+
+        Dictionary<string, Row> Own(List<long> chain) =>
+            Winners(connection, transaction, chain.GetRange(shared, chain.Count - shared), null)
+                .ToDictionary(row => row.Word, StringComparer.Ordinal);
+        var ownBefore = Own(before);
+        var ownAfter = Own(after);
+        var missing = ownBefore.Keys.Where(word => !ownAfter.ContainsKey(word))
+            .Concat(ownAfter.Keys.Where(word => !ownBefore.ContainsKey(word))).ToList();
+        var inherited = common.Count == 0 || missing.Count == 0 ? []
+            : Winners(connection, transaction, common, missing).ToDictionary(row => row.Word, StringComparer.Ordinal);
+        var corrected = CorrectnessJudgements(connection, transaction);
+
+        var changes = new List<WordChange>();
+        foreach (var word in ownBefore.Keys.Union(ownAfter.Keys, StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            var old = ownBefore.GetValueOrDefault(word) ?? inherited.GetValueOrDefault(word);
+            var now = ownAfter.GetValueOrDefault(word) ?? inherited.GetValueOrDefault(word);
+            if (old is not null && now is not null && old.Ending == now.Ending &&
+                old.Readings.AsSpan().SequenceEqual(now.Readings)) continue;
+            var oldFacts = old is null ? null : FactsOf(old, corrected);
+            var nowFacts = now is null ? null : FactsOf(now, corrected);
+            // The same readings in another order are no change.
+            if (oldFacts is not null && nowFacts is not null && old!.Ending == now!.Ending &&
+                oldFacts.StoredReadings == nowFacts.StoredReadings && oldFacts.ReadingSet is not null &&
+                oldFacts.ReadingSet == nowFacts.ReadingSet) continue;
+            changes.Add(new WordChange(word, oldFacts, nowFacts, SharesReading(old?.Readings, now?.Readings)));
+        }
+
+        return changes;
+    }
+
     /// <summary>The parser work and elapsed time of the chain's words that have both above zero.</summary>
     public static (decimal ParserWork, decimal ElapsedMs) Totals(SqliteConnection connection,
         SqliteTransaction? transaction, long layerId, IReadOnlyList<string>? words = null)
@@ -333,6 +376,17 @@ internal static class WordLayers
         Span<byte> hash = stackalloc byte[32];
         SHA256.HashData(all, hash);
         return BinaryPrimitives.ReadUInt128LittleEndian(hash);
+    }
+
+    private static bool SharesReading(byte[]? before, byte[]? after)
+    {
+        if (before is null || after is null) return false;
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (start, length, flags) in Spans(before))
+            if ((flags & NotCounted) == 0) held.Add(Convert.ToBase64String(before, start, length));
+        foreach (var (start, length, flags) in Spans(after))
+            if ((flags & NotCounted) == 0 && held.Contains(Convert.ToBase64String(after, start, length))) return true;
+        return false;
     }
 
     // Where each reading lies in a readings blob, with its flags.
@@ -748,3 +802,20 @@ internal static class WordLayers
 internal sealed record LayerFacts(string Word, string Outcome, int? ElapsedMs, long? ParserWork, bool IsIncomplete,
     bool Capped, bool TimedOut, bool InvalidShape, bool Unfinished, string? LowercaseOf, bool HasCorrectness,
     int StoredReadings, int Readings, UInt128? ReadingSet);
+
+/// <summary>
+/// A word two layers hold differently, with the classes of <c>ReadingDeltaBuilder</c> that its counts decide. Doubled
+/// is any rise from at least one reading. Senses that only changed, merged entries and known non-words need the readings.
+/// </summary>
+internal sealed record WordChange(string Word, LayerFacts? Before, LayerFacts? After, bool SharesReading)
+{
+    /// <summary>Whether both sides finished and every counted reading has an identity.</summary>
+    public bool Measured => Before is { Unfinished: false, ReadingSet: not null } &&
+        After is { Unfinished: false, ReadingSet: not null };
+
+    public bool Unfinished => !Measured;
+    public bool Lost => Measured && Before!.Readings > 0 && After!.Readings == 0;
+    public bool Gained => Measured && Before!.Readings == 0 && After!.Readings > 0;
+    public bool Doubled => Measured && Before!.Readings > 0 && After!.Readings > Before.Readings;
+    public bool Changed => Measured && Before!.Readings > 0 && After!.Readings > 0 && !SharesReading;
+}
