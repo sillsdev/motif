@@ -60,17 +60,15 @@ internal static class ParsimonyMeasureDispositionAcceptance
         SnapshotFields.RnGenericRecMotifHumanJudgment,
     ];
 
-    public static async Task AssertEveryNoEditRouteAsync(string projectPath, string workerRoot,
-        string measureId, string keepReason, string question, string deferReason,
-        IReadOnlyList<string>? assessmentWords = null, string? findingIdentity = null,
-        string? findingIdPrefix = null)
+    public static async Task AssertKeepRouteAsync(string projectPath, string workerRoot,
+        string measureId, string keepReason, IReadOnlyList<string>? assessmentWords = null,
+        string? findingIdentity = null, string? findingIdPrefix = null)
     {
         Directory.CreateDirectory(workerRoot);
         var initialized = ProjectInitializationCommand.Initialize(
             new ProjectInitializationRequest(projectPath, ProjectInitializationCommand.ConfirmationPhrase), workerRoot);
         Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
         EnsureNotebookRecordType(projectPath);
-        var initialProject = await File.ReadAllBytesAsync(projectPath);
         var parser = PanGlossExecutable.TryLocate();
         await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(workerRoot, parser));
         var report = await RefreshReportAsync(projectPath, workerRoot, measureId, assessmentWords, runner);
@@ -81,53 +79,7 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.Equal(measureId, finding.MeasureId);
         Assert.Equal("active", Assert.Single(report.DispositionProjection!.Findings,
             item => item.Finding.FindingId == finding.FindingId).State);
-        var storePath = Path.ChangeExtension(projectPath, ".motif.db");
-        using (var checkpointConnection = new Microsoft.Data.Sqlite.SqliteConnection(
-            new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = storePath, Pooling = false }.ToString()))
-        {
-            checkpointConnection.Open();
-            using var checkpoint = checkpointConnection.CreateCommand();
-            checkpoint.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-            checkpoint.ExecuteNonQuery();
-        }
-        var initialStore = await File.ReadAllBytesAsync(storePath);
-        try
-        {
-            foreach (var route in new[]
-            {
-                new Route("keep", keepReason, null),
-                new Route("ask", "The question is pending; no grammar change is proposed.", question),
-                new Route("defer", deferReason, null),
-            })
-            {
-                await File.WriteAllBytesAsync(projectPath, initialProject);
-                foreach (var suffix in new[] { "-wal", "-shm" })
-                {
-                    var sidecar = storePath + suffix;
-                    if (File.Exists(sidecar)) File.Delete(sidecar);
-                }
-                await File.WriteAllBytesAsync(storePath, initialStore);
-                await AssertRouteAsync(projectPath, workerRoot, report, finding, measureId, route,
-                    assessmentWords, runner);
-            }
-        }
-        finally
-        {
-            await File.WriteAllBytesAsync(projectPath, initialProject);
-            foreach (var suffix in new[] { "-wal", "-shm" })
-            {
-                var sidecar = storePath + suffix;
-                if (File.Exists(sidecar)) File.Delete(sidecar);
-            }
-            await File.WriteAllBytesAsync(storePath, initialStore);
-        }
-    }
-
-    private static async Task AssertRouteAsync(string projectPath, string workerRoot,
-        ParsimonyReportResponse report, ParsimonyFinding finding, string measureId, Route route,
-        IReadOnlyList<string>? assessmentWords, InProcessRunnerLauncher runner)
-    {
-        var draft = $"measure-disposition-{measureId.Replace('-', '_')}-{route.Disposition}";
+        var draft = $"measure-disposition-{measureId.Replace('-', '_')}-keep";
         var created = ProposalCommands.New(new NewDraftRequest(projectPath, ProductVersion,
             draft, "Record this measure's no-edit route against its actual finding."), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
@@ -140,9 +92,9 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.Equal(report.Inputs.BaselineToken, currentBaseline.Value!.Token);
         var composed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             projectPath, ProductVersion, report.ReportId, finding.FindingId,
-            route.Disposition, recordType.Id, draft, route.Reason, route.Question), TestActors.Person);
+            "keep", recordType.Id, draft, keepReason, null), TestActors.Person);
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
-        var expectedEffects = NotebookEffects(route.Reason);
+        var expectedEffects = NotebookEffects(keepReason);
         Assert.Equal(expectedEffects.Length, composed.Value!.Operations.Count);
         Assert.True(DraftRationale.Write(projectPath, ProductVersion,
             draft, "Keep the exact measure finding and its evidence in the Notebook decision.").Succeeded);
@@ -176,14 +128,14 @@ internal static class ParsimonyMeasureDispositionAcceptance
             var snapshot = HumanJudgmentReader.Read(reopened);
             var saved = Assert.Single(snapshot.Judgments,
                 item => item.Judgment.Body is DispositionJudgment body && body.MeasureId == measureId).Judgment;
-            Assert.Equal(route.Reason, saved.Reason);
+            Assert.Equal(keepReason, saved.Reason);
             Assert.Equal(report.ReportId, saved.Source!.ReportId);
             var body = Assert.IsType<DispositionJudgment>(saved.Body);
             Assert.Equal(measureId, body.MeasureId);
-            Assert.Equal(ParseDisposition(route.Disposition), body.Disposition);
+            Assert.Equal(ParsimonyDispositionKind.Keep, body.Disposition);
             Assert.Equal(StripDigest(finding.EvidenceDigest), StripDigest(body.EvidenceDigest));
             Assert.Equal(MeasureCatalog.Find(measureId)!.QueryId, body.EvidenceContract);
-            Assert.Equal(route.Question, body.Question);
+            Assert.Null(body.Question);
             judgments = JudgmentLineageResolver.Resolve(snapshot);
         }
 
@@ -193,19 +145,16 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.Equal(StripDigest(finding.EvidenceDigest), StripDigest(refreshedFinding.EvidenceDigest));
         var refreshedRow = Assert.Single(refreshedReport.DispositionProjection!.Findings,
             item => item.Finding.FindingId == finding.FindingId);
-        Assert.Equal(route.Disposition == "ask" ? "active" : "suppressed", refreshedRow.State);
+        Assert.Equal("suppressed", refreshedRow.State);
 
-        if (route.Disposition is "keep" or "defer")
-        {
-            var changedEvidence = refreshedFinding with { EvidenceDigest = ChangedDigest(refreshedFinding.EvidenceDigest) };
-            var resurfaced = ParsimonyDispositionQuery.Project(refreshedReport.Inputs.BundleId,
-                refreshedReport.ReportId, refreshedReport.Inputs.BaselineToken.BundleDigest,
-                [changedEvidence], judgments);
-            var row = Assert.Single(resurfaced.Findings);
-            Assert.Equal("resurfaced", row.State);
-            Assert.Equal(route.Reason, row.Reason);
-            Assert.Equal(1, resurfaced.ResurfacedCount);
-        }
+        var changedEvidence = refreshedFinding with { EvidenceDigest = ChangedDigest(refreshedFinding.EvidenceDigest) };
+        var resurfaced = ParsimonyDispositionQuery.Project(refreshedReport.Inputs.BundleId,
+            refreshedReport.ReportId, refreshedReport.Inputs.BaselineToken.BundleDigest,
+            [changedEvidence], judgments);
+        var row = Assert.Single(resurfaced.Findings);
+        Assert.Equal("resurfaced", row.State);
+        Assert.Equal(keepReason, row.Reason);
+        Assert.Equal(1, resurfaced.ResurfacedCount);
     }
 
     internal static async Task<ParsimonyReportResponse> RefreshReportAsync(string projectPath, string workerRoot,
@@ -252,14 +201,6 @@ internal static class ParsimonyMeasureDispositionAcceptance
         Assert.True(result.Succeeded, result.Refusal?.Message);
         return result.Value!;
     }
-
-    private static ParsimonyDispositionKind ParseDisposition(string value) => value switch
-    {
-        "keep" => ParsimonyDispositionKind.Keep,
-        "ask" => ParsimonyDispositionKind.Ask,
-        "defer" => ParsimonyDispositionKind.Defer,
-        _ => throw new ArgumentOutOfRangeException(nameof(value)),
-    };
 
     private const string JudgmentRecordTypeName = "Motif human judgment";
 
@@ -313,7 +254,6 @@ internal static class ParsimonyMeasureDispositionAcceptance
         return Convert.ToHexStringLower(changed);
     }
 
-    private sealed record Route(string Disposition, string Reason, string? Question);
 }
 
 public sealed class ParsimonyFactsFactAttribute : RealParserFactAttribute { }

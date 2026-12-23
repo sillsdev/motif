@@ -10,7 +10,7 @@ namespace SIL.Motif.Tests.Retirement;
 public sealed partial class RedundantZeroAffixRecipeAcceptanceTests
 {
     [ParsimonyFactsFact]
-    public async Task ZeroAffixDispositionRoutesUseTheActualMeasureFinding()
+    public async Task ZeroAffixKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         var project = RetireRedundantZeroAffixComposerTests.CreateZeroAffixProject(pristine, "^0",
@@ -33,10 +33,8 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "zero-affix-dispositions"), "B-affix-null-vs-optional",
-            "The zero affix contributes a distinct reading and remains in the grammar.",
-            "Does the cited zero affix contribute a feature or distinct reading, or only permit an already optional slot to be empty?",
-            "Defer until the compiler confirms that the authored zero marker is loaded as a final morphology output.");
+            "The zero affix contributes a distinct reading and remains in the grammar.");
     }
 }

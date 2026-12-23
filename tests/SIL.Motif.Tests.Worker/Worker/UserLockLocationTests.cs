@@ -174,7 +174,7 @@ public sealed class UserLockLocationTests : IDisposable
     }
 
     [Fact]
-    public void AScopedMachineExcludesAcrossTempRootsAndNotTheRealMachine()
+    public void AScopedMachineExcludesItsPeersAcrossTempRoots()
     {
         var name = Track(_unique);
         using var scoped = OnTempRoot("a", () => new WorkerMutexOwner(name), _unique);
@@ -183,7 +183,8 @@ public sealed class UserLockLocationTests : IDisposable
 
         Assert.True(scoped.TryAcquire());
         Assert.False(scopedPeer.TryAcquire());
-        Assert.True(real.TryAcquire());
+        // On Windows the lock is a named mutex, which no scope reaches.
+        if (!HostPlatform.IsWindows) Assert.True(real.TryAcquire());
     }
 
     [RequiresLinuxFact]

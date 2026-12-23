@@ -394,25 +394,6 @@ jobs:
         shell: pwsh
         run: ./tools/Test-HermeticBuild.ps1 -Configuration Release -TestOnly
 
-  # A job of its own, so that a timed-out or cancelled read-only-home run files the issue too.
-  report-hermetic-failure:
-    name: report-hermetic-failure
-    needs: [linux-hermetic-test]
-    if: always() && github.event_name == 'schedule' && (needs.linux-hermetic-test.result == 'failure' || needs.linux-hermetic-test.result == 'cancelled')
-    runs-on: ubuntu-22.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      issues: write
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: File an issue for the failed nightly job
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./tools/Publish-NightlyFailure.ps1 -Name 'linux-hermetic-test'
-
   linux-test:
     name: linux-test (shard ${{ matrix.shard }})
     needs: [changes, linux-build]
@@ -472,6 +453,7 @@ jobs:
           path: |
             /dev/shm/motif-test-results/test-results/run-shard.json
             /dev/shm/motif-test-results/test-results/disk-writes.json
+            /dev/shm/motif-test-results/test-results/non-test-failures.txt
             /dev/shm/motif-test-results/test-results/**/*.trx
           if-no-files-found: ignore
           retention-days: 14
@@ -955,6 +937,34 @@ jobs:
           path: bin/Release/crash-reports/
           if-no-files-found: ignore
           retention-days: 14
+
+  # A job of its own, so a timeout, a lost runner or a failure before any test still leaves an issue for each platform.
+  report-nightly-failure:
+    name: report-nightly-failure
+    needs: [plan, build-and-test, linux-required]
+    if: always() && github.event_name == 'schedule' && github.repository == 'sillsdev/motif' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # A job that stopped before its tests uploaded nothing; its issue still names the failed step.
+      - name: Download the uploaded test results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '{test-results-*,shard-results-*}'
+          path: ${{ runner.temp }}/nightly-results
+
+      - name: File an issue for each platform that failed
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./tools/Publish-NightlyFailure.ps1 -ArtifactDirectory (Join-Path $env:RUNNER_TEMP 'nightly-results')
 
   documentation-release:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_website

@@ -1539,7 +1539,11 @@ public static class CommandTextRenderer
         if (response.NextCursor is { } next)
             text.AppendLine($"Showing {response.Jobs.Count:N0} of {response.Total:N0} jobs. Next page: --cursor {next}");
         foreach (var skipped in response.Unreadable ?? [])
-            text.AppendLine("Could not read " + skipped.Project + " (" + skipped.Unreadable + "); its jobs are not listed.");
+        {
+            var fix = skipped.Unreadable == UnreadableProject.NeedsUpgrade
+                ? ": run `motif open \"" + skipped.Project + "\"`" : "";
+            text.AppendLine("Could not read " + skipped.Project + " (" + skipped.Unreadable + fix + "); its jobs are not listed.");
+        }
         return text.ToString();
     }
 

@@ -266,7 +266,7 @@
     "source": "Hand-written from the Motif MCP refusal advice."
   },
   "store.upgrade-failed": {
-    "why": "Motif could not upgrade this project's older store, and it changed nothing: the store is as it was. The refusal names the backup taken first (backupPath) and the step that failed (failedStep). Tell the linguist; do not retry in a loop and do not delete the store. If failedStep is swap, opening the project again finishes the upgrade; otherwise the linguist can run motif store restore with backupPath.",
+    "why": "Motif could not upgrade this project's older store, and it changed nothing: the store is as it was. The refusal names the step that failed (failedStep) and the backup taken first (backupPath), when one was. Tell the linguist; do not retry in a loop and do not delete the store. If failedStep is disk-space, the linguist frees space on that disk, then runs motif open <fwdata>; if it is swap, opening the project again finishes the upgrade; otherwise the linguist can run motif store restore with backupPath.",
     "source": "Hand-written from the Motif store upgrade rules."
   },
   "parse.already-running": {

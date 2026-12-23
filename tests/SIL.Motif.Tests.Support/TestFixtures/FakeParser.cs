@@ -1,4 +1,7 @@
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Platform;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace SIL.Motif.Tests.TestFixtures;
@@ -35,6 +38,23 @@ internal static class FakeParser
                 throw new FileNotFoundException("The fake parser was not built beside the tests.", path);
             return path;
         }
+    }
+
+    /// <summary>
+    /// The fake parser for this test where this platform has no pinned parser and none is found, and nothing
+    /// otherwise: a Trial that a test seeds authorizes no Apply unless a PanGloss version can be read.
+    /// </summary>
+    internal static IDisposable? WhenNonePinned()
+    {
+        if (PinnedHere() || PanGlossExecutable.TryLocate() is not null) return null;
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = ExecutablePath });
+    }
+
+    // A pinned parser that is missing is a broken setup, which the tests must report.
+    private static bool PinnedHere()
+    {
+        using var pin = JsonDocument.Parse(File.ReadAllText(Path.Combine(SourceTree.Root, "pangloss-release.json")));
+        return pin.RootElement.GetProperty("assets").TryGetProperty(RuntimeInformation.RuntimeIdentifier, out _);
     }
 
     /// <summary>Tells the fake how to behave for candidates exported into this directory.</summary>

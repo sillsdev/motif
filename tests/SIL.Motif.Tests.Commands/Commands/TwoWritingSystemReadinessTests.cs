@@ -26,6 +26,8 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>A Trial records one Correctness Assessment per writing system, and Apply needs every one of them ready.</summary>
 public sealed class TwoWritingSystemReadinessTests : IDisposable
 {
+    // Apply needs a readable PanGloss version, and a platform may have no pinned parser.
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
     private readonly string _root = MachineScope.Scratch("SIL.Motif.TwoWritingSystemReadinessTests",
         Guid.NewGuid().ToString("N"));
     private readonly TrialsTests.ProjectFixture _fixture;
@@ -46,6 +48,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         _fixture.Dispose();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
+        _parser?.Dispose();
     }
 
     private static AssessedWord Row(string word, bool matched) => CorrectnessFixture.Word(word, matched);

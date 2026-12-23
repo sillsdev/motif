@@ -81,45 +81,33 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
     }
 
     [Fact]
-    public void AMissingSectionParentOrSiblingIsRefusedNotFoundWithANextStep()
+    public void RefusedMovesStageNothingAndAStagedMoveShowsInTheDraftAndRefusesASecondOne()
     {
         var path = Project();
-        foreach (var request in new[]
+        void Refused(string code, GdrMoveRequest request)
         {
-            new GdrMoveRequest(path, "GDR-99", Parent: "GDR-1"),
-            new GdrMoveRequest(path, "GDR-1", Parent: "GDR-99"),
-            new GdrMoveRequest(path, "GDR-3", After: "GDR-99"),
-        })
-        {
-            var refused = GdrMoveCommands.Move(request, TestActors.Person).Refusal!;
-            Assert.Equal(RefusalCodes.GdrNotFound, refused.Code);
-            Assert.NotNull(RefusalCatalog.Specs[refused.Code].Next);
+            var refusal = GdrMoveCommands.Move(request, TestActors.Person).Refusal;
+            Assert.True(refusal?.Code == code, $"{request}: expected {code}, got {refusal?.Code ?? "success"}");
+            Assert.NotNull(RefusalCatalog.Specs[code].Next);
         }
-    }
 
-    [Fact]
-    public void MovingASectionUnderItselfOrItsOwnDescendantIsRefusedAndStagesNothing()
-    {
-        var path = Project();
-        foreach (var parent in new[] { "GDR-1", "GDR-1a" })
-        {
-            var refused = GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1", Parent: parent), TestActors.Person);
-            Assert.Equal(RefusalCodes.GdrMoveCycle, refused.Refusal!.Code);
-            Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GdrMoveCycle].Next);
-        }
+        Refused(RefusalCodes.GdrNotFound, new GdrMoveRequest(path, "GDR-99", Parent: "GDR-1"));
+        Refused(RefusalCodes.GdrNotFound, new GdrMoveRequest(path, "GDR-1", Parent: "GDR-99"));
+        Refused(RefusalCodes.GdrNotFound, new GdrMoveRequest(path, "GDR-3", After: "GDR-99"));
+        Refused(RefusalCodes.GdrMoveCycle, new GdrMoveRequest(path, "GDR-1", Parent: "GDR-1"));
+        Refused(RefusalCodes.GdrMoveCycle, new GdrMoveRequest(path, "GDR-1", Parent: "GDR-1a"));
+        Refused(RefusalCodes.GdrMovePosition, new GdrMoveRequest(path, "GDR-3", After: "GDR-1", Before: "GDR-2"));
+        Refused(RefusalCodes.GdrMovePosition, new GdrMoveRequest(path, "GDR-3", Parent: "GDR-2", After: "GDR-1"));
+        Refused(RefusalCodes.GdrMovePosition, new GdrMoveRequest(path, "GDR-3", After: "GDR-3"));
         Assert.Equal(["title-1", "title-1a", "title-2", "title-3", "A", "B"], Titles(path));
         var pending = GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName));
         Assert.True(pending.Succeeded is false || pending.Value!.Record.ParentId is null);
-    }
 
-    [Fact]
-    public void ADraftThatAlreadyMovesTheSectionIsStaleAndASecondMoveIsRefused()
-    {
-        var path = Project();
+        var parent = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(r => r.Abbreviation == "GDR-4").Id;
         Assert.True(GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1", Parent: "GDR-4"), TestActors.Person).Succeeded);
-        var refused = GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1", Parent: "GDR-3"), TestActors.Person);
-        Assert.Equal(RefusalCodes.GdrMoveStale, refused.Refusal!.Code);
-        Assert.NotNull(RefusalCatalog.Specs[RefusalCodes.GdrMoveStale].Next);
+        Assert.Equal(parent, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName)).Value!.Record.ParentId);
+        Assert.Null(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Record.ParentId);
+        Refused(RefusalCodes.GdrMoveStale, new GdrMoveRequest(path, "GDR-1", Parent: "GDR-3"));
         Assert.Equal(RefusalCodes.DraftNotFound, GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-2", Parent: "GDR-3", Draft: "nope"), TestActors.Person).Refusal!.Code);
     }
 
@@ -146,34 +134,6 @@ public sealed class GdrMoveCommandsTests(PristineProjectFixture pristine)
         var records = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records;
         Assert.Equal(records.Single(r => r.Abbreviation == "GDR-2").Id, records.Single(r => r.Abbreviation == "GDR-1a").ParentId);
         Assert.Equal(records.Single(r => r.Abbreviation == "GDR-4").Id, records.Single(r => r.Abbreviation == "GDR-2").ParentId);
-    }
-
-    [Fact]
-    public void AfterWithBeforeOrASiblingUnderAnotherParentIsRefusedWithNextAndStagesNothing()
-    {
-        var path = Project();
-        foreach (var request in new[]
-        {
-            new GdrMoveRequest(path, "GDR-3", After: "GDR-1", Before: "GDR-2"),
-            new GdrMoveRequest(path, "GDR-3", Parent: "GDR-2", After: "GDR-1"),
-            new GdrMoveRequest(path, "GDR-3", After: "GDR-3"),
-        })
-        {
-            var refused = GdrMoveCommands.Move(request, TestActors.Person).Refusal!;
-            Assert.Equal(RefusalCodes.GdrMovePosition, refused.Code);
-            Assert.NotNull(RefusalCatalog.Specs[refused.Code].Next);
-        }
-        Assert.Equal(["title-1", "title-1a", "title-2", "title-3", "A", "B"], Titles(path));
-    }
-
-    [Fact]
-    public void TheDraftPreviewShowsTheStagedParentWhileTheBaselineKeepsTheOldOne()
-    {
-        var path = Project();
-        var parent = GdrQuery.ListWhole(new GdrListRequest(path)).Value!.Records.Single(r => r.Abbreviation == "GDR-4").Id;
-        Assert.True(GdrMoveCommands.Move(new GdrMoveRequest(path, "GDR-1", Parent: "GDR-4"), TestActors.Person).Succeeded);
-        Assert.Equal(parent, GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1", AsOf: SIL.Motif.Commands.PendingChanges.DraftName)).Value!.Record.ParentId);
-        Assert.Null(GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-1")).Value!.Record.ParentId);
     }
 
     [Fact]

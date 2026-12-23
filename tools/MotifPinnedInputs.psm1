@@ -378,7 +378,7 @@ function Get-MotifPinnedInputNeeds {
     foreach ($entry in @($ClassSelection)) { if ($entry) { $null = $selected.Add(($entry -split '\+')[0]) } }
     $source = @{}
     foreach ($file in Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -File -Recurse) {
-        if ($file.FullName -match '[\\/](obj|bin)[\\/]') { continue }
+        if ([IO.Path]::GetRelativePath($testsRoot, $file.FullName) -match '(^|[\\/])(obj|bin)[\\/]') { continue }
         $source[$file.FullName] = [IO.File]::ReadAllText($file.FullName) -replace '//.*', ''
     }
     $needed = [Collections.Generic.List[string]]::new()

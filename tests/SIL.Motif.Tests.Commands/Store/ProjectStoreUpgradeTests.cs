@@ -229,6 +229,81 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void ReadMarksAreCarried()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Execute(old, "INSERT INTO ReadOccurrences (TextId, ParagraphId, SegmentId, WordIndex, FingerprintJson) VALUES ('t1', 'p1', 's1', 2, '{}');");
+
+        OpenCurrent();
+
+        using var db = Open(Store);
+        Assert.Equal(1, Scalar(db, "SELECT COUNT(*) FROM ReadOccurrences WHERE TextId = 't1' AND WordIndex = 2 AND FingerprintJson = '{}';"));
+    }
+
+    [Fact]
+    public void ALargeValueIsCarriedWithoutPassingThroughManagedMemory()
+    {
+        const int Size = 32 * 1024 * 1024;
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Execute(old, "UPDATE Receipts SET ReceiptJson = printf('%.*c', $size, 'x') WHERE ReceiptId = 'r1';", ("$size", Size));
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        OpenCurrent();
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBefore, 0, Size / 2);
+        using var db = Open(Store);
+        Assert.Equal(Size, Scalar(db, "SELECT length(ReceiptJson) FROM Receipts WHERE ReceiptId = 'r1' AND ReceiptJson NOT GLOB '*[^x]*';"));
+    }
+
+    [Fact]
+    public void AnUpgradeThatDoesNotFitOnTheDiskIsRefusedBeforeItStarts()
+    {
+        Create(Store, Project);
+        StoreFiles.Quiesce(Store);
+        var before = File.ReadAllBytes(Store);
+        MotifStoreUpgradeFailedException refused;
+        using (MotifSqliteStore.FreeSpaceHook.Set(() => 1024))
+            refused = Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent);
+
+        Assert.Equal(MotifStoreUpgradeFailedException.SpaceStep, refused.Step);
+        Assert.Contains("MB free", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("motif open", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(Store));
+        Assert.False(File.Exists(Store + ".rebuilding"));
+        Assert.Empty(CopyFolders());
+    }
+
+    [Fact]
+    public void ATableIsDroppedOnlyAfterSomeoneDecidedWhetherAPersonWritesIt()
+    {
+        // Listing a table here is that decision; a person's writing is otherwise deleted by the next schema change.
+        string[] motifMakesThem =
+        [
+            "IndexedCorpusGenerations", "IndexedCorpusHeads", "IndexedCorpusShards", "IndexedCorpusDocuments", "IndexedCorpusForms",
+            "IndexedCorpusOccurrences", "IndexedCorpusShardWeights", "IndexedCorpusWeights",
+            "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
+            "ParserRefusals", "GrammarCoverageSegmentations", "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank",
+            "CorpusScreenSummaries",
+            "AssessmentInvocations", "Assessments", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessedWords",
+            "ParsedAnalyses", "AssessmentPins", "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows",
+            "PhonologyAssessmentDependencies", "GrammarChecks", "PendingChangeFits", "Reports",
+            "Baselines", "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex",
+            "ProgressState", "ProgressTexts", "RetainedInvocations", "RetainedInvocationMembers",
+            "ParsimonyBundles", "ParsimonyFrozenViews", "ParsimonyBundleReferences", "ParsimonyReaderLeases", "ParsimonyBuildClaims",
+            "CurrentParsimonyBundles",
+            "query_snapshot", "query_forms", "query_stems", "query_uses", "query_objects",
+        ];
+        // These hold a person's Trial declarations; keeping them is still an open question.
+        string[] holdWhatAPersonDeclared =
+            ["Jobs", "JobPayloads", "ReviewReports", "ReviewReportCases", "ReviewReportMemberships", "ReviewReportEvents"];
+
+        Assert.Equal(motifMakesThem.Concat(holdWhatAPersonDeclared).Order(StringComparer.Ordinal),
+            StoreCarry.Recomputable.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void ANewRequiredColumnWithoutADefaultOnACarriedTableIsCaughtHereNotInAnUpgrade()
     {
         Create(Store, Project);

@@ -602,27 +602,17 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
     }
 
     [Fact]
-    public void ALongerWordListParsesOnlyTheWordsNoEarlierRunHolds()
-    {
-        using var seeded = NewSeededScratch();
-        var (parser, root, limits) = PartialFixture("partial-grow", "balay", "ba", "tao");
-        var first = AssessWords(seeded, parser, root, limits, "balay", "ba");
-
-        var second = AssessWords(seeded, parser, root, limits, "ba", "balay", "tao");
-
-        Assert.False(second.ReusedEvidence);
-        Assert.Equal(new ParseReuseReport(2, 1, null), second.ParseReuse);
-        Assert.Equal(["tao"], ParsedWordsOf(seeded, second));
-        var firstParse = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
-        Assert.Contains(firstParse, second.AssessmentIds);
-    }
-
-    [Fact]
-    public void TwoDisjointQualifyingRunsServeEveryWordWithZeroFreshParsing()
+    public void EarlierRunsServeAShorterListWhollyAndALongerOneButForTheWordsNoneHolds()
     {
         using var seeded = NewSeededScratch();
         var (parser, root, limits) = PartialFixture("partial-union", "balay", "ba", "tao", "buhay");
         var first = AssessWords(seeded, parser, root, limits, "balay", "ba");
+
+        var shorter = AssessWords(seeded, parser, root, limits, "ba");
+        Assert.True(shorter.ReusedEvidence);
+        Assert.Equal(new ParseReuseReport(1, 0, null), shorter.ParseReuse);
+        Assert.Equal(first.AssessmentIds.Order(), shorter.AssessmentIds.Order());
+
         var second = AssessWords(seeded, parser, root, limits, "tao");
 
         var dispatchedWords = new List<string>();
@@ -648,20 +638,7 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.Equal(["buhay"], ParsedWordsOf(seeded, fourth));
         Assert.Contains(firstCov, fourth.ServedAssessmentIds);
         Assert.Contains(secondCov, fourth.ServedAssessmentIds);
-    }
-
-    [Fact]
-    public void AShorterWordListIsServedWhollyByAnEarlierRun()
-    {
-        using var seeded = NewSeededScratch();
-        var (parser, root, limits) = PartialFixture("partial-shrink", "balay", "ba");
-        var first = AssessWords(seeded, parser, root, limits, "balay", "ba");
-
-        var second = AssessWords(seeded, parser, root, limits, "ba");
-
-        Assert.True(second.ReusedEvidence);
-        Assert.Equal(new ParseReuseReport(1, 0, null), second.ParseReuse);
-        Assert.Equal(first.AssessmentIds.Order(), second.AssessmentIds.Order());
+        Assert.Contains(firstCov, fourth.AssessmentIds);
     }
 
     [Fact]

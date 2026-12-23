@@ -256,7 +256,7 @@ public static class ProjectJobHandlers
                 loader.Save(cache);
                 var directory = Path.GetDirectoryName(MachineScope.FullPath(cache.ProjectId.Path))!;
                 return Task.FromResult(directory);
-            }, options.Root, (grammarPath, projectName, onAdmissionWait, cancellationToken) =>
+            }, options.Root, options.ParserPath, (grammarPath, projectName, onAdmissionWait, cancellationToken) =>
                 TrialGrammarCheck.RunAsync(invoker, "trial-grammar:" + ProjectWorkspaceKey.Compute(project),
                     defaultChecks.StoredAnalyses, grammarPath, projectName, cancellationToken, onAdmissionWait),
             grammarHealthWithSnapshot: (grammarPath, projectName, snapshotPath, onAdmissionWait, cancellationToken) =>

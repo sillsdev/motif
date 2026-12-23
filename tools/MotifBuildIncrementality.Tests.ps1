@@ -34,6 +34,9 @@ try {
         '<TreatWarningsAsErrors>true</TreatWarningsAsErrors><GenerateDocumentationFile>true</GenerateDocumentationFile>' +
         '<NoWarn>CS1591</NoWarn></PropertyGroup></Project>'
 
+    # The temp folder may lie inside this repository, whose own build files must not reach the stubs.
+    foreach ($name in 'Directory.Build.props', 'Directory.Build.targets') { Set-StubFile $name '<Project />' }
+
     # CA2200 is an analyzer warning the SDK has on by default.
     Set-StubFile 'analyzers/Directory.Build.props' ('<Project><Import Project="' + (Join-Path $repoRoot 'Directory.Build.Analyzers.props') + '" /></Project>')
     Set-StubFile 'analyzers/Stub.csproj' $library

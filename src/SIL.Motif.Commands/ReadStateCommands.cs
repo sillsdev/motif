@@ -48,22 +48,21 @@ public static class ReadStateCommands
             : Change(request);
     }
 
+    private const string NoBaselineMessage =
+        "A current Baseline is required before changing Read marks. Run `motif baseline capture` first.";
+
     private static CommandOutcome<WordReadStateResponse> Change(WordReadStateRequest request)
     {
         // Marks live in the store and need a current Baseline there, so any other store has nothing to change.
-        if (ProjectStoreCommand.RefuseUnlessStoreIsCurrent(request.ProjectPath, _ =>
-                request.ExpectedContext is not null ? ContextChanged()
-                : request.IsRead == true ? Invalid("A current Baseline is required before marking a word Read.")
-                : Success([], hasBaseline: false),
+        if (ProjectStoreCommand.RefuseUnlessStoreIsCurrent(request.ProjectPath, _ => NoBaseline(),
             (database, project) => new BaselineRepository(database).GetCurrentTextWords(
-                ProjectWorkspaceKey.Compute(project), [request.TextId]) is null
-                ? request.ExpectedContext is not null ? ContextChanged()
-                    : request.IsRead == true ? Invalid("A current Baseline is required before marking a word Read.")
-                    : Success([], hasBaseline: false)
-                : null) is { } refused)
+                ProjectWorkspaceKey.Compute(project), [request.TextId]) is null ? NoBaseline() : null) is { } refused)
             return refused;
         return ProjectStoreCommand.Run(request.ProjectPath, MotifProductVersion.CurrentText,
             (database, project) => ReadOrChange(database, project, request));
+
+        CommandOutcome<WordReadStateResponse> NoBaseline() => request.ExpectedContext is not null
+            ? ContextChanged() : Invalid(NoBaselineMessage);
     }
 
     internal static CommandOutcome<WordReadStateResponse> ReadValid(
@@ -87,7 +86,8 @@ public static class ReadStateCommands
         bool pruneInvalidReads = true, Action<TextWordsProjection>? onProjectionRead = null)
     {
         var repository = new ReadStateRepository(database);
-        using var write = request.ExpectedContext is null ? null : repository.BeginTransaction(deferred: !pruneInvalidReads);
+        using var write = request.ExpectedContext is null && !pruneInvalidReads
+            ? null : repository.BeginTransaction(deferred: !pruneInvalidReads);
         CommandOutcome<WordReadStateResponse> Complete(CommandOutcome<WordReadStateResponse> outcome)
         {
             if (outcome.Succeeded) write?.Commit();
@@ -105,10 +105,8 @@ public static class ReadStateCommands
             return ContextChanged();
         if (current is null)
         {
-            if (pruneInvalidReads) repository.DeleteForText(request.TextId);
-            if (request.IsRead == true)
-                return Invalid("A current Baseline is required before marking a word Read.");
-            return Complete(Success([], hasBaseline: false));
+            return request.IsRead is null ? Complete(Success([], hasBaseline: false))
+                : Invalid(NoBaselineMessage);
         }
 
         var text = current.Projection.Texts.SingleOrDefault(candidate => candidate.TextId == request.TextId);
@@ -126,28 +124,18 @@ public static class ReadStateCommands
 
         var assessmentDigests = CurrentAssessmentDigests(database, current.Baseline.Token, text,
             request.AssessmentIds);
-        if (request.IsRead is null)
-        {
-            var valid = ValidateReadRecords(current.Projection, text, assessmentDigests, saved);
-            if (pruneInvalidReads)
-            {
-                Revalidate(repository, saved, valid);
-                return Complete(Success(repository.GetForText(request.TextId)
-                    .Select(record => record.Occurrence).ToArray(), hasBaseline: true));
-            }
-            return Complete(Success(valid.Select(item => item.Occurrence).Distinct().ToArray(),
-                hasBaseline: true));
-        }
+        var kept = ValidateReadRecords(current.Projection, text, assessmentDigests, saved);
+        var measured = kept.Where(item => item.Measured).Select(item => item.Occurrence).ToHashSet();
+        var unmeasured = kept.Select(item => item.Occurrence).Where(item => !measured.Contains(item)).ToHashSet();
+        if (request.IsRead is null) return Complete(Success(measured.ToArray(), hasBaseline: true));
 
-        Revalidate(repository, saved,
-            ValidateReadRecords(current.Projection, text, assessmentDigests, saved));
+        Revalidate(repository, saved, kept);
 
         var targets = request.Occurrences ?? AllOccurrences(text);
         if (request.IsRead == false)
         {
             foreach (var target in targets) repository.Delete(target);
-            return Complete(Success(repository.GetForText(request.TextId)
-                .Select(record => record.Occurrence).ToArray(), hasBaseline: true));
+            return Complete(Success(Shown(unmeasured), hasBaseline: true));
         }
 
         var fingerprints = new List<(OccurrenceAnchor Occurrence, ReadOccurrenceFingerprint Fingerprint)>();
@@ -167,35 +155,33 @@ public static class ReadStateCommands
         foreach (var (occurrence, fingerprint) in fingerprints)
             repository.Upsert(new ReadOccurrenceRecord(occurrence, JsonSerializer.Serialize(fingerprint, JsonOptions)));
 
-        return Complete(Success(repository.GetForText(request.TextId)
-            .Select(record => record.Occurrence).ToArray(), hasBaseline: true, skipped));
+        unmeasured.ExceptWith(targets);
+        return Complete(Success(Shown(unmeasured), hasBaseline: true, skipped));
+
+        OccurrenceAnchor[] Shown(HashSet<OccurrenceAnchor> hidden) => repository.GetForText(request.TextId)
+            .Select(record => record.Occurrence).Where(occurrence => !hidden.Contains(occurrence)).ToArray();
     }
 
     private static void Revalidate(ReadStateRepository repository, IReadOnlyList<ReadOccurrenceRecord> saved,
-        IReadOnlyList<ReadOccurrenceValidation> valid)
+        IReadOnlyList<ReadOccurrenceValidation> kept)
     {
-        var byOriginal = valid.ToDictionary(item => item.Original);
+        var byOriginal = kept.ToDictionary(item => item.Original);
+        var moved = kept.Where(item => item.Occurrence != item.Original).OrderBy(item => item.Measured).ToArray();
+        // Every old index is cleared before any mark is written at its new one, so a move never overwrites a mark.
         foreach (var record in saved)
         {
-            if (!byOriginal.TryGetValue(record.Occurrence, out var current))
-            {
+            if (!byOriginal.TryGetValue(record.Occurrence, out var item) || item.Occurrence != item.Original)
                 repository.Delete(record.Occurrence);
-                continue;
-            }
-            if (current.Occurrence != record.Occurrence)
-            {
-                repository.Delete(record.Occurrence);
-                repository.Upsert(new ReadOccurrenceRecord(current.Occurrence,
-                    JsonSerializer.Serialize(current.Fingerprint, JsonOptions)));
-            }
         }
+        foreach (var item in moved)
+            repository.Upsert(new ReadOccurrenceRecord(item.Occurrence, item.FingerprintJson));
     }
 
     private static IReadOnlyList<ReadOccurrenceValidation> ValidateReadRecords(TextWordsProjection projection,
         TextWordsProjectedText text, IReadOnlyDictionary<string, string> assessmentDigests,
         IReadOnlyList<ReadOccurrenceRecord> saved)
     {
-        var valid = new List<ReadOccurrenceValidation>(saved.Count);
+        var kept = new List<ReadOccurrenceValidation>(saved.Count);
         foreach (var record in saved)
         {
             try
@@ -206,18 +192,28 @@ public static class ReadStateCommands
                     !OccurrenceFitEvidenceResolver.TryReanchor(expected.Occurrence, projection, out var anchor) ||
                     CaptureFingerprint(projection, text, anchor, assessmentDigests,
                         out var current) != FingerprintStatus.Current ||
-                    expected.WordformDigest != current.WordformDigest ||
-                    !expected.Assessments.SequenceEqual(current.Assessments))
+                    expected.WordformDigest != current.WordformDigest)
                 {
                     continue;
                 }
-                valid.Add(new ReadOccurrenceValidation(record.Occurrence, anchor, current));
+                if (expected.Assessments.SequenceEqual(current.Assessments))
+                {
+                    kept.Add(new(record.Occurrence, anchor, JsonSerializer.Serialize(current, JsonOptions), true));
+                }
+                // A mark whose words have no result on this Baseline cannot be judged yet: it is hidden, not deleted.
+                else if (expected.Assessments.Select(item => item.Form)
+                        .SequenceEqual(current.Assessments.Select(item => item.Form)) &&
+                    expected.Assessments.Zip(current.Assessments)
+                        .All(pair => pair.Second.Digest is null || pair.First == pair.Second))
+                {
+                    kept.Add(new(record.Occurrence, anchor, record.FingerprintJson, false));
+                }
             }
             catch (JsonException)
             {
             }
         }
-        return valid;
+        return kept;
     }
 
     private static FingerprintStatus CaptureFingerprint(TextWordsProjection projection, TextWordsProjectedText text,
@@ -358,7 +354,7 @@ public static class ReadStateCommands
     private sealed record ReadAssessmentEvidence(string Form, string? Digest);
 
     private sealed record ReadOccurrenceValidation(
-        OccurrenceAnchor Original, OccurrenceAnchor Occurrence, ReadOccurrenceFingerprint Fingerprint);
+        OccurrenceAnchor Original, OccurrenceAnchor Occurrence, string FingerprintJson, bool Measured);
 
     private enum FingerprintStatus
     {

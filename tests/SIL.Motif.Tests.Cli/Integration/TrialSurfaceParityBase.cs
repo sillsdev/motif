@@ -108,7 +108,7 @@ public abstract partial class TrialSurfaceParityBase
         return string.Concat(lines.Select(line => Mask(JsonNode.Parse(line))!.ToJsonString(new JsonSerializerOptions { WriteIndented = false }) + "\n"));
     }
 
-    protected static async Task NewSurfacePrintsTheShapes(string name)
+    protected static async Task NewSurfacePrintsTheShapes(string name, string? only = null)
     {
         var (run, cli) = await Start(name);
         var empty = Path.Combine(run.Scratch, "empty.jsonl");
@@ -129,12 +129,16 @@ public abstract partial class TrialSurfaceParityBase
                 "--keep-case", "--write-receipt", Out("receipt-proposal.json")], ["check-rows2.jsonl", "receipt-proposal.json"]),
             ("check-inline", [.. Base, "--job", run.Job, "--json", "--expect-retired", empty], []),
         };
+        if (only is not null) Assert.Contains(calls, item => item.Call == only);
         var update = Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1";
         var directory = AfterDirectory(name);
         if (update) Directory.CreateDirectory(directory);
-        foreach (var (call, argv, files) in calls)
+        foreach (var (call, argv, files) in calls.Where(item => only is null || item.Call == only))
         {
             var result = await cli(argv);
+            // The many fixture's whole inline answer is over budget, so it is refused and never cut.
+            if (name == "many" && call == "check-inline")
+                Assert.Contains("trial.summary-over-budget", result.Output + result.Error);
             var produced = new List<(string File, string Text)> { (call + ".out", result.Output), (call + ".exit", result.ExitCode + "\n") };
             foreach (var file in files.Where(file => File.Exists(Out(file)))) produced.Add((call + "." + file, File.ReadAllText(Out(file))));
             foreach (var (file, text) in produced)

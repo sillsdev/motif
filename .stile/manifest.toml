@@ -9,8 +9,14 @@ debug = ["pwsh", "-NoProfile", "-File", "./build.ps1"]
 outputs = [".tmp"]
 
 [worktree]
-# Workers' own test output; a finished worktree may be removed with it.
-clean = [".test-logs/**"]
+# Ignored output a finished worktree may be removed with: test logs, obj/ of projects its branch deleted, and the
+# generated site.
+clean = [
+    ".test-logs/**", "**/obj/**", "site/.astro/**", "site/dist/**", "site/src/data/**",
+    "site/src/content/docs/developers/**", "site/src/content/docs/guide/**", "site/src/content/docs/learn/**",
+    "site/src/content/docs/reference/api/**", "site/src/content/docs/reference/commands/**",
+    "site/src/content/docs/reference/terms/**", "site/src/content/docs/samples/**",
+]
 
 [[tools]]
 name = "pwsh"

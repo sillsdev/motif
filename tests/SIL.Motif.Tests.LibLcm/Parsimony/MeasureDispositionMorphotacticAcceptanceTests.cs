@@ -16,7 +16,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
     }
 
     [ParsimonyFactsFact]
-    public async Task DuplicateProhibitionDispositionRoutesUseTheActualMeasureFinding()
+    public async Task DuplicateProhibitionKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         using (var cache = pristine.NewScratch())
@@ -35,15 +35,13 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "adhoc-duplicate-dispositions"), "P-adhoc-duplicate",
-            "Both prohibitions retain distinct linguistic explanations that are not yet captured in grouped facts.",
-            "Which wording should remain for these two rules, and do their descriptions carry different linguistic explanations?",
-            "Defer until the full ordered targets and grouped rationale for both prohibitions are available.");
+            "Both prohibitions retain distinct linguistic explanations that are not yet captured in grouped facts.");
     }
 
     [RealParserFact]
-    public async Task ReviewedNegativeDispositionRoutesUseTheActualMeasureFinding()
+    public async Task ReviewedNegativeKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         IReadOnlyList<string> words;
@@ -57,15 +55,13 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "reviewed-negative-dispositions"), "R-word-negative-accepted",
-            "The reversed order is valid in a distinct use; revise the negative judgment separately and leave the grammar unchanged.",
-            "The Approved sequence is kant, while the reviewed negative katn has the reversed A/B order. Is katn impossible in this category, or valid in another use?",
-            "Defer until the reviewed-negative revision, matching positive order, and complete parser case can be compared.", words);
+            "The reversed order is valid in a distinct use; revise the negative judgment separately and leave the grammar unchanged.", words);
     }
 
     [ParsimonyFactsFact]
-    public async Task TemplatePrecedenceDispositionRoutesUseTheActualMeasureFinding()
+    public async Task TemplatePrecedenceKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         using (var cache = pristine.NewScratch())
@@ -75,15 +71,13 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "template-precedence-dispositions"), "R-tmpl-precedence",
-            "Both slot orders are Approved; keep the current order while the alternative template scope is unresolved.",
-            "The cited Approved sequence has B before A while this template requires A before B. Should the template reverse, or do these forms use a separate template?",
-            "Defer until every applicable template embedding and the exact Approved sequence attribution are complete.");
+            "Both slot orders are Approved; keep the current order while the alternative template scope is unresolved.");
     }
 
     [ParsimonyFactsFact]
-    public async Task SlotBlockingDispositionRoutesUseTheActualMeasureFinding()
+    public async Task SlotBlockingKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         string requiredSlot;
@@ -95,16 +89,14 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "slot-blocking-dispositions"), "R-slot-blocking",
             "The required slot carries a meaningful marker, so its obligation remains in place.",
-            "The Approved form kan leaves the required slot empty. May every listed user omit it, or only this paradigm?",
-            "Defer until the one-slot parser comparison and all shared slot users are available.",
             findingIdentity: requiredSlot);
     }
 
     [ParsimonyFactsFact]
-    public async Task UnslottedAffixDispositionRoutesUseTheActualMeasureFinding()
+    public async Task UnslottedAffixKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         using (var cache = pristine.NewScratch())
@@ -114,15 +106,13 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "unslotted-affix-dispositions"), "B-affix-unslotted",
-            "The affix intentionally remains outside this template while its position is only partially ordered.",
-            "The cited order is A before B. Is that order required, and does A share a position with another affix?",
-            "Defer until the root, category, and additional Approved sequence evidence support a position choice.");
+            "The affix intentionally remains outside this template while its position is only partially ordered.");
     }
 
     [ParsimonyFactsFact]
-    public async Task AdhocSlotOrderDispositionRoutesUseTheActualMeasureFinding()
+    public async Task AdhocSlotOrderKeptDispositionUsesTheActualMeasureFinding()
     {
         string projectPath;
         using (var cache = pristine.NewScratch())
@@ -132,11 +122,9 @@ public sealed partial class MorphotacticRecipeAcceptanceTests
             new FwDataProjectLoader().SavePrivate(cache);
         }
 
-        await ParsimonyMeasureDispositionAcceptance.AssertEveryNoEditRouteAsync(projectPath,
+        await ParsimonyMeasureDispositionAcceptance.AssertKeepRouteAsync(projectPath,
             Path.Combine(_root, "adhoc-slot-order-dispositions"), "B-adhoc-is-slot-order",
             "These rules express immediate adjacency, which a broader precedence rule would overstate.",
-            "These rules forbid reversed A/B order. Does A always precede B when another affix intervenes, or is only immediate adjacency forbidden?",
-            "Defer until grouped ad hoc provenance, including rule members and rationale, is complete.",
             findingIdPrefix: "B-adhoc-is-slot-order:adjacency:");
     }
 }

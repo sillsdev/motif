@@ -330,14 +330,12 @@ public sealed partial class AutonomousApplyGateMatrixTests
     private sealed class DeclarableTrial : IDisposable
     {
         private readonly SqliteProjectFixture _fixture = new();
-        private readonly IDisposable _parser;
         private readonly ProjectLocator _project;
         private readonly string _key, _proposalId;
         private int _files;
 
         private DeclarableTrial(string scenario, string build, GateWord[]? shape)
         {
-            _parser = StandInParserWhenAbsent(_fixture.Project);
             WriteGateConfiguration(_fixture.Project, shape, declareNegative: true);
             _project = new ProjectLocator(_fixture.Project, Path.GetFileNameWithoutExtension(_fixture.Project));
             _key = ProjectWorkspaceKey.Compute(_project);
@@ -428,7 +426,6 @@ public sealed partial class AutonomousApplyGateMatrixTests
 
         public void Dispose()
         {
-            _parser.Dispose();
             _fixture.Dispose();
         }
     }
