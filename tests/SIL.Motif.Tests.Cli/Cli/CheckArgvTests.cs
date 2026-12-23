@@ -27,6 +27,22 @@ public sealed class CheckArgvTests
         Assert.Contains("words", error.ToString(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void TheTextShowsAHundredRowsAndSaysWhereTheRestAre()
+    {
+        var silent = Enumerable.Range(0, 150).Select(i => "w" + i.ToString("000")).ToArray();
+        var check = new CheckResponse("d", "r", "baseline", 150, 0,
+            new CheckRows<CheckReadings>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
+            new CheckRows<string>(150, silent), [], new CheckParserWork(0, 0, 0), 0, null);
+
+        var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
+
+        Assert.Contains("w099", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("  w100" + Environment.NewLine, text, StringComparison.Ordinal);
+        Assert.Contains("and 50 more; --json lists every one", text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, 0, 0, 1, 0)]
     [InlineData(1, 0, 0, 1, 6)]

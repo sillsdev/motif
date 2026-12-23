@@ -19,7 +19,7 @@ The current Baseline, or the saved project when it has no Baseline. As `dry-run`
 
 ## Reading the answer
 
-A word is unknown, and counted in neither the gained nor the lost list, when the parser did not finish it, could not segment it, or skipped a rule it could not load; the skipped rule's warning is printed. A never-form counts as rejected only when it is judged. Each list shows at most 100 rows and gives its whole count.
+A word is unknown, and counted in neither the gained nor the lost list, when the parser did not finish it, could not segment it, or skipped a rule it could not load; the skipped rule's warning is printed. A never-form counts as rejected only when it is judged. The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
 
 ## Exit codes
 
