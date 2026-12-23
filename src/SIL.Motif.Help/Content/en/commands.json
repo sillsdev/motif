@@ -101,7 +101,7 @@
   },
   "check": {
     "title": "Try a Draft on words",
-    "description": "Applies a Draft to a copy of the project in memory and says which readings of the named words are gained or lost, which never-forms parse, and what parser work changes. Stores and authorizes nothing.",
+    "description": "Applies a Draft to a private copy of the project, held in memory on Linux, and says which readings of the named words are gained or lost, which never-forms parse, and what parser work changes. Stores and authorizes nothing.",
     "source": "Hand-written from command behavior."
   },
   "compose": {

@@ -1,15 +1,17 @@
 using SIL.LCModel;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Runner.AppliedLog;
 using SIL.Motif.Runner.DryRun;
 
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
-/// A private copy of a project, opened once, that a Proposal is applied to and the parser reads. It lives in memory
-/// where there is room and is deleted with this object. Only the files LibLCM and the parser read are copied: the
-/// project file, its writing systems and its shared settings, never linked media.
+/// A private copy of a project, opened once, that a Proposal is applied to and the parser reads. On Linux it lives in
+/// memory where there is room, otherwise in the temporary folder, and it is deleted with this object. Only the files
+/// LibLCM and the parser read are copied: the project file, its writing systems and its shared settings, never linked
+/// media.
 /// </summary>
 /// <remarks>
 /// Until <see cref="Apply"/> the file and <see cref="Cache"/> are the project as it was, so one copy serves both sides
@@ -53,11 +55,11 @@ internal sealed class ProposedProject : IDisposable
         LcmCache? cache = null;
         try
         {
-            var destination = Directory.CreateDirectory(
-                Path.Combine(folder.Path, Path.GetFileNameWithoutExtension(source.Name))).FullName;
-            cancellationToken.ThrowIfCancellationRequested();
+            var destination = Path.Combine(folder.Path, Path.GetFileNameWithoutExtension(source.Name));
+            var copy = new SavedProjectFileCopier().CopyAsync(source.FullName, destination, cancellationToken)
+                .GetAwaiter().GetResult();
             var loader = new FwDataProjectLoader();
-            cache = new ScratchCacheFactory(loader).CreateFromProjectFiles(source.FullName, destination);
+            cache = new ScratchCacheFactory(loader).OpenPrivateCopy(copy.Copy, source.FullName);
             var scratch = DryRunScratch.Adopt(cache, "a private copy of " + source.Name);
             return new ProposedProject(folder, loader, scratch, MachineScope.FullPath(cache.ProjectId.Path));
         }

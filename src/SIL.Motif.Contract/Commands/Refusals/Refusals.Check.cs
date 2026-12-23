@@ -15,6 +15,9 @@ public static partial class RefusalCodes
 
     /// <summary>The parser refused the project or gave no usable answer.</summary>
     public const string CheckParserRefused = "check.parser-refused";
+
+    /// <summary>The copy of the project could not be made, opened, saved or read.</summary>
+    public const string CheckFailed = "check.failed";
 }
 
 public static partial class RefusalCatalog
@@ -25,5 +28,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.CheckDraftNotApplicable, FailureReason.Refused),
         Spec(RefusalCodes.CheckParserUnavailable, FailureReason.Refused),
         Spec(RefusalCodes.CheckParserRefused, FailureReason.Refused),
+        Spec(RefusalCodes.CheckFailed, FailureReason.Refused),
     ];
 }

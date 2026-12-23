@@ -108,6 +108,16 @@ internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
     _ => FailureEnvelope.ExitCodeFor(FailureReason.Refused),
 };
 
+/// <summary>
+/// The exit code of <c>check</c>: 0 only when every named word and never-form was measured and nothing was lost or
+/// wrongly parsed, <see cref="FailureEnvelope.TrialLossExitCode"/> for a loss or a never-form that parses, and the
+/// refusal code when neither was found but something was not measured.
+/// </summary>
+internal static int CheckExitCode(CheckResponse check) =>
+    check.Lost.Total > 0 || check.Never.Parsing.Count > 0 ? FailureEnvelope.TrialLossExitCode
+    : check.Unknown.Total > 0 || check.Never.Judged < check.Never.Named ? FailureEnvelope.ExitCodeFor(FailureReason.Refused)
+    : 0;
+
 /// <summary>The read-only store scope a catalog verb runs in, or <see langword="null"/> for a verb that may write.</summary>
 internal static IDisposable? ReadVerbScope(CommandDescriptor? command) =>
     command?.Agent == AgentClass.Read ? ReadVerbStoreAccess.BeginRead(command.Name)
@@ -227,6 +237,7 @@ try
     var (flags, parsedPositionals, _) = ParseArgs(rest, verb == "query");
     // A count outside a block's expect fails the exit code; other findings stay advisory.
     var guideCountMismatch = false;
+    int? checkExit = null;
     CommandResult GuideCheckResult(CommandOutcome<GdrCheckResponse> outcome)
     {
         guideCountMismatch = outcome.Value is { } report && report.Findings.Any(f => f.Code is GdrSyncCodes.QueryCountMismatch or GdrSyncCodes.ClaimExampleMismatch or GdrSyncCodes.ClaimNeverAccepted or GdrSyncCodes.ClaimDoesNotFit);
@@ -1298,13 +1309,18 @@ try
         case "check":
             if (positionals.Count != 1 || !flags.TryGetValue("project", out var checkProject))
                 return Usage(UsageLineFor("check"), asJson);
-            var checkWords = WordsOrFile(flags.GetValueOrDefault("words"));
-            var checkNever = WordsOrFile(flags.GetValueOrDefault("never"));
+            var checkWords = CheckWords(flags, "words");
+            var checkNever = CheckWords(flags, "never");
             if (!checkWords.Succeeded || !checkNever.Succeeded)
                 result = RenderCommand(CommandOutcome<CheckResponse>.Refused((checkWords.Refusal ?? checkNever.Refusal)!));
             else
-                result = WaitWithConsoleCancellation(true, token => RenderCommand(CheckCommand.Run(
-                    new CheckRequest(checkProject, positionals[0], checkWords.Value!, checkNever.Value), token)));
+                result = WaitWithConsoleCancellation(true, token =>
+                {
+                    var checkedOutcome = CheckCommand.Run(
+                        new CheckRequest(checkProject, positionals[0], checkWords.Value!, checkNever.Value), token);
+                    if (checkedOutcome.Value is { } report) checkExit = CheckExitCode(report);
+                    return RenderCommand(checkedOutcome);
+                });
             break;
 
         case "dry-run":
@@ -4044,7 +4060,7 @@ try
     if (result.ExitCode == 0 || resultsOnStdout)
     {
         output.Write(result.Output);
-        return result.ExitCode != 0 ? result.ExitCode : guideCountMismatch ? FailureEnvelope.GuideCountMismatchExitCode : jobWaitExit ?? result.ExitCode;
+        return result.ExitCode != 0 ? result.ExitCode : guideCountMismatch ? FailureEnvelope.GuideCountMismatchExitCode : checkExit ?? jobWaitExit ?? result.ExitCode;
     }
     if (pickRefused) return result.ExitCode;
     // A caller that asked for JSON gets JSON when it goes wrong too; a Proposal verb already did this itself.
@@ -4479,13 +4495,25 @@ static bool TryParseExpectedContext(string? value, out ExpectedContext? expected
     }
 }
 
-// An existing file is a word list; anything else is the words themselves, unless it can only be a path.
-static CommandOutcome<IReadOnlyList<string>> WordsOrFile(string? value)
+// The words of --<name> (a comma list) or of --<name>-file. A flag that names nothing is refused, not skipped.
+static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<string, string> flags, string name)
 {
-    if (value is null) return CommandOutcome<IReadOnlyList<string>>.Success([]);
-    if (File.Exists(value) || value.IndexOfAny(['/', '\\']) >= 0 || value.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-        return WordListFile.Resolve(null, value);
-    return WordListFile.Resolve(value.Split(',', StringSplitOptions.RemoveEmptyEntries), null);
+    CommandOutcome<IReadOnlyList<string>> Invalid(string message) => CommandOutcome<IReadOnlyList<string>>.Refused(
+        new Refusal(RefusalCodes.CheckWordsInvalid, FailureReason.InvalidArgument, message));
+
+    var listed = flags.TryGetValue(name, out var inline);
+    var filed = flags.TryGetValue(name + "-file", out var file);
+    // A flag given without a value reads as "true".
+    if (inline == "true" || file == "true" || filed && string.IsNullOrWhiteSpace(file))
+        return Invalid($"--{name}{(filed ? "-file" : "")} needs a value; to check the word 'true', put it in a --{name}-file.");
+    if (listed && filed) return Invalid($"Give --{name} or --{name}-file, not both.");
+    if (filed) return WordListFile.Resolve(null, file);
+    if (!listed) return CommandOutcome<IReadOnlyList<string>>.Success([]);
+    var words = inline!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (words.Length == 0) return Invalid($"--{name} names no word.");
+    if (File.Exists(inline) || inline.IndexOfAny(['/', '\\']) >= 0 || inline.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        return Invalid($"'{inline}' looks like a file; give it with --{name}-file.");
+    return WordListFile.Resolve(words, null);
 }
 
 static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded) ParseArgs(

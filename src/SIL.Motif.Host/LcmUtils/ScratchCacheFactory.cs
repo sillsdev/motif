@@ -1,4 +1,3 @@
-using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host;
 using SIL.LCModel;
 
@@ -166,19 +165,16 @@ public class ScratchCacheFactory
     }
 
     /// <summary>
-    /// Like <see cref="CreateFromFileCopy(string, string)"/>, but copies only what a load reads — the project file,
-    /// its writing systems and its shared settings — into <paramref name="destinationFolder"/>, leaving linked media.
+    /// Opens, as a scratch copy, a project a caller has already copied from <paramref name="sourceFwDataPath"/> into a
+    /// folder of its own.
     /// </summary>
-    internal LcmCache CreateFromProjectFiles(string sourceFwDataPath, string destinationFolder)
+    internal LcmCache OpenPrivateCopy(PrivateProjectCopy copy, string sourceFwDataPath)
     {
-        var fullSource = MachineScope.FullPath(sourceFwDataPath);
-        var copyPath = System.IO.Path.Combine(destinationFolder, System.IO.Path.GetFileName(fullSource));
-        BaselineScratchFactory.CopyProjectFiles(fullSource, copyPath);
         try
         {
-            var copy = _loader.LoadScratchCache(new PrivateProjectCopy(copyPath));
-            FwDataProjectLoader.MarkPrivateCopy(copy, fullSource);
-            return copy;
+            var cache = _loader.LoadScratchCache(copy);
+            FwDataProjectLoader.MarkPrivateCopy(cache, MachineScope.FullPath(sourceFwDataPath));
+            return cache;
         }
         catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
         {

@@ -1,3 +1,5 @@
+using SIL.Motif.LiveHost.Baselines;
+using System.Text.Json;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -87,20 +89,18 @@ public static class CheckCommand
                 "No PanGloss executable was found, so nothing was checked.");
 
         var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
-        // A project saved since the Baseline, as after an Apply, is compared as saved.
-        if (baseline is not null &&
-            File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks != baseline.SourceLastWriteUtc.UtcDateTime.Ticks)
-            baseline = null;
+        if (JobCommands.StaleBaselineRefusal(project, baseline, "check") is { } stale)
+            return CommandOutcome<CheckResponse>.Refused(stale);
         var limits = JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits ?? DefaultLimits();
 
-        ProposedProject copy;
-        using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath))
-            copy = ProposedProject.Open(baseline?.FwDataPath ?? project.FullFwDataPath, cancellationToken);
-        using var proposed = copy;
         using var owned = given is null ? new PanGlossInvoker(parserPath) : null;
         var invoker = given ?? owned!;
+        ProposedProject? opened = null;
         try
         {
+            using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath))
+                opened = ProposedProject.Open(baseline?.FwDataPath ?? project.FullFwDataPath, cancellationToken);
+            var proposed = opened;
             var casing = LowercasePass.ForCache(proposed.Cache);
             var forms = casing.Expand(words).Words;
             var names = new ReadingNames(proposed.Cache, project);
@@ -137,11 +137,28 @@ public static class CheckCommand
         {
             return CommandOutcome<CheckResponse>.Refused(failure.Refusal);
         }
+        catch (SavedProjectChangedException exception)
+        {
+            return Refused(RefusalCodes.ProjectSaving, FailureReason.Busy, exception.Message);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or IOException
+            or UnauthorizedAccessException or FormatException or JsonException)
+        {
+            return Refused(RefusalCodes.CheckFailed, FailureReason.Refused,
+                $"check could not finish, so it says nothing about the Draft: {exception.Message}");
+        }
+        finally
+        {
+            opened?.Dispose();
+        }
     }
 
     private sealed record Reading(string Key, string Text);
 
-    private sealed record Answer(IReadOnlyList<Reading> Readings, string? Unknown, long? Work);
+    private sealed record Answer(IReadOnlyList<Reading> Readings, string? Unknown, long? Work)
+    {
+        public IReadOnlyList<string> Warnings { get; init; } = [];
+    }
 
     private sealed class ParserFailure(Refusal refusal) : Exception
     {
@@ -163,9 +180,11 @@ public static class CheckCommand
                     string.Join(" + ", ParserReadingReader.ReadMorphs(cache, _project, analysis.Morphs)
                         .Select(morph => morph.Form + ":" + morph.Gloss))))
                 .DistinctBy(reading => reading.Key).ToArray();
-            var unknown = evidence.Capped ? "capped" : evidence.TimedOut ? "timed-out"
-                : evidence.InvalidShape ? "not-segmentable" : evidence.Unavailable.Count > 0 ? "no-answer" : null;
-            return new Answer(readings, unknown, work);
+            var warnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.Unavailable);
+            var unknown = evidence.InvalidShape ? "not-segmentable" : warnings.Length > 0 ? "rule-not-loaded"
+                : evidence.Capped ? "capped" : evidence.TimedOut ? "timed-out"
+                : evidence.Unavailable.Count > 0 ? "no-answer" : null;
+            return new Answer(readings, unknown, work) { Warnings = warnings };
         }
     }
 
@@ -193,16 +212,22 @@ public static class CheckCommand
     {
         var answers = new Dictionary<string, Answer>(StringComparer.Ordinal);
         if (forms.Count == 0) return answers;
-        foreach (var (word, evidence, work) in Batch(invoker, proposed, forms, limits, cancellationToken))
-            answers[word] = names.Read(evidence, work);
+        var (rows, warnings) = Batch(invoker, proposed, forms, limits, cancellationToken);
+        foreach (var (word, evidence, work) in rows)
+            answers[word] = names.Read(BatchInvocationEvidence.WithUnsupportedGrammar(evidence, warnings), work);
         var stopped = forms.Where(form => answers.GetValueOrDefault(form)?.Unknown is "capped" or "timed-out").ToArray();
         if (limits.SecondPass is { } second && stopped.Length > 0)
-            foreach (var (word, evidence, work) in Batch(invoker, proposed, stopped, second, cancellationToken))
-                answers[word] = names.Read(evidence, work);
+        {
+            var (again, more) = Batch(invoker, proposed, stopped, second, cancellationToken);
+            var both = warnings.Union(more, StringComparer.Ordinal).ToArray();
+            foreach (var (word, evidence, work) in again)
+                answers[word] = names.Read(BatchInvocationEvidence.WithUnsupportedGrammar(evidence, both), work);
+        }
         return answers;
     }
 
-    private static IEnumerable<(string Word, ParseWordEvidence? Evidence, long? Work)> Batch(IPanGlossInvoker invoker,
+    private static (IReadOnlyList<(string Word, ParseWordEvidence Evidence, long? Work)> Rows,
+        IReadOnlyList<string> Warnings) Batch(IPanGlossInvoker invoker,
         ProposedProject proposed, IReadOnlyList<string> forms, TrialLimits limits, CancellationToken cancellationToken)
     {
         var folder = proposed.NewWorkDirectory();
@@ -214,6 +239,7 @@ public static class CheckCommand
             StallWindow = ParseRunLimits.BatchStallWindow((int?)limits.PerWordLimit?.TotalMilliseconds),
         };
         var outcome = invoker.RunAsync(request, "check", cancellationToken).GetAwaiter().GetResult();
+        var warnings = Array.Empty<string>();
         var project = proposed.FwDataPath;
         switch (outcome)
         {
@@ -221,7 +247,8 @@ public static class CheckCommand
                      "Writing-system data for FieldWorks project", StringComparison.Ordinal):
                 throw Failed(RefusalCodes.CheckParserRefused,
                     "pangloss could not read the project's writing systems, so its answers are not used.");
-            case PanGlossOutcome.Completed:
+            case PanGlossOutcome.Completed completed:
+                warnings = BatchInvocationEvidence.UnsupportedGrammarWarningsIn(completed.StandardError);
                 break;
             case PanGlossOutcome.Cancelled:
                 throw new OperationCanceledException(cancellationToken);
@@ -237,9 +264,9 @@ public static class CheckCommand
         var work = BatchTsvParser.ReadFile(Path.Combine(folder, "out.tsv"))
             .ToDictionary(row => row.Index, row => row.ParserWork);
         var rows = ParseMorphEvidence.ReadFile(Path.Combine(folder, "analyses.jsonl"), forms)
-            .Select(row => (row.Word, (ParseWordEvidence?)row, work.GetValueOrDefault(row.Index))).ToArray();
+            .Select(row => (row.Word, row, work.GetValueOrDefault(row.Index))).ToArray();
         Directory.Delete(folder, recursive: true);
-        return rows;
+        return (rows, warnings);
     }
 
     private static ParserFailure Failed(string code, string message) =>
@@ -255,7 +282,11 @@ public static class CheckCommand
             if (own.Readings.Count > 0 || casing.Expand([word]).Words.ElementAtOrDefault(1) is not { } lower ||
                 !side.TryGetValue(lower, out var lowered))
                 return own;
-            return lowered.Readings.Count > 0 ? lowered : own with { Unknown = own.Unknown ?? lowered.Unknown };
+            // A search of the word as written that did not finish stays unfinished, whatever the lowercase form gave.
+            var unfinished = own.Unknown is "capped" or "timed-out" or "rule-not-loaded" ? own.Unknown : null;
+            return lowered.Readings.Count > 0
+                ? lowered with { Unknown = unfinished ?? lowered.Unknown }
+                : own with { Unknown = own.Unknown ?? lowered.Unknown };
         }
 
         var gained = new List<CheckReadings>();
@@ -263,6 +294,7 @@ public static class CheckCommand
         var doubled = new List<CheckDoubled>();
         var unknown = new List<CheckUnknown>();
         var sameText = 0;
+        var silent = new List<string>();
         foreach (var word in words)
         {
             var (old, now) = (Of(before, word), Of(after, word));
@@ -272,6 +304,7 @@ public static class CheckCommand
                     old.Unknown is null ? "after" : now.Unknown is null ? "before" : "both", now.Unknown ?? old.Unknown!));
                 continue;
             }
+            if (old.Readings.Count == 0 && now.Readings.Count == 0) silent.Add(word);
             var added = now.Readings.ExceptBy(old.Readings.Select(r => r.Key), r => r.Key).Select(r => r.Text).ToList();
             var removed = old.Readings.ExceptBy(now.Readings.Select(r => r.Key), r => r.Key).Select(r => r.Text).ToList();
             var renamed = 0;
@@ -310,7 +343,9 @@ public static class CheckCommand
             }
 
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
-            new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown),
+            new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
+            before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
+                .Take(CheckResponse.RowsShown).ToArray(),
             new CheckParserWork(workBefore, workAfter, compared), 0, null);
     }
 

@@ -36,6 +36,8 @@ internal static class CheckText
             foreach (var row in check.Never.Unknown) Line($"  unknown {row.Word}: {row.Why}");
         }
         Rows("Unknown, in neither list above", check.Unknown, row => $"{row.Word}: {row.Why} ({row.Side})");
+        Rows("Words with no reading before and after", check.NoReading, word => word);
+        foreach (var warning in check.ParserWarnings) text.AppendLine(warning);
         Line($"Parser work over {check.ParserWork.Words} rows: {check.ParserWork.Before} -> {check.ParserWork.After}.");
         text.AppendLine(check.Authorizes);
         var written = check.MegabytesWritten is { } megabytes

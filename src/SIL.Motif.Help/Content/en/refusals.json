@@ -78,9 +78,10 @@
     "why": "PanGloss wrote a trace Motif cannot read. Update Motif and PanGloss together, then try again.",
     "source": "Hand-written from the rejection-trace reader."
   },
-  "check.words-invalid": {"why": "check compares named words. Give --words with a file of one word per line or a comma list, at most 1,000 words and never-forms together.", "source": "Hand-written from the check request check."},
+  "check.words-invalid": {"why": "check compares named words. Give --words with a comma list or --words-file with a file of one word per line, at most 1,000 words and never-forms together.", "source": "Hand-written from the check request check."},
   "check.draft-not-applicable": {"why": "The Draft does not apply to a copy of the project, so no word was parsed with it. Fix the operation the message names, then check again.", "source": "Hand-written from the check command."},
   "check.parser-unavailable": {"why": "No usable PanGloss executable answered. Install the pinned PanGloss, then check again.", "source": "Hand-written from the check command."},
+  "check.failed": {"why": "check could not make, open, save or read its copy of the project, so it says nothing about the Draft. The message says what failed; fix that and check again.", "source": "Hand-written from the check command."},
   "check.parser-refused": {"why": "PanGloss refused the project or gave no usable answer. The message says why.", "source": "Hand-written from the check command."},
   "wordtrace.after-unavailable": {
     "why": "Motif could not build the grammar after the Proposal, and no current Trial copy of it exists, so the verb read nothing. Fix the Proposal so its Dry Run succeeds, or run its Trial again, then ask again.",

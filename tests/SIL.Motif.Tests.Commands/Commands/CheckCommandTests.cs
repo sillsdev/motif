@@ -57,6 +57,38 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         Assert.Empty(Left(memory));
     }
 
+    [Fact]
+    public void AProjectSavedAfterItsBaselineIsRefusedAsADryRunRefusesIt()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
+        Assert.True(ProposalCommands.New(new(path, Version, "stale", "Nothing"), TestActors.Person).Succeeded);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+        var invoker = new FakeInvoker();
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "stale", ["sag"]), "pangloss", CancellationToken.None,
+            invoker);
+
+        Assert.Equal(RefusalCodes.ChangeRefreshRequired, outcome.Refusal!.Code);
+        Assert.Empty(invoker.Requests);
+    }
+
+    [Fact]
+    public void AHalfSavedProjectIsRefusedRatherThanParsed()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "half", "Nothing"), TestActors.Person).Succeeded);
+        var whole = File.ReadAllBytes(path);
+        File.WriteAllBytes(path, whole[..(whole.Length / 2)]);
+        var invoker = new FakeInvoker();
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "half", ["sag"]), "pangloss", CancellationToken.None,
+            invoker);
+
+        Assert.Equal(RefusalCodes.ProjectSaving, outcome.Refusal!.Code);
+        Assert.Empty(invoker.Requests);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(CheckCommand.MaxWords + 1)]

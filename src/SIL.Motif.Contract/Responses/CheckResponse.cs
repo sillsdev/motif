@@ -11,7 +11,10 @@ public sealed record CheckDoubled(string Word, int Before, int After);
 /// <summary>A word whose answer is not known on one side.</summary>
 /// <param name="Word">The word.</param>
 /// <param name="Side"><c>before</c>, <c>after</c> or <c>both</c>.</param>
-/// <param name="Why"><c>capped</c>, <c>timed-out</c>, <c>not-segmentable</c> or <c>no-answer</c>.</param>
+/// <param name="Why">
+/// <c>capped</c>, <c>timed-out</c>, <c>not-segmentable</c>, <c>rule-not-loaded</c> (the parser skipped a rule, named in
+/// <see cref="CheckResponse.ParserWarnings"/>) or <c>no-answer</c>.
+/// </param>
 public sealed record CheckUnknown(string Word, string Side, string Why);
 
 /// <summary>The forms that must not parse.</summary>
@@ -31,7 +34,7 @@ public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 /// <summary>The result of <c>check</c>. It is not evidence: nothing is stored and nothing may be applied from it.</summary>
 /// <param name="Draft">The Draft name or Proposal id checked.</param>
 /// <param name="Revision">The digest of the Draft's content as checked.</param>
-/// <param name="ComparedWith"><c>baseline</c>, or <c>saved-project</c> when the project was saved after the Baseline.</param>
+/// <param name="ComparedWith"><c>baseline</c>, or <c>saved-project</c> when the project has no Baseline.</param>
 /// <param name="Words">How many distinct words were named.</param>
 /// <param name="BeforeFromStore">How many words took their before readings from stored evidence.</param>
 /// <param name="Gained">Readings a word has with the Draft and had not before.</param>
@@ -41,12 +44,14 @@ public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 /// <param name="Never">The forms that must not parse.</param>
 /// <param name="Unknown">Named words with no complete answer on some side; they are in neither Gained nor Lost.</param>
 /// <param name="ParserWork">Parser work before and after.</param>
+/// <param name="NoReading">Named words the parser finished and gave no reading, both before and after.</param>
+/// <param name="ParserWarnings">The warnings that leave words unknown because the parser skipped a rule.</param>
 /// <param name="Seconds">How long the check took.</param>
 /// <param name="MegabytesWritten">What this process and the parsers it ran wrote to disk; null where the system does not say.</param>
 public sealed record CheckResponse(string Draft, string Revision, string ComparedWith, int Words, int BeforeFromStore,
     CheckRows<CheckReadings> Gained, CheckRows<CheckReadings> Lost, int SameTextOtherObjects,
-    CheckRows<CheckDoubled> Doubled, CheckNever Never, CheckRows<CheckUnknown> Unknown, CheckParserWork ParserWork,
-    double Seconds, double? MegabytesWritten)
+    CheckRows<CheckDoubled> Doubled, CheckNever Never, CheckRows<CheckUnknown> Unknown,
+    CheckRows<string> NoReading, IReadOnlyList<string> ParserWarnings, CheckParserWork ParserWork, double Seconds, double? MegabytesWritten)
 {
     /// <summary>The most rows any list carries.</summary>
     public const int RowsShown = 100;
