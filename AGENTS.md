@@ -2,6 +2,8 @@
 
 **Boundary rule:** anything a deployed app (Vern, Paratext, a web app) would need, such as text intake, normalization, tokenizing, classification, parsing or spell checking, belongs in PanGloss and Motif calls it; Motif builds grammars. See [ADR 0049](docs/adr/0049-deployable-tech-lives-in-pangloss-and-grammar-building-lives-in-motif.md).
 
+**Cost limits:** builds, tests and commands each have a limit in `tools/cost-limits.json` that warns, never fails, and only goes down; raising one needs the owner's yes. See [ADR 0050](docs/adr/0050-each-cost-has-one-limit-that-warns.md).
+
 ## Build and test with these, not with `dotnet` directly
 
 ```

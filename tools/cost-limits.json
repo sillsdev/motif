@@ -1,0 +1,18 @@
+{
+  "projectFiles": 58,
+  "testProjects": 25,
+  "packagingStepsOnOrdinaryPullRequest": 0,
+  "ciDiskWriteBytes": 10000000,
+  "allTestSeconds": 12500,
+  "testGoalSeconds": { "withoutProject": 1, "withProject": 5 },
+  "testsOverGoalWithoutProject": 105,
+  "testsOverGoalWithProject": 260,
+  "buildOutputBytes": 870000000,
+  "duplicateLibraryBytes": 562000000,
+  "commands": {
+    "capture": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1150000 },
+    "trial": { "projectLoads": 8, "grammarExports": 0, "keptBytes": 2220000 },
+    "apply": { "projectLoads": 3, "grammarExports": 0, "keptBytes": 1520000 },
+    "firstQuery": { "projectLoads": 1, "grammarExports": 1, "keptBytes": 1200000 }
+  }
+}

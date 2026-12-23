@@ -17,11 +17,13 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyProposalTests.TriedTemplate template)
+public sealed class ApplyProposalTests(
+    PristineProjectFixture pristine, ApplyProposalTests.TriedTemplate template, ITestOutputHelper output)
     : IClassFixture<ApplyProposalTests.TriedTemplate>
 {
     private static readonly TimeSpan StepBound = TimeSpan.FromMinutes(5);
@@ -37,6 +39,9 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
         private readonly List<string> _trialScratchDirs = [];
         private bool _built;
         private PendingChangesSnapshot? _pending;
+
+        public CommandCost? CaptureCost { get; private set; }
+        public CommandCost? TrialCost { get; private set; }
 
         public TriedTemplate(PristineProjectFixture pristine)
         {
@@ -76,18 +81,26 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
                 PristineProjectFixture.CopyFieldWorksProjectFiles(scratchDir, _workDir);
             }
             var root = RootFor(projectPath);
-            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root).Succeeded);
+            var (captured, captureCost) = await CommandCost.OfAsync(() => Task.FromResult(
+                BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), root)), () => [_workDir]);
+            Assert.True(captured.Succeeded);
+            CaptureCost = captureCost;
             var pending = PendingChanges.Put(new PutPendingChangeRequest(projectPath, ProductVersion,
                 PendingChanges.Load(new PendingChangesRequest(projectPath, ProductVersion)).Value!.Revision,
                 new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
                     TemplateWord, OriginPage: "Texts")), TestActors.Person).Value!;
             await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
             {
-                var measured = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(projectPath, pending.DraftId,
-                    pending.Revision, [TemplateWord]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
-                    "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
+                var (measured, trialCost) = await CommandCost.OfAsync(async () =>
+                {
+                    var trial = await Wait.Bound(PendingChangesWorkflow.Measure(new MeasurePendingRequest(projectPath, pending.DraftId,
+                        pending.Revision, [TemplateWord]), new Progress<MeasureProgress>(), CancellationToken.None, StepBound, runner),
+                        "Trial measurement to finish", StepBound + TimeSpan.FromSeconds(30));
+                    await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
+                    return trial;
+                }, () => [_workDir, .. TrialScratchDirs(projectPath)]);
                 Assert.True(measured.Succeeded, measured.Refusal?.Message);
-                await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
+                TrialCost = trialCost;
             }
             // Checkpoint and release SQLite before snapshotting the directory.
             using (var database = ProjectMotifDatabase.Open(projectPath))
@@ -98,18 +111,22 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
                     command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
                     command.ExecuteNonQuery();
                 }
-                foreach (var job in new SIL.Motif.Worker.Jobs.JobRepository(database).ListByProjectAndKind(
-                    SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(database.Project), "trial"))
-                {
-                    var scratchDir = SIL.Motif.Worker.Jobs.TrialScratchPath.ForJob(job.JobId);
-                    if (Directory.Exists(scratchDir)) _trialScratchDirs.Add(scratchDir);
-                }
             }
+            _trialScratchDirs.AddRange(TrialScratchDirs(projectPath));
             _pending = PendingChanges.Load(new PendingChangesRequest(projectPath, ProductVersion)).Value!;
             CopyDirectory(_workDir, _snapshotDir);
             for (var index = 0; index < _trialScratchDirs.Count; index++)
                 CopyDirectory(_trialScratchDirs[index], Path.Combine(_scratchSnapshotDir, index.ToString()));
             _built = true;
+        }
+
+        private static string[] TrialScratchDirs(string projectPath)
+        {
+            using var database = ProjectMotifDatabase.Open(projectPath);
+            return new SIL.Motif.Worker.Jobs.JobRepository(database).ListByProjectAndKind(
+                    SIL.Motif.Worker.Projects.ProjectWorkspaceKey.Compute(database.Project), "trial")
+                .Select(job => SIL.Motif.Worker.Jobs.TrialScratchPath.ForJob(job.JobId))
+                .Where(Directory.Exists).ToArray();
         }
 
         private static void CopyDirectory(string source, string destination)
@@ -159,15 +176,18 @@ public sealed class ApplyProposalTests(PristineProjectFixture pristine, ApplyPro
     {
         var (path, pending) = await TriedPendingChange("finalize-then-apply");
 
-        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+        var (applied, applyCost) = await CommandCost.OfAsync(() => Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
             new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
-            "Apply to finish", StepBound);
+            "Apply to finish", StepBound), () => [Path.GetDirectoryName(path)!]);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         Assert.True(applied.Value!.Applied);
         Assert.Equal(pending.DraftId, applied.Value.Receipt!.ProposalId);
         Assert.Equal("Marked 1 word as incorrectly spelled.", applied.Value.Summary);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!.Changes);
+        output.WriteLine(template.CaptureCost!.Line("capture"));
+        output.WriteLine(template.TrialCost!.Line("trial"));
+        output.WriteLine(applyCost.Line("apply"));
     }
 
     [Fact]

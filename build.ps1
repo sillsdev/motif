@@ -293,6 +293,11 @@ else {
         }
         Complete-MotifGate $testGate
     }
+
+    # Under a second, so it is not stamped.
+    Write-Step 'source cost limits'
+    # Warns only; it never fails the build (ADR 0050).
+    & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Report-Costs.ps1') -RepositoryRoot $repoRoot
 }
 
 if ($HygieneOnly) {
