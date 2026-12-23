@@ -191,7 +191,7 @@ $entry = Install-MotifPinnedInput -Set 'conformance' -Key $commit `
             $destination = Join-Path $root $relativePath
             New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
             $uri = "https://raw.githubusercontent.com/sillsdev/machine/$commit/$([string]$file.sourcePath)"
-            Receive-MotifPinnedDownload -Url $uri -Path $destination -ExpectedBytes ([int]$file.bytes) -ExpectedHash ([string]$file.sha256)
+            Receive-MotifPinnedDownload -Url $uri -Path $destination -ExpectedBytes ([int]$file.bytes) -ExpectedHash ([string]$file.sha256) -Attempts 5
         }
     }
 Write-Output (Assert-VerifiedCache $entry)

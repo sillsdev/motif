@@ -155,6 +155,73 @@ Install-MotifPinnedInput -Set 'set' -Key 'scope' -Target (Join-Path $Root 'seven
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($content, $archive)
 
+    # A server that answers each request with the next status in its list, then repeats the last one.
+    $busyServer = Join-Path $root 'busy.ps1'
+    Set-Content -LiteralPath $busyServer -Value @'
+param($PortFile, $Log, $Statuses, $RetryAfter)
+$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+$listener.Start()
+Set-Content -LiteralPath "$PortFile.new" -Value $listener.LocalEndpoint.Port
+Move-Item -LiteralPath "$PortFile.new" -Destination $PortFile
+$list = $Statuses -split ','
+$count = 0
+while ($true) {
+    $client = $listener.AcceptTcpClient()
+    $stream = $client.GetStream()
+    $null = $stream.Read([byte[]]::new(4096), 0, 4096)
+    $status = $list[[Math]::Min($count++, $list.Count - 1)]
+    Add-Content -LiteralPath $Log -Value $status
+    $body = if ($status -eq '200') { 'pinned' } else { '' }
+    $after = if ($status -ne '200' -and $RetryAfter) { "Retry-After: $RetryAfter`r`n" } else { '' }
+    $reply = [Text.Encoding]::ASCII.GetBytes("HTTP/1.1 $status x`r`nConnection: close`r`n${after}Content-Length: $($body.Length)`r`n`r`n$body")
+    $stream.Write($reply, 0, $reply.Length)
+    $client.Close()
+}
+'@
+    $pinnedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes('pinned')))
+    function Test-Download([string] $Statuses, [string] $RetryAfter = '0', [int] $Attempts = 3, [string] $Pattern) {
+        $id = [guid]::NewGuid().ToString('N')
+        $port = Join-Path $root "$id.port"
+        $log = Join-Path $root "$id.log"
+        $process = Start-Process pwsh -PassThru -NoNewWindow -ArgumentList '-NoProfile', '-File', "`"$busyServer`"", "`"$port`"", "`"$log`"", "`"$Statuses`"", $RetryAfter
+        try {
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            while (-not (Test-Path -LiteralPath $port)) {
+                Assert-True ($wait.Elapsed.TotalSeconds -lt 30) 'the busy server starts'
+                Start-Sleep -Milliseconds 100
+            }
+            $url = "http://127.0.0.1:$((Get-Content -LiteralPath $port -Raw).Trim())/file"
+            $get = { Receive-MotifPinnedDownload -Url $url -Path (Join-Path $root "$id.bin") -ExpectedBytes 6 `
+                    -ExpectedHash $pinnedHash -Attempts $Attempts -RetrySeconds 0 3> $null }
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            if ($Pattern) { Assert-Throws $get "$Pattern.*$([regex]::Escape($url))" "statuses $Statuses fail naming the URL" }
+            else {
+                & $get
+                Assert-True ((Get-Content -LiteralPath (Join-Path $root "$id.bin") -Raw) -eq 'pinned') "statuses $Statuses end with the file"
+            }
+            [pscustomobject]@{ Requests = @(Get-Content -LiteralPath $log).Count; Seconds = $clock.Elapsed.TotalSeconds }
+        }
+        finally { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+    }
+    $env:NO_PROXY = '127.0.0.1'
+    $result = Test-Download '429,200' -RetryAfter '1'
+    Assert-True ($result.Requests -eq 2) 'a 429 is tried again'
+    Assert-True ($result.Seconds -ge 0.9) "Retry-After is honoured, waited $($result.Seconds) s"
+    Assert-True ((Test-Download '503,502,200').Requests -eq 3) 'a 5xx is tried again'
+    $result = Test-Download '429' -Pattern 'after 3 attempt\(s\): HTTP 429'
+    Assert-True ($result.Requests -eq 3) '429 for ever stops after the last attempt'
+    Assert-True ((Test-Download '404' -Pattern 'HTTP 404').Requests -eq 1) 'a 404 is not tried again'
+    Assert-True ((Test-Download '429' -RetryAfter '3600' -Pattern 'after 1 attempt').Requests -eq 1) 'a very long Retry-After is not waited for'
+    $unused = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $unused.Start()
+    $closed = "http://127.0.0.1:$($unused.LocalEndpoint.Port)/file"
+    $unused.Stop()
+    Assert-Throws {
+        Receive-MotifPinnedDownload -Url $closed -Path (Join-Path $root 'closed.bin') -ExpectedBytes 6 `
+            -ExpectedHash $pinnedHash -Attempts 2 -RetrySeconds 0 3> $null
+    } 'after 2 attempt' 'a refused connection is tried again'
+    $env:NO_PROXY = $null
+
     # A server that sends the headers and a little of the body, then nothing.
     $server = Join-Path $root 'stall.ps1'
     Set-Content -LiteralPath $server -Value @'

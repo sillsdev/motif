@@ -5,6 +5,30 @@ Import-Module (Join-Path $PSScriptRoot 'MotifQuarantine.psm1') -Force
 
 function Assert-True([bool] $Condition, [string] $Message) { if (-not $Condition) { throw $Message } }
 
+# A child pwsh can crash by itself (exit 134; #2190). Run it once more; the second answer stands.
+function Invoke-ChildOnceMoreOnCrash([string] $Name, [scriptblock] $Run) {
+    $result = & $Run
+    if ($result.Code -ne 134) { return $result }
+    Write-Warning "CHILD CRASH (#2190): $Name ended with exit 134; running it once more. Output of the crashed run:`n$($result.Output)"
+    return & $Run
+}
+
+foreach ($case in @(
+        @{ Codes = 134, 1; Code = 1; Runs = 2; Warnings = 1 }
+        @{ Codes = 134, 134; Code = 134; Runs = 2; Warnings = 1 }
+        @{ Codes = @(1); Code = 1; Runs = 1; Warnings = 0 })) {
+    $seen = [System.Collections.Generic.List[int]]::new()
+    $all = @(Invoke-ChildOnceMoreOnCrash 'stub' {
+            $seen.Add($case.Codes[$seen.Count])
+            [pscustomobject]@{ Code = $seen[$seen.Count - 1]; Output = 'Stack overflow.' }
+        } 3>&1)
+    $warnings = @($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+    $answer = @($all | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0]
+    Assert-True ($answer.Code -eq $case.Code -and $seen.Count -eq $case.Runs -and $warnings.Count -eq $case.Warnings) `
+        "Exit codes $($case.Codes -join ', '): got code $($answer.Code), $($seen.Count) run(s), $($warnings.Count) warning(s)."
+    if ($case.Warnings) { Assert-True ("$($warnings[0])" -match 'CHILD CRASH' -and "$($warnings[0])" -match 'Stack overflow') 'The first crash must be logged.' }
+}
+
 # The parser: method and class-level traits, both trait names, and a malformed value.
 $dir = Join-Path ([IO.Path]::GetTempPath()) "quarantine-tests-$([guid]::NewGuid().ToString('N'))"
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -130,8 +154,12 @@ try {
         $saved = $env:PATH
         $env:PATH = (Join-Path $work 'bin') + [IO.Path]::PathSeparator + $saved
         try {
-            $out = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'check-stale-quarantine.ps1') -Repo 'o/r' -TestsRoot $testsDir 2>&1 | Out-String
-            $code = $LASTEXITCODE
+            $child = Invoke-ChildOnceMoreOnCrash "gh answer '$($case.Name)'" {
+                $output = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'check-stale-quarantine.ps1') -Repo 'o/r' -TestsRoot $testsDir 2>&1 | Out-String
+                [pscustomobject]@{ Code = $LASTEXITCODE; Output = $output }
+            }
+            $out = $child.Output
+            $code = $child.Code
         } finally { $env:PATH = $saved }
         Assert-True ($code -eq $case.Code) "gh answer '$($case.Name)': exit $code, expected $($case.Code). $out"
         Assert-True ($out -match $case.Match) "gh answer '$($case.Name)' printed: $out"

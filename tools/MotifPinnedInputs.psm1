@@ -63,13 +63,57 @@ function Get-MotifPinnedInputSecondsLeft {
 
 <#
   .SYNOPSIS
-  Download one pinned file and check its size and SHA-256.
+  Download one pinned file and check its size and SHA-256, with one attempt unless Attempts says more.
+
+  .DESCRIPTION
+  Only HTTP 429, HTTP 5xx and a broken connection are tried again. The waits double from RetrySeconds and are never
+  shorter than the server's Retry-After. It gives up after Attempts tries, when a wait would pass 120 seconds, or
+  when the budget would end first.
+#>
+function Receive-MotifPinnedDownload {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string] $Url,
+        [Parameter(Mandatory)][string] $Path,
+        [Parameter(Mandatory)][long] $ExpectedBytes,
+        [Parameter(Mandatory)][string] $ExpectedHash,
+        [double] $TimeoutSeconds = 30,
+        [switch] $FollowRedirects,
+        [int] $Attempts = 1,
+        [double] $RetrySeconds = 5
+    )
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Receive-MotifPinnedAttempt -Url $Url -Path $Path -ExpectedBytes $ExpectedBytes -ExpectedHash $ExpectedHash `
+                -TimeoutSeconds $TimeoutSeconds -FollowRedirects:$FollowRedirects
+            return
+        }
+        catch {
+            $transient = $null
+            for ($e = $_.Exception; $e; $e = $e.InnerException) {
+                if ($e -is [Net.Http.HttpRequestException] -or $e -is [IO.IOException]) { $transient = $e; break }
+            }
+            if ($Attempts -le 1 -or -not $transient) { throw }
+            $wait = $RetrySeconds * [Math]::Pow(2, $attempt - 1)
+            if ($transient.Data.Contains('RetryAfter')) { $wait = [Math]::Max($wait, [double] $transient.Data['RetryAfter']) }
+            if ($attempt -ge $Attempts -or $wait -gt 120 -or $wait -ge (Get-MotifPinnedInputSecondsLeft)) {
+                throw "Download failed after $attempt attempt(s): $($transient.Message) ($Url)"
+            }
+            Write-Warning "Download attempt $attempt of $Attempts failed: $($transient.Message) ($Url). Retrying in $wait seconds."
+            Start-Sleep -Seconds $wait
+        }
+    }
+}
+
+<#
+  .SYNOPSIS
+  One attempt of Receive-MotifPinnedDownload.
 
   .DESCRIPTION
   One deadline covers the connection, the headers and the whole body, so a transfer that stalls ends too. It is
   TimeoutSeconds, or what is left of the budget when that is less.
 #>
-function Receive-MotifPinnedDownload {
+function Receive-MotifPinnedAttempt {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string] $Url,
@@ -93,7 +137,17 @@ function Receive-MotifPinnedDownload {
         $response = $client.GetAsync(
             $Url, [Net.Http.HttpCompletionOption]::ResponseHeadersRead, $cancellation.Token
         ).GetAwaiter().GetResult()
-        if (-not $response.IsSuccessStatusCode) { throw "HTTP $([int]$response.StatusCode) from $Url" }
+        if (-not $response.IsSuccessStatusCode) {
+            $status = [int] $response.StatusCode
+            if ($status -ne 429 -and $status -lt 500) { throw "HTTP $status from $Url" }
+            $busy = [Net.Http.HttpRequestException]::new("HTTP $status from $Url")
+            $after = $response.Headers.RetryAfter
+            if ($after -and $null -ne $after.Delta) { $busy.Data['RetryAfter'] = $after.Delta.TotalSeconds }
+            elseif ($after -and $null -ne $after.Date) {
+                $busy.Data['RetryAfter'] = [Math]::Max(0.0, ($after.Date - [DateTimeOffset]::UtcNow).TotalSeconds)
+            }
+            throw $busy
+        }
         if ($null -ne $response.Content.Headers.ContentLength -and
             $response.Content.Headers.ContentLength -ne $ExpectedBytes) {
             throw "Unexpected content length from $Url"
