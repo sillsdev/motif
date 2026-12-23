@@ -45,13 +45,10 @@
 Keep the worktree lock and process policy but skip stale-process cleanup.
 
 .PARAMETER Force
-  Run every gate, ignoring the stamps under bin/.cache/gate-stamps. Without it, a gate is skipped only when the hash of
-  all its inputs equals the hash at its last pass; a gate whose last run failed has no stamp and always runs. CI never
-  uses stamps; an unknown caller (a rig or lane gate) is strict too. Stamps are on only with MOTIF_GATE_STAMPS=1 or
-  after -EnableGateStamps has marked this worktree (MOTIF_GATE_STAMPS=0 turns them off).
-
-.PARAMETER EnableGateStamps
-  Mark this worktree so its later build.ps1 and test.ps1 runs skip gates whose inputs are unchanged.
+  Run every gate, ignoring the stamps under bin/.cache/gate-stamps. Without it, the run ends at once when nothing it
+  reads has changed since its last pass and the files it left are as it left them; otherwise a gate is skipped when the
+  hash of all its inputs equals the hash at its last pass. A gate whose last run failed has no stamp and always runs.
+  CI uses no stamps, and MOTIF_GATE_STAMPS=0 turns them off.
 
   .NOTES
   MSBuild node count: restore and build pass -m:N. N is MOTIF_BUILD_NODES when that is a positive whole
@@ -59,9 +56,12 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   many worktrees build at once, N is 2 with -Project (each more node compiles MSBuild itself again, more CPU
   than a few compiles win back) and otherwise a quarter of the processors, at least two.
 
-  Compiler server: one per build, on a pipe named for the worktree and the build, stopped when the build ends. Its
-  GC conserves memory (DOTNET_GCConserveMemory=9), it exits after two idle minutes, and the next build in the worktree stops one that a
-  killed build left. Setting UseSharedCompilation or SharedCompilationId replaces all of this.
+  Compiler server: a developer's Debug build leaves one running, shared by every worktree of the user with the same
+  compiler and CPU priority, which exits after ten idle minutes. Its GC conserves memory (DOTNET_GCConserveMemory=9, and
+  workstation GC: DOTNET_gcServer=0, which compiles slower by the clock and uses less CPU and memory). CI, a Release
+  build, and a machine with under 6 GiB available and no such server use one server per build, on a pipe named for the
+  worktree and the build, stopped when the build ends. Setting UseSharedCompilation or SharedCompilationId replaces
+  all of this.
 
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
   itself. A caller-set DOTNET_TieredPGO wins.
@@ -83,8 +83,7 @@ param(
     [switch] $HygieneOnly,
     [switch] $FullGrammarScan,
     [switch] $NoProcessSweep,
-    [switch] $Force,
-    [switch] $EnableGateStamps
+    [switch] $Force
 )
 
 Set-StrictMode -Version Latest
@@ -135,12 +134,23 @@ Import-Module (Join-Path $repoRoot 'tools/MotifBuildReceipts.psm1') -Force
 $callerSharedCompilation = $env:UseSharedCompilation
 $callerCompilationId = $env:SharedCompilationId
 # Before the process policy, which turns shared compilation off wherever nothing has chosen.
-$compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot
+$compilerPipe = Set-MotifCompilerServerPolicy -RepoRoot $repoRoot -Configuration $Configuration
 Set-MotifBuildProcessPolicy
 $processLock = Enter-MotifWorktreeLock -RepoRoot $repoRoot -Context 'Motif build'
 
 try {
     New-Item -ItemType Directory -Force -Path $env:NUGET_PACKAGES | Out-Null
+    Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
+    # One snapshot of the working tree (edits and new files included) keys every gate that reads the tree.
+    $treeSnapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
+    $buildGate = Get-MotifBuildGate -RepoRoot $repoRoot -Configuration $Configuration -Target $buildTargets -Snapshot $treeSnapshot -Force:$Force `
+        -Parameter "SkipHygiene=$SkipHygiene", "HygieneOnly=$HygieneOnly", "FullGrammarScan=$FullGrammarScan"
+    if ($buildGate.Skip) {
+        # Nothing is built, so there is nothing a stale process could hold up.
+        $NoProcessSweep = $true
+        Write-Host "Build OK: nothing changed since the last pass ($targetText, $Configuration). build.ps1 -Force runs it." -ForegroundColor Green
+        Exit-Run 0
+    }
     if (-not $NoProcessSweep) {
         Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
     }
@@ -170,10 +180,6 @@ function Write-StepTimes {
     foreach ($step in $script:stepTimes) { Write-Host ('  {0,7:N1} s  {1}' -f $step.Seconds, $step.Name) }
 }
 
-Import-Module (Join-Path $repoRoot 'tools/MotifGateStamp.psm1') -Force
-# One snapshot of the working tree (edits and new files included) keys every gate that reads the tree.
-$treeSnapshot = Get-MotifTreeSnapshot -RepoRoot $repoRoot
-if ($EnableGateStamps) { Enable-MotifGateStamps -RepoRoot $repoRoot }
 function Get-GateKey {
     param([string] $Name, [string[]] $Extra = @())
     if ($null -eq $treeSnapshot) { return $null }
@@ -262,6 +268,7 @@ else {
 }
 
 if ($HygieneOnly) {
+    Complete-MotifGate $buildGate
     Write-StepTimes
     Write-Host ''
     Write-Host 'Hygiene OK: grammar-data guard, comment, documentation and test gates passed.' -ForegroundColor Green
@@ -327,6 +334,7 @@ if (-not $IsWindows) {
 Write-Step 'Pinned PanGloss beside the product'
 $parserTarget = Join-Path $repoRoot "bin/$Configuration/$(if ($IsWindows) { 'pangloss.exe' } else { 'pangloss' })"
 $pinnedParser = $null
+$stagingFailed = $false
 try {
     Import-Module (Join-Path $repoRoot 'tools/PanGlossRelease.psm1') -Force
     $parserRuntime = Get-CurrentPanGlossRuntimeIdentifier
@@ -347,6 +355,7 @@ catch {
     }
     Write-Host "PanGloss was not staged beside the product: $($_.Exception.Message)" -ForegroundColor Yellow
     Write-Host 'The window and CLI from this build need MOTIF_PANGLOSS_EXE until it is.' -ForegroundColor Yellow
+    $stagingFailed = $true
 }
 
 $parserHashes = foreach ($parserFile in @($parserTarget, $env:MOTIF_PANGLOSS_EXE)) {
@@ -374,9 +383,13 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host 'PanGloss interface gate failed.' -ForegroundColor Red
     Exit-Run 1
 }
-Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
+Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputFiles -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
+# A run that could not stage the parser passed with a warning; the next one tries again.
+if ($treeSnapshot -and -not $stagingFailed) {
+    Complete-MotifGate $buildGate -State @(Get-MotifBuildState -RepoRoot $repoRoot -Configuration $Configuration -Snapshot $treeSnapshot)
+}
 Write-StepTimes
 Write-Host ''
 $hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation hygiene' }
@@ -389,7 +402,7 @@ finally {
         buildSeconds = $script:buildSeconds
         totalSeconds = [Math]::Round($runClock.Elapsed.TotalSeconds, 1); exitCode = $(if ($null -eq $script:runExit) { 1 } else { $script:runExit }) })
     try {
-        if ($compilerPipe) { $null = Stop-MotifCompilerServer -PipeName $compilerPipe }
+        if ($compilerPipe -and -not (Test-MotifWarmCompilerPipe $compilerPipe)) { $null = Stop-MotifCompilerServer -PipeName $compilerPipe }
         if (-not $NoProcessSweep) {
             Stop-MotifStaleProcesses -RepoRoot $repoRoot -LockHandle $processLock
         }

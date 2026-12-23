@@ -44,7 +44,6 @@ try {
     & git -C $root add -A
     & git -C $root -c user.name=t -c user.email=t@t commit -q -m init
 
-    Enable-MotifGateStamps -RepoRoot $root
     foreach ($target in 'Motif.sln', 'tests/T/T.csproj') { Complete-TestRestore $root $target }
 
     Assert-Equal $true (Test-RestoreSkipped $root 'Motif.sln') 'Matching inputs skip the solution restore.'

@@ -480,6 +480,7 @@ if ($runTooling) {
         @{ Name = 'failure classifier regression'; Title = 'failed-test classification regression'; Script = 'MotifFailureClassifier.Tests.ps1' }
         @{ Name = 'receipts regression'; Title = 'run receipt, failure report and exit code regression'; Script = 'MotifBuildReceipts.Tests.ps1' }
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
+        @{ Name = 'build gate regression'; Title = 'unchanged-build skip regression'; Script = 'MotifBuildGate.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
         @{ Name = 'build incrementality regression'; Title = 'analyzer switch and field-doc staging regression'; Script = 'MotifBuildIncrementality.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }

@@ -23,37 +23,97 @@ function Get-MotifCompilerPipePrefix {
     "motif-cc-$([Convert]::ToHexString($hash).Substring(0, 12).ToLowerInvariant())-"
 }
 
-# Returns this build's pipe name, or nothing when the caller has already chosen how to compile.
+# The compiler the SDK resolved here brings, or nothing.
+function Get-MotifCompilerPath {
+    $version = "$(& dotnet --version)".Trim()
+    $sdkRoot = @(& dotnet --list-sdks) |
+        ForEach-Object { if ($_ -match "^$([regex]::Escape($version)) \[(.+)\]$") { $Matches[1] } } |
+        Select-Object -First 1
+    $global:LASTEXITCODE = 0
+    $compiler = if ($sdkRoot) { Join-Path $sdkRoot "$version/Roslyn/bincore/csc.dll" }
+    if ($compiler -and (Test-Path -LiteralPath $compiler)) { return $compiler }
+}
+
+function Get-MotifAvailableMemoryBytes {
+    if ($IsLinux) {
+        # The machine's figure: .NET reports the run's own memory cap when it has one.
+        foreach ($line in [IO.File]::ReadLines('/proc/meminfo')) {
+            if ($line -match '^MemAvailable:\s+(\d+) kB') { return [long] $Matches[1] * 1KB }
+        }
+    }
+    $info = [GC]::GetGCMemoryInfo()
+    return $info.TotalAvailableMemoryBytes - $info.MemoryLoadBytes
+}
+
+# What a child process inherits that decides its share of the CPU: priority, scheduling policy and stile's slice.
+function Get-MotifSchedulingClass {
+    param([string] $CgroupText = $(if ($IsLinux) { [IO.File]::ReadAllText('/proc/self/cgroup') }),
+        [string] $StatText = $(if ($IsLinux) { [IO.File]::ReadAllText('/proc/self/stat') }))
+    $policy = if ($StatText) { ($StatText.Substring($StatText.LastIndexOf(')') + 2) -split ' ')[38] }
+    $slice = if ($CgroupText -match 'stile-([a-z]+)\.slice') { $Matches[1] }
+    "$([Diagnostics.Process]::GetCurrentProcess().PriorityClass)|$policy|$slice"
+}
+
+<#
+  .SYNOPSIS
+  The pipe this build compiles through, or nothing when the caller has already chosen how to compile.
+
+  .DESCRIPTION
+  A developer's Debug build uses the warm server: one per user, compiler and scheduling class, shared by every
+  worktree, that outlives the build. A server keeps the CPU share of the run that started it, so a background
+  run's server must not compile for a normal one. CI, a Release build, and a machine short of memory with no warm server running use a
+  server of their own, which the build stops.
+#>
 function Set-MotifCompilerServerPolicy {
-    param([Parameter(Mandatory)][string] $RepoRoot)
+    param([Parameter(Mandatory)][string] $RepoRoot, [string] $Configuration = 'Debug',
+        [long] $AvailableMemoryBytes = (Get-MotifAvailableMemoryBytes),
+        [string] $SchedulingClass = (Get-MotifSchedulingClass))
     if (-not [string]::IsNullOrWhiteSpace($env:UseSharedCompilation) -or
         -not [string]::IsNullOrWhiteSpace($env:SharedCompilationId)) { return $null }
-    $pipe = (Get-MotifCompilerPipePrefix -RepoRoot $RepoRoot) + [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $pipe = $null
+    if ($env:CI -notmatch '^(?i:true|1|yes)$' -and $Configuration -ne 'Release') {
+        $compiler = Get-MotifCompilerPath
+        if ($compiler) {
+            $identity = [Text.Encoding]::UTF8.GetBytes("$([Environment]::UserName)|$compiler|$SchedulingClass")
+            $warm = "motif-warm-$([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($identity)).Substring(0, 12).ToLowerInvariant())"
+            # A running server already holds its memory.
+            if ($AvailableMemoryBytes -ge 6GB -or (Get-MotifCompilerServerProcessId -PipeName $warm)) { $pipe = $warm }
+        }
+    }
+    if (-not $pipe) { $pipe = (Get-MotifCompilerPipePrefix -RepoRoot $RepoRoot) + [guid]::NewGuid().ToString('N').Substring(0, 8) }
     $env:UseSharedCompilation = 'true'
     $env:SharedCompilationId = $pipe
     $pipe
 }
 
-# Starting the server ourselves is what gives it a short idle limit and makes its GC give memory back.
+function Test-MotifWarmCompilerPipe {
+    param([AllowNull()][AllowEmptyString()][string] $PipeName)
+    $PipeName -like 'motif-warm-*'
+}
+
+# Starting the server ourselves is what sets its idle limit and makes its GC give memory back.
 # A compile that finds no server starts one with neither, so build.ps1 calls this again before the solution compile.
 function Start-MotifCompilerServer {
-    param([Parameter(Mandatory)][string] $PipeName, [int] $IdleSeconds = 120)
-    $version = "$(& dotnet --version)".Trim()
-    $sdkRoot = @(& dotnet --list-sdks) |
-        ForEach-Object { if ($_ -match "^$([regex]::Escape($version)) \[(.+)\]$") { $Matches[1] } } |
-        Select-Object -First 1
-    $compiler = if ($sdkRoot) { Join-Path $sdkRoot "$version/Roslyn/bincore/csc.dll" }
-    if (-not $compiler -or -not (Test-Path -LiteralPath $compiler)) {
-        Write-Warning "No compiler found for SDK $version; the build starts its own compiler server."
+    param([Parameter(Mandatory)][string] $PipeName)
+    $compiler = Get-MotifCompilerPath
+    if (-not $compiler) {
+        Write-Warning 'No compiler found for this SDK; the build starts its own compiler server.'
         return
     }
-    $callerGc = $env:DOTNET_GCConserveMemory
+    $warm = Test-MotifWarmCompilerPipe $PipeName
+    $names = @('DOTNET_GCConserveMemory', 'DOTNET_gcServer', 'TEMP', 'TMP')
+    $callers = @{}
+    foreach ($name in $names) { $callers[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
-        if ([string]::IsNullOrWhiteSpace($callerGc)) { $env:DOTNET_GCConserveMemory = '9' }
-        $output = & dotnet $compiler "/shared:$PipeName" "/keepalive:$IdleSeconds" /version 2>&1
+        if ([string]::IsNullOrWhiteSpace($env:DOTNET_GCConserveMemory)) { $env:DOTNET_GCConserveMemory = '9' }
+        # The compiler ships asking for server GC, which holds about twice the memory and spends more CPU.
+        if ($warm -and [string]::IsNullOrWhiteSpace($env:DOTNET_gcServer)) { $env:DOTNET_gcServer = '0' }
+        # test.ps1 moves TEMP into the checkout on Windows; a server that outlives the run must not write there.
+        if ($warm -and $IsWindows) { $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp' }
+        $output = & dotnet $compiler "/shared:$PipeName" "/keepalive:$(if ($warm) { 600 } else { 120 })" /version 2>&1
         if ($LASTEXITCODE -ne 0) { Write-Warning "The compiler server did not start: $output" }
     }
-    finally { $env:DOTNET_GCConserveMemory = $callerGc }
+    finally { foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name, $callers[$name]) } }
     $global:LASTEXITCODE = 0
 }
 
@@ -66,7 +126,7 @@ function Test-MotifCompilerServerCommandLine {
 }
 
 # The server's command line holds no worktree path, so the general sweep cannot tell whose it is.
-function Stop-MotifCompilerServer {
+function Get-MotifCompilerServerProcessId {
     param([Parameter(Mandatory)][string] $PipeName)
     $processes = if ($IsWindows) {
         Get-CimInstance Win32_Process |
@@ -79,8 +139,15 @@ function Stop-MotifCompilerServer {
     }
     foreach ($process in @($processes | Where-Object {
                 Test-MotifCompilerServerCommandLine -CommandLine $_.CommandLine -PipeName $PipeName })) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
         $process.Id
+    }
+}
+
+function Stop-MotifCompilerServer {
+    param([Parameter(Mandatory)][string] $PipeName)
+    foreach ($id in @(Get-MotifCompilerServerProcessId -PipeName $PipeName)) {
+        Stop-Process -Id $id -Force -ErrorAction SilentlyContinue
+        $id
     }
 }
 
@@ -560,4 +627,5 @@ function Stop-MotifStaleProcesses {
 
 Export-ModuleMember -Function Set-MotifBuildProcessPolicy, Enter-MotifWorktreeLock, Exit-MotifWorktreeLock, Stop-MotifStaleProcesses, `
     Get-MotifCompilerPipePrefix, Set-MotifCompilerServerPolicy, Start-MotifCompilerServer, `
-    Test-MotifCompilerServerCommandLine, Stop-MotifCompilerServer
+    Test-MotifCompilerServerCommandLine, Stop-MotifCompilerServer, Get-MotifCompilerServerProcessId, Test-MotifWarmCompilerPipe, `
+    Get-MotifSchedulingClass
