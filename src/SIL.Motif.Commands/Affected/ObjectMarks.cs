@@ -209,6 +209,31 @@ internal static class ObjectMarks
         return formId;
     }
 
+    /// <summary>
+    /// Whether <paramref name="target"/> is a form the Proposal creates on an entry it creates, and that entry's marks
+    /// name a root or an affix. The Baseline has no reading with that form, and an environment on it restricts only that
+    /// form, so every reading the link can change contains the new entry and those marks reach the word. A moved form, or
+    /// one on an existing entry, does not count. Kept on the whole environment mark, as not proven by a test: a clitic, a
+    /// variant entry of an affix and a variant of an inflectional type.
+    /// </summary>
+    public static bool IsPartOfNewEntry(Guid? target, LcmCache before, LcmCache after)
+    {
+        var baseline = before.ServiceLocator.ObjectRepository;
+        if (target is not { } id || baseline.TryGetObject(id, out _) ||
+            !after.ServiceLocator.ObjectRepository.TryGetObject(id, out var obj)) return false;
+        if (obj is not IMoForm || obj.Owner is not ILexEntry entry || baseline.TryGetObject(entry.Guid, out _))
+            return false;
+        if (entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(form => form?.MorphTypeRA?.Guid is { } type &&
+            (type == MoMorphTypeTags.kguidMorphClitic || type == MoMorphTypeTags.kguidMorphProclitic ||
+                type == MoMorphTypeTags.kguidMorphEnclitic))) return false;
+        var covered = new Collector();
+        Walk(after, obj, covered, WalkMode.Target);
+        var variants = entry.EntryRefsOS.Where(reference => reference.RefType == LexEntryRefTags.krtVariant).ToArray();
+        if (variants.Any(reference => reference.VariantEntryTypesRS.Any(type => type is ILexEntryInflType))) return false;
+        if (variants.Length > 0 && covered.Marks.Keys.Any(key => key.Kind != MarkKind.Root)) return false;
+        return covered.Unmarkable.Count == 0 && covered.Marks.Keys.Any(key => key.Kind is MarkKind.Root or MarkKind.Affix);
+    }
+
     // An object with no rule of its own stands for its owner.
     private static void Climb(LcmCache cache, ICmObject obj, Collector found, WalkMode mode, HashSet<Guid> seen)
     {
