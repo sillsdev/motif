@@ -44,6 +44,19 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
     [RealParserFact]
     public async Task AffixFeatureAuthoringKeepsSourceConstraintsAndParserControlsExact()
     {
+        var evidence = EvidenceArchive.Create(output);
+        try { await ProveAsync(evidence); }
+        catch
+        {
+            // The archive's folder goes with the test run; the test's output is what CI keeps.
+            evidence.Print(output);
+            throw;
+        }
+        Directory.Delete(evidence.Root, recursive: true);
+    }
+
+    private async Task ProveAsync(EvidenceArchive evidence)
+    {
         using var cache = pristine.NewScratch();
         var fixture = SeedBaseline(cache);
         AssertBaselineGraph(cache, fixture);
@@ -53,7 +66,6 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
         new FwDataProjectLoader().SavePrivate(cache);
         cache.Dispose();
 
-        var evidence = EvidenceArchive.Create(output);
         var baselineEvidenceProject = evidence.CopySavedProject(projectPath, "baseline");
         using (var baselineCopy = new FwDataProjectLoader().LoadScratchCopy(baselineEvidenceProject))
             Assert.Equal(beforeDigest, BaselineSemanticDigest.Compute(baselineCopy));
@@ -209,7 +221,6 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
         AssertNoAnalyses(conflicting);
         WriteNoAnalysisWitness(output, "synthetic conflicting control mafini", fixture.FixedMa.Msa,
             fixture.FixedStem.Msa, assignments, nativeFeatureReadbacks);
-        output.WriteLine($"Evidence archive: {evidence.Root}");
 
         Assert.Equal(forwardReplay.DryRunEffectsJson, reversedReplay.DryRunEffectsJson);
         Assert.Equal(forwardReplay.DryRunEffectDigest, reversedReplay.DryRunEffectDigest);
@@ -691,6 +702,21 @@ public sealed class RealParserSwahiliAffixFeatureProofTests(
         private string SourceSha { get; }
 
         public string ReplayProjectRoot(string replayName) => Path.Combine(Root, "replays", replayName);
+
+        // Summaries only: raw traces and saved projects are too large for a test's output.
+        public void Print(ITestOutputHelper output)
+        {
+            const int Most = 4000;
+            foreach (var file in Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
+                .Where(file => file.EndsWith(".json", StringComparison.Ordinal) || file.EndsWith(".txt", StringComparison.Ordinal))
+                .Where(file => !file.EndsWith(".raw.json", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal))
+            {
+                var text = File.ReadAllText(file);
+                output.WriteLine($"--- {Path.GetRelativePath(Root, file)} ({text.Length} characters)");
+                output.WriteLine(text.Length <= Most ? text : text[..Most]);
+            }
+        }
 
         public static EvidenceArchive Create(ITestOutputHelper output)
         {

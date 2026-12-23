@@ -88,6 +88,29 @@ public sealed class MachineScopeTests
         }
     }
 
+    [RequiresLinuxFact]
+    public void ScopesFallBackToTheTemporaryFolderWithOneWarningWhenSharedMemoryCannotHoldThem()
+    {
+        var root = MachineScope.UniqueScratch("motif-scopes-");
+        Directory.CreateDirectory(root);
+        try
+        {
+            var warnings = new List<string>();
+            Assert.Equal(root, MachineScope.ChooseScopesParent(root, "/elsewhere", warnings.Add));
+            Assert.Empty(warnings);
+            // A file where the folder should be stands for a place nothing can be made in, for root too.
+            var file = Path.Combine(root, "not-a-folder");
+            File.WriteAllText(file, "");
+            foreach (var unusable in new[] { file, Path.Combine(root, "missing") })
+            {
+                warnings.Clear();
+                Assert.Equal("/elsewhere", MachineScope.ChooseScopesParent(unusable, "/elsewhere", warnings.Add));
+                Assert.Single(warnings);
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public void OneMachineScopeMovesLocksRegistryAndSlotsTogether()
     {

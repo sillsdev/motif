@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Platform;
 using SIL.Motif.Contract.Settings;
@@ -151,11 +152,41 @@ public static class MachineScope
             ? scope + "-" + Sha256Lower(HostPaths.Key(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root))))[..12]
             : scope;
 
+    private const string ScopesFolderName = "SIL.Motif.MachineScopes";
+
     /// <summary>The folder every machine scope's own folder lives in; it ignores temp-folder overrides so a child finds its parent's scope.</summary>
-    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? UserLockFolder : ScopesParent, "SIL.Motif.MachineScopes");
+    internal static string ScopesRoot => Path.Combine(HostPlatform.IsWindows ? UserLockFolder : ScopesParent.Value, ScopesFolderName);
 
     // Each lock taken writes a holder file, so on Linux these stay in shared memory.
-    private static string ScopesParent => Directory.Exists("/dev/shm") ? "/dev/shm" : "/tmp";
+    private static readonly Lazy<string> ScopesParent = new(() => ChooseScopesParent("/dev/shm", "/tmp",
+        line => InvocationOutput.Notice(NoticeKinds.Warning, line)));
+
+    /// <summary>
+    /// <paramref name="sharedMemory"/> when a folder can be made in it, else <paramref name="temp"/> with one warning.
+    /// Free space plays no part, so every process that shares a scope reaches the same answer.
+    /// </summary>
+    internal static string ChooseScopesParent(string sharedMemory, string temp, Action<string> warn)
+    {
+        if (!Directory.Exists(sharedMemory)) return Fallback("it is missing");
+        var probe = Path.Combine(sharedMemory, "motif-probe-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(sharedMemory, ScopesFolderName));
+            Directory.CreateDirectory(probe);
+            Directory.Delete(probe);
+            return sharedMemory;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Fallback(exception.Message);
+        }
+
+        string Fallback(string why)
+        {
+            warn($"warning: lock scopes go in '{temp}', not '{sharedMemory}': {why}");
+            return temp;
+        }
+    }
 
     /// <summary>The one folder that holds a machine scope's lock files and registry.</summary>
     private static string ScopeFolder(string scope) => Path.Combine(ScopesRoot, Sha256Lower(scope));

@@ -76,7 +76,9 @@ function Test-MotifOwnFolder {
     param([Parameter(Mandatory)][string] $Path)
 
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
-    return $item -and $item.PSIsContainer -and -not $item.LinkTarget -and $item.User -ceq [Environment]::UserName
+    if (-not $item -or -not $item.PSIsContainer -or $item.LinkTarget) { return $false }
+    # The item's User property needs PowerShell 7.4.
+    return "$(& stat -c %u -- $Path 2>$null)" -ceq "$(& id -u)"
 }
 
 <#
@@ -88,13 +90,13 @@ function Test-MotifOwnFolder {
   nothing, and the folder outlives the run so the next one finds it warm. Only the checkout's own defaults from
   Initialize-MotifToolEnvironment move: a value the developer chose stays. A folder that is a link or another
   user's is refused. The folder records its checkout, and folders whose checkout is gone are removed.
-  $null where there is no usable shared memory.
+  $null, with one warning, where shared memory is missing, full, read-only or not this user's.
 #>
 function Use-MotifRamToolCache {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot, [string] $SharedMemoryRoot = '/dev/shm')
 
-    if (-not $IsLinux -or -not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { return $null }
+    if (-not $IsLinux) { return $null }
     $folder = Join-Path $SharedMemoryRoot "motif-tools-$(Get-MotifCheckoutId $RepoRoot)"
     $moved = @{}
     if ($env:PSModuleAnalysisCachePath -eq (Join-Path $RepoRoot 'bin/.cache/powershell/ModuleAnalysisCache')) {
@@ -104,19 +106,26 @@ function Use-MotifRamToolCache {
         $moved.XDG_CACHE_HOME = Join-Path $folder 'xdg-cache'
     }
     $private = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute
-    try { [IO.Directory]::CreateDirectory($folder, $private) | Out-Null }
-    catch { return $null }
-    if (-not (Test-MotifOwnFolder $folder)) {
-        Write-Warning "$folder is a link or another user's: tool caches stay on the disk."
+    try {
+        if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { throw "$SharedMemoryRoot is missing" }
+        [IO.Directory]::CreateDirectory($folder, $private) | Out-Null
+        if (-not (Test-MotifOwnFolder $folder)) { throw "$folder is a link or another user's" }
+        [IO.File]::SetUnixFileMode($folder, $private)
+        [IO.File]::WriteAllText((Join-Path $folder '.checkout'), [IO.Path]::GetFullPath($RepoRoot))
+    }
+    catch {
+        Write-Warning "Tool caches stay out of shared memory: $($_.Exception.Message)"
         return $null
     }
-    [IO.File]::SetUnixFileMode($folder, $private)
-    [IO.File]::WriteAllText((Join-Path $folder '.checkout'), [IO.Path]::GetFullPath($RepoRoot))
 
     foreach ($other in Get-ChildItem -LiteralPath $SharedMemoryRoot -Directory -Filter 'motif-tools-*' -ErrorAction SilentlyContinue) {
         if (-not (Test-MotifOwnFolder $other.FullName)) { continue }
         $checkout = Get-Content -LiteralPath (Join-Path $other.FullName '.checkout') -Raw -ErrorAction SilentlyContinue
-        if ($checkout -and -not (Test-Path -LiteralPath $checkout)) {
+        if (-not $checkout) { continue }
+        # A checkout whose parent cannot be listed is unseen (unmounted, hidden, no permission), not gone.
+        try { $siblings = [IO.Directory]::GetFileSystemEntries((Split-Path -Parent $checkout)) }
+        catch { continue }
+        if ($siblings -cnotcontains $checkout) {
             Remove-Item -LiteralPath $other.FullName -Recurse -Force -ErrorAction SilentlyContinue
         }
     }

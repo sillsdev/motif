@@ -346,6 +346,9 @@ try {
             $unrecorded = Join-Path $memory 'motif-tools-unrecorded'
             foreach ($other in $gone, $unrecorded) { [IO.Directory]::CreateDirectory($other) | Out-Null }
             [IO.File]::WriteAllText((Join-Path $gone '.checkout'), (Join-Path $root 'removed-checkout'))
+            $unseen = Join-Path $memory 'motif-tools-unseen'
+            [IO.Directory]::CreateDirectory($unseen) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $unseen '.checkout'), (Join-Path $root 'unmounted/checkout'))
             Initialize-MotifToolEnvironment -RepoRoot $root
             $folder = Use-MotifRamToolCache -RepoRoot $root -SharedMemoryRoot $memory
             Assert-Equal (Join-Path $folder 'ModuleAnalysisCache') $env:PSModuleAnalysisCachePath 'The default module cache moves to shared memory.'
@@ -353,6 +356,12 @@ try {
             Assert-Equal $folder (Use-MotifRamToolCache -RepoRoot $root -SharedMemoryRoot $memory) 'The next run finds the same folder.'
             if (Test-Path -LiteralPath $gone) { throw 'The folder of a removed checkout must be removed.' }
             if (-not (Test-Path -LiteralPath $unrecorded)) { throw 'A folder that records no checkout is left alone.' }
+            if (-not (Test-Path -LiteralPath $unseen)) { throw 'A checkout whose parent cannot be read is not gone.' }
+            $said = @()
+            if (Use-MotifRamToolCache -RepoRoot $root -SharedMemoryRoot (Join-Path $root 'no-memory') -WarningVariable said -WarningAction SilentlyContinue) {
+                throw 'Missing shared memory gives no folder.'
+            }
+            Assert-Equal 1 $said.Count 'Missing shared memory warns once.'
             $elsewhere = Join-Path $root 'elsewhere'
             [IO.Directory]::CreateDirectory($elsewhere) | Out-Null
             Remove-Item -LiteralPath $folder -Recurse -Force

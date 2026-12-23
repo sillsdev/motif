@@ -85,7 +85,8 @@ try {
         Assert-Equal 0 (Test-Limit @() 509MB).Code 'Under the limit without the package step.'
         $over = Test-Limit @() 511MB
         if ($over.Code -ne 1 -or $over.Text -notmatch 'largest writer is the big one') { throw "Over the limit names the largest writer: $($over.Text)" }
-        Assert-Equal 1 (Test-Limit @('a step: no receipt') 501MB).Code 'An incomplete figure fails.'
+        $partial = Test-Limit @('a step: no receipt') 501MB
+        if ($partial.Code -ne 0 -or $partial.Text -notmatch '::warning::INCOMPLETE') { throw "An incomplete figure only warns: $($partial.Text)" }
         Assert-Equal 1 (Test-Limit @() 501MB -Expected 2).Code 'A shard without a record fails.'
 
         # On disk on purpose: a write to tmpfs is not counted.
