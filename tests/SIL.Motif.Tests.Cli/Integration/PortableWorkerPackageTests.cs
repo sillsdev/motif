@@ -19,7 +19,7 @@ public sealed partial class PortableWorkerPackageTests(PristineProjectFixture pr
     private static readonly TimeSpan CliBound = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ProcessCleanupBound = TimeSpan.FromMinutes(2);
 
-    [Fact]
+    [PortablePackageFact]
     public async Task PortablePackageRunsCliAndSiblingWorkerWithTheRuntimeLibrary()
     {
         var workspacePath = Path.GetFullPath(MachineScope.UniqueScratch("motif-portable-worker-"));
