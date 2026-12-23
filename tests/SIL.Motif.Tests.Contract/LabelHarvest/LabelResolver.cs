@@ -1,4 +1,4 @@
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// Turns raw harvested facts into output rows: merges repeated occurrences of the same

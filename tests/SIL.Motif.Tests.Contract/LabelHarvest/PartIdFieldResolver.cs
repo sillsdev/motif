@@ -1,6 +1,6 @@
 using System.Xml.Linq;
 
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// A <c>.fwlayout</c> <c>&lt;part ref="X"&gt;</c> does not always name a field directly — it often names a

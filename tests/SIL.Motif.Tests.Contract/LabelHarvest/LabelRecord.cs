@@ -1,4 +1,4 @@
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// One harvested (class, field) -&gt; label fact, before de-duplication and confidence resolution.

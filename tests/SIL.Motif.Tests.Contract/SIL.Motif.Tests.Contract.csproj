@@ -25,6 +25,5 @@
     <ProjectReference Include="..\..\src\SIL.Motif.Host\SIL.Motif.Host.csproj" />
     <ProjectReference Include="..\..\src\SIL.Motif.Model\SIL.Motif.Model.csproj" />
     <ProjectReference Include="..\SIL.Motif.Tests.Support\SIL.Motif.Tests.Support.csproj" />
-    <ProjectReference Include="..\..\spikes\SIL.Motif.Spikes.LabelHarvest\SIL.Motif.Spikes.LabelHarvest.csproj" />
   </ItemGroup>
 </Project>

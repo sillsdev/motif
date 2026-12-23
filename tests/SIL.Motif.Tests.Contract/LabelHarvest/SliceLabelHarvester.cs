@@ -1,6 +1,6 @@
 using System.Xml.Linq;
 
-namespace SIL.Motif.Spikes.LabelHarvest;
+namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// Harvests mechanism 2: the <c>.fwlayout</c> / <c>Parts/*.xml</c> slice system. This is the closest thing

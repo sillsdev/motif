@@ -71,10 +71,6 @@ return CommentHygiene.Run(args);
 /// <c>///</c> line inside a template is still checked for API-doc completeness on its own, per line.
 /// </para>
 /// <para>
-/// <c>spikes/</c> is scanned on the same terms as <c>src/</c> and <c>tests/</c>: it is committed C# that the test
-/// project compiles against. Exempting a directory is a baseline wearing a different hat.
-/// </para>
-/// <para>
 /// <see cref="SplitCSharpLine"/> tracks string, verbatim-string and char-literal state in one pass per line, so
 /// a <c>//</c> is known to be a comment rather than the middle of a URL. A TRAILING comment is then scanned by the
 /// line-level family and for width, and COMMENT TEXT ASSEMBLED IN A LITERAL, the <c>$"/// ..."</c> an emitter
@@ -123,7 +119,7 @@ internal static class CommentHygiene
     // One line means one readable line; reflowing a paragraph onto one 400-character line is worse.
     private const int MaxImplWidth = 110;
 
-    private const string MdPath = @"\b(?:docs|manifest|tools|spikes|tests|src)/[A-Za-z0-9._/-]*\.md\b";
+    private const string MdPath = @"\b(?:docs|manifest|tools|tests|src)/[A-Za-z0-9._/-]*\.md\b";
 
     // Any repo-relative Markdown path: case-blind as a test, case-exact when each one is resolved on disk.
     private static readonly Regex MdPathTest = new(MdPath, Blind);
@@ -274,11 +270,10 @@ internal static class CommentHygiene
 
         Add("src", "*.cs", true);
         Add("tests", "*.cs", true);
-        Add("spikes", "*.cs", true);
         Add("tools", "*.cs", true);
         Add("tools", "*.ps1", true);
         Add("", "*.ps1", false);
-        foreach (var dir in new[] { "src", "tests", "spikes", "tools" })
+        foreach (var dir in new[] { "src", "tests", "tools" })
         {
             foreach (var ext in ProjectFileExtensions) Add(dir, "*" + ext, true);
         }

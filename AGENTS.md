@@ -234,7 +234,6 @@ bin/Debug/tests/SIL.Motif.Tests.Cli.dll
 bin/Debug/tests/SIL.Motif.Tests.Mcp.dll
 bin/Debug/tests/SIL.Motif.Tests.Worker.dll
 bin/Debug/tests/fake-pangloss/      the suite's fake parser
-bin/Debug/spikes/                   the throwaway harnesses
 ```
 
 `Release` reads the same with `Release` in place of `Debug`. The three apphosts sit together on
@@ -341,7 +340,7 @@ change it. Code says what it does, git says when, and GitHub issues track open w
 | `<!-- -->` in `.csproj`/`.props`/`.targets` | line-level bans apply (plan/issue, dates, slice status, history, attribution); length cap and api-doc completeness do not — see SKILL.md |
 
 Zero tolerance, no baseline: a baseline records the current count as acceptable, and re-baselining
-after a rule change relabels old debt as the new normal. `src/`, `tests/`, `spikes/` and `tools/` are
+after a rule change relabels old debt as the new normal. `src/`, `tests/` and `tools/` are
 all scanned on the same terms — exempting a directory is a baseline wearing a different hat. So are
 `.csproj`, `.props` and `.targets` files there and at the repo root, alongside `.cs` and `.ps1`.
 

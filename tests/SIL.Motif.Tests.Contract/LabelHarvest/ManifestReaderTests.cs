@@ -1,12 +1,11 @@
 using SIL.Motif.Host;
-using SIL.Motif.Spikes.LabelHarvest;
 using Xunit;
 
 namespace SIL.Motif.Tests.LabelHarvest;
 
 /// <summary>
 /// Covers reading <c>manifest/liblcm-inventory.tsv</c>'s own dialect back in, read-only, for model coverage
-/// computation — this tool must never write to that file.
+/// computation — the harvest must never write to that file.
 /// </summary>
 public class ManifestReaderTests
 {

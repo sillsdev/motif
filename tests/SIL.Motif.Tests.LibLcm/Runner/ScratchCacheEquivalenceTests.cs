@@ -3,7 +3,6 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
-using SIL.Motif.Spikes.ScratchCache;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using Xunit.Abstractions;
@@ -15,10 +14,8 @@ namespace SIL.Motif.Tests.Runner;
 /// </summary>
 /// <remarks>
 /// These run against <see cref="TestFixtures.PristineProjectFixture"/>'s small seeded project, so they
-/// assert <b>behaviour</b> and say nothing about cost — timing at real scale is the console harness's job
-/// (<c>spikes/SIL.Motif.Spikes.ScratchCache</c>, pointed at a real project on disk). Keeping the
-/// equivalence checks here means a regression in either strategy fails the suite rather than waiting for
-/// someone to re-run a spike.
+/// assert <b>behaviour</b> and say nothing about cost at real scale. A regression in either strategy fails
+/// the suite.
 /// </remarks>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
 public class ScratchCacheEquivalenceTests : IDisposable

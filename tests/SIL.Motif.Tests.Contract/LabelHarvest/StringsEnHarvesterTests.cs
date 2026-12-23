@@ -1,4 +1,3 @@
-using SIL.Motif.Spikes.LabelHarvest;
 using Xunit;
 
 namespace SIL.Motif.Tests.LabelHarvest;
