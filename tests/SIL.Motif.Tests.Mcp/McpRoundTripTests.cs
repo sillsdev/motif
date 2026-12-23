@@ -1800,6 +1800,10 @@ public sealed class McpRoundTripTests(
 
             Assert.Equal((true, RefusalCodes.ReadOutOutsideAllowedRoots), await Call(outside, false));
             Assert.False(File.Exists(outside));
+            // The project does not exist, so reading it first would answer that instead.
+            var unread = await session.Client.CallToolAsync("motif_parsimony_measures", new Dictionary<string, object?>
+                { ["project"] = "absent.fwdata", ["out"] = outside });
+            Assert.Equal(RefusalCodes.ReadOutOutsideAllowedRoots, unread.StructuredContent!.Value.GetProperty("code").GetString());
             Assert.Equal((true, RefusalCodes.ReadOutOutsideAllowedRoots), await Call(Path.Combine(folder, "..", "..", "..", "motif-escape.json"), false));
             var foreign = Path.Combine(folder, "foreign.json");
             File.WriteAllText(foreign, "mine");

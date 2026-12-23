@@ -541,6 +541,15 @@ try
         ? compose()
         : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled), actor);
 
+    // A destination this caller may not write is refused before the command reads or computes anything.
+    if ((OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("out"), actor)
+            ?? OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("write-receipt"), actor)) is { } forbidden)
+    {
+        var refused = RenderCommand(CommandOutcome<object>.Refused(forbidden));
+        error.Write(refused.Output);
+        return refused.ExitCode;
+    }
+
     switch (verb)
     {
         case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb && composer.CliVerb):

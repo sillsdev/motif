@@ -206,6 +206,10 @@ public static class MotifMcpServer
         try
         {
             using var guideScope = GuideArgument.Take(tool.Tool, ref args);
+            // As at the CLI: a destination this caller may not write is refused before the tool reads anything.
+            static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+            if (SIL.Motif.Commands.OutFileGuard.ForbiddenOutput(Text(args["out"]), context.Actor) is { } forbidden)
+                return ToolOutcome.Refused(forbidden);
             var toolArgs = new ToolArgs(args, tool.Tool.ArgumentNames);
             ValidateDetailAndLimit(tool, args);
             if (tool.Tool.ArgumentNames.Contains("project"))

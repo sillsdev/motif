@@ -48,6 +48,42 @@ public sealed class ReadOutConfinementCliTests : IDisposable
         Assert.False(Directory.Exists(_outside));
     }
 
+    // The project does not exist, so any other code means the command read before it judged the destination.
+    [Theory]
+    [InlineData("proposal", "trial", "pid", "--max-doubled", "0")]
+    [InlineData("proposal", "show", "pid")]
+    [InlineData("proposal", "list")]
+    [InlineData("citations")]
+    [InlineData("log")]
+    [InlineData("warnings")]
+    [InlineData("grammar", "check")]
+    [InlineData("grammar", "progress")]
+    [InlineData("guide", "list")]
+    [InlineData("guide", "show")]
+    [InlineData("guide", "check")]
+    [InlineData("hypothesis", "neighbours")]
+    [InlineData("hypothesis", "report")]
+    [InlineData("parsimony", "show")]
+    [InlineData("parsimony", "expectations")]
+    [InlineData("query", "affected")]
+    [InlineData("query", "guide")]
+    [InlineData("backlog", "export")]
+    public void AForbiddenOutIsRefusedBeforeAnythingIsRead(params string[] command)
+    {
+        var file = Path.Combine(_outside, "o.jsonl");
+        var refused = Run([.. command, "--project", "absent.fwdata", "--out", file, "--autonomous"]);
+        Assert.Contains("read.out-outside-allowed-roots", refused.Output + refused.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnExistingTrialFileWithoutForceIsRefusedBeforeAnythingIsRead()
+    {
+        var file = Path.Combine(_root, "there.jsonl");
+        File.WriteAllText(file, "mine");
+        var refused = Run(["proposal", "trial", "pid", "--max-doubled", "0", "--project", "absent.fwdata", "--out", file]);
+        Assert.Contains("exists. Pass --force", refused.Output + refused.Error, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnAutonomousForceKeepsAForeignFileAndAllowsAMotifFile()
     {
