@@ -718,15 +718,16 @@ public sealed class BaselineRepository
         if (ReadCurrent(connection, transaction, projectKey)?.Token.BundleDigest != bundleDigest) return false;
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        // Progress captured without its source identity stays stale until a full capture records one.
-        command.CommandText = "SELECT 1 FROM ProgressState WHERE Id = 1 AND SourceIdentityJson IS NULL;";
+        // Only a full capture records a missing source identity or clears an unfinished publication.
+        command.CommandText = "SELECT 1 FROM ProgressState WHERE Id = 1 AND " +
+            "(SourceIdentityJson IS NULL OR PendingReceiptId IS NOT NULL);";
         if (command.ExecuteScalar() is not null) return false;
         command.CommandText = "UPDATE Baselines SET SourceLastWriteUtc = $saved " +
             "WHERE ProjectKey = $project AND SourceLastWriteUtc <> $saved;";
         command.Parameters.AddWithValue("$project", projectKey);
         command.Parameters.AddWithValue("$saved", saved);
         command.ExecuteNonQuery();
-        command.CommandText = "SELECT SourceIdentityJson FROM ProgressState WHERE Id = 1 AND PendingReceiptId IS NULL;";
+        command.CommandText = "SELECT SourceIdentityJson FROM ProgressState WHERE Id = 1;";
         var identity = ProgressSourceIdentity.Parse(command.ExecuteScalar() as string);
         if (identity is not null && !identity.Files.SequenceEqual(stamps))
         {
