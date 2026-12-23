@@ -440,7 +440,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
         IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
-        bool recordBuild = false)
+        bool recordBuild = false, string[]? expectedOpen = null)
     {
         var root = MachineScope.UniqueScratch("motif-cli-review-job-");
         Directory.CreateDirectory(root);
@@ -481,6 +481,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             inputNode["expectedLosses"] = JsonSerializer.SerializeToNode(expectedLosses);
             if (expectedGoldDoubled is not null) inputNode["expectedGoldDoubled"] = JsonSerializer.SerializeToNode(expectedGoldDoubled);
             if (expectedCapped is not null) inputNode["expectedCapped"] = JsonSerializer.SerializeToNode(expectedCapped);
+            if (expectedOpen is not null) inputNode["expectedOpen"] = JsonSerializer.SerializeToNode(expectedOpen);
             if (expectedGain is not null) inputNode["expectedGain"] = JsonSerializer.SerializeToNode(expectedGain);
             var resultJson = "{}";
             if (after.Length > 0)
@@ -595,12 +596,13 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     private static ParseWordEvidence Rejected(string word) => NoAnalysis(word) with { InvalidShape = true };
 
     private static AvailableTrialResult Declared(string[] words, ParseWordEvidence[] before, ParseWordEvidence[] after,
-        GainGatePolicy? gainGate = null, string[]? expectedLosses = null, string[]? expectedCapped = null)
+        GainGatePolicy? gainGate = null, string[]? expectedLosses = null, string[]? expectedCapped = null,
+        string[]? expectedOpen = null)
     {
         TrialReviewObservation[] Observed(ParseWordEvidence[] side) => words.Select((word, i) =>
             new TrialReviewObservation("case-" + word, word, side[i].Capped ? "capped" : OutcomeOf(side[i]), side[i])).ToArray();
         var seed = SeedTrial(_ => (Observed(before), Observed(after)), words, declaredGate: true, gainGate: gainGate,
-            addsObject: gainGate is not null, expectedLosses: expectedLosses, expectedCapped: expectedCapped);
+            addsObject: gainGate is not null, expectedLosses: expectedLosses, expectedCapped: expectedCapped, expectedOpen: expectedOpen);
         try
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
@@ -617,7 +619,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         string[] words = [.. gained, "never-parsed", "never-rejected"];
 
         var result = Declared(words, words.Select(Rejected).ToArray(),
-            [.. gained.Select(Analysed), NoAnalysis("never-parsed"), Rejected("never-rejected")]);
+            [.. gained.Select(Analysed), NoAnalysis("never-parsed"), Rejected("never-rejected")],
+            expectedOpen: ["never-parsed\tnot yet analysed", "never-rejected\tnot yet analysed"]);
 
         Assert.Null(result.Gate!.Reason);
         Assert.Equal(TrialGateState.Green, result.Gate.State);
@@ -2400,7 +2403,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.Contains("report", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("rows", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("stopped", refusal.Message, StringComparison.Ordinal);
-        Assert.Equal("report,rows,stopped", refusal.Facts!["allowed"]);
+        Assert.Equal("report,rows,stopped,open", refusal.Facts!["allowed"]);
 
         using var output = new StringWriter();
         using var error = new StringWriter();

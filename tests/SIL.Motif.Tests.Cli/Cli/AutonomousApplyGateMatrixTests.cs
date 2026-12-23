@@ -134,7 +134,8 @@ public sealed partial class AutonomousApplyGateMatrixTests
     [InlineData("twin-lost-lowercase-declared", true)]
     [InlineData("twin-missing-declared", false)]
     [InlineData("twin-unplanned", false)]
-    [InlineData("uncased-rejected", true)]
+    [InlineData("uncased-rejected", false)]
+    [InlineData("uncased-rejected-declared-open", true)]
     [InlineData("negative-written-before", true)]
     [InlineData("negative-twin-before", true)]
     [InlineData("negative-rejected-twin-before", true)]
@@ -156,7 +157,7 @@ public sealed partial class AutonomousApplyGateMatrixTests
             "twin-lost-word-declared" or "twin-lost-lowercase-declared" => [new("Alpha", "rr", "pn"), new("beta", "pp")],
             "twin-missing-declared" => [new("Alpha", "rr", "r-"), new("beta", "pp")],
             "twin-unplanned" => [new("Alpha", "rr"), new("beta", "pp")],
-            "uncased-rejected" => [new("\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", "rr"), new("42", "rr"), new("beta", "pp")],
+            "uncased-rejected" or "uncased-rejected-declared-open" => [new("\u0ba4\u0bae\u0bbf\u0bb4\u0bcd", "rr"), new("42", "rr"), new("beta", "pp")],
             "negative-written-before" => [new("beta", "pp"), new("Zzz", "pp", "np", Negative: true)],
             "negative-twin-before" => [new("beta", "pp"), new("Zzz", "np", "pp", Negative: true)],
             "negative-rejected-twin-before" => [new("beta", "pp"), new("Zzz", "rr", "pp", Negative: true)],
@@ -175,7 +176,10 @@ public sealed partial class AutonomousApplyGateMatrixTests
             "twin-lost-lowercase-declared" => ["alpha"],
             _ => [],
         };
-        RecordGate(fwDataPath, project, key, proposalId, "green", shape: shape, declared: declared);
+        // A gold word the inventory cannot segment has no reading, so it passes only when declared open.
+        RecordGate(fwDataPath, project, key, proposalId, "green", shape: shape, declared: declared,
+            open: scenario == "uncased-rejected-declared-open"
+                ? shape.Where(word => word.Kinds == "rr").Select(word => word.Text + "\tnot yet analysed").ToArray() : null);
 
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
@@ -189,6 +193,8 @@ public sealed partial class AutonomousApplyGateMatrixTests
             Assert.Contains("lowercase form", refusal!.Message, StringComparison.Ordinal);
             Assert.DoesNotContain("--expect-loss", refusal.Message, StringComparison.Ordinal);
         }
+        if (scenario == "uncased-rejected")
+            Assert.Contains("2 approved or gold word(s) have no reading", refusal!.Message, StringComparison.Ordinal);
         if (scenario == "twin-lost")
         {
             var lost = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(database).Read(new ReviewReadRequest(key,
@@ -335,7 +341,7 @@ public sealed partial class AutonomousApplyGateMatrixTests
     }
 
     private static void RecordGate(string fwDataPath, ProjectLocator project, string key, string proposalId, string scenario, string build = "current",
-        GateWord[]? shape = null, string[]? declared = null)
+        GateWord[]? shape = null, string[]? declared = null, string[]? open = null)
     {
         using var database = ProjectMotifDatabase.Open(fwDataPath);
         var proposal = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
@@ -379,6 +385,7 @@ public sealed partial class AutonomousApplyGateMatrixTests
         {
             ExpectedLosses = scenario == "partial-expected" ? ["alpha"] : declared ?? [],
             Build = TrialBuildCheck.Running(null),
+            ExpectedOpen = open,
         };
         ParseAnalysis Reading() => new([new ParseMorph("11111111-1111-1111-1111-111111111111",
             "33333333-3333-3333-3333-333333333333", null, null)]);

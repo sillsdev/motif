@@ -447,10 +447,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             LaterDeclarations = later.Count == 0 ? null : later };
         report = report with { Gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(report), expectedLosses,
             new TrialGateEvaluation.GateWords(losses.Words, named.BlockingStoppedWords) { ChangedCanaryWords = [.. changedCanary], UncomparableCanaryWords = [.. uncomparableCanary],
-                UnjudgedOpenWords = [.. unjudgedOpen] }) };
-        if (report.Gate!.State == TrialGateState.Green &&
-            DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted, provingSets, parsimony) is { } policyReason)
-            report = report with { Gate = report.Gate with { State = TrialGateState.Unmeasured, Reason = policyReason } };
+                UnjudgedOpenWords = [.. unjudgedOpen],
+                PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
+                    provingSets, parsimony) }) };
         var workEstimateCount = 0;
         if (work is not null && !isDeltaIndexed)
         {

@@ -25,6 +25,9 @@ public static class TrialGateEvaluation
 
         /// <summary>Approved or gold words with no reading whose parse, before or after the change, did not finish.</summary>
         public IReadOnlyList<string> UnjudgedOpenWords { get; init; } = [];
+
+        /// <summary>Why the project's declared gate sets or gate policy hold the Trial; named ahead of words with no reading.</summary>
+        public string? PolicyReason { get; init; }
     }
 
     /// <summary>The most changed canary words the gate reason names.</summary>
@@ -71,7 +74,8 @@ public static class TrialGateEvaluation
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
     /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline
     /// analysis stopped before it finished, an approved word has a confirmed or unresolved hold for an unapproved second Reading,
-    /// or an approved or gold word has no reading and is not declared open. Otherwise the gate is <c>green</c>.
+    /// the declared gate sets or policy hold it, or an approved or gold word has no reading and is not declared open.
+    /// Otherwise the gate is <c>green</c>.
     /// </summary>
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
@@ -153,6 +157,9 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
             return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
+        // A policy hold says why the sets cannot pass, so it comes before the words that merely have no reading.
+        if (words.PolicyReason is { } policy)
+            return new TrialGate(TrialGateState.Unmeasured, policy, lostCount, matched, [], stopped);
         if (words.UnjudgedOpenWords.Count > 0)
             return new TrialGate(TrialGateState.Unmeasured, UnjudgedOpenReason(words.UnjudgedOpenWords),
                 lostCount, matched, [], stopped);
