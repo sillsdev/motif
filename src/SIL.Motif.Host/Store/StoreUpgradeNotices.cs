@@ -2,6 +2,11 @@ using System.Globalization;
 
 namespace SIL.Motif.Host.Store;
 
+/// <summary>What a rebuilt store took from the older one.</summary>
+/// <param name="Kept">Each table copied, with its rows.</param>
+/// <param name="UnreadableTrials">The Trials whose declarations could not be read.</param>
+internal sealed record StoreCarryResult(IReadOnlyDictionary<string, long> Kept, int UnreadableTrials = 0);
+
 /// <summary>What one finished store upgrade tells the person: how far it went, what it kept and what it dropped.</summary>
 /// <param name="StorePath">The upgraded store.</param>
 /// <param name="FromSchema">The schema it was at.</param>
@@ -11,9 +16,10 @@ namespace SIL.Motif.Host.Store;
 /// <param name="DroppedCounts">Each table not carried, with the rows it held.</param>
 /// <param name="StoreName">What the store is called in the message: the project store, or the machine store.</param>
 /// <param name="KeptCounts">Each table the upgrade copied, with its rows.</param>
+/// <param name="UnreadableTrials">The Trials whose declarations could not be read; the backup keeps them.</param>
 public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int ToSchema, string? BackupDirectory,
     string? ReceiptPath, IReadOnlyDictionary<string, long> DroppedCounts, string StoreName = "project store",
-    IReadOnlyDictionary<string, long>? KeptCounts = null)
+    IReadOnlyDictionary<string, long>? KeptCounts = null, int UnreadableTrials = 0)
 {
     /// <summary>The tables copied, with their rows; empty when none was.</summary>
     public IReadOnlyDictionary<string, long> Kept => KeptCounts ?? new Dictionary<string, long>();
@@ -36,6 +42,8 @@ public sealed record StoreUpgradeNotice(string StorePath, int FromSchema, int To
                     (others.Length == 0 ? "" : ", and " + string.Join(", ", others)) +
                     "; dropped what Motif rebuilds as needed" +
                     (lost.Length == 0 ? "." : ": " + string.Join(", ", lost) + ".") +
+                    (UnreadableTrials == 0 ? "" : $" The declarations of {UnreadableTrials.ToString(CultureInfo.InvariantCulture)} " +
+                        "Trial(s) could not be read; the backup keeps the old store.") +
                     (BackupDirectory is null ? "" : $" The old store is kept at {BackupDirectory}; `motif store restore` brings it back.");
             }
             var dropped = DroppedCounts.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal)

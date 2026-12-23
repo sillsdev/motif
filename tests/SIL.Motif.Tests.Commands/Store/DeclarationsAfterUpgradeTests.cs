@@ -44,11 +44,20 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
     private static void Report(SqliteConnection db, string reportId, string jobId, string proposalId, string created,
         params TrialLaterDeclaration[] later) =>
+        Saved(db, reportId, jobId, proposalId, created,
+            later.Length == 0 ? new { } : new { laterDeclarations = later });
+
+    private static void Saved(SqliteConnection db, string reportId, string jobId, string proposalId, string created,
+        object summary) =>
         Execute(db, "INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, " +
             "SummaryDigest, InputReferencesJson, DetailAvailable, DetailBytes, CreatedUtc) " +
             "VALUES ($id, 'k', $proposal, $job, $id, $summary, 'x', '[]', 0, 0, $created);",
             ("$id", reportId), ("$proposal", proposalId), ("$job", jobId), ("$created", created),
-            ("$summary", JsonSerializer.Serialize(new { laterDeclarations = later }, ReviewJson.Options)));
+            ("$summary", summary as string ?? JsonSerializer.Serialize(summary, ReviewJson.Options)));
+
+    // The shape a report had before later declarations were kept as their own lists.
+    private static object AfterTrial(string[] lines, string declared, params string[] startTime) =>
+        new { lossDeclarations = new TrialLossDeclarations(startTime, lines, [], [], declared) };
 
     private static TrialLaterDeclaration Later(string kind, params string[] lines) =>
         new(kind, "Ana", "2026-03-04T10:00:00Z", lines, []);
@@ -66,20 +75,30 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
         return notes;
     }
 
-    // Each fenced block of a note, keyed by the line that introduces it.
+    // Each fenced block of a note, keyed by its kind and the line that introduces it.
     private static Dictionary<string, string[]> Blocks(string note)
     {
         var blocks = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var lines = note.Split('\n');
+        var kind = "";
         for (var i = 0; i < lines.Length; i++)
         {
+            if (lines[i].StartsWith("### ", StringComparison.Ordinal)) kind = lines[i][4..];
             if (lines[i] != "```") continue;
             var end = Array.IndexOf(lines, "```", i + 1);
-            blocks.Add(lines[i - 2], lines[(i + 1)..end]);
+            blocks.Add(kind + " | " + lines[i - 2], lines[(i + 1)..end]);
             i = end;
         }
         return blocks;
     }
+
+    private const string Losses = "Expected losses (--expect-loss) | ";
+    private const string Gold = "Expected second readings (--expect-gold-doubled) | ";
+    private const string Capped = "Words expected to stop on a parser budget (--expect-capped) | ";
+    private const string Gains = "Expected gains (--expect-gain) | ";
+
+    private static string AtStart(params string[] days) =>
+        "Given when the Trial started. " + (days.Length == 1 ? "Trial of " : "Trials of ") + string.Join(", ", days) + ".";
 
     private void SeedDeclarations()
     {
@@ -98,16 +117,12 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
     private static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
-        ["Expected losses (--expect-loss), given when the Trial started. Trial of 2026-03-01, 2026-03-02."] =
-            ["mutu", "kitabu\tanalysis-1"],
-        ["Expected second readings (--expect-gold-doubled), given when the Trial started. Trial of 2026-03-01."] =
-            ["maji\ttwo senses"],
-        ["Words expected to stop on a parser budget (--expect-capped), given when the Trial started. Trial of 2026-03-01."] =
-            ["ndefu"],
-        ["Expected gains (--expect-gain), given when the Trial started. Trial of 2026-03-01."] = ["vitu"],
-        ["Expected losses (--expect-loss), declared after the Trial by Ana on 2026-03-04. Trial of 2026-03-02."] = ["baadaye"],
-        ["Words expected to stop on a parser budget (--expect-capped), declared after the Trial by Ana on 2026-03-04. Trial of 2026-03-02."] =
-            ["refu"],
+        [Losses + AtStart("2026-03-01", "2026-03-02")] = ["kitabu\tanalysis-1", "mutu"],
+        [Gold + AtStart("2026-03-01")] = ["maji\ttwo senses"],
+        [Capped + AtStart("2026-03-01")] = ["ndefu"],
+        [Gains + AtStart("2026-03-01")] = ["vitu"],
+        [Losses + "Declared later by Ana on 2026-03-04. Trial of 2026-03-02."] = ["baadaye"],
+        [Capped + "Declared later by Ana on 2026-03-04. Trial of 2026-03-02."] = ["refu"],
     };
 
     [Fact]
@@ -157,9 +172,161 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
         OpenCurrent();
 
-        var blocks = Blocks(Assert.Single(Notes()));
-        Assert.Equal(["mutu"], blocks["Expected losses (--expect-loss), given when the Trial started. Trial of 2026-03-02."]);
+        var note = Assert.Single(Notes());
+        var blocks = Blocks(note);
+        Assert.Equal(["mutu"], blocks[Losses + AtStart("2026-03-02")]);
         Assert.Equal(2, blocks.Count);
+        Assert.Contains("The start-time lists of the Trial of 2026-03-02 could not be recovered in full. " +
+            "The backup made by this upgrade has them if the old store did.", note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LossesDeclaredAfterATrialInTheOlderShapeAreReadFromEveryReportOfIt()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", Input("p-open"));
+            Saved(old, "r1", "t1", "p-open", "2026-03-02T10:00:00Z", AfterTrial(["kwanza"], "2026-03-02T10:00:00Z"));
+            Saved(old, "r2", "t1", "p-open", "2026-03-03T10:00:00Z", AfterTrial(["pili"], "2026-03-03T10:00:00Z"));
+            // A later read without the list does not take back what was declared before it.
+            Report(old, "r3", "t1", "p-open", "2026-03-05T10:00:00Z");
+        }
+
+        OpenCurrent();
+
+        var blocks = Blocks(Assert.Single(Notes()));
+        Assert.Equal(["kwanza"], blocks[Losses + "Declared later on 2026-03-02. Trial of 2026-03-01."]);
+        Assert.Equal(["pili"], blocks[Losses + "Declared later on 2026-03-03. Trial of 2026-03-01."]);
+        Assert.Equal(2, blocks.Count);
+    }
+
+    [Fact]
+    public void AListThatNewerLaterDeclarationsReplacedDoesNotComeBack()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", Input("p-open"));
+            Saved(old, "r1", "t1", "p-open", "2026-03-02T10:00:00Z", AfterTrial(["zamani"], "2026-03-02T10:00:00Z"));
+            Report(old, "r2", "t1", "p-open", "2026-03-03T10:00:00Z", Later(TrialDeclarationKinds.ExpectedCapped, "refu"));
+            // Withdrawing everything leaves a newest report with no list at all.
+            Trial(old, "t2", "p-open", "2026-03-04T09:00:00Z", Input("p-open"));
+            Report(old, "r3", "t2", "p-open", "2026-03-04T10:00:00Z", Later(TrialDeclarationKinds.Loss, "withdrawn"));
+            Report(old, "r4", "t2", "p-open", "2026-03-05T10:00:00Z");
+        }
+
+        OpenCurrent();
+
+        var block = Assert.Single(Blocks(Assert.Single(Notes())));
+        Assert.Equal(["refu"], block.Value);
+    }
+
+    [Fact]
+    public void APurgedTrialInTheOlderShapeKeepsItsStartTimeAndLaterLosses()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Saved(old, "r", "purged", "p-open", "2026-03-02T10:00:00Z",
+                AfterTrial(["baadaye"], "2026-03-04T10:00:00Z", "mutu"));
+
+        OpenCurrent();
+
+        var blocks = Blocks(Assert.Single(Notes()));
+        Assert.Equal(["mutu"], blocks[Losses + AtStart("2026-03-02")]);
+        Assert.Equal(["baadaye"], blocks[Losses + "Declared later on 2026-03-04. Trial of 2026-03-02."]);
+    }
+
+    [Fact]
+    public void APurgedTrialGivesWhatItsReportStillHoldsAndSaysThatIsNotEverything()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Saved(old, "r", "purged", "p-open", "2026-03-02T10:00:00Z", new
+            {
+                // The report also counts the words declared later, which are not start-time words.
+                gate = new { expectedLosses = new[] { "mutu", "baadaye" } },
+                expectedCappedWords = new[] { "ndefu\twork-limit; parsed before", "refu\tmemory-limit; parsed before" },
+                heldWaivedWords = new[] { "maji\ttwo senses" },
+                gainTargets = new[] { new GainTarget("vitu", GainTargets.Gained) },
+                laterDeclarations = new[]
+                {
+                    Later(TrialDeclarationKinds.Loss, "baadaye"), Later(TrialDeclarationKinds.ExpectedCapped, "refu"),
+                },
+            });
+
+        OpenCurrent();
+
+        var note = Assert.Single(Notes());
+        var blocks = Blocks(note);
+        Assert.Equal(["mutu"], blocks[Losses + AtStart("2026-03-02")]);
+        Assert.Equal(["ndefu"], blocks[Capped + AtStart("2026-03-02")]);
+        Assert.Equal(["maji\ttwo senses"], blocks[Gold + AtStart("2026-03-02")]);
+        Assert.Equal(["vitu"], blocks[Gains + AtStart("2026-03-02")]);
+        Assert.Contains("Trial of 2026-03-02 could not be recovered in full", note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{ torn")]
+    [InlineData("""{"proposalJson":"{\"proposalId\":\"p-open\"}","expectedLosses":"mutu"}""")]
+    public void ATrialWhoseInputCannotBeReadIsNamedAndTheUpgradeGoesOn(string input)
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", input);
+            Trial(old, "t2", "p-open", "2026-03-02T09:00:00Z", Input("p-open", losses: ["mutu"]));
+            // A decided Proposal's Trial is never looked at.
+            Trial(old, "t9", "p-applied", "2026-03-01T09:00:00Z", "{ torn");
+        }
+        using var told = StoreUpgradeNotices.Begin();
+
+        OpenCurrent();
+
+        var note = Assert.Single(Notes());
+        Assert.Contains("The declarations of the Trial of 2026-03-01 (job t1) could not be read. " +
+            "The backup made by this upgrade keeps the old store.", note, StringComparison.Ordinal);
+        Assert.Equal(["mutu"], Assert.Single(Blocks(note)).Value);
+        Assert.Contains("The declarations of 1 Trial(s) could not be read", Assert.Single(told.Notices).Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AReportThatCannotBeReadIsNamedAndTheUpgradeGoesOn()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", Input("p-open"));
+            Saved(old, "r1", "t1", "p-open", "2026-03-02T10:00:00Z", AfterTrial(["zamani"], "2026-03-02T10:00:00Z"));
+            Saved(old, "r2", "t1", "p-open", "2026-03-03T10:00:00Z", "{ torn");
+        }
+
+        OpenCurrent();
+
+        var note = Assert.Single(Notes());
+        Assert.Contains("(job t1) could not be read", note, StringComparison.Ordinal);
+        Assert.Empty(Blocks(note));
+    }
+
+    [Fact]
+    public void ALongListIsOneBlockPerKindAndSaysHowManyLinesItLeavesOut()
+    {
+        Create(Store, Project);
+        var words = Enumerable.Range(0, 700).Select(index => $"neno{index:D4}").ToArray();
+        using (var old = Open(Store))
+            for (var day = 1; day <= 9; day++)
+                Trial(old, $"t{day}", "p-open", $"2026-03-0{day}T09:00:00Z", Input("p-open", losses: words));
+
+        OpenCurrent();
+
+        var note = Assert.Single(Notes());
+        var block = Assert.Single(Blocks(note));
+        Assert.Equal(Losses + "Given when the Trial started. Trials of 2026-03-01, 2026-03-02, 2026-03-03 and 6 more, " +
+            "the last 2026-03-09.", block.Key);
+        Assert.Equal(words[..500], block.Value);
+        Assert.Contains("200 more lines of this kind are left out of this note. The backup made by this upgrade has them.",
+            note, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -198,19 +365,5 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
         Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBefore, 0, Size / 2);
         Assert.Single(Notes());
-    }
-
-    [Fact]
-    public void ATrialWhoseDeclarationsCannotBeReadStopsTheUpgrade()
-    {
-        Create(Store, Project);
-        using (var old = Open(Store)) Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", "{ torn");
-        StoreFiles.Quiesce(Store);
-        var before = File.ReadAllBytes(Store);
-
-        var refused = Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent);
-
-        Assert.Contains("declarations", refused.ToString(), StringComparison.Ordinal);
-        Assert.Equal(before, File.ReadAllBytes(Store));
     }
 }

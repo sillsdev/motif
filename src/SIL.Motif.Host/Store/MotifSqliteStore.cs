@@ -91,7 +91,7 @@ internal sealed class MotifSqliteStoreDescriptor
     /// Copies what a person authored out of the old store (the second argument; its backup when one was taken) into the
     /// freshly created store, in the transaction that creates it, and returns the rows it kept for each table.
     /// </summary>
-    public Func<SqliteConnection, string, IReadOnlyDictionary<string, long>?>? CarryAfterRebuild { get; init; }
+    public Func<SqliteConnection, string, StoreCarryResult?>? CarryAfterRebuild { get; init; }
 
     /// <summary>Runs before an older store is replaced, to refuse one that is not this project's or needs a newer worker.</summary>
     public Action<string>? CheckBeforeRebuild { get; init; }
@@ -332,11 +332,11 @@ internal sealed class MotifSqliteStore : IDisposable
             }
             Step("backed-up");
             StoreFiles.Quiesce(path);
-            IReadOnlyDictionary<string, long>? kept = null;
+            StoreCarryResult? carried = null;
             try
             {
                 // The new store is built and checked beside the old one, which stays until the new one is complete.
-                kept = BuildRebuilt(pending, descriptor, safety is null ? path : Path.Combine(safety.Directory, StoreBackups.StoreName));
+                carried = BuildRebuilt(pending, descriptor, safety is null ? path : Path.Combine(safety.Directory, StoreBackups.StoreName));
                 Step("carried");
                 StoreFiles.Quiesce(path);
                 // The main file goes first so a crash never leaves an older main file beside the log that was removed.
@@ -361,7 +361,7 @@ internal sealed class MotifSqliteStore : IDisposable
             }
             Step("rebuilt");
             StoreUpgradeNotices.Record(new StoreUpgradeNotice(path, schema, next, safety?.Directory, safety?.ReceiptPath, dropped,
-                descriptor.NoticeName, kept));
+                descriptor.NoticeName, carried?.Kept, carried?.UnreadableTrials ?? 0));
             return safety;
         }
     }
@@ -400,7 +400,7 @@ internal sealed class MotifSqliteStore : IDisposable
         return free >= needed;
     }
 
-    private static IReadOnlyDictionary<string, long>? BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)
+    private static StoreCarryResult? BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)
     {
         using var connection = OpenInspectionConnection(pending);
         if (descriptor.IncrementalVacuum) Execute(connection, "PRAGMA auto_vacuum = INCREMENTAL;");
@@ -409,11 +409,11 @@ internal sealed class MotifSqliteStore : IDisposable
         {
             SetApplicationId(connection, descriptor.ApplicationId);
             descriptor.Create(connection, null);
-            var kept = descriptor.CarryAfterRebuild?.Invoke(connection, backupStore);
+            var carried = descriptor.CarryAfterRebuild?.Invoke(connection, backupStore);
             descriptor.ValidateSchema(connection, null);
             SetUserVersion(connection, null, descriptor.CurrentSchema);
             Execute(connection, "COMMIT;");
-            return kept;
+            return carried;
         }
         catch
         {

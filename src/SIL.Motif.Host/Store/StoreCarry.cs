@@ -72,7 +72,7 @@ internal static class StoreCarry
     /// Copies each carried table by column name and returns the rows kept per table. A table or column the old store lacks
     /// takes the new default. Throws, naming the table and why, when a row cannot be carried.
     /// </summary>
-    internal static IReadOnlyDictionary<string, long>? Copy(SqliteConnection target, string oldStore)
+    internal static StoreCarryResult Copy(SqliteConnection target, string oldStore)
     {
         var kept = new Dictionary<string, long>(StringComparer.Ordinal);
         using (var attach = target.CreateCommand())
@@ -97,12 +97,9 @@ internal static class StoreCarry
             kept[table] = CopyTable(target, table, shared);
         }
         foreach (var (table, columns) in OneRow) CopyOneRow(target, table, columns);
-        try { StoreCarryDeclarations.Write(target); }
-        catch (Exception exception) when (exception is SqliteException or JsonException or InvalidOperationException
-            or KeyNotFoundException)
-        { throw Refusal("the Trials' declarations", exception.Message, exception); }
+        var unreadable = StoreCarryDeclarations.Write(target);
         CheckForeignKeys(target);
-        return kept;
+        return new(kept, unreadable);
     }
 
     // SQLite moves the values itself: one Receipt can outgrow the whole memory budget.
