@@ -40,22 +40,10 @@ public static class BaselineSupersede
     }
 
     /// <summary>
-    /// Holds the shared lease no release can pass and confirms the published <paramref name="fwDataPath"/> is still on
-    /// disk; null (nothing held) when a release removed it first, so the caller publishes again.
-    /// </summary>
-    public static WorkerMutexOwner? HoldIfPresent(string root, string fwDataPath, CancellationToken cancellationToken)
-    {
-        var lease = AssessmentRunLock.AcquireForBaselineRoot(root, cancellationToken);
-        if (File.Exists(fwDataPath)) return lease;
-        lease.Dispose();
-        return null;
-    }
-
-    /// <summary>
     /// Writes the intent to release the Baseline <paramref name="newDigest"/> replaces, before the new row commits, so
     /// a crash after the commit leaves a marker the next Assess, Trial or runner start finishes. A capture that reuses
     /// <paramref name="newDigest"/> also cancels a release still pending for it. Call while holding the lease from
-    /// <see cref="HoldIfPresent"/>.
+    /// <see cref="AssessmentRunLock.AcquireForBaselineRoot"/>.
     /// </summary>
     public static void MarkReplacement(string root, string projectKey, string? previousDigest, string newDigest)
     {

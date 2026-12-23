@@ -31,10 +31,10 @@ public sealed record BaselineCaptureRequest(string ProjectPath, bool NoBackgroun
 /// </summary>
 /// <remarks>
 /// <para>
-/// Four steps have to happen in order: copy the saved files with delete sharing so a FieldWorks rename
-/// never blocks, load the copy as a scratch model to compute its semantic identity, zip the copy into a
-/// transport bundle, and publish that bundle atomically before recording it. Nothing here opens the
-/// live project or touches its <c>.fwdata.lock</c> or <c>.bak</c> — see <see cref="SavedProjectFileCopier"/>.
+/// Three steps have to happen in order: copy the saved files with delete sharing so a FieldWorks rename
+/// never blocks, load the copy as a scratch model to compute its semantic identity, and rename the copy into
+/// place as a Baseline before recording it. Nothing here opens the live project or touches its
+/// <c>.fwdata.lock</c> or <c>.bak</c> — see <see cref="SavedProjectFileCopier"/>.
 /// </para>
 /// <para>
 /// This command is synchronous: it captures, publishes, and returns within one call. By default it also
@@ -72,21 +72,17 @@ public static class BaselineCaptureCommand
     internal static CommandOutcome<BaselineCaptureResponse> CaptureWithin(MotifDatabase database, ProjectLocator project,
         BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
     {
-        var staging = MotifDataPaths.Captures(managedRoot);
-        Directory.CreateDirectory(staging);
-        var bundleBase = Path.Combine(staging, Guid.NewGuid().ToString("N"));
-        var bundlePath = bundleBase + ".zip";
-        using var captureLease = SIL.Motif.Host.PanGloss.AssessmentRunLock.Create(bundleBase);
-        _ = captureLease.TryAcquire();
-        try
+        ScratchFolder staging;
+        try { staging = BaselineCapturePublisher.LendStaging(managedRoot); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException) { return PublicationRefused(request, ex); }
+        using (staging)
         {
-            using var scratch = ScratchCopies.Lend("baseline-capture", project.FullFwDataPath, managedRoot);
             var sourceMetadata = ProgressSourceIdentity.Metadata(project.FullFwDataPath);
             SavedProjectFilesCopy copy;
             try
             {
                 copy = new SavedProjectFileCopier()
-                    .CopyAsync(project.FullFwDataPath, scratch.Path, CancellationToken.None)
+                    .CopyAsync(project.FullFwDataPath, staging.Path, CancellationToken.None)
                     .GetAwaiter().GetResult();
             }
             catch (SavedProjectChangedException ex)
@@ -132,37 +128,18 @@ public static class BaselineCaptureCommand
             BaselineCapturePublication publication;
             try
             {
-                string bundleDigest;
-                using (var destination = File.Create(bundlePath))
-                {
-                    // Stamp from the source's save time; the copy's own is now, rehashing every capture.
-                    bundleDigest = new BaselineBundleWriter()
-                        .WriteAsync(copy.FwDataPath, copy.WritingSystemPaths, destination,
-                            CancellationToken.None, copy.SourceLastWriteUtc)
-                        .GetAwaiter().GetResult();
-                }
-                var declaredToken = new BaselineToken(
-                    projectIdentity, semanticDigest, BaselineSemanticDigest.ProjectionVersion,
-                    timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture), bundleDigest);
-
-                publication = new BaselineCapturePublisher(database, managedRoot)
-                    .PublishAsync(project, bundlePath, declaredToken, copy.SourceLastWriteUtc,
-                        textWordsProjection, CancellationToken.None, projectSummary, sourceIdentity)
-                    .GetAwaiter().GetResult();
+                publication = new BaselineCapturePublisher(database, managedRoot).Publish(
+                    project, copy.FwDataPath, projectIdentity, semanticDigest,
+                    timeProvider.GetUtcNow().UtcDateTime.ToString("O", CultureInfo.InvariantCulture),
+                    copy.SourceLastWriteUtc, textWordsProjection, CancellationToken.None, projectSummary,
+                    sourceIdentity);
             }
-            catch (InvalidDataException ex)
+            catch (Exception ex) when (ex is InvalidDataException or IOException)
             {
-                return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                    "baseline.owned-root-violation", FailureReason.StoreInconsistent, ex.Message,
-                    Fact(("projectPath", request.ProjectPath))));
+                return PublicationRefused(request, ex);
             }
-            catch (IOException ex)
-            {
-                var facts = Fact(("projectPath", request.ProjectPath));
-                ProjectStoreCommand.AddPublicationFacts(facts, ex);
-                return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
-                    "baseline.busy", FailureReason.Busy, ex.Message, facts));
-            }
+            // The index build copies the project folder, which must not meet a locked owner record inside it.
+            staging.Dispose();
 
             // Foreground-only: build the Source index now, queue nothing; a failed build is named, not fatal.
             string? indexNote = null;
@@ -181,10 +158,18 @@ public static class BaselineCaptureCommand
                 publication.Token, publication.FwDataPath, copy.SourceLastWriteUtc, held,
                 publication.ReusedExistingBytes, registrationFailure, indexNote));
         }
-        finally
-        {
-            DeleteFile(bundlePath);
-        }
+    }
+
+    private static CommandOutcome<BaselineCaptureResponse> PublicationRefused(
+        BaselineCaptureRequest request, Exception exception)
+    {
+        var facts = Fact(("projectPath", request.ProjectPath));
+        if (exception is InvalidDataException)
+            return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+                "baseline.owned-root-violation", FailureReason.StoreInconsistent, exception.Message, facts));
+        ProjectStoreCommand.AddPublicationFacts(facts, exception);
+        return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+            "baseline.busy", FailureReason.Busy, exception.Message, facts));
     }
 
     // A captured project is one the machine knows about, whichever front end captured it (ADR 0018).
@@ -196,12 +181,6 @@ public static class BaselineCaptureCommand
             : new KnownProjectRegistrationFailure(
                 "The capture succeeded and was published, but machine-store registration failed for '" +
                 MotifDataPaths.MachineDatabase(MachineScope.FullPath(managedRoot)) + "': " + failure.Message);
-    }
-
-    private static void DeleteFile(string path)
-    {
-        try { if (File.Exists(path)) File.Delete(path); }
-        catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
     private static string ResolveProductVersion() => MotifProductVersion.CurrentText;

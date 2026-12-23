@@ -344,9 +344,7 @@ public sealed class UserDataSweep
     /// <param name="Sources">Retained source folders no live store names and no parse holds.</param>
     /// <param name="Runs">Run folders no live store names, older than <see cref="OrphanRunAge"/> and not held.</param>
     /// <param name="Failures">Entries that could not be removed, with the reason.</param>
-    /// <param name="Captures">Orphaned capture staging files or directories removed from <c>captures/</c>.</param>
-    public sealed record OrphanSweepResult(int Trash, int Staging, int Sources, int Runs, IReadOnlyList<string> Failures,
-        int Captures = 0);
+    public sealed record OrphanSweepResult(int Trash, int Staging, int Sources, int Runs, IReadOnlyList<string> Failures);
 
     /// <summary>
     /// A run folder is a crash orphan only after this long, because its parse lock is released a moment before its
@@ -355,8 +353,8 @@ public sealed class UserDataSweep
     public static readonly TimeSpan OrphanRunAge = TimeSpan.FromHours(1);
 
     /// <summary>
-    /// Removes what a crashed Assess, Trial or Baseline capture left behind: trash and staging folders, retained
-    /// sources no live store names, old unreferenced runs, and old capture staging entries. It skips anything a live
+    /// Removes what a crashed Assess or Trial left behind: trash and staging folders, retained
+    /// sources no live store names, and old unreferenced runs. It skips anything a live
     /// process holds by the existing locks, and keeps entries owned by an unreadable or missing store. Baselines and
     /// live state are never touched.
     /// </summary>
@@ -367,9 +365,8 @@ public sealed class UserDataSweep
         var staging = 0;
         var sourcesRemoved = 0;
         var runsRemoved = 0;
-        var capturesRemoved = 0;
         var now = _clock.GetUtcNow().UtcDateTime;
-        foreach (var family in Families.Append(MotifDataPaths.CapturesFolder))
+        foreach (var family in Families)
         {
             var directory = Path.Combine(_root, family);
             if (!Directory.Exists(directory)) continue;
@@ -380,43 +377,13 @@ public sealed class UserDataSweep
                 if (TryRemove(path)) trash++;
             }
         }
-        var captures = MotifDataPaths.Captures(_root);
-        if (Directory.Exists(captures) && (File.GetAttributes(captures) & FileAttributes.ReparsePoint) == 0)
-        {
-            foreach (var path in Directory.EnumerateFileSystemEntries(captures))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var name = Path.GetFileName(path);
-                if (name.Contains(".trash-", StringComparison.Ordinal)) continue;
-                DateTime newest;
-                try
-                {
-                    var attributes = File.GetAttributes(path);
-                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    newest = (attributes & FileAttributes.Directory) != 0
-                        ? DirectoryNewestWriteTimeUtc(path)
-                        : File.GetLastWriteTimeUtc(path);
-                }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-                {
-                    failures.Add(path + ": " + exception.Message);
-                    continue;
-                }
-                if (newest > now) newest = now;
-                if (now - newest < OrphanRunAge) continue;
-                var lockKey = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? path[..^4] : path;
-                using var captureLease = AssessmentRunLock.Create(lockKey);
-                if (!captureLease.TryAcquire()) continue;
-                if (TryRemove(path)) capturesRemoved++;
-            }
-        }
         var sources = MotifDataPaths.AssessmentSources(_root);
         if (!Directory.Exists(sources) && !Directory.Exists(MotifDataPaths.AssessmentRuns(_root)))
-            return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
+            return new OrphanSweepResult(trash, 0, 0, 0, failures);
         Directory.CreateDirectory(sources);
         using var lease = AssessmentRunLock.CreateSharedSourceLock(sources, exclusive: true);
         // A parse that holds the shared lease may be publishing or reading, so nothing under it is touched.
-        if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures, capturesRemoved);
+        if (!lease.TryAcquire()) return new OrphanSweepResult(trash, 0, 0, 0, failures);
         var candidatePaths = new List<(string Path, string Key, bool IsSource)>();
         var candidateKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var path in Directory.EnumerateFileSystemEntries(sources))
@@ -511,7 +478,7 @@ public sealed class UserDataSweep
                 }
             }
         }
-        return new OrphanSweepResult(trash, staging, sourcesRemoved, runsRemoved, failures, capturesRemoved);
+        return new OrphanSweepResult(trash, staging, sourcesRemoved, runsRemoved, failures);
 
         bool TryRemove(string path)
         {
@@ -551,9 +518,10 @@ public sealed class UserDataSweep
             }
         }
         var leftovers = ScratchCopies.SweepLeftovers(_root, _projects.List().Select(project => project.FullFwDataPath),
-            RamScratch.Root is { } memory
-                ? [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root)), memory]
-                : [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root))], now, _dryRun, _allowed);
+            [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root)),
+                Baselines.BaselineCapturePublisher.StagingRootIn(MotifDataPaths.Baselines(_root)),
+                .. RamScratch.Root is { } memory ? [memory] : Array.Empty<string>()],
+            now, _dryRun, _allowed);
         paths.AddRange(leftovers.Paths);
         var liveStores = new Dictionary<string, bool>(PathComparer);
         var forgotten = 0;

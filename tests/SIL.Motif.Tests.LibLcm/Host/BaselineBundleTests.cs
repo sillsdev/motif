@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -49,49 +48,12 @@ public sealed class BaselineBundleTests : IDisposable
     }
 
     [Fact]
-    public async Task WriteAsync_StreamsOnlyFwDataWritingSystemsAndDisplaySettings()
+    public async Task ACapturedCopyReloadsWithEquivalentModelAndWritingSystems()
     {
-        var projectFolder = Path.GetDirectoryName(_cache.ProjectId.Path)!;
-        Directory.CreateDirectory(Path.Combine(projectFolder, "LinkedFiles", "AudioVisual"));
-        File.WriteAllBytes(Path.Combine(projectFolder, "LinkedFiles", "AudioVisual", "large.wav"), new byte[2_000_000]);
-        File.WriteAllText(Path.Combine(projectFolder, "project.motif.db"), "not canonical project data");
-        File.WriteAllText(Path.Combine(projectFolder, "project.fwbackup"), "backup");
-        File.WriteAllText(Path.Combine(projectFolder, "unrelated.txt"), "unrelated");
-        File.WriteAllText(Path.Combine(projectFolder, "SharedSettings", "unrelated.plsx"), "unrelated");
-        Directory.CreateDirectory(Path.Combine(projectFolder, "OtherRepositories"));
-        File.WriteAllText(Path.Combine(projectFolder, "OtherRepositories", "repository.bin"), "repository");
+        var copy = await new SavedProjectFileCopier().CopyAsync(
+            _cache.ProjectId.Path, Path.Combine(_root, "captured"), CancellationToken.None);
 
-        using var bytes = new MemoryStream();
-        using var throttled = new MaximumWriteSizeStream(bytes, 32 * 1024);
-        var token = await new BaselineBundleWriter().WriteAsync(_cache, throttled, CancellationToken.None);
-
-        Assert.True(throttled.MaximumObservedWrite <= 32 * 1024);
-        var archiveBytes = bytes.ToArray();
-        Assert.Equal(Digest(archiveBytes), token.BundleDigest);
-
-        using var archive = new ZipArchive(new MemoryStream(archiveBytes), ZipArchiveMode.Read);
-        var names = archive.Entries.Select(entry => entry.FullName).OrderBy(name => name, StringComparer.Ordinal).ToArray();
-        var expectedNames = new[] { NewLangProjFixture.ProjectName + ".fwdata" }
-            .Concat(new[] { "SharedSettings/LexiconSettings.plsx", "SharedSettings/" + Environment.UserName + ".ulsx" })
-            .Concat(Directory.EnumerateFiles(Path.Combine(projectFolder, "WritingSystemStore"), "*.ldml")
-                .Select(path => "WritingSystemStore/" + Path.GetFileName(path)))
-            .OrderBy(name => name, StringComparer.Ordinal)
-            .ToArray();
-        Assert.Equal(expectedNames, names);
-    }
-
-    [Fact]
-    public async Task WriteAsync_ReloadsWithEquivalentModelAndWritingSystems()
-    {
-        using var bytes = new MemoryStream();
-        await new BaselineBundleWriter().WriteAsync(_cache, bytes, CancellationToken.None);
-
-        var extractedRoot = Path.Combine(_root, "extracted");
-        Directory.CreateDirectory(extractedRoot);
-        using (var archive = new ZipArchive(new MemoryStream(bytes.ToArray()), ZipArchiveMode.Read))
-            archive.ExtractToDirectory(extractedRoot);
-
-        using var scratch = _loader.LoadPrivateCache(Path.Combine(extractedRoot, NewLangProjFixture.ProjectName + ".fwdata"));
+        using var scratch = _loader.LoadPrivateCache(copy.FwDataPath);
         Assert.Equal(BaselineSemanticDigest.Compute(_cache), BaselineSemanticDigest.Compute(scratch));
         Assert.Equal(ModelIdentitySet(_cache), ModelIdentitySet(scratch));
         var expected = _cache.ServiceLocator.WritingSystems.AllWritingSystems.OrderBy(ws => ws.LanguageTag).ToArray();
@@ -102,79 +64,6 @@ public sealed class BaselineBundleTests : IDisposable
         Assert.Equal(
             new[] { "'", "a", "z" },
             vernacular.CharacterSets.Single().Characters.OrderBy(character => character, StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public async Task PathBasedWriteAsync_StampedFromTheSource_HashesTheSameForTwoCopiesOfOneProject()
-    {
-        var first = await new SavedProjectFileCopier().CopyAsync(
-            _cache.ProjectId.Path, Path.Combine(_root, "determinism-first"), CancellationToken.None);
-        var second = await new SavedProjectFileCopier().CopyAsync(
-            _cache.ProjectId.Path, Path.Combine(_root, "determinism-second"), CancellationToken.None);
-        // Give the second copy a later mtime so unstamped zip entries differ without sleeping.
-        var later = File.GetLastWriteTimeUtc(first.FwDataPath).AddSeconds(4);
-        File.SetLastWriteTimeUtc(second.FwDataPath, later);
-        foreach (var writingSystemPath in second.WritingSystemPaths)
-            File.SetLastWriteTimeUtc(writingSystemPath, later);
-
-        using var firstBytes = new MemoryStream();
-        using var secondBytes = new MemoryStream();
-        var firstDigest = await new BaselineBundleWriter().WriteAsync(
-            first.FwDataPath, first.WritingSystemPaths, firstBytes, CancellationToken.None,
-            first.SourceLastWriteUtc);
-        var secondDigest = await new BaselineBundleWriter().WriteAsync(
-            second.FwDataPath, second.WritingSystemPaths, secondBytes, CancellationToken.None,
-            second.SourceLastWriteUtc);
-
-        Assert.Equal(firstDigest, secondDigest);
-
-        using var unstampedFirst = new MemoryStream();
-        using var unstampedSecond = new MemoryStream();
-        var unstampedFirstDigest = await new BaselineBundleWriter().WriteAsync(
-            first.FwDataPath, first.WritingSystemPaths, unstampedFirst, CancellationToken.None);
-        var unstampedSecondDigest = await new BaselineBundleWriter().WriteAsync(
-            second.FwDataPath, second.WritingSystemPaths, unstampedSecond, CancellationToken.None);
-
-        Assert.NotEqual(unstampedFirstDigest, unstampedSecondDigest);
-    }
-
-    [Fact]
-    public async Task PathBasedWriteAsync_ZipsACapturedCopyThatReloadsWithEquivalentModelAndWritingSystems()
-    {
-        var captureDestination = Path.Combine(_root, "captured");
-        var copy = await new SavedProjectFileCopier().CopyAsync(
-            _cache.ProjectId.Path, captureDestination, CancellationToken.None);
-
-        using var bytes = new MemoryStream();
-        var bundleDigest = await new BaselineBundleWriter().WriteAsync(
-            copy.FwDataPath, copy.WritingSystemPaths, bytes, CancellationToken.None);
-
-        var archiveBytes = bytes.ToArray();
-        Assert.Equal(Digest(archiveBytes), bundleDigest);
-
-        var extractedRoot = Path.Combine(_root, "extracted-path-based");
-        Directory.CreateDirectory(extractedRoot);
-        using (var archive = new ZipArchive(new MemoryStream(archiveBytes), ZipArchiveMode.Read))
-            archive.ExtractToDirectory(extractedRoot);
-
-        using var scratch = _loader.LoadPrivateCache(Path.Combine(extractedRoot, NewLangProjFixture.ProjectName + ".fwdata"));
-        Assert.Equal(BaselineSemanticDigest.Compute(_cache), BaselineSemanticDigest.Compute(scratch));
-        Assert.Equal(ModelIdentitySet(_cache), ModelIdentitySet(scratch));
-    }
-
-    [Fact]
-    public async Task WriteAsync_SemanticDigestIsIndependentOfArchiveMetadata()
-    {
-        using var first = new MemoryStream();
-        using var second = new MemoryStream();
-
-        var firstToken = await new BaselineBundleWriter().WriteAsync(_cache, first, CancellationToken.None);
-        File.SetLastWriteTimeUtc(_cache.ProjectId.Path, DateTime.UtcNow.AddMinutes(-10));
-        var secondToken = await new BaselineBundleWriter().WriteAsync(_cache, second, CancellationToken.None);
-
-        Assert.Equal(firstToken.SemanticSnapshotDigest, secondToken.SemanticSnapshotDigest);
-        Assert.NotEqual(firstToken.BundleDigest, secondToken.BundleDigest);
-        Assert.Equal(SnapshotFields.ProjectionVersion, firstToken.ProjectionVersion);
     }
 
     [Fact]
@@ -214,17 +103,6 @@ public sealed class BaselineBundleTests : IDisposable
 
         Assert.NotEqual(before, afterAdd);
         Assert.NotEqual(afterAdd, BaselineSemanticDigest.Compute(_cache));
-    }
-
-    [Fact]
-    public async Task WriteAsync_ObservesCancellationWithoutCompletingTheArchive()
-    {
-        using var destination = new MemoryStream();
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new BaselineBundleWriter().WriteAsync(_cache, destination, cancellation.Token));
     }
 
     [Fact]
@@ -285,53 +163,4 @@ public sealed class BaselineBundleTests : IDisposable
             .Select(value => CanonicalId.FromGuid(value.Guid).Value + ":" + value.ClassID)
             .OrderBy(value => value, StringComparer.Ordinal)
             .ToArray();
-
-    private sealed class MaximumWriteSizeStream : Stream
-    {
-        private readonly Stream _inner;
-        private readonly int _maximumAllowedWrite;
-
-        public MaximumWriteSizeStream(Stream inner, int maximumAllowedWrite)
-        {
-            _inner = inner;
-            _maximumAllowedWrite = maximumAllowedWrite;
-        }
-
-        public int MaximumObservedWrite { get; private set; }
-        public override bool CanRead => false;
-        public override bool CanSeek => false;
-        public override bool CanWrite => true;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() => _inner.Flush();
-        public override Task FlushAsync(CancellationToken cancellationToken) => _inner.FlushAsync(cancellationToken);
-        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-
-        public override void Write(byte[] buffer, int offset, int count)
-        {
-            Observe(count);
-            _inner.Write(buffer, offset, count);
-        }
-
-        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
-        {
-            Observe(count);
-            return _inner.WriteAsync(buffer, offset, count, cancellationToken);
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) _inner.Flush();
-            base.Dispose(disposing);
-        }
-
-        private void Observe(int count)
-        {
-            MaximumObservedWrite = Math.Max(MaximumObservedWrite, count);
-            if (count > _maximumAllowedWrite)
-                throw new InvalidOperationException($"A single write buffered {count} bytes.");
-        }
-    }
 }
