@@ -258,7 +258,8 @@ public static class JobCommands
                     "The Proposal changed after its review inputs were captured. Queue the Trial again."));
 
             var jobs = new JobRepository(database);
-            var jobId = CanonicalId.Mint("job/").Value;
+            // A Trial that is recorded as already stopped never runs, so it takes no candidate.
+            var jobId = (stop is null ? request.CandidateJobId : null) ?? CanonicalId.Mint("job/").Value;
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             if (StaleBaselineRefusal(project, new BaselineRepository(database).GetCurrentPublished(workspaceKey), "Trial")
                 is { } staleBaseline)

@@ -72,6 +72,9 @@ public sealed record EnqueueTrialRequest(
     internal SIL.Motif.Worker.Jobs.ReviewInputReference? ReviewInputs { get; init; }
     internal SIL.Motif.Worker.Store.ProposalRecord? ReviewProposal { get; init; }
     internal bool ReviewLeaseHeld { get; init; }
+
+    /// <summary>The job id whose Trial folder already holds the built candidate, so the job is queued under it.</summary>
+    internal string? CandidateJobId { get; init; }
     internal SIL.Motif.Contract.Review.FrozenReviewInputs? ReviewSnapshot { get; init; }
     internal IReadOnlyList<SIL.Motif.Worker.Jobs.ReviewBaselinePartition>? ReviewBaselines { get; init; }
     internal string? ReviewBeforeStopCode { get; init; }

@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Commands.Review;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.AppliedLog;
@@ -105,13 +106,14 @@ internal sealed class ProposalAfterGrammar : IDisposable
     /// <summary>Resolves the after grammar: a Trial copy that is current, else a scratch build.</summary>
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, ProjectLocator project,
         BaselineRecord? current, string proposalId, CancellationToken cancellationToken, Action<string>? notice = null,
-        bool useCache = true) =>
+        bool useCache = true, TrialCandidateDraft? keep = null) =>
         Resolve(database, current, project, proposalId, ReadLookup(database, project, proposalId), cancellationToken,
-            notice: notice, useCache: useCache);
+            notice: notice, useCache: useCache, keep: keep);
 
     internal static CommandOutcome<ProposalAfterGrammar> Resolve(MotifDatabase database, BaselineRecord? current,
         ProjectLocator project, string proposalId, TrialCopyLookup lookup, CancellationToken cancellationToken,
-        AfterGrammarCaching? caching = null, Action<string>? notice = null, bool useCache = true)
+        AfterGrammarCaching? caching = null, Action<string>? notice = null, bool useCache = true,
+        TrialCandidateDraft? keep = null)
     {
         var progress = notice ?? (_ => { });
         if (current is null) return TracedGrammar.NoBaseline<ProposalAfterGrammar>(project.FullFwDataPath);
@@ -165,7 +167,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
             }
         }
 
-        var scratchRoot = cache?.NewBuildDirectory() ??
+        var scratchRoot = keep?.Root ?? cache?.NewBuildDirectory() ??
             MachineScope.Scratch("SIL.Motif.TraceAfter", Guid.NewGuid().ToString("N"));
         try
         {
@@ -173,7 +175,8 @@ internal sealed class ProposalAfterGrammar : IDisposable
             progress($"Proposal {proposalId}: building its after grammar (copy, load, apply, save); " +
                 (cache is null ? "not cached." : "cached for the next call."));
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var saved = Build(current, scratchRoot, proposal, prerequisites, cancellationToken);
+            var (saved, dryRun) = Build(current, scratchRoot, proposal, prerequisites,
+                keep is null ? "after-state trace copy" : "file copy", cancellationToken);
             progress($"Proposal {proposalId}: after grammar built in {clock.Elapsed.TotalSeconds:0.#} s.");
             var built = $"a scratch build of the Proposal's current content applied to a copy of Baseline {current.Token.BundleDigest}; " +
                 $"not the Trial copy, because {because}";
@@ -181,8 +184,10 @@ internal sealed class ProposalAfterGrammar : IDisposable
                 cache.Publish(key, scratchRoot, Path.GetRelativePath(scratchRoot, saved)) is { } entry)
                 return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(entry.ProjectFile,
                     Path.GetDirectoryName(entry.ProjectFile)!, current.Token, label, built, null, entry));
+            keep?.Built(current.Token, intentDigest, [.. prerequisites.Select(item => item.IntentDigest)], saved, dryRun);
+            // A kept build is the caller's to delete.
             return CommandOutcome<ProposalAfterGrammar>.Success(new ProposalAfterGrammar(saved,
-                Path.GetDirectoryName(saved)!, current.Token, label, built, scratchRoot));
+                Path.GetDirectoryName(saved)!, current.Token, label, built, keep is null ? scratchRoot : null));
         }
         catch (ProposalRefusalException exception)
         {
@@ -202,18 +207,19 @@ internal sealed class ProposalAfterGrammar : IDisposable
         }
     }
 
-    /// <summary>Builds the after state under the scratch folder; returns the saved project file.</summary>
-    private static string Build(BaselineRecord current, string scratchRoot, Contract.Model.Proposal proposal,
-        IReadOnlyList<FrozenProposalRevision> prerequisites, CancellationToken cancellationToken)
+    /// <summary>Builds the after state; returns its saved project file and Dry Run.</summary>
+    private static (string Saved, SIL.Motif.Model.DryRun.DryRun DryRun) Build(BaselineRecord current, string scratchRoot, Contract.Model.Proposal proposal,
+        IReadOnlyList<FrozenProposalRevision> prerequisites, string copyKind, CancellationToken cancellationToken)
     {
         var loader = new FwDataProjectLoader();
         var cache = new ScratchCacheFactory(loader).CreateFromFileCopy(current.FwDataPath, scratchRoot,
             coordinateProjectFile: false, cancellationToken);
-        using var scratch = DryRunScratch.Adopt(cache, $"after-state trace copy under {scratchRoot}");
+        // A build the runner takes is its Dry Run too, so it names its scratch as the runner would.
+        using var scratch = DryRunScratch.Adopt(cache, $"{copyKind} under {scratchRoot}");
         var applied = ProjectAppliedLog.ReadAll(scratch.PeekCache()).Select(entry => entry.ProposalId).ToArray();
         var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
             prerequisites.Select(item => item.Validate()).ToArray(), applied);
-        ProposalDryRunner.Run(scratch, plan, cancellationToken: cancellationToken);
+        var dryRun = ProposalDryRunner.Run(scratch, plan, cancellationToken: cancellationToken);
         loader.Save(cache);
         var saved = MachineScope.FullPath(cache.ProjectId.Path);
         // LibLCM writes a sibling .bak copy on Save; drop it before publishing or retaining the scratch folder.
@@ -221,7 +227,7 @@ internal sealed class ProposalAfterGrammar : IDisposable
         try { if (File.Exists(backup)) File.Delete(backup); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
-        return saved;
+        return (saved, dryRun);
     }
 
     private static CommandOutcome<ProposalAfterGrammar> Unavailable(string proposalId, string because, string detail) =>

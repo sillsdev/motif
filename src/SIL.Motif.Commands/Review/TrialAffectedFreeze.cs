@@ -70,11 +70,13 @@ internal static class TrialAffectedFreeze
             // The Trial is bounded as query affected is: one budget for the slot wait, both screen sides and their rows.
             using var budget = AffectedBudget.Resolve(null, new ProjectConfigurationReader().Read(project).AffectedBudgetMs);
             AffectedRun? run = null;
+            // Deleted on every way out of here but the one that hands it to the runner.
+            using var candidate = new TrialCandidateDraft();
             if (scope.Value != TrialUniverse.ScopeAll && failure is null)
             {
                 var computed = AffectedRunner.Compute(database, project, baseline, request.ProposalId, corpus.Value!, limits, budget,
                     parseLeaseHeld: admission is not null, requireBaselineRows: true, cancellationToken, useAfterGrammarCache: false,
-                    scope: scope.Value!);
+                    scope: scope.Value!, keep: candidate);
                 if (computed.Succeeded) run = computed.Value;
                 else if (computed.Refusal!.Code == RefusalCodes.ParseAlreadyRunning) return CommandOutcome<EnqueueTrialRequest>.Refused(computed.Refusal);
                 else failure = computed.Refusal.Code;
@@ -118,6 +120,7 @@ internal static class TrialAffectedFreeze
             var words = canary.Words.Count == 0 ? forms : [.. forms.Concat(canary.Words).Order(StringComparer.Ordinal)];
             return CommandOutcome<EnqueueTrialRequest>.Success(request with
             {
+                CandidateJobId = run is null ? null : candidate.HandOver(parserPath),
                 Scope = null, Words = words, Limits = limits, FrozenSelection = frozenDefault, Affected = affected, Canary = canary.Record, CanaryWords = canary.Words,
             });
         });

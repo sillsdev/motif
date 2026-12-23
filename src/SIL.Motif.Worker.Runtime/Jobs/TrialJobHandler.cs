@@ -398,13 +398,9 @@ internal sealed class TrialJobHandler
             using var stream = File.OpenRead(path);
             Ledger = Ledger with { CandidateFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream)) };
         }
-        public void BindEntryMerges(IEnumerable<SIL.Motif.Model.Effects.ExpectedEffect> effects)
+        public void BindEntryMerges(IEnumerable<JsonElement> recorded)
         {
-            var merges = effects
-                .Where(effect => effect.Recorded is { } recorded && recorded.ValueKind == JsonValueKind.Object &&
-                    recorded.TryGetProperty("entry", out _))
-                .Select(effect => TrialReviewEvidence.ToEntryMergeStep(effect.Recorded!.Value))
-                .ToArray();
+            var merges = recorded.Select(TrialReviewEvidence.ToEntryMergeStep).ToArray();
             if (merges.Length > 0)
                 Ledger = Ledger with { EntryMerges = merges };
         }
@@ -467,7 +463,9 @@ internal sealed class TrialJobHandler
         using var scratchLease = TrialScratchRetention.Lock(scratchRoot);
         while (!scratchLease.TryAcquire())
             await Task.Delay(50, cancellationToken).ConfigureAwait(false);
-        AllocateScratchRoot(claim.Job.JobId);
+        var handed = TrialCandidate.Take(scratchRoot, baseline.Token, IntentDigest.Compute(proposal),
+            (input.Prerequisites ?? []).Select(item => item.IntentDigest), runner);
+        if (handed is null) AllocateScratchRoot(claim.Job.JobId);
         CandidateRun candidate;
         try
         {
@@ -475,10 +473,10 @@ internal sealed class TrialJobHandler
             candidate = await RunCandidateAsync(claim, lane, proposal, input.Prerequisites ?? [],
                 scopeConfiguration, words, input.AllWords, input.Limits, baseline.FwDataPath,
                 scratchRoot, reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
-                cancellationToken).ConfigureAwait(false);
-            phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
+                cancellationToken, handed).ConfigureAwait(false);
+            phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds, handed is null ? null : TrialPhaseNames.Reused);
             review?.BindCandidate(candidate.GrammarPath);
-            review?.BindEntryMerges(candidate.DryRun.ExpectedEffects);
+            review?.BindEntryMerges(candidate.EntryMerges);
             review?.SetGdrSync(candidate.GdrSync, candidate.GdrClaimScopes);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -646,7 +644,7 @@ internal sealed class TrialJobHandler
                         var reportStarted = Stopwatch.GetTimestamp();
                         artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                             .Where(lease => !artifactLeases.Contains(lease)));
-                        var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
+                        var measured = PrepareAll(produced, proposal, candidate.IntentDigest, partition.Selection, partition.Scope,
                             scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
                         groups.Add((partition, measured));
                         if (review is not null)
@@ -875,7 +873,7 @@ internal sealed class TrialJobHandler
     private sealed record CandidatePartition(string? WritingSystemId, IReadOnlyList<string> CaseKeys,
         AssessmentScope.Words Scope, Selection Selection);
 
-    private sealed record CandidateRun(DryRunModel DryRun, AssessmentScope.Words Scope, Selection Selection,
+    private sealed record CandidateRun(string IntentDigest, IReadOnlyList<JsonElement> EntryMerges, AssessmentScope.Words Scope, Selection Selection,
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
         IReadOnlyList<CandidatePartition> Partitions, GdrCheckResponse? GdrSync = null, double PrepareSeconds = 0,
         IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null);
@@ -884,21 +882,34 @@ internal sealed class TrialJobHandler
         Contract.Model.Proposal proposal, IReadOnlyList<FrozenProposalRevision> frozenPrerequisites,
         AssessmentScopeConfiguration scopeConfiguration,
         IReadOnlyList<string>? requestedWords, bool allWords, TrialLimits? limits, string baselineFwDataPath,
-        string scratchRoot, IReadOnlyList<ReviewParsePartition>? reviewPartitions, CancellationToken cancellationToken)
+        string scratchRoot, IReadOnlyList<ReviewParsePartition>? reviewPartitions, CancellationToken cancellationToken,
+        TrialCandidate? handed)
     {
         CandidateRun? candidate = null;
         await lane.EnqueueAsync(ProjectWorkItem.CandidateExport(async (_, laneToken) =>
         {
             claim.Transition(JobStatus.Running);
             var prepareStarted = Stopwatch.GetTimestamp();
-            var (appliedProposalIds, scratch) = await _openScratch(baselineFwDataPath, scratchRoot, laneToken)
+            IReadOnlyCollection<Guid> appliedProposalIds = [];
+            DryRunScratch? scratch;
+            if (handed is not null) scratch = TrialCandidate.Open(claim.Job.JobId, baselineFwDataPath);
+            else (appliedProposalIds, scratch) = await _openScratch(baselineFwDataPath, scratchRoot, laneToken)
                 .ConfigureAwait(false);
             try
             {
-                var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
-                    frozenPrerequisites.Select(item => item.Validate()).ToArray(), appliedProposalIds);
-                var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
-                claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
+                string intentDigest, publishedDryRun;
+                IReadOnlyList<JsonElement> entryMerges;
+                if (handed is not null)
+                    (intentDigest, publishedDryRun, entryMerges) = (handed.IntentDigest, handed.PublishedDryRun, handed.EntryMerges);
+                else
+                {
+                    var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
+                        frozenPrerequisites.Select(item => item.Validate()).ToArray(), appliedProposalIds);
+                    var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
+                    (intentDigest, publishedDryRun, entryMerges) = (dryRun.IntentDigest,
+                        DryRunJobHandler.BuildPublishedDryRunJson(dryRun), TrialCandidate.EntryMergesOf(dryRun));
+                }
+                claim.PublishDryRun(publishedDryRun);
 
                 var cache = scratch?.PeekCache();
                 // The parser is asked about the same NFD spelling an Assess asks about, and a Selection stores.
@@ -927,8 +938,10 @@ internal sealed class TrialJobHandler
                     }).ToArray();
                 var projectStandings = ReadProjectStandings(cache,
                     partitions.SelectMany(partition => partition.Scope.ParsedWords).Distinct(StringComparer.Ordinal).ToArray());
-                var exportedDirectory = await _prepareForAssessment(cache, laneToken).ConfigureAwait(false);
-                candidate = new CandidateRun(dryRun, scope, Selection.Create(scopeConfiguration.Name, words),
+                var exportedDirectory = handed is null
+                    ? await _prepareForAssessment(cache, laneToken).ConfigureAwait(false)
+                    : Path.GetDirectoryName(TrialScratchPath.ProjectFile(scratchRoot))!;
+                candidate = new CandidateRun(intentDigest, entryMerges, scope, Selection.Create(scopeConfiguration.Name, words),
                     exportedDirectory, MachineScope.FullPath(cache?.ProjectId.Path
                         ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health.")),
                     projectStandings, partitions, GdrSyncAdvisory(claim.JobId, () => GdrSyncCheck(claim.Database, cache)),
@@ -977,7 +990,7 @@ internal sealed class TrialJobHandler
 
     private IReadOnlyList<NewAssessmentRecord> PrepareAll(IReadOnlyList<ProducedAssessment> produced,
         Contract.Model.Proposal proposal,
-        DryRunModel dryRun, Selection selection, AssessmentScope.Words scope,
+        string intentDigest, Selection selection, AssessmentScope.Words scope,
         AssessmentScopeConfiguration scopeConfiguration, string assessorName, BaselineToken baselineToken,
         IReadOnlyDictionary<string, string> projectStandings)
     {
@@ -1008,7 +1021,7 @@ internal sealed class TrialJobHandler
                 rowsByRaw[item.Raw] = rows;
             }
             records.Add(AssessmentMaterial.ToWordRecord(item, assessmentId, proposal.ProposalId,
-                dryRun.IntentDigest, assessorName, scopeJson, scopeDigest, baselineTokenJson,
+                intentDigest, assessorName, scopeJson, scopeDigest, baselineTokenJson,
                 new AssessmentSubject.Words(selection, "none", "1"), rows));
         }
         return records;

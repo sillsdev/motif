@@ -348,6 +348,7 @@ public class FwDataProjectLoader
     private static LcmCache LoadCacheCore(string fwDataFilePath, string? templatesFolder, OpenMode mode, ProjectApplyLease? lease,
         bool allowMigration)
     {
+        Observed.Value?.Invoke("load", fwDataFilePath);
         Init();
 
         var projectFolder = Path.GetDirectoryName(MachineScope.FullPath(fwDataFilePath))
@@ -649,6 +650,7 @@ public class FwDataProjectLoader
     public virtual void Save(LcmCache cache)
     {
         if (cache is null) throw new ArgumentNullException(nameof(cache));
+        Observed.Value?.Invoke("save", cache.ProjectId.Path);
 
         if (!OpenedProjects.TryGetValue(cache, out var opened))
             throw new InvalidOperationException(
@@ -763,6 +765,9 @@ public class FwDataProjectLoader
             throw new InvalidOperationException(
                 $"Refusing to write '{requested}' through a shared or unsupported backend. An exclusive XML cache is required.");
     }
+
+    /// <summary>Told "load" or "save" and the project file, so that a test can count what a command opens and writes.</summary>
+    internal static readonly TestHook<Action<string, string>> Observed = new();
 
     private static MethodInfo? _completeAllCommits;
 

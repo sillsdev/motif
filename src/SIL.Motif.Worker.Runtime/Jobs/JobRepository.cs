@@ -562,6 +562,7 @@ public sealed class JobRepository
             UpdateTransition(connection, transaction, changed);
         deadline.ThrowIfCancellationRequested();
         transaction.Commit();
+        if (JobStateMachine.IsTerminal(changed.Status)) TrialScratchRetention.DeleteUnused(changed.JobId);
         if (!deadline.CanBeCanceled && JobStateMachine.IsTerminal(changed.Status)) TrialScratchRetention.TrySweepReviewInputs(_database);
         return changed;
     }

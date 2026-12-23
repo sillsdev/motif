@@ -149,13 +149,17 @@ public class ScratchCacheFactory
         CancellationToken cancellationToken = default)
     {
         var privateCopy = CopyToDirectory(sourceFwDataPath, destinationRoot, coordinateProjectFile, cancellationToken);
-        var fullSource = MachineScope.FullPath(sourceFwDataPath);
+        return OpenCopy(privateCopy, sourceFwDataPath);
+    }
 
+    /// <summary>Opens a private copy that was already made from <paramref name="sourceFwDataPath"/>.</summary>
+    internal virtual LcmCache OpenCopy(PrivateProjectCopy copy, string sourceFwDataPath)
+    {
         try
         {
-            var copy = _loader.LoadScratchCache(privateCopy);
-            FwDataProjectLoader.MarkPrivateCopy(copy, fullSource);
-            return copy;
+            var cache = _loader.LoadScratchCache(copy);
+            FwDataProjectLoader.MarkPrivateCopy(cache, MachineScope.FullPath(sourceFwDataPath));
+            return cache;
         }
         catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
         {

@@ -25,7 +25,8 @@ internal static class TrialScratchRetention
             .Where(job => !protectedJobs.Contains(job.JobId))
             .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
             .ThenByDescending(job => job.JobId, StringComparer.Ordinal).ToArray();
-        foreach (var job in candidates.Where(job => IsMarkedForDeletion(TrialScratchPath.ForJob(job.JobId)) || !CanKeep(job, proposals)))
+        foreach (var job in candidates.Where(job => IsMarkedForDeletion(TrialScratchPath.ForJob(job.JobId)) ||
+                     TrialCandidate.IsUnused(TrialScratchPath.ForJob(job.JobId)) || !CanKeep(job, proposals)))
             TryDelete(TrialScratchPath.ForJob(job.JobId));
         foreach (var job in candidates.Where(job => Directory.Exists(TrialScratchPath.ForJob(job.JobId)) &&
                      !IsMarkedForDeletion(TrialScratchPath.ForJob(job.JobId)) && CanKeep(job, proposals)).Skip(MaximumCount()))
@@ -79,6 +80,13 @@ internal static class TrialScratchRetention
     internal static void DeleteJobs(IEnumerable<string> jobIds)
     {
         foreach (var jobId in jobIds) TryDelete(TrialScratchPath.ForJob(jobId), markIfBusy: true);
+    }
+
+    /// <summary>Removes the candidate a command built for a Trial that ended before any runner took it.</summary>
+    internal static void DeleteUnused(string jobId)
+    {
+        var folder = TrialScratchPath.ForJob(jobId);
+        if (TrialCandidate.IsUnused(folder)) TryDelete(folder);
     }
 
     internal static void DeleteProposal(MotifDatabase database, CanonicalId proposalId)
@@ -142,7 +150,8 @@ internal static class TrialScratchRetention
                 if (!JobStateMachine.IsTerminal(job.Status) || protectedJobs.Contains(job.JobId)) active.Add(name);
             }
             foreach (var job in jobs.Where(job => JobStateMachine.IsTerminal(job.Status) && CanKeep(job, proposals))
-                         .Where(job => Directory.Exists(Path.Combine(root, Path.GetFileName(TrialScratchPath.ForJob(job.JobId)))))
+                         .Where(job => Path.Combine(root, Path.GetFileName(TrialScratchPath.ForJob(job.JobId))) is var folder &&
+                             Directory.Exists(folder) && !TrialCandidate.IsUnused(folder))
                          .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
                          .ThenByDescending(job => job.JobId, StringComparer.Ordinal).Take(MaximumCount()))
                 kept.Add(Path.GetFileName(TrialScratchPath.ForJob(job.JobId)));

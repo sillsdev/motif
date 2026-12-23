@@ -30,7 +30,7 @@ internal sealed record TracedGrammar(string FwDataPath, string TracedAgainst, st
 
     /// <summary>
     /// The one route every single-word PanGloss question takes to its grammar: the current published Baseline, or the
-    /// after state of a Proposal as <see cref="ProposalAfterGrammar.Resolve(MotifDatabase, ProjectLocator, BaselineRecord?, string, CancellationToken, Action{string}, bool)"/>
+    /// after state of a Proposal as <see cref="ProposalAfterGrammar.Resolve(MotifDatabase, ProjectLocator, BaselineRecord?, string, CancellationToken, Action{string}, bool, Review.TrialCandidateDraft)"/>
     /// resolves it. The caller disposes the result.
     /// </summary>
     internal static CommandOutcome<TracedGrammar> Resolve(MotifDatabase database, ProjectLocator project, string? proposalId,

@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Installation;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Jobs;
 
 namespace SIL.Motif.Commands;
 
@@ -66,35 +67,52 @@ public static class TrialWorkflow
             ? CommandOutcome<TrialEnqueued>.Refused(badScope.Refusal!) :
         EnqueueWithUpdateGate(() => TrialBaselines.WithAdmission(request = request.WithPrequeueClock(), (admission, waitedMs) =>
         {
-            if (request.BaselineAssessmentIds is null)
+            string? queuedJobId = null;
+            try
             {
-                var baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh);
-                if (!baseline.Succeeded &&
-                    (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
-                    return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
+                var outcome = Admitted();
+                queuedJobId = outcome.Value?.Job.JobId;
+                return outcome;
             }
-            // The words are the Affected Set, computed once the Baseline is current.
-            TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
-                : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
-                    admission, screened, requireExplicitRefresh, cancellationToken);
-            var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair);
-            if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
-            request = frozen.Value!;
-            var resolved = JobCommands.ResolveTrialWords(request);
-            if (!resolved.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(resolved.Refusal!);
-            if (resolved.Value is null && !request.AllWords && mode == BaselineMode.Required &&
-                request.BaselineAssessmentIds is null && TrialBaselines.RequireDefault(request) is { } missing)
-                return CommandOutcome<TrialEnqueued>.Refused(missing);
-            var enqueued = EnqueueCore(request,
-                (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
-                    TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken,
-                        limits, admission, writingSystem, onPartial, earlier, onDispatched, requireExplicitRefresh,
-                        request.NoBackground, includeWordRows: false, budgetSeconds: request.BudgetSeconds),
-                mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
-            if (waitedMs is { } waited && enqueued.Succeeded)
-                enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });
-            return request.Affected is null || !enqueued.Succeeded ? enqueued
-                : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Affected = request.Affected });
+            finally
+            {
+                // Until a job is queued under its id, the built candidate is this command's to remove.
+                if (request.CandidateJobId is { } built && built != queuedJobId)
+                    TrialScratchRetention.TryDelete(TrialScratchPath.ForJob(built));
+            }
+
+            CommandOutcome<TrialEnqueued> Admitted()
+            {
+                if (request.BaselineAssessmentIds is null)
+                {
+                    var baseline = TrialBaselines.EnsureCurrentBaseline(request, managedRoot, requireExplicitRefresh);
+                    if (!baseline.Succeeded &&
+                        (mode == BaselineMode.Required || baseline.Refusal!.Code == RefusalCodes.ChangeRefreshRequired))
+                        return CommandOutcome<TrialEnqueued>.Refused(baseline.Refusal!);
+                }
+                // The words are the Affected Set, computed once the Baseline is current.
+                TrialAffectedFreeze.BaselineRowRepair? repair = request.BaselineAssessmentIds is not null ? null
+                    : (words, limits, screened) => TrialBaselines.MeasureMissingRows(request, words, managedRoot, parserPath, limits,
+                        admission, screened, requireExplicitRefresh, cancellationToken);
+                var frozen = TrialAffectedFreeze.Freeze(request, admission, parserPath, cancellationToken, repair);
+                if (!frozen.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(frozen.Refusal!);
+                request = frozen.Value!;
+                var resolved = JobCommands.ResolveTrialWords(request);
+                if (!resolved.Succeeded) return CommandOutcome<TrialEnqueued>.Refused(resolved.Refusal!);
+                if (resolved.Value is null && !request.AllWords && mode == BaselineMode.Required &&
+                    request.BaselineAssessmentIds is null && TrialBaselines.RequireDefault(request) is { } missing)
+                    return CommandOutcome<TrialEnqueued>.Refused(missing);
+                var enqueued = EnqueueCore(request,
+                    (words, limits, writingSystem, onPartial, earlier, onDispatched) =>
+                        TrialBaselines.Assess(request.FwDataPath, words, managedRoot, parserPath, cancellationToken,
+                            limits, admission, writingSystem, onPartial, earlier, onDispatched, requireExplicitRefresh,
+                            request.NoBackground, includeWordRows: false, budgetSeconds: request.BudgetSeconds),
+                    mode, parserPath ?? SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate(), admission, cancellationToken);
+                if (waitedMs is { } waited && enqueued.Succeeded)
+                    enqueued = CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Job = enqueued.Value.Job with { WaitedMs = waited } });
+                return request.Affected is null || !enqueued.Succeeded ? enqueued
+                    : CommandOutcome<TrialEnqueued>.Success(enqueued.Value! with { Affected = request.Affected });
+            }
         }, onAdmitted, onProgress, cancellationToken));
 
     /// <summary>As the public overload, with the Baseline measurement supplied by the caller.</summary>
