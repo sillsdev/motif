@@ -11,6 +11,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.LiveHost.Baselines;
@@ -31,6 +32,10 @@ internal sealed record BaselinePublication(string RootDirectory, string FwDataPa
 /// <para>
 /// The copy is made in a folder lent by <see cref="LendStaging"/>, inside the Baseline root, so the rename stays on
 /// one volume and a Baseline appears whole or not at all. A folder a dead process left is removed by a later lend.
+/// </para>
+/// <para>
+/// Its files are flushed before the rename, and a folder found under the same name is read again before reuse, so a
+/// Baseline cut short by a power loss is replaced.
 /// </para>
 /// <para>
 /// A Baseline is named and identified by <see cref="BaselineToken.BundleDigest"/>: the SHA-256 over the relative path
@@ -120,9 +125,21 @@ public sealed class BaselineCapturePublisher
             phase = "publication-move";
             created = MoveIntoPlace(staged, destination);
             phase = "existing-publication-validation";
-            var fwDataPath = created
-                ? Path.Combine(destination, Path.GetFileName(stagedFwDataPath))
-                : Validate(destination, allowLiveFwDataLockMarker: true);
+            var fwDataPath = Path.Combine(destination, Path.GetFileName(stagedFwDataPath));
+            if (!created)
+            {
+                fwDataPath = Validate(destination, allowLiveFwDataLockMarker: true);
+                var lockMarker = Path.GetFileName(fwDataPath) + ".lock";
+                if (Digest(destination, cancellationToken, lockMarker) != token.BundleDigest)
+                {
+                    using var discarded = LendStaging(_managedRoot);
+                    Directory.Move(destination, Path.Combine(discarded.Path, "cut-short"));
+                    created = MoveIntoPlace(staged, destination);
+                }
+            }
+            // The row must not outlive the folder's name through a power cut.
+            NativeFiles.SyncDirectory(root);
+            NativeFiles.SyncDirectory(Path.GetDirectoryName(root)!);
             var publication = new BaselinePublication(destination, fwDataPath, token);
 
             phase = "recording";
@@ -144,6 +161,8 @@ public sealed class BaselineCapturePublisher
     private bool MoveIntoPlace(string staged, string destination)
     {
         if (Directory.Exists(destination)) return false;
+        // Only a copy about to be kept is flushed: a reused one is thrown away.
+        Flush(staged);
         try
         {
             _beforeMove?.Invoke(destination);
@@ -177,11 +196,12 @@ public sealed class BaselineCapturePublisher
         else File.Delete(path);
     }
 
-    private static string Digest(string folder, CancellationToken cancellationToken)
+    private static string Digest(string folder, CancellationToken cancellationToken, string? ignored = null)
     {
         using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var (relative, path) in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
                      .Select(path => (Path.GetRelativePath(folder, path).Replace('\\', '/'), path))
+                     .Where(file => file.Item1 != ignored)
                      .OrderBy(file => file.Item1, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -190,6 +210,17 @@ public sealed class BaselineCapturePublisher
             all.AppendData(SHA256.HashData(stream));
         }
         return "sha256:" + Convert.ToHexString(all.GetHashAndReset()).ToLowerInvariant();
+    }
+
+    private static void Flush(string folder)
+    {
+        foreach (var path in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
+            stream.Flush(flushToDisk: true);
+        }
+        foreach (var directory in Directory.GetDirectories(folder)) NativeFiles.SyncDirectory(directory);
+        NativeFiles.SyncDirectory(folder);
     }
 
     private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;

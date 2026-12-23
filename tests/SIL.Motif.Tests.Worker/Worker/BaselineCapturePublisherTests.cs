@@ -4,6 +4,7 @@ using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
@@ -131,6 +132,47 @@ public sealed class BaselineCapturePublisherTests : IDisposable
         Assert.True(PublishStaged("model", "<ldml/>").ReusedExistingBytes);
 
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(first.FwDataPath)!, "stray.txt"), "stray");
+        Assert.Throws<InvalidDataException>(() => PublishStaged("model", "<ldml/>"));
+    }
+
+    [Theory]
+    [InlineData("sample.fwdata", "model")]
+    [InlineData("WritingSystemStore/en.ldml", "<ldml/>")]
+    public void APublicationCutShortIsReplacedNotReused(string file, string whole)
+    {
+        var first = PublishStaged("model", "<ldml/>");
+        var damaged = Path.Combine(Path.GetDirectoryName(first.FwDataPath)!, file);
+        File.WriteAllText(damaged, "");
+
+        var again = PublishStaged("model", "<ldml/>");
+
+        Assert.False(again.ReusedExistingBytes);
+        Assert.Equal(first.FwDataPath, again.FwDataPath);
+        Assert.Equal(whole, File.ReadAllText(damaged));
+        Assert.False(Directory.Exists(StagingRoot()));
+    }
+
+    [RequiresSymbolicLinkFact]
+    public void ALinkedBaselineRootIsRefused()
+    {
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_root, "elsewhere")).FullName;
+        Directory.CreateDirectory(_managed);
+        Directory.CreateSymbolicLink(Baselines(), elsewhere);
+
+        Assert.Throws<InvalidDataException>(() => BaselineCapturePublisher.LendStaging(_managed));
+        Assert.Empty(Directory.GetFileSystemEntries(elsewhere));
+    }
+
+    [RequiresSymbolicLinkFact]
+    public void AnExistingPublicationHoldingALinkIsRefused()
+    {
+        var first = PublishStaged("model", "<ldml/>");
+        var writingSystem = Path.Combine(Path.GetDirectoryName(first.FwDataPath)!, "WritingSystemStore", "en.ldml");
+        var outside = Path.Combine(_root, "outside.ldml");
+        File.WriteAllText(outside, "<ldml/>");
+        File.Delete(writingSystem);
+        File.CreateSymbolicLink(writingSystem, outside);
+
         Assert.Throws<InvalidDataException>(() => PublishStaged("model", "<ldml/>"));
     }
 
