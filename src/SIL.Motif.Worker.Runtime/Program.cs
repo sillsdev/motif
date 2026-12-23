@@ -557,6 +557,19 @@ internal static class WorkerRuntime
             }
         }
 
+        private (string Stamp, IReadOnlyList<KnownProjectRecord> Projects)? _known;
+
+        // Opening the machine store at every sweep cost an idle runner more than anything else it did.
+        public IReadOnlyList<KnownProjectRecord> KnownProjects(string storePath,
+            Func<IReadOnlyList<KnownProjectRecord>> list)
+        {
+            var stamp = StoreStamp(storePath);
+            if (_known is { } seen && seen.Stamp == stamp) return seen.Projects;
+            var projects = list();
+            _known = (stamp, projects);
+            return projects;
+        }
+
         // A write to an idle store lands in its file or its write-ahead log, so a change shows in one of the two.
         private static string StoreStamp(string storePath)
         {
@@ -719,7 +732,8 @@ internal static class WorkerRuntime
         var handoverCreated = "";
         var workerParserKey = ParserIdentity.KeyOf(options.ParserPath);
         var allKnownProjectsOpened = true;
-        foreach (var known in FromMachineDatabase(() => knownProjects.List()))
+        foreach (var known in activity.KnownProjects(knownProjects.StorePath,
+                     () => FromMachineDatabase(() => knownProjects.List())))
         {
             if (!File.Exists(known.FullFwDataPath))
             {
