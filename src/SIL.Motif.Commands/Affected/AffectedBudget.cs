@@ -50,9 +50,6 @@ internal sealed class AffectedBudget : IDisposable
     internal static AffectedBudget Resolve(long? requestedMs, long? projectMs, TimeProvider? clock = null) =>
         new(TimeSpan.FromMilliseconds(requestedMs ?? projectMs ?? DefaultTotal.TotalMilliseconds), clock);
 
-    /// <summary>The time source every wait and estimate of the computation reads.</summary>
-    internal TimeProvider Clock => _clock;
-
     /// <summary>The whole budget.</summary>
     internal TimeSpan Total { get; }
 

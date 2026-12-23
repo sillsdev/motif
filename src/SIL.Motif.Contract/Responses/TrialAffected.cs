@@ -11,7 +11,7 @@ public static class TrialUniverse
     /// <summary>Every word of the Texts and the corpus.</summary>
     public const string WholeCorpus = "whole-corpus";
 
-    /// <summary>The <c>--scope</c> that screens only when the screen costs less than half of parsing the words; the default.</summary>
+    /// <summary>The <c>--scope</c> that screens only when the project's last screen cost less than half of parsing the words; the default.</summary>
     public const string ScopeAuto = "auto";
 
     /// <summary>The <c>--scope</c> that screens whatever the screen costs.</summary>
@@ -24,17 +24,12 @@ public static class TrialUniverse
     public static readonly IReadOnlyList<string> Scopes = [ScopeAuto, ScopeAffected, ScopeAll];
 }
 
-/// <summary>What <c>--scope auto</c> decided about the screen, and the estimates it decided on.</summary>
+/// <summary>What <c>--scope auto</c> decided about the screen, and the recorded times it decided on.</summary>
 /// <param name="Decision"><c>screened</c>, <c>skipped</c> (no screen ran) or <c>stopped</c> (the screen ran past half the parse cost).</param>
-/// <param name="Line">The decision and both estimates in one sentence.</param>
-/// <param name="ParseSeconds">The estimated time to parse the words without a screen, both sides, less the rows a Trial reuses; null when it could not be estimated.</param>
-/// <param name="ScreenSeconds">The estimated time of both screen sides; null when the screen test gave no answer to estimate from.</param>
-/// <param name="ParseBasis"><c>stored-times</c>, <c>sample-parse</c>, or <c>none</c> when neither gave an estimate.</param>
-/// <param name="ParseSampleWords">The words a sample parse finished; 0 with stored times.</param>
-/// <param name="ScreenSampleWords">The words the screen test was asked about; 0 when it did not run.</param>
-/// <param name="Seed">The seed that chose both samples.</param>
-public sealed record TrialScreenCost(string Decision, string Line, double? ParseSeconds, double? ScreenSeconds, string ParseBasis,
-    int ParseSampleWords, int ScreenSampleWords, long Seed)
+/// <param name="Line">The decision and why, in one sentence.</param>
+/// <param name="ParseSeconds">The time to parse every word once, from stored parse times, on as many threads as a screen uses; null when too few words have one.</param>
+/// <param name="ScreenSeconds">The time the project's last recorded screen took; null when none is recorded.</param>
+public sealed record TrialScreenCost(string Decision, string Line, double? ParseSeconds, double? ScreenSeconds)
 {
     /// <summary>The screen was worth its cost and ran.</summary>
     public const string Screened = "screened";
@@ -60,7 +55,7 @@ public sealed record TrialAffectedMarks(int Sent, int Followed, int Refused);
 
 /// <summary>The screen that answered, and what it cost.</summary>
 /// <param name="Backend">The backend's name; <c>none needed</c> when the marks sent no query or the universe is empty.</param>
-/// <param name="Seconds">The seconds both sides took together.</param>
+/// <param name="Seconds">The seconds both sides took together, waits for a parser slot left out.</param>
 public sealed record TrialAffectedScreen(string Backend, double Seconds);
 
 /// <summary>

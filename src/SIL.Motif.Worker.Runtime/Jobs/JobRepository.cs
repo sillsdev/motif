@@ -402,6 +402,19 @@ public sealed class JobRepository
         reader.GetString(2), JobStatusJson.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5),
         ReadBoolean(reader, 6, "DryRunPublished"), reader.GetBoolean(7), reader.GetBoolean(8));
 
+    /// <summary>The <c>affected</c> record of each Trial job that has one, newest first, read one at a time.</summary>
+    internal IEnumerable<string> TrialAffectedNewestFirst()
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json_extract(p.InputJson, '$.affected') FROM Jobs j JOIN JobPayloads p ON p.JobId = j.JobId " +
+            "WHERE j.Kind = $kind AND json_valid(p.InputJson) ORDER BY j.CreatedUtc DESC, j.rowid DESC;";
+        command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+            if (!reader.IsDBNull(0)) yield return reader.GetString(0);
+    }
+
     /// <summary>Reads one job's result document only, or null when the job has none or is not stored.</summary>
     public string? GetResultJson(string jobId)
     {

@@ -304,7 +304,7 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
             DraftRationale.Author(projectPath, "cost", "cost", "Why cost is right.");
             var finalized = DraftRationale.Finalize(new FinalizeRequest(projectPath, version, "cost"));
             Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-            // A parse that takes no time is one no screen can beat.
+            // With no recorded parse times, no screen runs.
             var source = new CostlySource();
             using var hook = SIL.Motif.Commands.Queries.Subjects.AffectedSubject.Source.Set(() => source);
 
@@ -323,6 +323,10 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
                 Assert.Equal(TrialUniverse.WholeCorpus, affected.Universe);
                 JsonAssert.HasMember(json, "wholeCorpusReason", "screen-skipped:cost");
                 Assert.Contains("\"screenCost\"", json, StringComparison.Ordinal);
+                // No screen ran, so the Trial parses every word of the Texts and the corpus.
+                Assert.NotEqual(0, affected.UniverseWords);
+                Assert.Equal(affected.UniverseWords, affected.Count);
+                Assert.Equal(affected.UniverseWords, frozen.Value.Words!.Count);
             }
             else JsonAssert.LacksKey(json, "screenCost");
         }
@@ -332,14 +336,10 @@ public sealed class TrialAffectedFreezeTests(PristineProjectFixture pristine)
         }
     }
 
-    private sealed class CostlySource : IProbedScreenSource
+    private sealed class CostlySource : ICostedScreenSource
     {
         public int Screens { get; private set; }
         public string? ParserSha256 => null;
-        public ScreenProbe Probe(MarkedScreenInput input, TimeSpan limit, CancellationToken cancellationToken) =>
-            throw new InvalidOperationException("A parse this short needs no test.");
-        public ParseSample? SampleParse(MarkedScreenInput input, SIL.Motif.Contract.Assess.TrialLimits? limits, TimeSpan window,
-            CancellationToken cancellationToken) => new(input.Words.Count, TimeSpan.Zero);
         public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
         {
             Screens++;

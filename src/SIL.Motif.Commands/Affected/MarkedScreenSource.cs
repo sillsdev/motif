@@ -15,7 +15,7 @@ namespace SIL.Motif.Commands.Affected;
 /// Proposal's queries for every word, merged by word. A word is in the set unless both runs answer no.
 /// </summary>
 internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null,
-    bool? keepScratch = null, string? cacheDir = null, string? parserSha256 = null) : IProbedScreenSource, IDisposable
+    bool? keepScratch = null, string? cacheDir = null, string? parserSha256 = null) : ICostedScreenSource, IDisposable
 {
     /// <summary>The pinned parser's screen, or a backend that says the parser is missing.</summary>
     public static IMarkedScreenSource Default() => PanGlossExecutable.TryLocate() is { } path
@@ -35,72 +35,6 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     private static readonly UTF8Encoding Utf8 = new(false);
 
     public string? ParserSha256 => parserSha256;
-
-    public ScreenProbe Probe(MarkedScreenInput input, TimeSpan limit, CancellationToken cancellationToken)
-    {
-        var budget = input.Budget!;
-        var scratch = MakeScratch();
-        var keep = keepScratch ?? KeepScratch();
-        var started = DateTime.UtcNow;
-        try
-        {
-            var wordsPath = WriteWords(scratch, input.Words);
-            var run = RunSide("before", input.BaselinePath, after: false, input, wordsPath, scratch, keep, budget, cancellationToken, limit);
-            if (run.Whole == AffectedFallbacks.ScreenStoppedCost) return new ScreenProbe(false, run.Elapsed, 0, 0);
-            if (run.Whole is not null) return new ScreenProbe(false, run.Elapsed, 0, 0, Whole(run.Whole, started, run.Detail));
-            if (run.Fallbacks.Count > 0)
-                return new ScreenProbe(false, run.Elapsed, 0, 0,
-                    new MarkedScreenRun([], run.Fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds) { EnvGates = run.EnvGates });
-            return new ScreenProbe(true, run.Elapsed, run.RunSeconds, run.BuildSeconds);
-        }
-        finally
-        {
-            if (!keep)
-                try { Directory.Delete(scratch, recursive: true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        }
-    }
-
-    public ParseSample? SampleParse(MarkedScreenInput input, TrialLimits? limits, TimeSpan window, CancellationToken cancellationToken)
-    {
-        var budget = input.Budget!;
-        var clock = budget.Clock;
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
-        long? first = null, cut = null;
-        var finished = 0;
-        ITimer? timer = null;
-        var request = new PanGlossRequest.Batch(input.BaselinePath, input.Words, limits?.PerWordLimit, limits?.PerWordParserWorkLimit)
-        {
-            // Time counts from the first word started, so loading the grammar is not part of the window.
-            OnProgress = progress =>
-            {
-                finished = progress.Completed;
-                if (first is not null) return;
-                first = clock.GetTimestamp();
-                timer = clock.CreateTimer(_ =>
-                {
-                    cut = clock.GetTimestamp();
-                    stop.Cancel();
-                }, null, window, Timeout.InfiniteTimeSpan);
-            },
-        };
-        using var admissions = PanGlossSlotWait.Collect();
-        using var slotWait = PanGlossSlotWait.Begin("affected screen", input.Project ?? "", budget.SlotWaitAllowance);
-        PanGlossOutcome outcome;
-        try { outcome = invoker.RunAsync(request, "affected-sample", stop.Token, budget.Remaining + TimeSpan.FromMilliseconds(1)).GetAwaiter().GetResult(); }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { outcome = new PanGlossOutcome.Cancelled(); }
-        finally
-        {
-            timer?.Dispose();
-            budget.AddSlotWait(admissions.Entries.Aggregate(TimeSpan.Zero, (sum, entry) => sum + entry.Waited));
-        }
-        cancellationToken.ThrowIfCancellationRequested();
-        // A batch that finished before any progress was read is too short to be worth a screen.
-        if (outcome is PanGlossOutcome.Completed && first is null) return new ParseSample(input.Words.Count, TimeSpan.Zero);
-        if (first is not { } from || (outcome is not PanGlossOutcome.Completed && cut is null)) return null;
-        if (outcome is PanGlossOutcome.Completed) finished = input.Words.Count;
-        // No word finished means each takes at least the window, so counting one understates the parse.
-        return new ParseSample(Math.Max(1, finished), cut is { } at ? clock.GetElapsedTime(from, at) : clock.GetElapsedTime(from));
-    }
 
     private static string WriteWords(string scratch, IReadOnlyList<string> words)
     {
@@ -157,6 +91,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         var started = DateTime.UtcNow;
         var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
         var budget = input.Budget ?? ownedBudget!;
+        var waitedBefore = budget.SlotWait;
+        double Took() => Math.Max(0, (DateTime.UtcNow - started - (budget.SlotWait - waitedBefore)).TotalSeconds);
         var scratch = MakeScratch();
         var keep = keepScratch ?? KeepScratch();
         if (keep)
@@ -172,18 +108,18 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             {
                 notice($"Screening the {side} grammar for {input.Words.Count} words.");
                 var left = input.CostCap - spent;
-                if (left <= TimeSpan.Zero) return Whole(AffectedFallbacks.ScreenStoppedCost, started, null);
+                if (left <= TimeSpan.Zero) return Whole(AffectedFallbacks.ScreenStoppedCost, Took(), null);
                 var run = RunSide(side, grammar, after, input, wordsPath, scratch, keep, budget, cancellationToken, left);
                 spent += run.Elapsed;
-                if (run.Whole is not null) return Whole(run.Whole, started, run.Detail);
+                if (run.Whole is not null) return Whole(run.Whole, Took(), run.Detail);
                 fallbacks.AddRange(run.Fallbacks);
                 gates.AddRange(run.EnvGates);
                 // A refusal makes the whole set; the other side cannot change it.
                 if (run.Fallbacks.Count > 0)
-                    return new MarkedScreenRun([], fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds) { EnvGates = gates };
+                    return new MarkedScreenRun([], fallbacks, null, Name, Took()) { EnvGates = gates };
                 sides.Add(run.Rows!);
             }
-            return new MarkedScreenRun(Merge(input.Words, sides[0], sides[1]), fallbacks, null, Name, (DateTime.UtcNow - started).TotalSeconds)
+            return new MarkedScreenRun(Merge(input.Words, sides[0], sides[1]), fallbacks, null, Name, Took())
             { EnvGates = gates };
         }
         finally
@@ -199,8 +135,6 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         public string? Detail { get; init; }
         public IReadOnlyList<MarkedEnvGate> EnvGates { get; init; } = [];
         public TimeSpan Elapsed { get; init; }
-        public double RunSeconds { get; init; }
-        public double BuildSeconds { get; init; }
     }
 
     private Side RunSide(string side, string grammar, bool after, MarkedScreenInput input, string wordsPath, string scratch, bool keep,
@@ -295,8 +229,7 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             // Refused rows are deleted unread.
             if (refused.Count > 0) return new Side(null, refused, null) { EnvGates = gates, Elapsed = elapsed };
             var rows = PanGlossScreenRows.Read(BoundedLines(File.ReadLines(rowsPath), budget, cancellationToken), input.Words);
-            var runSeconds = root.TryGetProperty("runSeconds", out var ran) && ran.TryGetDouble(out var seconds) ? seconds : 0;
-            return new Side(rows, refused, null) { EnvGates = gates, Elapsed = elapsed, RunSeconds = runSeconds, BuildSeconds = QueryBuildSeconds(root) };
+            return new Side(rows, refused, null) { EnvGates = gates, Elapsed = elapsed };
         }
         catch (AffectedBudgetExceededException)
         {
@@ -329,13 +262,6 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
             yield return line;
         }
     }
-
-    // Top-level buildSeconds is the plain layers only; each query reports its build, inside runSeconds.
-    private static double QueryBuildSeconds(JsonElement root) =>
-        root.TryGetProperty("queries", out var queries) && queries.ValueKind == JsonValueKind.Object
-            ? queries.EnumerateObject().Sum(query =>
-                query.Value.TryGetProperty("buildSeconds", out var built) && built.TryGetDouble(out var seconds) ? seconds : 0)
-            : 0;
 
     /// <summary>The <c>stopReason</c> of a screen that reached the deadline Motif gave it.</summary>
     private const string DeadlineStop = "deadline";
@@ -438,8 +364,8 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         return merged;
     }
 
-    private static MarkedScreenRun Whole(string reason, DateTime started, string? detail) =>
-        new([], [], reason, Name, (DateTime.UtcNow - started).TotalSeconds) { FailureDetail = detail };
+    private static MarkedScreenRun Whole(string reason, double seconds, string? detail) =>
+        new([], [], reason, Name, seconds) { FailureDetail = detail };
 }
 
 /// <summary>The screen's scratch folder cannot be made; the message names the folder and the fix.</summary>

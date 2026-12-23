@@ -158,9 +158,8 @@ internal static class AffectedRunner
                 {
                     var input = new MarkedScreenInput(baseline.FwDataPath, after.FwDataPath, marks,
                         [.. universe.Select(word => word.Form)], project.FullFwDataPath) { Budget = budget };
-                    screen = scope == TrialUniverse.ScopeAuto && backend is IProbedScreenSource probed
-                        ? ScreenCostRule.Run(probed, input, database, baseline.Token, limits,
-                            TrialAffectedFreeze.Seed(proposalId, baseline.Token), cancellationToken)
+                    screen = scope == TrialUniverse.ScopeAuto && backend is ICostedScreenSource costed
+                        ? ScreenCostRule.Run(costed, input, database, limits, cancellationToken)
                         : backend.Screen(input, _ => { }, cancellationToken);
                     if (screen.WholeCorpusReason != AffectedFallbacks.ScreenSkippedCost) marksSent = marks.Queries.Count() * 2;
                 }
