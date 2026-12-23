@@ -79,13 +79,14 @@ try {
             @{ grossBytes = $Gross; uncounted = $Uncounted; steps = @(
                     @{ step = 'portable package preparation'; grossBytes = 500MB }, @{ step = 'the big one'; grossBytes = 4MB }) } |
                 ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/disk-writes.json')
-            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitMiB 10
+            $said = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'Assert-DiskWrites.ps1') -ResultsDirectory $shards -Shards $Expected -LimitBytes 10000000
             return [pscustomobject]@{ Code = $LASTEXITCODE; Text = $said -join "`n" }
         }
         Assert-Equal 0 (Test-Limit @() 509MB).Code 'Under the limit without the package step.'
         $over = Test-Limit @() 511MB
         if ($over.Code -ne 1 -or $over.Text -notmatch 'largest writer is the big one') { throw "Over the limit names the largest writer: $($over.Text)" }
-        Assert-Equal 1 (Test-Limit @('a step: no receipt') 501MB).Code 'An incomplete figure fails.'
+        $partial = Test-Limit @('a step: no receipt') 501MB
+        if ($partial.Code -ne 0 -or $partial.Text -notmatch '::warning::INCOMPLETE') { throw "An incomplete figure only warns: $($partial.Text)" }
         Assert-Equal 1 (Test-Limit @() 501MB -Expected 2).Code 'A shard without a record fails.'
 
         # On disk on purpose: a write to tmpfs is not counted.

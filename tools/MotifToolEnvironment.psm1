@@ -71,6 +71,16 @@ function Get-MotifCheckoutId {
         [Text.Encoding]::UTF8.GetBytes([IO.Path]::GetFullPath($RepoRoot)))).Replace('-', '').Substring(0, 12).ToLowerInvariant()
 }
 
+# /dev/shm is writable by every user, and the grammar-data guard's program is run from a folder there.
+function Test-MotifOwnFolder {
+    param([Parameter(Mandatory)][string] $Path)
+
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $item -or -not $item.PSIsContainer -or $item.LinkTarget) { return $false }
+    # The item's User property needs PowerShell 7.4.
+    return "$(& stat -c %u -- $Path 2>$null)" -ceq "$(& id -u)"
+}
+
 <#
   .SYNOPSIS
   Point this run's PowerShell caches at one RAM folder for this checkout, and return that folder.
@@ -78,13 +88,15 @@ function Get-MotifCheckoutId {
   .DESCRIPTION
   Every pwsh a test run starts rewrites its module analysis cache and startup profile; in RAM that costs the disk
   nothing, and the folder outlives the run so the next one finds it warm. Only the checkout's own defaults from
-  Initialize-MotifToolEnvironment move: a value the developer chose stays. $null where there is no shared memory.
+  Initialize-MotifToolEnvironment move: a value the developer chose stays. A folder that is a link or another
+  user's is refused. The folder records its checkout, and folders whose checkout is gone are removed.
+  $null, with one warning, where shared memory is missing, full, read-only or not this user's.
 #>
 function Use-MotifRamToolCache {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot, [string] $SharedMemoryRoot = '/dev/shm')
 
-    if (-not $IsLinux -or -not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { return $null }
+    if (-not $IsLinux) { return $null }
     $folder = Join-Path $SharedMemoryRoot "motif-tools-$(Get-MotifCheckoutId $RepoRoot)"
     $moved = @{}
     if ($env:PSModuleAnalysisCachePath -eq (Join-Path $RepoRoot 'bin/.cache/powershell/ModuleAnalysisCache')) {
@@ -93,11 +105,29 @@ function Use-MotifRamToolCache {
     if ($env:XDG_CACHE_HOME -and (Split-Path -Leaf $env:XDG_CACHE_HOME) -like 'motif-xdg-cache-*') {
         $moved.XDG_CACHE_HOME = Join-Path $folder 'xdg-cache'
     }
-    if ($moved.Count -gt 0) {
-        try {
-            [IO.Directory]::CreateDirectory($folder, [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute) | Out-Null
+    $private = [IO.UnixFileMode]::UserRead -bor [IO.UnixFileMode]::UserWrite -bor [IO.UnixFileMode]::UserExecute
+    try {
+        if (-not (Test-Path -LiteralPath $SharedMemoryRoot -PathType Container)) { throw "$SharedMemoryRoot is missing" }
+        [IO.Directory]::CreateDirectory($folder, $private) | Out-Null
+        if (-not (Test-MotifOwnFolder $folder)) { throw "$folder is a link or another user's" }
+        [IO.File]::SetUnixFileMode($folder, $private)
+        [IO.File]::WriteAllText((Join-Path $folder '.checkout'), [IO.Path]::GetFullPath($RepoRoot))
+    }
+    catch {
+        Write-Warning "Tool caches stay out of shared memory: $($_.Exception.Message)"
+        return $null
+    }
+
+    foreach ($other in Get-ChildItem -LiteralPath $SharedMemoryRoot -Directory -Filter 'motif-tools-*' -ErrorAction SilentlyContinue) {
+        if (-not (Test-MotifOwnFolder $other.FullName)) { continue }
+        $checkout = Get-Content -LiteralPath (Join-Path $other.FullName '.checkout') -Raw -ErrorAction SilentlyContinue
+        if (-not $checkout) { continue }
+        # A checkout whose parent cannot be listed is unseen (unmounted, hidden, no permission), not gone.
+        try { $siblings = [IO.Directory]::GetFileSystemEntries((Split-Path -Parent $checkout)) }
+        catch { continue }
+        if ($siblings -cnotcontains $checkout) {
+            Remove-Item -LiteralPath $other.FullName -Recurse -Force -ErrorAction SilentlyContinue
         }
-        catch { return $null }
     }
     foreach ($entry in $moved.GetEnumerator()) { [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value) }
     return $folder

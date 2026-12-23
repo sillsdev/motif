@@ -40,6 +40,9 @@ public sealed class CloneCapableFactAttribute : FactAttribute
 /// </summary>
 public sealed class ScratchCopiesTests : IDisposable
 {
+    // Two of the copy's buffers and a part of a third; some of these files are on the disk, so no larger.
+    private const int Length = 70_003;
+
     private readonly string _temporary = MachineScope.Scratch("SIL.Motif.ScratchCopiesTests", Guid.NewGuid().ToString("N"));
     private readonly string _beside = Path.Combine(AppContext.BaseDirectory, "scratch-copies-" + Guid.NewGuid().ToString("N"));
 
@@ -61,13 +64,13 @@ public sealed class ScratchCopiesTests : IDisposable
     [MemberData(nameof(Places))]
     public async Task ACopyHoldsTheSourceAndIsUnchangedByLaterWrites(bool sourceBeside, bool destinationBeside)
     {
-        var bytes = Bytes(200_003, 1);
+        var bytes = Bytes(Length, 1);
         var source = Path.Combine(sourceBeside ? _beside : _temporary, "source");
         var folder = destinationBeside ? _beside : _temporary;
         var copy = Path.Combine(folder, "copy");
         var fromHandle = Path.Combine(folder, "from-handle");
         File.WriteAllBytes(source, bytes);
-        File.WriteAllBytes(copy, Bytes(300_000, 2));
+        File.WriteAllBytes(copy, Bytes(Length + 30_000, 2));
 
         ScratchCopies.CopyFile(source, copy);
         using (var handle = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
@@ -82,7 +85,7 @@ public sealed class ScratchCopiesTests : IDisposable
     [CloneCapableFact]
     public void AFolderThatSharesBlocksGivesACloneWithTheSourcesBytes()
     {
-        var bytes = Bytes(200_003, 5);
+        var bytes = Bytes(Length, 5);
         var source = Path.Combine(_beside, "source");
         var copy = Path.Combine(_beside, "copy");
         File.WriteAllBytes(source, bytes);
