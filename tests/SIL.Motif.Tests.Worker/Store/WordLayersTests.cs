@@ -1,0 +1,291 @@
+using System.Text.Json;
+using Microsoft.Data.Sqlite;
+using SIL.Motif.Contract.HandAnalysis;
+using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Worker.Store;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace SIL.Motif.Tests.Store;
+
+/// <summary>What is written as a layer of words is read back, newest layer first.</summary>
+public sealed class WordLayersTests : IDisposable
+{
+    private readonly string _root = MachineScope.UniqueScratch("motif-word-layers-");
+    private readonly ITestOutputHelper _output;
+
+    public WordLayersTests(ITestOutputHelper output)
+    {
+        _output = output;
+        Directory.CreateDirectory(_root);
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA journal_mode = WAL;" + MotifSchema.WordLayerDdl;
+        command.ExecuteNonQuery();
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Fact]
+    public void EveryEndingIsReadBack()
+    {
+        var words = new List<AssessedWord>();
+        foreach (var outcome in Enum.GetValues<WordOutcome>())
+        {
+            var stored = outcome.ToStoredOutcome();
+            words.Add(new AssessedWord($"bare-{stored}", stored, []));
+            foreach (var (capped, timedOut, invalid) in new[]
+                { (false, false, false), (true, false, false), (false, true, false), (false, false, true) })
+            {
+                var word = $"{stored}-{capped}-{timedOut}-{invalid}";
+                words.Add(new AssessedWord(word, stored, [], ElapsedMs: 7)
+                {
+                    Morphology = Evidence(word) with { Capped = capped, TimedOut = timedOut, InvalidShape = invalid },
+                    IsIncomplete = capped || timedOut,
+                    ParserWork = long.MaxValue,
+                });
+            }
+        }
+
+        AssertReadBack(words);
+    }
+
+    [Fact]
+    public void WhatFewWordsCarryIsReadBack()
+    {
+        AssertReadBack(
+        [
+            new AssessedWord("attempts", "capped", []) { Attempts = 9, Morphology = Evidence("attempts") with { Attempts = 4 } },
+            new AssessedWord("often", "analysed", []) { OccurrenceCount = 0 },
+            new AssessedWord("lower", "analysed", []) { LowercaseOf = "Lower" },
+            new AssessedWord("refused", "skipped", [])
+            {
+                Morphology = Evidence("refused") with { Refusal = new ParserRefusal("too-long", "The word is too long.") },
+            },
+            new AssessedWord("unavailable", "no-analysis", [])
+            {
+                Morphology = Evidence("unavailable") with { Unavailable = ["no projection"] },
+            },
+            new AssessedWord("other", "no-analysis", []) { Morphology = Evidence("not-that-word") },
+        ]);
+    }
+
+    [Fact]
+    public void ReadingsAreReadBackWithGuessedRootsInflectionTypesAndShapesThatDoNotPairUp()
+    {
+        var plain = Signed(1, 2);
+        var inflected = new ReadingSignature([Morpheme(3) with
+        {
+            InflectionTypeId = Id(30), SenseStatus = ReadingSenseStatus.Ambiguous, SenseId = null,
+            SenseCandidates = [Id(31), Id(32)],
+            Derivation = new ReadingDerivation(null, Id(33)),
+            FeatureValues = [new ReadingFeatureValue(ReadingFeatureRole.Stem, [Id(34)], [Id(35)])],
+        }]);
+        // A guessed root: the signature names no allomorph, the parser does.
+        var guessed = new ReadingSignature([Morpheme(4) with { AllomorphId = null }]);
+        var words = new[]
+        {
+            new AssessedWord("many", "analysed", [])
+            {
+                Morphology = Evidence("many") with
+                {
+                    Analyses =
+                    [
+                        Reading(plain, ReadingAcceptance.LexiconBacked),
+                        Reading(inflected, ReadingAcceptance.LexiconBacked),
+                        new ParseAnalysis([new ParseMorph(Native(40), Native(41), null, "guess")])
+                        {
+                            Signature = guessed, MorphemeAcceptance = [ReadingAcceptance.Guessed],
+                        },
+                        new ParseAnalysis([new ParseMorph(Native(5), Native(6), Native(7), null)]),
+                        new ParseAnalysis([new ParseMorph(Native(5), Native(6), null, null)]) { Signature = plain },
+                    ],
+                },
+            },
+            new AssessedWord("same", "analysed", [])
+            {
+                Morphology = Evidence("same") with { Analyses = [Reading(plain, ReadingAcceptance.Unresolved)] },
+            },
+            new AssessedWord("none", "no-analysis", []) { Morphology = Evidence("none") },
+        };
+
+        AssertReadBack(words);
+    }
+
+    [Fact]
+    public void JudgementsAreReadBackWithTheirMissedReadings()
+    {
+        var missed = new ParserReading([new ParserReadingMorph("-a", "PL", "v", null, false, null)])
+        {
+            Signature = Signed(8), StoredAnalysisId = Id(50),
+        };
+        var judged = new AssessedWord("judged", "analysed", [])
+        {
+            Correctness = new WordCorrectness(1, 0, "unmatched",
+                [new ApprovedMorphology([new ApprovedMorph(Native(8), Native(9), null, ["a"])])], [0]),
+            ReadingGrades = ["approved", "unknown"],
+            AnalysisComparison = new WordAnalysisComparison([], [], []),
+            ProjectStanding = "approved",
+            MissedApprovedCount = 1,
+            MissedApproved = [missed],
+        };
+
+        AssertReadBack([judged, judged with { Word = "judged-too" }, new AssessedWord("unjudged", "analysed", [])]);
+        Assert.Equal(2, Count("Judgements"));
+    }
+
+    [Fact]
+    public void TheNewestLayerHoldingAWordWinsAndNothingIsRemoved()
+    {
+        var first = Write(null, Plain("b", 1), Plain("a", 2), Plain("c", 3));
+        var second = Write(first, Plain("a", 20), Plain("d", 4));
+        var third = Write(second, Plain("a", 200));
+
+        using var connection = Open();
+        Assert.Equal(["b:1", "a:200", "c:3", "d:4"], Times(WordLayers.Read(connection, null, third)));
+        Assert.Equal(["b:1", "a:2", "c:3"], Times(WordLayers.Read(connection, null, first)));
+        Assert.Equal(["d:4", "a:200"], Times(WordLayers.Read(connection, null, third, ["d", "a", "d", "absent"])));
+        Assert.Equal(20, WordLayers.Find(connection, null, second, "a")!.ElapsedMs);
+        Assert.Null(WordLayers.Find(connection, null, third, "absent"));
+        Assert.Equal((2080m, 208m), WordLayers.Totals(connection, null, third));
+        Assert.Equal((2000m, 200m), WordLayers.Totals(connection, null, third, ["a"]));
+    }
+
+    [Fact]
+    public void AWriteThatIsNotCommittedLeavesTheLastLayers()
+    {
+        var first = Write(null, Plain("a", 1));
+        using (var connection = Open())
+        using (var transaction = connection.BeginTransaction())
+            WordLayers.Write(connection, transaction, first, [Plain("a", 2),
+                new AssessedWord("b", "analysed", []) { ProjectStanding = "approved" }]);
+
+        using var after = Open();
+        Assert.Equal(["a:1"], Times(WordLayers.Read(after, null, first)));
+        Assert.Equal(1, Count("ResultLayers"));
+        Assert.Equal(1, Count("WordResults"));
+        Assert.Equal(1, Count("Judgements"));
+    }
+
+    [Fact]
+    public void ALeafCanBeDeletedAndABaseUnderAChildCannot()
+    {
+        var first = Write(null, Plain("a", 1));
+        var second = Write(first, Plain("a", 2));
+        using var connection = Open();
+        using (var transaction = connection.BeginTransaction())
+        {
+            Assert.Throws<InvalidOperationException>(() => WordLayers.DeleteLeaf(connection, transaction, first));
+            WordLayers.DeleteLeaf(connection, transaction, second);
+            transaction.Commit();
+        }
+
+        Assert.Equal(["a:1"], Times(WordLayers.Read(connection, null, first)));
+        Assert.Throws<InvalidDataException>(() => WordLayers.Read(connection, null, second));
+        Assert.True(Write(first, Plain("a", 3)) > second, "A layer id is not used again.");
+    }
+
+    [Fact]
+    public void AWordListedTwiceAndAWordWithAnalysesAreRefused()
+    {
+        Assert.Throws<ArgumentException>(() => Write(null, Plain("a", 1), Plain("a", 2)));
+        Assert.Throws<ArgumentException>(() =>
+            Write(null, new AssessedWord("a", "analysed", [new ParsedAnalysis(null, [], 0, "digest")])));
+    }
+
+    [Fact]
+    public void BytesPerWordOnAFixedSample()
+    {
+        const int count = 2000;
+        const int warnAbove = 90;
+        var words = Enumerable.Range(0, count).Select(i => new AssessedWord($"sample-word-{i:D5}", "analysed", [], 3)
+        {
+            ParserWork = 1000 + i,
+            ProjectStanding = "unknown",
+            Morphology = Evidence($"sample-word-{i:D5}") with
+            {
+                Analyses = [Reading(Signed(1 + i % 200, 300 + i % 40), ReadingAcceptance.LexiconBacked)],
+            },
+        }).ToList();
+        var before = FileBytes();
+        Write(null, words.ToArray());
+        var perWord = (FileBytes() - before) / count;
+
+        _output.WriteLine($"{perWord} bytes a word over {count} words");
+        if (perWord > warnAbove) _output.WriteLine($"warning: above the {warnAbove} bytes a word bound");
+    }
+
+    private long FileBytes()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+        command.ExecuteNonQuery();
+        return new FileInfo(Path.Combine(_root, "words.db")).Length;
+    }
+
+    private SqliteConnection Open()
+    {
+        var connection = new SqliteConnection($"Data Source={Path.Combine(_root, "words.db")};Pooling=False;Foreign Keys=True");
+        connection.Open();
+        return connection;
+    }
+
+    private long Write(long? baseLayer, params AssessedWord[] words)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        var layer = WordLayers.Write(connection, transaction, baseLayer, words);
+        transaction.Commit();
+        return layer;
+    }
+
+    private long Count(string table)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"SELECT COUNT(*) FROM {table};";
+        return (long)command.ExecuteScalar()!;
+    }
+
+    private void AssertReadBack(IReadOnlyList<AssessedWord> words)
+    {
+        var layer = Write(null, words.ToArray());
+        using var connection = Open();
+        var read = WordLayers.Read(connection, null, layer);
+
+        Assert.Equal(words.Select(word => JsonSerializer.Serialize(word)), read.Select(word => JsonSerializer.Serialize(word)));
+    }
+
+    private static AssessedWord Plain(string word, int elapsed) =>
+        new(word, "analysed", [], elapsed) { ParserWork = elapsed * 10L };
+
+    private static IEnumerable<string> Times(IEnumerable<AssessedWord> words) =>
+        words.Select(word => $"{word.Word}:{word.ElapsedMs}");
+
+    private static ParseWordEvidence Evidence(string word) =>
+        new(ParseMorphEvidence.Schema, 0, word, 0, false, false, false, [], []);
+
+    private static string Id(int number) => CanonicalId.FromGuid(Guid.Parse(Native(number))).Value;
+
+    private static string Native(int number) => $"00000000-0000-0000-0000-{number:D12}";
+
+    private static ReadingMorpheme Morpheme(int number) => new(Id(number), Id(number + 1000), [],
+        ReadingSenseStatus.Resolved, Id(number + 2000), Id(number + 3000), null, true, null, []);
+
+    private static ReadingSignature Signed(params int[] numbers) => new([.. numbers.Select(Morpheme)]);
+
+    private static ParseAnalysis Reading(ReadingSignature signature, ReadingAcceptance acceptance) =>
+        new([.. signature.Morphemes.Select(morpheme => new ParseMorph(NativeOf(morpheme.AllomorphId),
+            NativeOf(morpheme.MsaId), NativeOf(morpheme.InflectionTypeId), null))])
+        {
+            Signature = signature,
+            MorphemeAcceptance = [.. signature.Morphemes.Select(_ => acceptance)],
+        };
+
+    private static string? NativeOf(string? id) => id is null ? null : CanonicalId.Parse(id).ToGuid().ToString("D");
+}
