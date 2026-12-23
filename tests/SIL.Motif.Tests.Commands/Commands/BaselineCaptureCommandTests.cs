@@ -291,6 +291,23 @@ public sealed class BaselineCaptureCommandTests : IDisposable
     }
 
     [Fact]
+    public void TheParsimonySummaryKeptBesideABaselineDoesNotMakeItLookDamaged()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var copy = Assert.Single(Directory.GetFiles(managedRoot, "*.fwdata", SearchOption.AllDirectories));
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(copy)!, "parsimony-summary.json"), "{}");
+        BlockStaging(managedRoot);
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.True(second.Value!.ReusedExistingBytes);
+    }
+
+    [Fact]
     public void TheSameBytesSavedAgainReuseTheBaselineAndRecordTheNewSaveTime()
     {
         var fwDataPath = _pristine.CopyProjectFile();

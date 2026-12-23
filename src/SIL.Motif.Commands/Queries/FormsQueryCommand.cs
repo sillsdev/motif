@@ -126,7 +126,7 @@ public static class FormsQueryCommand
 
     // Any --at state reads sides; --vs and --sort name a state to read too.
     private static string NoTrialRowsMessage(string fwDataPath) =>
-        "Query rows are built by the Parsimony evidence job. Run: " + TrialAdvice.Command(fwDataPath, "<proposalId>") +
+        "Query rows are built by a Trial. Run: " + TrialAdvice.Command(fwDataPath, "<proposalId>") +
         ", then query again; or read the forms of the Baseline with --at baseline.";
 
     private static bool ReadsSides(QueryRecord query) => query.At is not null || query.Vs is not null || query.Sort is not null;

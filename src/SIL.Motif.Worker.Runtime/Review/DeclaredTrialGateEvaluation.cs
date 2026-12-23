@@ -31,7 +31,13 @@ internal static class DeclaredTrialGateEvaluation
                 TrialGateEvaluation.NoLossWaiverRemedy;
         if (summary.Gains?.Gate.Hold == true) return "The project's declared gain gate holds this Trial.";
         if (summary.RuleAttempts?.Hold == true) return "The opted-in Parsimony rule-attempt policy holds this Trial.";
-        foreach (var id in (inputs.ParsimonyBlockOn ?? []).Where(id => id != "P-variant-same-shape"))
+        return BlockOnReason(inputs.ParsimonyBlockOn ?? [], parsimony);
+    }
+
+    /// <summary>Why an opted-in measure holds the Trial: it did not run, or it still reports a finding.</summary>
+    internal static string? BlockOnReason(IReadOnlyList<string> blockOn, TrialReviewParsimonySnapshot? parsimony)
+    {
+        foreach (var id in blockOn.Where(id => id != "P-variant-same-shape"))
         {
             var measure = parsimony?.Findings.Measures.SingleOrDefault(item => item.MeasureId == id);
             if (measure is null || measure.Limitation is not null)

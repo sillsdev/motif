@@ -166,6 +166,13 @@ public sealed record TrialRecord(
     public string? GrammarCheckWarning { get; init; }
 
     /// <summary>
+    /// One line for each Parsimony count the Proposal raises and one for the checks that could not be compared; null
+    /// when there is nothing to say. It only advises.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? ParsimonyWarnings { get; init; }
+
+    /// <summary>
     /// The grammar PanGloss dropped with only a warning while checking the candidate, split into what the
     /// Proposal adds or edits and what the Baseline already had; <see langword="null"/> when the Trial recorded none.
     /// </summary>

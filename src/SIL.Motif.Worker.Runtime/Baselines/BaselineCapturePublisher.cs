@@ -10,6 +10,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
@@ -244,10 +245,11 @@ public sealed class BaselineCapturePublisher
         Digest(Path.GetDirectoryName(fwDataPath)!, cancellationToken, Path.GetFileName(fwDataPath) + ".lock") ==
             bundleDigest;
 
+    // The Parsimony summary is derived from the Baseline and kept beside it, so it is no part of what was captured.
     private static string Digest(string folder, CancellationToken cancellationToken, string? ignored = null) =>
         Digest(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
             .Select(path => (Path.GetRelativePath(folder, path).Replace('\\', '/'), path))
-            .Where(file => file.Item1 != ignored), cancellationToken);
+            .Where(file => file.Item1 != ignored && file.Item1 != BaselineParsimonyFile.FileName), cancellationToken);
 
     private static string Digest(IEnumerable<(string Relative, string Path)> files, CancellationToken cancellationToken)
     {
@@ -324,6 +326,8 @@ public sealed class BaselineCapturePublisher
         }
 
         var allowed = new[] { fwData[0], writingSystemRoot, sharedSettingsRoot }.ToList();
+        var summary = Path.Combine(root, BaselineParsimonyFile.FileName);
+        if (File.Exists(summary) && !IsLink(summary)) allowed.Add(summary);
         var lockPath = fwData[0] + ".lock";
         var lockEntry = entries.FirstOrDefault(path => StringComparer.OrdinalIgnoreCase.Equals(path, lockPath));
         if (lockEntry is not null)

@@ -51,7 +51,7 @@ A Trial has a whole-run time limit; it is a time on this computer, not a measure
 
 ## Foreground-only
 
-`--no-background` (MCP `no_background`) needs `--wait`. A Baseline recapture the Trial needs runs inline, and no Parsimony job is queued after the Trial completes, so nothing commits after the command returns.
+`--no-background` (MCP `no_background`) needs `--wait`. A Baseline recapture the Trial needs runs inline, and Parsimony runs inside the Trial, so nothing commits after the command returns.
 
 The report's `summary.parseCost` shows each word's parser work before and after, so a rule that makes one word costly is visible before the work limit stops the Trial. It lists the `--cost-top <n>` words whose work rose most (default 20) and every word past 50% of the work limit on the Trial side, each with its before and after work, its percentage of the limit on each side, and `atLimit` when the Trial stopped at the limit. Its totals (`sumBefore`, `sumAfter`, `wordsOver50Percent`, `wordsAtLimit`) cover every measured word. A Baseline word with no recorded work reads "before cost not recorded"; a report saved before this field existed has no `parseCost` and the text omits the line. The text report prints one cost line and lists only the words past 50% of the limit or at it; read the increase rows from `--json`. Each side's percentage is against its own run's limit (`beforeWorkCap`, `afterWorkCap`). The saved report keeps the 200 largest increases and at most 500 words at the limit and 500 more past half of it, so `--cost-top` above 200 shows no more; `truncatedIncreases`, `truncatedOverHalf` and `truncatedAtLimit` count the rows left out, and the totals still cover every word.
 

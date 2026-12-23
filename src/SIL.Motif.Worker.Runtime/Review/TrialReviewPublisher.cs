@@ -79,7 +79,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var retargets = ProposalRetargets.ReadBaseline(artifact.BaselineFile, proposal);
         var accumulator = new ReviewSummaryAccumulator(inputs.Sets, inputs.Cases);
         var identity = new ReviewWordIdentity(inputs.Cases.Select(item => (item.Word, item.WritingSystemId)));
-        var parsimony = TrialReviewParsimony.Read(_database, job, input, baseline, IntentDigest.Compute(proposal));
+        var parsimony = TrialReviewParsimony.Read(job);
         var hasWarnings = ledger.BeforeWarnings is not null && ledger.AfterWarnings is not null;
         var warningDelta = hasWarnings ? ReviewFindingComparison.Compare(new ReviewFindingInputs(
             ledger.BeforeWarnings!.Select(ReviewDiagnosticIdentity.FromGrammarWarning).ToArray(),
@@ -423,7 +423,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
-            .Concat(parsimony?.Pins.SelectMany(pair => new[] { pair.BeforeReportId, pair.AfterReportId }).OfType<string>() ?? [])
             .Distinct(StringComparer.Ordinal).ToArray();
         var parserVersions = new Dictionary<string, string>(StringComparer.Ordinal);
         if (checkpoints[0].ParserVersion is { } beforeVer) parserVersions["before"] = beforeVer;

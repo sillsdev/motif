@@ -602,6 +602,7 @@ public static class Trials
             GrammarCheckWarning = completion?.GrammarCheckWarning,
             DroppedGrammar = completion?.DroppedGrammar,
             Phases = completion?.Phases,
+            ParsimonyWarnings = completion?.Parsimony?.Warnings is { Count: > 0 } warnings ? warnings : null,
             DroppedGrammarNotChecked = completed && completion?.DroppedGrammar is not { Checked: true },
         };
         return new TrialRead(trialRecord, dryRunResult, input.BaselineAssessmentIds);
@@ -659,7 +660,8 @@ public static class Trials
         [property: JsonPropertyName("droppedGrammar")] DroppedGrammar? DroppedGrammar = null,
         [property: JsonPropertyName("reviewAfter")] IReadOnlyList<ReviewAfterPartition>? ReviewAfter = null,
         [property: JsonPropertyName("phases")] IReadOnlyList<TrialPhase>? Phases = null,
-        [property: JsonPropertyName("build")] TrialBuild? Build = null);
+        [property: JsonPropertyName("build")] TrialBuild? Build = null,
+        [property: JsonPropertyName("parsimony")] TrialParsimony? Parsimony = null);
 
     private sealed record IdentifiedTrial(TrialJobListing Listing, CanonicalId ProposalId);
 

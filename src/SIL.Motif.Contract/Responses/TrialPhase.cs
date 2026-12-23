@@ -39,6 +39,9 @@ public static class TrialPhaseNames
     /// <summary>The grammar-health check of the Baseline.</summary>
     public const string GrammarHealthBaseline = "grammar-health-baseline";
 
+    /// <summary>The candidate's Parsimony checks, and the Baseline's when none were kept.</summary>
+    public const string Parsimony = "parsimony";
+
     /// <summary>Staging the candidate for the after-side parse, up to the parser starting.</summary>
     public const string Export = "export";
 
@@ -66,7 +69,7 @@ public static class TrialPhaseNames
     /// <summary>Every phase name, in the order a receipt lists them.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        CliPrequeue, ParseBefore, QueueWait, ScratchPrepare, GrammarHealthCandidate, GrammarHealthBaseline,
+        CliPrequeue, ParseBefore, QueueWait, ScratchPrepare, GrammarHealthCandidate, GrammarHealthBaseline, Parsimony,
         Export, ParserSlotWait, ParserOverlap, ParseAfter, Report, Cleanup,
     ];
 }

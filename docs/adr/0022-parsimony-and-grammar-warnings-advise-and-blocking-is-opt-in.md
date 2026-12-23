@@ -118,6 +118,13 @@ Recovery deletes an unreferenced published bundle only with no bundle row or liv
 no writes for an hour and a fresh row/claim recheck. It never scans staging or deletes the work root.
 ADR 0023 governs retained size and release; the ordinary whole-Proposal target is under 10 MB.
 
+The automatic run is not one of these jobs. A Trial that is not a working-set Trial runs the Grammar checks in
+process on its candidate and compares them with the summary of its Baseline. That summary is a derived file in the
+Baseline's own folder, made by the first run that needs it and removed with the Baseline. Facts are written to RAM;
+no bundle, Report or job is written, and only the comparison is kept, in the Trial's result. A check that did not
+run is not available, never zero: the review report says Parsimony is unavailable and a `block-on` id holds.
+Above 10,000 entries the automatic run checks nothing.
+
 ### D6. Ordinary advice does not gate; the autonomous exception is closed and opt-in
 
 Grammar warnings, linguistic preferences and ordinary Parsimony findings advise. Findings, thresholds and

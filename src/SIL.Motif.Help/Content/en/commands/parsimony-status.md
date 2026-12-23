@@ -1,10 +1,10 @@
 # Read a Proposal's Parsimony status
 
-`parsimony status` says whether Parsimony has compared a Proposal's candidate grammar with the Baseline. A committed Trial queues that comparison on its own, behind all other work, so the answer is usually "queued", "running" or "ready" without anyone asking for it.
+`parsimony status` says what Parsimony found in a Proposal's latest Trial. A Trial runs the Grammar checks itself and compares its candidate with the Baseline, so nothing else has to be started.
 
-The overall state is one of `not-set-up` (PanGloss is missing), `not-yet-run`, `queued`, `running`, `ready`, `stale` (an input changed since the run, with the reasons listed) or `failed` (with a plain category such as `timed-out` for a very large grammar). The Grammar group runs every time. The Text group needs a saved Parsimony Selection and reports `not-set-up` until there is one.
+The overall state is one of `not-set-up` (PanGloss is missing), `not-yet-run` (no completed Trial, a Trial of a chosen word list, or a comparison that is not available, with the reason), `ready`, or `stale` (the Baseline or PanGloss changed since the Trial). The Text group needs a saved Parsimony Selection and reports `not-set-up` until there is one.
 
-Parsimony is advisory. A failed, timed-out or cancelled run never changes the Trial, Readiness or Apply, and there is no single score: each measure reports its own new, resolved, unchanged and changed-evidence findings. This command reads stored jobs and Reports and never starts a parse.
+Parsimony is advisory: a run that cannot finish never fails the Trial. There is no single score; each measure reports its own new, resolved, unchanged and changed-evidence findings. This command reads stored jobs and never starts a parse.
 
 ## Example
 
@@ -12,11 +12,9 @@ Parsimony is advisory. A failed, timed-out or cancelled run never changes the Tr
 motif parsimony status --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" --proposal proposal/AbCd --json
 ```
 
-## Timeouts and freshness
+## Freshness
 
-When PanGloss ran past its time limit on a grammar, Motif does not queue another automatic run for the same Baseline and PanGloss; the status reads `failed` with category `timed-out`. Run `motif parsimony` by hand to try again. A new Baseline or a new PanGloss clears this by itself.
-
-A `ready` status was checked against the Baseline, the Proposal, its prerequisites, PanGloss and the measures. A changed human judgment or Parsimony Selection is not checked.
+A `ready` status was checked against the Baseline and PanGloss. An edit to the Proposal or to a human judgment since the Trial is not checked; run the Trial again after either. Above 10,000 entries the Trial checks nothing and the status says so.
 
 ## Related commands
 

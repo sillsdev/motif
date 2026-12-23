@@ -143,18 +143,13 @@ public static class ProjectJobHandlers
         if (TryBuildTrialHandler(database, baselines, proposals, lanes, project, options, invoker,
                 defaultChecks ?? FileDefaultProposalChecksStore.ForInstallation()) is { } trial)
         {
-            trial.AfterCommit = (claim, baseline) =>
-            {
-                if (IsForeground(claim.Job.InputJson)) return;
-                _ = ParsimonyAutoRun.Enqueue(database, claim.Job, baseline, retryFailed: true);
-            };
+            trial.Parsimony = new TrialParsimonyRun(invoker, options.ParserPath!);
             trial.AfterInterrupted = ledger => interruptedLedgers[ledger.JobId] = ledger;
             trial.AfterPublishFailed = (jobId, exception) =>
             {
                 if (exception is OutOfMemoryException) publishOomJobs[jobId] = 0;
             };
             handlers[TrialJobHandler.TrialKind] = (job, token) => trial.RunAsync(job, project, token);
-            if (!foreground && Reconciled.TryAdd(workspaceKey, 0)) _ = TryReconcile(database, baselines, workspaceKey);
         }
 
         var loop = new JobRunnerLoop(new JobClaims(database, parserKey: ParserIdentity.KeyOf(options.ParserPath)), workspaceKey, ownerId: ownerId,
@@ -191,24 +186,6 @@ public static class ProjectJobHandlers
                 marker.ValueKind == System.Text.Json.JsonValueKind.True;
         }
         catch (System.Text.Json.JsonException) { return false; }
-    }
-
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> Reconciled = new();
-
-    // A runner that stopped between a Trial's commit and its enqueue catches up once per process.
-    private static bool TryReconcile(MotifDatabase database, BaselineRepository baselines, string workspaceKey)
-    {
-        try
-        {
-            _ = ParsimonyAutoRun.Reconcile(database, workspaceKey, baselines.GetCurrentPublished(workspaceKey)?.Token,
-                DateTimeOffset.UtcNow);
-            return true;
-        }
-        catch (Exception exception) when (exception is Microsoft.Data.Sqlite.SqliteException or IOException or
-                                              InvalidOperationException)
-        {
-            return false;
-        }
     }
 
     /// <summary>Builds a Trial handler, or null when the parser or root is not usable.</summary>

@@ -60,6 +60,9 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         Assert.Equal("report", lines[0]["kind"]!.GetValue<string>());
         // The old call predates the exact stopped count the report line now carries.
         lines[0]["row"]!["report"]!.AsObject().Remove("stoppedWordsTotal");
+        // The old call's Parsimony came from stored Reports; the Trial's own comparison names none.
+        foreach (var pair in oldReport!["report"]!["pins"]!["parsimonyPairs"]!.AsArray())
+            pair!["beforeReportId"] = pair["afterReportId"] = null;
         Assert.Empty(Differences(Mask(oldReport), Mask(lines[0]["row"])));
 
         var oldWords = JsonNode.Parse(Golden("plain", "export-page"))!["page"]!["words"];
