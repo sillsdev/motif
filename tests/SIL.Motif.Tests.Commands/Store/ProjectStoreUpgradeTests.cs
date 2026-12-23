@@ -242,6 +242,22 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void ALargeValueIsCarriedWithoutPassingThroughManagedMemory()
+    {
+        const int Size = 32 * 1024 * 1024;
+        Create(Store, Project);
+        using (var old = Open(Store))
+            Execute(old, "UPDATE Receipts SET ReceiptJson = printf('%.*c', $size, 'x') WHERE ReceiptId = 'r1';", ("$size", Size));
+        var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+
+        OpenCurrent();
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - allocatedBefore, 0, Size / 2);
+        using var db = Open(Store);
+        Assert.Equal(Size, Scalar(db, "SELECT length(ReceiptJson) FROM Receipts WHERE ReceiptId = 'r1' AND ReceiptJson NOT GLOB '*[^x]*';"));
+    }
+
+    [Fact]
     public void ATableIsDroppedOnlyAfterSomeoneDecidedWhetherAPersonWritesIt()
     {
         // Listing a table here is that decision; a person's writing is otherwise deleted by the next schema change.

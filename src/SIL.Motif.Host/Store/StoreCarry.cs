@@ -70,74 +70,59 @@ internal static class StoreCarry
     internal static IReadOnlyDictionary<string, long>? Copy(SqliteConnection target, string oldStore)
     {
         var kept = new Dictionary<string, long>(StringComparer.Ordinal);
-        using var source = new MotifSqliteConnection(new SqliteConnectionStringBuilder
-        { DataSource = oldStore, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
-        source.Open();
-        using (var defer = target.CreateCommand())
+        using (var attach = target.CreateCommand())
         {
-            defer.CommandText = "PRAGMA defer_foreign_keys = ON;";
-            defer.ExecuteNonQuery();
+            attach.CommandText = "ATTACH DATABASE $path AS old; PRAGMA defer_foreign_keys = ON;";
+            attach.Parameters.AddWithValue("$path", new Uri(oldStore).AbsoluteUri + "?mode=ro");
+            attach.ExecuteNonQuery();
         }
         foreach (var table in Carried)
         {
-            var old = Columns(source, table);
+            var old = Columns(target, "old", table);
             if (old.Count == 0) continue;
-            var current = Columns(target, table);
+            var current = Columns(target, "main", table);
             if (current.Count == 0)
             {
-                if (Count(source, table) > 0) throw Refusal(table, "the current schema no longer has this table");
+                if (Count(target, "old", table) > 0) throw Refusal(table, "the current schema no longer has this table");
                 continue;
             }
-            RefuseLostColumns(source, table, old.Where(column => !current.Contains(column)));
+            RefuseLostColumns(target, table, old.Where(column => !current.Contains(column)));
             var shared = current.Where(old.Contains).ToArray();
             if (shared.Length == 0) continue;
-            kept[table] = CopyTable(source, target, table, shared);
+            kept[table] = CopyTable(target, table, shared);
         }
-        foreach (var (table, columns) in OneRow) CopyOneRow(source, target, table, columns);
+        foreach (var (table, columns) in OneRow) CopyOneRow(target, table, columns);
         CheckForeignKeys(target);
         return kept;
     }
 
-    private static long CopyTable(SqliteConnection source, SqliteConnection target, string table, string[] shared)
+    // SQLite moves the values itself: one Receipt can outgrow the whole memory budget.
+    private static long CopyTable(SqliteConnection target, string table, string[] shared)
     {
         var list = string.Join(", ", shared.Select(column => "\"" + column + "\""));
-        var expected = Count(source, table);
-        using var read = source.CreateCommand();
-        read.CommandText = $"SELECT {list} FROM \"{table}\";";
-        using var reader = read.ExecuteReader();
+        var expected = Count(target, "old", table);
         using var insert = target.CreateCommand();
-        insert.CommandText = $"INSERT INTO \"{table}\" ({list}) VALUES ({string.Join(", ", shared.Select((_, i) => "$p" + i))});";
-        for (var i = 0; i < shared.Length; i++) insert.Parameters.Add(new SqliteParameter("$p" + i, null));
-        long rows = 0;
-        try
-        {
-            while (reader.Read())
-            {
-                for (var i = 0; i < shared.Length; i++) insert.Parameters[i].Value = reader.GetValue(i);
-                rows += insert.ExecuteNonQuery();
-            }
-        }
-        catch (SqliteException exception)
-        {
-            throw Refusal(table, exception.Message, exception);
-        }
+        insert.CommandText = $"INSERT INTO main.\"{table}\" ({list}) SELECT {list} FROM old.\"{table}\";";
+        long rows;
+        try { rows = insert.ExecuteNonQuery(); }
+        catch (SqliteException exception) { throw Refusal(table, exception.Message, exception); }
         if (rows != expected)
             throw Refusal(table, $"{expected} rows in the old store but {rows} carried");
         return rows;
     }
 
-    private static void CopyOneRow(SqliteConnection source, SqliteConnection target, string table, string[] columns)
+    private static void CopyOneRow(SqliteConnection target, string table, string[] columns)
     {
-        var old = Columns(source, table);
-        var shared = columns.Where(old.Contains).Where(Columns(target, table).Contains).ToArray();
+        var old = Columns(target, "old", table);
+        var shared = columns.Where(old.Contains).Where(Columns(target, "main", table).Contains).ToArray();
         if (shared.Length == 0) return;
         var list = string.Join(", ", shared.Select(column => "\"" + column + "\""));
-        using var read = source.CreateCommand();
-        read.CommandText = $"SELECT {list} FROM \"{table}\" LIMIT 1;";
+        using var read = target.CreateCommand();
+        read.CommandText = $"SELECT {list} FROM old.\"{table}\" LIMIT 1;";
         using var reader = read.ExecuteReader();
         if (!reader.Read()) return;
         using var update = target.CreateCommand();
-        var exists = Count(target, table) > 0;
+        var exists = Count(target, "main", table) > 0;
         update.CommandText = exists
             ? $"UPDATE \"{table}\" SET {string.Join(", ", shared.Select((column, i) => $"\"{column}\" = $p{i}"))};"
             : $"INSERT INTO \"{table}\" ({list}) VALUES ({string.Join(", ", shared.Select((_, i) => "$p" + i))});";
@@ -146,13 +131,13 @@ internal static class StoreCarry
         catch (SqliteException exception) { throw Refusal(table, exception.Message, exception); }
     }
 
-    private static void RefuseLostColumns(SqliteConnection source, string table, IEnumerable<string> lost)
+    private static void RefuseLostColumns(SqliteConnection target, string table, IEnumerable<string> lost)
     {
         foreach (var column in lost)
         {
             if (DroppedColumns.ContainsKey(table + "." + column)) continue;
-            using var command = source.CreateCommand();
-            command.CommandText = $"SELECT COUNT(*) FROM \"{table}\" WHERE \"{column}\" IS NOT NULL;";
+            using var command = target.CreateCommand();
+            command.CommandText = $"SELECT COUNT(*) FROM old.\"{table}\" WHERE \"{column}\" IS NOT NULL;";
             if (Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture) > 0)
                 throw Refusal(table, $"the column {column} holds values and the current schema no longer has it");
         }
@@ -161,7 +146,7 @@ internal static class StoreCarry
     private static void CheckForeignKeys(SqliteConnection target)
     {
         using var check = target.CreateCommand();
-        check.CommandText = "PRAGMA foreign_key_check;";
+        check.CommandText = "PRAGMA main.foreign_key_check;";
         using var reader = check.ExecuteReader();
         if (reader.Read())
             throw Refusal(reader.GetString(0), $"a row points at {reader.GetString(2)}, which the old store does not hold");
@@ -170,18 +155,19 @@ internal static class StoreCarry
     private static InvalidDataException Refusal(string table, string reason, Exception? inner = null) =>
         new($"The upgrade cannot carry {table}: {reason}. The old store is unchanged.", inner);
 
-    private static long Count(SqliteConnection connection, string table)
+    private static long Count(SqliteConnection connection, string schema, string table)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT COUNT(*) FROM \"{table}\";";
+        command.CommandText = $"SELECT COUNT(*) FROM {schema}.\"{table}\";";
         return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
-    private static List<string> Columns(SqliteConnection connection, string table)
+    private static List<string> Columns(SqliteConnection connection, string schema, string table)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT name FROM pragma_table_info($table);";
+        command.CommandText = "SELECT name FROM pragma_table_info($table, $schema);";
         command.Parameters.AddWithValue("$table", table);
+        command.Parameters.AddWithValue("$schema", schema);
         using var reader = command.ExecuteReader();
         var names = new List<string>();
         while (reader.Read()) names.Add(reader.GetString(0));
