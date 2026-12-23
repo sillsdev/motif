@@ -18,7 +18,7 @@ internal static class ProjectReadCache
         if (baseline is not null && File.Exists(baseline.FwDataPath) &&
             liveLastWriteTicks == baseline.SourceLastWriteUtc.UtcDateTime.Ticks)
         {
-            using var reader = BaselineReadCache.Open(baseline.FwDataPath);
+            using var reader = BaselineReadScope.Open(baseline.FwDataPath);
             return action(reader.Cache, liveLastWriteTicks);
         }
         return ReadSaved(project, (copy, cache) => action(cache, copy.SourceLastWriteUtc.UtcDateTime.Ticks));

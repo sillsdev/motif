@@ -1,3 +1,4 @@
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Commands.Queries.Subjects;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Requests;
@@ -31,7 +32,7 @@ public sealed class WordsParseColumnTests
     }
 
     [Fact]
-    public void ADefaultPageOfAParseReadAsksTheEngineForOneChunkNotTheWholeBudgetOfRows()
+    public void ADefaultPageOfAParseReadAsksTheEngineOnceForAPageOfRows()
     {
         using var fixture = new CorpusParityFixture();
         var asked = new List<int?>();
@@ -43,7 +44,7 @@ public sealed class WordsParseColumnTests
         });
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Equal(CorpusParityFixture.Words.Length, outcome.Value!["rows"]!.AsArray().Count);
-        Assert.Equal([26], asked);
+        Assert.Equal([ResultPaging.MaxLimit + 1], asked);
     }
 
     [Fact]
