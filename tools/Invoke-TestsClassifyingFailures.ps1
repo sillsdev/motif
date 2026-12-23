@@ -9,9 +9,6 @@
   one goes into a `failing-test` issue. A failure that is not a plain failed test (a crashed host, a tooling
   regression) and more than -MaxRerun failed tests are a break, not a flake, and are not rerun.
 
-  .PARAMETER Project
-  Test projects to run, passed to test.ps1 -Project. Omit for the whole suite.
-
   .PARAMETER PullRequestBase
   Passed to test.ps1 -PullRequestBase: run the pull-request selection against this commit instead of the whole suite.
 
@@ -34,7 +31,6 @@
 [CmdletBinding()]
 param(
     [string] $Configuration = 'Release',
-    [string[]] $Project,
     [string] $RunShard,
     [string] $PullRequestBase,
     [string] $MissBase,
@@ -62,7 +58,6 @@ function Add-Summary([string[]] $Line) {
 
 $arguments = @('-NoProfile', '-File', $TestScript, '-Configuration', $Configuration, '-SkipBuild')
 $arguments += if ($PullRequestBase) { @('-PullRequestBase', $PullRequestBase) } else { @('-All') }
-if ($Project) { $arguments += @('-Project', ($Project -join ',')) }
 if ($RunShard) { $arguments += @('-RunShard', $RunShard) }
 & pwsh @arguments 2>&1 | Tee-Object -FilePath $log
 if ($LASTEXITCODE -eq 0) { exit 0 }

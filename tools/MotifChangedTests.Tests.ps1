@@ -458,6 +458,12 @@ $mapPath = Join-Path $outside 'map.json'
     Assert-True (-not $pr.Tooling -and $pr.SelectionEntries -contains 'T.NewTests+*' -and $pr.Projects['SIL.Motif.Tests.A'].Shards -eq 1) 'nested classes run, one process per project'
     $missed = Get-MotifMissedClasses -Selection $pr -FailedTest @('T.TwoTests.A', 'T.NewTests+Nested.A', 'T.UntouchedTests.A', 'T.UntouchedTests.B')
     Assert-True (($missed -join ',') -eq 'T.UntouchedTests') "only the unselected class is a miss: $($missed -join ',')"
+    # A partial part with no test of its own selects the class whose sibling part has one.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/UntouchedTests.Data.cs' "namespace T;`npublic sealed partial class UntouchedTests { static int Row; }"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m 'partial part'
+    $part = Select-MotifPullRequestTests -RepoRoot $root -Base HEAD~1 -SmokePath $prSmoke
+    Assert-True ($part.Classes.Contains('T.UntouchedTests')) "a changed partial part selects its class: $(@($part.Classes.Keys) -join ',')"
     Write-RepoFile 'tools/Some.ps1' 'x'
     Invoke-Git add -A
     Invoke-Git commit -q -m 'tooling'

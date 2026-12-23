@@ -410,7 +410,7 @@ jobs:
   linux-test:
     name: linux-test (shard ${{ matrix.shard }})
     needs: [changes, linux-build]
-    if: ${{ !cancelled() && needs.linux-build.result == 'success' && needs.linux-build.outputs.shards != '0' }}
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -571,21 +571,17 @@ jobs:
           [[ "$HERMETIC_RESULT" == success || ( "$HERMETIC_RESULT" == skipped && ( "$EVENT" == pull_request || "$EVENT" == merge_group ) ) ]] ||
             { echo "::error::linux-hermetic-test did not succeed ($HERMETIC_RESULT)"; exit 1; }
           [[ "$SHARDS" =~ ^[0-9]+$ ]] || { echo "::error::linux-build reported no shard count"; exit 1; }
-          if [[ "$SHARDS" == 0 ]]; then
-            [[ "$TEST_RESULT" == skipped ]] || { echo "::error::no shard was planned but linux-test is $TEST_RESULT"; exit 1; }
-          else
-            [[ "$TEST_RESULT" == success ]] || { echo "::error::linux-test did not succeed ($TEST_RESULT)"; exit 1; }
-          fi
+          [[ "$TEST_RESULT" == success ]] || { echo "::error::linux-test did not succeed ($TEST_RESULT)"; exit 1; }
 
       - name: Download the test run plan
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         uses: actions/download-artifact@v4
         with:
           name: test-run-plan
           path: ${{ runner.temp }}/plan
 
       - name: Download the shard results
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         uses: actions/download-artifact@v4
         with:
           pattern: shard-results-*
@@ -593,7 +589,7 @@ jobs:
 
       # Every planned run was dealt to exactly one shard, ran there, and left results; prints the test totals.
       - name: Check the shards ran every planned test run once
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         shell: pwsh
         env:
           ALL: ${{ needs.linux-build.outputs.all }}
@@ -605,7 +601,7 @@ jobs:
 
       # What the shards together wrote to disk stays within 10 MB (#2014).
       - name: Hold the run to its disk-write limit
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         shell: pwsh
         env:
           SHARDS: ${{ needs.linux-build.outputs.shards }}

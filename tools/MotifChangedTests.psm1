@@ -1135,13 +1135,16 @@ function Select-MotifPullRequestTests {
             Get-Content -LiteralPath $SmokePath | ForEach-Object Trim | Where-Object { $_ -and -not $_.StartsWith('#') }
         })
     $changedTests = @($changes | Where-Object { $_.Status -ne 'D' -and $_.Path -match '^tests/.*\.cs$' } | ForEach-Object Path)
-    # The files that can hold a wanted class: the changed test files, and those declaring a smoke or <stem>Tests class.
-    $wanted = @(@($smoke | ForEach-Object { ($_ -split '\.')[-1] }) +
+    # The files that can hold a wanted class: the changed test files, and those declaring a smoke class, a <stem>Tests class or a
+    # class a changed test file declares (a partial part with no test of its own has them in a sibling).
+    $wanted = @(@($changedTests | ForEach-Object { Get-MotifDeclaredClassEntries ((Invoke-MotifGit $RepoRoot @('show', "${Head}:$_")) -join "`n") } |
+            ForEach-Object { ($_ -replace '\+\*$' -split '\.')[-1] }) +
+        @($smoke | ForEach-Object { ($_ -split '\.')[-1] }) +
         @($changes | Where-Object { $_.Status -ne 'D' -and $_.Path -notmatch '^tests/' -and $_.Path -match '\.cs$' } |
             ForEach-Object { "$(([IO.Path]::GetFileName($_.Path) -split '\.')[0])Tests" }) |
         Where-Object { $_ -match '^\w+$' } | Sort-Object -Unique)
     $declaring = @(if ($wanted) {
-            & git -C $RepoRoot grep -l -E -e "class[[:space:]]+($($wanted -join '|'))\b" $Head -- 'tests/*.cs' 2>$null |
+            & git -C $RepoRoot grep -l -w -E -e "class[[:space:]]+($($wanted -join '|'))" $Head -- 'tests/*.cs' 2>$null |
                 ForEach-Object { $_.Substring($Head.Length + 1) }
         })
     $files = @($changedTests + $declaring | Sort-Object -Unique)
