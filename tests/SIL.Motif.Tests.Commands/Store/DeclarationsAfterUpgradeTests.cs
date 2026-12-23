@@ -180,6 +180,8 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
             "The backup made by this upgrade has them if the old store did.", note, StringComparison.Ordinal);
     }
 
+    private const string NotListed = "; a newer report of this Trial does not list it";
+
     [Fact]
     public void LossesDeclaredAfterATrialInTheOlderShapeAreReadFromEveryReportOfIt()
     {
@@ -196,13 +198,13 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
         OpenCurrent();
 
         var blocks = Blocks(Assert.Single(Notes()));
-        Assert.Equal(["kwanza"], blocks[Losses + "Declared later on 2026-03-02. Trial of 2026-03-01."]);
-        Assert.Equal(["pili"], blocks[Losses + "Declared later on 2026-03-03. Trial of 2026-03-01."]);
+        Assert.Equal(["kwanza"], blocks[Losses + "Declared later on 2026-03-02" + NotListed + ". Trial of 2026-03-01."]);
+        Assert.Equal(["pili"], blocks[Losses + "Declared later on 2026-03-03" + NotListed + ". Trial of 2026-03-01."]);
         Assert.Equal(2, blocks.Count);
     }
 
     [Fact]
-    public void AListThatNewerLaterDeclarationsReplacedDoesNotComeBack()
+    public void AnOlderLossListStaysWhenANewerReportDeclaredOnlyAnotherKind()
     {
         Create(Store, Project);
         using (var old = Open(Store))
@@ -210,16 +212,37 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
             Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", Input("p-open"));
             Saved(old, "r1", "t1", "p-open", "2026-03-02T10:00:00Z", AfterTrial(["zamani"], "2026-03-02T10:00:00Z"));
             Report(old, "r2", "t1", "p-open", "2026-03-03T10:00:00Z", Later(TrialDeclarationKinds.ExpectedCapped, "refu"));
-            // Withdrawing everything leaves a newest report with no list at all.
+        }
+
+        OpenCurrent();
+
+        var blocks = Blocks(Assert.Single(Notes()));
+        Assert.Equal(["zamani"], blocks[Losses + "Declared later on 2026-03-02" + NotListed + ". Trial of 2026-03-01."]);
+        Assert.Equal(2, blocks.Count);
+    }
+
+    [Fact]
+    public void AListThatANewerLaterLossListReplacedOrWithdrewDoesNotComeBack()
+    {
+        Create(Store, Project);
+        using (var old = Open(Store))
+        {
+            Trial(old, "t1", "p-open", "2026-03-01T09:00:00Z", Input("p-open"));
+            Saved(old, "r1", "t1", "p-open", "2026-03-02T10:00:00Z", AfterTrial(["zamani"], "2026-03-02T10:00:00Z"));
+            Report(old, "r2", "t1", "p-open", "2026-03-03T10:00:00Z", Later(TrialDeclarationKinds.Loss, "mpya"));
             Trial(old, "t2", "p-open", "2026-03-04T09:00:00Z", Input("p-open"));
-            Report(old, "r3", "t2", "p-open", "2026-03-04T10:00:00Z", Later(TrialDeclarationKinds.Loss, "withdrawn"));
-            Report(old, "r4", "t2", "p-open", "2026-03-05T10:00:00Z");
+            Saved(old, "r3", "t2", "p-open", "2026-03-04T10:00:00Z", AfterTrial(["futwa"], "2026-03-04T10:00:00Z"));
+            Report(old, "r4", "t2", "p-open", "2026-03-05T10:00:00Z", Later(TrialDeclarationKinds.Loss));
+            // Withdrawing everything leaves a newest report with no list at all.
+            Trial(old, "t3", "p-open", "2026-03-06T09:00:00Z", Input("p-open"));
+            Report(old, "r5", "t3", "p-open", "2026-03-06T10:00:00Z", Later(TrialDeclarationKinds.Loss, "withdrawn"));
+            Report(old, "r6", "t3", "p-open", "2026-03-07T10:00:00Z");
         }
 
         OpenCurrent();
 
         var block = Assert.Single(Blocks(Assert.Single(Notes())));
-        Assert.Equal(["refu"], block.Value);
+        Assert.Equal(["mpya"], block.Value);
     }
 
     [Fact]
@@ -306,7 +329,10 @@ public sealed class DeclarationsAfterUpgradeTests : IDisposable
 
         var note = Assert.Single(Notes());
         Assert.Contains("(job t1) could not be read", note, StringComparison.Ordinal);
-        Assert.Empty(Blocks(note));
+        var block = Assert.Single(Blocks(note));
+        Assert.Equal(Losses + "Declared later on 2026-03-02; a newer report of this Trial could not be read. " +
+            "Trial of 2026-03-01.", block.Key);
+        Assert.Equal(["zamani"], block.Value);
     }
 
     [Fact]

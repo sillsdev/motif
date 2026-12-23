@@ -146,7 +146,7 @@ internal static class StoreCarryDeclarations
         }
     }
 
-    // Newest first: later lists are the newest report's; older own after-Trial losses stand until replaced.
+    // Newest first: only a later loss list takes back an older report's own after-Trial losses.
     private static void ReadReports(SqliteConnection target, Carry carry)
     {
         if (!Columns(target, "ReviewReports").Contains("TrialJobId")) return;
@@ -163,11 +163,17 @@ internal static class StoreCarryDeclarations
         using var reader = command.ExecuteReader();
         string? last = null;
         var replaced = false;
+        var readable = false;
+        var listed = new HashSet<string>(StringComparer.Ordinal);
         while (reader.Read())
         {
             var job = reader.GetString(0);
             var newest = job != last;
-            if (newest) replaced = false;
+            if (newest)
+            {
+                replaced = readable = false;
+                listed.Clear();
+            }
             last = job;
             var proposal = reader.GetString(1);
             var date = carry.TrialDates.TryGetValue(job, out var queued) ? queued : Date(reader.GetString(2));
@@ -183,20 +189,25 @@ internal static class StoreCarryDeclarations
                     : root[0].Deserialize<IReadOnlyList<TrialLaterDeclaration>>(ReviewJson.Options);
                 var losses = root[1].ValueKind == JsonValueKind.Null ? null
                     : root[1].Deserialize<TrialLossDeclarations>(ReviewJson.Options);
-                if (later is not null && newest)
+                // Why a list is carried although a newer report of the Trial exists.
+                var passedOver = newest ? ""
+                    : readable ? "; a newer report of this Trial does not list it"
+                    : "; a newer report of this Trial could not be read";
+                if (later is not null && !readable)
                     foreach (var item in later)
                         carry.For(proposal).Add(item.Kind, item.Lines,
-                            $"Declared later by {item.DeclaredBy} on {Date(item.DeclaredUtc)}", date);
-                if (later is null && !replaced && losses is { AfterTrial.Count: > 0 })
-                    carry.For(proposal).Add(TrialDeclarationKinds.Loss, losses.AfterTrial,
-                        $"Declared later on {Date(losses.DeclaredUtc)}", date);
+                            $"Declared later by {item.DeclaredBy} on {Date(item.DeclaredUtc)}{passedOver}", date);
+                if (later is null && !replaced && losses is not null)
+                    foreach (var line in losses.AfterTrial)
+                        carry.For(proposal).Add(TrialDeclarationKinds.Loss, [line],
+                            $"Declared later on {Date(losses.DeclaredUtc)}{(listed.Contains(line) ? "" : passedOver)}", date);
                 if (found) AddStartLists(carry.For(proposal), root, later, losses, date);
-                replaced |= later is not null;
+                replaced |= later?.Any(item => item.Kind == TrialDeclarationKinds.Loss) == true;
+                listed.UnionWith(losses?.AfterTrial ?? []);
+                readable = true;
             }
             catch (Exception exception) when (IsUnreadable(exception))
             {
-                // What it replaced is unknown, so nothing older is taken as still declared.
-                replaced = true;
                 carry.Unreadable(proposal, job, date);
             }
         }
