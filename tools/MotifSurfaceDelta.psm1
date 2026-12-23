@@ -15,6 +15,8 @@ $script:SurfaceDirs = @(
     'tests/SIL.Motif.Tests.Mcp/Golden'
 )
 
+$script:CommandList = 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+
 $script:Categories = [ordered]@{
     'verb'    = 'CLI verbs'
     'flag'    = 'CLI flags'
@@ -72,7 +74,7 @@ function Get-Surface {
         if ($LASTEXITCODE -ne 0) { throw 'tar could not unpack the git archive.' }
 
         # Verbs and flags: each line is "<verb>: <usage> OR <usage>".
-        $commandList = Join-Path $root 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+        $commandList = Join-Path $root $script:CommandList
         if (Test-Path $commandList) {
             foreach ($line in Get-Content -LiteralPath $commandList -Encoding UTF8) {
                 $verb, $usage = $line -split ': ', 2
@@ -135,6 +137,12 @@ function Get-SurfaceDelta {
     [CmdletBinding()]
     param([string] $Repo = '.', [Parameter(Mandatory)] [string] $Base, [Parameter(Mandatory)] [string] $Head)
 
+    # A ref without the command list has no readable verbs, so every verb would show as added or removed.
+    foreach ($ref in $Base, $Head) {
+        if (@(Invoke-SurfaceGit $Repo @('ls-tree', '--name-only', $ref, '--', $script:CommandList)).Count -eq 0) {
+            return [pscustomobject]@{ Base = $Base; Head = $Head; Comparable = $false; Added = @(); Removed = @(); Net = 0 }
+        }
+    }
     $baseSet = Get-Surface -Repo $Repo -Ref $Base
     $headSet = Get-Surface -Repo $Repo -Ref $Head
     $added = @($headSet | Where-Object { -not $baseSet.Contains($_) } | Sort-Object)
@@ -142,6 +150,7 @@ function Get-SurfaceDelta {
     [pscustomobject]@{
         Base    = $Base
         Head    = $Head
+        Comparable = $true
         Added   = $added
         Removed = $removed
         Net     = $added.Count - $removed.Count
@@ -157,6 +166,10 @@ function Format-SurfaceDelta {
     [void] $sb.AppendLine($Marker)
     [void] $sb.AppendLine('## API surface delta')
     [void] $sb.AppendLine()
+    if (-not $Delta.Comparable) {
+        [void] $sb.AppendLine('The surface cannot be compared: one side has the old layout, without Golden/commands.txt.')
+        return $sb.ToString()
+    }
     if ($Delta.Added.Count -eq 0 -and $Delta.Removed.Count -eq 0) {
         [void] $sb.AppendLine('No surface change.')
         return $sb.ToString()
