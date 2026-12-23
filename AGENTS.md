@@ -75,7 +75,7 @@ two). `./test.ps1 -Project <name>` (with or without `-Filter`; a comma-separated
 references through `./build.ps1 -Project <name>`; the runtime interface gate separately builds
 `tools/SampleProjects` outside that reference graph to generate disposable probe projects. It skips the
 tooling regression scripts, which a run without `-Project` still runs.
-`build.ps1` ends at once, saying so, when nothing it reads has changed since its last pass and the files it left in `bin/<Configuration>` and the restore results are as it left them: sources (a touched file counts), project files, tools, SDK, pins, switches and the environment variables MSBuild and the scripts read. Otherwise it still skips each gate (grammar guard, the hygiene gates, restore, compile, interface gate) whose inputs and outputs match that gate's last pass. Stamps are under `bin/.cache/gate-stamps`; a developer's build uses them by default, CI does not, `-Force` or `MOTIF_GATE_STAMPS=0` runs everything, and a failed run or a tree edited during it leaves no stamp. So a repeat `./test.ps1 -Project A,B` costs no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
+`build.ps1` ends at once, saying so, when nothing it reads has changed since its last pass and the files it left in `bin/<Configuration>` and the restore results are as it left them: sources (a touched file counts, and so does an ignored file under the source folders), project files, tools, SDK, pins, switches and the environment variables MSBuild and the scripts read. Otherwise it still skips each gate (grammar guard, the hygiene gates, restore, compile, interface gate) whose inputs and outputs match that gate's last pass. Stamps are under `bin/.cache/gate-stamps`; a developer's build uses them by default, CI does not, `-Force` or `MOTIF_GATE_STAMPS=0` runs everything, and a failed run or a tree edited during it leaves no stamp. So a repeat `./test.ps1 -Project A,B` costs no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 A local Debug build carries no commit sha in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
 Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold once.
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project
@@ -203,8 +203,9 @@ Both scripts keep caller-selected values and otherwise set `MSBUILDDISABLENODERE
 that builds, compiles through a compiler server instead. A developer's Debug build leaves it running: one per
 user, compiler and CPU priority (so a
 `stile run` class has its own), shared by every worktree, gone after ten idle minutes, with workstation GC that conserves
-memory (`DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=9`; a caller's values win). It lives on in the scope of
-the run that started it, so that run's memory cap covers it. CI, a Release build, and a machine with under
+memory (`DOTNET_gcServer=0`, `DOTNET_GCConserveMemory=9`; a caller's values win). Only a run that compiles starts one.
+The server lives under the memory cap of the run that started it, also while it compiles for other runs, and ends when
+that run is stopped; a build that loses it compiles without it. CI, a Release build, and a machine with under
 6 GiB available and no such server use a server per build, on a pipe named for the worktree and the build,
 stopped when the build ends; the next build in the worktree stops one a killed build left. A caller who sets
 `UseSharedCompilation` or `SharedCompilationId` decides instead. While holding the lock, they

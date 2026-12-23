@@ -14,7 +14,7 @@ release validation pass it (or shard flags) explicitly, and a developer machine 
 ./test.ps1 -AllHere "<reason>"        # everything on this machine anyway
 ```
 
-Under a worker wrapper: `mrun <worktree> test -- pwsh ./test.ps1`, then `MRUN_STRICT=1 pwsh ./build.ps1` for the final strict build.
+Under a worker wrapper: `mrun <worktree> test -- pwsh ./test.ps1`, then `pwsh ./build.ps1 -Force` for the final build of every gate.
 
 ## What is selected
 

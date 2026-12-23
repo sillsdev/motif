@@ -88,6 +88,34 @@ finally {
     $env:CI = $savedCi
 }
 
+# Starting the server leaves the caller's variables as they were: an unset one stays unset.
+$fakeSdk = Join-Path ([IO.Path]::GetTempPath()) ('motif-fake-sdk-' + [guid]::NewGuid().ToString('N'))
+$savedServerVariables = @{}
+foreach ($name in 'DOTNET_GCConserveMemory', 'DOTNET_gcServer') {
+    $savedServerVariables[$name] = [Environment]::GetEnvironmentVariable($name)
+    Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue
+}
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $fakeSdk '1.0.0/Roslyn/bincore') | Out-Null
+    Set-Content -LiteralPath (Join-Path $fakeSdk '1.0.0/Roslyn/bincore/csc.dll') -Value ''
+    $global:MotifFakeSdk = $fakeSdk
+    function global:dotnet { if ($args[0] -eq '--version') { '1.0.0' } elseif ($args[0] -eq '--list-sdks') { "1.0.0 [$global:MotifFakeSdk]" }; $global:LASTEXITCODE = 0 }
+    Import-Module (Join-Path $PSScriptRoot 'MotifProcessHygiene.psm1') -Force
+    Start-MotifCompilerServer -PipeName 'motif-warm-000000000000'
+    foreach ($name in $savedServerVariables.Keys) {
+        Assert-True (-not (Test-Path -LiteralPath "Env:$name")) "Starting the server left $name set."
+    }
+}
+finally {
+    Remove-Item -LiteralPath Function:\dotnet -ErrorAction SilentlyContinue
+    Remove-Variable -Name MotifFakeSdk -Scope Global -ErrorAction SilentlyContinue
+    foreach ($name in $savedServerVariables.Keys) {
+        if ($null -ne $savedServerVariables[$name]) { [Environment]::SetEnvironmentVariable($name, $savedServerVariables[$name]) }
+    }
+    Remove-Item -LiteralPath $fakeSdk -Recurse -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $PSScriptRoot 'MotifProcessHygiene.psm1') -Force
+}
+
 function Test-ProcessAlive {
     param([int] $ProcessId)
     try {
