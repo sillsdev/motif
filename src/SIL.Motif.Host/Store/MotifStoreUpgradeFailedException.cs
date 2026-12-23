@@ -10,6 +10,9 @@ namespace SIL.Motif.Host.Store;
 /// </remarks>
 public sealed class MotifStoreUpgradeFailedException : IOException
 {
+    /// <summary>The disk has too little free space; nothing was started.</summary>
+    public const string SpaceStep = "disk-space";
+
     /// <summary>The backup could not be taken or did not verify; nothing was changed.</summary>
     public const string BackupStep = "backup";
 
@@ -37,7 +40,7 @@ public sealed class MotifStoreUpgradeFailedException : IOException
     /// <summary>The store that was being upgraded.</summary>
     public string StorePath { get; }
 
-    /// <summary>Where it failed: <see cref="BackupStep"/>, <see cref="BuildStep"/> or <see cref="SwapStep"/>.</summary>
+    /// <summary>Where it failed: one of the step constants above.</summary>
     public string Step { get; }
 
     /// <summary>The schema the store was at.</summary>
@@ -52,6 +55,7 @@ public sealed class MotifStoreUpgradeFailedException : IOException
     private static string Describe(string storePath, string step, int from, int to, StoreSafetyBackup? backup, Exception cause)
     {
         var name = Path.GetFileName(storePath);
+        if (step == SpaceStep) return StoreUpgradeMessages.Format("UpgradeFailedSpace", name, from, to, cause.Message);
         if (backup is null)
             return StoreUpgradeMessages.Format("UpgradeFailedNoBackup", name, from, to, cause.Message);
         return StoreUpgradeMessages.Format(step == SwapStep ? "UpgradeFailedSwap" : step == ReopenStep ? "UpgradeFailedReopen" : "UpgradeFailedBuild",

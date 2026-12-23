@@ -198,7 +198,10 @@ public sealed partial class MotifDatabase : IDisposable
     private static void RefuseOlderStoreWithoutLease(string path, string name)
     {
         if (File.Exists(path + ".use.lock") || !File.Exists(path)) return;
-        var schema = ReadStoreFileFacts(path).SchemaVersion;
+        int schema;
+        try { schema = ReadStoreFileFacts(path).SchemaVersion; }
+        // What cannot be inspected is left to the missing-lock refusal that follows.
+        catch (Exception exception) when (exception is IOException or InvalidDataException) { return; }
         if (schema > 0 && schema < MotifSchema.CurrentSchema) throw NeedsUpgrade(path, name, schema);
     }
 

@@ -258,6 +258,24 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
     }
 
     [Fact]
+    public void AnUpgradeThatDoesNotFitOnTheDiskIsRefusedBeforeItStarts()
+    {
+        Create(Store, Project);
+        StoreFiles.Quiesce(Store);
+        var before = File.ReadAllBytes(Store);
+        MotifStoreUpgradeFailedException refused;
+        using (MotifSqliteStore.FreeSpaceHook.Set(() => 1024))
+            refused = Assert.Throws<MotifStoreUpgradeFailedException>(OpenCurrent);
+
+        Assert.Equal(MotifStoreUpgradeFailedException.SpaceStep, refused.Step);
+        Assert.Contains("MB free", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("motif open", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(Store));
+        Assert.False(File.Exists(Store + ".rebuilding"));
+        Assert.Empty(CopyFolders());
+    }
+
+    [Fact]
     public void ATableIsDroppedOnlyAfterSomeoneDecidedWhetherAPersonWritesIt()
     {
         // Listing a table here is that decision; a person's writing is otherwise deleted by the next schema change.
