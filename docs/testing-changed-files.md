@@ -23,8 +23,8 @@ Under a worker wrapper: `mrun <worktree> test -- pwsh ./test.ps1`, then `MRUN_ST
 
 On a developer machine, never without `-AllHere`: full runs belong to CI.
 
-CI tests every pull-request push that reaches code, drafts included (the Ubuntu gate runs the test projects the diff
-reaches), and the merge queue runs the full suite. Locally, run the test classes you changed, the closest related ones and
+CI tests every pull-request push that reaches code, drafts included (a small set, see What a pull request runs), and the
+merge queue runs the full suite. Locally, run the test classes you changed, the closest related ones and
 `./build.ps1 -HygieneOnly`, then push a draft pull request. It may land, through the merge queue only, once it is reviewed
 and every check that ran on its exact head commit is green.
 
@@ -41,6 +41,23 @@ When `CI` lifts this it says so. These still run:
 The selection trusts the map. When a change reaches tests through something the map cannot see (a store or schema upgrade,
 a shared test helper, the test framework or runner, build or CI files), CI is what proves it: push and read it.
 
+## What a pull request runs
+
+CI plans a pull request with `test.ps1 -PullRequestBase <base sha>`, which reads no coverage map. It runs:
+
+- every test class declared in a changed or added test file;
+- `FooTests` for a changed source file `Foo.cs` (or `Foo.Part.cs`), by name alone;
+- the smoke set, `tests/test-smoke-classes.txt`;
+- the tooling tests, when a file under `tools/`, `.stile/` or `.github/workflows/`, or any PowerShell or shell script, changed.
+
+It takes one shard, or two for a large selection, one process per test project. The label `full-tests` asks for the full
+suite instead: use it for a risky change such as the store schema or shared test code. Nothing selects the full suite by
+itself. A label added after the push takes effect on the next push or "Re-run all jobs".
+
+The set is small on purpose and misses failures: the merge queue's full suite, once per change, is the gate. When a
+merge-queue shard fails a class the pull-request set leaves out, the shard's step summary has one line,
+`Pull-request selection miss: <classes> ...`, so the miss rate can be counted.
+
 ## The local cap
 
 Outside CI, a selection above 1000 recorded test-seconds, the full-suite fallback included, is cut. Every test class
@@ -56,6 +73,8 @@ and records `capped` with `fullCheck: false` in its run receipt. Its exit code s
 gate is CI on the pull request and the merge queue. A capped full-suite selection still runs the tooling regressions.
 
 ## The map
+
+Only local runs read the map; CI's pull requests and merge queue do not. Its nightly build costs about 4 job-hours of CI.
 
 `test.ps1` never silently runs less than it should. It reads the newest map for an ancestor of HEAD, no more than
 `-MaxMapAge` commits (default 200) behind, from `motif-test-map/` inside the clone's common git directory

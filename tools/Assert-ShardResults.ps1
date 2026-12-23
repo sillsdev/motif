@@ -7,7 +7,7 @@
   aggregate job downloads each shard's results folder into a folder of its own under -ResultsDirectory and calls this. It checks:
   every shard 0..shards-1 reported once; each shard ran the runs the plan dealt it; the shards together hold every planned run
   exactly once; and each run has at least one TRX result under its shard. It prints the totals so a run can be compared with the
-  single-job count. A selection that holds no test run needs no shards: pass a plan whose shards is 0.
+  single-job count.
 
   .PARAMETER PlanPath
   The plan JSON test.ps1 -PlanShards wrote.

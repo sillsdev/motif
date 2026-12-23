@@ -148,11 +148,12 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+      pull-requests: read
     outputs:
       shards: ${{ steps.plan.outputs.shards }}
       matrix: ${{ steps.plan.outputs.matrix }}
-      all: ${{ steps.affected.outputs.all || 'true' }}
-      projects: ${{ steps.affected.outputs.projects }}
+      all: ${{ steps.selection.outputs.all || 'true' }}
+      base: ${{ steps.selection.outputs.base }}
       cost_figures: ${{ steps.cost.outputs.figures }}
     env:
       MSBUILDDISABLENODEREUSE: '1'
@@ -230,14 +231,26 @@ jobs:
           path: ${{ runner.temp }}/sil-icu/linux-x64/debs
           key: sil-icu-debs-linux-x64-${{ hashFiles('tools/icu-payload.json', 'tools/stage-sil-icu.sh') }}
 
-      # A pull request runs only the test projects its diff can reach through the project reference graph; the merge queue and
-      # every other event run the whole suite (this step is skipped, so its outputs are empty). The step falls back to the
-      # whole suite on any file it cannot place or any failure to map.
-      - name: Select affected test projects (pull request)
-        id: affected
+      # A pull request runs the test classes its diff changes or is named after, plus a smoke set (test.ps1 -PullRequestBase);
+      # the merge queue and every other event run the whole suite. The label `full-tests` asks a pull request for the whole
+      # suite; it is read from the API, so a re-run of the jobs sees a label added after the push.
+      - name: Choose the pull-request or full test run
+        id: selection
         if: github.event_name == 'pull_request'
-        shell: pwsh
-        run: ./tools/Select-AffectedTestProjects.ps1 -Base '${{ github.event.pull_request.base.sha }}' -Head HEAD -GitHubOutput
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name')
+          if grep -qx full-tests <<< "$labels"; then
+            echo "The full-tests label asks for the full suite."
+          else
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
+            echo "all=false" >> "$GITHUB_OUTPUT"
+          fi
 
       # The Release build is the hermetic check: it compiles once, with a read-only HOME, so no second Debug compile is needed.
       # The hygiene gates run in linux-checks and the nightly adds a read-only-home test run (linux-hermetic-test).
@@ -253,30 +266,21 @@ jobs:
           path: .tmp/pangloss
           key: pangloss-linux-x64-${{ hashFiles('pangloss-release.json') }}
 
-      # Deals the test runs among the shards and proves the deal covers every run once (test.ps1 throws if not). A pull request
-      # that reaches no test project needs no shard: shards is 0 and the aggregate accepts that only then.
+      # Deals the test runs among the shards and proves the deal covers every run once (test.ps1 throws if not).
       - name: Plan the test shards
         id: plan
         shell: pwsh
         env:
-          AFFECTED_ALL: ${{ steps.affected.outputs.all }}
-          AFFECTED_PROJECTS: ${{ steps.affected.outputs.projects }}
+          PULL_REQUEST_BASE: ${{ steps.selection.outputs.base }}
         run: |
-          $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
           $planPath = Join-Path $env:RUNNER_TEMP 'test-run-plan.json'
-          if ($env:AFFECTED_ALL -eq 'false' -and $projects.Count -eq 0) {
-            Write-Host 'The diff reaches no test project; no shard runs.'
-            '{"shards":0,"runs":[],"partition":[]}' | Set-Content -LiteralPath $planPath
-          }
-          else {
-            $arguments = @{ Configuration = 'Release'; SkipBuild = $true; All = $true; PlanShards = [int] $env:TEST_SHARDS_MAX; PlanPath = $planPath }
-            if ($projects.Count -gt 0) { $arguments.Project = $projects -join ',' }
-            ./test.ps1 @arguments
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          $arguments = @{ Configuration = 'Release'; SkipBuild = $true; PlanShards = [int] $env:TEST_SHARDS_MAX; PlanPath = $planPath }
+          if ($env:PULL_REQUEST_BASE) { $arguments.PullRequestBase = $env:PULL_REQUEST_BASE } else { $arguments.All = $true }
+          ./test.ps1 @arguments
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $shards = [int] (Get-Content -LiteralPath $planPath -Raw | ConvertFrom-Json).shards
           "shards=$shards" >> $env:GITHUB_OUTPUT
-          "matrix=[$((0..($shards - 1) | Where-Object { $shards -gt 0 }) -join ',')]" >> $env:GITHUB_OUTPUT
+          "matrix=[$((0..($shards - 1)) -join ',')]" >> $env:GITHUB_OUTPUT
 
       - name: Measure the build output
         id: cost
@@ -413,7 +417,7 @@ jobs:
   linux-test:
     name: linux-test (shard ${{ matrix.shard }})
     needs: [changes, linux-build]
-    if: ${{ !cancelled() && needs.linux-build.result == 'success' && needs.linux-build.outputs.shards != '0' }}
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -448,10 +452,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FILE_ISSUES: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
           FILE_BROKEN: ${{ github.event_name == 'schedule' }}
-          AFFECTED_PROJECTS: ${{ needs.linux-build.outputs.projects }}
+          PULL_REQUEST_BASE: ${{ needs.linux-build.outputs.base }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          $projects = @($env:AFFECTED_PROJECTS -split ',' | Where-Object { $_ })
-          ./tools/Invoke-TestsClassifyingFailures.ps1 -Configuration Release -Project $projects -RunShard $env:RUN_SHARD -FileIssues:($env:FILE_ISSUES -eq 'true') -FileBroken:($env:FILE_BROKEN -eq 'true')
+          ./tools/Invoke-TestsClassifyingFailures.ps1 -Configuration Release -PullRequestBase $env:PULL_REQUEST_BASE -MissBase $env:QUEUE_BASE -RunShard $env:RUN_SHARD -FileIssues:($env:FILE_ISSUES -eq 'true') -FileBroken:($env:FILE_BROKEN -eq 'true')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Check the grammar-data worktree
@@ -574,21 +578,17 @@ jobs:
           [[ "$HERMETIC_RESULT" == success || ( "$HERMETIC_RESULT" == skipped && ( "$EVENT" == pull_request || "$EVENT" == merge_group ) ) ]] ||
             { echo "::error::linux-hermetic-test did not succeed ($HERMETIC_RESULT)"; exit 1; }
           [[ "$SHARDS" =~ ^[0-9]+$ ]] || { echo "::error::linux-build reported no shard count"; exit 1; }
-          if [[ "$SHARDS" == 0 ]]; then
-            [[ "$TEST_RESULT" == skipped ]] || { echo "::error::no shard was planned but linux-test is $TEST_RESULT"; exit 1; }
-          else
-            [[ "$TEST_RESULT" == success ]] || { echo "::error::linux-test did not succeed ($TEST_RESULT)"; exit 1; }
-          fi
+          [[ "$TEST_RESULT" == success ]] || { echo "::error::linux-test did not succeed ($TEST_RESULT)"; exit 1; }
 
       - name: Download the test run plan
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         uses: actions/download-artifact@v4
         with:
           name: test-run-plan
           path: ${{ runner.temp }}/plan
 
       - name: Download the shard results
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         uses: actions/download-artifact@v4
         with:
           pattern: shard-results-*
@@ -596,7 +596,7 @@ jobs:
 
       # Every planned run was dealt to exactly one shard, ran there, and left results; prints the test totals.
       - name: Check the shards ran every planned test run once
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
+        if: env.CODE != 'false'
         shell: pwsh
         env:
           ALL: ${{ needs.linux-build.outputs.all }}
@@ -617,7 +617,7 @@ jobs:
   cost-report:
     name: cost-report (does not gate)
     needs: [changes, linux-build, linux-test]
-    if: ${{ !cancelled() && needs.linux-build.result == 'success' && needs.linux-build.outputs.shards != '0' }}
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     continue-on-error: true

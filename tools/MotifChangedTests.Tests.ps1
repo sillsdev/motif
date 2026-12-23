@@ -439,6 +439,40 @@ $mapPath = Join-Path $outside 'map.json'
     Remove-Item (Join-Path $root 'tests/SIL.Motif.Tests.A/NewTests.cs')
     Invoke-Git checkout -q -- .
 
+    # A pull request in CI: changed test classes, classes named after changed sources and smoke.
+    $prSmoke = Join-Path $outside 'pr-smoke.txt'
+    Set-Content -LiteralPath $prSmoke -Value @('# smoke', 'T.SmokeTests')
+    Invoke-Git checkout -q -b pr
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/SmokeTests.cs' "namespace T;`npublic sealed class SmokeTests { [Fact] public void A() {} }"
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/TwoTests.cs' "namespace T;`npublic sealed class TwoTests { [Fact] public void A() {} }"
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/UntouchedTests.cs' "namespace T;`npublic sealed class UntouchedTests { [Fact] public void A() {} }"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m 'pr base'
+    $prBase = (& git -C $root rev-parse HEAD).Trim()
+    Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Two.Partial.cs') -Value 'class Two {}'
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/NewTests.cs' "namespace T;`npublic sealed class NewTests { [Fact] public void A() {} }`nsealed class FakeOne {}"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m 'pr'
+    $pr = Select-MotifPullRequestTests -RepoRoot $root -Base $prBase -SmokePath $prSmoke -WeightsPath $capWeights
+    Assert-True ((@($pr.Classes.Keys | Sort-Object) -join ',') -eq 'T.NewTests,T.SmokeTests,T.TwoTests') "pull request selection: $(@($pr.Classes.Keys) -join ',')"
+    Assert-True (-not $pr.Tooling -and $pr.SelectionEntries -contains 'T.NewTests+*' -and $pr.Projects['SIL.Motif.Tests.A'].Shards -eq 1) 'nested classes run, one process per project'
+    $missed = Get-MotifMissedClasses -Selection $pr -FailedTest @('T.TwoTests.A', 'T.NewTests+Nested.A', 'T.UntouchedTests.A', 'T.UntouchedTests.B')
+    Assert-True (($missed -join ',') -eq 'T.UntouchedTests') "only the unselected class is a miss: $($missed -join ',')"
+    # A partial part with no test of its own selects the class whose sibling part has one.
+    Write-RepoFile 'tests/SIL.Motif.Tests.A/UntouchedTests.Data.cs' "namespace T;`npublic sealed partial class UntouchedTests { static int Row; }"
+    Invoke-Git add -A
+    Invoke-Git commit -q -m 'partial part'
+    $part = Select-MotifPullRequestTests -RepoRoot $root -Base HEAD~1 -SmokePath $prSmoke
+    Assert-True ($part.Classes.Contains('T.UntouchedTests')) "a changed partial part selects its class: $(@($part.Classes.Keys) -join ',')"
+    Write-RepoFile 'tools/Some.ps1' 'x'
+    Invoke-Git add -A
+    Invoke-Git commit -q -m 'tooling'
+    Assert-True ((Select-MotifPullRequestTests -RepoRoot $root -Base $prBase -SmokePath $prSmoke).Tooling) 'a changed tool runs the tooling regressions'
+    Set-Content -LiteralPath $prSmoke -Value 'T.GoneTests'
+    $gone = try { Select-MotifPullRequestTests -RepoRoot $root -Base $prBase -SmokePath $prSmoke; '' } catch { $_.Exception.Message }
+    Assert-True ($gone -match 'T\.GoneTests') "a smoke class that no longer exists fails the run: $gone"
+    Invoke-Git checkout -q main
+
     # A new nested class of a changed test class runs even when the cap cuts.
     Write-RepoFile 'tests/SIL.Motif.Tests.A/OneTests.cs' "namespace T;`nclass OneTests {`n    [Fact] public void A() {}`n    public sealed class NewNested { [Fact] public void B() {} }`n}"
     Add-Content -LiteralPath (Join-Path $root 'src/SIL.Motif.A/Two.cs') -Value '// edit'

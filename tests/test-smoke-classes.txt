@@ -1,7 +1,14 @@
-# Classes -Changed always runs: fast, broad coverage, one or two per test project.
-SIL.Motif.Tests.Retirement.RedundantZeroAffixRecipeAcceptanceTests
-SIL.Motif.Tests.Cli.WarningsArgvTests
-SIL.Motif.Tests.Mcp.EditPhonemeAcceptanceTests
+# Always run, by every pull request in CI and by -Changed: one project load, one Trial, one Apply, one query and the CLI's
+# start, about 60 recorded test-seconds together; then the guards over the whole product surface (refusal codes, help, MCP
+# tools and exposure, Apply admission), about 6 more, which break from edits no name match finds. Keep the set short.
+SIL.Motif.Tests.Host.BaselineScratchFactoryTests
 SIL.Motif.Tests.Jobs.TrialAtomicCompletionProjectionTests
-SIL.Motif.Tests.Worker.BaselineDryRunIntegrationTests
-SIL.Motif.Tests.Generator.Slice3GeneratedFilesAreUpToDateTests
+SIL.Motif.Tests.Commands.ApplyProposalTests
+SIL.Motif.Tests.Commands.Queries.SubjectQueryTests
+SIL.Motif.Tests.Cli.WarningsArgvTests
+SIL.Motif.Tests.Commands.RefusalCodeRegistryTests
+SIL.Motif.Tests.Cli.HelpCatalogTests
+SIL.Motif.Tests.Cli.HelpCommandTests
+SIL.Motif.Tests.Mcp.ToolSurfaceTests
+SIL.Motif.Tests.Mcp.ExposurePolicyTests
+SIL.Motif.Tests.Commands.ApplyAdmissionArchitectureTests
