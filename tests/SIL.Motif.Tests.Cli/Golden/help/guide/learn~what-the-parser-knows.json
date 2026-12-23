@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "learn/what-the-parser-knows",
-  "slug": "learn/what-the-parser-knows",
-  "title": "What the parser knows",
-  "description": "A parser is literal. It sees the word you give it and searches using the lexicon, grammar, character information, and limits in the current Baseline. It does not know what you meant or guess a missing entry from the conversation.",
-  "url": "https://motif-docs.pages.dev/learn/what-the-parser-knows/"
-}

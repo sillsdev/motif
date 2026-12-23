@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "replace-a-pending-change",
-  "slug": "replace-a-pending-change",
-  "title": "Replace a Pending Change",
-  "description": "Read the pending changes with show, take the old change out with remove-pending-change, then stage the new one. Removing a change affects staging only and does not reverse an applied Proposal.",
-  "url": "https://motif-docs.pages.dev/guide/replace-a-pending-change/"
-}

@@ -1,4 +1,6 @@
-import { access } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { access, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { syncSiteContent } from './sync-core.mjs';
@@ -45,11 +47,27 @@ function productionArguments(argv) {
 	return result;
 }
 
+// The released Help of the CLI that ./build.ps1 built, with the worker root redirected away from the user's own.
+async function exportBuiltHelp() {
+	helpExportScratch = await mkdtemp(path.join(os.tmpdir(), 'motif-site-help-'));
+	const cli = path.join(repository, 'bin', 'Debug', process.platform === 'win32' ? 'motif.exe' : 'motif');
+	const env = { ...process.env, MOTIF_WORKER_ROOT: path.join(helpExportScratch, 'worker') };
+	delete env.MOTIF_DEVELOPER_COMMANDS;
+	delete env.MOTIF_AUTONOMOUS;
+	const exportPath = path.join(helpExportScratch, 'help-export.json');
+	try {
+		await writeFile(exportPath, execFileSync(cli, ['help', '--all', '--json'], { env, maxBuffer: 64 * 1024 * 1024 }));
+	} catch (error) {
+		throw new Error('Run ./build.ps1 first or pass --help-export: ' + error.message);
+	}
+	return exportPath;
+}
+
 const argv = productionArguments(process.argv.slice(2));
 const production = validateProductionSyncArguments(argv, { repository, site });
 const fixtureRoot = path.join(site, 'fixtures');
 let helpExportPath;
-let helpRoot;
+let helpExportScratch;
 let samplesRoot;
 let samplesOut;
 let docsRoot;
@@ -57,18 +75,13 @@ let apiXmlPath;
 
 if (production) {
 	helpExportPath = production.helpExport;
-	helpRoot = production.helpRoot;
 	samplesRoot = production.samplesRoot;
 	samplesOut = production.samplesOut;
 	docsRoot = production.docsRoot;
 	apiXmlPath = production.apiXml;
-	await validateProductionHelpExport(helpExportPath, helpRoot);
+	await validateProductionHelpExport(helpExportPath, production.helpRoot);
 } else {
-	const helpExportOption = argument(argv, '--help-export') ?? process.env.MOTIF_HELP_EXPORT;
-	helpExportPath = helpExportOption ?? path.join(repository, 'tests', 'SIL.Motif.Tests.Cli', 'Golden', 'help');
-	helpRoot = argument(argv, '--help-root') ?? process.env.MOTIF_HELP_CONTENT_ROOT ?? (helpExportOption
-		? await firstExisting(path.join(repository, 'src', 'SIL.Motif.Help', 'Content'), path.join(fixtureRoot, 'help'))
-		: path.join(repository, 'src', 'SIL.Motif.Help', 'Content'));
+	helpExportPath = argument(argv, '--help-export') ?? process.env.MOTIF_HELP_EXPORT ?? await exportBuiltHelp();
 	const samplesRootOption = argument(argv, '--samples-root') ?? process.env.MOTIF_SAMPLES_ROOT;
 	const samplesOutOption = argument(argv, '--samples-out');
 	samplesRoot = await resolveSyntheticSampleRoot(repository, samplesRootOption);
@@ -85,6 +98,7 @@ if (production) {
 if (production) await resolveSyntheticSampleRoot(repository, production.samplesRoot);
 
 const result = await syncSiteContent({
-	repository, site, helpExportPath, helpRoot, docsRoot, apiXmlPath, samplesRoot, samplesOut,
+	repository, site, helpExportPath, docsRoot, apiXmlPath, samplesRoot, samplesOut,
 });
+if (helpExportScratch) await rm(helpExportScratch, { recursive: true, force: true });
 process.stdout.write('Synced ' + result.entries + ' help entries, ' + result.samples + ' samples, and ' + result.learnLessons + ' Learn lessons.\n');

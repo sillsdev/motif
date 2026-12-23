@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "agents/work-with-jobs",
-  "slug": "agents/work-with-jobs",
-  "title": "Working with jobs",
-  "description": "The Motif job runner handles durable work that outlives the command that queued it. baseline capture (its Source index and Parsimony bundle jobs), dry-run and trial enqueue jobs. A synchronous assess command is not a job.",
-  "url": "https://motif-docs.pages.dev/guide/agents/work-with-jobs/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "why-this-analysis",
-  "slug": "why-this-analysis",
-  "title": "Why This Analysis?",
-  "description": "explain says why the parser did what it did for a word, in the Baseline or after a Proposal.",
-  "url": "https://motif-docs.pages.dev/guide/why-this-analysis/"
-}

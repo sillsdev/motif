@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "learn/why-a-grammar-is-slow",
-  "slug": "learn/why-a-grammar-is-slow",
-  "title": "Why a grammar is slow",
-  "description": "A grammar can find the right analysis and still make the parser do too much work. Optional slots, broad environments, duplicated affixes and empty affixes can each give it more paths to explore, but none of them is always costly: measure before you change anything.",
-  "url": "https://motif-docs.pages.dev/learn/why-a-grammar-is-slow/"
-}

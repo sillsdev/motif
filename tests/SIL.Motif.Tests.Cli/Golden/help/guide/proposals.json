@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "proposals",
-  "slug": "proposals",
-  "title": "Proposals",
-  "description": "A Proposal is a set of changes a person or an assistant has proposed. proposals lists them, grouped by what to do next, with the numbers each one\u0027s latest Trial measured. A Proposal shows who built it, the model and the question only when an MCP session recorded them.",
-  "url": "https://motif-docs.pages.dev/guide/proposals/"
-}

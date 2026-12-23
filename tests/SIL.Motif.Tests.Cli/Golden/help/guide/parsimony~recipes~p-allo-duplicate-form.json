@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-allo-duplicate-form",
-  "slug": "parsimony/recipes/p-allo-duplicate-form",
-  "title": "Repeated allomorph forms",
-  "description": "This check finds non-abstract allomorphs of one entry with the same morph type, the same forms in every writing system, and the same environment list. Different environment lists are excluded from this finding.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-allo-duplicate-form/"
-}

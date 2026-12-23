@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 
 # The API surface of a git ref, read from files the repository already generates or checks in. Nothing is listed by hand:
-#   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/help/command/*.json (the usage line of each verb's Help golden)
+#   verb, flag      tests/SIL.Motif.Tests.Cli/Golden/commands.txt (one line per released verb with its usage)
 #   mcp tool, param tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/ (_index.json and one golden per tool)
 #   refusal code    src/SIL.Motif.Contract/Commands/**/Refusal*.cs (the const strings)
 #   output field    JSON goldens under tests/SIL.Motif.Tests.Cli/Golden, tests/SIL.Motif.Tests.Contract/Golden and
@@ -71,17 +71,13 @@ function Get-Surface {
         & tar -xf $tar -C $root
         if ($LASTEXITCODE -ne 0) { throw 'tar could not unpack the git archive.' }
 
-        # Verbs and flags.
-        $cmdDir = Join-Path $root 'tests/SIL.Motif.Tests.Cli/Golden/help/command'
-        if (Test-Path $cmdDir) {
-            foreach ($f in Get-ChildItem $cmdDir -Filter '*.json') {
-                $j = Read-JsonFile $f.FullName
-                if (-not $j -or -not $j.PSObject.Properties['code']) { continue }
-                $verb = [string] $j.code
+        # Verbs and flags: each line is "<verb>: <usage> OR <usage>".
+        $commandList = Join-Path $root 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+        if (Test-Path $commandList) {
+            foreach ($line in Get-Content -LiteralPath $commandList -Encoding UTF8) {
+                $verb, $usage = $line -split ': ', 2
                 [void] $set.Add("verb|$verb")
-                foreach ($line in @($j.usage)) {
-                    foreach ($m in [regex]::Matches([string] $line, '(?<![\w-])--[a-z][a-z0-9-]*')) { [void] $set.Add("flag|$verb $($m.Value)") }
-                }
+                foreach ($m in [regex]::Matches([string] $usage, '(?<![\w-])--[a-z][a-z0-9-]*')) { [void] $set.Add("flag|$verb $($m.Value)") }
             }
         }
 
@@ -112,7 +108,7 @@ function Get-Surface {
             }
         }
 
-        # Output fields, from the JSON goldens. Help pages and tool descriptors are not output.
+        # Output fields, from the JSON goldens. Tool descriptors are not output.
         foreach ($g in 'tests/SIL.Motif.Tests.Cli/Golden', 'tests/SIL.Motif.Tests.Contract/Golden', 'tests/SIL.Motif.Tests.Mcp/Golden') {
             $dir = Join-Path $root $g
             if (-not (Test-Path $dir)) { continue }

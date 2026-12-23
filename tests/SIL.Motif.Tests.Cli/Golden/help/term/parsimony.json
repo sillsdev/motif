@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "parsimony",
-  "slug": "parsimony",
-  "title": "Fewer repeated grammar statements",
-  "description": "Parsimony is the axis that favors fewer or less-duplicated grammar statements while preserving known valid readings. It is distinct from restrictiveness, which asks how narrowly a statement licenses forms.",
-  "url": "https://motif-docs.pages.dev/reference/terms/parsimony/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-adhoc-duplicate",
-  "slug": "parsimony/recipes/p-adhoc-duplicate",
-  "title": "Repeated ad hoc restrictions",
-  "description": "Several prohibitions may encode the same parser restriction. Keep one supported statement and verify that the bounded cleanup preserves readings.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-adhoc-duplicate/"
-}

@@ -377,25 +377,10 @@ if ($LASTEXITCODE -ne 0) {
 Complete-MotifGate $interfaceGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
 }
 
-$helpGate = Start-MotifGate -RepoRoot $repoRoot -Name "help-golden-$Configuration" -Key (Get-GateKey 'help-golden') -Force:$Force -Snapshot $treeSnapshot
-if ($helpGate.Skip) { Write-GateSkipped 'Help golden' }
-else {
-    Write-Step 'Help golden'
-    Import-Module (Join-Path $repoRoot 'tools/MotifHelpGolden.psm1') -Force
-    $helpDiffers = Compare-MotifHelpGolden -RepoRoot $repoRoot -Configuration $Configuration
-    if ($helpDiffers) {
-        Write-Host ''
-        Write-Host "Help golden is stale; entries that differ: $($helpDiffers -join ', ')" -ForegroundColor Red
-        Write-Host "Regenerate with: pwsh ./tools/Update-HelpGolden.ps1 -Configuration $Configuration" -ForegroundColor Red
-        Exit-Run 1
-    }
-    Complete-MotifGate $helpGate -State @(Get-MotifFileState -RepoRoot $repoRoot -RelativePath @(Get-MotifOutputAssemblies -RepoRoot $repoRoot -Configuration $Configuration))
-}
-
 Write-StepTimes
 Write-Host ''
 $hygieneText = if ($SkipHygiene) { 'hygiene skipped' } else { 'grammar-data guard, comment, documentation hygiene' }
-Write-Host "Build OK: $hygieneText, restore, $targetText compiles, PanGloss interface gate and Help golden all passed." -ForegroundColor Green
+Write-Host "Build OK: $hygieneText, restore, $targetText compiles and PanGloss interface gate all passed." -ForegroundColor Green
 Exit-Run 0
 }
 finally {

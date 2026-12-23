@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "agents/output-and-exit-codes",
-  "slug": "agents/output-and-exit-codes",
-  "title": "Output and exit codes",
-  "description": "Use the process exit code as the success signal. Successful text output goes to stdout; handled failures go to stderr. With --json, successful responses are usually the command\u2019s JSON object itself, using camelCase fields, not a common success wrapper. Some enqueue-only commands return a bare job ID even with --json.",
-  "url": "https://motif-docs.pages.dev/guide/agents/output-and-exit-codes/"
-}

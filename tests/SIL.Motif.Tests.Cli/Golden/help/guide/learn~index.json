@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "learn/index",
-  "slug": "learn/index",
-  "title": "Help the parser work with your language",
-  "description": "You know the words and patterns of your language. A parser does not. It follows the lexicon and rules someone entered for it, one step at a time. An AI consultant may help you work out which parser setting to inspect; Motif gives both of you evidence about what happened.",
-  "url": "https://motif-docs.pages.dev/learn/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/r-tmpl-precedence",
-  "slug": "parsimony/recipes/r-tmpl-precedence",
-  "title": "Order excludes a valid form",
-  "description": "An Approved reading may conflict with the order declared by a template. Alternative templates and ambiguous placements must remain visible.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/r-tmpl-precedence/"
-}

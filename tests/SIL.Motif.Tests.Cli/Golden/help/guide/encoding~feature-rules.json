@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "encoding/feature-rules",
-  "slug": "encoding/feature-rules",
-  "title": "Feature changes and alpha variables",
-  "description": "A feature change sets named features on the segment matched by the Input and preserves its other features. Use it for a regular alternation such as voicing, nasalisation or place assimilation. Follow Andy Black\u0027s section 6.3.2: an archiphoneme N takes its place from the following consonant across a morpheme boundary, N \u2192 [\u03B1 place] /  \u002B [\u03B1 place].",
-  "url": "https://motif-docs.pages.dev/guide/encoding/feature-rules/"
-}

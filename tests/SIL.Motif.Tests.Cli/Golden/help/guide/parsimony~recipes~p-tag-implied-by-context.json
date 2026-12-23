@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-tag-implied-by-context",
-  "slug": "parsimony/recipes/p-tag-implied-by-context",
-  "title": "Tag the context implies",
-  "description": "This check finds a tag whose carriers all already match a rule\u0027s context. The context alone may select the same stems, so the tag may be redundant.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-tag-implied-by-context/"
-}

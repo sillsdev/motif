@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "parsimony-recommendation",
-  "slug": "parsimony-recommendation",
-  "title": "A specific grammar recommendation",
-  "description": "A Parsimony recommendation names one grammar object or group, its evidence, and a recipe or limitation. Its stable finding identity is separate from the digest of evidence supporting it.",
-  "url": "https://motif-docs.pages.dev/reference/terms/parsimony-recommendation/"
-}

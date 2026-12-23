@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/r-slot-blocking",
-  "slug": "parsimony/recipes/r-slot-blocking",
-  "title": "A required slot blocks a form",
-  "description": "This Text-tier finding shows an Approved form that fits no applicable template with all obligatory slots filled. A template accepts the reading when it embeds the sequence in order and all its obligatory slots are filled; one accepting template prevents a finding. The measure does not run a parser counterfactual and does not establish that the parser blocked the form.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/r-slot-blocking/"
-}
