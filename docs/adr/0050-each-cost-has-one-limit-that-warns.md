@@ -14,7 +14,7 @@ A new saved file, copy, table, project or export names who reads it. With no rea
 
 ### D2. Every cost has one limit, in `tools/cost-limits.json`
 
-No other file holds these numbers. The first limits are what main measured when they were set.
+The report and the builds read the numbers from that file alone; this record lists the first ones, which are what main measured when they were set.
 
 ### D3. A limit only goes down
 
@@ -24,9 +24,9 @@ The pull request that saves something lowers the limit with it. Raising one need
 
 No cost turns a build, a pull request or the merge queue red, locally or in CI, also when a figure is missing or the report itself crashes. Tests of behaviour are unchanged. A warning is seen in three places:
 
-- A local build prints one line.
-- A CI run writes one short summary and warnings, naming only what this change made worse, from what to what, and what to do.
-- A nightly job keeps one issue, "Cost limits: what is over", with every cost over its limit and the largest growth since last week. It closes the issue when nothing is over.
+- A local build prints one line naming the source counts over their limit, and nothing when none is.
+- A CI run has a job that no required check needs. It writes one short summary, and warns only about what is over its limit and worse than before: the source counts against the commit the change starts from, the rest against the last merge-queue runs. With nothing to compare with, it says "no earlier figures" and does not warn. A figure it could not take is named.
+- A nightly job keeps one issue, "Cost limits: what is over", with every cost over its limit and the largest growth since last week. It closes the issue when nothing is over, and does nothing when it cannot list the issues.
 
 ### D5. Time is judged against a goal per kind of test
 
@@ -45,7 +45,7 @@ A test that opens a project has a goal of 5 s, any other 1 s. A test opens a pro
 | All test time of a CI run | 12,500 s | the shards' results |
 | Tests over their goal: without a project; with one | 105; 260 | the shards' results, nightly |
 
-`tools/Report-Costs.ps1` reports all of them. Stored bytes per word get their limit with #2095.
+`tools/Report-Costs.ps1` reports all of them; its regression test has its own folder and limits. Stored bytes per word get their limit with #2095.
 
 The bytes a command leaves changed are the sizes of the new or changed files in its project folder and, for a Trial, the Trial's copy. Files written and deleted again are not in it; the disk-write limit of a CI run covers those.
 

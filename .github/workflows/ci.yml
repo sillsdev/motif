@@ -541,7 +541,6 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read
     env:
       CODE: ${{ needs.changes.outputs.code }}
     steps:
@@ -607,35 +606,55 @@ jobs:
           ./tools/Assert-ShardResults.ps1 -PlanPath (Join-Path $env:RUNNER_TEMP 'plan/test-run-plan.json') -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -MinimumTotal $floor
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      # Disk writes, test time and build output against tools/cost-limits.json (ADR 0050). It only warns.
+      # Needs the whole suite's results: its critical tests live in several projects.
+      - name: Require released PanGloss integration results
+        if: env.CODE != 'false' && needs.linux-build.outputs.all != 'false'
+        shell: pwsh
+        run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards')
+
+  # Disk writes, test time and build output against tools/cost-limits.json (ADR 0050). It only warns, and no required
+  # check needs this job.
+  cost-report:
+    name: cost-report (does not gate)
+    needs: [changes, linux-build, linux-test]
+    if: ${{ !cancelled() && needs.linux-build.result == 'success' && needs.linux-build.outputs.shards != '0' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # Two commits: the first parent of a pull request's or queue entry's commit is what it is compared with.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Download the shard results
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shard-results-*
+          path: ${{ runner.temp }}/shards
+
       - name: Report costs
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
-        continue-on-error: true
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           SHARDS: ${{ needs.linux-build.outputs.shards }}
           ALL: ${{ needs.linux-build.outputs.all }}
           BUILD_FIGURES: ${{ needs.linux-build.outputs.cost_figures }}
+          BASE: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'HEAD^1' || '' }}
         run: |
           ./tools/Get-CostFigures.ps1 -Directory (Join-Path $env:RUNNER_TEMP 'earlier') -Runs 7
-          ./tools/Report-Costs.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -Shards $env:SHARDS -AffectedOnly:($env:ALL -eq 'false') `
+          ./tools/Report-Costs.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards') -Shards $env:SHARDS -AffectedOnly:($env:ALL -eq 'false') -BaseRef $env:BASE `
             -BuildFigures $env:BUILD_FIGURES -EarlierDirectory (Join-Path $env:RUNNER_TEMP 'earlier') -OutputPath (Join-Path $env:RUNNER_TEMP 'cost-figures.json')
 
       - name: Upload the cost figures
-        if: env.CODE != 'false' && needs.linux-build.outputs.shards != '0'
-        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: cost-figures
           path: ${{ runner.temp }}/cost-figures.json
           retention-days: 30
-
-      # Needs the whole suite's results: its critical tests live in several projects.
-      - name: Require released PanGloss integration results
-        if: env.CODE != 'false' && needs.linux-build.outputs.all != 'false'
-        shell: pwsh
-        run: ./tools/Assert-RequiredPanGloss.ps1 -ResultsDirectory (Join-Path $env:RUNNER_TEMP 'shards')
 
   # Windows and macOS are not required checks (owner, 2026-11-30); permanent owner rule (2026-12-17): macOS runners cost money
   # and must ONLY run on the single nightly schedule (17 3 * * *) and manual workflow_dispatch, never on pull_request, merge_group,

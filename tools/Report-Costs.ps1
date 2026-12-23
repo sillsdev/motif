@@ -3,10 +3,12 @@
   Reports costs that are over their limit in tools/cost-limits.json (ADR 0050). It only warns: it always exits 0.
 
   .DESCRIPTION
-  With no other argument it counts project files, test projects and packaging steps, which needs no build.
+  With no other argument it counts project files, test projects and packaging steps, which needs no build, and names
+  in one line what is over; in CI it says nothing.
   -BuildDirectory also measures one build output and hands the figures to the later CI job.
-  -ResultsDirectory also reads what a CI run's shards uploaded, writes the run's figures to -OutputPath, and names
-  what this run made worse than the earlier runs under -EarlierDirectory.
+  -ResultsDirectory also reads what a CI run's shards uploaded, writes the run's figures to -OutputPath, and warns
+  only about what is worse than before: the source counts against -BaseRef, the rest against the earlier runs under
+  -EarlierDirectory. With nothing to compare against it says so and does not warn.
   -Nightly takes the middle value over the runs under -EarlierDirectory and keeps one GitHub issue listing what is
   over; -LastWeekDirectory holds the runs to measure growth against.
 #>
@@ -20,6 +22,7 @@ param(
     [string] $BuildFigures,
     [string] $OutputPath,
     [string] $EarlierDirectory,
+    [string] $BaseRef,
     [string] $LastWeekDirectory,
     [switch] $Nightly,
     [string] $IssueBodyPath
@@ -28,6 +31,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $culture = [cultureinfo]::InvariantCulture
 $title = 'Cost limits: what is over'
+$marker = '<!-- motif-cost-limits -->'
 
 # What to do about each figure; the name is also its key in the limits file.
 $hints = @{
@@ -50,23 +54,29 @@ function Show([double] $value) { [string]::Format($culture, '{0:N0}', $value) }
 function Get-Hint([string] $name) { $hints[$name.Split('.')[-1]] }
 
 function Get-Median([double[]] $values) {
-    $sorted = @($values | Sort-Object)
-    if (-not $sorted) { return $null }
+    if (-not $values) { return $null }
+    $sorted = [double[]] $values.Clone()
+    [Array]::Sort($sorted)
     ($sorted[($sorted.Count - 1) -shr 1] + $sorted[$sorted.Count -shr 1]) / 2
 }
 
-function Get-SourceFigures([System.Collections.IDictionary] $figures) {
-    $files = @(& git -C $RepositoryRoot ls-files --cached --others --exclude-standard -- '*.csproj')
+# Counted in the working tree, or at the commit -ref names.
+function Get-SourceFigures([System.Collections.IDictionary] $figures, [string] $ref) {
+    $files = if ($ref) { @(& git -C $RepositoryRoot ls-tree -r --name-only $ref) -like '*.csproj' }
+    else { @(& git -C $RepositoryRoot ls-files --cached --others --exclude-standard -- '*.csproj') }
     if ($LASTEXITCODE -ne 0) { throw "git could not list the project files under $RepositoryRoot." }
-    $figures.projectFiles = $files.Count
+    $figures.projectFiles = @($files).Count
     $figures.testProjects = @($files -match '(^|/)tests/').Count
 
-    $workflows = Join-Path $RepositoryRoot '.github/workflows'
-    $ci = [IO.File]::ReadAllText((Join-Path $workflows 'ci.yml')).Replace("`r`n", "`n")
-    $package = [IO.File]::ReadAllText((Join-Path $workflows 'package.yml')).Replace("`r`n", "`n")
-    $linux = [regex]::Match($ci, '(?ms)^  linux-build:.*?(?=^  build-and-test:)').Value
+    $read = {
+        param($name)
+        $text = if ($ref) { @(& git -C $RepositoryRoot show "${ref}:.github/workflows/$name") -join "`n" }
+        else { [IO.File]::ReadAllText((Join-Path $RepositoryRoot ".github/workflows/$name")) }
+        $text.Replace("`r`n", "`n") + "`n"
+    }
+    $linux = [regex]::Match((& $read 'ci.yml'), '(?ms)^  linux-build:.*?(?=^  build-and-test:)').Value
     $steps = [regex]::Matches($linux, 'MotifPortablePackage|package-release').Count
-    $trigger = [regex]::Match($package, '(?ms)^on:\n(.*?)(?=^\S)').Groups[1].Value
+    $trigger = [regex]::Match((& $read 'package.yml'), '(?ms)^on:\n(.*?)(?=^\S)').Groups[1].Value
     if ($trigger -match '(?m)^  push:' -or $trigger -notmatch '(?ms)^  pull_request:\n(    #[^\n]*\n)*    paths:') { $steps++ }
     $figures.packagingStepsOnOrdinaryPullRequest = $steps
 }
@@ -120,9 +130,6 @@ function Get-DiskFigure([System.Collections.IDictionary] $figures) {
         $record = Get-Content -LiteralPath $file.FullName -Raw | ConvertFrom-Json
         $total += $record.grossBytes
         foreach ($line in @($record.uncounted | Where-Object { $_ })) { Write-Host "::warning::Disk writes are incomplete in $($file.Directory.Name): $line" }
-        foreach ($row in @($record.steps) | Where-Object grossBytes -ge 50000) {
-            Write-Host ('  {0,11}  {1,-15}  {2}' -f (Show $row.grossBytes), $file.Directory.Name, $row.step)
-        }
     }
     if (-not $AffectedOnly) { $figures.ciDiskWriteBytes = $total }
 }
@@ -165,10 +172,8 @@ function Get-Middle([object[]] $runs) {
             }
         }
         foreach ($name in $values.Keys | Sort-Object) {
-            $sorted = $values[$name]
-            $sorted.Sort()
-            $middle[$part][$name] = ($sorted[($sorted.Count - 1) -shr 1] + $sorted[$sorted.Count -shr 1]) / 2
-            if ($part -eq 'tests') { $middle.slowest[$name] = $sorted[$sorted.Count - 1] }
+            $middle[$part][$name] = Get-Median $values[$name].ToArray()
+            if ($part -eq 'tests') { $middle.slowest[$name] = [Linq.Enumerable]::Max($values[$name]) }
         }
     }
     $middle
@@ -200,19 +205,35 @@ function Get-Limit([string] $name) {
     $limits.$name
 }
 
+# The names in the limits file that a run gives no figure for.
+function Find-Missing($figures, [string[]] $except) {
+    $names = @($limits.PSObject.Properties.Name | Where-Object { $_ -notin 'testGoalSeconds', 'commands' })
+    $names += foreach ($command in $limits.commands.PSObject.Properties) {
+        $command.Value.PSObject.Properties.Name | ForEach-Object { "$($command.Name).$_" }
+    }
+    $names | Where-Object { $_ -notin $except -and -not $figures.Contains($_) }
+}
+
+# The issue is the Actions bot's one that carries the marker; anyone may use the title.
 function Publish-Issue([string] $body, [bool] $over) {
+    $body = "$marker`n$body"
     if ($IssueBodyPath) { Set-Content -LiteralPath $IssueBodyPath -Value $body; return }
-    $issue = @(& gh issue list --state all --search "in:title `"$title`"" --json 'number,title,state' | ConvertFrom-Json |
-        Where-Object title -eq $title | Sort-Object number)[0]
+    $listed = & gh issue list --state all --author 'app/github-actions' --limit 500 --json 'number,body,state'
+    if ($LASTEXITCODE -ne 0) { Write-Host '::warning::Issues could not be listed, so none was created or changed.'; return }
+    $issue = @($listed | ConvertFrom-Json | Where-Object { "$($_.body)".Contains($marker) } | Sort-Object number)[0]
+    if (-not $issue -and -not $over) { return }
     $bodyFile = New-TemporaryFile
     Set-Content -LiteralPath $bodyFile -Value $body
-    if (-not $issue) {
-        if ($over) { & gh issue create --title $title --body-file $bodyFile }
-        return
+    $calls = if (-not $issue) { , @('create', '--title', $title, '--body-file', "$bodyFile") }
+    else {
+        , @('edit', $issue.number, '--body-file', "$bodyFile")
+        if ($over -and $issue.state -eq 'CLOSED') { , @('reopen', $issue.number) }
+        if (-not $over -and $issue.state -eq 'OPEN') { , @('close', $issue.number) }
     }
-    & gh issue edit $issue.number --body-file $bodyFile
-    if ($over -and $issue.state -eq 'CLOSED') { & gh issue reopen $issue.number }
-    if (-not $over -and $issue.state -eq 'OPEN') { & gh issue close $issue.number }
+    foreach ($call in $calls) {
+        & gh issue @call
+        if ($LASTEXITCODE -ne 0) { Write-Host "::warning::gh issue $($call[0]) failed." }
+    }
 }
 
 function Invoke-Nightly {
@@ -237,6 +258,8 @@ function Invoke-Nightly {
         })
     $lines = @("The middle value of the last $($runs.Count) merge-queue runs, against ``tools/cost-limits.json`` (ADR 0050). Nothing fails on this.", '', '## Over its limit', '')
     $lines += if ($over) { $over } else { 'Nothing.' }
+    $missing = @(Find-Missing $now.figures)
+    if ($missing) { $lines += @('', "Not measured: $($missing -join ', ').") }
     if ($over -match 'testsOverGoal') {
         $lines += @('', 'Furthest over their time goal:', '')
         $lines += $slow | Sort-Object Over -Descending | Select-Object -First 10 |
@@ -285,26 +308,53 @@ try {
     }
     if ($OutputPath) { @{ figures = $figures; tests = $tests } | ConvertTo-Json -Compress | Set-Content -LiteralPath $OutputPath }
 
+    if (-not $ResultsDirectory) {
+        # A local build names what is over; CI compares later, in the run that has something to compare with.
+        $over = @(foreach ($entry in $figures.GetEnumerator()) {
+                $limit = Get-Limit $entry.Key
+                if (-not $BuildDirectory -and $null -ne $limit -and $entry.Value -gt $limit) { "$($entry.Key) $(Show $entry.Value) over $(Show $limit)" }
+            })
+        if ($over -and -not $env:CI) { Write-Host "cost: $($over -join '; ') (tools/cost-limits.json)" }
+        exit 0
+    }
+
     $earlier = @(Read-Runs $EarlierDirectory)
     $middle = if ($earlier) { Get-Middle $earlier } else { @{ figures = @{} } }
+    $before = [ordered]@{}
+    foreach ($entry in $middle.figures.GetEnumerator()) { $before[$entry.Key] = $entry.Value }
+    # The source counts have an exact earlier figure, the commit this change starts from, or none.
+    $source = [ordered]@{}
+    if ($BaseRef) {
+        try { Get-SourceFigures $source $BaseRef }
+        catch { Write-Host "The source counts of $BaseRef could not be read: $($_.Exception.Message)" }
+    }
+    foreach ($name in 'projectFiles', 'testProjects', 'packagingStepsOnOrdinaryPullRequest') { $before[$name] = $source[$name] }
+
     # Time and bytes move a little between identical runs; counts do not.
     $worse = @(foreach ($entry in $figures.GetEnumerator()) {
             $limit = Get-Limit $entry.Key
-            if ($null -eq $limit -or $entry.Value -le $limit) { continue }
-            $was = $middle.figures[$entry.Key]
+            $was = $before[$entry.Key]
+            if ($null -eq $limit -or $null -eq $was -or $entry.Value -le $limit) { continue }
             $room = if ($entry.Key -match 'Seconds$') { 1.25 } elseif ($entry.Key -match 'Bytes$') { 1.02 } else { 1 }
-            if ($null -ne $was -and $entry.Value -le $was * $room) { continue }
-            $from = if ($null -ne $was) { "grew from $(Show $was) to" } else { 'is' }
-            "$($entry.Key) $from $(Show $entry.Value), over the limit of $(Show $limit): $(Get-Hint $entry.Key)."
+            if ($entry.Value -le $was * $room) { continue }
+            "$($entry.Key) grew from $(Show $was) to $(Show $entry.Value), over the limit of $(Show $limit): $(Get-Hint $entry.Key)."
         })
     $worse += @(Find-SlowerTests $tests $earlier $middle)
 
-    foreach ($line in $worse | Select-Object -First 10) { Write-Host $(if ($env:CI) { "::warning::$line" } else { "cost: $line" }) }
-    if ($env:GITHUB_STEP_SUMMARY -and $ResultsDirectory) {
-        $summary = @('### Cost limits (ADR 0050)', '')
-        $summary += if ($worse) { $worse | ForEach-Object { "- $_" } } else { 'This change made no cost worse.' }
-        $summary >> $env:GITHUB_STEP_SUMMARY
-    }
+    # A run of the affected tests only has no whole-run figures; the nightly issue counts the tests over goal.
+    $except = @('testsOverGoalWithoutProject', 'testsOverGoalWithProject')
+    if ($AffectedOnly) { $except += @('allTestSeconds', 'ciDiskWriteBytes') + @(Find-Missing @{} | Where-Object { $_ -like '*.*' }) }
+    $missing = @(Find-Missing $figures $except)
+    $worse += @($missing | Where-Object { $null -ne $before[$_] } | ForEach-Object { "$_ was measured before and is not now: see the step that measures it." })
+
+    foreach ($line in $worse | Select-Object -First 10) { Write-Host "::warning::$line" }
+    $summary = @('### Cost limits (ADR 0050)', '')
+    $summary += if ($worse) { $worse | ForEach-Object { "- $_" } } else { 'No cost got worse in what could be compared.' }
+    if (-not $earlier) { $summary += 'There are no earlier figures, so test time, disk writes, build output and command costs were not compared.' }
+    if (-not $source.Count) { $summary += 'There is no base commit to read, so the source counts were not compared.' }
+    if ($missing) { $summary += "Not measured: $($missing -join ', ')." }
+    $summary | Write-Host
+    if ($env:GITHUB_STEP_SUMMARY) { $summary >> $env:GITHUB_STEP_SUMMARY }
 }
 catch { Write-Host "::warning::The cost report could not finish: $($_.Exception.Message) (line $($_.InvocationInfo.ScriptLineNumber))" }
 exit 0

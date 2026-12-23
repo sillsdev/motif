@@ -291,7 +291,7 @@ else {
         Complete-MotifGate $testGate
     }
 
-    # Two seconds, so it is not stamped: its inputs are every project file, test source and workflow.
+    # Under a second, so it is not stamped.
     Write-Step 'source cost limits'
     # Warns only; it never fails the build (ADR 0050).
     & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Report-Costs.ps1') -RepositoryRoot $repoRoot

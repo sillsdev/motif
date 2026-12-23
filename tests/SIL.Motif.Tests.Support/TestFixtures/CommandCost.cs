@@ -11,11 +11,13 @@ public sealed record CommandCost(int ProjectLoads, int GrammarExports, long Kept
     /// </summary>
     public static async Task<(T Result, CommandCost Cost)> OfAsync<T>(Func<Task<T>> command, Func<IEnumerable<string>> roots)
     {
-        var before = Snapshot(roots());
+        var before = TrySnapshot(roots);
         using var tally = CostTally.Start();
         var result = await command();
-        var kept = Snapshot(roots()).Where(file => !before.TryGetValue(file.Key, out var was) || was != file.Value)
-            .Sum(file => file.Value.Length);
+        var after = TrySnapshot(roots);
+        // -1 leaves the line unreadable to the report, which then names the figure as not measured.
+        var kept = before is null || after is null ? -1
+            : after.Where(file => !before.TryGetValue(file.Key, out var was) || was != file.Value).Sum(file => file.Value.Length);
         return (result, new CommandCost(tally.ProjectLoads, tally.GrammarExports, kept));
     }
 
@@ -25,6 +27,13 @@ public sealed record CommandCost(int ProjectLoads, int GrammarExports, long Kept
     /// </summary>
     public string Line(string command) =>
         $"cost: {command} projectLoads={ProjectLoads} grammarExports={GrammarExports} keptBytes={KeptBytes}";
+
+    // A measurement that cannot be taken must not fail the test that carries it.
+    private static Dictionary<string, (long Length, DateTime Written)>? TrySnapshot(Func<IEnumerable<string>> roots)
+    {
+        try { return Snapshot(roots()); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
 
     private static Dictionary<string, (long Length, DateTime Written)> Snapshot(IEnumerable<string> roots) => roots.Distinct()
         .Where(Directory.Exists)
