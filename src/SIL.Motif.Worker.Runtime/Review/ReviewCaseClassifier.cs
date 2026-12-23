@@ -53,8 +53,10 @@ public static class ReviewCaseClassifier
                 limitations.Add("expectation-identity-unavailable");
                 continue;
             }
+            var retargeted = facts.Retargeted?.GetValueOrDefault(assertion.Id);
             if (!absenceKnown || !before.Readings.Any(reading => AnalysisMorphologyMatcher.Matches(reading, assertion.Morphology)) ||
-                after.Readings.Any(reading => AnalysisMorphologyMatcher.Matches(reading, assertion.Morphology)))
+                after.Readings.Any(reading => AnalysisMorphologyMatcher.Matches(reading, assertion.Morphology) ||
+                    retargeted is not null && AnalysisMorphologyMatcher.Matches(reading, retargeted)))
                 continue;
             if (!losses.TryGetValue(assertion.ReadingIdentity, out var loss))
                 loss = (false, false, new HashSet<string>(StringComparer.Ordinal));
@@ -81,7 +83,7 @@ public static class ReviewCaseClassifier
             limitations.Distinct(StringComparer.Ordinal).ToArray())
         {
             Before = SideFacts(facts.Before, before, facts.Assertions, beforeRejected),
-            After = SideFacts(facts.After, after, facts.Assertions, inventoryRejected),
+            After = SideFacts(facts.After, after, facts.Assertions, inventoryRejected, facts.Retargeted),
             Assertions = facts.Assertions,
             AssertionsCaptured = true,
             Changed = before.Complete && after.Complete && readingIdentityAvailable
@@ -94,7 +96,8 @@ public static class ReviewCaseClassifier
         readings.Select(reading => reading.Signature!.Id).Order(StringComparer.Ordinal);
 
     private static ReviewCaseSideFacts SideFacts(ParseWordEvidence? evidence,
-        (IReadOnlyList<ParseAnalysis> Readings, bool Complete) observed, IReadOnlyList<ReviewAssertion> assertions, bool inventoryRejected = false)
+        (IReadOnlyList<ParseAnalysis> Readings, bool Complete) observed, IReadOnlyList<ReviewAssertion> assertions, bool inventoryRejected = false,
+        IReadOnlyDictionary<string, ApprovedMorphology>? retargeted = null)
     {
         var matched = new List<string>();
         var missing = new List<string>();
@@ -104,7 +107,9 @@ public static class ReviewCaseClassifier
         foreach (var assertion in assertions.Where(a => a.Eligible && !a.WholeWordNegative))
         {
             if (assertion.Morphology is null || !Exact(assertion.Morphology)) { unknown.Add(assertion.Id); continue; }
-            if (observed.Readings.Any(reading => AnalysisMorphologyMatcher.Matches(reading, assertion.Morphology)))
+            var replaced = retargeted?.GetValueOrDefault(assertion.Id);
+            if (observed.Readings.Any(reading => AnalysisMorphologyMatcher.Matches(reading, assertion.Morphology) ||
+                    replaced is not null && AnalysisMorphologyMatcher.Matches(reading, replaced)))
                 matched.Add(assertion.Id);
             else if (observed.Complete || inventoryRejected) missing.Add(assertion.Id);
             else unknown.Add(assertion.Id);

@@ -315,7 +315,8 @@ public static class ProposalStandingsCommand
                 {
                     continue;
                 }
-                var lost = LostApproved(trial, before, trialCorrectness);
+                var lost = LostApproved(trial, before, trialCorrectness,
+                    ApplyAuthorization.SavedRetargets(database, project, trial.ProposalId));
                 cards[index] = cards[index] with
                 {
                     Trial = cards[index].Trial! with
@@ -463,11 +464,12 @@ public static class ProposalStandingsCommand
     }
 
     private static (int Count, bool Known, IReadOnlyList<LostApprovedWord> Words) LostApproved(
-        TrialRecord trial, AssessmentRecord? before, AssessmentRecord trialCorrectness)
+        TrialRecord trial, AssessmentRecord? before, AssessmentRecord trialCorrectness,
+        SIL.Motif.Host.Assess.DeclaredRetargets? retargets)
     {
         try
         {
-            var comparison = ReviewNumbersCommand.Summarize(before, trialCorrectness, trial.Words.Count);
+            var comparison = ReviewNumbersCommand.Summarize(before, trialCorrectness, trial.Words.Count, retargets);
             return (comparison.WordsLosingApprovedAnalysis.Count,
                 comparison is { Comparability: ReviewComparability.Compared, EvidenceComplete: true },
                 [.. comparison.WordsLosingApprovedAnalysis.Take(TrialSummary.MostLostWordsNamed)

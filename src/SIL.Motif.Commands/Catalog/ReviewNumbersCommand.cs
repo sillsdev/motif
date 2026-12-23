@@ -51,7 +51,7 @@ public static class ReviewNumbersCommand
 
     /// <summary>Summarizes both Assessments over their shared words, using the regression comparison.</summary>
     public static ReviewNumbersResponse Summarize(AssessmentRecord? before, AssessmentRecord trial,
-        int touchedWordCount)
+        int touchedWordCount, DeclaredRetargets? retargets = null)
     {
         ArgumentNullException.ThrowIfNull(trial);
         var trialWords = trial.Words ?? [];
@@ -64,7 +64,7 @@ public static class ReviewNumbersCommand
             new(comparability, shared, keptBefore, keptAfter, trialWords.Count, covered, complete);
 
         if (before is null) return Numbers(ReviewComparability.NoEarlierAssessment);
-        var finding = RegressionChecker.Check(before.ToCorrectness(), trial.ToCorrectness());
+        var finding = RegressionChecker.Check(before.ToCorrectness(), trial.ToCorrectness(), retargets);
         if (finding is null) return Numbers(ReviewComparability.DifferentAssessor);
         if (!finding.CanCompare) return Numbers(ReviewComparability.NoSharedWords);
         return Numbers(ReviewComparability.Compared, finding.SharedWordCount, finding.PreviousCoverage.Analysed,

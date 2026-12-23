@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Parser;
 using SIL.LCModel.Core.WritingSystems;
 using System.Runtime.CompilerServices;
@@ -72,6 +73,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         ledger ??= TrialReviewEvidence.BuildFromStore(_database, job.JobId) ?? throw new InvalidDataException("The Trial evidence is missing.");
         var before = Index(ledger.Before);
         var after = Index(ledger.After);
+        var retargets = ProposalRetargets.ReadBaseline(artifact.BaselineFile, proposal);
         var accumulator = new ReviewSummaryAccumulator(inputs.Sets);
         var parsimony = TrialReviewParsimony.Read(_database, job, input, baseline, IntentDigest.Compute(proposal));
         var hasWarnings = ledger.BeforeWarnings is not null && ledger.AfterWarnings is not null;
@@ -204,7 +206,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var measuredCount = 0;
         var parsedBeforeCount = 0;
         var goldParsedBeforeCount = 0;
-        foreach (var item in Classify(inputs, before, after).Select(WithTwins))
+        foreach (var item in Classify(inputs, before, after, retargets).Select(WithTwins))
         {
             ct.ThrowIfCancellationRequested();
             accumulator.Add(item);
@@ -527,7 +529,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .Concat(wordWorkRows ?? []), ct) };
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
-            Cases(inputs, before, after, WithTwins, ct), ct).ConfigureAwait(false);
+            Cases(inputs, before, after, retargets, WithTwins, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         return id;
     }
@@ -625,7 +627,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             ? SIL.Motif.Host.Gdr.GdrClaimTouches.With(check, scopes, changedWords, proposalId) : ledger.GdrSync;
 
     private static IEnumerable<ReviewCaseDelta> Classify(FrozenReviewInputs inputs,
-        IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after)
+        IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
+        DeclaredRetargets? retargets)
     {
         foreach (var item in inputs.Cases)
         {
@@ -634,7 +637,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             var facts = new ReviewCaseFacts(item.CaseKey, item.WordKey, item.Word, item.WritingSystemId,
                 Evidence(b), Evidence(a), item.Assertions, item.Memberships)
             { IdentityAvailable = !string.IsNullOrWhiteSpace(item.CaseKey) && !string.IsNullOrWhiteSpace(item.WordKey) &&
-                !string.IsNullOrWhiteSpace(item.WritingSystemId) };
+                !string.IsNullOrWhiteSpace(item.WritingSystemId), Retargeted = Retargeted(retargets, item.Assertions) };
             var delta = ReviewCaseClassifier.Compare(facts);
             var readings = Readings(item.Assertions, b, Side.Before).Concat(Readings(item.Assertions, a, Side.After)).ToArray();
             yield return delta with { Attested = item.Attested, Before = SideState(delta.Before, b), After = SideState(delta.After, a),
@@ -642,6 +645,14 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     ? readings : null };
         }
     }
+
+    // A project assertion's id is its analysis's id, which is what a declared retarget names.
+    private static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets,
+        IReadOnlyList<ReviewAssertion> assertions) => retargets is null ? null
+        : assertions.Where(item => item.Approved && item.Morphology is not null)
+            .Select(item => (item.Id, Morphology: retargets.Retargeted(item.Id, item.Morphology!)))
+            .Where(item => item.Morphology is not null)
+            .ToDictionary(item => item.Id, item => item.Morphology!, StringComparer.Ordinal);
 
     private static bool Rejected(TrialReviewObservation? observation) =>
         observation is not null && ReviewCaseClassifier.InventoryRejected(observation.Morphology, observation.Word);
@@ -764,11 +775,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
 
     private static async IAsyncEnumerable<ReviewCaseDelta> Cases(FrozenReviewInputs inputs,
         IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
-        Func<ReviewCaseDelta, ReviewCaseDelta> amend,
+        DeclaredRetargets? retargets, Func<ReviewCaseDelta, ReviewCaseDelta> amend,
         [EnumeratorCancellation] CancellationToken ct)
     {
         var emitted = 0;
-        foreach (var item in Classify(inputs, before, after).Select(amend))
+        foreach (var item in Classify(inputs, before, after, retargets).Select(amend))
         {
             ct.ThrowIfCancellationRequested();
             yield return item;
