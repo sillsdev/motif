@@ -34,7 +34,7 @@ function Set-MotifCompilerServerPolicy {
     $pipe
 }
 
-# Starting the server ourselves is what gives it a short idle limit and workstation GC, which holds far less memory.
+# Starting the server ourselves is what gives it a short idle limit and makes its GC give memory back.
 # A compile that finds no server starts one with neither, so build.ps1 calls this again before the solution compile.
 function Start-MotifCompilerServer {
     param([Parameter(Mandatory)][string] $PipeName, [int] $IdleSeconds = 120)
@@ -47,13 +47,13 @@ function Start-MotifCompilerServer {
         Write-Warning "No compiler found for SDK $version; the build starts its own compiler server."
         return
     }
-    $callerGc = $env:DOTNET_gcServer
+    $callerGc = $env:DOTNET_GCConserveMemory
     try {
-        $env:DOTNET_gcServer = '0'
+        if ([string]::IsNullOrWhiteSpace($callerGc)) { $env:DOTNET_GCConserveMemory = '9' }
         $output = & dotnet $compiler "/shared:$PipeName" "/keepalive:$IdleSeconds" /version 2>&1
         if ($LASTEXITCODE -ne 0) { Write-Warning "The compiler server did not start: $output" }
     }
-    finally { $env:DOTNET_gcServer = $callerGc }
+    finally { $env:DOTNET_GCConserveMemory = $callerGc }
     $global:LASTEXITCODE = 0
 }
 

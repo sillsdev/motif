@@ -95,7 +95,7 @@ with `DOTNET_TieredPGO=0` unless the caller set it.
 
 A build compiles through one compiler server, which halves the CPU of a build that recompiles many projects and does
 nothing for one edit inside a method body. The server is private to the worktree and the build and stops with it. It
-takes up to about 1 GB of memory while the build runs. [AGENTS.md](../AGENTS.md) gives the rules.
+holds 1.2 to 1.8 GB of memory while a build of many projects runs. [AGENTS.md](../AGENTS.md) gives the rules.
 
 ## Waits and receipts
 

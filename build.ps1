@@ -59,8 +59,8 @@ Keep the worktree lock and process policy but skip stale-process cleanup.
   many worktrees build at once, N is 2 with -Project (each more node compiles MSBuild itself again, more CPU
   than a few compiles win back) and otherwise a quarter of the processors, at least two.
 
-  Compiler server: one per build, on a pipe named for the worktree and the build, stopped when the build ends. It
-  runs with workstation GC and exits after two idle minutes, and the next build in the worktree stops one that a
+  Compiler server: one per build, on a pipe named for the worktree and the build, stopped when the build ends. Its
+  GC conserves memory (DOTNET_GCConserveMemory=9), it exits after two idle minutes, and the next build in the worktree stops one that a
   killed build left. Setting UseSharedCompilation or SharedCompilationId replaces all of this.
 
   Build processes run with tiered PGO off (DOTNET_TieredPGO=0): they end before instrumented code pays for
