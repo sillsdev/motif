@@ -14,12 +14,12 @@ The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relati
 
 ## Write the whole report
 
-`--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `select`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts, `stoppedRows` (for `rows` or `stopped`) and, for `rows`, `retirementRows`, `signatureRows`, `witnessRows` and `lossLists`.
+`--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `written`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts, `stoppedRows` (for `rows` or `stopped`) and, for `rows`, `retirementRows`, `signatureRows`, `witnessRows` and `lossLists`.
 
 - Line 1 is `{"kind":"report","row":R}`, where R is the whole stored report with every list in full (`heldWords`, `gate.*`, `losses.*`, `regressions`).
 - `stoppedWords` in R is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none, while `--select stopped` or `--select report,stopped` streams every `stopped` row without writing `retirement`, `loss` or `witness` rows).
 - `{"kind":"retirement"|"signature"|"loss"|"witness","row":...}` lines follow. A `witness` row is one measured word with its forms and Readings on both sides.
-- `--select` takes any comma-separated combination of `report` (line 1), `rows` (every row line) and `stopped` (`{"kind":"stopped","row":...}` lines only); the default is `report,rows`. `--select report` writes line 1 only; `--select report,stopped` writes line 1 and every `stopped` line.
+- `--select` takes any comma-separated combination of `report` (line 1), `rows` (every row line) and `stopped` (`{"kind":"stopped","row":...}` lines only); the default is `report,rows`, or nothing but the check line when a check is asked for. `written` names what the file holds, such as `report,rows` or `check`. `--select report` writes line 1 only; `--select report,stopped` writes line 1 and every `stopped` line.
 
 The file is written to a temporary name and renamed into place, so a failure leaves no partial file. `--limit` is refused with `--out`.
 
@@ -27,10 +27,14 @@ The file is written to a temporary name and renamed into place, so a failure lea
 
 Any of `--expect-retired <file>`, `--expect-added <file>`, `--max-doubled <n>`, `--max-doubled-frac <0 to 1>` or `--expect-gold-doubled <file>` judges the Trial's Reading changes against them, from the evidence the Trial retained. `--keep-case` keeps words as measured, and `--write-receipt <file>` writes the Apply receipt when the state is `green`. The manifests are the `expect-retired.jsonl` and `expect-added.jsonl` that [Read grammar and Trial rows](cmd:query%20subject) writes with `--format manifests`.
 
-- With `--out` the check is the last line, `{"kind":"check","row":...}`, and the receipt carries a `check` object. Without it the answer is the check object, whole lists included, and a result over 8 KB is refused as `trial.summary-over-budget`.
+- With `--out` and no `--select` the file holds only the check line, `{"kind":"check","row":...}`, whose `gate` gives the report's own gate `state` and `reason`; with `--select` that line follows the chosen parts. The receipt carries a `check` object, and `written` includes `check`. Without it the answer is the check object, whole lists included, and a result over 8 KB is refused as `trial.summary-over-budget`.
 - `--max-doubled-frac` counts only doubled words nobody declared and no approved ambiguity pattern accepts; `--max-doubled` counts every doubled word no approved pattern accepts. The answer gives `doubledDeclared`, `doubledUndeclared` and `doubledPatterned`.
 - A doubled word is accepted by a pattern only when its readings map one to one onto the forms of one approved pattern of the current Baseline (a third reading, even one that differs only in allomorph, leaves it flagged) and no person has disapproved an analysis of it and the assistant has not objected to one that no person approved. `patterns` has one row per pattern with the words accepted, how many are new to it, how many it covered in the Baseline. When the Baseline's patterns cannot be read the limitation `patterns-unavailable` is named and every double stays flagged.
 - The state is `green`, `mismatch`, `gate-failed`, `doubled-over-cap` or `unmeasured`. The command prints the whole answer and exits 0 only for `green`; any other state exits 6. A check also exits 6, with `droppedGrammar` beside the state, when the Trial's grammar check found grammar that Apply will refuse or did not run.
+
+```powershell
+motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <proposalId> --max-doubled 0 --out check.jsonl --json
+```
 
 ## Refresh the report
 

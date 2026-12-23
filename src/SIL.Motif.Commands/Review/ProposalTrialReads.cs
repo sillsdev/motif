@@ -14,7 +14,7 @@ namespace SIL.Motif.Commands.Review;
 /// </summary>
 public static class ProposalTrialReads
 {
-    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists"];
+    private static readonly string[] RowOnlyKeys = ["retirementRows", "signatureRows", "witnessRows", "lossLists", "comparisonComplete"];
 
     /// <summary>Answers <paramref name="request"/> in the one mode its flags name.</summary>
     public static CommandOutcome<ProposalTrialAnswer> Run(ProposalTrialRequest request, Actor actor, string? parserPath = null)
@@ -69,6 +69,8 @@ public static class ProposalTrialReads
             return Bad("--keep-case and --write-receipt need a check expectation.", "expect-retired", "expect-added", "max-doubled", "max-doubled-frac", "expect-gold-doubled");
         if (request.WriteReceipt is not null && OutFileGuard.Check(request.WriteReceipt, true, request.ProjectPath, actor) is { } receiptConfined)
             return receiptConfined;
+        if (request.Out is not null && OutFileGuard.Check(request.Out, request.Force, request.ProjectPath, actor) is { } outConfined)
+            return outConfined;
         if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
             return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
         if (request.Limit is < 1 or > 200) return Bad("--limit is from 1 to 200.");
@@ -175,8 +177,8 @@ public static class ProposalTrialReads
 
     private static CommandOutcome<ProposalTrialAnswer> Out(ProposalTrialRequest request, ReviewReadRequest review, Actor actor, string? parserPath)
     {
-        var select = request.Select ?? "report,rows";
-        var parts = select.Split(',');
+        // A check alone writes only its row; --select asks for more.
+        var parts = request.Select?.Split(',') ?? (request.AsksForCheck() ? [] : new[] { "report", "rows" });
         Check? held = null;
         if (request.AsksForCheck())
         {
@@ -184,7 +186,6 @@ public static class ProposalTrialReads
             if (held.Refusal is not null) return Refuse(held.Refusal);
         }
         var selection = new TrialRowsSelection(parts.Contains("report"), parts.Contains("rows"), held?.Body?.ToJsonString(), parts.Contains("stopped"));
-        if (OutFileGuard.Check(request.Out!, request.Force, request.ProjectPath, actor) is { } confined) return Refuse(confined);
         var written = TrialReportRowsExport.Write(request.ProjectPath, review, request.Out!, selection, actor, parserPath, request.Force);
         if (!written.Succeeded)
         {
@@ -192,7 +193,7 @@ public static class ProposalTrialReads
             return Refuse(written.Refusal!);
         }
         var node = ProjectionJson.ToNode(written.Value!)!.AsObject();
-        node["select"] = select;
+        node["written"] = string.Join(',', held is null ? parts : [.. parts, "check"]);
         if (!parts.Contains("rows"))
         {
             foreach (var key in RowOnlyKeys) node.Remove(key);
@@ -226,6 +227,9 @@ public static class ProposalTrialReads
             body["droppedGrammar"] = bounded ? BriefDroppedGrammar(dropped) : ProjectionJson.ToNode(dropped);
             summary["droppedGrammar"] = BriefDroppedGrammar(dropped);
         }
+        // The report's own gate, which a file holding only this line would otherwise not say.
+        if (report.Gate is { } gate)
+            body["gate"] = new JsonObject { ["state"] = gate.State.Name(), ["reason"] = gate.Reason };
         var green = state == ReadingExpectationStates.Green && report.DroppedGrammar is null or { IsClean: true };
         return new(body, summary, green, delta.Value.Receipt is not null, null);
     }

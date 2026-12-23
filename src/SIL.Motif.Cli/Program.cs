@@ -536,6 +536,15 @@ try
         ? compose()
         : ProposalCommands.ComposeIntent(new(project, CliProductVersion(), draft, verb, intent, commandCitation, commandPolicy.AutonomousEnabled), actor);
 
+    // A destination this caller may not write is refused before the command reads or computes anything.
+    if ((OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("out"), actor)
+            ?? OutFileGuard.ForbiddenOutput(flags.GetValueOrDefault("write-receipt"), actor)) is { } forbidden)
+    {
+        var refused = RenderCommand(CommandOutcome<object>.Refused(forbidden));
+        error.Write(refused.Output);
+        return refused.ExitCode;
+    }
+
     switch (verb)
     {
         case var typedVerb when ProposalCommands.ComposerDescriptors.Any(composer => composer.Verb == typedVerb && composer.CliVerb):
@@ -3827,13 +3836,13 @@ catch (Exception ex)
 {
     NoteStoreUpgrades();
     // Nothing decided this; it escaped. That is a bug, not a refusal, and it gets its own code.
-    var message = string.IsNullOrWhiteSpace(ex.Message) ? "An unexpected CLI failure occurred." : ex.Message;
+    var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
+    var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
     if (asJson)
-        error.WriteLine(ProjectionJson.Serialize(
-            CliNext.Envelope(FailureReason.StoreInconsistent, message, code: "cli.unexpected")));
+        error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
     else
         error.WriteLine($"error: {message}");
-    return FailureEnvelope.ExitCodeFor(FailureReason.StoreInconsistent);
+    return FailureEnvelope.ExitCodeFor(reason);
 }
 
 static bool TryReadCitation(IReadOnlyDictionary<string, string> flags, out SIL.Motif.Contract.Model.OperationCitation? citation,

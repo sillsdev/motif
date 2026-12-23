@@ -49,6 +49,15 @@ public sealed class LowercasePass
         return new LowercasePass(writingSystem);
     }
 
+    /// <summary>The pass for a language tag, or for <c>und</c> when the tag is absent or invalid.</summary>
+    public static LowercasePass ForTag(string? tag)
+    {
+        // Reading a tag needs SLDR, and a command that opened no project has not started it.
+        FwDataProjectLoader.Init();
+        var id = tag is not null && SIL.WritingSystems.IetfLanguageTag.IsValid(tag) ? tag : "und";
+        return For(new CoreWritingSystemDefinition(id));
+    }
+
     /// <summary>The pass for an open project's default vernacular writing system, so no second load is needed.</summary>
     public static LowercasePass ForCache(SIL.LCModel.LcmCache cache)
     {

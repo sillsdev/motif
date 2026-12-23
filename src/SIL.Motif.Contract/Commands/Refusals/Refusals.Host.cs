@@ -67,7 +67,7 @@ public static partial class RefusalCatalog
         Spec(HostRefusalCodes.CliOutOfMemory, FailureReason.Refused),
         Spec(HostRefusalCodes.CliStoreBusy, FailureReason.Busy,
             NextStep.Repeat()),
-        Spec(HostRefusalCodes.CliUnexpected, FailureReason.StoreInconsistent),
+        Spec(HostRefusalCodes.CliUnexpected, FailureReason.InternalError),
         Spec(HostRefusalCodes.CliPickPath, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.CliUnknownFlag, FailureReason.InvalidArgument),
         Spec(HostRefusalCodes.CliMcpClientUnknown, FailureReason.InvalidArgument),

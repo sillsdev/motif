@@ -197,9 +197,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         bool HasLowercaseForm(string? writingSystem, string word)
         {
             // A tag that names no writing system still cases by the root rule.
-            var id = writingSystem is not null && SIL.WritingSystems.IetfLanguageTag.IsValid(writingSystem) ? writingSystem : "und";
+            var id = writingSystem ?? string.Empty;
             if (!casings.TryGetValue(id, out var casing))
-                casings[id] = casing = LowercasePass.For(new CoreWritingSystemDefinition(id));
+                casings[id] = casing = LowercasePass.ForTag(writingSystem);
             return casing.LowercaseOf(word) is not null;
         }
         var materialEstimateBytes = 0L;

@@ -257,9 +257,8 @@ public static class PendingChangesWorkflow
         try { return ProposalCommands.ApplyWithinLease(request, lease); }
         catch (ObjectDisposedException ex)
         {
-            var message = string.IsNullOrWhiteSpace(ex.Message) ? "An unexpected CLI failure occurred." : ex.Message;
-            return CommandOutcome<ApplyProjection>.Refused(new Refusal(HostRefusalCodes.CliUnexpected, FailureReason.StoreInconsistent,
-                message, new Dictionary<string, string> { ["proposalId"] = request.ProposalId }));
+            return CommandOutcome<ApplyProjection>.Refused(new Refusal(HostRefusalCodes.CliUnexpected,
+                SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex), SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex), new Dictionary<string, string> { ["proposalId"] = request.ProposalId }));
         }
     }
 

@@ -14,6 +14,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -310,6 +311,60 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     private static string FileDigest(string path) =>
         "sha256:" + Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
 
+    // The CLI must be a process of its own: this one has already initialised SLDR.
+    [Fact]
+    public async Task AFreshProcessRefreshesAFinishedTrialWhoseBaselineRejectedAWord()
+    {
+        FwDataProjectLoader.Init();
+        string[] words = ["alpha"];
+        var seed = SeedTrial(_ => (
+            [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
+            [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]), words, recordBuild: true);
+        try
+        {
+            var (database, _) = await PublishSavedTrial(seed);
+            database.Dispose();
+            var doubled = Path.Combine(seed.Root, "doubled.txt");
+            File.WriteAllText(doubled, "alpha\ta real second reading\n");
+
+            var run = await CliProcess.RunWithoutRunnerAsync(seed.Root, null, false, "proposal", "trial", "--project",
+                seed.Project, seed.Proposal, "--refresh-report", "--expect-gold-doubled", doubled, "--json");
+
+            Assert.True(run.ExitCode == 0, run.FailureDetails);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task AWritingSystemLibraryThatCannotStartIsAPlainRefusalAndHelpStillAnswers()
+    {
+        FwDataProjectLoader.Init();
+        var seed = SeedTrial(_ => (
+            [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
+            [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]), ["alpha"], recordBuild: true);
+        try
+        {
+            var (database, _) = await PublishSavedTrial(seed);
+            database.Dispose();
+            // A file where the SLDR cache folder belongs stops the library from starting.
+            var home = Path.Combine(seed.Root, "home");
+            var cache = MotifDataPaths.SldrCacheIn(home);
+            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+            File.WriteAllText(cache, "");
+            var environment = new Dictionary<string, string> { [MotifSettings.UserDataHome] = home };
+
+            var help = await CliProcess.RunWithoutRunnerAsync(seed.Root, environment, "help");
+            var run = await CliProcess.RunWithoutRunnerAsync(seed.Root, environment, "proposal", "trial", "--project",
+                seed.Project, seed.Proposal, "--refresh-report", "--json");
+
+            Assert.True(help.ExitCode == 0, help.FailureDetails);
+            var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
+            Assert.True(refusal.Code == RefusalCodes.ProjectWritingSystemLibrary, run.FailureDetails);
+            Assert.Contains("could not start its writing-system library", refusal.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
     private static async Task<(SIL.Motif.Host.Store.MotifDatabase Database, ReportView Report)> PublishSavedTrial(
         (string Project, string Proposal, string Job, string Root) seed)
     {
@@ -384,7 +439,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
-        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null)
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
+        bool recordBuild = false)
     {
         var root = MachineScope.UniqueScratch("motif-cli-review-job-");
         Directory.CreateDirectory(root);
@@ -439,6 +495,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
                 resultJson = JsonSerializer.Serialize(new
                 {
                     reviewAfter = new[] { new ReviewAfterPartition("ws", after.Select(row => row.CaseKey).ToArray(), [afterId]) },
+                    build = recordBuild ? TrialBuildIdentity.Running(FakeParser.ExecutablePath) : null,
                 }, MotifJson.CreateOptions());
             }
             new JobRepository(database).RecordInterrupted(job, key, "trial", inputNode.ToJsonString(),
@@ -1881,6 +1938,32 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Fact]
+    public async Task ATrialThatCapturedNoReviewInputsIsANamedRefusal()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"]);
+        try
+        {
+            using var database = ProjectMotifDatabase.Open(seed.Project);
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE JobPayloads SET InputJson=json_remove(InputJson,'$.reviewInputs') WHERE JobId=$job;";
+                command.Parameters.AddWithValue("$job", seed.Job);
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+            var key = ProjectWorkspaceKey.Compute(new SIL.Motif.Contract.Projects.ProjectLocator(seed.Project, "project"));
+
+            var outcome = await new TrialReviewCommands(database).ProduceAsync(
+                new ReviewProduceRequest(key, seed.Proposal, seed.Job, null));
+
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(RefusalCodes.DifferenceNoBefore, outcome.Refusal!.Code);
+            Assert.Contains("did not capture review inputs", outcome.Refusal.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void AFinishedTrialJobReturnsItsSummaryReportWithAGate()
     {
         var seed = SeedTrial(_ => ([], []), ["word"]);
@@ -2166,7 +2249,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(exit == 0, error + output.ToString());
 
             using var receipt = JsonDocument.Parse(output.ToString());
-            Assert.Equal(select, receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(select, receipt.RootElement.GetProperty("written").GetString());
             Assert.Equal(31, receipt.RootElement.GetProperty("rows").GetInt32());
             Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
             Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
@@ -2249,7 +2332,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(exit == 0, error + output.ToString());
 
             using var receipt = JsonDocument.Parse(output.ToString());
-            Assert.Equal("stopped", receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal("stopped", receipt.RootElement.GetProperty("written").GetString());
             Assert.Equal(30, receipt.RootElement.GetProperty("rows").GetInt32());
             Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
             Assert.False(receipt.RootElement.TryGetProperty("witnessRows", out _));
@@ -2281,7 +2364,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(exit == 0, error + output.ToString());
 
             using var receipt = JsonDocument.Parse(output.ToString());
-            Assert.Equal(select, receipt.RootElement.GetProperty("select").GetString());
+            Assert.Equal(select, receipt.RootElement.GetProperty("written").GetString());
             Assert.Equal(30, receipt.RootElement.GetProperty("stoppedRows").GetInt32());
             Assert.Equal(35, receipt.RootElement.GetProperty("witnessRows").GetInt32());
             Assert.Equal(5, receipt.RootElement.GetProperty("retirementRows").GetInt32());

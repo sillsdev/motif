@@ -42,6 +42,8 @@ public static partial class RefusalCodes
     public const string ProjectSaving = "project.saving";
     /// <summary>The project's saved data could not be read.</summary>
     public const string ProjectUnreadable = "project.unreadable";
+    /// <summary>ICU or the language tag data could not start on this computer.</summary>
+    public const string ProjectWritingSystemLibrary = "project.writing-system-library";
     /// <summary>The project lacks a writing system the command needs.</summary>
     public const string ProjectWritingSystemMissing = "project.writing-system-missing";
 }
@@ -84,6 +86,8 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProjectRefused, FailureReason.Refused),
         Spec(RefusalCodes.ProjectSaving, FailureReason.Busy),
         Spec(RefusalCodes.ProjectUnreadable, FailureReason.Refused),
+        Spec(RefusalCodes.ProjectWritingSystemLibrary, FailureReason.Refused,
+            NextStep.PersonStep()),
         Spec(RefusalCodes.ProjectWritingSystemMissing, FailureReason.Refused,
             NextStep.PersonStep()),
     ];

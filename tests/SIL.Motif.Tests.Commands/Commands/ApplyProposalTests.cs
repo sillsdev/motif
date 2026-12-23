@@ -166,7 +166,7 @@ public sealed class ApplyProposalTests(
 
         Assert.False(applied.Succeeded);
         Assert.Equal(HostRefusalCodes.CliUnexpected, applied.Refusal!.Code);
-        Assert.Equal(FailureReason.StoreInconsistent, applied.Refusal.Reason);
+        Assert.Equal(FailureReason.InternalError, applied.Refusal.Reason);
     }
 
     [Fact]
