@@ -1938,6 +1938,32 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Fact]
+    public async Task ATrialThatCapturedNoReviewInputsIsANamedRefusal()
+    {
+        var seed = SeedTrial(_ => ([], []), ["word"]);
+        try
+        {
+            using var database = ProjectMotifDatabase.Open(seed.Project);
+            using (var connection = database.OpenConnection())
+            using (var command = connection.CreateCommand())
+            {
+                command.CommandText = "UPDATE JobPayloads SET InputJson=json_remove(InputJson,'$.reviewInputs') WHERE JobId=$job;";
+                command.Parameters.AddWithValue("$job", seed.Job);
+                Assert.Equal(1, command.ExecuteNonQuery());
+            }
+            var key = ProjectWorkspaceKey.Compute(new SIL.Motif.Contract.Projects.ProjectLocator(seed.Project, "project"));
+
+            var outcome = await new TrialReviewCommands(database).ProduceAsync(
+                new ReviewProduceRequest(key, seed.Proposal, seed.Job, null));
+
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(RefusalCodes.DifferenceNoBefore, outcome.Refusal!.Code);
+            Assert.Contains("did not capture review inputs", outcome.Refusal.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void AFinishedTrialJobReturnsItsSummaryReportWithAGate()
     {
         var seed = SeedTrial(_ => ([], []), ["word"]);

@@ -2940,7 +2940,7 @@ public static partial class ProposalCommands
         {
             // A failed apply rolled back, not Undo: derived caches may be stale (ADR 0017) -- see the remarks above.
             return CommandOutcome<ApplyProjection>.Refused(new Refusal(
-                "apply.drift", SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex),
+                "apply.drift", FailureReason.StoreInconsistent,
                 ex.Message +
                 " [This LcmCache is no longer trustworthy: a failed apply rolls back, which does not " +
                 "refresh LibLCM's derived caches. Discard it and reload the project.]",

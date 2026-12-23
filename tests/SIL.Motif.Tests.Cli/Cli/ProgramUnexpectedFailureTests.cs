@@ -39,6 +39,25 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public void StoredDataThatCouldNotBeReadIsNeverCalledUndamaged(bool json)
+    {
+        var (path, proposalId) = CreateProposal();
+        Exception failure = json
+            ? new System.Text.Json.JsonException("injected unreadable stored value")
+            : new KeyNotFoundException("injected missing retained row");
+
+        var result = Run(path, proposalId, asJson: true, failure);
+
+        var envelope = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
+        Assert.Equal(FailureReason.InternalError, envelope.Reason);
+        Assert.Contains("could not read the stored data", envelope.Message, StringComparison.Ordinal);
+        Assert.Contains("motif store backup", envelope.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("damaged", envelope.Message + envelope.Next, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public void DamageAStoreCheckFoundIsStillCalledDamage(bool sqlite)
     {
         var (path, proposalId) = CreateProposal();

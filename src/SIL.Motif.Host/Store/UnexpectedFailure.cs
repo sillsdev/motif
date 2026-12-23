@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Responses;
 
@@ -18,11 +19,18 @@ public static class UnexpectedFailure
         return FailureReason.InternalError;
     }
 
-    /// <summary>The exception's own message, saying for an internal error that the stored data was not found to be damaged.</summary>
+    /// <summary>
+    /// The exception's own message. Stored data Motif could not read is said to be that; any other internal error says
+    /// the stored data was not found to be damaged.
+    /// </summary>
     public static string MessageFor(Exception exception)
     {
         var message = string.IsNullOrWhiteSpace(exception.Message) ? "An unexpected failure occurred." : exception.Message;
-        return ReasonFor(exception) == FailureReason.StoreInconsistent ? message
-            : $"Internal error in Motif: {message.TrimEnd('.')}. The project's stored data was not found to be damaged.";
+        if (ReasonFor(exception) == FailureReason.StoreInconsistent) return message;
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is JsonException or KeyNotFoundException)
+                return $"Motif could not read the stored data for this project: {message.TrimEnd('.')}. Keep a copy " +
+                    "with 'motif store backup --project <fwdata>', then report this message to the Motif developers.";
+        return $"Internal error in Motif: {message.TrimEnd('.')}. The project's stored data was not found to be damaged.";
     }
 }

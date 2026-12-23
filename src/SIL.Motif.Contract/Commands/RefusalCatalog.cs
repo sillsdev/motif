@@ -59,8 +59,8 @@ public static partial class RefusalCatalog
         [FailureReason.StoppedByBudget] = "The run reached its time limit. Narrow the selection or raise the limit, then try again.",
         [FailureReason.Busy] = "Motif is busy. Wait a few seconds and repeat the same request.",
         [FailureReason.StoreInconsistent] = "Motif's stored data for this project is damaged. Stop and tell the linguist.",
-        [FailureReason.InternalError] = "This is a Motif fault: the project's stored data was not found to be damaged. " +
-            "Do not repeat this request unchanged; report the message to the Motif developers.",
+        [FailureReason.InternalError] = "This is a Motif fault. Do not repeat this request unchanged; " +
+            "report the message to the Motif developers.",
     };
 
     /// <summary>The steering sentence a failure of this reason gets when its code has no Help of its own; shared by every surface.</summary>
