@@ -69,7 +69,8 @@ public static class Readiness
         IReadOnlyCollection<string>? changedWords = null,
         string? correctnessAssessmentExemptionReason = null,
         DroppedGrammar? droppedGrammar = null,
-        Func<string, string?>? lowercaseOf = null)
+        Func<string, string?>? lowercaseOf = null,
+        DeclaredRetargets? retargets = null)
     {
         if (!string.IsNullOrWhiteSpace(correctnessAssessmentExemptionReason))
             return new Decision([], false, false, correctnessAssessmentExemptionReason);
@@ -145,7 +146,7 @@ public static class Readiness
         {
             try
             {
-                var finding = RegressionChecker.Check(current, candidate);
+                var finding = RegressionChecker.Check(current, candidate, retargets);
                 if (finding is { IsRegression: true })
                 {
                     reasons.Add($"it would be a regression: {finding.Describe()}");

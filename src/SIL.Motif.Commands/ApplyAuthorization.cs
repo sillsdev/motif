@@ -196,6 +196,8 @@ internal static class ApplyAuthorization
         var droppedByAssessment = new Lazy<IReadOnlyDictionary<string, DroppedGrammar>>(() =>
             Trials.DroppedGrammarByAssessment(database, project, record.ProposalId));
 
+        var retargets = new Lazy<DeclaredRetargets?>(() => ProposalRetargets.Read(project, content));
+
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
             var current = currentAssessment;
@@ -229,7 +231,8 @@ internal static class ApplyAuthorization
             var decision = Host.Assess.Readiness.Evaluate(
                 candidate?.ToCorrectness(), currentCorrectness, currentBaselineToken,
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
-                word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word));
+                word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
+                retargets.Value);
             return beforeIncomplete is null ? decision
                 : decision with { Reasons = [.. decision.Reasons, "its regression check could not cover every word: " + beforeIncomplete] };
         }
