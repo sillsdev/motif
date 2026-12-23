@@ -73,6 +73,10 @@ public sealed class ParsimonyJobHandler
         ArgumentNullException.ThrowIfNull(claimed);
         var input = JsonSerializer.Deserialize<ParsimonyJobInput>(claimed.Job.InputJson, MotifJson.CreateOptions())
             ?? throw new InvalidDataException("The Parsimony job has no input.");
+        // Such jobs can still be queued in a store, and running one writes the whole-corpus bundle.
+        if (input.Note?.StartsWith("baseline-bundle:", StringComparison.Ordinal) == true)
+            return new JobOutcome(JobStatus.Completed, ResultJson: JsonSerializer.Serialize(
+                new { skipped = "Motif no longer builds a Baseline bundle ahead of a Trial." }));
         var admission = input.MeasureIds is { Count: > 0 } named
             ? named.Select(id => ParsimonyAdmission.Check(id, input.ScopeBinding?.Kind, input.AssessmentIds,
                 MeasureRunner.Supports)).FirstOrDefault(refusal => refusal is not null)

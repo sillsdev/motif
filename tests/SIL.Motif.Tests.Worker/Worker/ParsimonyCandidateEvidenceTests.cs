@@ -556,6 +556,67 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
     }
 
     // The two sides run at once, so only the multiset of commands is fixed, not their interleaving.
+    [Fact]
+    public async Task AStoredBaselineBundleJobFinishesWithoutRunning()
+    {
+        var parserPath = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser-" + Guid.NewGuid().ToString("N")));
+        var ids = ParsimonyAdmission.MeasureIdsFor(ParsimonyGroupRequest.Grammar);
+        var input = new ParsimonyJobInput(ids[0],
+            new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null), null, ids,
+            "baseline-bundle:0123456789abcdef");
+        var job = _jobs.Create(CanonicalId.Mint("job/").Value, _projectKey, ParsimonyJobHandler.JobKind,
+            JsonSerializer.Serialize(input, SIL.Motif.Contract.MotifJson.CreateOptions()), "2026-10-07T00:00:00Z");
+        using var invoker = new PanGlossInvoker(parserPath);
+        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
+            new RunnerOptions { Root = Path.Combine(_root, "worker"), ParserPath = parserPath }, invoker);
+
+        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
+
+        Assert.Equal(JobStatus.Completed, outcome!.Status);
+        Assert.Contains("no longer builds", outcome.ResultJson, StringComparison.Ordinal);
+        Assert.Empty(FakeParser.Invocations(parserPath));
+    }
+
+    [Fact]
+    public async Task ACaptureQueuesTheSummaryOnlyAfterItCompletes()
+    {
+        var queued = 0;
+        var duringCapture = -1;
+        var handler = ProjectJobHandlers.WithBaselineSummaryAfter(
+            (_, _) => { duringCapture = queued; return Task.FromResult<JobOutcome?>(new JobOutcome(JobStatus.Completed)); },
+            () => queued++);
+
+        await handler(null!, CancellationToken.None);
+
+        Assert.Equal((0, 1), (duringCapture, queued));
+    }
+
+    [Fact]
+    public async Task AFailedCaptureQueuesNoSummary()
+    {
+        var queued = 0;
+        var handler = ProjectJobHandlers.WithBaselineSummaryAfter(
+            (_, _) => Task.FromResult<JobOutcome?>(new JobOutcome(JobStatus.Failed)), () => queued++);
+
+        await handler(null!, CancellationToken.None);
+
+        Assert.Equal(0, queued);
+    }
+
+    [Fact]
+    public async Task AFailingSummaryEnqueueDoesNotFailTheCapture()
+    {
+        var expected = new JobOutcome(JobStatus.Completed);
+        foreach (Exception failure in new Exception[]
+                 { new InvalidOperationException("x"), new IOException("x"), new Microsoft.Data.Sqlite.SqliteException("x", 5) })
+        {
+            var handler = ProjectJobHandlers.WithBaselineSummaryAfter(
+                (_, _) => Task.FromResult<JobOutcome?>(expected), () => throw failure);
+
+            Assert.Same(expected, await handler(null!, CancellationToken.None));
+        }
+    }
+
     public static TheoryData<string, bool> SideFailures => new()
     {
         { "baseline-refused", false }, { "baseline-cancelled", false }, { "candidate-refused", false },

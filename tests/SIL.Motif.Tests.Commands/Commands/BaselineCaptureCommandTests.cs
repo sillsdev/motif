@@ -80,7 +80,7 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.Equal("baseline.owned-root-violation", outcome.Refusal!.Code);
     }
 
-    // The capture does not wait for the summary: it queues the one small job, once per Baseline, and only with a parser.
+    // No wait for the summary: one small job, once per Baseline, and only with a parser.
     [Fact]
     public void ACaptureQueuesOnlyTheSmallSummaryJobAndOnce()
     {

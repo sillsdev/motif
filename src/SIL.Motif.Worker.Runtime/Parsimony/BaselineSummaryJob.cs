@@ -6,6 +6,7 @@ using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Store;
@@ -59,6 +60,8 @@ public static class BaselineSummaryJob
             var result = await BaselineParsimonyFile.ReadOrRunAsync(invoker, parserPath, new ParsimonySummaryRequest(
                 baseline.FwDataPath, baseline.Token, rulings, Automatic: true), cancellationToken)
                 .ConfigureAwait(false);
+            // A cancelled parser run comes back as a failure; the job is cancelled, not done.
+            cancellationToken.ThrowIfCancellationRequested();
             return new JobOutcome(JobStatus.Completed, ResultJson: result.Failure is { } failure
                 ? JsonSerializer.Serialize(new { notKept = failure.Message }) : null);
         }
