@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Settings;
@@ -86,7 +87,7 @@ public static class CliInProcess
         await using var runner = new InProcessRunnerLauncher(new JobRunnerLaunchOptions(root, parser));
         using var worker = TestPoints.WorkerExecutable.Set(BuildOutput.Worker);
         var result = Invoke(start, ArgumentsOf(start), input: null, runner.Start, draining: true);
-        await runner.WhenIdleAsync();
+        await Wait.Bound(runner.WhenIdleAsync(), "the queued work to finish in the test process", TimeSpan.FromMinutes(5));
         return result;
     }
 
@@ -106,11 +107,18 @@ public static class CliInProcess
 
         using var output = new StringWriter();
         using var error = new StringWriter();
-        // Some verbs build the process launcher themselves; only a draining call may leave a detached runner behind.
-        using var noKick = TestPoints.SuppressKick.Set(!draining);
-        using var stdin = new MemoryStream(Encoding.UTF8.GetBytes(input ?? string.Empty));
-        using var scope = InvocationOutput.Begin(error, NoticeMode.Text, stdin);
-        var exitCode = global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment, startRunner);
+        // On its own thread so that a command that hangs fails its test instead of hanging the test host.
+        var run = Task.Factory.StartNew(() =>
+        {
+            // Some verbs build the process launcher themselves; only a draining call may leave a detached runner behind.
+            using var noKick = TestPoints.SuppressKick.Set(!draining);
+            using var stdin = new MemoryStream(Encoding.UTF8.GetBytes(input ?? string.Empty));
+            using var scope = InvocationOutput.Begin(error, NoticeMode.Text, stdin);
+            return global::SIL.Motif.Cli.Program.Run(arguments, output, error, environment, startRunner);
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        if (!((IAsyncResult)run).AsyncWaitHandle.WaitOne(CliProcess.Timeout))
+            throw new TimeoutException($"motif {string.Join(' ', arguments)} ran past {CliProcess.Timeout}.");
+        var exitCode = run.GetAwaiter().GetResult();
         return (exitCode, output.ToString(), error.ToString());
     }
 
