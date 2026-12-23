@@ -41,7 +41,7 @@ public sealed class UnresolvedScriptWordsCliTests(PristineProjectFixture pristin
         var words = Path.Combine(_root, "words.txt");
         File.WriteAllLines(words, ["scriptonly"]);
 
-        var run = await CliProcess.RunAsync(_root, null, true, "assess", path, "--words", words, "--json");
+        var run = await CliInProcess.RunAsync(_root, null, true, "assess", path, "--words", words, "--json");
 
         Assert.NotEqual(0, run.ExitCode);
         Assert.Contains("selection.words-unresolved", run.Output + run.Error);

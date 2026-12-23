@@ -58,7 +58,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
         var (project, id) = Finalized();
         var file = Path.Combine(_root, "intents.json");
 
-        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--select", "intents", "--out", file]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--select", "intents", "--out", file]);
 
         Assert.True(result.ExitCode == 0, result.Error);
         using var document = JsonDocument.Parse(result.Output);
@@ -77,7 +77,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
     {
         var (project, id) = Finalized();
 
-        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--select", "intents"]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--select", "intents"]);
 
         Assert.True(result.ExitCode == 0, result.Error);
         Matches("show-intents.json", result.Output);
@@ -92,7 +92,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
         var (project, id) = Finalized();
 
         string[] extra = flag is "--limit" or "--cursor" ? ["--select", "intents", flag, value] : [flag, value];
-        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, .. extra, "--json"]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["show", "--project", project, id, .. extra, "--json"]);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
         Assert.Contains("proposal.select-invalid", result.Output + result.Error, StringComparison.Ordinal);
@@ -103,7 +103,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
     {
         var (project, id) = Finalized();
 
-        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--select", "intents", "--out", "--json"]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--select", "intents", "--out", "--json"]);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
         Assert.False(File.Exists(Path.Combine(_root, "true")));
@@ -117,7 +117,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
         var (project, id) = Finalized();
         var file = Path.Combine(_root, "ops.json");
 
-        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--out", file, flag, value, "--json"]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--out", file, flag, value, "--json"]);
 
         Assert.Equal(FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), result.ExitCode);
         Assert.Contains("--limit or --cursor", result.Output + result.Error, StringComparison.Ordinal);
@@ -130,7 +130,7 @@ public sealed class ShowIntentsArgvTests(PristineProjectFixture pristine) : IDis
         var (project, id) = Finalized();
         var file = Path.Combine(_root, "ops.json");
 
-        var result = await CliProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--out", file]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["show", "--project", project, id, "--out", file]);
 
         Assert.True(result.ExitCode == 0, result.Error);
         using var reply = JsonDocument.Parse(result.Output);

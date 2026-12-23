@@ -302,6 +302,6 @@ public sealed class AssessArgvTests : IDisposable
         if (developer) start.Environment[MotifSettings.DeveloperCommands] = "1";
         if (panGlossExecutablePath is not null)
             start.Environment[PanGlossExecutable.PathVariable] = panGlossExecutablePath;
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return CliInProcess.RunStart(start);
     }
 }

@@ -26,7 +26,7 @@ public sealed class ComposeSetEntryAttributionFileTests : IDisposable
             developerCommands: false,
             ["compose-set-entry-attribution", "--project", Path.Combine(_root, "none.fwdata"), "--draft", "d", .. arguments.Select(
                 argument => argument == "<file>" ? file : argument)]);
-        var run = await CliProcess.RunAsync(start);
+        var run = await CliInProcess.RunAsync(start);
         return (run.ExitCode, run.Output + run.Error);
     }
 

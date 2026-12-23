@@ -11,7 +11,7 @@ namespace SIL.Motif.Tests.TestFixtures;
 public static class CliProcess
 {
     // A hang guard, not a speed check: a loaded machine runs a real CLI slowly, so it is long and scaled.
-    private static readonly TimeSpan Timeout = Wait.Scaled(TimeSpan.FromMinutes(5));
+    internal static readonly TimeSpan Timeout = Wait.Scaled(TimeSpan.FromMinutes(5));
 
     /// <summary>A bare CLI start with a worker root of its own under the test run's swept folder, so no parallel test's CLI shares its PanGloss slot or runner.</summary>
     public static ProcessStartInfo NewStart()

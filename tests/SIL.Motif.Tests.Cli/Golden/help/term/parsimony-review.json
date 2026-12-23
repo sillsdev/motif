@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "parsimony-review",
-  "slug": "parsimony-review",
-  "title": "Advice about grammar statements",
-  "description": "A Parsimony review offers specific grammar recommendations along the parsimony and restrictiveness axes. It records evidence and limitations, and never decides whether to Apply a change.",
-  "url": "https://motif-docs.pages.dev/reference/terms/parsimony-review/"
-}

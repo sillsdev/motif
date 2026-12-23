@@ -16,7 +16,7 @@ try {
         Set-Content -LiteralPath $full -Value $Text -Encoding UTF8
     }
     function Write-State([string] $Usage, [string] $Codes, [string] $Tools, [string] $Fields) {
-        Put 'tests/SIL.Motif.Tests.Cli/Golden/help/command/open.json' "{`"code`":`"open`",`"usage`":[`"Usage: motif open --project <p>$Usage [--json]`"]}"
+        Put 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt' "open: motif open --project <p>$Usage [--json]"
         Put 'src/SIL.Motif.Contract/Commands/Refusals/Refusals.Word.cs' "public static partial class RefusalCodes {`n public const string A = `"word.a`";$Codes`n}"
         Put 'tests/SIL.Motif.Tests.Mcp/Golden/tools/default/_index.json' "[`"motif_open`"$Tools]"
         Put 'tests/SIL.Motif.Tests.Mcp/Golden/tools/default/motif_open.json' '{"name":"motif_open","inputSchema":{"type":"object","properties":{"project":{"type":"string"}}}}'
@@ -64,13 +64,15 @@ try {
     $d2 = Get-SurfaceDelta -Repo $repo -Base HEAD~1 -Head HEAD
     Assert-True ($d2.Net -eq 0) 'A longer array must not change the surface.'
 
-    # A ref with none of the files reads as an empty surface (a base that predates the sources).
-    Fx checkout -q --orphan empty
-    Fx rm -rq -f .
-    Put 'x.txt' 'x'
-    Fx add -A; Fx commit -q -m empty
-    $d = Get-SurfaceDelta -Repo $repo -Base empty -Head base
-    Assert-True ($d.Added.Count -gt 0 -and $d.Removed.Count -eq 0) 'An empty base must list everything as added.'
+    # A side without the command list (the old layout) is not compared, in either direction.
+    Fx rm -q 'tests/SIL.Motif.Tests.Cli/Golden/commands.txt'
+    Fx commit -q -m 'old layout'
+    foreach ($pair in @(@('HEAD', 'base'), @('base', 'HEAD'))) {
+        $d = Get-SurfaceDelta -Repo $repo -Base $pair[0] -Head $pair[1]
+        Assert-True (-not $d.Comparable -and $d.Added.Count -eq 0 -and $d.Removed.Count -eq 0) "Base $($pair[0]) must not be compared with head $($pair[1])."
+        $md = Format-SurfaceDelta -Delta $d
+        Assert-True ($md -match 'cannot be compared' -and $md -notmatch '<details>|No surface change') "The comment must only say why: $md"
+    }
 }
 finally {
     Remove-Item -LiteralPath $repo -Recurse -Force -ErrorAction SilentlyContinue

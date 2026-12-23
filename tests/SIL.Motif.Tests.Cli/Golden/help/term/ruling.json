@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "ruling",
-  "slug": "ruling",
-  "title": "A durable choice about a recommendation",
-  "description": "A Ruling records fix, keep, ask, or defer for one Parsimony recommendation and its relevant evidence. It belongs to durable FieldWorks project data; its storage shape is defined separately.",
-  "url": "https://motif-docs.pages.dev/reference/terms/ruling/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "default-selection",
-  "slug": "default-selection",
-  "title": "Default Selection",
-  "description": "The Default Selection is the set of Texts and added words Motif measures when you run the project without choosing another Selection. Motif saves it with the project. Each parse keeps the exact word list it measured, so changing the Default Selection does not rewrite earlier results.",
-  "url": "https://motif-docs.pages.dev/guide/default-selection/"
-}

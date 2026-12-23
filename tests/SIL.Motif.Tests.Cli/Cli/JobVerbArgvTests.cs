@@ -19,8 +19,7 @@ namespace SIL.Motif.Tests.Cli;
 /// Covers the verbs that let anything outside this process put work in the queue and read it back.
 /// </summary>
 /// <remarks>
-/// Queue verbs are checked through the executable. Proposal and queue setup use the same dispatch in-process,
-/// so the process boundary is exercised by each behavior under test rather than by every prerequisite command.
+/// Commands run in the test process, except where the subject is a wait in one process on work held by another.
 /// </remarks>
 public sealed class JobVerbArgvTests : IDisposable
 {
@@ -174,7 +173,8 @@ public sealed class JobVerbArgvTests : IDisposable
             Assert.True(await Wait.ForAsync(() => File.Exists(heartbeat), TimeSpan.FromSeconds(30)));
             using var process = Process.GetProcessById(int.Parse(File.ReadAllText(processIdPath)));
             Assert.False(process.HasExited);
-            waiter = Task.Run(() => Run($"jobs wait {id} --project \"{Project}\" --wait-terminal --wait-timeout-ms 0 --json",
+            waiter = Task.Run(() => RunInItsOwnProcess(
+                $"jobs wait {id} --project \"{Project}\" --wait-terminal --wait-timeout-ms 0 --json",
                 Wait.Scaled(TimeSpan.FromMinutes(2))));
             var first = await Task.WhenAny(waiter, exitedParser.Task).WaitAsync(deadline.Token);
             if (ReferenceEquals(waiter, first))
@@ -415,6 +415,21 @@ public sealed class JobVerbArgvTests : IDisposable
 
     private CliProcessResult Run(string arguments, TimeSpan? cleanupBudget = null)
     {
+        using var cleanup = cleanupBudget is { } budget
+            ? TestPoints.TerminalCleanupMilliseconds.Set((int)budget.TotalMilliseconds) : null;
+        return CliInProcess.RunStart(Start(arguments));
+    }
+
+    private CliProcessResult RunInItsOwnProcess(string arguments, TimeSpan cleanupBudget)
+    {
+        var start = Start(arguments);
+        CliProcess.UnderFaultHost(
+            start, "--no-runner", "--cleanup-ms", ((int)cleanupBudget.TotalMilliseconds).ToString());
+        return TestChildren.Run(start, TestChildren.CliDeadline);
+    }
+
+    private ProcessStartInfo Start(string arguments)
+    {
         var start = CliProcess.NewStart();
         start.Arguments = arguments;
         start.RedirectStandardOutput = true;
@@ -424,11 +439,7 @@ public sealed class JobVerbArgvTests : IDisposable
         // This suite asserts on the queue with nothing claiming it; a real kicked runner would race it.
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        if (cleanupBudget is { } budget)
-            CliProcess.UnderFaultHost(start, "--no-runner", "--cleanup-ms", ((int)budget.TotalMilliseconds).ToString());
-        else
-            CliProcess.UnderFaultHost(start, "--no-runner");
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return start;
     }
 
 

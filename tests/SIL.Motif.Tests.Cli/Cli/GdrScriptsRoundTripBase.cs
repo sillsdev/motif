@@ -87,7 +87,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     {
         var arguments = new List<string> { "guide", "show", "--project", path, id, "--format", "fw-md" };
         if (asOf is not null) arguments.AddRange(["--as-of", asOf]);
-        var run = await CliProcess.RunAsync(CliProcess.CreateStartInfo(_root, null, true, arguments.ToArray()), Wait.Scaled(TimeSpan.FromMinutes(2)));
+        var run = await CliInProcess.RunAsync(CliProcess.CreateStartInfo(_root, null, true, arguments.ToArray()));
         Assert.True(run.ExitCode == 0, run.Error);
         return run.Output;
     }
@@ -96,7 +96,7 @@ public abstract class GdrScriptsRoundTripBase(PristineProjectFixture pristine) :
     {
         var file = Path.Combine(_root, "edit-" + Guid.NewGuid().ToString("N") + ".md");
         File.WriteAllBytes(file, new UTF8Encoding(false).GetBytes(markdown));
-        var edit = await CliProcess.RunAsync(_root, null, true, "guide", "edit", "--project", path, id, "--from-file", file, "--json");
+        var edit = await CliInProcess.RunAsync(_root, null, true, "guide", "edit", "--project", path, id, "--from-file", file, "--json");
         Assert.True(edit.ExitCode == 0, edit.Error + edit.Output);
         return ProjectionJson.Deserialize<GdrEditResponse>(edit.Output)!;
     }

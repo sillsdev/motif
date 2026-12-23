@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "assessment",
-  "slug": "assessment",
-  "title": "Parse all words",
-  "description": "A parse run asks PanGloss to parse the words you chose and keeps the result with the version of the project and the words it measured. Run it with assess:",
-  "url": "https://motif-docs.pages.dev/guide/assessment/"
-}

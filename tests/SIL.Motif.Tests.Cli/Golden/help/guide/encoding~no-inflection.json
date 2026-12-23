@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "encoding/no-inflection",
-  "slug": "encoding/no-inflection",
-  "title": "A supported finding of no inflection",
-  "description": "A linguist may find that words keep the same form across grammatical contexts that another language marks with affixes. Motif should preserve that finding instead of inventing a prefix, suffix or template to match expectations from another language.",
-  "url": "https://motif-docs.pages.dev/guide/encoding/no-inflection/"
-}

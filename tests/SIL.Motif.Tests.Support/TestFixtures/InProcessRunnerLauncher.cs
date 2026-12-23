@@ -1,5 +1,6 @@
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Worker;
 using SIL.Motif.Worker.Baselines;
@@ -72,6 +73,8 @@ public sealed class InProcessRunnerLauncher : IJobRunnerLauncher, IAsyncDisposab
         await _oneDrainAtATime.WaitAsync(stopping).ConfigureAwait(false);
         try
         {
+            // The command that started this drain may close its notice scope while the drain still runs.
+            using var notices = InvocationOutput.Begin(TextWriter.Null, NoticeMode.Text);
             var project = new ProjectLocator(projectPath, Path.GetFileNameWithoutExtension(projectPath));
             var workspaceKey = ProjectWorkspaceKey.Compute(project);
             var runner = new RunnerOptions

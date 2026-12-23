@@ -192,7 +192,7 @@ public sealed class DiscardDraftTests : IDisposable
             "discard-empty-drafts", "--project", Project);
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
 
-        var result = await CliProcess.RunAsync(start);
+        var result = await CliInProcess.RunAsync(start);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(result.Error);
@@ -238,7 +238,7 @@ public sealed class DiscardDraftTests : IDisposable
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _root;
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        return CliInProcess.RunStart(start);
     }
 
 

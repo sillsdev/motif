@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "cancel-a-long-run",
-  "slug": "cancel-a-long-run",
-  "title": "Cancelling a run",
-  "description": "While a command is parsing or waiting for a job, press Ctrl\u002BC in its terminal to cancel it. Press Ctrl\u002BC a second time to stop the parser processes and exit at once.",
-  "url": "https://motif-docs.pages.dev/guide/cancel-a-long-run/"
-}

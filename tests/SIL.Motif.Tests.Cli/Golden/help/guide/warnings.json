@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "warnings",
-  "slug": "warnings",
-  "title": "Warnings",
-  "description": "grammar check checks the grammar against the current Baseline and stores its findings. warnings reads them; it does not start a check or a parse.",
-  "url": "https://motif-docs.pages.dev/guide/warnings/"
-}

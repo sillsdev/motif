@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -589,36 +590,63 @@ public sealed class HelpCommandTests : HelpTestBase
     }
 
     [Fact]
-    public void OffModeHelpAndReleasedCatalogMatchCurrentGolden()
+    public void ReleasedCommandsAndOptionsMatchTheCommandList()
     {
+        var path = Path.Combine(FindRepositoryRoot(), "tests", "SIL.Motif.Tests.Cli", "Golden", "commands.txt");
         var result = Run("help", "--all", "--json");
-        var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
-        var goldenRoot = Path.Combine(repositoryRoot, "tests", "SIL.Motif.Tests.Cli", "Golden", "help");
-        var actual = SplitHelpExport(NormalizeNewlines(result.Output));
-        if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1")
-        {
-            foreach (var stale in Directory.EnumerateFiles(goldenRoot, "*", SearchOption.AllDirectories)) File.Delete(stale);
-            foreach (var (name, text) in actual)
-            {
-                var target = Path.Combine(goldenRoot, name);
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                File.WriteAllText(target, text);
-            }
-        }
-        var expected = Directory.EnumerateFiles(goldenRoot, "*", SearchOption.AllDirectories).ToDictionary(
-            file => Path.GetRelativePath(goldenRoot, file).Replace('\\', '/'),
-            file => NormalizeNewlines(File.ReadAllText(file)),
-            StringComparer.Ordinal);
+        Assert.True(result.ExitCode == 0, result.Error);
+        using var help = JsonDocument.Parse(result.Output);
+        var commands = help.RootElement.GetProperty("entries").EnumerateArray()
+            .Where(entry => entry.GetProperty("kind").GetString() == "command")
+            .ToDictionary(entry => entry.GetProperty("code").GetString()!, entry => entry.GetProperty("usage")
+                .EnumerateArray().Select(line => line.GetString()!.Replace("Usage: ", "", StringComparison.Ordinal)));
+        Assert.Equal(CommandCatalog.All.Where(command => command.Surface == CommandSurface.Released)
+            .Select(command => command.Name).Order(StringComparer.Ordinal), commands.Keys.Order(StringComparer.Ordinal));
+        var actual = commands.OrderBy(command => command.Key, StringComparer.Ordinal)
+            .Select(command => command.Key + ": " + string.Join(" OR ", command.Value)).ToArray();
 
-        Assert.Equal(0, result.ExitCode);
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), actual.Keys.Order(StringComparer.Ordinal));
-        Assert.Empty(actual.Where(file => expected[file.Key] != file.Value).Select(file => file.Key).Order(StringComparer.Ordinal));
-        var releasedNames = actual.Keys.Where(path => path.StartsWith("command/", StringComparison.Ordinal))
-            .Where(path => path.EndsWith(".json", StringComparison.Ordinal))
-            .Select(path => JsonDocument.Parse(actual[path]).RootElement.GetProperty("code").GetString()!)
-            .Order(StringComparer.Ordinal);
-        Assert.Equal(releasedNames, CommandCatalog.All.Where(command => command.Surface is CommandSurface.Released or CommandSurface.Released)
-            .Select(command => command.Name).Order(StringComparer.Ordinal));
+        if (Environment.GetEnvironmentVariable("MOTIF_UPDATE_GOLDEN") == "1")
+            File.WriteAllText(path, string.Join("\n", actual) + "\n");
+        var expected = File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd('\n').Split('\n');
+
+        var differences = expected.Except(actual).Select(line => "- " + line)
+            .Concat(actual.Except(expected).Select(line => "+ " + line)).ToArray();
+        Assert.True(differences.Length == 0, "Golden/commands.txt is stale; after an intended change run this test with " +
+            "MOTIF_UPDATE_GOLDEN=1 and commit the diff.\n" + string.Join("\n", differences));
+        Assert.Equal(expected, actual);
+    }
+
+    [Fact]
+    public void EveryHelpPageRendersAndNamesItsOptions()
+    {
+        var composerRoutes = SIL.Motif.Commands.ProposalCommands.ComposerDescriptors
+            .Where(composer => composer.CliRoute is not null)
+            .ToDictionary(composer => composer.Verb, composer => composer.CliRoute!, StringComparer.Ordinal);
+        var pages = HelpCatalog.Load().Entries
+            .Select(entry => entry.Kind == HelpEntryKind.Guide ? "guide:" + entry.Code : entry.Code)
+            .Concat(CommandCatalog.All.Select(command => command.Name))
+            .Distinct(StringComparer.Ordinal);
+        var failures = new List<string>();
+
+        foreach (var page in pages)
+        {
+            var result = Run(true, "help", page, "--full");
+            if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.Output))
+            {
+                failures.Add($"{page}: exit {result.ExitCode} {result.Error}");
+                continue;
+            }
+            // Only the usage lines count: a prose line may name a flag of another command.
+            var command = CommandCatalog.Find(composerRoutes.GetValueOrDefault(page, page));
+            var flags = command?.Cli?.UsageLines.Where(line => CliPositionalArity.IsUsageOf(command, line))
+                .SelectMany(line => Regex.Matches(line, "(?<![\\w-])--([a-z][a-z0-9-]*)").Select(match => match.Groups[1].Value))
+                .Distinct(StringComparer.Ordinal) ?? [];
+            failures.AddRange(flags
+                .Where(flag => !Regex.IsMatch(result.Output, "--" + flag + "(?![a-z0-9-])"))
+                .Select(flag => $"{page}: does not name --{flag}"));
+        }
+
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
     }
 
     [Fact]
@@ -773,32 +801,6 @@ public sealed class HelpCommandTests : HelpTestBase
         .Distinct(StringComparer.Ordinal)
         .Order(StringComparer.Ordinal)
         .ToArray();
-
-    /// <summary>Splits the Help export into golden files without the pages, as MotifHelpGolden.psm1 does.</summary>
-    private static Dictionary<string, string> SplitHelpExport(string json)
-    {
-        var files = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var document = JsonDocument.Parse(json);
-        var envelope = document.RootElement.EnumerateObject().Where(property => property.Name != "entries")
-            .Select(property => "  " + JsonSerializer.Serialize(property.Name) + ": " + property.Value.GetRawText());
-        files["_envelope.json"] = "{\n" + string.Join(",\n", envelope) + "\n}\n";
-        foreach (var entry in document.RootElement.GetProperty("entries").EnumerateArray())
-        {
-            var path = entry.GetProperty("kind").GetString() + "/" +
-                entry.GetProperty("code").GetString()!.Replace(' ', '_').Replace('/', '~') + ".json";
-            Assert.True(files.Keys.All(existing => !string.Equals(existing, path, StringComparison.OrdinalIgnoreCase)),
-                "Two Help entries share the golden file " + path + ", ignoring case.");
-            var text = entry.GetRawText();
-            if (entry.TryGetProperty("helpPage", out var page) && page.ValueKind == JsonValueKind.String)
-            {
-                var stripped = Regex.Replace(text, "^      \"helpPage\": .*\r?\n", "", RegexOptions.Multiline);
-                Assert.NotEqual(text.Length, stripped.Length);
-                text = stripped;
-            }
-            files[path] = Regex.Replace(text, "^    ", "", RegexOptions.Multiline) + "\n";
-        }
-        return files;
-    }
 
     private static string NormalizeNewlines(string value) => value.Replace("\r\n", "\n", StringComparison.Ordinal);
 }

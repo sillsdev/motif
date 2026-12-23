@@ -183,8 +183,7 @@ public sealed class BaselineCaptureArgvTests : IDisposable
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
         start.Environment[MotifSettings.WorkerRoot] = _workerRoot;
-        // Suppress detached worker kicks so a background runner cannot recreate _workerRoot after Dispose.
-        if (!allowRunner) CliProcess.UnderFaultHost(start, "--no-runner");
-        return TestChildren.Run(start, TestChildren.CliDeadline);
+        // Only the call that may start a runner needs a process to start it from.
+        return allowRunner ? TestChildren.Run(start, TestChildren.CliDeadline) : CliInProcess.RunStart(start);
     }
 }

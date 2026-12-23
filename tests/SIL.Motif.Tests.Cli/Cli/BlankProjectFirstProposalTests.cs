@@ -147,7 +147,7 @@ public sealed class BlankProjectFirstProposalTests(ITestOutputHelper output)
         // The same switch makes Apply need --message, so only project creation gets it.
         if (arguments is ["project", "create", ..])
             start.Environment[SIL.Motif.Commands.Catalog.CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        return CliProcess.RunAsync(start);
+        return CliInProcess.RunDrainingAsync(start);
     }
 
     private static (int ExitCode, string Output, string Error) RunInProcess(

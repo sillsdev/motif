@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "what-is-motif",
-  "slug": "what-is-motif",
-  "title": "What Motif does",
-  "description": "Motif reads a saved FieldWorks project and records how its parser handles a Selection of words. From the command line, or through an assistant, you inspect word parses, stored grammar warnings and Proposals for changes. FieldWorks remains the place where you edit the project; Motif writes changes only when a person applies them.",
-  "url": "https://motif-docs.pages.dev/guide/what-is-motif/"
-}

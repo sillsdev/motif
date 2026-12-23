@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "pangloss",
-  "slug": "pangloss",
-  "title": "PanGloss",
-  "description": "PanGloss is the parser Motif runs. It parses words with the project\u0027s grammar, and Motif compares its analyses with what FieldWorks stores. Motif records parser warnings and refusals alongside the results.",
-  "url": "https://motif-docs.pages.dev/guide/pangloss/"
-}

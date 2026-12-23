@@ -92,7 +92,7 @@ public sealed class PhonologyVerbArgvTests(PristineProjectFixture pristine)
         start.Environment[MotifSettings.WorkerRoot] = root;
         try
         {
-            var run = CliProcess.Run(start);
+            var run = CliInProcess.RunStart(start);
             return (run.ExitCode, run.Output, run.Error);
         }
         finally

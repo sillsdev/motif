@@ -38,7 +38,7 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         var files = StoreFiles().ToDictionary(file => file, File.ReadAllBytes);
         var project = File.ReadAllBytes(path);
         var start = CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path, "--json");
-        var result = await CliProcess.RunAsync(start);
+        var result = await CliInProcess.RunAsync(start);
         Assert.Equal(older ? RefusalCodes.StoreOtherVersion : RefusalCodes.ProgressIndexNotReady,
             ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!.Code);
         Assert.Equal(files.Keys.Order(StringComparer.Ordinal), StoreFiles());
@@ -64,7 +64,7 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         }
         if (!hasLockFile) File.Delete(store + ".use.lock");
 
-        var result = await CliProcess.RunAsync(
+        var result = await CliInProcess.RunAsync(
             CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path));
 
         Assert.NotEqual(0, result.ExitCode);
@@ -79,7 +79,7 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         Directory.CreateDirectory(_root);
         var path = pristine.CopyProjectFile();
         var start = CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path, "--source", "WEB", "--json");
-        var result = await CliProcess.RunAsync(start);
+        var result = await CliInProcess.RunAsync(start);
         Assert.Equal(RefusalCodes.SourceIndexMissing, ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!.Code);
         Assert.False(File.Exists(Path.ChangeExtension(path, ".motif.db")));
     }
@@ -100,7 +100,7 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         {
             var start = CliProcess.CreateStartInfo(_root, null, false,
                 "progress", "--project", path, "--detail", detail, "--json");
-            var cli = await CliProcess.RunAsync(start);
+            var cli = await CliInProcess.RunAsync(start);
             Assert.True(cli.ExitCode == 0, cli.Error + cli.Output);
             var expected = ProgressQuery.Query(new ProgressRequest(path, new ProgressScope("texts"), detail));
             Assert.True(expected.Succeeded, expected.Refusal?.Message);
@@ -109,19 +109,19 @@ public sealed class ProgressArgvTests(PristineProjectFixture pristine) : IDispos
         }
         var invalid = CliProcess.CreateStartInfo(_root, null, false,
             "progress", "--project", path, "--trial", "example", "--json");
-        var rejected = await CliProcess.RunAsync(invalid);
+        var rejected = await CliInProcess.RunAsync(invalid);
         Assert.NotEqual(0, rejected.ExitCode);
 
         var page = CliProcess.CreateStartInfo(_root, null, false,
             "progress", "--project", path, "--detail", "passages");
-        var rendered = await CliProcess.RunAsync(page);
+        var rendered = await CliInProcess.RunAsync(page);
         Assert.True(rendered.ExitCode == 0, rendered.Error + rendered.Output);
         Assert.Contains("tokens ", rendered.Output);
         Assert.Contains("; types ", rendered.Output);
 
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddSeconds(5));
         var stale = CliProcess.CreateStartInfo(_root, null, false, "progress", "--project", path);
-        var text = await CliProcess.RunAsync(stale);
+        var text = await CliInProcess.RunAsync(stale);
         Assert.True(text.ExitCode == 0, text.Error + text.Output);
         Assert.Contains("Judgements may be stale", text.Output);
     }

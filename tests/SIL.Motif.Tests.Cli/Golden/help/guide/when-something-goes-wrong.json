@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "when-something-goes-wrong",
-  "slug": "when-something-goes-wrong",
-  "title": "When something goes wrong",
-  "description": "If a command is refused, first read the message. It names a refusal code and often what to do next, such as saving in FieldWorks, capturing a new Baseline, or removing a change that no longer fits.",
-  "url": "https://motif-docs.pages.dev/guide/when-something-goes-wrong/"
-}

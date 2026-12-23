@@ -26,7 +26,7 @@ public sealed class ComposeEditTextNotesTsvTests : IDisposable
             developerCommands: false,
             "compose-edit-text-notes", "--project", Path.Combine(_root, "none.fwdata"), "--draft", "d",
             "--intent", "{}", "--notes-tsv", tsv, "--json");
-        var run = await CliProcess.RunAsync(start);
+        var run = await CliInProcess.RunAsync(start);
         Assert.NotEqual(0, run.ExitCode);
         Assert.Contains("not both", run.Output + run.Error, StringComparison.Ordinal);
     }

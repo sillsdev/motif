@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "reviewed-negative",
-  "slug": "reviewed-negative",
-  "title": "A human-confirmed forbidden form or reading",
-  "description": "A reviewed negative is a human-confirmed form or reading the grammar must not accept. A FieldWorks Disapproved analysis is negative for that reading only, not for the whole word.",
-  "url": "https://motif-docs.pages.dev/reference/terms/reviewed-negative/"
-}

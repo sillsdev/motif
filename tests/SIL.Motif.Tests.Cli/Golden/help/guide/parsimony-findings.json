@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony-findings",
-  "slug": "parsimony-findings",
-  "title": "Proposal Parsimony",
-  "description": "Parsimony is advisory evidence about a grammar or a Proposal. The Parsimony commands measure it, and parsimony status and parsimony show read what is stored.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony-findings/"
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "encoding/feature-conditioned-slots",
-  "slug": "encoding/feature-conditioned-slots",
-  "title": "Feature-conditioned template slots",
-  "description": "A linguist sees an affix change with a grammatical value such as person, number or noun class. FieldWorks records those values on grammatical analyses and uses them to restrict which affix can fill a template slot.",
-  "url": "https://motif-docs.pages.dev/guide/encoding/feature-conditioned-slots/"
-}

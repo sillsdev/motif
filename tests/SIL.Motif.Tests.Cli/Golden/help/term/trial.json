@@ -1,8 +1,0 @@
-{
-  "kind": "term",
-  "code": "trial",
-  "slug": "trial",
-  "title": "A Proposal tried on a copy",
-  "description": "A Trial applies a Proposal to a throwaway copy of the project and parses words again, so its numbers can sit beside today\u0027s. A Trial is out of date once the project or the Proposal changes; it then needs another try.",
-  "url": "https://motif-docs.pages.dev/reference/terms/trial/"
-}

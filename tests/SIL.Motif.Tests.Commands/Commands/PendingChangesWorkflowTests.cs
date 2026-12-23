@@ -123,7 +123,7 @@ public sealed class PendingChangesWorkflowTests(
         new FwDataProjectLoader().Save(scratch);
         var path = scratch.ProjectId.Path;
         var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.Process(root);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
 
         var pending = LoadPending(path);
@@ -176,7 +176,7 @@ public sealed class PendingChangesWorkflowTests(
         });
         new FwDataProjectLoader().Save(scratch);
         var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.Process(root);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
 
         var initial = LoadPending(path);
@@ -272,7 +272,7 @@ public sealed class PendingChangesWorkflowTests(
                 .Create(TsStringUtils.MakeString("unmeasured-word", scratch.DefaultVernWs)).Guid);
         new FwDataProjectLoader().Save(scratch);
         var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.Process(root);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "unmeasured-word");
 
@@ -296,7 +296,7 @@ public sealed class PendingChangesWorkflowTests(
                 .Create(TsStringUtils.MakeString("overlap-word", scratch.DefaultVernWs)).Guid);
         new FwDataProjectLoader().Save(scratch);
         var root = NewManagedRoot(path);
-        var runner = IsolatedRunner.Process(root);
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root));
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var pending = PutChange(path, LoadPending(path).Revision, wordformId, "overlap-word");
         Assert.True(ProposalCommands.Label(new LabelRequest(path, ProductVersion, PendingChanges.DraftName,

@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/p-tag-polarity-majority",
-  "slug": "parsimony/recipes/p-tag-polarity-majority",
-  "title": "Tag on most possible hosts",
-  "description": "This check finds a tag that at least half of a rule\u0027s possible hosts carry. The tag is then the default, and the rule is better stated as applying everywhere with the minority tagged instead. It is computed from per-rule host counts that PanGloss already holds, in one pass over the tag and rule facts.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/p-tag-polarity-majority/"
-}

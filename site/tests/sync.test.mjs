@@ -203,7 +203,7 @@ test('sync builds catalog, API, and Developer pages', async (t) => {
 	await writeFile(path.join(docs, 'issues.md'), '# Issues\n\nIssue records belong to the Developer section.\n');
 	await writeFile(apiXml, '<doc><members><member name="T:SIL.Motif.Contract.MotifJson"><summary>JSON conventions.</summary></member><member name="M:SIL.Motif.Contract.MotifJson.CreateOptions"><summary>Creates fresh options.</summary></member></members></doc>');
 
-	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
+	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
 
 	const command = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'commands', 'open-project.md'), 'utf8');
 	const guideIndex = await readFile(path.join(site, 'src', 'content', 'docs', 'guide', 'index.md'), 'utf8');
@@ -284,7 +284,7 @@ test('sync builds catalog, API, and Developer pages', async (t) => {
 		helpPage: '# Compare parsing before and after a fix\n\nThis lesson measures parse results before and after repairing the sample.\n',
 	}));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
-	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
+	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
 	const learnIndexWithSpeed = await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8');
 	assert.match(learnIndexWithSpeed, /The authored Learn introduction survives sync\./);
 	assert.doesNotMatch(learnIndexWithSpeed, /synthetic-turkic-speed-benchmark/);
@@ -311,7 +311,7 @@ test('sync builds catalog, API, and Developer pages', async (t) => {
 	exportedHelp.entries.find((entry) => entry.kind === 'command').helpPage =
 		'# Open a project\n\nRead [Proposal](term:proposal) and [the agent guide](guide:agents/start-here).\n';
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
-	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
+	await syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild });
 	await readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'index.md'), 'utf8');
 	await assert.rejects(readFile(path.join(site, 'src', 'content', 'docs', 'learn', 'synthetic-turkic-plural-harmony.md'), 'utf8'), { code: 'ENOENT' });
 	await assert.rejects(readFile(path.join(site, 'src', 'data', 'synthetic-turkic-performance.json'), 'utf8'), { code: 'ENOENT' });
@@ -319,19 +319,19 @@ test('sync builds catalog, API, and Developer pages', async (t) => {
 	exportedHelp.entries.push(guideEntry('unlisted-page'));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
-		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
+		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
 		/Guide page is missing from the published outline: unlisted-page/,
 	);
 	exportedHelp.entries = exportedHelp.entries.filter((entry) => entry.kind !== 'guide' || entry.code !== 'install');
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
-		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
+		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
 		/Guide outline references missing Guide entry: install/,
 	);
 	exportedHelp.entries.push(guideEntry('proposals'));
 	await writeFile(path.join(repository, 'help-export.json'), JSON.stringify(exportedHelp));
 	await assert.rejects(
-		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), helpRoot: path.join(repository, 'help'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
+		syncSiteContent({ repository, site, helpExportPath: path.join(repository, 'help-export.json'), docsRoot: docs, apiXmlPath: apiXml, samplesRoot: samples, samplesOut: sampleBuild }),
 		/Duplicate help entry: guide proposals/,
 	);
 });
@@ -511,30 +511,4 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 		assert.ok(turkicGuides.some((entry) => new URL(entry.url).pathname === turkicSample.lessonsHref),
 			'A sample lesson link must match a Learn route exported by the CLI.');
 	}
-});
-
-test('sync reads the golden Help folder and takes each Help page from the Help content', async (t) => {
-	const root = await mkdtemp(path.join(os.tmpdir(), 'motif-site-golden-'));
-	t.after(() => rm(root, { recursive: true, force: true }));
-	const site = path.join(root, 'site');
-	const fixtureRoot = path.join(repositoryRoot, 'site', 'fixtures');
-	const helpRoot = path.join(repositoryRoot, 'src', 'SIL.Motif.Help', 'Content');
-
-	await syncSiteContent({
-		repository: repositoryRoot,
-		site,
-		helpExportPath: path.join(repositoryRoot, 'tests', 'SIL.Motif.Tests.Cli', 'Golden', 'help'),
-		helpRoot,
-		docsRoot: path.join(repositoryRoot, 'docs'),
-		apiXmlPath: path.join(fixtureRoot, 'SIL.Motif.Contract.xml'),
-		samplesRoot: path.join(fixtureRoot, 'samples'),
-		samplesOut: path.join(fixtureRoot, 'samples'),
-	});
-
-	const source = await readFile(path.join(helpRoot, 'en', 'commands', 'assess.md'), 'utf8');
-	const marker = source.split(/\r?\n\s*\r?\n/).slice(1).join(' ').replace(/\[[^\]]+\]\([^)]+\)/g, '').trim().split(/\s+/).slice(0, 5).join(' ');
-	const page = await readFile(path.join(site, 'src', 'content', 'docs', 'reference', 'commands', 'assess.md'), 'utf8');
-	assert.ok(marker.length > 0);
-	assert.ok(page.includes(marker), 'The command page must render the text of its Help content file.');
-	await access(path.join(site, 'src', 'content', 'docs', 'guide', 'proposals.md'));
 });

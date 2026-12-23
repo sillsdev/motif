@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "pending-changes",
-  "slug": "pending-changes",
-  "title": "Pending Changes",
-  "description": "Changes you stage to words stay pending until a person applies them. proposals lists them as your changes not applied yet, and show reads them with their Comments. Staging does not write changes to FieldWorks.",
-  "url": "https://motif-docs.pages.dev/guide/pending-changes/"
-}

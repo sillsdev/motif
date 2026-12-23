@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "building-a-grammar",
-  "slug": "building-a-grammar",
-  "title": "Building a grammar: a suggested order",
-  "description": "This page describes the order in which linguists usually build a morphological grammar for FieldWorks, and the reason for each step. It is advice, not a rule. Motif does not check, enforce or remember where you are in it, and it does not restrict or reorder any command. Motif has no setting for the type of language, and FieldWorks has none either. Work in whatever order your language and your data suggest, and go back to any part when a test shows a gap.",
-  "url": "https://motif-docs.pages.dev/guide/building-a-grammar/"
-}

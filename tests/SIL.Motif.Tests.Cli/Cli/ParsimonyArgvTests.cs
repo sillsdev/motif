@@ -46,7 +46,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         var project = _pristine.CopyProjectFile();
         var parserPath = FactsParser();
 
-        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "grammar", "--json"));
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
@@ -64,7 +64,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         var project = _pristine.CopyProjectFile();
         var proposal = CanonicalId.Mint("proposal/").Value;
 
-        var result = await CliProcess.RunAsync(StartWithParser(FactsParser(),
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(FactsParser(),
             "parsimony", "status", "--project", project, "--proposal", proposal, "--json"));
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
@@ -82,20 +82,20 @@ public sealed class ParsimonyArgvTests : IDisposable
         var project = _pristine.CopyProjectFile();
         var parserPath = FactsParser();
 
-        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "all"));
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
         Assert.Equal(1, result.Output.Split(ParsimonyCommands.TextGroupSkippedNote).Length - 1);
         Assert.Contains("selection set-parsimony", result.Output, StringComparison.Ordinal);
 
-        var text = await CliProcess.RunAsync(StartWithParser(parserPath,
+        var text = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "text", "--json"));
         Assert.NotEqual(0, text.ExitCode);
         Assert.Contains("parsimony.parsimony-selection-not-configured", text.Output + text.Error,
             StringComparison.Ordinal);
 
-        var clash = await CliProcess.RunAsync(StartWithParser(parserPath,
+        var clash = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--group", "grammar", "--evidence-scope", "project-approved"));
         Assert.NotEqual(0, clash.ExitCode);
     }
@@ -108,7 +108,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project), _workerRoot).Succeeded);
         var parserPath = FactsParser();
 
-        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--measure", "all", "--evidence-scope", "project-approved",
             "--wait", "--json"));
 
@@ -121,7 +121,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.Equal(supported, set!.Reports.Select(report => Assert.Single(report.MeasureRuns).MeasureId));
         Assert.All(set.Reports, report => Assert.Equal(set.BundleId, report.Inputs.BundleId));
         Assert.Equal(new[] { "describe", "grammar-health" }, FakeParser.Invocations(parserPath));
-        var shown = await CliProcess.RunAsync(StartWithParser(null,
+        var shown = await CliInProcess.RunDrainingAsync(StartWithParser(null,
             "parsimony", "show", "--project", project, set.Reports[^1].ReportId, "--json"));
         Assert.Equal(0, shown.ExitCode);
     }
@@ -130,7 +130,7 @@ public sealed class ParsimonyArgvTests : IDisposable
     public async Task MeasureAllIsRefusedForACandidateComparison()
     {
 
-        var result = await CliInProcess.RunAsync(StartWithParser(null,
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(null,
             "parsimony", "--project", _project, "--dry-run", "job/none", "--measure", "all", "--json"));
 
         Assert.NotEqual(0, result.ExitCode);
@@ -151,7 +151,7 @@ public sealed class ParsimonyArgvTests : IDisposable
                 $"00000000-0000-0000-0000-{number:D12}", primary, other, "somewhereToLeft")).ToArray(),
         });
 
-        var result = await CliProcess.RunAsync(StartWithParser(parserPath,
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(parserPath,
             "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
             "project-approved", "--wait", "--json"));
 
@@ -176,7 +176,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         var start = StartWithParser(parserPath,
             "parsimony", "--project", project, "--measure", "P-adhoc-duplicate", "--evidence-scope",
             "project-approved", "--wait", "--json");
-        var result = await CliProcess.RunAsync(start);
+        var result = await CliInProcess.RunDrainingAsync(start);
 
         Assert.True(result.ExitCode == 0, result.Error + result.Output);
         Assert.Empty(result.Error);
@@ -198,7 +198,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         Assert.DoesNotContain(response.Findings,
             finding => finding.AttachesTo.Identity == "00000000-0000-0000-0000-000000000003");
 
-        var latest = await CliProcess.RunAsync(StartWithParser(null,
+        var latest = await CliInProcess.RunDrainingAsync(StartWithParser(null,
             "parsimony", "latest", "--project", project, "--json"));
         Assert.True(latest.ExitCode == 0, latest.Error + latest.Output);
         var named = JsonSerializer.Deserialize<ParsimonyLatestReportResponse>(latest.Output,
@@ -210,7 +210,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         var activeView = StartWithParser(Path.Combine(_root, "parser-not-installed"),
             "parsimony", "view", "parsimony-active-findings", "--project", project, "--bundle",
             response.Inputs.BundleId, "--report", response.ReportId, "--limit", "1", "--json");
-        var viewResult = await CliProcess.RunAsync(activeView);
+        var viewResult = await CliInProcess.RunAsync(activeView);
 
         Assert.True(viewResult.ExitCode == 0, viewResult.Error + viewResult.Output);
         Assert.Empty(viewResult.Error);
@@ -226,7 +226,7 @@ public sealed class ParsimonyArgvTests : IDisposable
 
         var show = StartWithParser(Path.Combine(_root, "parser-now-absent"),
             "parsimony", "show", "--project", project, response.ReportId, "--json");
-        var shown = await CliProcess.RunAsync(show);
+        var shown = await CliInProcess.RunAsync(show);
 
         Assert.True(shown.ExitCode == 0, shown.Error + shown.Output);
         Assert.Empty(shown.Error);
@@ -242,7 +242,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         var parserCaseView = StartWithParser(Path.Combine(_root, "parser-now-absent"),
             "parsimony", "view", "parser-cases", "--project", project, "--bundle",
             response.Inputs.BundleId, "--report", response.ReportId, "--json");
-        var viewed = await CliProcess.RunAsync(parserCaseView);
+        var viewed = await CliInProcess.RunAsync(parserCaseView);
 
         Assert.True(viewed.ExitCode == 0, $"{viewed.Error}{viewed.Output}");
         Assert.Empty(viewed.Error);
@@ -261,7 +261,7 @@ public sealed class ParsimonyArgvTests : IDisposable
         var start = StartWithParser("missing-pangloss",
             "parsimony", "--project", Path.Combine(_root, "missing.fwdata"), "--json");
 
-        var result = await CliInProcess.RunAsync(start);
+        var result = await CliInProcess.RunDrainingAsync(start);
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.Empty(result.Output);
@@ -295,7 +295,7 @@ public sealed class ParsimonyArgvTests : IDisposable
 
         var start = StartWithParser(Path.Combine(_root, "parser-not-installed"),
             "parsimony", "show", "--project", _project, reportId, "--json");
-        var result = await CliInProcess.RunAsync(start);
+        var result = await CliInProcess.RunDrainingAsync(start);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Empty(result.Error);
@@ -347,7 +347,7 @@ public sealed class ParsimonyArgvTests : IDisposable
     {
         var project = _pristine.CopyProjectFile();
 
-        var result = await CliInProcess.RunAsync(StartWithParser(null,
+        var result = await CliInProcess.RunDrainingAsync(StartWithParser(null,
             "parsimony", "latest", "--project", project));
 
         Assert.NotEqual(0, result.ExitCode);

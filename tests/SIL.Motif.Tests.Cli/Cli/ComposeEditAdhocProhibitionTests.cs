@@ -88,6 +88,6 @@ public sealed class ComposeEditAdhocProhibitionTests : IDisposable
             developerCommands: false,
             "compose-edit-adhoc-prohibition", "--project", _projectPath, "--draft", "disable-duplicate",
             "--intent", intent, "--json");
-        return CliProcess.RunAsync(start);
+        return CliInProcess.RunAsync(start);
     }
 }

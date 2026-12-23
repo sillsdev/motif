@@ -60,7 +60,7 @@ merge queue tests the change on the current `main`. Rebase when there is a confl
 
 **Batch landing.** Several reviewed branches may land as one pull request, so CI runs once instead of once per branch.
 Stack the branches on one integration branch cut from the current `origin/main`, by cherry-pick, with no merge commits.
-Regenerate the goldens and counts (Help golden, Mcp goldens, registry counts, ADR numbers) in one separate commit
+Regenerate the goldens and counts (command list, Mcp goldens, registry counts, ADR numbers) in one separate commit
 labelled as a fixup; the queue squashes the whole batch into one commit. If CI is red, find the owning branch with targeted
 runs of the failing classes on each branch tip and on integration prefixes, then fix or drop it. After two red runs on one
 batch, split the batch and land the first half. The report lists the branches with their commit SHAs.
@@ -75,7 +75,7 @@ two). `./test.ps1 -Project <name>` (with or without `-Filter`; a comma-separated
 references through `./build.ps1 -Project <name>`; the runtime interface gate separately builds
 `tools/SampleProjects` outside that reference graph to generate disposable probe projects. It skips the
 tooling regression scripts, which a run without `-Project` still runs.
-`build.ps1` skips a gate (grammar guard, the hygiene gates, restore, compile, interface gate, Help golden) only when a hash of all its inputs and the outputs it ran against match its last pass, kept under `bin/.cache/gate-stamps` (opt-in: `build.ps1 -EnableGateStamps` marks the worktree, or set `MOTIF_GATE_STAMPS=1`; rig, lane and CI runs are strict by default; `-Force` or `MOTIF_GATE_STAMPS=0` runs everything; a failed gate, or a tree edited during the run, leaves no stamp). So after one `./build.ps1 -Project A,B`, repeat filtered runs cost no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
+`build.ps1` skips a gate (grammar guard, the hygiene gates, restore, compile, interface gate) only when a hash of all its inputs and the outputs it ran against match its last pass, kept under `bin/.cache/gate-stamps` (opt-in: `build.ps1 -EnableGateStamps` marks the worktree, or set `MOTIF_GATE_STAMPS=1`; rig, lane and CI runs are strict by default; `-Force` or `MOTIF_GATE_STAMPS=0` runs everything; a failed gate, or a tree edited during the run, leaves no stamp). So after one `./build.ps1 -Project A,B`, repeat filtered runs cost no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 A local Debug build carries no commit sha in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
 Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold once.
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project
@@ -370,9 +370,10 @@ a Title of at most 30 characters and a one-to-three-sentence Description in `src
 Help page at `src/SIL.Motif.Help/Content/en/commands/<slug>.md`. `HelpCatalogTests.EnglishCatalogCoversEveryReleasedCommandAndRequiredTerms`
 fails the suite when a Released command lacks any of them, so adding or promoting a command means writing them.
 Glossary terms live the same way in `terms.json` and `terms/`; the Guide lives in `src/SIL.Motif.Help/Content/en/guide/`.
-`./build.ps1` ends by running the built CLI's `help --all --json` in off mode and comparing it with
-the golden folder `tests/SIL.Motif.Tests.Cli/Golden/help/` (`_envelope.json` plus, per Help entry, `<kind>/<code>.json` without its page; the page's source file under `src/SIL.Motif.Help/Content/` is its only copy, so a page edit never touches the golden), so a Help edit that leaves the golden stale fails the build in
-seconds; after an intended edit, run `pwsh ./tools/Update-HelpGolden.ps1 -Configuration <Configuration>` and commit the diff. The xunit test `OffModeHelpAndReleasedCatalogMatchCurrentGolden` is the slower backstop for the same comparison.
+The one golden for released commands is `tests/SIL.Motif.Tests.Cli/Golden/commands.txt`, one line per command with its usage
+(arguments, options, optional ones in brackets); `ReleasedCommandsAndOptionsMatchTheCommandList` compares it, and after an
+intended change you rewrite it by running that test with `MOTIF_UPDATE_GOLDEN=1`. Help wording has no golden:
+`EveryHelpPageRendersAndNamesItsOptions` checks that every page renders and names its options.
 The MCP tool-list golden is one file per tool per profile, `tests/SIL.Motif.Tests.Mcp/Golden/tools/<profile>/<tool>.json`, plus `_index.json` naming the profile's tools in server order;
 after an intended tool or schema change run the Mcp tests with `MOTIF_UPDATE_GOLDEN=1` to rewrite it. Keep the entries of `commands.json` sorted by command name (`CommandsJsonKeepsItsEntriesSortedByOrdinalCommandName` fails otherwise).
 

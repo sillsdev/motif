@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "encoding/nasal-assimilation",
-  "slug": "encoding/nasal-assimilation",
-  "title": "Segmental nasal assimilation",
-  "description": "A linguist sees a nasal change its sound near another consonant, while the morpheme remains the same. When the evidence supports a sound rule, FieldWorks can encode the change as a phonological rule instead of listing a separate affix spelling for every context.",
-  "url": "https://motif-docs.pages.dev/guide/encoding/nasal-assimilation/"
-}

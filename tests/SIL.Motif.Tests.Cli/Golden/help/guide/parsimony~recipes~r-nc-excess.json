@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "parsimony/recipes/r-nc-excess",
-  "slug": "parsimony/recipes/r-nc-excess",
-  "title": "Class contains extra segments",
-  "description": "Extra natural-class members may be productive. Review every usage site, its Approved triggers, the feature intersection, and unknown membership before changing the class. A feature intersection is a deterministic set calculation, not a probability; it cannot show that an unobserved member is wrong.",
-  "url": "https://motif-docs.pages.dev/guide/parsimony/recipes/r-nc-excess/"
-}

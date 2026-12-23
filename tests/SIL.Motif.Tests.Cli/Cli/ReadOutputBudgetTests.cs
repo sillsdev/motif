@@ -248,10 +248,9 @@ public sealed class ReadOutputBudgetTests(
     }
 
     [Fact]
-    public async Task SubprocessReadVerbFitsTheSharedReadBudget()
+    public async Task OverviewThroughTheCommandLineFitsTheSharedReadBudget()
     {
-        // Real subprocess smoke test confirming stdout budget & exit code match in-process behavior.
-        var result = await CliProcess.RunWithoutRunnerAsync(
+        var result = await CliInProcess.RunAsync(
             prepared.MachineRoot, FakeParser.ExecutablePath, true,
             "overview", "--project", prepared.ProjectPath, "--json");
 

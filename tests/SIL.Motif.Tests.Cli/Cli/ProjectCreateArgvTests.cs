@@ -24,13 +24,13 @@ public sealed class ProjectCreateArgvTests : IDisposable
     {
         var start = CliProcess.CreateStartInfo(WorkerRoot, null, developerCommands: true, arguments);
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
-        return CliProcess.RunAsync(start);
+        return CliInProcess.RunAsync(start);
     }
 
     [Fact]
     public async Task CreationIsAnAutonomousCommand()
     {
-        var result = await CliProcess.RunAsync(WorkerRoot, null, developerCommands: false,
+        var result = await CliInProcess.RunAsync(WorkerRoot, null, developerCommands: false,
             "project", "create", "--into", Projects, "--name", "Kiswahili", "--vernacular", "swh", "--json");
 
         Assert.NotEqual(0, result.ExitCode);

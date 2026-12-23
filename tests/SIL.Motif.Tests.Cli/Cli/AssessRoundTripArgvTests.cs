@@ -193,7 +193,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
                 "assess", project, "--words", words, "--json");
             start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
-            var result = await CliProcess.RunAsync(start);
+            var result = await CliInProcess.RunAsync(start);
 
             Assert.True(result.ExitCode == 2, scenario + result.Error + result.Output);
             Assert.True(string.IsNullOrWhiteSpace(result.Output), scenario + result.Output);
@@ -228,7 +228,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     {
         var tooLong = Path.Combine(_root, new string('p', 6000), "x.fwdata");
         var start = CliProcess.CreateStartInfo(_workerRoot, null, false, "assess", tooLong, "--json");
-        var result = await CliProcess.RunAsync(start);
+        var result = await CliInProcess.RunAsync(start);
 
         Assert.NotEqual(0, result.ExitCode);
         Assert.True(string.IsNullOrWhiteSpace(result.Output), result.Output);

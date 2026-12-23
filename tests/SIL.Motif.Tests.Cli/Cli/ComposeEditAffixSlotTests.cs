@@ -103,7 +103,7 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
             developerCommands: false,
             "compose-edit-affix-slot", "--project", _projectPath, "--draft", "slot-edit",
             "--intent", intent);
-        return CliProcess.RunAsync(start);
+        return CliInProcess.RunAsync(start);
     }
 
     private static IMoInflAffixTemplate CreateTemplate(LcmCache cache, IPartOfSpeech category, string name,

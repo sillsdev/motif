@@ -19,7 +19,7 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     private async Task<CliProcessResult> Run(params string[] options)
     {
         Directory.CreateDirectory(_root);
-        return await CliProcess.RunAsync(_root, null, false, ["query", "forms", "--project", GroupCorpusFixture.Create(pristine), .. options]);
+        return await CliInProcess.RunAsync(_root, null, false, ["query", "forms", "--project", GroupCorpusFixture.Create(pristine), .. options]);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     {
         Directory.CreateDirectory(_root);
         var missing = Path.Combine(_root, "absent.fwdata");
-        var result = await CliProcess.RunAsync(_root, null, false, ["query", "forms", "--at", "file:" + missing, "--json"]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["query", "forms", "--at", "file:" + missing, "--json"]);
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("query.state-unavailable", result.Output + result.Error, StringComparison.Ordinal);
     }
@@ -44,7 +44,7 @@ public sealed class QueryAsOfArgvTests(PristineProjectFixture pristine) : IDispo
     public async Task AFileStateMixedWithAStoredStateStillNeedsTheProject()
     {
         Directory.CreateDirectory(_root);
-        var result = await CliProcess.RunAsync(_root, null, false, ["query", "forms", "--at", "file:" + Path.Combine(_root, "a.fwdata"), "--vs", "baseline", "--json"]);
+        var result = await CliInProcess.RunAsync(_root, null, false, ["query", "forms", "--at", "file:" + Path.Combine(_root, "a.fwdata"), "--vs", "baseline", "--json"]);
         Assert.NotEqual(0, result.ExitCode);
         Assert.DoesNotContain("query.state-unavailable", result.Output + result.Error, StringComparison.Ordinal);
     }

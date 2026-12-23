@@ -14,7 +14,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task MalformedSelectorReturnsUsageInsteadOfUnexpectedError()
     {
-        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""),
+        var result = await CliInProcess.RunAsync(MachineScope.UniqueScratch(""),
             null, false, "query", "forms", "--project", "unused.fwdata", "--where", "malformed");
         Assert.True(result.ExitCode == 1, result.FailureDetails);
         Assert.DoesNotContain("cli.unexpected", result.Output + result.Error, StringComparison.Ordinal);
@@ -44,7 +44,7 @@ public sealed class FormsQueryArgvTests
                 return CommandOutcome<string>.Success("ok");
             });
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            var result = await CliProcess.RunAsync(Path.Combine(root, "worker"), null, false,
+            var result = await CliInProcess.RunAsync(Path.Combine(root, "worker"), null, false,
                 "query", "forms", "--project", path, "--where", "kind=alternate", "--where", "change=d>r",
                 "--group", "letters.dropped");
             Assert.True(result.ExitCode == 0, result.FailureDetails);
@@ -56,7 +56,7 @@ public sealed class FormsQueryArgvTests
                 return;
             }
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
-            var ids = await CliProcess.RunAsync(Path.Combine(root, "worker"), null, false,
+            var ids = await CliInProcess.RunAsync(Path.Combine(root, "worker"), null, false,
                 "query", "forms", "--project", path, "--ids");
             Assert.True(ids.ExitCode == 0, ids.FailureDetails);
             Assert.Equal("id", ids.Output.Trim());
@@ -68,7 +68,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task ASwitchBeforeTheSourceEatsItAsItsValueAndGivesUsage()
     {
-        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""),
+        var result = await CliInProcess.RunAsync(MachineScope.UniqueScratch(""),
             null, false, "query", "--ids", "forms", "--project", "unused.fwdata");
         Assert.True(result.ExitCode == 1, result.FailureDetails);
         Assert.Contains("query forms", result.Output + result.Error, StringComparison.Ordinal);
@@ -96,7 +96,7 @@ public sealed class FormsQueryArgvTests
                 return CommandOutcome<string>.Success("ok");
             });
             Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
-            var result = await CliProcess.RunAsync(Path.Combine(root, "worker"), null, false,
+            var result = await CliInProcess.RunAsync(Path.Combine(root, "worker"), null, false,
                 "query", "forms", "--project", path, "--group", "letters.dropped", "--", "extra");
             Assert.True(result.ExitCode == 0, result.FailureDetails);
             Assert.Contains("trial", result.Output, StringComparison.Ordinal);
@@ -109,7 +109,7 @@ public sealed class FormsQueryArgvTests
     [InlineData("query", "saved", "P-msa-no-category", "--project", "unused.fwdata")]
     public async Task ScorerFlagsEvidenceAndSavedAreRefusedNamingTheHypothesisTestDocument(params string[] args)
     {
-        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""), null, false, args);
+        var result = await CliInProcess.RunAsync(MachineScope.UniqueScratch(""), null, false, args);
         var text = result.Output + result.Error;
         Assert.NotEqual(0, result.ExitCode);
         Assert.Contains("hypothesis test", text, StringComparison.Ordinal);
@@ -118,7 +118,7 @@ public sealed class FormsQueryArgvTests
     [Fact]
     public async Task ScorerFlagsAreUnknownFlagsOfQueryForms()
     {
-        var result = await CliProcess.RunAsync(MachineScope.UniqueScratch(""), null, false,
+        var result = await CliInProcess.RunAsync(MachineScope.UniqueScratch(""), null, false,
             "query", "forms", "--project", "unused.fwdata", "--score", "size", "--json");
 
         Assert.NotEqual(0, result.ExitCode);

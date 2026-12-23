@@ -20,7 +20,7 @@ public sealed class GroupArgvTests(PristineProjectFixture pristine) : IDisposabl
     private async Task<CliProcessResult> Run(string project, params string[] options)
     {
         Directory.CreateDirectory(_root);
-        return await CliProcess.RunAsync(_root, null, false, ["group", "suffix", "--project", project, "--ending", "an", .. options]);
+        return await CliInProcess.RunAsync(_root, null, false, ["group", "suffix", "--project", project, "--ending", "an", .. options]);
     }
 
     private static string Normalize(string text, string project) => text.Replace(project, "<project>", StringComparison.Ordinal).Replace("\r\n", "\n");

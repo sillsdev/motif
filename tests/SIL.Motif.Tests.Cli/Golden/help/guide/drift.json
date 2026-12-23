@@ -1,8 +1,0 @@
-{
-  "kind": "guide",
-  "code": "drift",
-  "slug": "drift",
-  "title": "Stale numbers and changes",
-  "description": "A pending change no longer fits when the FieldWorks project has changed something that choice depended on, such as the word form or an analysis. The choice cannot safely be applied as written. This is different from stale numbers, which mean stored measurement evidence describes an earlier project state.",
-  "url": "https://motif-docs.pages.dev/guide/drift/"
-}

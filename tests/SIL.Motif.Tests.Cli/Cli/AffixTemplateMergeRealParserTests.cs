@@ -156,7 +156,7 @@ public sealed class AffixTemplateMergeRealParserTests(PristineProjectFixture pri
     {
         var start = CliProcess.Start(runner, arguments);
         start.Environment[MotifSettings.DeveloperCommands] = "1";
-        return CliProcess.RunAsync(start);
+        return CliInProcess.RunDrainingAsync(start);
     }
 
     private static Proposal Apply(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
