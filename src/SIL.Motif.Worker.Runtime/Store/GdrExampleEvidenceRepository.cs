@@ -39,15 +39,14 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
         foreach (var assessment in assessments)
         {
             if (remaining.Count == 0) break;
-            var rows = WordReader.Find(connection, assessment, remaining);
-            foreach (var (word, row) in rows)
+            foreach (var row in WordReader.Facts(connection, null, assessment, [.. remaining]))
             {
                 var parsed = row.Outcome == "analysed";
                 var conclusive = parsed || row.Outcome == "no-analysis";
                 // A timed-out, capped or skipped word settles nothing, so an older Assessment may still answer it.
                 if (!conclusive) continue;
-                found[word] = new GdrExampleReading(assessment, parsed, true, row.Analyses);
-                remaining.Remove(word);
+                found[row.Word] = new GdrExampleReading(assessment, parsed, true, []);
+                remaining.Remove(row.Word);
             }
         }
         return found;

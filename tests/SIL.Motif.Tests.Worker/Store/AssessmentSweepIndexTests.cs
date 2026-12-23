@@ -33,7 +33,7 @@ public sealed class AssessmentSweepIndexTests : IDisposable
     }
 
     [Fact]
-    public void SweepRemovesOnlyTheOldestStandaloneRunsAndTheirUnsharedPayloads()
+    public void SweepRemovesOnlyTheOldestStandaloneRunsAndTheirWordLayers()
     {
         using var lease = ProjectParseLease.TryAcquire(_database)!;
         using var connection = _database.OpenConnection();
@@ -50,40 +50,12 @@ public sealed class AssessmentSweepIndexTests : IDisposable
         Assert.Equal(Enumerable.Range(Runs - Keep, Keep).Select(run => $"run-{run:D2}"), remaining);
         Assert.Equal(Runs - Keep, progress.Count);
         Assert.All(Enumerable.Range(0, Runs - Keep), run => Assert.Contains($"run-{run:D2}", progress[run]));
-        Assert.Equal(Keep * WordsPerRun, Scalar(connection, "SELECT COUNT(*) FROM AssessedWords;"));
-        Assert.Equal(Scalar(connection, """
-            SELECT COUNT(*) FROM (SELECT MorphologyJson FROM AssessedWords WHERE MorphologyJson IS NOT NULL
-                UNION SELECT CorrectnessJson FROM AssessedWords WHERE CorrectnessJson IS NOT NULL);
-            """), Scalar(connection, "SELECT COUNT(*) FROM AssessmentWordPayloads;"));
+        Assert.Equal(Keep * WordsPerRun, Scalar(connection, "SELECT COUNT(*) FROM WordResults;"));
+        Assert.Equal(Keep, Scalar(connection, "SELECT COUNT(*) FROM ResultLayers;"));
         using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
         using var violations = check.ExecuteReader();
         Assert.False(violations.Read());
-    }
-
-    [Theory]
-    [InlineData("MorphologyJson")]
-    [InlineData("CorrectnessJson")]
-    [InlineData("ReadingGradesJson")]
-    [InlineData("AnalysisComparisonJson")]
-    [InlineData("MissedApprovedJson")]
-    public void EveryPayloadForeignKeyColumnIsLookedUpThroughAnIndex(string column)
-    {
-        using var connection = _database.OpenConnection();
-        using var foreignKeys = connection.CreateCommand();
-        foreignKeys.CommandText = "SELECT COUNT(*) FROM pragma_foreign_key_list('AssessedWords') " +
-            "WHERE \"table\" = 'AssessmentWordPayloads' AND \"from\" = $column;";
-        foreignKeys.Parameters.AddWithValue("$column", column);
-        Assert.Equal(1L, (long)foreignKeys.ExecuteScalar()!);
-
-        // The foreign-key check of a payload delete finds its referencing words with exactly this lookup.
-        using var plan = connection.CreateCommand();
-        plan.CommandText = $"EXPLAIN QUERY PLAN SELECT 1 FROM AssessedWords WHERE {column} = x'00';";
-        using var reader = plan.ExecuteReader();
-        var detail = new List<string>();
-        while (reader.Read()) detail.Add(reader.GetString(3));
-        Assert.Contains(detail, line => line.Contains("USING") && line.Contains("INDEX IX_AssessedWords_" + column));
-        Assert.DoesNotContain(detail, line => line.StartsWith("SCAN", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -104,8 +76,8 @@ public sealed class AssessmentSweepIndexTests : IDisposable
         Assert.Equal(1, removed);
         Assert.Single(progress);
         Assert.Equal(Runs - 1, Scalar(connection, "SELECT COUNT(*) FROM Assessments;"));
-        // Every surviving Assessment still has all its words, and every word's payloads still exist.
-        Assert.Equal((Runs - 1) * WordsPerRun, Scalar(connection, "SELECT COUNT(*) FROM AssessedWords;"));
+        // Every surviving Assessment still has all its words, and every word's judgement still exists.
+        Assert.Equal((Runs - 1) * WordsPerRun, Scalar(connection, "SELECT COUNT(*) FROM WordResults;"));
         using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
         using var violations = check.ExecuteReader();

@@ -158,8 +158,8 @@ public static class MotifSchema
         var expectedTables = new HashSet<string>(StringComparer.Ordinal)
         {
             "MotifMetadata", "Corpora", "CorpusDocuments", "GrammarCoverageSegmentations",
-            "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank", "Assessments", "AssessedWords", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessmentInvocations",
-            "ParsedAnalyses", "AssessmentPins", "Proposals", "ProposalRevisions",
+            "GrammarCoverageMeasurements", "GrammarCoverageNoAnalysisRank", "Assessments", "AssessmentWordPayloads", "AssessmentInvocations",
+            "AssessmentPins", "Proposals", "ProposalRevisions",
             "ResultLayers", "Morphs", "Judgements", "WordResults",
             "ProposalRationaleRevisions", "ProposalComments", "ProposalPictures",
             "Receipts", "Reports", "Jobs", "JobPayloads", "Baselines", "RetainedInvocations",
@@ -180,14 +180,11 @@ public static class MotifSchema
         };
         var expectedIndexes = new HashSet<string>(StringComparer.Ordinal)
         {
-            "IX_AssessedWords_Assessment", "IX_AssessedWords_Word", "IX_ParsedAnalyses_Word", "IX_AssessmentWordSetBindings_Owner",
-            "IX_AssessedWords_MorphologyJson", "IX_AssessedWords_CorrectnessJson", "IX_AssessedWords_ReadingGradesJson",
-            "IX_AssessedWords_AnalysisComparisonJson", "IX_AssessedWords_MissedApprovedJson",
             "IX_Jobs_Lineage_Attempt", "IX_Jobs_Status_Updated", "IX_Jobs_Lease", "IX_Jobs_QueueOrder",
             "IX_Proposals_DraftName", "IX_Proposals_OpenRole", "IX_ProposalRationaleRevisions_Proposal",
             "IX_ProposalComments_Proposal", "IX_ProposalPictures_Proposal", "IX_Assessments_Proposal", "IX_Assessments_Kind",
             "IX_Assessments_BaseAssessmentId", "IX_Assessments_SelectionWordsPayload",
-            "IX_Assessments_ScopePayload", "IX_Assessments_WorkDeltaPayload", "IX_Assessments_LayerId", "IX_ResultLayers_Base",
+            "IX_Assessments_ScopePayload", "IX_Assessments_LayerId", "IX_ResultLayers_Base",
             "IX_RetainedInvocations_Project", "IX_RetainedInvocations_SelectionDescriptorPayload",
             "IX_RetainedInvocations_ScopePayload", "IX_RetainedInvocationMembers_Assessment",
             "IX_ParsimonyBundles_ProjectCreated", "IX_ParsimonyReaderLeases_BundleExpiry",
@@ -346,7 +343,6 @@ public static class MotifSchema
         var requiredSql = table switch
         {
             "MotifMetadata" or "MotifStoreIdentity" or "DefaultSelection" or "ParsimonySelection" => "CHECK (Id = 1)",
-            "AssessedWords" => "AUTOINCREMENT",
             "RetainedInvocationMembers" => "UNIQUE (AssessmentId)",
             "ReadOccurrences" => "CHECK (WordIndex >= 0)",
             "ProposalRationaleRevisions" or "ProposalComments" or "ProposalPictures" or "WordTypeDispositions" or "CorpusScreenSummaries" or "BacklogLinks" or "ResultLayers" => "AUTOINCREMENT",
@@ -367,8 +363,6 @@ public static class MotifSchema
                 if (sql.IndexOf(invariant, StringComparison.OrdinalIgnoreCase) < 0)
                     throw new InvalidDataException($"Motif table {table} is missing a required invariant.");
         }
-        if (table == "AssessedWords" && sql.IndexOf("CHECK (IsIncomplete IN (0, 1))", StringComparison.OrdinalIgnoreCase) < 0)
-            throw new InvalidDataException($"Motif table {table} is missing a required invariant.");
         if (table == "Assessments")
         {
             var expected = AssessmentDdl[AssessmentDdl.IndexOf("CHECK ((SubjectKind", StringComparison.Ordinal)..];
@@ -480,18 +474,13 @@ public static class MotifSchema
         "IX_IndexedCorpusOccurrences_Form" or "IX_IndexedCorpusOccurrences_Anchor" => "IndexedCorpusOccurrences",
         "IX_IndexedCorpusDocuments_Shard" => "IndexedCorpusDocuments",
         "IX_IndexedCorpusShards_Stage" => "IndexedCorpusShards",
-        "IX_AssessedWords_Assessment" or "IX_AssessedWords_Word" or "IX_AssessedWords_MorphologyJson" or
-            "IX_AssessedWords_CorrectnessJson" or "IX_AssessedWords_ReadingGradesJson" or
-            "IX_AssessedWords_AnalysisComparisonJson" or "IX_AssessedWords_MissedApprovedJson" => "AssessedWords",
-        "IX_ParsedAnalyses_Word" => "ParsedAnalyses",
-        "IX_AssessmentWordSetBindings_Owner" => "AssessmentWordSetBindings",
         "IX_Jobs_Lineage_Attempt" or "IX_Jobs_Status_Updated" or "IX_Jobs_Lease" or "IX_Jobs_QueueOrder" => "Jobs",
         "IX_Proposals_DraftName" or "IX_Proposals_OpenRole" => "Proposals",
         "IX_ProposalRationaleRevisions_Proposal" => "ProposalRationaleRevisions",
         "IX_ProposalComments_Proposal" => "ProposalComments",
         "IX_ProposalPictures_Proposal" => "ProposalPictures",
         "IX_Assessments_Proposal" or "IX_Assessments_Kind" or "IX_Assessments_BaseAssessmentId" or
-            "IX_Assessments_SelectionWordsPayload" or "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or
+            "IX_Assessments_SelectionWordsPayload" or "IX_Assessments_ScopePayload" or
             "IX_Assessments_LayerId" => "Assessments",
         "IX_ResultLayers_Base" => "ResultLayers",
         "IX_RetainedInvocations_Project" or "IX_RetainedInvocations_SelectionDescriptorPayload"
@@ -530,24 +519,14 @@ public static class MotifSchema
 
     private static bool IsPartialIndex(string index) => index is "IX_WordTypeDispositions_Current" or
         "IX_WordTypeDispositions_Category" or "IX_Proposals_OpenRole" or "IX_GrammarChecks_Project" or
-        "IX_GrammarChecks_Proposal" or "IX_AssessedWords_MorphologyJson" or "IX_AssessedWords_CorrectnessJson" or
-        "IX_AssessedWords_ReadingGradesJson" or "IX_AssessedWords_AnalysisComparisonJson" or "IX_AssessedWords_MissedApprovedJson" or
+        "IX_GrammarChecks_Proposal" or
         "IX_Assessments_BaseAssessmentId" or "IX_Assessments_SelectionWordsPayload" or
-        "IX_Assessments_ScopePayload" or "IX_Assessments_WorkDeltaPayload" or "IX_ReviewReportEvents_PayloadHash" or
+        "IX_Assessments_ScopePayload" or "IX_ReviewReportEvents_PayloadHash" or
         "IX_Assessments_LayerId" or "IX_ResultLayers_Base"
             or "IX_RetainedInvocations_SelectionDescriptorPayload" or "IX_RetainedInvocations_ScopePayload";
 
     private static IReadOnlyList<string> IndexColumnsFor(string index) => index switch
     {
-        "IX_AssessedWords_Assessment" => ["AssessmentId"],
-        "IX_AssessedWords_Word" => ["AssessmentId", "Word"],
-        "IX_AssessedWords_MorphologyJson" => ["MorphologyJson"],
-        "IX_AssessedWords_CorrectnessJson" => ["CorrectnessJson"],
-        "IX_AssessedWords_ReadingGradesJson" => ["ReadingGradesJson"],
-        "IX_AssessedWords_AnalysisComparisonJson" => ["AnalysisComparisonJson"],
-        "IX_AssessedWords_MissedApprovedJson" => ["MissedApprovedJson"],
-        "IX_ParsedAnalyses_Word" => ["AssessedWordId"],
-        "IX_AssessmentWordSetBindings_Owner" => ["OwnerAssessmentId"],
         "IX_Jobs_Lineage_Attempt" => ["LineageId", "Attempt"],
         "IX_Jobs_Status_Updated" => ["Status", "UpdatedUtc"],
         "IX_Jobs_Lease" => ["Status", "LeaseUntilUtc"],
@@ -562,7 +541,6 @@ public static class MotifSchema
         "IX_Assessments_BaseAssessmentId" => ["BaseAssessmentId"],
         "IX_Assessments_SelectionWordsPayload" => ["SelectionWordsPayload"],
         "IX_Assessments_ScopePayload" => ["ScopePayload"],
-        "IX_Assessments_WorkDeltaPayload" => ["WorkDeltaPayload"],
         "IX_Assessments_LayerId" => ["LayerId"],
         "IX_ResultLayers_Base" => ["BaseLayerId"],
         "IX_RetainedInvocations_Project" => ["ProjectKey"],
@@ -626,7 +604,6 @@ public static class MotifSchema
         "WordResults" => [new("Judgements", "JudgementId", "JudgementId", "NO ACTION", "NO ACTION", "NONE"),
             new("ResultLayers", "LayerId", "LayerId", "NO ACTION", "NO ACTION", "NONE")],
         "Assessments" => [new("ResultLayers", "LayerId", "LayerId", "NO ACTION", "NO ACTION", "NONE"),
-            new("AssessmentWordPayloads", "WorkDeltaPayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
             new("AssessmentWordPayloads", "ScopePayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
             new("AssessmentWordPayloads", "SelectionWordsPayload", "Hash", "NO ACTION", "NO ACTION", "NONE"),
             new("Assessments", "BaseAssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
@@ -644,8 +621,6 @@ public static class MotifSchema
         "BaselineTextWords" => [new("Baselines", "ProjectKey", "ProjectKey", "NO ACTION", "NO ACTION", "NONE")],
         "BaselineTextWordforms" => [new("Baselines", "ProjectKey", "ProjectKey", "NO ACTION", "NO ACTION", "NONE")],
         "BaselineTextReadIndex" => [new("Baselines", "ProjectKey", "ProjectKey", "NO ACTION", "NO ACTION", "NONE")],
-        "AssessmentWordSetBindings" => [new("Assessments", "OwnerAssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE"),
-            new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE")],
         "IndexedCorpusHeads" => [new("IndexedCorpusGenerations", "Generation", "Id", "NO ACTION", "NO ACTION", "NONE")],
         "IndexedCorpusDocuments" => [new("IndexedCorpusShards", "ShardId", "Id", "NO ACTION", "NO ACTION", "NONE"),
             new("IndexedCorpusGenerations", "Generation", "Id", "NO ACTION", "CASCADE", "NONE")],
@@ -656,13 +631,6 @@ public static class MotifSchema
             new("IndexedCorpusGenerations", "Generation", "Id", "NO ACTION", "CASCADE", "NONE")],
         "IndexedCorpusShardWeights" => [new("IndexedCorpusForms", "FormId", "Id", "NO ACTION", "NO ACTION", "NONE"),
             new("IndexedCorpusShards", "ShardId", "Id", "NO ACTION", "CASCADE", "NONE")],
-        "AssessedWords" => [new("AssessmentWordPayloads", "MissedApprovedJson", "Hash", "NO ACTION", "NO ACTION", "NONE"),
-            new("AssessmentWordPayloads", "AnalysisComparisonJson", "Hash", "NO ACTION", "NO ACTION", "NONE"),
-            new("AssessmentWordPayloads", "ReadingGradesJson", "Hash", "NO ACTION", "NO ACTION", "NONE"),
-            new("AssessmentWordPayloads", "CorrectnessJson", "Hash", "NO ACTION", "NO ACTION", "NONE"),
-            new("AssessmentWordPayloads", "MorphologyJson", "Hash", "NO ACTION", "NO ACTION", "NONE"),
-            new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE")],
-        "ParsedAnalyses" => [new("AssessedWords", "AssessedWordId", "AssessedWordId", "NO ACTION", "NO ACTION", "NONE")],
         "AssessmentPins" => [new("Assessments", "AssessmentId", "AssessmentId", "NO ACTION", "NO ACTION", "NONE")],
         "ParsimonyBundleReferences" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
         "ParsimonyFrozenViews" => [new("ParsimonyBundles", "BundleId", "BundleId", "NO ACTION", "CASCADE", "NONE")],
@@ -792,7 +760,7 @@ public static class MotifSchema
             C("Assessor", "TEXT", true), C("Kind", "TEXT", true), C("ScopeJson", "TEXT", true),
             C("ScopeDigest", "TEXT", true), C("TokeniserName", "TEXT"), C("TokeniserVersion", "TEXT"),
             C("BaselineToken", "TEXT", true), C("InvocationId", "TEXT"), C("ReplacesAssessmentId", "TEXT"), C("SubjectKind", "TEXT", true), C("SubjectJson", "TEXT"),
-            C("BaseAssessmentId", "TEXT"), C("SelectionWordsPayload", "BLOB"), C("ScopePayload", "BLOB"), C("WorkDeltaPayload", "BLOB"),
+            C("BaseAssessmentId", "TEXT"), C("SelectionWordsPayload", "BLOB"), C("ScopePayload", "BLOB"),
             C("LayerId", "INTEGER")],
         "ResultLayers" => [C("LayerId", "INTEGER", false, 1), C("BaseLayerId", "INTEGER")],
         "Morphs" => [C("MorphId", "INTEGER", false, 1), C("MorphJson", "TEXT", true)],
@@ -802,15 +770,6 @@ public static class MotifSchema
             C("Ending", "INTEGER", true), C("ElapsedMs", "INTEGER"), C("ParserWork", "INTEGER"), C("Readings", "BLOB"),
             C("JudgementId", "INTEGER", true), C("ExtraJson", "TEXT")],
         "AssessmentWordPayloads" => [C("Hash", "BLOB", true, 1), C("Payload", "BLOB", true)],
-        "AssessmentWordSetBindings" => [C("AssessmentId", "TEXT", true, 1), C("OwnerAssessmentId", "TEXT", true)],
-        "AssessedWords" =>
-        [C("AssessedWordId", "INTEGER", false, 1), C("AssessmentId", "TEXT", true), C("OrdinalIndex", "INTEGER", true),
-            C("Word", "TEXT", true), C("Outcome", "TEXT", true), C("ElapsedMs", "INTEGER"),
-            C("RawSignature", "TEXT"),
-            C("MorphologyJson", "BLOB"), C("CorrectnessJson", "BLOB"), C("ProjectStanding", "TEXT"),
-            C("OccurrenceCount", "INTEGER"), C("ReadingGradesJson", "BLOB"), C("AnalysisComparisonJson", "BLOB"), C("MissedApprovedCount", "INTEGER"),
-            C("MissedApprovedJson", "BLOB"), C("IsIncomplete", "INTEGER", true, defaultValue: "0"),
-            C("Attempts", "INTEGER"), C("ParserWork", "INTEGER"), C("LowercaseOf", "TEXT")],
         "BaselineSummaries" => [C("ProjectKey", "TEXT", false, 1), C("SummaryJson", "TEXT", true)],
         "BaselineTextWords" => [C("ProjectKey", "TEXT", true, 1), C("TextId", "TEXT", true, 2),
             C("BundleDigest", "TEXT", true), C("TextJson", "TEXT", true)],
@@ -876,9 +835,6 @@ public static class MotifSchema
             C("OccurrenceIndex", "INTEGER", true, 4), C("LineNumber", "INTEGER", true), C("CaseKey", "TEXT", true)],
         "ProposalDifferenceBuckets" =>
         [C("DifferenceId", "TEXT", true, 1), C("CaseKey", "TEXT", true, 2), C("Bucket", "TEXT", true, 3)],
-        "ParsedAnalyses" =>
-        [C("AssessedWordId", "INTEGER", true), C("OrdinalIndex", "INTEGER", true), C("CategoryGuid", "TEXT"),
-            C("MorphemeGuidsJson", "TEXT", true), C("RootIndex", "INTEGER", true), C("IdentityDigest", "TEXT", true)],
         "AssessmentPins" =>
         [C("AssessmentId", "TEXT", true, 1), C("PinnedBy", "TEXT", true, 2), C("PinnedUtc", "TEXT", true)],
         "Proposals" =>
@@ -1495,7 +1451,6 @@ public static class MotifSchema
             BaseAssessmentId TEXT NULL REFERENCES Assessments(AssessmentId),
             SelectionWordsPayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             ScopePayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
-            WorkDeltaPayload BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
             LayerId INTEGER NULL REFERENCES ResultLayers(LayerId),
             CHECK ((SubjectKind = 'words' AND Kind != 'PhonologyExamples' AND SubjectJson IS NULL
                 AND SelectionName IS NOT NULL AND (SelectionWordsJson IS NOT NULL OR SelectionWordsPayload IS NOT NULL) AND SelectionSha256 IS NOT NULL
@@ -1504,7 +1459,7 @@ public static class MotifSchema
                 AND SelectionName IS NULL AND SelectionWordsJson IS NULL AND SelectionWordsPayload IS NULL AND SelectionSha256 IS NULL
                 AND SelectionProvenanceJson IS NULL AND TokeniserName IS NULL AND TokeniserVersion IS NULL
                 AND InvocationId IS NULL AND ReplacesAssessmentId IS NULL AND BaseAssessmentId IS NULL
-                AND ScopePayload IS NULL AND WorkDeltaPayload IS NULL
+                AND ScopePayload IS NULL
                 AND ProposalIntentDigest IS NULL AND OutcomeDigest IS NULL AND SemanticDigest IS NULL
                 AND ModelFingerprint IS NULL AND Pipeline IS NULL AND DiagnosticCount IS NULL))
         );
@@ -1513,59 +1468,12 @@ public static class MotifSchema
         CREATE INDEX IX_Assessments_BaseAssessmentId ON Assessments(BaseAssessmentId) WHERE BaseAssessmentId IS NOT NULL;
         CREATE INDEX IX_Assessments_SelectionWordsPayload ON Assessments(SelectionWordsPayload) WHERE SelectionWordsPayload IS NOT NULL;
         CREATE INDEX IX_Assessments_ScopePayload ON Assessments(ScopePayload) WHERE ScopePayload IS NOT NULL;
-        CREATE INDEX IX_Assessments_WorkDeltaPayload ON Assessments(WorkDeltaPayload) WHERE WorkDeltaPayload IS NOT NULL;
         CREATE INDEX IX_Assessments_LayerId ON Assessments(LayerId) WHERE LayerId IS NOT NULL;
 
         CREATE TABLE AssessmentWordPayloads (
             Hash BLOB NOT NULL PRIMARY KEY,
             Payload BLOB NOT NULL
         ) WITHOUT ROWID;
-
-        CREATE TABLE AssessmentWordSetBindings (
-            AssessmentId TEXT NOT NULL PRIMARY KEY REFERENCES Assessments(AssessmentId),
-            OwnerAssessmentId TEXT NOT NULL REFERENCES Assessments(AssessmentId)
-        ) WITHOUT ROWID;
-        CREATE INDEX IX_AssessmentWordSetBindings_Owner ON AssessmentWordSetBindings(OwnerAssessmentId);
-
-        CREATE TABLE AssessedWords (
-            AssessedWordId INTEGER PRIMARY KEY AUTOINCREMENT,
-            AssessmentId TEXT NOT NULL REFERENCES Assessments(AssessmentId),
-            OrdinalIndex INTEGER NOT NULL,
-            Word TEXT NOT NULL,
-            Outcome TEXT NOT NULL,
-            ElapsedMs INTEGER NULL,
-            RawSignature TEXT NULL,
-            MorphologyJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
-            CorrectnessJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
-            ProjectStanding TEXT NULL,
-            OccurrenceCount INTEGER NULL,
-            ReadingGradesJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
-            AnalysisComparisonJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
-            MissedApprovedCount INTEGER NULL,
-            MissedApprovedJson BLOB NULL REFERENCES AssessmentWordPayloads(Hash),
-            IsIncomplete INTEGER NOT NULL DEFAULT 0 CHECK (IsIncomplete IN (0, 1)),
-            Attempts INTEGER NULL,
-            ParserWork INTEGER NULL,
-            LowercaseOf TEXT NULL
-        );
-        CREATE INDEX IX_AssessedWords_Assessment ON AssessedWords(AssessmentId);
-        CREATE INDEX IX_AssessedWords_Word ON AssessedWords(AssessmentId, Word);
-        -- Payload foreign keys: deleting an unused payload looks each child column up, so each needs an index.
-        CREATE INDEX IX_AssessedWords_MorphologyJson ON AssessedWords(MorphologyJson) WHERE MorphologyJson IS NOT NULL;
-        CREATE INDEX IX_AssessedWords_CorrectnessJson ON AssessedWords(CorrectnessJson) WHERE CorrectnessJson IS NOT NULL;
-        CREATE INDEX IX_AssessedWords_ReadingGradesJson ON AssessedWords(ReadingGradesJson) WHERE ReadingGradesJson IS NOT NULL;
-        CREATE INDEX IX_AssessedWords_AnalysisComparisonJson ON AssessedWords(AnalysisComparisonJson) WHERE AnalysisComparisonJson IS NOT NULL;
-        CREATE INDEX IX_AssessedWords_MissedApprovedJson ON AssessedWords(MissedApprovedJson) WHERE MissedApprovedJson IS NOT NULL;
-
-        CREATE TABLE ParsedAnalyses (
-            AssessedWordId INTEGER NOT NULL REFERENCES AssessedWords(AssessedWordId),
-            OrdinalIndex INTEGER NOT NULL,
-            CategoryGuid TEXT NULL,
-            MorphemeGuidsJson TEXT NOT NULL,
-            RootIndex INTEGER NOT NULL,
-            IdentityDigest TEXT NOT NULL
-        );
-        CREATE INDEX IX_ParsedAnalyses_Word ON ParsedAnalyses(AssessedWordId);
 
         CREATE TABLE AssessmentPins (
             AssessmentId TEXT NOT NULL REFERENCES Assessments(AssessmentId),

@@ -13,46 +13,6 @@ public sealed class TypedStoreRowTests
 {
     private static StoredPayload Bytes(string text) => new(System.Text.Encoding.UTF8.GetBytes(text));
 
-    private static AssessedWordRow WordWith(StoredPayload? morphology, StoredPayload? correctness, StoredPayload? readingGrades,
-        StoredPayload? missed, StoredPayload? comparison) => new()
-    {
-        AssessedWordId = 1, AssessmentId = "a", OrdinalIndex = 0, Word = "w", Outcome = "o", IsIncomplete = false,
-        ElapsedMs = null, RawSignature = null, ProjectStanding = null, OccurrenceCount = null, MissedApprovedCount = null,
-        Attempts = null, ParserWork = null, LowercaseOf = null,
-        Morphology = morphology, Correctness = correctness, ReadingGrades = readingGrades, MissedApproved = missed,
-        AnalysisComparison = comparison,
-    };
-
-    private sealed class RecordingSink : IRowSink
-    {
-        public List<string> Plain { get; } = [];
-        public List<string> Payloads { get; } = [];
-        public void Put(string column, object? value) => Plain.Add(column);
-        public void PutPayload(string column, StoredPayload? payload) => Payloads.Add(column);
-    }
-
-    [Fact]
-    public void ThePayloadColumnsOfAWordAreExactlyTheOnesItWritesAsPayloads()
-    {
-        var sink = new RecordingSink();
-        default(AssessedWordRow).Write(sink);
-
-        Assert.Equal(["MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "MissedApprovedJson", "AnalysisComparisonJson"],
-            sink.Payloads);
-        Assert.DoesNotContain(sink.Plain, sink.Payloads.Contains);
-    }
-
-    [Fact]
-    public void CollectedPayloadsAreTheFiveColumnsOfAWordOnceEach()
-    {
-        var shared = Bytes("same");
-        var collector = new PayloadCollector();
-        WordWith(Bytes("morphology"), Bytes("correctness"), shared, Bytes("missed"), Bytes("comparison")).Write(collector);
-        WordWith(shared, null, null, null, null).Write(collector);
-
-        Assert.Equal(5, collector.Payloads.Count);
-    }
-
     [Fact]
     public void PayloadHashesOfFixedBytesMatchTheValuesTheStoreHasAlwaysWritten()
     {
@@ -62,15 +22,6 @@ public sealed class TypedStoreRowTests
         Assert.Equal("055C6E6948F60F46DE0C6D33ADCB1034AFC7FE6B8E1B0F8575E7723A69AC1685", Bytes("readinggrades").Key);
         Assert.Equal("1C33629A937098EAEF1DC6E2CE9A6348AAC6B541F4E515CC62C0D39690402ACB", Bytes("missed").Key);
         Assert.Equal("C271F2BB931810EEF633F7C736D1DD934FBD6ED5F62AC8D8EA39ADE811190622", Bytes("comparison").Key);
-    }
-
-    [Fact]
-    public void AnEqualWordSetComparesEqualAndADifferentPayloadDoesNot()
-    {
-        var left = WordWith(Bytes("m"), null, null, null, null);
-
-        Assert.True(left.SameContent(left with { AssessedWordId = 9, AssessmentId = "other", Morphology = Bytes("m") }));
-        Assert.False(left.SameContent(left with { Morphology = Bytes("n") }));
     }
 
     private readonly record struct ShiftingRow(bool Swap, int Value) : IStoredRow

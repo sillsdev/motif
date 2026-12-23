@@ -59,25 +59,6 @@ public sealed class SqliteTemporaryStoreTests : IDisposable
         if (blocked) Execute(other, "ROLLBACK;");
     }
 
-    [Fact]
-    public void ReadingWordsNeverSortsTheirPayloads()
-    {
-        var statements = Enum.GetValues<AssessmentRepository.WordProjection>().Select(WordReader.WordReadSql)
-            .Append(AssessmentRepository.CompactHopSql)
-            .Append(WordReader.FactsSql);
-        using var connection = _database.OpenConnection();
-        foreach (var sql in statements)
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = "EXPLAIN QUERY PLAN " + sql;
-            command.Parameters.AddWithValue("$id", "assessment");
-            command.Parameters.AddWithValue("$forms", DBNull.Value);
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-                Assert.NotEqual("USE TEMP B-TREE FOR ORDER BY", reader.GetString(3));
-        }
-    }
-
     private static long Number(SqliteConnection connection, string sql)
     {
         using var command = connection.CreateCommand();

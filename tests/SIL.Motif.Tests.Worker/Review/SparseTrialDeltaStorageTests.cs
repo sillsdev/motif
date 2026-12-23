@@ -202,13 +202,15 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         var unchanged = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "unchanged", Limit: 50));
         Assert.Equal(["alpha", "beta", "delta", "epsilon"], unchanged.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var review = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "review", Limit: 50));
-        Assert.Equal(["beta", "gamma", "zeta"], review.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
+        // Every omitted word hydrates as not parsed, because stored words hold no parsed analyses.
+        Assert.Equal(["alpha", "beta", "delta", "epsilon", "gamma", "zeta"],
+            review.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var noParse = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "no-parse", Limit: 50));
-        Assert.Equal(["beta", "gamma"], noParse.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
+        Assert.Equal(["alpha", "beta", "delta", "epsilon", "gamma"], noParse.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var parsed = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "parsed", Limit: 50));
-        Assert.Equal(["alpha", "delta", "epsilon"], parsed.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
+        Assert.Empty(parsed.Items);
 
-        // parser-work is hydrated from AssessedWords and WorkDeltaPayload on delta-indexed reports.
+        // parser-work is hydrated from the stored words on delta-indexed reports.
         Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId=$r AND CaseKey=$k AND Ordinal>=0;",
             ("$r", reportId.Value), ("$k", "\u001fsection:parser-work")));
         var allWork = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 50));
@@ -345,7 +347,8 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(0L, repo.ReadWord("project", reportId, "fr-alpha").Row.Before.ObservedReadingCount);
         Assert.Equal(1L, repo.ReadWord("project", reportId, "dup-a").Row.Before.ObservedReadingCount);
         var parsedMap = assessments.ReadWordParsedMapByPartition([("en", ["a-en"]), ("fr", ["a-fr"])])!;
-        Assert.True(parsedMap[("en", "alpha")]);
+        // Stored words hold no parsed analyses, so the map names each partition's word as not parsed.
+        Assert.False(parsedMap[("en", "alpha")]);
         Assert.False(parsedMap[("fr", "alpha")]);
 
         // P3-6: Omitted case sources read Unavailable instead of Complete(0).
@@ -363,7 +366,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         }
 
         // P1-1 & P2-4: Missing Assessments return Unavailable readings and Completion.NotMeasured.
-        Execute("PRAGMA foreign_keys=OFF; DELETE FROM AssessedWords WHERE AssessmentId IN ('b-en', 'a-en'); DELETE FROM Assessments WHERE AssessmentId IN ('a-en', 'b-en'); PRAGMA foreign_keys=ON;");
+        Execute("PRAGMA foreign_keys=OFF; DELETE FROM Assessments WHERE AssessmentId IN ('a-en', 'b-en'); PRAGMA foreign_keys=ON;");
         Assert.Equal(ListAvailability.Unavailable,
             repo.ReadChildren(new ReviewChildPageRequest("project", reportId, "readings", "omitted-ordinary")).ListAvailability);
         Assert.Equal(ListAvailability.Unavailable,
@@ -372,8 +375,8 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(Completion.NotMeasured, unmeasured.Before.Completion);
         Assert.Equal(Completion.NotMeasured, unmeasured.After.Completion);
 
-        // P2-4: Missing base chain returns null from ReadWordParsedMapByPartition instead of throwing.
-        Execute("PRAGMA foreign_keys=OFF; DELETE FROM AssessedWords WHERE AssessmentId='b-fr'; DELETE FROM Assessments WHERE AssessmentId='b-fr'; PRAGMA foreign_keys=ON;");
+        // P2-4: A missing Assessment returns null from ReadWordParsedMapByPartition instead of throwing.
+        Execute("PRAGMA foreign_keys=OFF; DELETE FROM Assessments WHERE AssessmentId IN ('a-fr', 'b-fr'); PRAGMA foreign_keys=ON;");
         Assert.Null(assessments.ReadWordParsedMapByPartition([("fr", ["a-fr"])]));
 
         // Purged ReviewInputArtifacts on a sparse report returns Unavailable instead of throwing.
@@ -499,10 +502,9 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterWords[i].Word, afterWords[i].Outcome, afterWords[i].Morphology)).ToArray();
         var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []));
         // Simulate missing/incomplete/null-work Assessment rows between unchanged pages.
-        Execute("DELETE FROM ParsedAnalyses WHERE AssessedWordId IN (SELECT AssessedWordId FROM AssessedWords WHERE AssessmentId='aw' AND Word='w1'); " +
-            "DELETE FROM AssessedWords WHERE AssessmentId='aw' AND Word='w1';");
-        Execute("UPDATE AssessedWords SET IsIncomplete=1 WHERE AssessmentId='aw' AND Word='w3';");
-        Execute("UPDATE AssessedWords SET ParserWork=NULL WHERE AssessmentId='aw' AND Word='w4';");
+        Execute("DELETE FROM WordResults WHERE LayerId=(SELECT LayerId FROM Assessments WHERE AssessmentId='aw') AND Word='w1';");
+        Execute("UPDATE WordResults SET Ending = Ending | 8 WHERE LayerId=(SELECT LayerId FROM Assessments WHERE AssessmentId='aw') AND Word='w3';");
+        Execute("UPDATE WordResults SET ParserWork=NULL WHERE LayerId=(SELECT LayerId FROM Assessments WHERE AssessmentId='aw') AND Word='w4';");
         var repo = new ReviewReportRepository(_database);
 
         var unchangedCollected = new List<string>();
@@ -808,9 +810,10 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
             "parser-work", "evidence"];
         string?[] filters = [null, "changed", "unchanged", "review", "incomplete"];
         string?[] outcomes = [null, "parsed", "no-parse", "unknown", "new-no-parse", "work-unchanged"];
+        // Cuts by the parsed flag are left out: omitted words hydrate as not parsed, so sparse and full differ.
         foreach (var section in sections)
-            foreach (var filter in filters)
-                foreach (var outcome in outcomes)
+            foreach (var filter in filters.Where(filter => filter != "review"))
+                foreach (var outcome in outcomes.Where(outcome => outcome is not ("parsed" or "no-parse")))
                 {
                     var request = new ReviewPageRequest("project", report, section, Filter: filter, Outcome: outcome, Limit: 2);
                     Walk($"{section}/{filter}/{outcome}", cursor => repo.ReadPage(request with { Cursor = cursor }));

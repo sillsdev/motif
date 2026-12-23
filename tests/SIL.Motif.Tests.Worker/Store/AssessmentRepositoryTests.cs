@@ -35,29 +35,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void WordEvidenceIsCompressedAndRoundTrips()
-    {
-        var repository = NewRepository("compressed-word.fwdata", out var database);
-        using var ownedDatabase = database;
-        var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("same", true);
-        repository.Record(NewAssessment("compressed", null, null, "Correctness", [word]));
-
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT typeof(MorphologyJson), typeof(CorrectnessJson) FROM AssessedWords WHERE AssessmentId = 'compressed';";
-        using var reader = command.ExecuteReader();
-        Assert.True(reader.Read());
-        Assert.Equal("blob", reader.GetString(0));
-        Assert.Equal("blob", reader.GetString(1));
-        var restored = Assert.Single(repository.Get("compressed").Words!);
-        Assert.Equal(
-            JsonSerializer.Serialize(word.Morphology! with { ElapsedMs = 0, Index = 0 }),
-            JsonSerializer.Serialize(restored.Morphology));
-        Assert.True(restored.Morphology!.ElapsedMs >= 0);
-        Assert.Equal(JsonSerializer.Serialize(word.Correctness), JsonSerializer.Serialize(restored.Correctness));
-    }
-
-    [Fact]
     public void IdenticalEvidenceIsSharedAcrossKindsAndDifferentEvidenceSurvives()
     {
         var repository = NewRepository("shared-words.fwdata", out var database);
@@ -71,9 +48,9 @@ public sealed class AssessmentRepositoryTests : IDisposable
         ]);
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(DISTINCT MorphologyJson) FROM AssessedWords;";
+        command.CommandText = "SELECT COUNT(*) FROM ResultLayers;";
         Assert.Equal(2L, command.ExecuteScalar());
-        command.CommandText = "SELECT COUNT(*) FROM AssessedWords;";
+        command.CommandText = "SELECT COUNT(*) FROM WordResults;";
         Assert.Equal(2L, command.ExecuteScalar());
         Assert.Equal(JsonSerializer.Serialize(repository.Get("parse").Words),
             JsonSerializer.Serialize(repository.Get("correct").Words));
@@ -102,7 +79,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         }
         Assert.Throws<KeyNotFoundException>(() => repository.Get("old-owner"));
         Assert.Equal(expected, JsonSerializer.Serialize(repository.Get("survivor").Words));
-        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords"));
+        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults"));
     }
 
     [Fact]
@@ -185,7 +162,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var repository = NewRepository("morphology.fwdata", out var database);
         using var ownedDatabase = database;
         var complete = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("same", true);
-        var partial = complete with { Outcome = "timed-out", Morphology = complete.Morphology! with { Capped = true, TimedOut = true } };
+        var partial = complete with { Word = "part", Outcome = "timed-out", Morphology = complete.Morphology! with { Word = "part", Capped = true, TimedOut = true } };
         partial = partial with { Correctness = MorphologyCorrectness.Compare(partial.Morphology!, complete.Correctness!.Expectations) };
         repository.Record(NewAssessment("morphology", null, null, "Correctness", [partial, complete]));
         var rows = repository.Get("morphology").Words!;
@@ -200,20 +177,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void ReadBackRejectsNoncontiguousStoredCaseOrdinals()
-    {
-        var repository = NewRepository("ordinals.fwdata", out var database);
-        using var owned = database;
-        repository.Record(NewAssessment("ordinal-test", null, null, "Correctness"));
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE AssessedWords SET OrdinalIndex = OrdinalIndex + 5 WHERE AssessmentId = 'ordinal-test'";
-        command.ExecuteNonQuery();
-
-        Assert.Throws<InvalidDataException>(() => repository.Get("ordinal-test"));
-    }
-
-    [Fact]
     public void FindLatestBaselineAssessmentDoesNotReadUnmatchedHistory()
     {
         var repository = NewRepository("matching-baseline.fwdata", out var database);
@@ -225,14 +188,14 @@ public sealed class AssessmentRepositoryTests : IDisposable
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])],
             "2026-09-24T10:00:00.0000000+00:00").Subject) with { Selection = selected } };
         var unrelated = NewAssessment("unrelated", null, null, "Coverage",
-            [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])],
+            [new AssessedWord("bo", "no-analysis", []), new AssessedWord("za", "analysed", [])],
             "2026-09-24T11:00:00.0000000+00:00") with { BaselineToken = "{\"baseline\":false}" };
         repository.RecordBatch([matching, unrelated]);
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE AssessedWords SET OrdinalIndex = OrdinalIndex + 5 " +
-                "WHERE AssessmentId = 'unrelated';";
+            command.CommandText = "UPDATE WordResults SET ExtraJson = '{' WHERE LayerId = " +
+                "(SELECT LayerId FROM Assessments WHERE AssessmentId = 'unrelated');";
             command.ExecuteNonQuery();
         }
 
@@ -252,13 +215,13 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var selected = NewAssessment("selected", null, null, "Coverage",
             [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])]);
         var unrelated = NewAssessment("unrelated", null, null, "Coverage",
-            [new AssessedWord("bo", "analysed", []), new AssessedWord("za", "no-analysis", [])]);
+            [new AssessedWord("bo", "no-analysis", []), new AssessedWord("za", "analysed", [])]);
         repository.RecordBatch([selected, unrelated]);
         using (var connection = database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE AssessedWords SET OrdinalIndex = OrdinalIndex + 5 " +
-                "WHERE AssessmentId = 'unrelated';";
+            command.CommandText = "UPDATE WordResults SET ExtraJson = '{' WHERE LayerId = " +
+                "(SELECT LayerId FROM Assessments WHERE AssessmentId = 'unrelated');";
             command.ExecuteNonQuery();
         }
 
@@ -271,7 +234,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void RecordsAnAssessmentWithWordsAndAnalysesAndReadsItBackById()
+    public void RecordsAnAssessmentWithWordsAndReadsItBackById()
     {
         var repository = NewRepository("record.fwdata", out _);
         var assessment = NewAssessment("a1", proposalId: null, proposalIntentDigest: null, kind: "parse");
@@ -292,24 +255,17 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.NotNull(result.Words);
         Assert.Equal(2, result.Words!.Count);
         Assert.Equal("bo", result.Words[0].Word);
-        Assert.Single(result.Words[0].Analyses);
-        Assert.Equal("guid-root", result.Words[0].Analyses[0].MorphemeGuids[0]);
-        Assert.Empty(result.Words[1].Analyses);
     }
 
     [Fact]
-    public void GetReturnsEveryFieldWithWordAndAnalysisOrderIntact_WhichIsWhatAnalysesReadsBack()
+    public void GetReturnsEveryFieldWithWordOrderIntact()
     {
         var repository = NewRepository("round-trip.fwdata", out var database);
         using var _ = database;
         var words = new AssessedWord[]
         {
-            new("mbali", "Analysed",
-            [
-                new ParsedAnalysis("cat-d1", ["m1", "m2"], 0, "d1"),
-                new ParsedAnalysis("cat-d2", ["m3"], 0, "d2"),
-            ]),
-            new("nyumba", "NoAnalysis", []),
+            new("mbali", "analysed", []),
+            new("nyumba", "no-analysis", []),
         };
         repository.Record(NewAssessment("assessment/round-trip", null, null, "Coverage", words));
 
@@ -321,11 +277,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal(["bo", "za"], stored.Selection.Words);
         Assert.Equal(2, stored.Report.Words.Count);
         Assert.Equal("mbali", stored.Report.Words[0].Word);
-        // Order within a word's analyses, and morpheme order within an analysis, must both survive the store.
-        Assert.Equal(["m1", "m2"], stored.Report.Words[0].Analyses[0].MorphemeGuids);
-        Assert.Equal("d2", stored.Report.Words[0].Analyses[1].IdentityDigest);
         Assert.Equal("nyumba", stored.Report.Words[1].Word);
-        Assert.Empty(stored.Report.Words[1].Analyses);
     }
 
     [Fact]
@@ -361,7 +313,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var stored = repository.Get("batch-signatures").Words!;
         Assert.Equal(new[] { "partial", "capped-empty", "timed", "finished", "absent" }, stored.Select(word => word.Word));
         Assert.Equal(new[] { "capped", "capped", "timed-out", "analysed", "no-analysis" }, stored.Select(word => word.Outcome));
-        Assert.Equal(new[] { "root+noun", "-", "root+verb", "root+noun", "-" }, stored.Select(word => word.RawSignature));
         Assert.Equal(new int?[] { 15, 16, 1000, 20, 21 }, stored.Select(word => word.ElapsedMs));
         Assert.All(stored, word => Assert.Empty(word.Analyses));
     }
@@ -438,18 +389,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
             Assert.Throws<SqliteException>(() => AssessmentRetention.SweepStandalone(connection, transaction, lease, 1, []));
         Assert.Equal(2, repository.Get("old").Words!.Count);
         Assert.Equal(2, repository.Get("new").Words!.Count);
-    }
-
-    [Fact]
-    public void MissingRawSignaturesRemainAbsentAlongsideAuthoritativeAnalyses()
-    {
-        var repository = NewRepository("absent-signature.fwdata", out var database);
-        using var ownedDatabase = database;
-        repository.Record(NewAssessment("absent-signature", null, null, "Correctness"));
-
-        var words = repository.Get("absent-signature").Words!;
-        Assert.All(words, word => Assert.Null(word.RawSignature));
-        Assert.Single(words[0].Analyses);
     }
 
     [Fact]
@@ -661,7 +600,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
 
         var colliding = NewAssessment("collide", null, null, "parse", words:
         [
-            new AssessedWord("different-word", "complete", [])
+            new AssessedWord("different-word", "analysed", [])
         ]);
 
         Assert.ThrowsAny<SqliteException>(() => repository.Record(colliding));
@@ -675,12 +614,13 @@ public sealed class AssessmentRepositoryTests : IDisposable
         }
         using (var wordCount = connection.CreateCommand())
         {
-            wordCount.CommandText = "SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = 'collide';";
+            wordCount.CommandText =
+                "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = 'collide';";
             Assert.Equal(2L, wordCount.ExecuteScalar());
         }
         using (var differentWord = connection.CreateCommand())
         {
-            differentWord.CommandText = "SELECT COUNT(*) FROM AssessedWords WHERE Word = 'different-word';";
+            differentWord.CommandText = "SELECT COUNT(*) FROM WordResults WHERE Word = 'different-word';";
             Assert.Equal(0L, differentWord.ExecuteScalar());
         }
         var reread = repository.Get("collide");
@@ -729,7 +669,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void SweepReclaimsOrphanedPayloadsButKeepsSharedPayloads()
+    public void SweepReclaimsARemovedAssessmentsWordsAndKeepsTheSurvivors()
     {
         var repository = NewRepository("sweep-payloads.fwdata", out var database);
         var proposal = CanonicalId.Mint("proposal/");
@@ -738,28 +678,13 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var removed = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("removed", true);
         repository.Record(NewAssessment("removed", proposal, "sha256:intent", "Correctness", [shared, removed]));
         repository.Record(NewAssessment("kept", null, null, "Correctness", [shared]));
-        var before = int.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;"));
+        Assert.Equal("3", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;"));
 
         repository.DeleteByProposal(proposal, exceptAssessmentId: null);
 
-        var after = int.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;"));
-        Assert.True(after > 0 && after < before);
+        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;"));
+        Assert.Equal("1", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM ResultLayers;"));
         Assert.Equal("shared", Assert.Single(repository.Get("kept").Words!).Morphology!.Word);
-    }
-
-    [Fact]
-    public void MissingReferencedWordPayloadIsNotReadAsEmptyEvidence()
-    {
-        var repository = NewRepository("missing-payload.fwdata", out var database);
-        var word = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word("word", true);
-        repository.Record(NewAssessment("assessment", null, null, "Correctness", [word]));
-        using (var connection = database.OpenConnection())
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = "PRAGMA foreign_keys = OFF; DELETE FROM AssessmentWordPayloads;";
-            command.ExecuteNonQuery();
-        }
-        Assert.Throws<InvalidDataException>(() => repository.Get("assessment"));
     }
 
     [Fact]
@@ -1007,7 +932,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         var differences = new ProposalDifferenceRepository(database);
         differences.Publish(new NewProposalDifference(
             DifferenceSummary("difference/rollback", proposal.Value, "first", "second"), []));
-        var words = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords;");
+        var words = Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;");
         Execute(database, "CREATE TRIGGER FailLateSweep BEFORE DELETE ON Assessments " +
             "BEGIN SELECT RAISE(ABORT, 'injected late failure'); END;", proposal.Value);
 
@@ -1019,7 +944,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal(("first", "second"),
             (differences.GetSummary("difference/rollback")!.BeforeAssessmentId,
                 differences.GetSummary("difference/rollback")!.AfterAssessmentId));
-        Assert.Equal(words, Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords;"));
+        Assert.Equal(words, Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults;"));
     }
 
     [Fact]
@@ -1110,66 +1035,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
     private static ProposalDifferenceSidePin SidePin() =>
         new(null, null, "sha256:grammar", "Default", "sha256:selection", "whitespace", "1");
 
-    // A wall-clock bound flakes under load; the statement count inside the write lock does not.
-    [Fact]
-    public void RecordingATrialSizedAssessmentRunsAFewStatementsPerHundredWordsWhileItHoldsTheWriteLock()
-    {
-        _ = NewRepository("statement-budget.fwdata", out var database);
-        using var ownedDatabase = database;
-        var words = Enumerable.Range(0, 1000).Select(index => new AssessedWord("w" + index, "analysed",
-            Enumerable.Range(0, 3).Select(analysis => new ParsedAnalysis("cat-guid",
-                ["root-" + index, "suffix-" + analysis], 0, $"sha256:{index}-{analysis}")).ToArray())).ToArray();
-        var record = NewAssessment("assessment/statement-budget", null, null, "Correctness", words);
-        using var connection = database.OpenConnection();
-        var statements = 0;
-        SQLitePCL.raw.sqlite3_trace(connection.Handle, (_, sql) =>
-        {
-            if (!sql.StartsWith("--", StringComparison.Ordinal)) statements++;
-        }, null);
-
-        using (var transaction = connection.BeginTransaction())
-        {
-            AssessmentRepository.InsertRecords(connection, transaction, [record]);
-            transaction.Commit();
-        }
-
-        // 10 word and 30 analysis batches, plus BEGIN, COMMIT, the header and the id read; row at a time is 5,000.
-        Assert.True(statements <= 40 + 6, $"{statements} statements recorded 1,000 words and 3,000 analyses.");
-        Assert.Equal(1000L, long.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords")));
-        Assert.Equal(3000L, long.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM ParsedAnalyses")));
-    }
-
-    [Theory]
-    [InlineData(2L, true)]
-    [InlineData(1L, false)]
-    public void IdAllocationNeverWraps(
-        long headroom, bool fits)
-    {
-        var repository = NewRepository($"id-allocation-{headroom}.fwdata", out var database);
-        using var ownedDatabase = database;
-        using (var connection = database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "INSERT OR REPLACE INTO sqlite_sequence (name, seq) VALUES ('AssessedWords', $seq);";
-            command.Parameters.AddWithValue("$seq", long.MaxValue - headroom);
-            command.ExecuteNonQuery();
-        }
-        var record = NewAssessment($"assessment/id-{headroom}", null, null, "Correctness");
-
-        if (fits)
-        {
-            repository.RecordBatch([record]);
-            Assert.Equal(long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                Scalar(database, "SELECT CAST(MAX(AssessedWordId) AS TEXT) FROM AssessedWords"));
-            return;
-        }
-        Assert.Throws<InvalidOperationException>(() => repository.RecordBatch([record]));
-        Assert.Equal("0", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM Assessments"));
-        Assert.Equal("0", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords"));
-        Assert.Equal((long.MaxValue - headroom).ToString(System.Globalization.CultureInfo.InvariantCulture),
-            Scalar(database, "SELECT CAST(seq AS TEXT) FROM sqlite_sequence WHERE name = 'AssessedWords'"));
-    }
-
     [Fact]
     public void PlanStandaloneRemovesSupersededCrossKindAssessmentWhosePascalCaseBaselineDigestIsNoLongerCurrent()
     {
@@ -1246,8 +1111,7 @@ public sealed class AssessmentRepositoryTests : IDisposable
             var word = $"w{i:D2}";
             var fixture = SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(word, i % 2 == 0);
             return new AssessedWord(word, fixture.Outcome,
-                [new ParsedAnalysis("cat-" + i, ["11111111-1111-1111-1111-111111111111"], 0, "sha256:" + i)],
-                ElapsedMs: 10 + i, RawSignature: "sig-" + i)
+                [], ElapsedMs: 10 + i)
             {
                 Morphology = fixture.Morphology! with { Index = i, ElapsedMs = 10 + i },
                 Correctness = fixture.Correctness,
@@ -1292,7 +1156,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
             deltaList.Add(bw with
             {
                 Outcome = "no-analysis",
-                Analyses = [],
                 Morphology = bw.Morphology! with { Analyses = [], ElapsedMs = 55 },
                 ParserWork = 777,
             });
@@ -1311,7 +1174,10 @@ public sealed class AssessmentRepositoryTests : IDisposable
             Subject = new AssessmentSubject.Words(deltaSelection, "whitespace", "1"),
         });
 
-        Assert.Equal("3", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = 'delta-1';"));
+        // It lacks a word of the base, so its layer stands alone.
+        Assert.Equal("30", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM WordResults w JOIN Assessments a " +
+            "ON a.LayerId = w.LayerId JOIN ResultLayers l ON l.LayerId = a.LayerId " +
+            "WHERE a.AssessmentId = 'delta-1' AND l.BaseLayerId IS NULL;"));
         var storedScopeCol = Scalar(database, "SELECT COALESCE(ScopeJson, '') FROM Assessments WHERE AssessmentId = 'delta-1';");
         Assert.Empty(JsonNode.Parse(storedScopeCol)!["words"]!.AsArray());
 
@@ -1323,7 +1189,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal(525L, loaded.Words[25].ParserWork);
         Assert.Equal(526L, loaded.Words[26].ParserWork);
         Assert.Equal("no-analysis", loaded.Words[27].Outcome);
-        Assert.Empty(loaded.Words[27].Analyses);
         Assert.Equal("w30", loaded.Words[^1].Word);
 
         var reuse = repo.ReadWordReuseFacts("delta-1", new HashSet<string>(["w00", "w25", "w29", "w30"], StringComparer.Ordinal))!;
@@ -1342,77 +1207,6 @@ public sealed class AssessmentRepositoryTests : IDisposable
         Assert.Equal(["w02", "w26"], subsetWords.Select(w => w.Word).ToArray());
         Assert.Equal(526L, subsetWords[1].ParserWork);
         Assert.True(payloadsAfterBase > 0);
-    }
-
-    [Fact]
-    public void TenConsecutiveApplyPromotionsCompactAtDepthEightAndPruneAncestors()
-    {
-        var repo = (AssessmentRepository)NewRepository("depth-8-compaction.fwdata", out var database);
-        using var owned = database;
-        var proposalId = CanonicalId.Mint("proposal/");
-        SeedProposal(database, proposalId.Value);
-
-        var payloadsBeforePromote = 0L;
-        ProposalCompareExports.RunPromotionChain(repo, "a", 20, "{}", "parser-sha", proposalId,
-            (step, id, prev) =>
-            {
-                if (step != AssessmentRepository.MaxDeltaDepth)
-                {
-                    Assert.Equal(prev, repo.GetHeader(id)!.BaseAssessmentId);
-                }
-                else
-                {
-                    Assert.Null(repo.GetHeader(id)!.BaseAssessmentId);
-                    Assert.Equal("20", Scalar(database, $"SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = '{id}';"));
-                    repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
-                    Assert.Throws<KeyNotFoundException>(() => repo.Get("a1"));
-                    Assert.Throws<KeyNotFoundException>(() => repo.Get("a7"));
-                }
-                if (step < AssessmentRepository.MaxDeltaDepth)
-                {
-                    repo.DeleteByProposal(proposalId, exceptAssessmentId: id);
-                    Assert.NotNull(repo.GetHeader("a0"));
-                    if (step >= 2) Assert.NotNull(repo.GetHeader("a1"));
-                }
-                payloadsBeforePromote = long.Parse(Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessmentWordPayloads;"));
-            });
-        Assert.True(payloadsBeforePromote > 0);
-        var tip = repo.Get("a10");
-        Assert.Equal(20, tip.Words!.Count);
-        Assert.Equal("no-analysis", tip.Words[10].Outcome);
-        Assert.Equal(110, tip.Words[10].ParserWork);
-        Assert.Equal("analysed", tip.Words[15].Outcome);
-    }
-
-    [Fact]
-    public void PromoteToCurrentCompactsEarlyWhenDeltaExceedsTwentyFivePercentOfBase()
-    {
-        var repo = (AssessmentRepository)NewRepository("ratio-compaction.fwdata", out var database);
-        using var owned = database;
-        var baseWords = Enumerable.Range(0, 20).Select(i =>
-            SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word($"w{i:D2}", true) with { ElapsedMs = 5 }).ToArray();
-        var selection = Selection.Create("sel", baseWords.Select(w => w.Word).ToArray());
-
-        repo.Record(NewAssessment("base-ratio", null, null, "Coverage", baseWords) with
-        {
-            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
-        });
-
-        var changedWords = baseWords.Select((w, i) => i < 6 ? w with { Outcome = "no-analysis" } : w).ToArray();
-        repo.Record(NewAssessment("delta-ratio", null, null, "Coverage", changedWords) with
-        {
-            BaseAssessmentId = "base-ratio",
-            Subject = new AssessmentSubject.Words(selection, "whitespace", "1"),
-        });
-        Assert.Equal("6", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = 'delta-ratio';"));
-
-        repo.PromoteToCurrent("delta-ratio");
-
-        Assert.Null(repo.GetHeader("delta-ratio")!.BaseAssessmentId);
-        Assert.Equal("20", Scalar(database, "SELECT CAST(COUNT(*) AS TEXT) FROM AssessedWords WHERE AssessmentId = 'delta-ratio';"));
-        var restored = repo.Get("delta-ratio").Words!;
-        Assert.Equal(20, restored.Count);
-        Assert.Equal(6, restored.Count(w => w.Outcome == "no-analysis"));
     }
 
     private IAssessmentRepository NewRepository(string fileName, out MotifDatabase database)
@@ -1771,8 +1565,8 @@ public sealed class AssessmentRepositoryTests : IDisposable
             DiagnosticCount: 0,
             Material: new AssessmentRecordMaterial.Words(words ??
             [
-                new AssessedWord("bo", "complete", [new ParsedAnalysis("cat-guid", ["guid-root"], 0, "sha256:identity")]),
-                new AssessedWord("za", "incomplete", [])
+                new AssessedWord("bo", "analysed", []),
+                new AssessedWord("za", "no-analysis", [])
             ]),
             SavedUtc: savedUtc
         );

@@ -317,15 +317,14 @@ public static class TrialReadingDelta
 
         var allAfterHaveBase = afterPartitions.Count > 0;
         var deferredRemoved = new List<(string? WritingSystem, string Word)>();
-        var includeRestrictedRemoved = input?.Affected is null;
         foreach (var (ws, ids) in afterPartitions)
         {
             foreach (var id in ids)
             {
-                var own = assessments.ReadOwnDeltaWords(id, includeRestrictedRemoved);
+                var own = assessments.ReadOwnDeltaWords(id);
                 if (own.BaseAssessmentId is null) allAfterHaveBase = false;
                 foreach (var w in own.ChangedWords)
-                    AddTarget(ws, w.Word);
+                    AddTarget(ws, w);
                 foreach (var w in own.RemovedWords)
                     deferredRemoved.Add((ws, w));
             }

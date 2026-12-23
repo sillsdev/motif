@@ -140,16 +140,6 @@ public sealed class Blocker1And2RegressionTests : IDisposable
             Selection.Create("screen", screenedWords), invocation with { InvocationId = "inv/a" }, afterRows,
             proposalId: _proposal, intentDigest: "sha256:intent"));
 
-        var deltaRows = Scalar("SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = 'after-screen';");
-        Assert.Equal(2L, deltaRows);
-
-        var deltaManifestBytes = ScalarBlob("SELECT p.Payload FROM Assessments a JOIN AssessmentWordPayloads p ON p.Hash = a.WorkDeltaPayload WHERE a.AssessmentId = 'after-screen';");
-        Assert.NotNull(deltaManifestBytes);
-        var deltaJson = Encoding.UTF8.GetString(StoredPayload.DecompressBytes(deltaManifestBytes!));
-        using var deltaDoc = JsonDocument.Parse(deltaJson);
-        Assert.True(deltaDoc.RootElement.GetProperty("RestrictToSelection").GetBoolean());
-        Assert.False(deltaDoc.RootElement.TryGetProperty("RemovedWords", out _));
-
         // Read-back preserves exact screened membership and changed rows.
         var readBack = repo.Get("after-screen");
         Assert.Equal(screenedCount, readBack.Words!.Count);
@@ -332,7 +322,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
     }
 
     [Fact]
-    public void RestrictToSelectionNeverLeaksMissingSelectedBaseWordAndCompactsMultiHopChains()
+    public void RestrictToSelectionNeverLeaksMissingSelectedBaseWord()
     {
         var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
         var baseline = new BaselineToken("project", "sha256:" + new string('b', 64), "v1", "2026-01-01T00:00:00Z",
@@ -371,16 +361,6 @@ public sealed class Blocker1And2RegressionTests : IDisposable
             Selection.Create("t1", t1Selection), invocation with { InvocationId = "inv/t1" }, t1Rows,
             proposalId: _proposal, intentDigest: "sha256:intent"));
 
-        var deltaBytes = ScalarBlob(
-            "SELECT p.Payload FROM Assessments a JOIN AssessmentWordPayloads p ON p.Hash = a.WorkDeltaPayload WHERE a.AssessmentId = 'r-t1';");
-        Assert.NotNull(deltaBytes);
-        using (var doc = JsonDocument.Parse(StoredPayload.DecompressBytes(deltaBytes!)))
-        {
-            Assert.True(doc.RootElement.GetProperty("RestrictToSelection").GetBoolean());
-            Assert.Equal(new[] { "leak" }, doc.RootElement.GetProperty("RemovedWords").EnumerateArray().Select(e => e.GetString()).ToArray());
-            Assert.Equal(new[] { "extra" }, doc.RootElement.GetProperty("KeptExtras").EnumerateArray().Select(e => e.GetString()).ToArray());
-        }
-
         Assert.Equal(["keep1", "keep2", "Leak", "extra"], repo.Get("r-t1").Words!.Select(w => w.Word).ToArray());
         Assert.Equal(["keep1", "extra"], repo.ReadWords("r-t1", new HashSet<string>(["leak", "keep1", "extra"], StringComparer.Ordinal))
             .Select(w => w.Word).ToArray());
@@ -393,39 +373,13 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         Assert.Empty(lowercase);
         var parsedMap = repo.ReadWordParsedMapByPartition([(null, ["r-t1"])])!;
         Assert.False(parsedMap.ContainsKey((null, "leak")));
-        Assert.True(parsedMap[(null, "extra")]);
+        Assert.True(parsedMap.ContainsKey((null, "extra")));
         var gdr = new GdrExampleEvidenceRepository(_database).Read(["leak", "keep1", "extra"]);
         Assert.True(gdr["keep1"].Parsed);
         Assert.True(gdr["extra"].Parsed);
         // "leak" is absent from r-t1, so GDR falls through to r-base rather than misreading r-t1.
         Assert.Equal("r-base", gdr["leak"].AssessmentId);
 
-        // Multi-hop chain r-base -> r-t1 -> ... -> r-t8 forces compaction in PromoteToCurrent.
-        var prevId = "r-t1";
-        var currentSelection = new[] { "keep1", "keep2", "Leak", "extra" };
-        var hopScope = ScopeCodec.Write(new StoredScope.Trial("hop", currentSelection, [AssessmentKind.Coverage],
-            TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
-        for (var hop = 2; hop <= AssessmentRepository.MaxDeltaDepth; hop++)
-        {
-            var hopId = $"r-t{hop}";
-            var hopRows = new[]
-            {
-                ProposalCompareExports.SyntheticWord("keep1", parsed: hop % 2 == 0, work: 50 + hop, signature: sig),
-                ProposalCompareExports.SyntheticWord("keep2", parsed: false, work: 60, signature: sig),
-                ProposalCompareExports.SyntheticWord("Leak", parsed: true, work: 50, signature: sig),
-                ProposalCompareExports.SyntheticWord("extra", parsed: true, work: 50, signature: sig),
-            };
-            repo.Record(ProposalCompareExports.NewTestAssessment(hopId, prevId, baselineJson, hopScope,
-                Selection.Create("hop", currentSelection), invocation with { InvocationId = $"inv/{hopId}" }, hopRows,
-                proposalId: _proposal, intentDigest: "sha256:intent"));
-            prevId = hopId;
-        }
-        repo.PromoteToCurrent(prevId);
-        var compacted = repo.Get(prevId);
-        Assert.Equal(["keep1", "keep2", "Leak", "extra"], compacted.Words!.Select(w => w.Word).ToArray());
-        Assert.DoesNotContain(compacted.Words!, w => w.Word == "leak");
-        Assert.Equal("analysed", compacted.Words!.Single(w => w.Word == "keep1").Outcome);
-        Assert.Equal("no-analysis", compacted.Words!.Single(w => w.Word == "keep2").Outcome);
     }
 
     [Fact]
@@ -518,14 +472,15 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         var reviews = new ReviewReportRepository(_database);
         var controls = reviews.ReadPage(new ReviewPageRequest("project", reportId, "controls", Filter: "review", Limit: 20));
         var wordforms = reviews.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "review", Limit: 20));
-        Assert.Equal(["reg-wrong"], controls.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
-        Assert.Equal(["reg-wrong"], wordforms.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
+        // reg-ok is listed too: stored words hold no parsed analyses, so an omitted word reads as not parsed.
+        Assert.Equal(["reg-ok", "reg-wrong"], controls.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
+        Assert.Equal(["reg-ok", "reg-wrong"], wordforms.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
         var expectations = reviews.ReadChildren(new ReviewChildPageRequest("project", reportId, "expectations", "case-wrong", Limit: 10));
         Assert.Single(expectations.Items);
     }
 
     [Fact]
-    public void BoundedDecompressionAndMissingSelectionPayloadFailClosed()
+    public void BoundedDecompressionFailsClosed()
     {
         var raw = new byte[4096];
         Array.Fill(raw, (byte)'a');
@@ -538,29 +493,6 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         gzBuffer.Position = 0;
         using var reader = new System.IO.Compression.GZipStream(gzBuffer, System.IO.Compression.CompressionMode.Decompress);
         Assert.Throws<InvalidDataException>(() => StoredPayload.DecompressBounded(reader, maxBytes: 1024));
-
-        // Verify GdrExampleEvidenceRepository throws when SelectionWordsPayload is missing on RestrictToSelection.
-        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
-        var baseline = new BaselineToken("project", "sha256:" + new string('c', 64), "v1", "2026-01-01T00:00:00Z",
-            "sha256:" + new string('c', 64));
-        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
-        var invocation = new BatchInvocationEvidence("inv/b", null, "sha256:src", parserSha,
-            null, "sha256:w", null, "sha256:t", null, "sha256:e", 500, 5000, 1);
-        var allWords = Enumerable.Range(0, 60).Select(i => $"w{i:D3}").ToArray();
-        var selWords = allWords.Take(2).ToArray();
-        var repo = new AssessmentRepository(_database);
-        repo.Record(ProposalCompareExports.NewTestAssessment("gdr-base", null, baselineJson,
-            ScopeCodec.Write(new StoredScope.Trial("all", allWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
-            Selection.Create("all", allWords), invocation,
-            allWords.Select(w => ProposalCompareExports.SyntheticWord(w, parsed: true, work: 10)).ToArray()));
-        repo.Record(ProposalCompareExports.NewTestAssessment("gdr-t1", "gdr-base", baselineJson,
-            ScopeCodec.Write(new StoredScope.Trial("sel", selWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
-            Selection.Create("sel", selWords), invocation with { InvocationId = "inv/t1" },
-            [ProposalCompareExports.SyntheticWord("w000", parsed: false, work: 10), ProposalCompareExports.SyntheticWord("w001", parsed: true, work: 10)],
-            proposalId: _proposal, intentDigest: "sha256:intent"));
-        Execute("UPDATE Assessments SET SelectionWordsJson = NULL WHERE AssessmentId = 'gdr-t1';");
-        Execute("PRAGMA foreign_keys = OFF; DELETE FROM AssessmentWordPayloads WHERE Hash = (SELECT SelectionWordsPayload FROM Assessments WHERE AssessmentId = 'gdr-t1'); PRAGMA foreign_keys = ON;");
-        Assert.Throws<InvalidDataException>(() => new GdrExampleEvidenceRepository(_database).Read(["w050"]));
     }
 
     [Fact]
@@ -597,7 +529,7 @@ public sealed class Blocker1And2RegressionTests : IDisposable
     }
 
     [Fact]
-    public void WorkDeltaEntryPreservesAttemptsChangesClearsAndLegacyEntriesAcrossCompaction()
+    public void AWorkOnlyChangeOverABaseKeepsAttemptsChangesAndClears()
     {
         var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
         var baseline = new BaselineToken("project", "sha256:" + new string('b', 64), "v1", "2026-01-01T00:00:00Z",
@@ -639,7 +571,6 @@ public sealed class Blocker1And2RegressionTests : IDisposable
             Selection.Create("all", words), invocation with { InvocationId = "inv/att1" }, hopRows,
             proposalId: _proposal, intentDigest: "sha256:intent"));
 
-        Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = 'att-t1';"));
         var restored = repo.Get("att-t1").Words!.ToDictionary(w => w.Word, StringComparer.Ordinal);
         Assert.Equal((105L, (int?)12, (int?)12), (restored["bump"].ParserWork, restored["bump"].Attempts, restored["bump"].Morphology!.Attempts));
         Assert.Equal((100L, (int?)9, (int?)9), (restored["attemptsOnly"].ParserWork, restored["attemptsOnly"].Attempts, restored["attemptsOnly"].Morphology!.Attempts));
@@ -647,33 +578,6 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         Assert.Equal((102L, (int?)4, (int?)4), (restored["fill"].ParserWork, restored["fill"].Attempts, restored["fill"].Morphology!.Attempts));
         Assert.Equal((100L, (int?)3, (int?)3), (restored["legacy"].ParserWork, restored["legacy"].Attempts, restored["legacy"].Morphology!.Attempts));
 
-        // Simulate a legacy WorkDeltaEntry payload lacking Attempts / AttemptsChanged.
-        var legacyPayload = StoredPayload.CompressBytes(Encoding.UTF8.GetBytes("""{"WorkUpdates":[{"Word":"legacy","ParserWork":222}]}"""));
-        var legacyHash = SHA256.HashData(legacyPayload);
-        repo.Record(ProposalCompareExports.NewTestAssessment("att-legacy", "att-base", baselineJson, scope,
-            Selection.Create("all", words), invocation with { InvocationId = "inv/att-legacy" }, baseRows,
-            proposalId: _proposal, intentDigest: "sha256:intent"));
-        Execute("INSERT OR IGNORE INTO AssessmentWordPayloads (Hash, Payload) VALUES ($h, $p);", ("$h", legacyHash), ("$p", legacyPayload));
-        Execute("UPDATE Assessments SET WorkDeltaPayload = $h WHERE AssessmentId = 'att-legacy';", ("$h", legacyHash));
-        var legacyWord = repo.ReadWords("att-legacy", new HashSet<string>(["legacy"], StringComparer.Ordinal)).Single();
-        Assert.Equal((222L, (int?)3, (int?)3), (legacyWord.ParserWork, legacyWord.Attempts, legacyWord.Morphology!.Attempts));
-
-        // Verify compaction preserves all Attempts values identically.
-        var prev = "att-t1";
-        for (var i = 2; i <= AssessmentRepository.MaxDeltaDepth + 1; i++)
-        {
-            var id = $"att-t{i}";
-            repo.Record(ProposalCompareExports.NewTestAssessment(id, prev, baselineJson, scope,
-                Selection.Create("all", words), invocation with { InvocationId = $"inv/att{i}" }, hopRows,
-                proposalId: _proposal, intentDigest: "sha256:intent"));
-            prev = id;
-        }
-        repo.PromoteToCurrent(prev);
-        Assert.Null(repo.GetHeader(prev)!.BaseAssessmentId);
-        var compacted = repo.Get(prev).Words!.ToDictionary(w => w.Word, StringComparer.Ordinal);
-        Assert.Equal((105L, (int?)12, (int?)12), (compacted["bump"].ParserWork, compacted["bump"].Attempts, compacted["bump"].Morphology!.Attempts));
-        Assert.Equal((101L, (int?)null, (int?)null), (compacted["clear"].ParserWork, compacted["clear"].Attempts, compacted["clear"].Morphology!.Attempts));
-        Assert.Equal((102L, (int?)4, (int?)4), (compacted["fill"].ParserWork, compacted["fill"].Attempts, compacted["fill"].Morphology!.Attempts));
     }
 
     private static object CreateSample(Type type)

@@ -40,7 +40,7 @@ internal static class StoreCarry
         Group("Re-reading the Source passages from the project", "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces"),
         Group("Parsing the next Baseline; a refusal is found only by the capture it names", "ParserRefusals"),
         Group("Running a Trial or Baseline again, which makes the Assessments", "AssessmentInvocations", "Assessments", "AssessmentWordPayloads",
-            "AssessmentWordSetBindings", "AssessedWords", "ParsedAnalyses", "AssessmentPins",
+            "AssessmentPins",
             "ResultLayers", "Morphs", "Judgements", "WordResults",
             "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows", "PhonologyAssessmentDependencies",
             "GrammarChecks", "PendingChangeFits"),
