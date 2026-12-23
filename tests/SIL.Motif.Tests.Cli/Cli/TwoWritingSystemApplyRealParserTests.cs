@@ -31,8 +31,11 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
 {
     private const string ProductVersion = "1.0.0";
 
-    [RealParserFact]
-    public async Task ALossInOneWritingSystemStopsApplyWhenTheOtherIsClean()
+    // With the second writing system as the default it sorts first, and only it holds the lost word.
+    [RealParserTheory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task ALossInOneWritingSystemStopsApplyWhenTheOtherIsClean(bool lossSortsFirst, bool earlierLargerRun)
     {
         var root = MachineScope.UniqueScratch("motif-two-ws-apply-");
         var workerRoot = Path.Combine(root, "worker");
@@ -48,6 +51,14 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
         using (var cache = pristine.NewScratch())
         {
             path = cache.ProjectId.Path;
+            if (lossSortsFirst)
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var vernacular = cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems;
+                    var earlier = cache.ServiceLocator.WritingSystemManager.Get(NewLangProjFixture.SecondVernacularTag);
+                    vernacular.Remove(earlier);
+                    vernacular.Insert(0, earlier);
+                });
             RealParserProject.PrepareForParsing(cache, "t", "u", "b", "a", "n", "i");
             var ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultAnalWs);
             var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
@@ -61,7 +72,8 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
             Entry(cache, "ta", MoMorphTypeTags.kguidMorphSuffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [past]), vern, ws);
             Entry(cache, "ni", MoMorphTypeTags.kguidMorphSuffix, new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, verb, Slots: [plural]), vern, ws);
             var first = cache.DefaultVernWs;
-            var second = cache.WritingSystemFactory.GetWsFromStr(NewLangProjFixture.SecondVernacularTag);
+            var second = cache.WritingSystemFactory.GetWsFromStr(lossSortsFirst
+                ? NewLangProjFixture.VernacularTag : NewLangProjFixture.SecondVernacularTag);
             // The second writing system holds only the word the Proposal keeps.
             Approved(cache, "tubta", "ta", [first, second]);
             Approved(cache, "tubni", "ni", [first]);
@@ -76,6 +88,13 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
             await Succeeds(runner, "source", "add", "--project", path, "words", "--name", "Trial words",
                 "--kind", "word-list", "--path", "trial-words.txt", "--apply");
             await Succeeds(runner, "baseline", "capture", "--project", path);
+
+            if (earlierLargerRun)
+            {
+                var larger = Path.Combine(corpora, "larger-words.txt");
+                File.WriteAllLines(larger, ["tubta", "tubni", "tub"]);
+                await Succeeds(runner, "assess", path, "--words", larger);
+            }
 
             const string draft = "drop-plural";
             Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, draft, "Plural takes past"), TestActors.Person).Succeeded);
@@ -104,7 +123,8 @@ public sealed class TwoWritingSystemApplyRealParserTests(PristineProjectFixture 
             var person = await RunAsync(runner, "apply", "--proposal", proposal, "--project", path, "--json");
             Assert.NotEqual(0, person.ExitCode);
             Assert.Contains("apply.regression", person.Output + person.Error, StringComparison.Ordinal);
-            Assert.Contains("in writing system", person.Output + person.Error, StringComparison.Ordinal);
+            Assert.Contains("in writing system " + (lossSortsFirst ? "es" : "fr"), person.Output + person.Error,
+                StringComparison.Ordinal);
         }
         finally
         {

@@ -196,20 +196,26 @@ internal static class ApplyAuthorization
         var droppedByAssessment = new Lazy<IReadOnlyDictionary<string, DroppedGrammar>>(() =>
             Trials.DroppedGrammarByAssessment(database, project, record.ProposalId));
 
+        var recordedTrials = new Lazy<IReadOnlyList<Trials.RecordedTrial>>(() =>
+            Trials.RecordedTrials(database, project, record.ProposalId));
         var retargets = new Lazy<DeclaredRetargets?>(() => ProposalRetargets.Read(project, content));
 
         Readiness.Decision EvaluateFor(AssessmentRecord? candidate, IReadOnlyCollection<string> demanded)
         {
             var current = currentAssessment;
             string? beforeIncomplete = null;
-            if (currentIsStale)
+            var trial = candidate is null ? null : recordedTrials.Value.FirstOrDefault(item =>
+                item.AssessmentIds.Contains(candidate.AssessmentId, StringComparer.Ordinal));
+            var severalWritingSystems = trial is { SeveralWritingSystems: true };
+            var beforeQueued = false;
+            // The promoted current measures one writing system, so it cannot stand before the others.
+            if (currentIsStale || severalWritingSystems)
             {
                 current = null;
-                if (candidate is not null && baseline is not null)
-                {
-                    (current, beforeIncomplete) = ReusedBeforeCorrectness(database, project, record.ProposalId, assessments, candidate);
-                }
-                if (current is null && candidate is not null)
+                if (candidate is not null && trial is not null)
+                    (current, beforeIncomplete, beforeQueued) =
+                        ReusedBeforeCorrectness(database, trial.JobId, assessments, candidate);
+                if (current is null && candidate is not null && baseline is not null)
                 {
                     current = assessments.FindLatestBaselineAssessment(
                         RegressionChecker.RequiredKind, currentBaselineToken!, candidate.Selection.Sha256,
@@ -217,6 +223,9 @@ internal static class ApplyAuthorization
                     if (current is not null) beforeIncomplete = null;
                 }
             }
+            var missingBefore = configuration.GateOnRegression && current is null &&
+                string.Equals(candidate?.Kind, RegressionChecker.RequiredKind, System.StringComparison.Ordinal) &&
+                (currentAssessment is not null || beforeQueued || severalWritingSystems);
             var candidateBaselineToken = candidate?.BaselineToken ?? "";
             if (baseline is not null && candidate is not null)
                 candidateBaselineToken = ProposalCommands.AssessmentUsesCurrentBaseline(baselines, projectKey, candidate)
@@ -233,13 +242,18 @@ internal static class ApplyAuthorization
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
                 retargets.Value);
-            return beforeIncomplete is null ? decision
-                : decision with { Reasons = [.. decision.Reasons, "its regression check could not cover every word: " + beforeIncomplete] };
+            if (beforeIncomplete is not null)
+                return decision with { Reasons = [.. decision.Reasons,
+                    "its regression check could not cover every word: " + beforeIncomplete] };
+            return !missingBefore ? decision
+                : decision with { Reasons = [.. decision.Reasons,
+                    "it has no before measurement, so a lost approved analysis could not be checked; " +
+                    "run a Trial (`motif trial <id>`)"] };
         }
 
         var candidateTrials = candidateIds.Count == 0
             ? []
-            : ProposalCommands.GroupByTrial(candidateIds, Trials.RecordedTrials(database, project, record.ProposalId),
+            : ProposalCommands.GroupByTrial(candidateIds, recordedTrials.Value,
                 headers.Select(header => header.AssessmentId).ToHashSet(StringComparer.Ordinal));
         var choice = ProposalCommands.ChooseCandidate(candidateTrials, assessments.Get, EvaluateFor, changedWords);
         var candidate = choice.Candidate;
@@ -272,42 +286,37 @@ internal static class ApplyAuthorization
     }
 
     // The Trial's own before runs; a word or run missing from them is named.
-    private static (AssessmentRecord? Record, string? Incomplete) ReusedBeforeCorrectness(MotifDatabase database,
-        ProjectLocator project, CanonicalId proposalId, AssessmentRepository assessments, AssessmentRecord candidate)
+    private static (AssessmentRecord? Record, string? Incomplete, bool Queued) ReusedBeforeCorrectness(
+        MotifDatabase database, string jobId, AssessmentRepository assessments, AssessmentRecord candidate)
     {
-        var trials = Trials.ListFor(database, project, proposalId.Value);
-        var jobs = new JobRepository(database);
-        foreach (var trial in trials)
+        var job = new JobRepository(database).Get(jobId);
+        if (job is null) return (null, "a Trial that used the before run is no longer stored", true);
+        var parseIds = TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds ?? [];
+        var queued = parseIds.Count > 0;
+        var parts = new List<AssessmentRecord>();
+        string? lost = null;
+        var runs = 0;
+        foreach (var parseId in parseIds)
         {
-            if (!trial.AssessmentIds.Values.Contains(candidate.AssessmentId, StringComparer.Ordinal)) continue;
-            var job = jobs.Get(trial.JobId);
-            if (job is null) return (null, "a Trial that used the before run is no longer stored");
-            var parts = new List<AssessmentRecord>();
-            string? lost = null;
-            var runs = 0;
-            foreach (var parseId in TrialJobInput.Parse(job.InputJson).BaselineAssessmentIds ?? [])
-            {
-                var parse = assessments.GetHeader(parseId);
-                if (parse is null) { lost = "a before run the Trial used is no longer stored"; continue; }
-                if (parse.Kind != AssessmentKinds.Coverage || parse.Invocation is null ||
-                    !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
-                runs++;
-                var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
-                    .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
-                if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
-                parts.Add(assessments.Get(sibling.AssessmentId));
-            }
-            if (runs == 0) { if (lost is not null) return (null, lost); continue; }
-            if (runs == 1 && lost is null && parts.Count == 1 &&
-                parts[0].Selection.Sha256 == candidate.Selection.Sha256 &&
-                parts[0].Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
-                return (parts[0], null);
-            if (parts.Count == 0) return (null, lost);
-            var merged = Assess.BeforeEvidenceMerge.MergeCorrectness(parts, candidate, out var uncovered);
-            var incomplete = lost ?? (uncovered > 0
-                ? $"its before-parse holds no result for {uncovered} of the Trial's words" : null);
-            return (merged, incomplete);
+            var parse = assessments.GetHeader(parseId);
+            if (parse is null) { lost = "a before run the Trial used is no longer stored"; continue; }
+            if (parse.Kind != AssessmentKinds.Coverage || parse.Invocation is null ||
+                !Assess.BeforeAssessmentReuse.MatchesBaseline(database, parse, candidate)) continue;
+            runs++;
+            var sibling = assessments.ListByInvocationAndKind(parse.Invocation.InvocationId, AssessmentKinds.Correctness)
+                .FirstOrDefault(item => item.Selection.Sha256 == parse.Selection.Sha256);
+            if (sibling is null) { lost ??= "a before run the Trial used has no correctness measurement"; continue; }
+            parts.Add(assessments.Get(sibling.AssessmentId));
         }
-        return (null, null);
+        if (runs == 0) return (null, lost, queued);
+        if (runs == 1 && lost is null && parts.Count == 1 &&
+            parts[0].Selection.Sha256 == candidate.Selection.Sha256 &&
+            parts[0].Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+            return (parts[0], null, queued);
+        if (parts.Count == 0) return (null, lost, queued);
+        var merged = Assess.BeforeEvidenceMerge.MergeCorrectness(parts, candidate, out var uncovered);
+        var incomplete = lost ?? (uncovered > 0
+            ? $"its before-parse holds no result for {uncovered} of the Trial's words" : null);
+        return (merged, incomplete, queued);
     }
 }

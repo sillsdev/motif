@@ -218,7 +218,7 @@ public static class Trials
 
     /// <summary>What one completed Trial recorded: every Assessment, and the writing system of each.</summary>
     internal sealed record RecordedTrial(IReadOnlyList<string> AssessmentIds,
-        IReadOnlyList<ReviewAfterPartition>? Partitions)
+        IReadOnlyList<ReviewAfterPartition>? Partitions, string JobId = "")
     {
         /// <summary>Whether the Trial measured its words separately in more than one writing system.</summary>
         internal bool SeveralWritingSystems => Partitions is { Count: > 1 };
@@ -235,7 +235,7 @@ public static class Trials
             try
             {
                 if (ReadCompletion(candidate.Job.ResultJson) is { } completion)
-                    trials.Add(new RecordedTrial(completion.AssessmentIds, completion.ReviewAfter));
+                    trials.Add(new RecordedTrial(completion.AssessmentIds, completion.ReviewAfter, candidate.Job.JobId));
             }
             catch (Exception exception) when (exception is JsonException or InvalidDataException) { }
         }

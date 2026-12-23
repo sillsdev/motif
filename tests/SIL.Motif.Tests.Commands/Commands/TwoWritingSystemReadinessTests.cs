@@ -8,6 +8,7 @@ using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
@@ -45,12 +46,16 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
 
     private static AssessedWord Row(string word, bool matched) => CorrectnessFixture.Word(word, matched);
 
-    private string Record(TrialsTests.SavedProposal? proposal, params AssessedWord[] words)
+    private string Record(TrialsTests.SavedProposal? proposal, params AssessedWord[] words) =>
+        Record(proposal, RegressionChecker.RequiredKind, null, words);
+
+    private string Record(TrialsTests.SavedProposal? proposal, string kind, BatchInvocationEvidence? invocation,
+        AssessedWord[] words)
     {
         var id = CanonicalId.Mint("assessment/").Value;
         new AssessmentRepository(_fixture.Database).Record(new NewAssessmentRecord(
             AssessmentId: id, ProposalId: proposal?.Id, ProposalIntentDigest: proposal?.Digest, Assessor: "pangloss",
-            Kind: RegressionChecker.RequiredKind,
+            Kind: kind,
             ScopeJson: """{"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
             ScopeDigest: "sha256:" + new string('a', 64),
             Subject: new AssessmentSubject.Words(Selection.Create("test", words.Select(word => word.Word)), "none", "1"),
@@ -58,18 +63,31 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
             OutcomeDigest: "sha256:" + new string('b', 64), SemanticDigest: "sha256:" + new string('c', 64),
             GrammarSourceSha256: "sha256:" + new string('d', 64), ModelFingerprint: "model", Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words(words)));
+            Material: new AssessmentRecordMaterial.Words(words) { Invocation = invocation }));
         return id;
     }
 
     private void PromoteCurrent() => new AssessmentRepository(_fixture.Database).PromoteToCurrent(
         Record(null, Row("cat", true), Row("gato", true)));
 
+    // One before parse of more words than any writing system's own, as a Trial reuses a larger stored run.
+    private string Before(params string[] words)
+    {
+        var invocation = new BatchInvocationEvidence("before-invocation-" + Guid.NewGuid().ToString("N"), "source",
+            "sha256:source", "sha256:parser", "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr",
+            1000, 200000, 1);
+        var rows = words.Select(word => Row(word, true)).ToArray();
+        Record(null, RegressionChecker.RequiredKind, invocation, rows);
+        return Record(null, AssessmentKinds.Coverage, invocation, rows);
+    }
+
     // Stores one completed Trial that measured each partition in its own writing system.
-    private void Trial(string jobId, string createdUtc, params (string WritingSystem, string AssessmentId)[] partitions)
+    private void Trial(string jobId, string createdUtc, string? before,
+        params (string WritingSystem, string AssessmentId)[] partitions)
     {
         var ids = partitions.Select(partition => partition.AssessmentId).ToArray();
-        _fixture.CreateJob(_proposal.Json, createdUtc, jobId, ids);
+        _fixture.CreateJob(_proposal.Json, createdUtc, jobId, ids,
+            baselineAssessmentIds: before is null ? null : [before]);
         using var connection = _fixture.Database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText =
@@ -96,10 +114,9 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     [InlineData(false)]
     public void ARegressionInEitherWritingSystemStopsApply(bool firstIsTheBadOne)
     {
-        PromoteCurrent();
         var english = Record(_proposal, Row("cat", !firstIsTheBadOne));
         var spanish = Record(_proposal, Row("gato", firstIsTheBadOne));
-        Trial("trial", "2026-09-24T11:00:00Z", ("en", english), ("es", spanish));
+        Trial("trial", "2026-09-24T11:00:00Z", Before("cat", "gato", "dog"), ("en", english), ("es", spanish));
 
         var readiness = Readiness();
 
@@ -112,11 +129,32 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     [Fact]
     public void ATrialWithEveryWritingSystemReadyIsReady()
     {
-        PromoteCurrent();
-        Trial("trial", "2026-09-24T11:00:00Z", ("en", Record(_proposal, Row("cat", true))),
-            ("es", Record(_proposal, Row("gato", true))));
+        Trial("trial", "2026-09-24T11:00:00Z", Before("cat", "gato", "dog"),
+            ("en", Record(_proposal, Row("cat", true))), ("es", Record(_proposal, Row("gato", true))));
 
         Assert.Empty(Readiness().Reasons);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ATrialWithNoUsableBeforeRunIsNotReady(bool severalWritingSystems)
+    {
+        PromoteCurrent();
+        var gone = "assessment/" + CanonicalId.Mint().Value;
+        var english = ("en", Record(_proposal, Row("cat", true)));
+        if (severalWritingSystems)
+            Trial("trial", "2026-09-24T11:00:00Z", null, english, ("es", Record(_proposal, Row("gato", true))));
+        else
+            Trial("trial", "2026-09-24T11:00:00Z", gone, english);
+
+        var readiness = Readiness();
+
+        if (severalWritingSystems)
+            Assert.Contains("in writing systems en and es, it has no before measurement", Assert.Single(readiness.Reasons),
+                StringComparison.Ordinal);
+        else
+            Assert.Empty(readiness.Reasons);
     }
 
     [Fact]
@@ -145,7 +183,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     {
         PromoteCurrent();
         _fixture.CreateJob(_proposal.Json, "2026-09-24T10:00:00Z", "older", [Record(_proposal, Row("dog", true))]);
-        Trial("newer", "2026-09-24T11:00:00Z", ("en", Record(_proposal, Row("cat", true))),
+        Trial("newer", "2026-09-24T11:00:00Z", Before("cat", "gato"), ("en", Record(_proposal, Row("cat", true))),
             ("es", Record(_proposal, Row("gato", false))));
 
         Assert.Empty(Readiness().Reasons);

@@ -44,8 +44,11 @@ public sealed class ReviewReadinessParityTests : IDisposable
         catch (IOException) { }
     }
 
-    [Fact]
-    public void ReviewReadinessMatchesApplyAfterBaselineMoves()
+    // With no before run on the moved Baseline nothing can show what was lost.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReviewReadinessMatchesApplyAfterBaselineMoves(bool hasBeforeRun)
     {
         using var fixture = new TrialsTests.ProjectFixture(_root);
         var proposal = fixture.SaveProposal();
@@ -55,11 +58,20 @@ public sealed class ReviewReadinessParityTests : IDisposable
         var moved = fixture.RecordBaseline("sha256:" + new string('c', 64), "2026-09-24T13:00:00Z",
             semanticDigest: "sha256:" + new string('d', 64));
         var measured = Record(fixture, proposal, moved);
-        fixture.CreateJob(proposal.Json, "2026-09-24T14:00:00Z", "trial-b", [measured], baseline: moved);
+        var invocation = new BatchInvocationEvidence("before-invocation", "source", "sha256:source", "sha256:parser",
+            "words", "sha256:words", "tsv", "sha256:tsv", "stderr", "sha256:stderr", 1000, 200000, 1);
+        List<string>? beforeRun = null;
+        if (hasBeforeRun)
+        {
+            Record(fixture, null, moved, "cat", RegressionChecker.RequiredKind, invocation);
+            beforeRun = [Record(fixture, null, moved, "cat", AssessmentKinds.Coverage, invocation)];
+        }
+        fixture.CreateJob(proposal.Json, "2026-09-24T14:00:00Z", "trial-b", [measured], baseline: moved,
+            baselineAssessmentIds: beforeRun);
         Bind(fixture, proposal.Id);
 
-        Assert.True(AppliesWithoutForce(fixture, proposal.Id));
-        Assert.True(ReviewIsReady(fixture, proposal.Id));
+        Assert.Equal(hasBeforeRun, AppliesWithoutForce(fixture, proposal.Id));
+        Assert.Equal(hasBeforeRun, ReviewIsReady(fixture, proposal.Id));
     }
 
     [Fact]
