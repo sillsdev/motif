@@ -188,8 +188,7 @@ public sealed class BaselineCapturePublisher
             if (Digest(SavedProjectFileCopier.CapturedFiles(source), cancellationToken) != current.Token.BundleDigest ||
                 !stamps.SequenceEqual(ProgressSourceIdentity.Metadata(source))) return null;
             var fwDataPath = Validate(folder, allowLiveFwDataLockMarker: true);
-            var lockMarker = Path.GetFileName(fwDataPath) + ".lock";
-            if (Digest(folder, cancellationToken, lockMarker) != current.Token.BundleDigest) return null;
+            if (!IsIntact(fwDataPath, current.Token.BundleDigest, cancellationToken)) return null;
 
             if (!baselines.RestampSave(workspaceKey, current.Token.BundleDigest, savedUtc, stamps)) return null;
             return (new BaselineCapturePublication(current.Token, current.FwDataPath, true), savedUtc);
@@ -239,6 +238,11 @@ public sealed class BaselineCapturePublisher
         if (Directory.Exists(path) && !IsLink(path)) Directory.Delete(path, recursive: true);
         else File.Delete(path);
     }
+
+    /// <summary>Whether the folder holding <paramref name="fwDataPath"/> is still what the digest names.</summary>
+    internal static bool IsIntact(string fwDataPath, string bundleDigest, CancellationToken cancellationToken) =>
+        Digest(Path.GetDirectoryName(fwDataPath)!, cancellationToken, Path.GetFileName(fwDataPath) + ".lock") ==
+            bundleDigest;
 
     private static string Digest(string folder, CancellationToken cancellationToken, string? ignored = null) =>
         Digest(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)

@@ -92,6 +92,23 @@ public sealed class LoadedProjectDigestTests : IDisposable
         Assert.False(LoadedProjectDigest.Matches(cache, baseline.Token));
     }
 
+    [Fact]
+    public void AnEditedLiveFileCopiedOverTheBaselinesFileIsComputedAndRefused()
+    {
+        var (path, baseline) = Captured();
+        using (var edit = new FwDataProjectLoader().LoadCache(path))
+        {
+            AddEntry(edit);
+            new FwDataProjectLoader().SavePrivate(edit);
+        }
+        File.SetAttributes(baseline.FwDataPath, FileAttributes.Normal);
+        File.Copy(path, baseline.FwDataPath, overwrite: true);
+
+        using var cache = Load(path, baseline);
+
+        Assert.False(LoadedProjectDigest.Matches(cache, baseline.Token));
+    }
+
     // Why equal .fwdata bytes are enough: the writing-system files take no part in the digest.
     [Fact]
     public void AChangedWritingSystemFileDoesNotMoveTheDigest()

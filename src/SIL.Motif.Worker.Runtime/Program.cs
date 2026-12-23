@@ -535,7 +535,13 @@ internal static class WorkerRuntime
         private readonly Dictionary<string, (string Stamp, long Tick)> _idleStores = new(StringComparer.Ordinal);
         private readonly TimeSpan _idleRevisit;
 
-        public SweepActivity(TimeSpan? idleRevisit = null) => _idleRevisit = idleRevisit ?? TimeSpan.FromSeconds(5);
+        private readonly TimeProvider _clock;
+
+        public SweepActivity(TimeSpan? idleRevisit = null, TimeProvider? clock = null)
+        {
+            _idleRevisit = idleRevisit ?? TimeSpan.FromSeconds(5);
+            _clock = clock ?? TimeProvider.System;
+        }
 
         /// <summary>Notes a store that was just released idle, with the state of its files.</summary>
         public void RememberIdleStore(string storePath)
@@ -557,16 +563,19 @@ internal static class WorkerRuntime
             }
         }
 
-        private (string Stamp, IReadOnlyList<KnownProjectRecord> Projects)? _known;
+        // A file system may not move a stamp for every write, so the list is read again in any case.
+        private static readonly TimeSpan KnownProjectsRevisit = TimeSpan.FromSeconds(30);
+        private (string Stamp, DateTimeOffset Read, IReadOnlyList<KnownProjectRecord> Projects)? _known;
 
         // Opening the machine store at every sweep cost an idle runner more than anything else it did.
         public IReadOnlyList<KnownProjectRecord> KnownProjects(string storePath,
             Func<IReadOnlyList<KnownProjectRecord>> list)
         {
             var stamp = StoreStamp(storePath);
-            if (_known is { } seen && seen.Stamp == stamp) return seen.Projects;
+            var now = _clock.GetUtcNow();
+            if (_known is { } seen && seen.Stamp == stamp && now - seen.Read < KnownProjectsRevisit) return seen.Projects;
             var projects = list();
-            _known = (stamp, projects);
+            _known = (stamp, now, projects);
             return projects;
         }
 
