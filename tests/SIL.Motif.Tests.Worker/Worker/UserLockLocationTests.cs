@@ -49,7 +49,6 @@ public sealed class UserLockLocationTests : IDisposable
     }
 
     [Theory]
-    [InlineData((int)LockKind.BaselinePublication)]
     [InlineData((int)LockKind.WritingSystemRepository)]
     public void ResourceLocksExclude(int kind)
     {

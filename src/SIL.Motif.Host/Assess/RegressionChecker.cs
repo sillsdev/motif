@@ -77,7 +77,8 @@ public static class RegressionChecker
     /// An Assessment holds one word twice, so the check could not run. That is not "no regression", and the
     /// caller must say so (pinned by `AnAssessmentHoldingBothSpellingsOfOneWordCannotBeCheckedAndSaysSo`).
     /// </exception>
-    public static RegressionFinding? Check(CorrectnessAssessment? previous, CorrectnessAssessment candidate)
+    public static RegressionFinding? Check(CorrectnessAssessment? previous, CorrectnessAssessment candidate,
+        DeclaredRetargets? retargets = null)
     {
         ArgumentNullException.ThrowIfNull(candidate);
         if (previous is null) return null;
@@ -96,7 +97,7 @@ public static class RegressionChecker
         var candidateWords = candidate.Words.Where(word => shared.Contains(AssessmentComparer.JoinKey(word))).ToArray();
         var previousByWord = previousWords.ToDictionary(AssessmentComparer.JoinKey, StringComparer.Ordinal);
         var lostAnalyses = candidateWords.Where(word => previousByWord.TryGetValue(AssessmentComparer.JoinKey(word), out var before) &&
-                LostApprovedReading(before, word))
+                LostApprovedReading(before, word, retargets))
             .Select(word => new WordChange(word.Word, WordChangeKind.LostAnalysis, "covered", "unmatched")).ToArray();
 
         var sharedSelection = Selection.Create("shared words", comparison.SharedWords);
@@ -114,11 +115,12 @@ public static class RegressionChecker
         };
     }
 
-    private static bool LostApprovedReading(AssessedWord before, AssessedWord after)
+    private static bool LostApprovedReading(AssessedWord before, AssessedWord after, DeclaredRetargets? retargets)
     {
         var previous = CorrectnessCoverage.Require(before, "regression");
         CorrectnessCoverage.Require(after, "regression");
-        var matched = previous.Expectations.Where((_, index) => !previous.Unmatched.Contains(index)).ToArray();
+        var matched = previous.Expectations.Where((expected, index) => !previous.Unmatched.Contains(index) &&
+            retargets?.Preserves(expected, after) != true).ToArray();
         return MorphologyCorrectness.Compare(after.Morphology!, matched).Status == "unmatched";
     }
 }

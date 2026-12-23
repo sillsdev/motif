@@ -243,7 +243,7 @@ public static class MachineScope
                 or LockKind.ProjectStartupOpening or LockKind.ProjectStartupIndexing or LockKind.EntryOwner => WorkerMutexOwner.ForTransientRoot(name),
             LockKind.ReviewInputs or LockKind.TrialScratch => WorkerMutexOwner.ForRoot(name),
             LockKind.AssessmentSources => new WorkerMutexOwner(name, machineWide: true, access),
-            LockKind.BaselinePublication or LockKind.WritingSystemRepository => new WorkerMutexOwner(name),
+            LockKind.WritingSystemRepository => new WorkerMutexOwner(name),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }
@@ -261,8 +261,6 @@ public static class MachineScope
         LockKind.ReviewInputs => "Global\\Motif.ReviewInputs." + Sha256Lower(ParseLeasePath(key)),
         LockKind.JobExecution => "Global\\Motif.JobExecution." + Sha256Lower(FoldCase(key) + "\n" + detail),
         LockKind.TrialScratch => "Global\\Motif.TrialScratch." + Path.GetFileName(Path.GetFullPath(key))[..2],
-        LockKind.BaselinePublication =>
-            "MotifBaselinePublication-" + Sha256Lower(HostPaths.Key(Path.TrimEndingDirectorySeparator(Path.GetFullPath(key)))),
         LockKind.ProjectStartup => "Global\\Motif.ProjectStartup." + Sha256Lower(key),
         LockKind.ProjectStartupOpening => "Global\\Motif.ProjectStartup.Opening." + Sha256Lower(key),
         LockKind.ProjectStartupIndexing => "Global\\Motif.ProjectStartup.Indexing." + Sha256Lower(key),
@@ -357,9 +355,6 @@ internal enum LockKind
 
     /// <summary>Pruning of Trial scratch folders that share a two-character folder prefix.</summary>
     TrialScratch,
-
-    /// <summary>Publication into one Baseline root.</summary>
-    BaselinePublication,
 
     /// <summary>LibLCM startup on one project file, keyed by its file identity.</summary>
     ProjectStartup,

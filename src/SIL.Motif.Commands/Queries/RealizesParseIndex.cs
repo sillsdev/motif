@@ -511,26 +511,29 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     private string ParserDigest() => _parserDigest ??= BatchInvocationEvidence.DigestFile(executable);
 
     /// <summary>
-    /// A project state seen first is imported with <c>pangloss import</c> into a private folder, and that snapshot is digested without the texts'
-    /// import diagnostics and the project's name, then parsed. A state whose digest <see cref="GrammarDigestMemo"/> remembers is never exported
-    /// again: <c>pangloss batch</c> reads the project itself, in place when it is a published Baseline, else from a copy. A grammar that is
-    /// already a snapshot, or any other file, is copied into the folder as it was read, and digested from those bytes.
+    /// A project state seen first is exported with <c>pangloss import</c>, into memory when it has room, and that snapshot is digested without the
+    /// texts' import diagnostics and the project's name, then deleted. <c>pangloss batch</c> reads the project itself, in place when it is a
+    /// published Baseline, else from a copy; a state whose digest <see cref="GrammarDigestMemo"/> remembers is not exported at all. Only a
+    /// snapshot that may not stand for the project's bytes is kept and parsed. A grammar that is already a snapshot, or any other file, is
+    /// copied into a private folder as it was read, and digested from those bytes.
     /// </summary>
     public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(grammarPath);
         if (!extension.Equals(".fwdata", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".fwbackup", StringComparison.OrdinalIgnoreCase))
-            return IntoFolder(folder =>
+            return IntoFolder(null, folder =>
             {
                 var bytes = File.ReadAllBytes(grammarPath);
                 var input = Path.Combine(folder, "grammar" + extension);
                 File.WriteAllBytes(input, bytes);
                 return (extension == ".json" ? GrammarContentDigest.OfSnapshot(bytes) : Convert.ToHexStringLower(SHA256.HashData(bytes)), input);
             });
+        PreparedGrammar Deferred(string identity, string digest) =>
+            new(digest, () => Unexported(grammarPath, cacheRoot, identity, digest, cancellationToken));
         var identity = SourceIdentity(grammarPath);
-        if (identity is null || GrammarDigestMemo.Read(cacheRoot, identity) is not { } remembered)
-            return Import(grammarPath, cacheRoot, cancellationToken);
-        return new PreparedGrammar(remembered, () => Unexported(grammarPath, cacheRoot, identity, remembered, cancellationToken));
+        return identity is not null && GrammarDigestMemo.Read(cacheRoot, identity) is { } remembered
+            ? Deferred(identity, remembered)
+            : Import(grammarPath, cacheRoot, identity, digest => Deferred(identity!, digest), cancellationToken);
     }
 
     // Set once a file read in place has changed, so it is then parsed from a copy.
@@ -563,7 +566,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         var kept = false;
         try
         {
-            folder = ScratchCopies.Lend("realizes-grammar", projectPath);
+            folder = RamScratch.LendForCopy("realizes-grammar", projectPath);
             var copy = Path.Combine(folder.Path, Path.GetFileName(projectPath));
             ScratchCopies.CopyFile(projectPath, copy);
             var store = new DirectoryInfo(Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(projectPath))!, "WritingSystemStore"));
@@ -574,9 +577,12 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             }
             var held = SourceIdentity(copy);
             var digest = held == identity ? remembered : held is null ? null : GrammarDigestMemo.Read(cacheRoot, held);
-            if (digest is null) return Import(copy, cacheRoot, cancellationToken);
-            kept = true;
-            return new(digest, copy, folder);
+            PreparedGrammar OfCopy(string parsed)
+            {
+                kept = true;
+                return new(parsed, copy, folder);
+            }
+            return digest is not null ? OfCopy(digest) : Import(copy, cacheRoot, held, OfCopy, cancellationToken);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -590,35 +596,48 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());
 
-    /// <summary>A fresh snapshot, its digest remembered when it stands for the project's bytes.</summary>
-    private PreparedGrammar Import(string projectPath, string cacheRoot, CancellationToken cancellationToken)
+    /// <summary>Digests a snapshot; a sound one is deleted and <paramref name="direct"/> answers instead.</summary>
+    private PreparedGrammar Import(string projectPath, string cacheRoot, string? before, Func<string, PreparedGrammar> direct,
+        CancellationToken cancellationToken)
     {
         var stamp = GrammarDigestMemo.StampOf(projectPath);
-        var before = SourceIdentity(projectPath);
         var partial = false;
-        var snapshot = IntoFolder(folder =>
+        PreparedGrammar Export(ScratchFolder? memory) => IntoFolder(memory, folder =>
         {
             var input = Path.Combine(folder, "grammar.json");
             partial = !ImportSnapshot(projectPath, input, cancellationToken);
             return (GrammarContentDigest.OfSnapshot(File.ReadAllBytes(input)), input);
         });
+        var lent = RamScratch.TryLendForExport(projectPath);
+        PreparedGrammar snapshot;
+        try { snapshot = Export(lent); }
+        // The room estimate was short and memory filled, so the export goes to disk.
+        catch (RealizesIndexException full) when (lent is not null && full.Message.Contains("os error 28", StringComparison.Ordinal))
+        {
+            snapshot = Export(null);
+        }
         // A project saved during the import, or read only in part, has no snapshot that stands for these bytes.
-        if (!partial && before is not null && before == SourceIdentity(projectPath) && stamp == GrammarDigestMemo.StampOf(projectPath))
-            GrammarDigestMemo.Write(cacheRoot, before, snapshot.Digest);
-        return snapshot;
+        if (partial || before is null || before != SourceIdentity(projectPath) || stamp != GrammarDigestMemo.StampOf(projectPath))
+            return snapshot;
+        GrammarDigestMemo.Write(cacheRoot, before, snapshot.Digest);
+        snapshot.Dispose();
+        return direct(snapshot.Digest);
     }
 
-    private static PreparedGrammar IntoFolder(Func<string, (string Digest, string Input)> fill)
+    // The folder is the one lent in memory, else a private one on disk.
+    private static PreparedGrammar IntoFolder(ScratchFolder? memory, Func<string, (string Digest, string Input)> fill)
     {
-        var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        var folder = memory?.Path ??
+            Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        IDisposable held = (IDisposable?)memory ?? new PrivateFolder(folder);
         try
         {
             var (digest, input) = fill(folder);
-            return new("sha256:" + digest, input, new PrivateFolder(folder));
+            return new("sha256:" + digest, input, held);
         }
         catch
         {
-            TryDelete(folder);
+            held.Dispose();
             throw;
         }
     }
@@ -1037,7 +1056,8 @@ internal static class RealizesParseIndexCache
         var stored = TryRead(path, notice);
         // A parse is due, so take the input now and key on what it really holds.
         var due = builder.CanBuild && (stored is null || HasWordsToParse(path, stored, builder));
-        if (due)
+        // With nothing stored the input is taken only after the wait, so a query that waits holds no copy.
+        if (due && stored is not null)
         {
             var keyed = grammar.Digest;
             grammar.Take();
@@ -1059,26 +1079,36 @@ internal static class RealizesParseIndexCache
         }
         if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
         Directory.CreateDirectory(root);
-        using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
-        // The process that held the lock may have written the index while this one waited.
-        if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
-        notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
-        var buildClock = Stopwatch.StartNew();
-        // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
-        var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
-        RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
-        try
+        while (true)
         {
-            grammar.RequireUnchanged();
-            using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
-            var index = RealizesParseIndex.FromBatch(analyses, words);
-            Store(root, path, index);
-            WriteNet(path, builder);
-            return At(index, true);
-        }
-        finally
-        {
-            try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+            using var buildLock = BuildLock.Acquire(path, grammarPath, project, words.Count, notice, waiting ?? BuildWaiting.Default, cancellationToken);
+            // The process that held the lock may have written the index while this one waited.
+            if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
+            var keyed = grammar.Digest;
+            grammar.Take();
+            if (grammar.Digest != keyed)
+            {
+                path = PathNow();
+                continue;
+            }
+            notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
+            var buildClock = Stopwatch.StartNew();
+            // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
+            var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
+            try
+            {
+                grammar.RequireUnchanged();
+                using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
+                var index = RealizesParseIndex.FromBatch(analyses, words);
+                Store(root, path, index);
+                WriteNet(path, builder);
+                return At(index, true);
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+            }
         }
     }
 

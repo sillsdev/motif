@@ -116,7 +116,8 @@ public sealed class BaselineRefreshTextWordsProjectionTests : IDisposable
 
         Assert.True(result.Succeeded, result.Message);
         Assert.Equal(before, File.ReadAllBytes(project.FullFwDataPath));
-        Assert.Empty(Directory.GetDirectories(Path.Combine(_root, "managed-older", "captures")));
+        Assert.False(Directory.Exists(BaselineCapturePublisher.StagingRootIn(
+            Path.Combine(_root, "managed-older", "baselines"))));
     }
 
     [Fact]

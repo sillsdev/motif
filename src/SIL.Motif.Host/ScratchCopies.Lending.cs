@@ -127,15 +127,18 @@ public static partial class ScratchCopies
         return fallback;
     }
 
-    // Lends inside a root the caller chose, which goes when its last folder does.
-    internal static ScratchFolder LendWithin(string root, string purpose) =>
+    /// <summary>
+    /// Lends an empty private folder inside <paramref name="root"/>, so it can be renamed to a sibling of that root's
+    /// folders. The root is removed with its last folder, and a folder a dead process left is deleted first.
+    /// </summary>
+    public static ScratchFolder LendWithin(string root, string purpose) =>
         LendIn(MachineScope.FullPath(root), purpose, RootKind.Within, null);
 
     // Unix temp folders are shared between users, so the root is named for this one.
     internal static string TempScratchRoot(string temp) => Path.Combine(MachineScope.FullPath(temp),
         HostPlatform.IsWindows ? RootName : RootName + "-" + UnixNative.GetEffectiveUserId());
 
-    private static bool CanShare(string source, string folder)
+    internal static bool CanShare(string source, string folder)
     {
         var probe = Path.Combine(folder, "clone-probe");
         try
@@ -313,6 +316,19 @@ public static partial class ScratchCopies
         foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", everyFileButLinks))
             if (FileIdentity.Read(file.FullName) is not { LinkCount: > 1 }) bytes += file.Length;
         return bytes;
+    }
+
+    // Sweeps a root ahead of a lend, and only one this user owns.
+    internal static void SweepDead(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root) || IsLink(root) ||
+                !HostPlatform.IsWindows && FileIdentity.ReadUnixOwner(root) != UnixNative.GetEffectiveUserId())
+                return;
+            Sweep(root);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 
     // Deletes a folder only when its own record proves a dead owner on this machine; anything else stays.

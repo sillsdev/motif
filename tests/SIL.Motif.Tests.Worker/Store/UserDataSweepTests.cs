@@ -781,6 +781,21 @@ public sealed class UserDataSweepTests : IDisposable
     }
 
     [Fact]
+    public void ASweepRemovesWhatADeadProcessLeftInMemory()
+    {
+        var memory = Path.Combine(_root, "memory");
+        using var ram = RamScratch.Use(memory);
+        using (var lent = RamScratch.TryLend("test")) Assert.NotNull(lent);
+        var left = Directory.CreateDirectory(Path.Combine(memory, Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(left + ".owner", $"motif-scratch-owner 1\n{Environment.MachineName}\n{int.MaxValue}\n1\ntest\nend\n");
+
+        var result = new UserDataSweep(Data, _registry, new SteppedClock(Now)).Sweep();
+
+        Assert.Contains(left, result.Paths!);
+        Assert.False(Directory.Exists(left));
+    }
+
+    [Fact]
     public void ADryRunNamesWhatRetainsEachKeptSourceAndDeletesNothing()
     {
         var pinnedDigest = new string('a', 64);
@@ -1087,56 +1102,6 @@ public sealed class UserDataSweepTests : IDisposable
         File.WriteAllText(store, "not a store");
         new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
         Assert.True(Directory.Exists(other));
-    }
-
-    [Fact]
-    public void AStartupSweepRemovesOldCaptureStagingAndKeepsFreshOrLockedCaptures()
-    {
-        var captures = Path.Combine(Data, "captures");
-        Directory.CreateDirectory(captures);
-        var oldDir = Path.Combine(captures, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(oldDir);
-        var oldFile = Path.Combine(oldDir, "copy.fwdata");
-        File.WriteAllText(oldFile, "old capture");
-        File.SetLastWriteTimeUtc(oldFile, DateTime.UtcNow.AddHours(-2));
-        Directory.SetLastWriteTimeUtc(oldDir, DateTime.UtcNow.AddHours(-2));
-
-        var oldZip = Path.Combine(captures, Guid.NewGuid().ToString("N") + ".zip");
-        File.WriteAllText(oldZip, "old zip");
-        File.SetLastWriteTimeUtc(oldZip, DateTime.UtcNow.AddHours(-2));
-
-        var freshDir = Path.Combine(captures, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(freshDir);
-        File.WriteAllText(Path.Combine(freshDir, "copy.fwdata"), "fresh");
-
-        var lockedDir = Path.Combine(captures, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(lockedDir);
-        var lockedFile = Path.Combine(lockedDir, "copy.fwdata");
-        File.WriteAllText(lockedFile, "locked");
-        File.SetLastWriteTimeUtc(lockedFile, DateTime.UtcNow.AddHours(-2));
-        Directory.SetLastWriteTimeUtc(lockedDir, DateTime.UtcNow.AddHours(-2));
-        var lockedZip = lockedDir + ".zip";
-        File.WriteAllText(lockedZip, "locked zip");
-        File.SetLastWriteTimeUtc(lockedZip, DateTime.UtcNow.AddHours(-2));
-
-        var trashDir = Path.Combine(captures, "abc.trash-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(trashDir);
-
-        UserDataSweep.OrphanSweepResult result;
-        using (var captureLock = AssessmentRunLock.Create(lockedDir))
-        {
-            Assert.True(captureLock.TryAcquire());
-            result = new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow)).SweepOrphans();
-        }
-
-        Assert.Equal(2, result.Captures);
-        Assert.Equal(1, result.Trash);
-        Assert.False(Directory.Exists(oldDir));
-        Assert.False(File.Exists(oldZip));
-        Assert.False(Directory.Exists(trashDir));
-        Assert.True(Directory.Exists(freshDir));
-        Assert.True(Directory.Exists(lockedDir));
-        Assert.True(File.Exists(lockedZip));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Jobs;
 namespace SIL.Motif.Commands.Affected;
 
 /// <summary>What a marked screen is asked: the Proposal's marks, the two grammars and the words to answer for.</summary>
@@ -50,7 +51,7 @@ internal sealed record MarkedScreenRun(IReadOnlyList<MarkedWord> Words, IReadOnl
     /// <summary>What the parser said when a side's run ended without an answer; null otherwise.</summary>
     public string? FailureDetail { get; init; }
 
-    /// <summary>What the cost check decided; null when no check ran.</summary>
+    /// <summary>What the cost rule decided; null when it was not asked.</summary>
     public SIL.Motif.Contract.Responses.TrialScreenCost? Cost { get; init; }
 }
 
@@ -61,47 +62,27 @@ internal interface IMarkedScreenSource
     MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken);
 }
 
-/// <summary>One short screen of a few words on the Baseline grammar.</summary>
-/// <param name="Answered">Whether every word was answered within the time it was given.</param>
-/// <param name="Elapsed">The parser's time, process start and load included, slot waits left out.</param>
-/// <param name="RunSeconds">The seconds the parser reported for answering, query builds included.</param>
-/// <param name="BuildSeconds">The query builds' share of those, summed over the queries; 0 means none was measured, not that it was free.</param>
-/// <param name="Failed">The screen's answer when it failed for a reason other than time, which the full screen would repeat.</param>
-internal sealed record ScreenProbe(bool Answered, TimeSpan Elapsed, double RunSeconds, double BuildSeconds, MarkedScreenRun? Failed = null);
-
-/// <summary>A sample parse cut off after a set time of parsing.</summary>
-/// <param name="Words">The words finished.</param>
-/// <param name="Parsing">The time from the first word started to the cut.</param>
-internal sealed record ParseSample(int Words, TimeSpan Parsing);
-
-/// <summary>A screen whose cost can be measured before it is paid.</summary>
-internal interface IProbedScreenSource : IMarkedScreenSource
+/// <summary>A screen whose cost the project's records can be asked about.</summary>
+internal interface ICostedScreenSource : IMarkedScreenSource
 {
     /// <summary>The hash of the parser executable, which stored parse times must match; null when unknown.</summary>
     string? ParserSha256 { get; }
 
-    /// <summary>Screens <paramref name="input"/>'s words on the Baseline grammar for at most <paramref name="limit"/>.</summary>
-    ScreenProbe Probe(MarkedScreenInput input, TimeSpan limit, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Parses <paramref name="input"/>'s words, in order, on the Baseline grammar until <paramref name="window"/> of parsing
-    /// has passed; null when the parse gave nothing to scale.
-    /// </summary>
-    ParseSample? SampleParse(MarkedScreenInput input, SIL.Motif.Contract.Assess.TrialLimits? limits, TimeSpan window,
-        CancellationToken cancellationToken);
+    /// <summary>The PanGloss version as a Trial records it in its build; null when it cannot be read.</summary>
+    string? ParserVersion { get; }
 }
 
 /// <summary>The codes a whole-corpus fallback carries.</summary>
 internal static class AffectedFallbacks
 {
-    /// <summary>The screen would cost half as much as parsing the words or more, so none ran.</summary>
+    /// <summary>No record says a screen would cost under half of parsing the words, so none ran.</summary>
     public const string ScreenSkippedCost = "screen-skipped:cost";
 
     /// <summary>The screen ran for half as long as parsing the words takes and was stopped.</summary>
     public const string ScreenStoppedCost = "screen-stopped:cost";
 
     /// <summary>No marked screen backend answered, so every word is in the set.</summary>
-    public const string ScreenUnavailable = "screen-unavailable";
+    public const string ScreenUnavailable = ScreenRecords.Unavailable;
 
     /// <summary>An operation's kind cannot be marked, so every word is in the set.</summary>
     public const string Unmarkable = "unmarkable";

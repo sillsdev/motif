@@ -26,8 +26,6 @@ public sealed class MachineScopeTests
         Assert.Equal("Global\\Motif.JobExecution.d9ddd932e3aa645226cc26f6230764e4f4150d5e3f0b672bb46b160a0a59f261",
             MachineScope.LockName(LockKind.JobExecution, "/data/p/store.db", "job-1"));
         Assert.Equal("Global\\Motif.TrialScratch.ab", MachineScope.LockName(LockKind.TrialScratch, "/data/trial/ab12cd"));
-        Assert.Equal("MotifBaselinePublication-e283b7399ce9afa4398324c4e70d78eed1212f6aaafd27f6026eee451b4e5988",
-            MachineScope.LockName(LockKind.BaselinePublication, "/data/p/baselines/"));
         Assert.Equal("Motif.SerializedGlobalWritingSystemRepository.7C32311FB3E9990C65FCE2BB5A669C5D5832F7879208E5CE876E21985BC03362",
             MachineScope.LockName(LockKind.WritingSystemRepository, "/data/ws/3.0"));
         Assert.Equal("SIL.Motif.Worker.Owner.alice", MachineScope.WorkerOwner("alice"));
