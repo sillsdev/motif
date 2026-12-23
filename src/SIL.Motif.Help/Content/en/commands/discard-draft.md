@@ -1,6 +1,6 @@
 # Discard a Draft
 
-`discard-draft` deletes a Draft that was never finalized, with its Trial jobs and the evidence they recorded, and frees its name. It leaves no Rationale, history row or ledger entry. A Draft produced by `reopen` is reverted instead, and its Proposal stays at its committed revision.
+`discard-draft` deletes a Draft that was never finalized, with its Trial jobs and the evidence they recorded, and frees its name. The Draft's Rationale, Comments and pictures are deleted with it, without asking, and it leaves no history row or ledger entry. A Draft produced by `reopen` is reverted instead, and its Proposal stays at its committed revision.
 
 Over MCP a caller may discard only a Draft it created; another caller's Draft is refused with `proposal.not-yours`, naming its creator.
 

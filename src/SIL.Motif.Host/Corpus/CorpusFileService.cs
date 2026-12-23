@@ -153,25 +153,6 @@ public sealed class CorpusFileService
         return value;
     }
 
-    /// <summary>Enumerates published Corpus identities without depending on the database index.</summary>
-    public IReadOnlyList<string> ListPublished()
-    {
-        var root = Path.Combine(_root, "corpora");
-        if (!Directory.Exists(root)) return Array.Empty<string>();
-        var result = new List<string>();
-        foreach (var directory in Directory.EnumerateDirectories(root))
-        {
-            var path = Path.Combine(directory, "corpus.json");
-            RecoverPending(path);
-            if (!File.Exists(path)) continue;
-            var sidecar = ParseSidecar(null, path, File.ReadAllBytes(path));
-            if (!StringComparer.Ordinal.Equals(Path.GetFileName(directory), Identity(sidecar.CorpusId)))
-                throw new InvalidDataException("A Corpus sidecar is in a different identity directory.");
-            result.Add(sidecar.CorpusId);
-        }
-        return result.Order(StringComparer.Ordinal).ToArray();
-    }
-
     /// <summary>Reconstructs Corpus content and metadata from the published source files.</summary>
     public StoredCorpus ReadPublished(string corpusId)
     {

@@ -62,8 +62,8 @@ public sealed class CorpusIngestion
         if (_store.Exists(corpusId))
         {
             throw new InvalidOperationException(
-                $"Corpus '{corpusId}' already exists. Add documents to it rather than recreating it — " +
-                "replacing it would orphan every Assessment computed over the old contents.");
+                $"Corpus '{corpusId}' already exists, and replacing it would orphan every " +
+                "Assessment computed over the old contents. Choose another id.");
         }
 
         var corpus = StoredCorpus.Create(corpusId, provenance);

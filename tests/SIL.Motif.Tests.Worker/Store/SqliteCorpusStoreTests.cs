@@ -58,7 +58,7 @@ public sealed class SqliteCorpusStoreTests : IDisposable
         Attributes: new System.Collections.Generic.Dictionary<string, string> { ["isoCode"] = "tst" });
 
     [Fact]
-    public void ReindexRepairsDatabaseAfterPublicationBeforeTransactionCommit()
+    public void LoadReadsTheSidecarPublishedBeforeTheDatabaseCommit()
     {
         var files = new CorpusFileService(_root);
         var store = new SqliteCorpusStore(Database, files);
@@ -77,11 +77,6 @@ public sealed class SqliteCorpusStoreTests : IDisposable
             Assert.Equal("Testlang d", command.ExecuteScalar());
         }
         Assert.Equal("New Title", store.Load("c")!.Documents.Single().Title);
-        Assert.Equal(1, store.RebuildIndex());
-        using var verified = Database.OpenConnection();
-        using var query = verified.CreateCommand();
-        query.CommandText = "SELECT Title FROM CorpusDocuments WHERE CorpusId='c';";
-        Assert.Equal("New Title", query.ExecuteScalar());
     }
 
     [Fact]
@@ -106,35 +101,6 @@ public sealed class SqliteCorpusStoreTests : IDisposable
     }
 
     [Fact]
-    public void PublishedSidecarsRebuildAnEmptyIndexWithoutDatabaseText()
-    {
-        var store = Store();
-        store.Save(StoredCorpus.Create("source", Provenance()).With(Document("one", "source text")));
-        using (var connection = Database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "DELETE FROM CorpusDocuments; DELETE FROM Corpora;";
-            command.ExecuteNonQuery();
-        }
-        Assert.Equal(1, store.RebuildIndex());
-        Assert.Equal("source text", store.Load("source")!.Documents.Single().Text);
-        Assert.Equal("isoCode", store.Load("source")!.Documents.Single().Attributes!.Keys.Single());
-    }
-
-    [Fact]
-    public void OpeningAnAlreadyPublishedCorpusDoesNotRewriteItsSidecar()
-    {
-        var store = Store();
-        store.Save(StoredCorpus.Create("published", Provenance()).With(Document("d", "text")));
-        var path = Directory.GetFiles(Path.Combine(_root, "corpora"), "corpus.json", SearchOption.AllDirectories).Single();
-        var timestamp = new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        File.SetLastWriteTimeUtc(path, timestamp);
-        store.ExportExisting("published");
-        Assert.Equal(timestamp, File.GetLastWriteTimeUtc(path));
-        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.backup"));
-    }
-
-    [Fact]
     public void DamagedSidecarDoesNotRetireLegacyDatabaseText()
     {
         var store = Store();
@@ -148,7 +114,7 @@ public sealed class SqliteCorpusStoreTests : IDisposable
         }
         var path = Directory.GetFiles(Path.Combine(_root, "corpora"), "corpus.json", SearchOption.AllDirectories).Single();
         File.WriteAllText(path, "{");
-        Assert.Throws<InvalidDataException>(() => store.ExportExisting("legacy"));
+        Assert.Throws<InvalidDataException>(() => store.Save(store.Load("legacy")!));
         Assert.Equal("old text", store.Load("legacy")!.Documents.Single().Text);
         Assert.Equal("{", File.ReadAllText(path));
     }
@@ -167,13 +133,13 @@ public sealed class SqliteCorpusStoreTests : IDisposable
         }
         var path = Directory.GetFiles(Path.Combine(_root, "corpora"), "corpus.json", SearchOption.AllDirectories).Single();
         File.WriteAllText(path, File.ReadAllText(path).Replace("Testlang d", "Changed Title", StringComparison.Ordinal));
-        Assert.Throws<IOException>(() => store.ExportExisting("legacy"));
+        Assert.Throws<IOException>(() => store.Save(store.Load("legacy")!));
         Assert.Equal("old text", store.Load("legacy")!.Documents.Single().Text);
         Assert.Equal("Testlang d", store.Load("legacy")!.Documents.Single().Title);
     }
 
     [Fact]
-    public void ExportExistingPreservesLegacyTextAndReadsLaterFileEdits()
+    public void SavingALegacyCorpusPreservesItsTextAndReadsLaterFileEdits()
     {
         var store = Store();
         store.Save(StoredCorpus.Create("legacy", Provenance()).With(Document("d", "old text")));
@@ -186,8 +152,8 @@ public sealed class SqliteCorpusStoreTests : IDisposable
         }
         Directory.Delete(Path.Combine(_root, "corpora"), recursive: true);
 
-        store.ExportExisting("legacy");
-        store.ExportExisting("legacy");
+        store.Save(store.Load("legacy")!);
+        store.Save(store.Load("legacy")!);
         using (var connection = Database.OpenConnection())
         using (var command = connection.CreateCommand())
         {

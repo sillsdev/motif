@@ -360,6 +360,10 @@ public static class ProposalCommandRenderer
             sb.AppendLine(
                 "  (it was reopened from a finalized Proposal, which remains at its prior committed revision)");
         }
+        else
+        {
+            sb.AppendLine("  (its Rationale, Comments, pictures, Trial jobs and their evidence were deleted with it)");
+        }
         return sb.ToString();
     }
 

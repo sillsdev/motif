@@ -74,7 +74,6 @@ public sealed class CorpusFileServiceTests : IDisposable
         var resumed = new CorpusFileService(interruptedRoot);
         Assert.True(resumed.Exists("corpus"));
         Assert.Equal(afterPublication ? "Changed" : "Original", resumed.ReadPublished("corpus").Documents.Single().Title);
-        Assert.Equal(new[] { "corpus" }, resumed.ListPublished());
         Assert.Empty(Directory.GetFiles(interruptedRoot, "*.pending", SearchOption.AllDirectories));
         Assert.NotEmpty(Directory.GetFiles(interruptedRoot, "*.backup", SearchOption.AllDirectories));
         var retry = resumed.ReadPublished("corpus");
@@ -149,7 +148,6 @@ public sealed class CorpusFileServiceTests : IDisposable
         File.WriteAllText(path, invalid);
         Assert.Contains(path, Assert.Throws<InvalidDataException>(() => service.ReadSidecar("corpus")).Message);
         Assert.Throws<InvalidDataException>(() => service.ReadPublished("corpus"));
-        Assert.Throws<InvalidDataException>(() => service.ListPublished());
         Assert.Equal(invalid, File.ReadAllText(path));
     }
 
