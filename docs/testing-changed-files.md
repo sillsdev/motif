@@ -69,55 +69,10 @@ selection and again with the result, lists the left-out names in `bin/<Configura
 and records `capped` with `fullCheck: false` in its run receipt. Its exit code says only that what ran passed; the merge
 gate is CI on the pull request and the merge queue.
 
-## Build seeds
+## Worktrees
 
-In a seeded worktree, build only through `./build.ps1` or the stile build-env shell. A raw `dotnet build` or `dotnet restore` without
-`NUGET_PACKAGES` set writes the package path with a trailing slash, which rewrites every `nuget.g.*` file that imports package
-targets and recompiles all 37 projects.
-
-A new worktree starts with no `bin/` or `obj/`, so its first build compiles all 37 projects (about 3 minutes cold). A build seed
-removes that. After a successful full Debug `./build.ps1` of a clean commit that is on `origin/main`, `tools/Save-BuildSeed.ps1`
-saves `bin/Debug` and every project's `obj/` to `<git common dir>/motif-build-seed/<sha>/` (about 400 MB each, at most 6, least
-recently used evicted on save; `MOTIF_BUILD_SEED_CAP` changes the cap). `stile worktree new` runs `.stile/on-worktree-new`, which
-runs `tools/Restore-BuildSeed.ps1` in the new worktree: it copies the seed for HEAD, or for the nearest ancestor within 50 commits.
-
-- The seed is used only when the key matches: the .NET SDK version plus the content of `SilVersions.props`, every
-  `Directory.Build.*`, `Directory.Packages.props`, `nuget.config` and `global.json`.
-- For an ancestor seed, every file that differs from the seed's commit is touched so MSBuild recompiles what it reaches; if that
-  diff touches a `.csproj`, `.props`, `.targets`, `.sln`, `nuget.config` or `global.json`, the worktree stays cold.
-- A miss is normal: no seed for the commit or its last 50 ancestors, a changed key, a refused ancestor, a worktree that already has
-  `bin/Debug` or `obj/`. It prints one `build seed: cold (...)` line, exits 0 and leaves a cold worktree. A seed that is attempted
-  and fails is an error: it removes what it copied, prints `build seed: restore FAILED (cause; fix)` and exits 1, so the hook fails
-  and `stile worktree new` exits non-zero with the worktree kept. `MOTIF_BUILD_SEED=0` is the explicit opt-out for saving and
-  restoring (exit 0). A corrupt `MANIFEST.json` in the seed store, or a failing `git rev-list` or `git status`, is a failure, not a
-  miss. Linux and macOS only (Windows is always off). A missing `pwsh` fails the hook the same way.
-- Copies are reflinks (`cp --reflink=always`, `cp -c` on macOS), so a worktree costs only what it rewrites. The seed store (the
-  git common dir) and the worktree must be on the same reflink-capable filesystem (btrfs or XFS on Linux, APFS on macOS). On
-  ext4 or tmpfs, or across filesystems, saving and restoring fail with a hint naming that requirement and `MOTIF_BUILD_SEED=0`;
-  there is no full-copy fallback. A failed save probes for reflinks before evicting, so it deletes no seed.
-- Saving runs at the end of a full Debug `./build.ps1` of a clean commit on `origin/main`. Those skips are normal and print
-  `build seed: not saved (reason)` with exit 0: not Debug, not on `origin/main`, a dirty tree, another save running, and CI. A
-  save that is attempted and fails (no reflinks, a copy error, under 5 GB free) fails `./build.ps1` with exit 1 after the step times, saying the build itself succeeded. CI is not
-  affected: GitHub Actions sets `CI=true`, which skips the save, and CI builds Release; `MOTIF_BUILD_SEED=0` is the opt-out for
-  any other runner on a filesystem without reflinks.
-- The seed tests need `MOTIF_BUILD_SEED_TEST_DIR` on a reflink filesystem to run in full; elsewhere only the loud-failure and
-  opt-out tests run, with a warning that the file-handling tests were skipped.
-- No project may bake the worktree root into an assembly (a `[CallerFilePath]` default would); the restore does not look for one. `tools/Test-BuildSeed.ps1` Part 2 enforces it: the first build after an exact restore must compile 0 projects.
-- A deleted file marks its project, since nothing newer is left behind. A restore killed halfway leaves `bin/.seed-incomplete`;
-  `build.ps1` and the next restore remove the partial copy and build cold.
-- `tools/MotifBuildSeed.Tests.ps1` tests the file handling (part of `./test.ps1`). `tools/Test-BuildSeed.ps1` (about 35 minutes,
-  run by hand) proves a seeded tree builds byte-identical assemblies to a cold one and that a seeded test reads its own worktree's files.
-
-### Seed mode compiles with a warm compiler server
-
-`STILE_SEED_PRODUCER=1 ./build.ps1` (stile's follow-main) builds with a shared Roslyn compiler server, `UseSharedCompilation=true`,
-on a pipe private to the worktree: `SharedCompilationId` is `motif-seed-` plus a hash of the worktree path, so a seed build never
-joins another agent's server. That joining is what failed with MSB3101/MSB3491 when sandboxes shared one. MSBuild node reuse stays off
-(`MSBUILDDISABLENODEREUSE=1`), so no MSBuild node is left behind. A build that bumps Contract and Commands used about 600 CPU-s and a
-130 s build step with the server, against about 1060 CPU-s and 256 s without it. The server alone gave the whole saving; node reuse
-added nothing measurable. `build.ps1` ends the server on that pipe in a `finally`, so none stays resident after a success or a failure
-(`Stop-MotifSeedCompiler` kills only the `VBCSCompiler` whose command line names that pipe). Every other build keeps the sandbox policy:
-`Set-MotifBuildProcessPolicy` sets no compiler server and no node reuse. A caller-set `UseSharedCompilation` or `SharedCompilationId` wins in both; a caller-set `SharedCompilationId` names a server the caller owns, so `build.ps1` does not shut it down.
+Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold
+once.
 
 ## Analyzers and generated documentation
 

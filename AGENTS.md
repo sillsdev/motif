@@ -18,7 +18,6 @@ gate entirely, which is how the rules below decay into suggestions. `./test.ps1`
 first, so one green run means clean comments, a compile without errors, and passing tests. A local Debug build
 runs no analyzers; CI's `linux-build` job runs all of them as errors, and `MOTIF_ANALYZERS=1` runs them locally.
 
-In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
 The default `./test.ps1` run is not a merge gate: it runs only the selection below. The gate is CI: green pull request checks, then the merge queue's full run.
 CI and release validation use `-All`; pull requests and the merge queue run Ubuntu 22.04 only, while Windows and macOS run once nightly (`schedule`) and on manual `workflow_dispatch` (Intel macOS on manual dispatch only; failures on main file issues).
@@ -78,7 +77,7 @@ references through `./build.ps1 -Project <name>`; the runtime interface gate sep
 tooling regression scripts, which a run without `-Project` still runs.
 `build.ps1` skips a gate (grammar guard, the hygiene gates, restore, compile, interface gate, Help golden) only when a hash of all its inputs and the outputs it ran against match its last pass, kept under `bin/.cache/gate-stamps` (opt-in: `build.ps1 -EnableGateStamps` marks the worktree, or set `MOTIF_GATE_STAMPS=1`; rig, lane and CI runs are strict by default; `-Force` or `MOTIF_GATE_STAMPS=0` runs everything; a failed gate, or a tree edited during the run, leaves no stamp). So after one `./build.ps1 -Project A,B`, repeat filtered runs cost no gate time, and `./test.ps1 -SkipBuild` refuses when a source is newer than the test assemblies.
 A local Debug build carries no commit sha in its version (a new HEAD would otherwise recompile every project); Release builds and CI keep it, and `MOTIF_DEBUG_SOURCE_SHA=1` restores it for a Debug build.
-A new worktree's first build starts from a saved build seed when one fits (`.stile/on-worktree-new`); see [docs/testing-changed-files.md](docs/testing-changed-files.md#build-seeds).
+Work in a few long-lived worktrees and switch branches: a switch recompiles only what differs. A new worktree builds cold once.
 A test project's `SIL.Motif.Tests.Support` reference builds the `motif` and `SIL.Motif.Worker` apphosts; a project
 that starts another apphost by path needs its own `ProjectReference` to it.
 

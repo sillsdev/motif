@@ -467,7 +467,6 @@ if ($runTooling) {
         @{ Name = 'tunnel staging regression'; Title = 'tunnel staging regression'; Script = 'Test-StageTunnelClient.Tests.ps1' }
         @{ Name = 'publication policy regression'; Title = 'publication policy regression'; Script = 'MotifReleasePublication.Tests.ps1' }
         @{ Name = 'help golden regression'; Title = 'help golden gate regression'; Script = 'MotifHelpGolden.Tests.ps1' }
-        @{ Name = 'build incremental manifest regression'; Title = 'seed no-op check wiring regression'; Script = 'BuildIncrementalManifest.Tests.ps1' }
         @{ Name = 'shard abort regression'; Title = 'aborted shard detection regression'; Script = 'MotifShardVerdict.Tests.ps1' }
         @{ Name = 'changed-files selection regression'; Title = 'changed-files selection regression'; Script = 'MotifChangedTests.Tests.ps1' }
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
@@ -477,7 +476,6 @@ if ($runTooling) {
         @{ Name = 'failure classifier regression'; Title = 'failed-test classification regression'; Script = 'MotifFailureClassifier.Tests.ps1' }
         @{ Name = 'receipts regression'; Title = 'run receipt, failure report and exit code regression'; Script = 'MotifBuildReceipts.Tests.ps1' }
         @{ Name = 'gate stamp regression'; Title = 'gate stamp and idle class regression'; Script = 'MotifGateStamp.Tests.ps1' }
-        @{ Name = 'build seed regression'; Title = 'build seed file handling regression'; Script = 'MotifBuildSeed.Tests.ps1' }
         @{ Name = 'filtered build regression'; Title = 'one-run filtered build regression'; Script = 'MotifFilteredBuild.Tests.ps1' }
         @{ Name = 'build incrementality regression'; Title = 'analyzer switch and field-doc staging regression'; Script = 'MotifBuildIncrementality.Tests.ps1' }
         @{ Name = 'pinned input regression'; Title = 'pinned test input cache regression'; Script = 'MotifPinnedInputs.Tests.ps1' }

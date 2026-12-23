@@ -1,8 +1,8 @@
 namespace SIL.Motif.Tests.TestFixtures;
 
 /// <summary>
-/// Where the checkout's source files are, found at run time from the test assembly's folder so the compiled
-/// assemblies are identical in every worktree and a restored build seed stays valid.
+/// Where the checkout's source files are, found at run time from the test assembly's folder, so a moved or copied
+/// worktree reads its own files.
 /// </summary>
 public static class SourceTree
 {

@@ -21,7 +21,7 @@ function Assert-Throws([scriptblock] $Action, [string] $Pattern, [string] $Messa
 
 $root = Join-Path ([IO.Path]::GetTempPath()) "motif-pinned-inputs-$([guid]::NewGuid().ToString('N'))"
 $saved = @{}
-foreach ($name in 'MOTIF_PINNED_INPUT_CACHE', 'MOTIF_TEST_CONFORMANCE', 'MOTIF_SYNTHETIC_SAMPLES', 'MOTIF_BUILD_SEED', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY') {
+foreach ($name in 'MOTIF_PINNED_INPUT_CACHE', 'MOTIF_TEST_CONFORMANCE', 'MOTIF_SYNTHETIC_SAMPLES', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY') {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
     [Environment]::SetEnvironmentVariable($name, $null)
 }
@@ -199,7 +199,6 @@ while ($true) {
 
         if (-not $IsWindows) {
             $env:MOTIF_TEST_CONFORMANCE = $null
-            $env:MOTIF_BUILD_SEED = '0'
             $env:NO_PROXY = $null
             $env:HTTPS_PROXY = $env:HTTP_PROXY = $address
             $clock.Restart()
