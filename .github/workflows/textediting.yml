@@ -98,5 +98,15 @@ jobs:
       - name: Publish fwmd with NativeAOT
         run: dotnet publish tools/fwmd/fwmd.csproj -c Release -r win-x64 -p:FwmdAot=true
 
-      - name: Check the published fwmd help
-        run: bin/fwmd/Release/net10.0/win-x64/publish/fwmd.exe --help
+      # A conversion, not --help: only running the reader and the writer shows that the trimmed native code works.
+      - name: Convert a conformance case with the published fwmd
+        shell: pwsh
+        run: |
+          $case = Get-Content tests/conformance/03-escapes.json -Raw | ConvertFrom-Json |
+              Where-Object name -CEQ 'reading takes underscore emphasis, an asterisk bullet and a plus bullet'
+          if (-not $case) { throw 'The conformance case is missing.' }
+          $sample = Join-Path $env:RUNNER_TEMP 'sample.md'
+          Set-Content $sample $case.markdown -NoNewline
+          $written = ((& bin/fwmd/Release/net10.0/win-x64/publish/fwmd.exe format $sample) -join "`n") + "`n"
+          if ($LASTEXITCODE -ne 0) { throw "fwmd exited $LASTEXITCODE." }
+          if ($written -cne $case.canonical) { throw "fwmd wrote:`n$written" }
