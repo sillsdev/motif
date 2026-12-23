@@ -107,6 +107,9 @@ try {
             if (-not $Arguments.ContainsKey('Shards')) { $Arguments.Shards = 1 }
             return Invoke-Report $Arguments
         }
+        # The made-up figures stay out of the real run's summary.
+        $callerCi, $callerSummary = $env:CI, $env:GITHUB_STEP_SUMMARY
+        $env:GITHUB_STEP_SUMMARY = ''
         Write-Run 500 0.2
         $said = Invoke-Run
         if ($said -match '::warning::' -or $said -notmatch 'no earlier figures') { throw "Nothing to compare with is said, not warned: $said" }
@@ -132,13 +135,42 @@ try {
         Set-Content -LiteralPath (Join-Path $shards 'shard-results-0/run.trx') -Value 'not xml'
         if ((Invoke-Run) -notmatch '::warning::The cost report could not finish') { throw 'A crash warns.' }
 
-        $callerCi = $env:CI
         $env:CI = ''
         if ((Invoke-Report @{}) -notmatch '^cost: projectFiles 3 over 2') { throw 'A local build does not name what is over in one line.' }
-        $env:CI = $callerCi
         $body = Join-Path $base 'issue.md'
         Invoke-Report @{ Nightly = $true; EarlierDirectory = Split-Path $earlier; IssueBodyPath = $body } | Out-Null
         if ((Get-Content -LiteralPath $body -Raw) -notmatch 'ciDiskWriteBytes: 500, limit 100') { throw 'The nightly issue lists what is over.' }
+
+        # A fake gh records each call's arguments.
+        $fakeGh = New-Item -ItemType Directory -Path (Join-Path $base 'fake gh')
+        Set-Content -LiteralPath (Join-Path $fakeGh 'gh') -Value @'
+#!/bin/sh
+printf '%s|' "$@" >>"$GH_LOG"; echo >>"$GH_LOG"
+if [ "$2" = list ]; then echo "$GH_LISTED"; exit "$GH_EXIT"; fi
+'@.Replace("`r`n", "`n")
+        & chmod +x (Join-Path $fakeGh 'gh')
+        $under = New-Item -ItemType Directory -Path (Join-Path $base 'under/1')
+        @{ figures = @{ ciDiskWriteBytes = 50 }; tests = @{} } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $under 'cost-figures.json')
+        $callerPath = $env:PATH
+        $env:PATH = "$fakeGh$([IO.Path]::PathSeparator)$env:PATH"
+        $env:GH_LOG = Join-Path $base 'gh.log'
+        $list = 'issue|list|--state|all|--author|app/github-actions|--limit|500|--json|number,body,state|'
+        $edit = 'issue|edit|7|--body-file|F|'
+        function Assert-Calls([string] $Listed, [string] $Runs, [string[]] $Expected, [int] $ListExit = 0) {
+            $env:GH_LISTED, $env:GH_EXIT = $Listed, "$ListExit"
+            Set-Content -LiteralPath $env:GH_LOG -Value $null
+            Invoke-Report @{ Nightly = $true; EarlierDirectory = $Runs } | Out-Null
+            $calls = @(Get-Content -LiteralPath $env:GH_LOG | Where-Object { $_ }) -replace '(--body-file\|)[^|]+', '$1F'
+            Assert-Equal ((@($list) + $Expected) -join "`n") ($calls -join "`n") "The gh calls for $Listed."
+        }
+        $open = '[{"number":7,"state":"OPEN","body":"<!-- motif-cost-limits -->"}]'
+        Assert-Calls '[]' (Split-Path $earlier) 'issue|create|--title|Cost limits: what is over|--body-file|F|'
+        Assert-Calls $open (Split-Path $earlier) $edit
+        Assert-Calls $open.Replace('OPEN', 'CLOSED') (Split-Path $earlier) $edit, 'issue|reopen|7|'
+        Assert-Calls $open (Split-Path $under) $edit, 'issue|close|7|'
+        Assert-Calls $open (Split-Path $earlier) @() -ListExit 1
+        $env:PATH, $env:CI, $env:GITHUB_STEP_SUMMARY = $callerPath, $callerCi, $callerSummary
+        $env:GH_LOG = $env:GH_LISTED = $env:GH_EXIT = $null
 
         # On disk on purpose: a write to tmpfs is not counted.
         $disk = New-Item -ItemType Directory -Force -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "bin/.cache/write-count-$PID")

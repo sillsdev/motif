@@ -54,7 +54,7 @@ function Show([double] $value) { [string]::Format($culture, '{0:N0}', $value) }
 function Get-Hint([string] $name) { $hints[$name.Split('.')[-1]] }
 
 function Get-Median([double[]] $values) {
-    if (-not $values) { return $null }
+    if (-not $values.Length) { return $null }
     $sorted = [double[]] $values.Clone()
     [Array]::Sort($sorted)
     ($sorted[($sorted.Count - 1) -shr 1] + $sorted[$sorted.Count -shr 1]) / 2
@@ -224,12 +224,12 @@ function Publish-Issue([string] $body, [bool] $over) {
     if (-not $issue -and -not $over) { return }
     $bodyFile = New-TemporaryFile
     Set-Content -LiteralPath $bodyFile -Value $body
-    $calls = if (-not $issue) { , @('create', '--title', $title, '--body-file', "$bodyFile") }
+    $calls = @(if (-not $issue) { , @('create', '--title', $title, '--body-file', "$bodyFile") }
     else {
         , @('edit', $issue.number, '--body-file', "$bodyFile")
         if ($over -and $issue.state -eq 'CLOSED') { , @('reopen', $issue.number) }
         if (-not $over -and $issue.state -eq 'OPEN') { , @('close', $issue.number) }
-    }
+    })
     foreach ($call in $calls) {
         & gh issue @call
         if ($LASTEXITCODE -ne 0) { Write-Host "::warning::gh issue $($call[0]) failed." }
