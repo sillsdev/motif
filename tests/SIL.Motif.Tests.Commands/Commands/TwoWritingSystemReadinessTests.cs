@@ -175,8 +175,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     public void ASharedSpellingIsComparedFromTheWritingSystemWhereItFaredWorst(bool firstIsTheBadOne)
     {
         AssessmentRecord Coverage(bool parsed) => new AssessmentRepository(_fixture.Database).Get(Record(_proposal,
-            AssessmentKinds.Coverage, null, [new AssessedWord("cat", parsed ? "analysed" : "no-analysis",
-                parsed ? [new ParsedAnalysis(null, [], 0, "reading")] : [])]));
+            AssessmentKinds.Coverage, null, [Row("cat", parsed)]));
 
         var (before, after) = WritingSystemEvidence.Worst(
             [(Coverage(true), Coverage(!firstIsTheBadOne)), (Coverage(true), Coverage(firstIsTheBadOne))]);

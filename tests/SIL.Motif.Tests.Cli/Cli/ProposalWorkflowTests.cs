@@ -1197,7 +1197,7 @@ public sealed class ProposalWorkflowTests : IDisposable
             ModelFingerprint: "model",
             Pipeline: "pipeline",
             DiagnosticCount: 0,
-            Material: new AssessmentRecordMaterial.Words([new AssessedWord(word, "parsed", [], 0)
+            Material: new AssessmentRecordMaterial.Words([new AssessedWord(word, "analysed", [], 0)
                 {
                     Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0,
                         false, false, false,

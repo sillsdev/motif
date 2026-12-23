@@ -83,7 +83,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(i - 30).ToString("O")));
             return CommandOutcome<string>.Success("seeded");
         });
@@ -117,7 +117,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", names), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words(names.Select(name => new AssessedWord(name, "complete", [])).ToArray()),
+                    new AssessmentRecordMaterial.Words(names.Select(name => new AssessedWord(name, "analysed", [])).ToArray()),
                     DateTimeOffset.UtcNow.AddMinutes(age).ToString("O")));
             using var lease = ProjectParseLease.TryAcquire(database)!;
             using var connection = database.OpenConnection();
@@ -266,7 +266,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 repository.Record(new NewAssessmentRecord($"assessment-{i:D2}", null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord(bulky + i, "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord(bulky + i, "analysed", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(i - 50).ToString("O")));
             return CommandOutcome<string>.Success("seeded");
         });
@@ -368,7 +368,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 repository.Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(i - 30).ToString("O")));
             // The oldest Assessment, which the prune removes, is the only thing naming the third source.
             Execute(database, "INSERT INTO AssessmentInvocations (InvocationId, EvidenceJson) VALUES " +
@@ -465,7 +465,7 @@ public sealed class StorePruneCommandTests : IDisposable
         using var fixture = new TrialsTests.ProjectFixture(directory);
         fixture.SetDefaultSelection([fixture.TextId], []);
         var words = Enumerable.Range(0, wordCount).Select(i =>
-            new AssessedWord($"word-{i:000}", "analysed", [new ParsedAnalysis(null, ["m1"], 0, $"id-{i}")])).ToArray();
+            new AssessedWord($"word-{i:000}", "analysed", [])).ToArray();
         fixture.RecordProjectAssessment("coverage-current", AssessmentKinds.Coverage, words);
         fixture.RecordProjectAssessment("coverage-old", AssessmentKinds.Coverage, words);
         MachineDatabase.Open(data).Dispose();
@@ -688,7 +688,7 @@ public sealed class StorePruneCommandTests : IDisposable
             new AssessmentRepository(database).Record(new NewAssessmentRecord("assessment-new", null, null, "pangloss",
                 "Coverage", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                 DateTimeOffset.UtcNow.ToString("O")));
             return CommandOutcome<string>.Success("seeded");
         });
@@ -924,7 +924,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 new AssessmentRepository(database).Record(new NewAssessmentRecord(standId, null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(cycle - 30).ToString("O")));
                 Execute(database, $"UPDATE Assessments SET InvocationId = '{runName}' WHERE AssessmentId = '{standId}';");
                 using var lease = ProjectParseLease.TryAcquire(database)!;
@@ -956,7 +956,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 new AssessmentRepository(database).Record(new NewAssessmentRecord(trialId, null, null, "pangloss", "Coverage",
                     "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     tokenJson, "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(cycle).ToString("O")));
                 Execute(database, $"UPDATE Assessments SET ProposalId = '{proposalId}', InvocationId = '{runName}' WHERE AssessmentId = '{trialId}';");
                 return CommandOutcome<string>.Success("apply");
@@ -1046,7 +1046,7 @@ public sealed class StorePruneCommandTests : IDisposable
             new AssessmentRepository(database).Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
                 "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                 DateTimeOffset.UtcNow.AddMinutes(cycle - 30).ToString("O")));
             Execute(database, $"UPDATE Assessments SET InvocationId = '{invocation}' WHERE AssessmentId = '{id}';");
             return CommandOutcome<string>.Success("seeded");
@@ -1484,7 +1484,7 @@ public sealed class StorePruneCommandTests : IDisposable
             new AssessmentRepository(database).Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage",
                 "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                 "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                 DateTimeOffset.UtcNow.ToString("O")));
             Execute(database, $"UPDATE Assessments SET ProposalId = '{proposal}', InvocationId = '{invocation}' " +
                 $"WHERE AssessmentId = '{id}';");
@@ -1517,7 +1517,7 @@ public sealed class StorePruneCommandTests : IDisposable
                 new AssessmentRepository(database).Record(new NewAssessmentRecord($"assessment-{i}", null, null, "pangloss",
                     "Coverage", "{}", "scope", new AssessmentSubject.Words(Selection.Create("fixture", ["word"]), "none", "1"),
                     "{}", "outcome", "semantic", "grammar", "model", "pipeline", 0,
-                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "complete", [])]),
+                    new AssessmentRecordMaterial.Words([new AssessedWord("word", "analysed", [])]),
                     DateTimeOffset.UtcNow.AddMinutes(i - assessments).ToString("O")));
             return CommandOutcome<string>.Success("seeded");
         });

@@ -130,8 +130,7 @@ public sealed class ReleasedExecutableTests(PristineProjectFixture pristine) : I
         var words = selection.Words.Select((word, index) =>
         {
             var parsed = index != 0 || firstWordParsed;
-            return new AssessedWord(word, parsed ? "analysed" : "no-analysis",
-                parsed ? [new ParsedAnalysis(null, [], 0, "digest")] : []);
+            return new AssessedWord(word, parsed ? "analysed" : "no-analysis", []);
         }).ToArray();
         new AssessmentRepository(database).Record(new NewAssessmentRecord(
             AssessmentId: id,

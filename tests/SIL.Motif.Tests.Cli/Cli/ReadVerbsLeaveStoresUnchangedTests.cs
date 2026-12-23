@@ -176,7 +176,7 @@ public sealed class ReadVerbsLeaveStoresUnchangedTests(
         var selection = Selection.Create("test", ["motifa", "motifb"]);
         var words = new[]
         {
-            new AssessedWord("motifa", "analysed", [new ParsedAnalysis(null, [], 0, "digest")]),
+            new AssessedWord("motifa", "analysed", []),
             new AssessedWord("motifb", "no-analysis", []),
         };
         var result = ProjectStoreCommand.Run<string>(project, "1.0", (database, _) =>

@@ -587,7 +587,7 @@ public sealed class PendingChangesTests
             MotifSchema.CurrentSchema, new Version(1, 0));
         var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project))!;
         var reading = new ParseAnalysis([new ParseMorph(null, null, null, word)]);
-        var assessedWord = new AssessedWord(word, "analysed", [new ParsedAnalysis(null, [], 0, "sha256:spelling")])
+        var assessedWord = new AssessedWord(word, "analysed", [])
         {
             Morphology = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word, 0, false, false, false, [reading], []),
         };
