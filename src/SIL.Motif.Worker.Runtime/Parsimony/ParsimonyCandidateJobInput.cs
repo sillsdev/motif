@@ -17,8 +17,7 @@ public sealed record ParsimonyCandidateJobInput(
     [property: JsonPropertyName("assessmentIds")] IReadOnlyList<string>? AssessmentIds = null,
     [property: JsonPropertyName("retirementExpectationTranslation")]
     RetirementExpectationTranslation? RetirementExpectationTranslation = null,
-    [property: JsonPropertyName("measureIds")] IReadOnlyList<string>? MeasureIds = null,
-    [property: JsonPropertyName("inputsKey")] string? InputsKey = null)
+    [property: JsonPropertyName("measureIds")] IReadOnlyList<string>? MeasureIds = null)
 {
     public const int CurrentSchemaVersion = 3;
 
@@ -32,7 +31,9 @@ public sealed record ParsimonyCandidateJobInput(
             if (document.RootElement.ValueKind != JsonValueKind.Object || document.RootElement.EnumerateObject()
                 .Any(property => property.Name is not
                     ("schemaVersion" or "dryRunJobId" or "measureId" or "scopeBinding" or "assessmentIds" or
-                     "retirementExpectationTranslation" or "measureIds" or "inputsKey" or JobParserPin.Property)))
+                     "retirementExpectationTranslation" or "measureIds" or JobParserPin.Property or
+                     // Written by earlier automatic runs; stored jobs still hold it and nothing reads it.
+                     "inputsKey")))
             throw new InvalidDataException("The candidate Parsimony job input contains unsupported fields.");
         var input = JsonSerializer.Deserialize<ParsimonyCandidateJobInput>(json, MotifJson.CreateOptions())
             ?? throw new InvalidDataException("The candidate Parsimony job has no input.");

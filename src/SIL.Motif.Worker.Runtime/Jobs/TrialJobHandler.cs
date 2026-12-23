@@ -21,6 +21,8 @@ using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Gdr;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Projection.HumanJudgments;
+using SIL.Motif.Worker.Parsimony;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
@@ -254,6 +256,9 @@ internal sealed class TrialJobHandler
     /// <summary>Called once a Trial has committed, with the Baseline it measured; its failures are only reported.</summary>
     internal Action<ClaimedJob, BaselineToken>? AfterCommit { get; set; }
 
+    /// <summary>Compares the candidate's Parsimony with the Baseline's; null compares nothing.</summary>
+    internal TrialParsimonyRun? Parsimony { get; set; }
+
     /// <summary>Called when a Trial stops early with an in-memory review ledger before the job is marked terminal.</summary>
     internal Action<TrialReviewLedger>? AfterInterrupted { get; set; }
 
@@ -479,6 +484,8 @@ internal sealed class TrialJobHandler
             candidate = await RunCandidateAsync(claim, lane, proposal, input.Prerequisites ?? [],
                 scopeConfiguration, words, input.AllWords, input.Limits, baseline.FwDataPath,
                 scratchRoot, reviewArtifact is null ? null : ReviewInputPartitions.Create(reviewArtifact.Inputs),
+                // A working-set Trial measured only a chosen word list, so it says nothing about the grammar.
+                Parsimony is not null && !TrialSampleKind.IsWorkingSet(input.Sample),
                 cancellationToken).ConfigureAwait(false);
             phases.Add(TrialPhaseNames.ScratchPrepare, candidate.PrepareSeconds);
             review?.BindCandidate(candidate.GrammarPath);
@@ -594,6 +601,17 @@ internal sealed class TrialJobHandler
             else
             {
                 droppedGrammar = DroppedGrammar.NotChecked("No grammar check is configured for this Trial.");
+            }
+            TrialParsimonyResult? parsimony = null;
+            if (candidate.Rulings is { } rulings)
+            {
+                var parsimonyStarted = Stopwatch.GetTimestamp();
+                parsimony = rulings.Unreadable is { } unreadable
+                    ? new TrialParsimonyResult(TrialParsimonyRun.NotAvailable(unreadable), null)
+                    : await Parsimony!.RunAsync(claim.JobId, new TrialParsimonySides(baseline.FwDataPath,
+                        baseline.Token, rulings.Saved!, candidate.GrammarPath, rulings.Candidate!),
+                        baseline.SourceLastWriteUtc.UtcTicks, cancellationToken).ConfigureAwait(false);
+                phases.Add(TrialPhaseNames.Parsimony, TrialPhaseLog.Since(parsimonyStarted));
             }
             var limitMs = candidate.Scope.PerWordLimit is { } limit ? (int?)limit.TotalMilliseconds : null;
             var totalWords = candidate.Partitions.Sum(partition => partition.Scope.ParsedWords.Count);
@@ -729,6 +747,7 @@ internal sealed class TrialJobHandler
                             ReviewGdrSync = review?.Ledger.GdrSync,
                             ReviewGdrClaimScopes = review?.Ledger.GdrClaimScopes,
                             ReviewEntryMerges = review?.Ledger.EntryMerges,
+                            Parsimony = parsimony?.Comparison,
                         },
                     MotifJson.CreateOptions());
                 try
@@ -759,6 +778,7 @@ internal sealed class TrialJobHandler
 
                 published = true;
                 committed = true;
+                if (parsimony?.QueryRows is { } queryRows) PublishQueryRows(claim.Database, claim.JobId, queryRows);
                 records = null!;
                 completionJson = null!;
                 if (claim.StopHeartbeatAsync is { } stopHeartbeat)
@@ -882,13 +902,48 @@ internal sealed class TrialJobHandler
     private sealed record CandidateRun(DryRunModel DryRun, AssessmentScope.Words Scope, Selection Selection,
         string ExportedDirectory, string GrammarPath, IReadOnlyDictionary<string, string> ProjectStandings,
         IReadOnlyList<CandidatePartition> Partitions, GdrCheckResponse? GdrSync = null, double PrepareSeconds = 0,
-        IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null);
+        IReadOnlyList<GdrClaimScope>? GdrClaimScopes = null, CandidateRulings? Rulings = null);
+
+    private sealed record CandidateRulings(HumanJudgmentLineageProjection? Saved,
+        HumanJudgmentLineageProjection? Candidate, string? Unreadable)
+    {
+        public CandidateRulings With(CandidateRulings after) =>
+            new(Saved, after.Saved, Unreadable ?? after.Unreadable);
+    }
+
+    private static CandidateRulings ReadRulings(LcmCache? cache)
+    {
+        if (cache is null) return new CandidateRulings(null, null, "The Trial has no project to read rulings from.");
+        try { return new CandidateRulings(JudgmentLineageResolver.Resolve(HumanJudgmentReader.Read(cache)), null, null); }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return new CandidateRulings(null, null, "The project's rulings could not be read: " + exception.Message);
+        }
+    }
+
+    // The rows are a convenience for query forms; the Trial is already committed.
+    private static void PublishQueryRows(MotifDatabase database, string jobId, QuerySnapshotStore.Stored rows)
+    {
+        try
+        {
+            using var connection = database.OpenConnection();
+            using var transaction = connection.BeginTransaction();
+            QuerySnapshotStore.ReplaceIfNewer(connection, transaction, rows);
+            transaction.Commit();
+        }
+        catch (Exception exception) when (exception is Microsoft.Data.Sqlite.SqliteException or IOException or
+                                              InvalidDataException)
+        {
+            ReportTrialMaintenanceFailure(jobId, "keep the rows query forms reads", exception);
+        }
+    }
 
     private async Task<CandidateRun> RunCandidateAsync(ClaimedJob claim, ProjectLane lane,
         Contract.Model.Proposal proposal, IReadOnlyList<FrozenProposalRevision> frozenPrerequisites,
         AssessmentScopeConfiguration scopeConfiguration,
         IReadOnlyList<string>? requestedWords, bool allWords, TrialLimits? limits, string baselineFwDataPath,
-        string scratchRoot, IReadOnlyList<ReviewParsePartition>? reviewPartitions, CancellationToken cancellationToken)
+        string scratchRoot, IReadOnlyList<ReviewParsePartition>? reviewPartitions, bool readRulings,
+        CancellationToken cancellationToken)
     {
         CandidateRun? candidate = null;
         await lane.EnqueueAsync(ProjectWorkItem.CandidateExport(async (_, laneToken) =>
@@ -901,7 +956,10 @@ internal sealed class TrialJobHandler
             {
                 var plan = PrerequisiteExecutionPlan.CreateFromFrozen(proposal,
                     frozenPrerequisites.Select(item => item.Validate()).ToArray(), appliedProposalIds);
+                // Read on both sides of the Dry Run, while the project is open.
+                var saved = readRulings ? ReadRulings(scratch?.PeekCache()) : null;
                 var dryRun = await _runDryRun(scratch, plan, laneToken).ConfigureAwait(false);
+                var rulings = saved is null ? null : saved.With(ReadRulings(scratch?.PeekCache()));
                 claim.PublishDryRun(DryRunJobHandler.BuildPublishedDryRunJson(dryRun));
 
                 var cache = scratch?.PeekCache();
@@ -936,7 +994,7 @@ internal sealed class TrialJobHandler
                     exportedDirectory, MachineScope.FullPath(cache?.ProjectId.Path
                         ?? throw new InvalidOperationException("A Trial requires a scratch project for grammar health.")),
                     projectStandings, partitions, GdrSyncAdvisory(claim.JobId, () => GdrSyncCheck(claim.Database, cache)),
-                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache));
+                    GdrClaimScopes: GdrClaimScopesAdvisory(claim.JobId, cache), Rulings: rulings);
                 candidate = candidate with { PrepareSeconds = TrialPhaseLog.Since(prepareStarted) };
             }
             finally
@@ -1218,5 +1276,7 @@ internal sealed class TrialJobHandler
         public IReadOnlyList<GdrClaimScope>? ReviewGdrClaimScopes { get; init; }
         [JsonPropertyName("reviewEntryMerges"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<Contract.Review.EntryMergeStep>? ReviewEntryMerges { get; init; }
+        [JsonPropertyName("parsimony"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public TrialParsimony? Parsimony { get; init; }
     }
 }

@@ -14,9 +14,18 @@ namespace SIL.Motif.Host.Parsimony;
 /// <param name="Judgments">The rulings, read where the caller already has the project open.</param>
 /// <param name="Limits">The project's own limits, replacing the starting ones by measure id.</param>
 /// <param name="Automatic">Whether nobody asked: an automatic run does not check a very large grammar.</param>
+/// <param name="Known">Finding ids already seen, by measure id; each check then names the findings not among them first.</param>
+/// <param name="OnFacts">
+/// Reads the facts file, given its path and model fingerprint, while the run holds it. An automatic run over a very
+/// large grammar still writes the facts for this caller, and checks nothing.
+/// </param>
 public sealed record ParsimonySummaryRequest(string FwDataPath, BaselineToken BaselineToken,
     HumanJudgmentLineageProjection Judgments,
-    IReadOnlyDictionary<string, ParsimonyWarningLimit>? Limits = null, bool Automatic = false);
+    IReadOnlyDictionary<string, ParsimonyWarningLimit>? Limits = null, bool Automatic = false,
+    IReadOnlyDictionary<string, IReadOnlySet<string>>? Known = null, Action<string, string>? OnFacts = null);
+
+/// <summary>One finding's identity, kept so a later run can tell which findings are new.</summary>
+public sealed record ParsimonySummaryFinding(string FindingId, string EvidenceDigest);
 
 /// <summary>One finding as a summary names it.</summary>
 public sealed record ParsimonySummaryItem(string FindingId, string EvidenceDigest, string Name, string State);
@@ -27,7 +36,7 @@ public sealed record ParsimonySummaryItem(string FindingId, string EvidenceDiges
 /// </summary>
 public sealed record ParsimonyCheckSummary(string MeasureId, ParsimonyMeasureStatus Status, long? Count,
     long? Checked, long Limit, bool? OverLimit, long Suppressed, IReadOnlyList<ParsimonySummaryItem> First,
-    string? Detail);
+    string? Detail, string Unit, string Tier, IReadOnlyList<ParsimonySummaryFinding> Findings);
 
 /// <summary>
 /// Every check's answer, or why nothing was checked, and the rulings that conflict or could not be read, so were
@@ -58,11 +67,13 @@ public static class ParsimonySummaryRunner
         using var baselineLease = AssessmentRunLock.AcquireForBaseline(request.FwDataPath, cancellationToken);
         var unresolved = ParsimonyDispositionQuery.Project("facts-only", null, request.BaselineToken.BundleDigest,
             [], request.Judgments).Unresolved;
-        if (request.Automatic && FwDataGrammarCountsReader.CountEntries(request.FwDataPath) is var entries &&
-            entries > AutomaticEntryLimit)
-            return new ParsimonySummaryResult(new ParsimonySummary(
+        var tooLarge = request.Automatic &&
+            FwDataGrammarCountsReader.CountEntries(request.FwDataPath) is var entries && entries > AutomaticEntryLimit
+            ? new ParsimonySummaryResult(new ParsimonySummary(
                 $"not checked: {entries} entries is above the {AutomaticEntryLimit} an automatic run checks.", [],
-                unresolved), null);
+                unresolved), null)
+            : null;
+        if (tooLarge is not null && request.OnFacts is null) return tooLarge;
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.GrammarHealth(request.FwDataPath, Path.GetFileNameWithoutExtension(request.FwDataPath),
@@ -73,11 +84,15 @@ public static class ParsimonySummaryRunner
         if (outcome is not PanGlossOutcome.Completed completed)
             return new ParsimonySummaryResult(null, outcome);
         using var lease = completed.FactsArtifactLease;
+        if (completed is { ReadInPart: false, Facts: { } written })
+            request.OnFacts?.Invoke(written.Path, written.ModelFingerprint);
+        if (tooLarge is not null) return tooLarge;
         if (completed.ReadInPart)
             return new ParsimonySummaryResult(new ParsimonySummary(null, ParsimonyWarningLimits.Defaults.Select(pair =>
                 new ParsimonyCheckSummary(pair.Key, ParsimonyMeasureStatus.NotAvailable, null, null,
                     (request.Limits?.GetValueOrDefault(pair.Key) ?? pair.Value).For(null), null, 0, [],
-                    "The parser read only part of the project: it could not read its writing systems.")).ToArray(),
+                    "The parser read only part of the project: it could not read its writing systems.",
+                    "", Tier(pair.Key), [])).ToArray(),
                 unresolved), null);
         if (completed.Facts is not { } facts)
             return new ParsimonySummaryResult(null, outcome);
@@ -91,25 +106,28 @@ public static class ParsimonySummaryRunner
         foreach (var (measureId, starting) in ParsimonyWarningLimits.Defaults)
         {
             var limit = request.Limits?.GetValueOrDefault(measureId) ?? starting;
-            checks.Add(Summarize(session, measureId, limit, request.Judgments, cancellationToken));
+            checks.Add(Summarize(session, measureId, limit, request.Judgments,
+                request.Known?.GetValueOrDefault(measureId), cancellationToken));
         }
         return new ParsimonySummaryResult(new ParsimonySummary(null, checks.AsReadOnly(), unresolved), null);
     }
 
     private static ParsimonyCheckSummary Summarize(ParsimonyQuerySession session, string measureId,
-        ParsimonyWarningLimit limit, HumanJudgmentLineageProjection judgments, CancellationToken cancellation)
+        ParsimonyWarningLimit limit, HumanJudgmentLineageProjection judgments, IReadOnlySet<string>? known,
+        CancellationToken cancellation)
     {
         var result = MeasureRunner.Execute(measureId, session, session.BundleId, cancellation);
         var rulings = ParsimonyDispositionQuery.Project(session.BundleId, null, session.BaselineToken.BundleDigest,
             result.Findings, judgments);
         var families = result.FamilyDescriptions ?? new Dictionary<string, string>(StringComparer.Ordinal);
         return Answer(measureId, result, rulings, limit,
-            finding => ParsimonyReportProducer.Caption(session, finding, families));
+            finding => ParsimonyReportProducer.Caption(session, finding, families), known);
     }
 
     /// <summary>One check's answer: its findings with the ruled ones taken out, counted in the check's own unit.</summary>
     internal static ParsimonyCheckSummary Answer(string measureId, ParsimonyMeasureResult result,
-        ParsimonyDispositionProjection rulings, ParsimonyWarningLimit limit, Func<ParsimonyFinding, string> name)
+        ParsimonyDispositionProjection rulings, ParsimonyWarningLimit limit, Func<ParsimonyFinding, string> name,
+        IReadOnlySet<string>? known = null)
     {
         var run = result.Run;
         // A finding a conflicting ruling names says so rather than passing for an unruled one.
@@ -142,11 +160,16 @@ public static class ParsimonySummaryRunner
             : found > allowed ? true
             : status == ParsimonyMeasureStatus.Computed ? false : null;
         // The measure's own order ranks its findings; the ruling projection lists them by id.
-        var first = unruled.Take(NamedItems).Select(finding => new ParsimonySummaryItem(finding.FindingId,
+        var ranked = known is null ? unruled.AsEnumerable()
+            : unruled.OrderBy(finding => known.Contains(finding.FindingId));
+        var first = ranked.Take(NamedItems).Select(finding => new ParsimonySummaryItem(finding.FindingId,
             finding.EvidenceDigest, name(finding), states[finding.FindingId])).ToArray();
         return new ParsimonyCheckSummary(measureId, status, count, run.EligibleItems, allowed, over, suppressed,
-            first, detail);
+            first, detail, run.Unit, Tier(measureId), result.Findings.Select(finding =>
+                new ParsimonySummaryFinding(finding.FindingId, finding.EvidenceDigest)).ToArray());
     }
+
+    private static string Tier(string measureId) => MeasureCatalog.Find(measureId)!.Tier.ToString();
 
     // What a set of findings amounts to in the unit of the check's own number.
     private static long Counted(string measureId, ParsimonyMeasureResult result,

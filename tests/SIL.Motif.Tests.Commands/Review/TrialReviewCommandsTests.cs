@@ -765,37 +765,16 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var firstId = await publisher.PublishAsync(new ReviewPublishRequest(Job), ledger);
         var repository = new ReviewReportRepository(_database);
         var first = repository.ReadManifest(firstId)!.Summary;
-        var jobs = new JobRepository(_database);
-        var trial = jobs.Get(Job)!;
-        var baseline = first.Pins.BaselineToken;
-        var candidateId = ParsimonyAutoRun.Enqueue(_database, trial, baseline, false)!;
-        var candidate = jobs.Get(candidateId)!;
-        var input = ParsimonyCandidateJobInput.Parse(candidate.InputJson);
-        var digest = new string('4', 64);
-        ParsimonyReportResponse MakeReport(string side, string measure) => new("report/" + side + measure,
-            new ParsimonyReportInputs("bundle/" + side, baseline, side, side == "candidate" ? "identity" : null,
-                "model", new ParsimonyArtifactDigest(1, digest), new ParsimonyArtifactDigest(1, digest), null, null, []),
-            side == "candidate" ? [new ParsimonyFinding("finding/one", measure, ParsimonyAxis.Parsimony,
-                ParsimonyTier.Static, new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Project, "project"), null,
-                new ParsimonyMeasureNumber(1, 1, "items"),
-                new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.RankedOnly, null, "threshold/v1"),
-                "sha256:" + digest, [], "guide:measure", [], ParsimonyVerification.NotRun)] : [], "text")
-        {
-            AssessmentIds = [], Notes = [],
-            MeasureRuns = [new ParsimonyMeasureRun(measure, ParsimonyMeasureStatus.Computed, 10, 1, "items", null, null, null)],
-        };
-        var pairs = input.RunMeasureIds.Select(measure => new ParsimonyCandidateMeasureResult(measure,
-            MakeReport("baseline", measure), MakeReport("candidate", measure), [])).ToArray();
-        var binding = new ParsimonyCandidateBinding("identity", baseline, Job, _proposal.Value, first.Pins.IntentDigest,
-            "sha256:c", [], "sha256:e", "sha256:a", "sha256:s", "sha256:t", "sha256:j");
-        var response = new ParsimonyCandidateEvidenceResponse(1, pairs[0].MeasureId, binding,
-            pairs[0].Before, pairs[0].After, [], new ParsimonyApprovedAnalysisPreservation("preserved", 0, 0, []), pairs.Skip(1).ToArray());
+        var parsimony = new TrialParsimony(null, [new TrialParsimonyCheck("P-statement-unused", "statements",
+            "Static", ParsimonyMeasureStatus.Computed, 0, 1, 3, false, null,
+            [new TrialParsimonyFinding("finding/one", "sha256:" + new string('4', 64))], [], [], [])], []);
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc=UpdatedUtc, ResultJson=$result WHERE JobId=$id;";
-            command.Parameters.AddWithValue("$result", JsonSerializer.Serialize(response, MotifJson.CreateOptions()));
-            command.Parameters.AddWithValue("$id", candidateId);
+            command.CommandText = "UPDATE Jobs SET ResultJson=$result WHERE JobId=$id;";
+            command.Parameters.AddWithValue("$result",
+                JsonSerializer.Serialize(new { parsimony }, MotifJson.CreateOptions()));
+            command.Parameters.AddWithValue("$id", Job);
             command.ExecuteNonQuery();
         }
         var secondId = await publisher.PublishAsync(new ReviewPublishRequest(Job), ledger);
@@ -810,15 +789,6 @@ public sealed class TrialReviewCommandsTests : IDisposable
         var failures = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(_database).Read(
             new ReviewReadRequest("project", _proposal.Value, ReportId: secondId.Value, Detail: DetailLevel.Failures, Section: "parsimony")).Value).Report;
         Assert.All(Assert.Single(failures.Sections).Groups, group => Assert.StartsWith("parsimony/", group.Cause));
-        var retainedId = second.Pins.ParsimonyPairs[0].AfterReportId!;
-        using (var connection = _database.OpenConnection())
-        using (var command = connection.CreateCommand())
-        {
-            command.CommandText = "INSERT INTO Reports (ReportId,ReportJson,CreatedUtc,Kind) VALUES ($id,'{}','2026-01-01T00:00:00Z','parsimony');";
-            command.Parameters.AddWithValue("$id", retainedId);
-            command.ExecuteNonQuery();
-        }
-        Assert.False(new EvidenceArtifactRepository(_database).DeleteReport(retainedId));
         Assert.Equal(JsonSerializer.Serialize(first, ReviewJson.Options),
             JsonSerializer.Serialize(repository.ReadManifest(firstId)!.Summary, ReviewJson.Options));
     }

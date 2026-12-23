@@ -78,7 +78,7 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
     }
 
     private JobRecord CommitTrial(MotifDatabase database, string? proposalJson = null, BaselineToken? token = null,
-        bool publish = false, string? sample = null)
+        TrialParsimony? parsimony = null, string? sample = null)
     {
         var jobs = new JobRepository(database);
         var input = new TrialJobInput(proposalJson ?? ProposalJson(), null, ["word"], false, []) { Sample = sample };
@@ -90,50 +90,26 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
             baselineToken = token ?? _token,
             assessmentIds = Array.Empty<string>(),
             allWords = false,
-        }, Options), publishDryRun: publish);
+            parsimony,
+        }, Options));
         return jobs.Get(trial.JobId)!;
     }
 
     private static void Finish(JobRepository jobs, JobRecord job, JobStatus status, string? result,
-        JobFailureCategory category = JobFailureCategory.None, bool publishDryRun = false)
+        JobFailureCategory category = JobFailureCategory.None)
     {
         var claimed = new JobClaims(jobs.Database, null, JobParserPin.KeyOf(job.InputJson)).Claim(job.ProjectKey, "status-test",
             "2026-11-01T00:00:01.0000000Z", TimeSpan.FromMinutes(5));
         Assert.Equal(job.JobId, claimed!.JobId);
         var handle = new ClaimedJob(jobs, claimed);
-        if (publishDryRun) handle.PublishDryRun("{}");
         handle.Transition(status, category, result);
     }
 
-    private JobRecord QueueParsimony(MotifDatabase database, JobRecord trial) =>
-        new JobRepository(database).Get(ParsimonyAutoRun.Enqueue(database, trial, _token, retryFailed: false)!)!;
-
-    private string Response(JobRecord candidate, ParsimonyMeasureStatus status = ParsimonyMeasureStatus.Computed)
+    private static TrialParsimony Compared(ParsimonyMeasureStatus status = ParsimonyMeasureStatus.Computed)
     {
-        var input = ParsimonyCandidateJobInput.Parse(candidate.InputJson);
-        var digest = new string('4', 64);
-        ParsimonyReportResponse Report(string kind, string measure) => new("report/" + kind + measure,
-            new ParsimonyReportInputs("bundle/" + kind, _token, kind, kind == "candidate" ? "identity" : null, "model",
-                new ParsimonyArtifactDigest(1, digest), new ParsimonyArtifactDigest(1, digest), null, null, []),
-            [], "text")
-        {
-            AssessmentIds = [],
-            Notes = [],
-            MeasureRuns = [new ParsimonyMeasureRun(measure, status, 10, 1, "items", null, null, null)],
-        };
-        ParsimonyCandidateFindingChange Change(string id, string kind) => new(id, kind, null, null);
-        var changes = new[] { Change("a", "added"), Change("b", "added"), Change("c", "removed"),
-            Change("d", "unchanged"), Change("e", "evidence-changed") };
-        var first = input.RunMeasureIds[0];
-        var more = input.RunMeasureIds.Skip(1).Select(id => new ParsimonyCandidateMeasureResult(id,
-            Report("baseline", id), Report("candidate", id), changes)).ToArray();
-        var binding = new ParsimonyCandidateBinding("identity", _token, input.DryRunJobId, "proposal/x", "sha256:i",
-            "sha256:c", [], "sha256:e", "sha256:a", "sha256:s", "sha256:t", "sha256:j");
-        return JsonSerializer.Serialize(new ParsimonyCandidateEvidenceResponse(1, first, binding,
-            Report("baseline", first), Report("candidate", first), changes,
-            new ParsimonyApprovedAnalysisPreservation("preserved", 0, 0, []), more,
-            StageTimings: [new ParsimonyStageTiming("facts", "candidate", 1200), new ParsimonyStageTiming("total", null, 9000)]),
-            Options);
+        TrialParsimonyFinding Finding(string id) => new(id, "sha256:" + id);
+        return new TrialParsimony(null, [new TrialParsimonyCheck("P-statement-unused", "statements", "Static", status,
+            2, 3, 3, false, null, [Finding("a"), Finding("b")], [Finding("c")], [Finding("e")], [Finding("d")])], []);
     }
 
     [Fact]
@@ -174,17 +150,7 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
     }
 
     [Fact]
-    public void NoParsimonyRunIsQueuedFromAWorkingSetTrial()
-    {
-        using var database = OpenDatabase();
-        var working = CommitTrial(database, sample: TrialSampleKind.WorkingSet);
-
-        Assert.Null(ParsimonyAutoRun.Enqueue(database, working, _token, retryFailed: true));
-        Assert.NotNull(ParsimonyAutoRun.Enqueue(database, CommitTrial(database), _token, retryFailed: true));
-    }
-
-    [Fact]
-    public void AFinishedTrialWithNoQueuedRunIsNotYetRunAndTheQueryQueuesNothing()
+    public void ATrialThatStoredNoComparisonIsNotYetRunAndTheQueryQueuesNothing()
     {
         string trialId;
         using (var database = OpenDatabase()) trialId = CommitTrial(database).JobId;
@@ -192,109 +158,58 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
         var status = Read(_parser);
 
         Assert.Equal(ProposalParsimonyState.NotYetRun, status.State);
-        Assert.Equal("status-not-queued", status.StateReason!.Code);
+        Assert.Equal("status-not-compared", status.StateReason!.Code);
         Assert.Equal(trialId, status.TrialJobId);
         using var after = OpenDatabase();
         Assert.Empty(new JobRepository(after).ListByProjectAndKind(_projectKey,
             ParsimonyCandidateEvidenceBuilder.JobKind));
     }
 
-    [Theory]
-    [InlineData(null, null)]
-    [InlineData("parsimony-report", "parse")]
-    [InlineData("trial", "trial")]
-    public void AQueuedRunIsQueuedAndNamesWhatItWaitsBehind(string? otherKind, string? behind)
+    [Fact]
+    public void ATrialWhoseCheckDidNotRunIsNotAvailableWithItsReason()
     {
         using (var database = OpenDatabase())
-        {
-            _ = QueueParsimony(database, CommitTrial(database));
-            if (otherKind is not null)
-            {
-                var input = otherKind == JobCommands.TrialKind
-                    ? JsonSerializer.Serialize(new TrialJobInput(ProposalJson(proposalId: CanonicalId.Mint("proposal/").Value), null), Options)
-                    : "{}";
-                _ = new JobRepository(database).Create(CanonicalId.Mint("job/").Value, _projectKey, otherKind,
-                    input, "2026-11-01T00:00:02.0000000Z");
-            }
-        }
+            _ = CommitTrial(database, parsimony: new TrialParsimony("not checked: too many entries.", [], []));
 
         var status = Read(_parser);
 
-        Assert.Equal(ProposalParsimonyState.Queued, status.State);
-        Assert.Equal("queued", status.Job!.Status);
-        Assert.Equal(behind, status.Job.QueuedBehind);
+        Assert.Equal(ProposalParsimonyState.NotYetRun, status.State);
+        Assert.Equal("status-not-available", status.StateReason!.Code);
+        Assert.Contains("too many entries", status.StateReason.Text, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ARunningRunShowsItsStage()
+    public void ACompletedTrialReadsItsComparisonWithPerMeasureCountsAndNoScore()
     {
-        using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            var claimed = new JobClaims(database, null, JobParserPin.KeyOf(job.InputJson)).Claim(_projectKey, "runner", "2026-11-01T00:00:03.0000000Z",
-                TimeSpan.FromMinutes(5))!;
-            new ClaimedJob(new JobRepository(database), claimed).PublishStageProgress(
-                new JobStageProgress("facts", 3, 5, "candidate"));
-            Assert.Equal(job.JobId, claimed.JobId);
-        }
-
-        var status = Read(_parser);
-
-        Assert.Equal(ProposalParsimonyState.Running, status.State);
-        Assert.Equal("facts", status.Job!.Stage!.Stage);
-        Assert.Equal(3, status.Job.Stage.Step);
-    }
-
-    [Fact]
-    public void AFinishedRunWithTheSameInputsIsReadyWithPerMeasureCountsAndNoScore()
-    {
-        using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            Finish(new JobRepository(database), job, JobStatus.Completed, Response(job));
-        }
+        using (var database = OpenDatabase()) _ = CommitTrial(database, parsimony: Compared());
 
         var status = Read(_parser);
 
         Assert.Equal(ProposalParsimonyState.Ready, status.State);
+        Assert.Equal("status-freshness-partial", status.StateReason!.Code);
+        Assert.Null(status.Job);
         var grammar = status.Groups[0];
         Assert.Equal(ProposalParsimonyGroupState.Ready, grammar.State);
-        Assert.Equal(2, grammar.Changes[0].NewFindings);
-        Assert.Equal(1, grammar.Changes[0].ResolvedFindings);
-        Assert.Equal(1, grammar.Changes[0].UnchangedFindings);
-        Assert.Equal(1, grammar.Changes[0].EvidenceChangedFindings);
-        Assert.True(grammar.Changes.Count > 1);
-        Assert.Equal(grammar.Changes.Select(change => change.MeasureId).Distinct().Count(), grammar.Changes.Count);
-        Assert.Equal("bundle/candidate", grammar.Candidate!.AfterBundleId);
-        Assert.Null(status.Stale);
-        Assert.Equal(["facts/candidate=1200", "total/=9000"],
-            status.Job!.StageTimings!.Select(t => $"{t.Stage}/{t.Side}={t.Milliseconds}"));
+        var change = Assert.Single(grammar.Changes);
+        Assert.Equal((2, 1, 1, 1), (change.NewFindings, change.ResolvedFindings, change.UnchangedFindings,
+            change.EvidenceChangedFindings));
     }
 
     [Fact]
-    public void AGroupWhoseMeasuresAllCouldNotJudgeAbstainsWhileTheRunIsStillReady()
+    public void AGroupWhoseMeasuresAllCouldNotJudgeAbstains()
     {
         using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            Finish(new JobRepository(database), job, JobStatus.Completed,
-                Response(job, ParsimonyMeasureStatus.NotAvailable));
-        }
+            _ = CommitTrial(database, parsimony: Compared(ParsimonyMeasureStatus.NotAvailable));
 
         var status = Read(_parser);
 
-        Assert.Equal(ProposalParsimonyState.Ready, status.State);
         Assert.Equal(ProposalParsimonyGroupState.Abstained, status.Groups[0].State);
     }
 
     [Fact]
-    public void AReplacedParserMakesAFinishedRunStaleForThatReasonAlone()
+    public void AReplacedParserMakesTheComparisonStaleForThatReasonAlone()
     {
-        using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            Finish(new JobRepository(database), job, JobStatus.Completed, Response(job));
-        }
+        using (var database = OpenDatabase()) _ = CommitTrial(database, parsimony: Compared());
         var replacement = FakeParser.Copy(Path.Combine(_root, "parser-two"));
         using (var append = new FileStream(replacement, FileMode.Append)) append.WriteByte(2);
 
@@ -303,150 +218,6 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
         Assert.Equal(ProposalParsimonyState.Stale, status.State);
         Assert.Equal([ProposalParsimonyStaleReason.ParserChanged], status.Stale!.Reasons);
         Assert.NotEqual(status.Stale.ReportKey, status.Stale.CurrentKey);
-    }
-
-    [Fact]
-    public void ANewerTrialOfAnEditedProposalMakesTheOlderRunStaleForTheProposal()
-    {
-        using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            Finish(new JobRepository(database), job, JobStatus.Completed, Response(job));
-            _ = CommitTrial(database, ProposalJson("an edited gloss"));
-        }
-
-        var status = Read(_parser);
-
-        Assert.Equal(ProposalParsimonyState.Stale, status.State);
-        Assert.Equal([ProposalParsimonyStaleReason.ProposalChanged], status.Stale!.Reasons);
-    }
-
-    [Fact]
-    public void ANewerFailedTrialSupersedesTheEvidenceForAnOlderParsimonyRun()
-    {
-        using var database = OpenDatabase();
-        var earlier = CommitTrial(database);
-        var job = QueueParsimony(database, earlier);
-        var jobs = new JobRepository(database);
-        Finish(jobs, job, JobStatus.Completed, Response(job));
-        const string failed = "job/newer-failed";
-        jobs.RecordInterrupted(failed, _projectKey, "trial", earlier.InputJson, "{}",
-            "2026-12-01T00:00:00Z", JobStatus.Failed);
-
-        var status = Read(_parser);
-
-        Assert.Equal(failed, status.TrialJobId);
-        Assert.Equal(ProposalParsimonyState.Stale, status.State);
-    }
-
-    [Theory]
-    [InlineData(JobStatus.Failed, JobFailureCategory.Infrastructure, "PanGloss exceeded the wall-clock time limit.",
-        ProposalParsimonyFailureCategory.TimedOut, false)]
-    [InlineData(JobStatus.Failed, JobFailureCategory.Infrastructure,
-        "pangloss facts did not finish within 10 minutes and was stopped.",
-        ProposalParsimonyFailureCategory.TimedOut, false)]
-    [InlineData(JobStatus.Failed, JobFailureCategory.Infrastructure, "PanGloss changed during the comparison.",
-        ProposalParsimonyFailureCategory.ParserUnavailable, true)]
-    [InlineData(JobStatus.Failed, JobFailureCategory.ParserRefusal, "The facts were refused.",
-        ProposalParsimonyFailureCategory.FactsFailed, true)]
-    [InlineData(JobStatus.Failed, JobFailureCategory.Semantic, "The Dry Run did not reproduce.",
-        ProposalParsimonyFailureCategory.EvidenceFailed, true)]
-    [InlineData(JobStatus.Cancelled, JobFailureCategory.Cancellation, null, ProposalParsimonyFailureCategory.Cancelled,
-        true)]
-    [InlineData(JobStatus.Failed, JobFailureCategory.Unknown, "boom", ProposalParsimonyFailureCategory.Internal, true)]
-    public void AFailedRunReadsAsOneClosedCategoryAndLeavesTheTrialOutOfIt(JobStatus ending,
-        JobFailureCategory category, string? detail, ProposalParsimonyFailureCategory expected, bool retryable)
-    {
-        JobRecord trial;
-        using (var database = OpenDatabase())
-        {
-            trial = CommitTrial(database);
-            var job = QueueParsimony(database, trial);
-            Finish(new JobRepository(database), job, ending, detail is null ? null : JsonSerializer.Serialize(new { detail }),
-                category);
-        }
-
-        var status = Read(_parser);
-
-        Assert.Equal(ProposalParsimonyState.Failed, status.State);
-        Assert.Equal(expected, status.Failure!.Category);
-        Assert.Equal(retryable, status.Failure.Retryable);
-        using var after = OpenDatabase();
-        Assert.Equal(trial, new JobRepository(after).Get(trial.JobId));
-    }
-
-    private const string RealTimeout = "pangloss facts did not finish within 10 minutes and was stopped.";
-
-    [Fact]
-    public void ATimedOutRunStopsLaterTrialsOfAnyProposalFromQueuingAnotherOnTheSameBaselineAndParser()
-    {
-        var other = CanonicalId.Mint("proposal/").Value;
-        using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            Finish(new JobRepository(database), job, JobStatus.Failed, JsonSerializer.Serialize(new { detail = RealTimeout }),
-                JobFailureCategory.Infrastructure);
-            var rerun = CommitTrial(database);
-            var second = CommitTrial(database, ProposalJson("b", other));
-
-            Assert.Null(ParsimonyAutoRun.Enqueue(database, rerun, _token, retryFailed: true));
-            Assert.Null(ParsimonyAutoRun.Enqueue(database, second, _token, retryFailed: true));
-        }
-
-        var status = Read(_parser, other);
-
-        Assert.Equal(ProposalParsimonyState.Failed, status.State);
-        Assert.Equal("status-skipped-timeout", status.StateReason!.Code);
-        Assert.Equal(ProposalParsimonyFailureCategory.TimedOut, status.Failure!.Category);
-        Assert.False(status.Failure.Retryable);
-        using var after = OpenDatabase();
-        Assert.Single(new JobRepository(after).ListByProjectAndKind(_projectKey, ParsimonyCandidateEvidenceBuilder.JobKind));
-    }
-
-    [Fact]
-    public void ANewParserOrANewBaselineClearsTheTimeoutSkip()
-    {
-        using var database = OpenDatabase();
-        var job = QueueParsimony(database, CommitTrial(database));
-        Finish(new JobRepository(database), job, JobStatus.Failed, JsonSerializer.Serialize(new { detail = RealTimeout }),
-            JobFailureCategory.Infrastructure);
-        var newBaseline = new BaselineToken("project", "sha256:" + new string('7', 64), "projection-v1",
-            "2026-10-06T00:00:00Z", "sha256:" + new string('6', 64));
-        var onNewBaseline = CommitTrial(database, token: newBaseline);
-
-        Assert.NotNull(ParsimonyAutoRun.Enqueue(database, onNewBaseline, newBaseline, retryFailed: true));
-        var inputs = ParsimonyAutoInputs.For(onNewBaseline.InputJson, _token);
-        Assert.NotNull(ParsimonyAutoRun.TimedOutBefore(database, _projectKey, inputs.Baseline, inputs.Parser));
-        Assert.Null(ParsimonyAutoRun.TimedOutBefore(database, _projectKey, inputs.Baseline, "another-parser"));
-    }
-
-    [Fact]
-    public void ASweepAfterAnUpgradeQueuesAtMostFiveRuns()
-    {
-        using var database = OpenDatabase();
-        for (var i = 0; i < 7; i++)
-        {
-            var id = CanonicalId.Mint("proposal/").Value;
-            _ = CommitTrial(database, ProposalJson("g" + i, id), publish: true);
-        }
-
-        var queued = ParsimonyAutoRun.Reconcile(database, _projectKey, _token, DateTimeOffset.UtcNow);
-
-        Assert.Equal(5, queued.Count);
-    }
-
-    [Fact]
-    public void AReadyRunSaysWhichChangesItDoesNotCheck()
-    {
-        using (var database = OpenDatabase())
-        {
-            var job = QueueParsimony(database, CommitTrial(database));
-            Finish(new JobRepository(database), job, JobStatus.Completed, Response(job));
-        }
-
-        var status = Read(_parser);
-
-        Assert.Equal("status-freshness-partial", status.StateReason!.Code);
     }
 
     [Fact]
@@ -469,30 +240,4 @@ public sealed class ProposalParsimonyStatusTests : IDisposable
 
         Assert.False(read.Succeeded);
     }
-
-    [Fact]
-    public void EachInputFlipsExactlyItsOwnStaleReason()
-    {
-        var proposal = ProposalJson();
-        var baseline = ParsimonyAutoInputs.For(TrialInput(proposal), _token);
-        var other = new BaselineToken("project", "sha256:" + new string('9', 64), "projection-v1",
-            "2026-10-05T00:00:00Z", "sha256:" + new string('8', 64));
-        (string Name, ParsimonyAutoInputs Changed, ProposalParsimonyStaleReason Reason)[] table =
-        [
-            ("baseline", ParsimonyAutoInputs.For(TrialInput(proposal), other), ProposalParsimonyStaleReason.BaselineChanged),
-            ("proposal", baseline with { Proposal = "other" }, ProposalParsimonyStaleReason.ProposalChanged),
-            ("prerequisites", baseline with { Prerequisites = "other" }, ProposalParsimonyStaleReason.PrerequisiteChanged),
-            ("parser", baseline with { Parser = "other" }, ProposalParsimonyStaleReason.ParserChanged),
-            ("schema", baseline with { Schema = "other" }, ProposalParsimonyStaleReason.SchemaChanged),
-            ("measures", baseline with { Measures = "other" }, ProposalParsimonyStaleReason.MeasuresChanged),
-        ];
-
-        foreach (var (name, changed, reason) in table)
-            Assert.True(new[] { reason }.SequenceEqual(ProposalParsimonyStatusCommand.Differences(baseline, changed)),
-                name);
-        Assert.Empty(ProposalParsimonyStatusCommand.Differences(baseline, baseline));
-    }
-
-    private string TrialInput(string proposalJson) => JsonSerializer.Serialize(
-        new TrialJobInput(proposalJson, null, ["word"], false, []), Options);
 }

@@ -3039,145 +3039,79 @@ public sealed class TrialJobHandlerTests : IDisposable
     private JobRecord[] CandidateJobs() => _jobs.ListByProjectAndKind(ProjectWorkspaceKey.Compute(_project),
         ParsimonyCandidateEvidenceBuilder.JobKind).ToArray();
 
-    private (TrialJobHandler Handler, CanonicalId ProposalId, string ProposalJson, ProjectLaneRegistry Lanes)
-        AutoParsimonyHandler(Action<ClaimedJob, BaselineToken>? afterCommit = null)
+    private (TrialJobHandler Handler, CanonicalId ProposalId, string ProposalJson, ProjectLaneRegistry Lanes,
+        PanGlossInvoker Invoker) ParsimonyHandler(string parserPath)
     {
         var lanes = new ProjectLaneRegistry(_ => _token);
         var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness]));
-        handler.AfterCommit = afterCommit ?? ((claim, baseline) =>
-            ParsimonyAutoRun.Enqueue(_database, claim.Job, baseline, retryFailed: true));
+        var invoker = new PanGlossInvoker(parserPath);
+        handler.Parsimony = new TrialParsimonyRun(invoker, parserPath);
         var proposalId = CanonicalId.Mint("proposal/");
-        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "auto parsimony text");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "trial parsimony text");
         SaveCommittedProposal(proposalId, proposalJson);
-        return (handler, proposalId, proposalJson, lanes);
+        return (handler, proposalId, proposalJson, lanes, invoker);
+    }
+
+    private static TrialParsimony? StoredParsimony(JobRecord trial)
+    {
+        using var result = JsonDocument.Parse(trial.ResultJson!);
+        return result.RootElement.TryGetProperty("parsimony", out var block)
+            ? block.Deserialize<TrialParsimony>(SIL.Motif.Contract.MotifJson.CreateOptions()) : null;
     }
 
     [Fact]
-    public void ACommittedTrialQueuesOneGrammarParsimonyJobAfterItsCommit()
+    public void ATrialStoresItsParsimonyComparisonAndQueuesNoParsimonyJob()
     {
-        var (handler, _, proposalJson, lanes) = AutoParsimonyHandler();
+        var (handler, _, proposalJson, lanes, invoker) = ParsimonyHandler(FakeParser.ExecutablePath);
         using var keepLanes = lanes;
+        using var keepInvoker = invoker;
+
         var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));
 
         Assert.Equal(JobStatus.Completed, trial.Status);
-        var queued = Assert.Single(CandidateJobs());
-        Assert.Equal(JobStatus.Queued, queued.Status);
-        var input = ParsimonyCandidateJobInput.Parse(queued.InputJson);
-        Assert.Equal(trial.JobId, input.DryRunJobId);
-        Assert.Equal(ParsimonyAdmission.MeasureIdsFor(ParsimonyGroupRequest.Grammar), input.RunMeasureIds);
-        Assert.Equal(ParsimonyEvidenceScopeKind.ProjectApproved, input.ScopeBinding!.Kind);
-        Assert.Equal(ParsimonyAutoInputs.For(trial.InputJson, _token),
-            ParsimonyAutoInputs.FromKey(input.InputsKey));
-        Assert.True(string.CompareOrdinal(queued.CreatedUtc, trial.CreatedUtc) >= 0);
+        Assert.Empty(CandidateJobs());
+        var compared = StoredParsimony(trial)!;
+        Assert.Null(compared.NotAvailableReason);
+        Assert.Equal(ParsimonyWarningLimits.Defaults.Keys, compared.Checks.Select(check => check.MeasureId));
+        var baseline = _baselines.GetCurrentPublished(ProjectWorkspaceKey.Compute(_project))!;
+        Assert.NotNull(BaselineParsimonyFile.Read(baseline.FwDataPath, baseline.Token, FakeParser.ExecutablePath));
+        using var connection = _database.OpenConnection();
+        using var read = connection.BeginTransaction();
+        Assert.Equal(trial.JobId, QuerySnapshotStore.ReadIdentity(connection, read)?.TrialId);
     }
 
     [Fact]
-    public void AParsimonyEnqueueThatThrowsLeavesTheTrialCompletedWithItsAssessments()
+    public void AParsimonyRunThatFailsIsNotAvailableAndTheTrialCompletes()
     {
-        var (handler, proposalId, proposalJson, lanes) = AutoParsimonyHandler((_, _) =>
-            throw new InvalidOperationException("queue unavailable"));
+        var (handler, proposalId, proposalJson, lanes, invoker) =
+            ParsimonyHandler(Path.Combine(TestTempDirectory.RunRoot, "no-parser"));
         using var keepLanes = lanes;
+        using var keepInvoker = invoker;
+
         var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));
 
         Assert.Equal(JobStatus.Completed, trial.Status);
         Assert.NotEmpty(_assessments.ListByProposal(proposalId));
-        Assert.Empty(CandidateJobs());
-    }
-
-    [Fact]
-    public void ATrialRunAgainForTheSameInputsKeepsOneParsimonyJob()
-    {
-        var (handler, _, proposalJson, lanes) = AutoParsimonyHandler();
-        using var keepLanes = lanes;
-        _ = RunAndFinish(handler, CreateTrialJob(proposalJson));
-        _ = RunAndFinish(handler, CreateTrialJob(proposalJson, createdUtc: "2026-08-29T00:05:00Z"));
-
-        Assert.Single(CandidateJobs());
-    }
-
-    [Fact]
-    public void RepeatedTrialsKeepRetainedRowsWhenEvidenceEnqueueFailsOrIsSkipped()
-    {
-        using (var connection = _database.OpenConnection())
-        using (var transaction = connection.BeginTransaction())
-        {
-            QuerySnapshotStore.Replace(connection, transaction, new("earlier", "grammar", "retained", "ws",
-                new QueryFactsReader.Snapshot([new QueryForm("form", "a", "a", "lexeme", "e", "", "", [], [])], [], 0)));
-            transaction.Commit();
-        }
-        var (handler, _, proposalJson, lanes) = AutoParsimonyHandler((_, _) =>
-            throw new InvalidOperationException("follow-on failed"));
-        using var keepLanes = lanes;
-        Assert.Equal(JobStatus.Completed, RunAndFinish(handler, CreateTrialJob(proposalJson)).Status);
-        handler.AfterCommit = (_, _) => { };
-        Assert.Equal(JobStatus.Completed, RunAndFinish(handler,
-            CreateTrialJob(proposalJson, createdUtc: "2026-08-29T00:05:00Z")).Status);
-        using var readConnection = _database.OpenConnection();
-        using var read = readConnection.BeginTransaction();
-        Assert.Equal(("earlier", "retained"), QuerySnapshotStore.ReadIdentity(readConnection, read));
-    }
-
-    [Theory]
-    [InlineData(JobStatus.Failed)]
-    [InlineData(JobStatus.Cancelled)]
-    [InlineData(JobStatus.StoppedByBudget)]
-    public void AParsimonyJobThatEndsBadlyLeavesTheTrialAndItsAssessmentsAsTheyWere(JobStatus ending)
-    {
-        var (handler, proposalId, proposalJson, lanes) = AutoParsimonyHandler();
-        using var keepLanes = lanes;
-        var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));
-        var assessmentsBefore = JsonSerializer.Serialize(_assessments.ListByProposal(proposalId));
-        var queued = Assert.Single(CandidateJobs());
-        var claimed = new JobClaims(_database).Claim(queued.ProjectKey, "parsimony-runner",
-            DateTimeOffset.UtcNow.ToString("O"), TimeSpan.FromMinutes(5))!;
-        Assert.Equal(queued.JobId, claimed.JobId);
-
-        new ClaimedJob(_jobs, claimed).Transition(ending, ending == JobStatus.Failed
-            ? JobFailureCategory.Unknown : ending == JobStatus.Cancelled ? JobFailureCategory.Cancellation
-            : JobFailureCategory.None, "{\"detail\":\"timed out\"}");
-
-        var after = _jobs.Get(trial.JobId)!;
-        Assert.Equal(trial, after);
-        Assert.Equal(assessmentsBefore, JsonSerializer.Serialize(_assessments.ListByProposal(proposalId)));
-        Assert.Equal(ending, _jobs.Get(queued.JobId)!.Status);
+        var compared = StoredParsimony(trial)!;
+        Assert.NotNull(compared.NotAvailableReason);
+        Assert.Empty(compared.Checks);
+        Assert.Contains("not available", Assert.Single(compared.Warnings), StringComparison.Ordinal);
     }
 
     [Fact]
     public void AParseQueuedLaterIsClaimedBeforeAQueuedParsimonyJob()
     {
-        var (handler, _, proposalJson, lanes) = AutoParsimonyHandler();
-        using var keepLanes = lanes;
-        _ = RunAndFinish(handler, CreateTrialJob(proposalJson));
-        var parsimony = Assert.Single(CandidateJobs());
-        var later = _jobs.Create(Guid.NewGuid().ToString("N"), parsimony.ProjectKey, "parsimony-report",
+        var project = ProjectWorkspaceKey.Compute(_project);
+        var parsimony = _jobs.Create(Guid.NewGuid().ToString("N"), project, ParsimonyCandidateEvidenceBuilder.JobKind,
+            "{}", "2026-08-29T00:00:00Z");
+        var later = _jobs.Create(Guid.NewGuid().ToString("N"), project, "parsimony-report",
             "{\"measureId\":\"all\",\"scopeBinding\":null}", "2099-01-01T00:00:00Z");
 
         var claims = new JobClaims(_database);
         var now = DateTimeOffset.UtcNow.ToString("O");
-        Assert.Equal(later.JobId, claims.PeekHead(parsimony.ProjectKey, now)!.Value.JobId);
-        Assert.Equal(later.JobId, claims.Claim(parsimony.ProjectKey, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
-        Assert.Equal(parsimony.JobId, claims.Claim(parsimony.ProjectKey, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
-    }
-
-    [Fact]
-    public void ASweepQueuesTheJobAMissedEnqueueLeftOutOnceAndOnlyForTheCurrentBaseline()
-    {
-        var (handler, _, proposalJson, lanes) = AutoParsimonyHandler((_, _) => { });
-        using var keepLanes = lanes;
-        var trial = RunAndFinish(handler, CreateTrialJob(proposalJson));
-        Assert.Empty(CandidateJobs());
-        var key = ProjectWorkspaceKey.Compute(_project);
-        var swept = DateTimeOffset.Parse(trial.UpdatedUtc).AddHours(1);
-
-        var other = new BaselineToken("live-project-identity", "sha256:" + new string('c', 64), "1",
-            "2026-08-29T00:00:00Z", "sha256:" + new string('d', 64));
-        Assert.Empty(ParsimonyAutoRun.Reconcile(_database, key, other, swept));
-        var queued = ParsimonyAutoRun.Reconcile(_database, key, _token, swept);
-        var again = ParsimonyAutoRun.Reconcile(_database, key, _token, swept);
-
-        Assert.Single(queued);
-        Assert.Empty(again);
-        Assert.Equal(trial.JobId, ParsimonyCandidateJobInput.Parse(Assert.Single(CandidateJobs()).InputJson).DryRunJobId);
+        Assert.Equal(later.JobId, claims.PeekHead(project, now)!.Value.JobId);
+        Assert.Equal(later.JobId, claims.Claim(project, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
+        Assert.Equal(parsimony.JobId, claims.Claim(project, "runner", now, TimeSpan.FromMinutes(1))!.JobId);
     }
 
     private JobRecord RunAndFinish(TrialJobHandler handler, JobRecord job)

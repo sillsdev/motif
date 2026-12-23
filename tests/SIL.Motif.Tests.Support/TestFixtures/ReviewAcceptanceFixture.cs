@@ -15,9 +15,9 @@ using SIL.Motif.Contract.Parsimony;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
-using SIL.Motif.Worker.Parsimony;
 using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 
@@ -134,34 +134,17 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             var publisher = new TrialReviewPublisher(database);
             var firstId = publisher.PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult();
             var first = new ReviewReportRepository(database).ReadManifest(firstId)!.Summary;
-            var jobs = new JobRepository(database);
-            var candidateId = ParsimonyAutoRun.Enqueue(database, jobs.Get(job)!, baseline, false)!;
-            var candidateInput = ParsimonyCandidateJobInput.Parse(jobs.Get(candidateId)!.InputJson);
-            var artifactDigest = new string('4', 64);
-            ParsimonyReportResponse MakeReport(string side, string measure) => new("report/" + side + measure,
-                new ParsimonyReportInputs("bundle/" + side, baseline, side, side == "candidate" ? "identity" : null,
-                    "model", new ParsimonyArtifactDigest(1, artifactDigest), new ParsimonyArtifactDigest(1, artifactDigest), null, null, []),
-                side == "candidate" ? [new ParsimonyFinding("finding/one", measure, ParsimonyAxis.Parsimony,
-                    ParsimonyTier.Static, new ParsimonyFindingAttachment(ParsimonyAttachmentKind.Project, "project"), null,
-                    new ParsimonyMeasureNumber(1, 1, "items"),
-                    new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.RankedOnly, null, "threshold/v1"),
-                    "sha256:" + artifactDigest, [], "guide:measure", [], ParsimonyVerification.NotRun)] : [], "text")
-            {
-                AssessmentIds = [], Notes = [],
-                MeasureRuns = [new ParsimonyMeasureRun(measure, ParsimonyMeasureStatus.Computed, 10, 1, "items", null, null, null)],
-            };
-            var pairs = candidateInput.RunMeasureIds.Select(measure => new ParsimonyCandidateMeasureResult(measure,
-                MakeReport("baseline", measure), MakeReport("candidate", measure), [])).ToArray();
-            var binding = new ParsimonyCandidateBinding("identity", baseline, job, Proposal, first.Pins.IntentDigest,
-                "sha256:c", [], "sha256:e", "sha256:a", "sha256:s", "sha256:t", "sha256:j");
-            var parsimony = new ParsimonyCandidateEvidenceResponse(1, pairs[0].MeasureId, binding,
-                pairs[0].Before, pairs[0].After, [], new ParsimonyApprovedAnalysisPreservation("preserved", 0, 0, []), pairs.Skip(1).ToArray());
+            var parsimony = new TrialParsimony(null, ParsimonyAdmission.MeasureIdsFor(ParsimonyGroupRequest.Grammar).Select(measure =>
+                new TrialParsimonyCheck(measure, "items", "Static", ParsimonyMeasureStatus.Computed, 0, 1, 3, false,
+                    null, [new TrialParsimonyFinding("finding/one", "sha256:" + new string('4', 64))], [], [], []))
+                .ToArray(), []);
             using (var connection = database.OpenConnection())
             using (var command = connection.CreateCommand())
             {
-                command.CommandText = "UPDATE Jobs SET Status='completed', ArchivedUtc=UpdatedUtc, ResultJson=$result WHERE JobId=$id;";
-                command.Parameters.AddWithValue("$result", JsonSerializer.Serialize(parsimony, MotifJson.CreateOptions()));
-                command.Parameters.AddWithValue("$id", candidateId);
+                command.CommandText = "UPDATE Jobs SET ResultJson=$result WHERE JobId=$id;";
+                command.Parameters.AddWithValue("$result",
+                    JsonSerializer.Serialize(new { parsimony }, MotifJson.CreateOptions()));
+                command.Parameters.AddWithValue("$id", job);
                 command.ExecuteNonQuery();
             }
             return CommandOutcome<string>.Success(publisher.PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult().Value);

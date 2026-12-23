@@ -432,6 +432,20 @@ public sealed class ParsimonyCandidateEvidenceTests : IDisposable
             SIL.Motif.Contract.MotifJson.CreateOptions())).RunMeasureIds);
     }
 
+    [Fact]
+    public void AnInputStoredByAnEarlierAutomaticRunStillReads()
+    {
+        var json = System.Text.Json.Nodes.JsonNode.Parse(JsonSerializer.Serialize(
+            new ParsimonyCandidateJobInput(ParsimonyCandidateJobInput.CurrentSchemaVersion, "job/x", "P-adhoc-duplicate",
+                new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null)),
+            SIL.Motif.Contract.MotifJson.CreateOptions()))!.AsObject();
+        json["inputsKey"] = "{}";
+        Assert.Equal("job/x", ParsimonyCandidateJobInput.Parse(json.ToJsonString()).DryRunJobId);
+
+        json["unknown"] = "x";
+        Assert.Throws<InvalidDataException>(() => ParsimonyCandidateJobInput.Parse(json.ToJsonString()));
+    }
+
     private async Task RunBaselineReportAsync(PanGlossInvoker invoker, string parserPath, ParsimonyScopeBinding scope,
         IReadOnlyList<string>? groupMeasureIds)
     {
