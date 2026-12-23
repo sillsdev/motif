@@ -645,6 +645,7 @@ function Get-MotifNewestSourceTicks {
     return $newest
 }
 
+# Records the compile's source set so -SkipBuild sees a source deleted or renamed since.
 function Write-MotifSourceSet {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string] $RepoRoot)

@@ -13,7 +13,8 @@
 **Use them every time.** `./build.ps1` runs the comment gate before it compiles, so a violation fails
 in seconds rather than surviving until someone remembers to look. A bare `dotnet build` skips that
 gate entirely, which is how the rules below decay into suggestions. `./test.ps1` runs the build gate
-first, so one green run means clean comments, a clean compile, and a passing suite.
+first, so one green run means clean comments, a compile without errors, and passing tests. A local Debug build
+runs no analyzers; CI's `linux-build` job runs all of them as errors, and `MOTIF_ANALYZERS=1` runs them locally.
 
 In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
