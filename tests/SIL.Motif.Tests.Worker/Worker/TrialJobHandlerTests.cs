@@ -580,7 +580,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.True(completed.DryRunPublished);
         Assert.Equal(1, _loader.LoadScratchCacheCount);
         // The job queued no build, so the one in its result is the runner's own.
-        Assert.Equal(TrialBuildIdentity.Running(PanGlossExecutable.TryLocate()), TrialBuildIdentity.MadeBy(completed.ResultJson));
+        Assert.Equal(TrialBuildIdentity.Running(ParserPath), TrialBuildIdentity.MadeBy(completed.ResultJson));
     }
 
     [Fact]
@@ -3186,6 +3186,8 @@ public sealed class TrialJobHandlerTests : IDisposable
         return _jobs.Get(job.JobId)!;
     }
 
+    private static string ParserPath => PanGlossExecutable.TryLocate() ?? FakeParser.ExecutablePath;
+
     private TrialJobHandler BuildHandler(ProjectLaneRegistry lanes, IAssessor assessor,
         Func<LcmCache?, CancellationToken, Task<string>>? prepareForAssessment = null,
         IProjectConfigurationReader? configuration = null,
@@ -3208,7 +3210,7 @@ public sealed class TrialJobHandlerTests : IDisposable
             },
             (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)),
             prepareForAssessment ?? DefaultPrepareForAssessment, workerRoot ?? _root,
-            PanGlossExecutable.TryLocate() ?? FakeParser.ExecutablePath, grammarHealth,
+            ParserPath, grammarHealth,
             baselineCheckIdentity: baselineCheckIdentity);
     }
 
