@@ -9,7 +9,7 @@ namespace SIL.TextEditing
     public sealed class Paragraph : IBagOwner
     {
         /// <summary>The host's opaque key for this paragraph (in FieldWorks the StTxtPara GUID); null until the host assigns one.
-        /// The field never interprets it: it only moves it by the split and join rules of <see cref="DocumentEditor"/>.</summary>
+        /// The field never interprets it: it only moves it by the split and join rules of its editor.</summary>
         public object? Key { get; set; }
         string _style = string.Empty;
         public string Style
@@ -85,17 +85,7 @@ namespace SIL.TextEditing
 
         static long NextStamp() => System.Threading.Interlocked.Increment(ref s_stamps);
 
-        // A field that shows this paragraph hears of every change (RichTextField, issue 101); nothing else listens.
-        Action<Paragraph>? _watchers;
-
-        internal void Watch(Action<Paragraph> watcher) => _watchers += watcher;
-        internal void Unwatch(Action<Paragraph> watcher) => _watchers -= watcher;
-
-        void Touch()
-        {
-            System.Threading.Interlocked.Exchange(ref _stamp, NextStamp());
-            _watchers?.Invoke(this);
-        }
+        void Touch() => System.Threading.Interlocked.Exchange(ref _stamp, NextStamp());
 
         /// <summary>A number that is different whenever something the field draws or checks of this paragraph has changed: a run added,
         /// removed or replaced, a run's text, writing system, object data or property bag replaced or changed in place

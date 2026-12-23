@@ -216,7 +216,7 @@ namespace SIL.TextEditing.Markdown
         public string? Code { get => _code; set => _code = value; }
 
         /// <summary>The recogniser (ADR 0033) for these names: which paragraphs are headings, list items and table rows (the table styles when the host names them), and
-        /// <see cref="Normal"/> as the style a flattened block gets. A host gives it to <c>RichTextField.BlockRecognizer</c> so that pasted Markdown is recognised by the
+        /// <see cref="Normal"/> as the style a flattened block gets. A host recognises pasted Markdown with it by the
         /// names it was read with, and the record reader uses it to find the blocks a field does not allow.</summary>
         public IBlockRecognizer ToBlockRecognizer() => new StyleBlockRecognizer(
             new[] { Heading1, Heading2, Heading3 }, new[] { BulletedList, NumberedList },

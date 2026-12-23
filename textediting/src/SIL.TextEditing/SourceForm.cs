@@ -28,7 +28,7 @@ namespace SIL.TextEditing
 
     /// <summary>A source form that can tell cheaply that two paragraphs are not equivalent, so a return from source mode compares a long text's paragraphs
     /// in a few steps each rather than pair by pair (ADR 0035). Optional: a form without it is compared pair by pair, up to
-    /// <see cref="DocumentEditor.PairwiseComparisonBudget"/> comparisons, and beyond that gives keys by position.</summary>
+    /// a fixed number of comparisons, and beyond that gives keys by position.</summary>
     public interface ISourceFormFingerprint
     {
         /// <summary>A string that is the same for any two paragraphs <see cref="ISourceForm.AreEquivalent"/> accepts; paragraphs that are not equivalent
@@ -59,25 +59,5 @@ namespace SIL.TextEditing
     {
         /// <summary>Text that stays in the source so nothing is hidden but is drawn muted: a link's <c>{guid=…}</c> attributes (ADR 0035, decision 3).</summary>
         public const string Muted = "muted";
-    }
-
-    /// <summary>The language service of a source view: every analysis is one <see cref="ISourceForm.Read"/>, so the findings shown are exactly the ones that
-    /// decide whether the field can leave source mode.</summary>
-    public sealed class SourceFormLanguageService : TextLanguageService
-    {
-        readonly ISourceForm _form;
-        readonly bool _singleParagraph;
-
-        public SourceFormLanguageService(ISourceForm form, bool singleParagraph)
-        {
-            _form = form ?? throw new ArgumentNullException(nameof(form));
-            _singleParagraph = singleParagraph;
-        }
-
-        protected override LanguageAnalysis Analyze(string text)
-        {
-            var reading = _form.Read(text, _singleParagraph);
-            return new LanguageAnalysis(reading.Tokens, reading.Diagnostics);
-        }
     }
 }

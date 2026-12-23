@@ -8,7 +8,7 @@ namespace SIL.TextEditing
     // The language-service hook (ADR 0030, owner decision Q58): what a host tells a field about the meaning of its text, so a box
     // whose text is a notation (a phonological environment, a morph-breakdown line) can highlight it, mark what is wrong, complete it and
     // explain it. It is shaped like the spell-check host (ADR 0020) and its data is shaped like the Language Server Protocol's, so a VS Code
-    // adapter can wrap it later and an agent's findings can come from the same place. Nothing here knows Avalonia or liblcm.
+    // adapter can wrap it later and an agent's findings can come from the same place. Nothing here knows a user interface or liblcm.
 
     /// <summary>A place in the text a service is given, as the Language Server Protocol counts: a zero-based <see cref="Line"/> and a
     /// zero-based <see cref="Character"/>, in UTF-16 code units, on that line. The text a field gives its service is one paragraph, so the
@@ -130,7 +130,7 @@ namespace SIL.TextEditing
         Warning = 2,
         /// <summary>Drawn grey.</summary>
         Information = 3,
-        /// <summary>Not drawn; the field still reports it (<c>RichTextField.LanguageDiagnostics</c>).</summary>
+        /// <summary>Not drawn; the field still reports it.</summary>
         Hint = 4,
     }
 
@@ -323,8 +323,7 @@ namespace SIL.TextEditing
     /// spell checker (ADR 0020) the field asks it when it is idle and applies an answer only to the text it was asked about, so every
     /// answer that can take time is a task; an in-process service answers with a task that is already done, and a host whose service lives in
     /// another process (Motif's backend) answers when it can. A call may begin on the field's thread; a service that is slow does its work
-    /// elsewhere. A task that is cancelled, or that fails, gives no answer: the field then keeps what it had and, when it failed, tells the host
-    /// (<c>RichTextField.LanguageServiceFailed</c>). The text is the field's one paragraph; embedded objects are in it as U+FFFC.
+    /// elsewhere. A task that is cancelled, or that fails, gives no answer: the field then keeps what it had and, when it failed, tells the host The text is the field's one paragraph; embedded objects are in it as U+FFFC.
     /// <see cref="TextLanguageService"/> is a base class that makes the common case a few overrides.</summary>
     public interface ITextLanguageService
     {
@@ -375,18 +374,5 @@ namespace SIL.TextEditing
         public event EventHandler? Changed;
 
         public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    /// <summary>A <see cref="TextLanguageService"/> whose work is done on the thread pool, off the field's thread: for a notation whose analysis takes long enough to be
-    /// felt between keystrokes. The overrides are called on a worker thread, possibly several at once, so they must not touch the UI and must be thread-safe; the field
-    /// applies the answers on its own thread, only to the text asked about, as for any service.</summary>
-    public abstract class BackgroundTextLanguageService : TextLanguageService
-    {
-        public override Task<LanguageAnalysis> AnalyzeAsync(string text, CancellationToken cancellation) => Task.Run(() => Analyze(text), cancellation);
-
-        public override Task<IReadOnlyList<CompletionItem>> CompleteAsync(string text, LanguagePosition position, CompletionTriggerKind trigger, CancellationToken cancellation) =>
-            Task.Run(() => Complete(text, position, trigger), cancellation);
-
-        public override Task<LanguageHover?> HoverAsync(string text, LanguagePosition position, CancellationToken cancellation) => Task.Run(() => Hover(text, position), cancellation);
     }
 }
