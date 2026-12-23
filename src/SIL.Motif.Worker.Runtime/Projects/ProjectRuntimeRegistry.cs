@@ -134,6 +134,26 @@ public sealed class ProjectRuntimeRegistry : IDisposable
         return opened;
     }
 
+    /// <summary>
+    /// Gets or opens a runtime that already holds an operation lease, so no release on another thread can dispose
+    /// it between the two.
+    /// </summary>
+    internal ProjectRuntime GetOrOpenHeld(ProjectLocator project, CancellationToken cancellationToken,
+        out IDisposable operation)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var runtime = GetOrOpen(project);
+            lock (_lifecycles[runtime.WorkspaceKey])
+            {
+                if (!TryGet(runtime.WorkspaceKey, out var current) || !ReferenceEquals(current, runtime)) continue;
+                operation = runtime.AcquireOperationAsync(cancellationToken).GetAwaiter().GetResult();
+                return runtime;
+            }
+        }
+    }
+
     /// <summary>The most runtimes kept open at once; past it the oldest idle ones are released.</summary>
     internal const int MaxOpenRuntimes = 8;
 

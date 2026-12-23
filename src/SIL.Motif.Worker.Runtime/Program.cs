@@ -47,7 +47,6 @@ internal static class WorkerRuntime
     // Only needs to outlast an exiting owner's own teardown (sub-second); the idle timeout is minutes.
     private static readonly TimeSpan OwnershipRetryWindow = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan OwnershipRetryPoll = TimeSpan.FromMilliseconds(50);
-    private static int _trialScratchSweepComplete;
 
     private static void Warn(string line) => InvocationOutput.Notice(NoticeKinds.Warning, line);
 
@@ -223,14 +222,13 @@ internal static class WorkerRuntime
         public void Dispose() => Lease.Dispose();
     }
 
-    // Opens a Known project's store under an operation lease, so release cannot dispose it mid-compaction.
+    // Opens a Known project's store under an operation lease, so release cannot dispose it while it is in use.
     internal static CompactionHold? OpenForCompaction(Projects.ProjectRuntimeRegistry runtimes,
         KnownProjectRecord known, CancellationToken cancellationToken)
     {
         if (!File.Exists(known.FullFwDataPath)) return null;
         var project = new ProjectLocator(known.FullFwDataPath, Path.GetFileNameWithoutExtension(known.FullFwDataPath));
-        var runtime = runtimes.GetOrOpen(project);
-        var operation = runtime.AcquireOperationAsync(cancellationToken).GetAwaiter().GetResult();
+        var runtime = runtimes.GetOrOpenHeld(project, cancellationToken, out var operation);
         return new CompactionHold(runtime.Database, new ActionDisposable(() =>
         {
             operation.Dispose();
@@ -511,6 +509,9 @@ internal static class WorkerRuntime
     {
         private readonly object _gate = new();
 
+        /// Set once this runner's Trial scratch cleanup has read every Known project.
+        public bool TrialScratchSwept { get; set; }
+
         // Busy until the first sweep says otherwise: a slow first sweep must not let the idle timer expire unseen.
         private bool _hasActiveWork = true;
         private bool _sweeping;
@@ -741,8 +742,9 @@ internal static class WorkerRuntime
         var handoverCreated = "";
         var workerParserKey = ParserIdentity.KeyOf(options.ParserPath);
         var allKnownProjectsOpened = true;
-        foreach (var known in activity.KnownProjects(knownProjects.StorePath,
-                     () => FromMachineDatabase(() => knownProjects.List())))
+        var knownProjectList = activity.KnownProjects(knownProjects.StorePath,
+            () => FromMachineDatabase(() => knownProjects.List()));
+        foreach (var known in knownProjectList)
         {
             if (!File.Exists(known.FullFwDataPath))
             {
@@ -788,14 +790,17 @@ internal static class WorkerRuntime
                     else if (!(pin is not null && TryFailUnavailable(runtime, job, pin)))
                         unresolved = true;
                 }
-                if (active.Count - foreignJobs.Count != 0 || unresolved)
+                var runnable = active.Count - foreignJobs.Count != 0;
+                if (runnable || unresolved)
                     hasActiveWork = true;
                 else if (startable != 0)
                     yieldToOtherParser = true;
                 else
                     runtime.Jobs.PurgeArchived(ArchivePolicy.Default);
-                opened.Add((runtime, ProjectJobHandlers.CreateLoop(runtime.Database, runtime.Baselines,
-                    runtime.WorkspaceKey, project, options, invoker, ownerId, lanes)));
+                // Only a store with active jobs is certain to stay open past the registry's cap.
+                if (runnable)
+                    opened.Add((runtime, ProjectJobHandlers.CreateLoop(runtime.Database, runtime.Baselines,
+                        runtime.WorkspaceKey, project, options, invoker, ownerId, lanes)));
             }
             catch (Exception exception)
             {
@@ -805,18 +810,17 @@ internal static class WorkerRuntime
             }
         }
 
-        if (allKnownProjectsOpened && Interlocked.CompareExchange(ref _trialScratchSweepComplete, 1, 0) == 0)
+        if (allKnownProjectsOpened && !activity.TrialScratchSwept && !cancellationToken.IsCancellationRequested)
         {
             try
             {
-                TrialScratchRetention.Sweep(opened.Select(entry =>
-                    (entry.Runtime.Database, entry.Runtime.WorkspaceKey)));
+                TrialScratchRetention.Sweep(OpenEachInTurn(runtimes, knownProjectList, touched));
+                activity.TrialScratchSwept = true;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
                 Microsoft.Data.Sqlite.SqliteException or InvalidDataException)
             {
-                Volatile.Write(ref _trialScratchSweepComplete, 0);
-                Warn("warning: Trial scratch cleanup could not read every known project (" +
+                reportWarning("warning: Trial scratch cleanup could not read every known project (" +
                     exception.Message + "). It will be retried later.");
             }
         }
@@ -887,6 +891,23 @@ internal static class WorkerRuntime
         finally
         {
             if (!leaseHandedToJob) activityLease.Dispose();
+        }
+    }
+
+    /// Holds one Known project at a time, so reading them all never needs more than the registry keeps open.
+    private static IEnumerable<(MotifDatabase Database, string WorkspaceKey)> OpenEachInTurn(
+        Projects.ProjectRuntimeRegistry runtimes, IReadOnlyList<KnownProjectRecord> knownProjects,
+        List<SweptStore> touched)
+    {
+        foreach (var known in knownProjects)
+        {
+            if (!File.Exists(known.FullFwDataPath)) continue;
+            var project = new ProjectLocator(known.FullFwDataPath,
+                Path.GetFileNameWithoutExtension(known.FullFwDataPath));
+            var runtime = runtimes.GetOrOpenHeld(project, CancellationToken.None, out var operation);
+            touched.Add(new SweptStore(runtime.WorkspaceKey, ProjectDatabaseCatalog.DatabasePathFor(project),
+                known.FullFwDataPath));
+            using (operation) yield return (runtime.Database, runtime.WorkspaceKey);
         }
     }
 

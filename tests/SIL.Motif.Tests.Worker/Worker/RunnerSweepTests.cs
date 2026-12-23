@@ -1008,6 +1008,26 @@ public sealed class RunnerSweepTests : IDisposable
         Assert.Equal(2, disposed);
     }
 
+    [Fact]
+    public async Task ARunnerKnowingMoreProjectsThanItKeepsOpenCleansScratchAndRunsAQueuedJob()
+    {
+        using var machine = MachineDatabase.Open(_options.Root);
+        var known = new KnownProjectRegistry(machine);
+        SeedJob(SeedProject(known, "many-0"), "queued-job", queueOrder: 1.0);
+        for (var index = 1; index < ProjectRuntimeRegistry.MaxOpenRuntimes + 2; index++)
+            SeedProject(known, "many-" + index);
+        var orphan = Directory.CreateDirectory(TrialScratchPath.ForJob("orphan-" + Guid.NewGuid())).FullName;
+        Directory.SetLastWriteTimeUtc(orphan, DateTime.UtcNow.AddDays(-2));
+        var warnings = new List<string>();
+
+        var outcome = await SweepRun.ToEndAsync(known, _runtimes, _lanes, _options, new FakeInvoker(), OwnerId,
+            CancellationToken.None, runClaimedAsync: (_, _) => Task.CompletedTask, reportWarning: warnings.Add);
+
+        Assert.Equal("queued-job", outcome.JobId);
+        Assert.False(Directory.Exists(orphan));
+        Assert.Empty(warnings);
+    }
+
     private sealed class Disposer(Action dispose) : IDisposable
     {
         public void Dispose() => dispose();
