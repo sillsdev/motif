@@ -228,7 +228,7 @@ public static class SourceIndexRefresh
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",
                 cancellationToken, foreground: foreground);
         var inputs = SourceIndexInputs.Project(project.FullFwDataPath, projectIdentity.SidecarDigest);
-        if (inputs is not null && TryKeep(database, inputs, projectIdentity)) return JobOutcome.Completed;
+        if (inputs is not null && TryKeep(database, inputs, projectIdentity, cancellationToken)) return JobOutcome.Completed;
         using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, cancellationToken);
         if (ProgressSourceIdentity.Capture(reader.Cache.ProjectId.Path)?.Digest != projectIdentity.Digest ||
             !projectIdentity.MatchesMetadata(project.FullFwDataPath))
@@ -286,7 +286,7 @@ public static class SourceIndexRefresh
     private sealed record StoredState(string Id, string Kind, string Generation, string SourceDigest, string IdentityJson,
         string Tokenizer, string Anchor);
 
-    private static List<StoredState> ReadStates(SqliteConnection connection, SqliteTransaction transaction)
+    private static List<StoredState> ReadStates(SqliteConnection connection, SqliteTransaction? transaction)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
@@ -312,9 +312,22 @@ public static class SourceIndexRefresh
     }
 
     // Restamps every generation that records the inputs there now; any doubt returns false and rebuilds.
-    private static bool TryKeep(MotifDatabase database, string inputs, ProgressSourceIdentity projectIdentity)
+    private static bool TryKeep(MotifDatabase database, string inputs, ProgressSourceIdentity projectIdentity,
+        CancellationToken cancellationToken)
     {
         var workspace = ProjectWorkspaceKey.Compute(database.Project);
+        // Folders are read and hashed before the write transaction, which other writers wait on.
+        var observed = new Dictionary<string, (string? Folder, SourceFileStamp[] Files, string? Digest)>(StringComparer.Ordinal);
+        List<StoredState> found;
+        using (var reader = database.OpenConnection()) found = ReadStates(reader, null);
+        foreach (var state in found)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var folder = SourceProviders.Versions(state.Kind).Folder(workspace, state.Id);
+            // Stamped before the content is read, so a change in between leaves the generation stale.
+            if (!TryStamp(folder, out var files)) return false;
+            observed[state.Id] = (folder, files, SourceIndexInputs.Source(inputs, folder, cancellationToken));
+        }
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction();
         var states = ReadStates(connection, transaction);
@@ -325,12 +338,9 @@ public static class SourceIndexRefresh
             var provider = SourceProviders.Versions(state.Kind);
             if (identity is not { InputDigest: { } recorded, UnavailableInputs: null } ||
                 state.Tokenizer != provider.TokenizerVersion || state.Anchor != provider.AnchorVersion) return false;
-            var folder = provider.Folder(workspace, state.Id);
-            SourceFileStamp[] files;
-            // Stamped before the content is read, so a change in between leaves the generation stale.
-            try { files = folder is null ? [] : MetadataIfPresent(MachineScope.FullPath(folder)) ?? []; }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
-            if (SourceIndexInputs.Source(inputs, folder) != recorded) return false;
+            if (!observed.TryGetValue(state.Id, out var seen) || seen.Digest != recorded ||
+                provider.Folder(workspace, state.Id) != seen.Folder || !TryStamp(seen.Folder, out var files) ||
+                !files.SequenceEqual(seen.Files)) return false;
             // A generation with no content digest is one that could not be built, which stays stale.
             WriteState(connection, transaction, state.Id,
                 identity with { ProjectIdentityJson = projectIdentity.Serialize(), Files = files },
@@ -339,6 +349,20 @@ public static class SourceIndexRefresh
         if (!projectIdentity.MatchesMetadata(database.Project.FullFwDataPath)) return false;
         transaction.Commit();
         return true;
+    }
+
+    private static bool TryStamp(string? folder, out SourceFileStamp[] files)
+    {
+        try
+        {
+            files = folder is null ? [] : MetadataIfPresent(MachineScope.FullPath(folder)) ?? [];
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            files = [];
+            return false;
+        }
     }
 
     private static SourceFileStamp[]? MetadataIfPresent(string folder)

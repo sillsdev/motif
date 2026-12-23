@@ -37,10 +37,11 @@ public sealed class SourceIndexRepositoryTests : IDisposable
         var repository = new SourceIndexRepository(database);
         Publish(repository, "one");
         Assert.Throws<SqliteException>(() => repository.Publish(State("bad"), [Passage()], [], [Place(0)]));
-        using var stage = SourceIndexStage.Create(State("two"), [new("chapter", "MAT 5", "hash", 1, 1)], [Wordform()], [Place(0)]);
+        using var stage = SourceIndexStage.Create(State("two"), [new("chapter", "MAT 5", "other", 1, 1)], [Wordform()], [Place(7)]);
         using (var command = stage.Connection.CreateCommand())
         {
-            command.CommandText = "DROP TABLE SourceWordPlaces;";
+            // The state is copied last, so every row has been rewritten when the copy fails.
+            command.CommandText = "DROP TABLE SourceIndexState;";
             command.ExecuteNonQuery();
         }
         Assert.Throws<SqliteException>(() => repository.Publish(stage));

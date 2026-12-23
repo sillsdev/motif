@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Sources;
 using Xunit;
 
@@ -30,7 +31,7 @@ public sealed class SourceIndexInputsTests : IDisposable
     [Fact]
     public void AnAddedGrammarObjectChangesNothing() =>
         Same(File("Segment", "one"), File("Segment", "one")
-            .Replace("</languageproject>", "<rt class=\"LexEntry\" guid=\"2\">\n</rt>\n</languageproject>"));
+            .Replace("</languageproject>", "<rt class=\"LexEntry\" guid=\"00000000-0000-0000-0000-000000000002\">\n</rt>\n</languageproject>"));
 
     [Fact]
     public void AModificationDateAloneChangesNothing() =>
@@ -40,11 +41,30 @@ public sealed class SourceIndexInputsTests : IDisposable
     public void AnObjectLargerThanTheReadBufferIsStillAnInput() => Assert.NotEqual(
         Digest(File("Segment", new string('a', 3 << 20) + "one")), Digest(File("Segment", new string('a', 3 << 20) + "two")));
 
+    [Fact]
+    public void AChangedWritingSystemFileAloneChangesTheDigest()
+    {
+        var root = MachineScope.UniqueScratch("motif-inputs-ldml-");
+        var store = Path.Combine(root, "WritingSystemStore");
+        Directory.CreateDirectory(store);
+        try
+        {
+            var project = Path.Combine(root, "project.fwdata");
+            System.IO.File.WriteAllText(project, File("Segment", "one"));
+            System.IO.File.WriteAllText(Path.Combine(store, "qaa.ldml"), "one");
+            var before = SourceIndexInputs.Project(project, ProgressSourceIdentity.Capture(project)!.SidecarDigest);
+            System.IO.File.WriteAllText(Path.Combine(store, "qaa.ldml"), "two");
+
+            Assert.NotEqual(before, SourceIndexInputs.Project(project, ProgressSourceIdentity.Capture(project)!.SidecarDigest));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Theory]
-    [InlineData("<languageproject>\n<rt class=\"LexEntry\" guid=\"1\">\n<!-- </rt> -->\n</rt>\n</languageproject>\n")]
-    [InlineData("<languageproject>\n<rt class=\"Segment\" guid=\"1\">\n</rt>\n")]
-    [InlineData("<languageproject>\n<rt class=\"Segment\" guid=\"1\">\n</languageproject>\n")]
-    [InlineData("<languageproject>\n<rt guid=\"1\">\n</rt>\n</languageproject>\n")]
+    [InlineData("<languageproject>\n<rt class=\"LexEntry\" guid=\"00000000-0000-0000-0000-000000000001\">\n<!-- </rt> -->\n</rt>\n</languageproject>\n")]
+    [InlineData("<languageproject>\n<rt class=\"Segment\" guid=\"00000000-0000-0000-0000-000000000001\">\n</rt>\n")]
+    [InlineData("<languageproject>\n<rt class=\"Segment\" guid=\"00000000-0000-0000-0000-000000000001\">\n</languageproject>\n")]
+    [InlineData("<languageproject>\n<rt guid=\"00000000-0000-0000-0000-000000000001\">\n</rt>\n</languageproject>\n")]
     [InlineData("<languageproject>\n</languageproject>\n")]
     public void AnythingUnexpectedIsNoDigest(string content) => Assert.Null(Digest(content));
 
@@ -56,8 +76,8 @@ public sealed class SourceIndexInputsTests : IDisposable
     }
 
     private static string File(string type, string content) =>
-        $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<languageproject version=\"7\">\n<rt class=\"Text\" guid=\"0\">\n</rt>\n" +
-        $"<rt class=\"{type}\" guid=\"1\">\n{content}\n</rt>\n</languageproject>\n";
+        $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<languageproject version=\"7\">\n<rt class=\"Text\" guid=\"00000000-0000-0000-0000-000000000000\">\n</rt>\n" +
+        $"<rt class=\"{type}\" guid=\"00000000-0000-0000-0000-000000000001\">\n{content}\n</rt>\n</languageproject>\n";
 
     private string? Digest(string content)
     {

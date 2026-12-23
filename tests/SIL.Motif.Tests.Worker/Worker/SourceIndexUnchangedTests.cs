@@ -94,6 +94,7 @@ public sealed class SourceIndexUnchangedTests : IDisposable
     [InlineData("changed Source list", false)]
     [InlineData("changed Source folder", true)]
     [InlineData("approved Source occurrence", true)]
+    [InlineData("rebound Source folder", true)]
     public void AChangeToWhatTheIndexReadsUpdatesItToAFullRebuild(string change, bool rowsChange)
     {
         var before = Dump(_database, withState: false);
@@ -173,6 +174,67 @@ public sealed class SourceIndexUnchangedTests : IDisposable
         Assert.Equal(FullRebuild(), Dump(_database));
     }
 
+    [Fact]
+    public void AReferencedObjectRemovedFromTheFileAloneIsNotSkipped()
+    {
+        var form = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_pristine.Seed.FirstEntryId)
+            .LexemeFormOA.Guid;
+        var path = _database.Project.FullFwDataPath;
+        var content = File.ReadAllText(path);
+        var from = content.LastIndexOf("<rt ", content.IndexOf($" guid=\"{form:D}\" ownerguid=", StringComparison.Ordinal),
+            StringComparison.Ordinal);
+        var to = content.IndexOf("</rt>", from, StringComparison.Ordinal) + "</rt>".Length;
+        File.WriteAllText(path, content.Remove(from, to - from), new UTF8Encoding(false));
+
+        var failure = SourceIndexRefresh.BuildInForeground(_database);
+
+        // LibLCM refuses the dangling reference, so the rebuild fails aloud where a skip would call the index current.
+        Assert.NotEmpty(_textsRead);
+        Assert.Contains(form.ToString("D"), failure);
+        Assert.False(SourceIndexRefresh.IsCurrent(_database));
+    }
+
+    [Fact]
+    public void AGenerationStoredWithoutAnInputDigestIsRebuilt()
+    {
+        using (var connection = _database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            // As a Motif from before the digest stored it.
+            command.CommandText = "UPDATE SourceIndexState SET IdentityJson=json_remove(IdentityJson, '$.InputDigest');";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Null(SourceIndexRefresh.BuildInForeground(_database));
+        Assert.NotEmpty(_textsRead);
+        _textsRead.Clear();
+        Assert.Null(SourceIndexRefresh.BuildInForeground(_database));
+        Assert.Empty(_textsRead);
+    }
+
+    [Fact]
+    public void FoldersAreHashedWhileOtherWritersCanWrite()
+    {
+        var book = Path.Combine(_folder.Folder, "41MAT.SFM");
+        Exception? refused = null;
+        var tried = false;
+        SourceIndexIdentity.BeforeReadFile.Value = path =>
+        {
+            if (tried || path != book) return;
+            tried = true;
+            using var connection = _database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandTimeout = 1;
+            command.CommandText = "UPDATE SourceIndexState SET Status=Status;";
+            refused = Record.Exception(() => command.ExecuteNonQuery());
+        };
+
+        Assert.Null(SourceIndexRefresh.BuildInForeground(_database));
+
+        Assert.True(tried);
+        Assert.Null(refused);
+    }
+
     private void Change(string change)
     {
         var services = _cache.ServiceLocator;
@@ -230,6 +292,15 @@ public sealed class SourceIndexUnchangedTests : IDisposable
                 var verse = Array.FindIndex(lines, line => line.StartsWith("\\v ", StringComparison.Ordinal));
                 lines[verse] = "\\v 1 motifshorter";
                 File.WriteAllLines(book, lines, new UTF8Encoding(false));
+                break;
+            case "rebound Source folder":
+                Change("changed Source folder");
+                var moved = Path.Combine(_root, "moved");
+                Directory.CreateDirectory(moved);
+                foreach (var file in Directory.GetFiles(_folder.Folder))
+                    File.Copy(file, Path.Combine(moved, Path.GetFileName(file)));
+                ScriptureLocalStore.ForInstallation()
+                    .SetSourcePath(ProjectWorkspaceKey.Compute(_database.Project), "TINY", moved);
                 break;
             case "approved Source occurrence":
                 Approve(analysis);

@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using SIL.LCModel;
@@ -18,7 +19,9 @@ namespace SIL.Motif.Worker.Sources;
 /// <remarks>
 /// Left out are lexicon, morphology, phonology and feature objects, parts of speech, semantic domains, and every
 /// <c>DateModified</c>: index rows hold only the ids of the grammar objects a bundle names, and removing one of those
-/// rewrites the bundle that named it. A null digest means "do not know", and the caller rebuilds.
+/// rewrites the bundle that named it. An edit made outside LibLCM, such as a Send/Receive merge, may not, so the digest
+/// also takes every id a bundle names and no left-out object holds. A null digest means "do not know", and the caller
+/// rebuilds.
 /// </remarks>
 internal static class SourceIndexInputs
 {
@@ -45,7 +48,7 @@ internal static class SourceIndexInputs
     }
 
     /// <summary>One Source's inputs: the project's and, for a Source with a folder, the folder's content.</summary>
-    public static string? Source(string? projectDigest, string? folder)
+    public static string? Source(string? projectDigest, string? folder, CancellationToken cancellationToken = default)
     {
         if (projectDigest is null) return null;
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -59,6 +62,7 @@ internal static class SourceIndexInputs
             else
                 foreach (var path in Directory.EnumerateFiles(folder).OrderBy(Path.GetFileName, StringComparer.Ordinal))
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     Append(hash, Path.GetFileName(path));
                     Append(hash, Convert.ToHexStringLower(SHA256.HashData(file)));
@@ -79,6 +83,9 @@ internal static class SourceIndexInputs
     {
         var buffer = new byte[1 << 20];
         int start = 0, length = 0, objects = 0;
+        // A list, not a set: a large lexicon holds far more objects than the bundles name.
+        List<Guid> unread = [];
+        HashSet<Guid> named = [];
         bool Fill()
         {
             if (start > 0)
@@ -105,6 +112,8 @@ internal static class SourceIndexInputs
                 if (Fill()) continue;
                 var tail = buffer.AsSpan(start, length - start);
                 hash.AppendData(tail);
+                foreach (var id in unread) named.Remove(id);
+                foreach (var missing in named.Order()) hash.AppendData(missing.ToByteArray());
                 return Plain(tail) && objects > 0 && tail.TrimEnd("\r\n \t"u8).EndsWith("</languageproject>"u8);
             }
             var gap = buffer.AsSpan(start, open);
@@ -126,7 +135,17 @@ internal static class SourceIndexInputs
             if (!Plain(element) || element[4..].IndexOf("<rt "u8) >= 0 || ClassOf(element) is not { Length: > 0 } name)
                 return false;
             objects++;
-            if (!Unread(buffer.AsSpan(start + name.Start, name.Length))) AppendWithoutDates(hash, element);
+            var className = element.Slice(name.Start, name.Length);
+            if (Unread(className))
+            {
+                if (!TryReadGuid(element[..(element.IndexOf((byte)'>') + 1)], " guid=\""u8, out var id)) return false;
+                unread.Add(id);
+            }
+            else
+            {
+                if (className.SequenceEqual("WfiMorphBundle"u8) && !TryAddReferences(element, named)) return false;
+                AppendWithoutDates(hash, element);
+            }
             start += end;
         }
     }
@@ -141,6 +160,26 @@ internal static class SourceIndexInputs
         var from = at + " class=\"".Length;
         var length = tag[from..].IndexOf((byte)'"');
         return length < 0 ? null : (from, length);
+    }
+
+    private static bool TryReadGuid(ReadOnlySpan<byte> bytes, ReadOnlySpan<byte> attribute, out Guid id)
+    {
+        id = default;
+        var at = bytes.IndexOf(attribute);
+        return at >= 0 && Utf8Parser.TryParse(bytes[(at + attribute.Length)..], out id, out _, 'D');
+    }
+
+    private static bool TryAddReferences(ReadOnlySpan<byte> element, HashSet<Guid> named)
+    {
+        while (element.IndexOf("<objsur "u8) is var at and >= 0)
+        {
+            element = element[at..];
+            var end = element.IndexOf((byte)'>');
+            if (end < 0 || !TryReadGuid(element[..end], " guid=\""u8, out var id)) return false;
+            named.Add(id);
+            element = element[end..];
+        }
+        return true;
     }
 
     private static bool Unread(ReadOnlySpan<byte> name)
