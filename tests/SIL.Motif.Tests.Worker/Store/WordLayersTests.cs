@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.HandAnalysis;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Parser;
@@ -195,6 +196,25 @@ public sealed class WordLayersTests : IDisposable
         Assert.Throws<ArgumentException>(() => Write(null, Plain("a", 1), Plain("a", 2)));
         Assert.Throws<ArgumentException>(() =>
             Write(null, new AssessedWord("a", "analysed", [new ParsedAnalysis(null, [], 0, "digest")])));
+    }
+
+    [Fact]
+    public void ANewProjectStoreHoldsTheLayerTables()
+    {
+        var store = Path.Combine(_root, "project.motif.db");
+        var project = new ProjectLocator(Path.Combine(_root, "project.fwdata"), "project");
+        using var database = MotifDatabase.OpenOwned(store, project, MotifSchema.CurrentSchema, new Version(1, 0));
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+
+        var layer = WordLayers.Write(connection, transaction, null, [Plain("a", 1)]);
+        var child = WordLayers.Write(connection, transaction, layer, [Plain("a", 2)]);
+
+        Assert.Equal(["a:2"], Times(WordLayers.Read(connection, transaction, child)));
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT COUNT(*) FROM pragma_table_info('Assessments') WHERE name = 'LayerId';";
+        Assert.Equal(1L, (long)command.ExecuteScalar()!);
     }
 
     [Fact]

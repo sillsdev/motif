@@ -309,7 +309,7 @@ public sealed class ProjectStoreUpgradeTests : IDisposable
             "SourceIndexState", "SourcePassages", "SourceWordforms", "SourceWordPlaces",
             "ParserRefusals",
             "AssessmentInvocations", "Assessments", "AssessmentWordPayloads", "AssessmentWordSetBindings", "AssessedWords",
-            "ParsedAnalyses", "AssessmentPins", "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows",
+            "ParsedAnalyses", "ResultLayers", "Morphs", "Judgements", "WordResults", "AssessmentPins", "BeforeAssessmentBinding", "PhonologyAssessmentBindings", "PhonologyAssessmentRows",
             "PhonologyAssessmentDependencies", "GrammarChecks", "PendingChangeFits", "Reports",
             "Baselines", "BaselineSummaries", "BaselineTextWords", "BaselineTextWordforms", "BaselineTextReadIndex",
             "ProgressState", "ProgressTexts", "RetainedInvocations", "RetainedInvocationMembers",

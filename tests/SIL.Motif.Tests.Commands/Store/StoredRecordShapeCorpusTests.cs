@@ -81,12 +81,17 @@ public sealed class StoredRecordShapeCorpusTests
     // The product's own private options, read by reflection so a change to them reaches the corpus.
     private static readonly JsonSerializerOptions Invocation = ProductOptions("AssessmentRepository", "InvocationJsonOptions");
     private static readonly JsonSerializerOptions TextWords = ProductOptions("BaselineRepository", "TextWordsJson");
+    private static readonly JsonSerializerOptions MorphEntries = ProductOptions("WordLayers", "EntryJson");
 
     private sealed record Column(string Key, params Func<string, object?>[] AnyOf);
 
     // How the product reads each JSON column; a column read by several record types lists each, one must read.
     private static readonly Column[] Columns =
     [
+        new("Morphs.MorphJson", Named("WordLayers+MorphEntry", MorphEntries),
+            J<ParseAnalysis>(ParseMorphEvidence.StoredJsonOptions)),
+        new("Judgements.JudgementJson", Named("WordLayers+Judgement", ParseMorphEvidence.JsonOptions)),
+        new("WordResults.ExtraJson", Named("WordLayers+Extra", ParseMorphEvidence.StoredJsonOptions)),
         new("AssessedWords.MorphologyJson", J<ParseWordEvidence>(ParseMorphEvidence.StoredJsonOptions)),
         new("AssessedWords.CorrectnessJson", J<WordCorrectness>(ParseMorphEvidence.JsonOptions)),
         new("AssessedWords.ReadingGradesJson", J<string[]>(Plain)),
@@ -210,6 +215,7 @@ public sealed class StoredRecordShapeCorpusTests
         "NamedSelections.TextIdsJson", "NamedSelections.AddedWordsJson", "NamedSelections.WordListJson",
         "NamedSelections.ExcludedTextIdsJson",
         "ParserRefusals.RefusalJson", "ParsedAnalyses.MorphemeGuidsJson",
+        "Morphs.MorphJson", "Judgements.JudgementJson", "WordResults.ExtraJson",
         "Assessments.SubjectJson", "Assessments.SelectionProvenanceJson",
         "ProposalDifferences.SummaryJson", "ProposalDifferenceCases.FactsJson", "ReadOccurrences.FingerprintJson",
         "PendingChangeFits.FitSummaryJson", "PhonologyAssessmentBindings.HeaderJson", "PhonologyAssessmentRows.EvidenceJson",
