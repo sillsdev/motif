@@ -74,6 +74,41 @@ public sealed class StoreRelocateCommandTests : IDisposable
         Directory.Delete(folder, recursive: true);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AProtectedTrialOutlivesAnOwnerNoSweptProjectAnswersTo(bool damagedMarker)
+    {
+        CopyProject(ProjectGuid);
+        ProjectLocator At(string project) => new(Path.GetFullPath(project), "Koro");
+        var key = ProjectWorkspaceKey.Compute(At(Copy));
+        var root = Path.Combine(_root, "scratch");
+        var folder = Path.Combine(root, Path.GetFileName(TrialScratchPath.ForJob("protected")));
+        Directory.CreateDirectory(folder);
+        // The project was copied, relocated while the old file was still there, and the old folder deleted after.
+        TrialScratchPath.Claim(folder, ProjectWorkspaceKey.Compute(At(Original)));
+        Assert.True(StoreRelocateCommand.Run(Confirmed(Copy), new SteppedClock(DateTimeOffset.UnixEpoch)).Succeeded);
+        Directory.Delete(Path.GetDirectoryName(Original)!, recursive: true);
+        if (damagedMarker) File.WriteAllText(Path.Combine(folder, ".motif-owner"), "");
+        using var database = MotifDatabase.OpenOwned(StoreOf(Copy), At(Copy), MotifSchema.CurrentSchema,
+            MotifProductVersion.Current);
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "PRAGMA foreign_keys = OFF; INSERT INTO ReviewReports (ReportId, ProjectKey, " +
+                "ProposalId, TrialJobId, ManifestDigest, SummaryJson, SummaryDigest, InputReferencesJson, " +
+                "DetailAvailable, DetailBytes, CreatedUtc) VALUES ('r', $key, 'p', 'protected', 'm', '{}', 's', '[]', " +
+                "1, 0, '2026');";
+            command.Parameters.AddWithValue("$key", key);
+            command.ExecuteNonQuery();
+        }
+        Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow.AddDays(-3));
+
+        TrialScratchRetention.Sweep([(database, key)], root);
+
+        Assert.True(Directory.Exists(folder));
+    }
+
     [Fact]
     public void RelocatingAgainToTheSamePathChangesAndRecordsNothing()
     {

@@ -400,7 +400,17 @@ public static class ProjectCopyCommand
             var folder = Path.GetDirectoryName(destination)!;
             if (!File.Exists(destination) && Directory.Exists(folder) &&
                 Directory.EnumerateDirectories(folder, StagingPrefix + "*").Any())
-                return $" A copy that was stopped left these files: it has no project file. Next: delete '{folder}' and copy again.";
+            {
+                // Only what a copy writes is named; anything else in the folder is not Motif's to speak for.
+                var stem = Path.GetFileNameWithoutExtension(destination);
+                var left = Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName)
+                    .Where(name => name!.StartsWith(StagingPrefix, StringComparison.Ordinal) ||
+                        name.StartsWith(stem + ".motif.", StringComparison.Ordinal) ||
+                        name is "WritingSystemStore" or "SharedSettings" or "corpora")
+                    .Order(StringComparer.Ordinal);
+                return $" A stopped copy left {string.Join(", ", left)} in '{folder}', and no project file. " +
+                       "Next: check that no copy is still running, remove what it left, and copy again.";
+            }
             if (!File.Exists(destination) || KnownProjectRecorder.ReadTag(managedRoot, copy) is not null) return "";
             suggestedTag = ProjectTags.DefaultFree(destination, destination, TakenTags(managedRoot).Contains);
         }

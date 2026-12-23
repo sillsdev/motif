@@ -249,7 +249,8 @@ public sealed class ProjectCopyCommandTests : IDisposable
         var copied = CopyWithStore(project);
 
         Assert.Equal(RefusalCodes.ProjectCopyDestinationExists, copied.Refusal?.Code);
-        Assert.Contains("delete '" + Path.GetFullPath(DestinationFolder) + "'", copied.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains(".motif-copy-stopped, " + Path.GetFileName(StoreOf(Destination)) + " in '" +
+            Path.GetFullPath(DestinationFolder) + "'", copied.Refusal!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

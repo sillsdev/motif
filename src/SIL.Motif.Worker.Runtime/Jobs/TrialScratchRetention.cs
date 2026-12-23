@@ -133,28 +133,38 @@ internal static class TrialScratchRetention
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
         if (!Directory.Exists(root) || (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return;
         // Keyed by owner too: a copied store carries job ids, and its records must not decide the original's folder.
+        var swept = new HashSet<string>(StringComparer.Ordinal);
         var active = new HashSet<(string Owner, string Name)>();
         var known = new HashSet<(string Owner, string Name)>();
-        var kept = new HashSet<(string Owner, string Name)>();
+        var keepable = new List<(string Owner, string Name, string CreatedUtc, string JobId)>();
         foreach (var (database, workspaceKey) in projects)
         {
+            swept.Add(workspaceKey);
             var jobs = new JobRepository(database).ListByProjectAndKind(workspaceKey, TrialJobHandler.TrialKind);
             var proposals = ProposalStatuses(database);
             var protectedJobs = ReviewReportRetention.ProtectedTrialJobs(database);
-            (string, string) Key(string jobId) => (workspaceKey, Path.GetFileName(TrialScratchPath.ForJob(jobId)));
+            (string Owner, string Name) Key(string jobId) =>
+                (workspaceKey, Path.GetFileName(TrialScratchPath.ForJob(jobId)));
             foreach (var jobId in protectedJobs) active.Add(Key(jobId));
             foreach (var job in jobs)
             {
                 known.Add(Key(job.JobId));
                 if (!JobStateMachine.IsTerminal(job.Status) || protectedJobs.Contains(job.JobId)) active.Add(Key(job.JobId));
             }
-            foreach (var job in jobs.Where(job => JobStateMachine.IsTerminal(job.Status) && CanKeep(job, proposals))
-                         .Where(job => Directory.Exists(Path.Combine(root, Key(job.JobId).Item2)))
-                         .Where(job => !TrialScratchPath.IsForeign(Path.Combine(root, Key(job.JobId).Item2), workspaceKey))
-                         .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
-                         .ThenByDescending(job => job.JobId, StringComparer.Ordinal).Take(MaximumCount()))
-                kept.Add(Key(job.JobId));
+            keepable.AddRange(jobs.Where(job => JobStateMachine.IsTerminal(job.Status) && CanKeep(job, proposals))
+                .Where(job => Directory.Exists(Path.Combine(root, Key(job.JobId).Name)))
+                .Select(job => (workspaceKey, Key(job.JobId).Name, job.CreatedUtc, job.JobId)));
         }
+
+        // An owner that no swept store answers to (a moved project, a damaged marker) counts as no owner.
+        string? Owner(string directory) =>
+            TrialScratchPath.OwnerOf(directory) is { } recorded && swept.Contains(recorded) ? recorded : null;
+        var kept = keepable.GroupBy(job => job.Owner)
+            .SelectMany(project => project
+                .Where(job => (Owner(Path.Combine(root, job.Name)) ?? job.Owner) == job.Owner)
+                .OrderByDescending(job => job.CreatedUtc, StringComparer.Ordinal)
+                .ThenByDescending(job => job.JobId, StringComparer.Ordinal).Take(MaximumCount()))
+            .Select(job => (job.Owner, job.Name)).ToHashSet();
 
         var cutoff = (nowUtc ?? DateTime.UtcNow) - (maximumAge ?? MaximumAge());
         foreach (var directory in Directory.EnumerateDirectories(root))
@@ -164,7 +174,7 @@ internal static class TrialScratchRetention
             try
             {
                 if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
-                var owner = TrialScratchPath.OwnerOf(directory);
+                var owner = Owner(directory);
                 bool Named(HashSet<(string Owner, string Name)> set) =>
                     owner is null ? set.Any(entry => entry.Name == name) : set.Contains((owner, name));
                 if (Named(active)) continue;

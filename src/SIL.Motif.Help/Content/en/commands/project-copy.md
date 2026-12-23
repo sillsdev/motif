@@ -38,7 +38,7 @@ Because queued and running Jobs are not in the copy, a change that treats them d
 
 A finished Trial in the copy keeps its record but not its private project copy or parser run records: those stay the original's, so the copy answers that the Trial's details were cleared, and nothing done in the copy deletes them. Run a Trial on the copy to get its own.
 
-The copy drops retained invocations, which name the original's Baseline folders. Assessments the original keeps only for them may be pruned by a later save in the copy.
+The copy drops retained invocations, which name the original's Baseline folders. Assessments the original keeps only for them may be pruned by a later save in the copy. Saved assessment run files are shared with the original and belong to it: when the original drops a run, the copy keeps its rows but loses that run's detail.
 
 Folders beside the store (`<store>.trial-exports`, `.review-*`, `.job-inputs`), backups and restore points are not copied, so detail or evidence that lived only there is not available in the copy.
 
