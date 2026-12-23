@@ -273,6 +273,131 @@ public sealed class BaselineCaptureCommandTests : IDisposable
         Assert.NotEqual(first.Value.Token.SemanticSnapshotDigest, second.Value.Token.SemanticSnapshotDigest);
     }
 
+    // A file where the copy would be made proves that no copy, and so no model load, was needed.
+    [Fact]
+    public void AnUnchangedProjectReusesItsBaselineWithoutCopyingIt()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        BlockStaging(managedRoot);
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.True(second.Value!.ReusedExistingBytes);
+        Assert.Equal(first.Value!.Token, second.Value.Token);
+    }
+
+    [Fact]
+    public void TheSameBytesSavedAgainReuseTheBaselineAndRecordTheNewSaveTime()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var savedAgain = File.GetLastWriteTimeUtc(fwDataPath).AddMinutes(-5);
+        File.SetLastWriteTimeUtc(fwDataPath, savedAgain);
+        BlockStaging(managedRoot);
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Equal(savedAgain, second.Value!.SourceLastWriteUtc.UtcDateTime);
+        var stored = ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, project) =>
+            SIL.Motif.Contract.Commands.CommandOutcome<string>.Success(new BaselineRepository(database)
+                .GetCurrent(ProjectWorkspaceKey.Compute(project))!.SourceLastWriteUtc.UtcDateTime.ToString("O")));
+        Assert.Equal(savedAgain.ToString("O"), stored.Value);
+    }
+
+    [Theory]
+    [InlineData("writing system")]
+    [InlineData("shared settings")]
+    public void AChangedCapturedFileBesideTheModelIsCapturedAgain(string changed)
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var folder = Path.GetDirectoryName(fwDataPath)!;
+        if (changed == "writing system")
+        {
+            var ldml = Directory.GetFiles(Path.Combine(folder, "WritingSystemStore"), "*.ldml").First();
+            var written = File.GetLastWriteTimeUtc(ldml);
+            File.AppendAllText(ldml, "<!-- edited -->");
+            File.SetLastWriteTimeUtc(ldml, written);
+        }
+        else
+        {
+            var settings = Directory.CreateDirectory(Path.Combine(folder, "SharedSettings")).FullName;
+            File.WriteAllText(Path.Combine(settings, Environment.UserName + ".ulsx"), "<settings/>");
+        }
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.False(second.Value!.ReusedExistingBytes);
+        Assert.NotEqual(first.Value!.Token.BundleDigest, second.Value.Token.BundleDigest);
+    }
+
+    [Fact]
+    public void ADamagedPublicationIsCapturedAgain()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        File.WriteAllText(first.Value!.FwDataPath, "");
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.Equal(File.ReadAllBytes(fwDataPath), File.ReadAllBytes(second.Value!.FwDataPath));
+    }
+
+    [Fact]
+    public void ABaselineAnotherBuildRecordedIsCapturedInFull()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot).Succeeded);
+        ProjectStoreCommand.Run(fwDataPath, MotifProductVersion.CurrentText, (database, _) =>
+        {
+            using var connection = database.OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "UPDATE BaselineSummaries SET SummaryJson = " +
+                "json_set(SummaryJson, '$.capturedBy', 'another build');";
+            command.ExecuteNonQuery();
+            return SIL.Motif.Contract.Commands.CommandOutcome<string>.Success("");
+        });
+        BlockStaging(managedRoot);
+
+        var outcome = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.False(outcome.Succeeded);
+    }
+
+    [Fact]
+    public void AnUnchangedRecaptureQueuesTheSourceIndexOnlyWhileItIsMissing()
+    {
+        var waiting = _pristine.CopyProjectFile();
+        var built = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(waiting), managedRoot).Succeeded);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(waiting), managedRoot).Succeeded);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(built, NoBackground: true), managedRoot)
+            .Succeeded);
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(built), managedRoot).Succeeded);
+
+        Assert.Equal(["source-index"], ActiveJobs(waiting));
+        Assert.Empty(ActiveJobs(built));
+    }
+
+    private static void BlockStaging(string managedRoot) =>
+        File.WriteAllText(BaselineCapturePublisher.StagingRootIn(Path.Combine(managedRoot, "baselines")), "");
+
     [Fact]
     public void ReportsFieldWorksHoldsTheProjectWhenALockFileIsPresent()
     {

@@ -31,7 +31,11 @@ public sealed record BaselineCaptureRequest(string ProjectPath, bool NoBackgroun
 /// </summary>
 /// <remarks>
 /// <para>
-/// Three steps have to happen in order: copy the saved files with delete sharing so a FieldWorks rename
+/// A project whose saved files, Motif build and published folder all still match its current Baseline is answered
+/// from that Baseline, with <see cref="BaselineCaptureResponse.ReusedExistingBytes"/> set and no copy or model load.
+/// </para>
+/// <para>
+/// Otherwise three steps have to happen in order: copy the saved files with delete sharing so a FieldWorks rename
 /// never blocks, load the copy as a scratch model to compute its semantic identity, and rename the copy into
 /// place as a Baseline before recording it. Nothing here opens the live project or touches its
 /// <c>.fwdata.lock</c> or <c>.bak</c> — see <see cref="SavedProjectFileCopier"/>.
@@ -72,6 +76,17 @@ public static class BaselineCaptureCommand
     internal static CommandOutcome<BaselineCaptureResponse> CaptureWithin(MotifDatabase database, ProjectLocator project,
         BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
     {
+        // Decided before any copy or model load: an unchanged project costs only reading and hashing its files.
+        if (new BaselineCapturePublisher(database, managedRoot).TryReuse(project, CancellationToken.None) is { } unchanged)
+        {
+            string? note = null;
+            if (!SIL.Motif.Worker.Sources.SourceIndexRefresh.IsCurrent(database))
+            {
+                if (request.NoBackground) note = RefreshSourceIndex(database, request, null);
+                else SIL.Motif.Worker.Sources.SourceIndexRefresh.EnqueueUnlessWaiting(database);
+            }
+            return Captured(project, managedRoot, unchanged.Publication, unchanged.SavedUtc, note);
+        }
         ScratchFolder staging;
         try { staging = BaselineCapturePublisher.LendStaging(managedRoot); }
         catch (Exception ex) when (ex is InvalidDataException or IOException) { return PublicationRefused(request, ex); }
@@ -141,23 +156,35 @@ public static class BaselineCaptureCommand
             // The index build copies the project folder, which must not meet a locked owner record inside it.
             staging.Dispose();
 
-            // Foreground-only: build the Source index now, queue nothing; a failed build is named, not fatal.
-            string? indexNote = null;
-            if (request.NoBackground)
-            {
-                var indexFailure = SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources);
-                if (indexFailure is not null)
-                    indexNote = "The Baseline was captured, but the Source index could not be built in the foreground and " +
-                        "stays pending-foreground (" + indexFailure + "). Capture without --no-background to refresh it.";
-            }
-            else SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
-            var registrationFailure = RecordKnownProject(managedRoot, project);
-
-            var held = File.Exists(project.FullFwDataPath + ".lock");
-            return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
-                publication.Token, publication.FwDataPath, copy.SourceLastWriteUtc, held,
-                publication.ReusedExistingBytes, registrationFailure, indexNote));
+            var indexNote = RefreshSourceIndex(database, request, sources);
+            return Captured(project, managedRoot, publication, copy.SourceLastWriteUtc, indexNote);
         }
+    }
+
+    // Foreground-only: build the Source index now, queue nothing; a failed build is named, not fatal.
+    private static string? RefreshSourceIndex(MotifDatabase database, BaselineCaptureRequest request,
+        IReadOnlyList<SIL.Motif.Scripture.SourceListEntry>? sources)
+    {
+        if (!request.NoBackground)
+        {
+            SIL.Motif.Worker.Sources.SourceIndexRefresh.Enqueue(database, sources);
+            return null;
+        }
+        var failure = SIL.Motif.Worker.Sources.SourceIndexRefresh.BuildInForeground(database, sources);
+        return failure is null
+            ? null
+            : "The Baseline was captured, but the Source index could not be built in the foreground and stays " +
+                "pending-foreground (" + failure + "). Capture without --no-background to refresh it.";
+    }
+
+    private static CommandOutcome<BaselineCaptureResponse> Captured(ProjectLocator project, string managedRoot,
+        BaselineCapturePublication publication, DateTimeOffset savedUtc, string? indexNote)
+    {
+        var registrationFailure = RecordKnownProject(managedRoot, project);
+        var held = File.Exists(project.FullFwDataPath + ".lock");
+        return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
+            publication.Token, publication.FwDataPath, savedUtc, held,
+            publication.ReusedExistingBytes, registrationFailure, indexNote));
     }
 
     private static CommandOutcome<BaselineCaptureResponse> PublicationRefused(

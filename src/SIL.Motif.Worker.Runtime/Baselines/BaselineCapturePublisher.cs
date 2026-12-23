@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -158,6 +159,46 @@ public sealed class BaselineCapturePublisher
         return new BaselineCapturePublication(recorded.Token, recorded.FwDataPath, !created);
     }
 
+    /// <summary>
+    /// The project's current Baseline when nothing a capture would record has changed: the saved files have its
+    /// digest, this build made it and its folder is intact. Restamps the save time of identical bytes saved again.
+    /// Null means capture in full.
+    /// </summary>
+    public (BaselineCapturePublication Publication, DateTimeOffset SavedUtc)? TryReuse(ProjectLocator project,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var baselines = new BaselineRepository(_database);
+        var workspaceKey = ProjectWorkspaceKey.Compute(project);
+        var root = MotifDataPaths.Baselines(MachineScope.FullPath(_managedRoot));
+        try
+        {
+            using var held = AssessmentRunLock.AcquireForBaselineRoot(_managedRoot, cancellationToken);
+            var current = baselines.GetCurrentPublished(workspaceKey);
+            if (current is null || current.Token.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion ||
+                !baselines.CapturedByThisBuild(workspaceKey)) return null;
+            var folder = Path.Combine(root, current.Token.BundleDigest["sha256:".Length..]);
+            if (!string.Equals(MachineScope.FullPath(current.RootDirectory), folder, HostPaths.Comparison)) return null;
+
+            var source = project.FullFwDataPath;
+            var stamps = ProgressSourceIdentity.Metadata(source);
+            var savedUtc = new DateTimeOffset(File.GetLastWriteTimeUtc(source), TimeSpan.Zero);
+            if (Digest(SavedProjectFileCopier.CapturedFiles(source), cancellationToken) != current.Token.BundleDigest ||
+                !stamps.SequenceEqual(ProgressSourceIdentity.Metadata(source))) return null;
+            var fwDataPath = Validate(folder, allowLiveFwDataLockMarker: true);
+            var lockMarker = Path.GetFileName(fwDataPath) + ".lock";
+            if (Digest(folder, cancellationToken, lockMarker) != current.Token.BundleDigest) return null;
+
+            baselines.RestampSave(workspaceKey, savedUtc, stamps);
+            return (new BaselineCapturePublication(current.Token, current.FwDataPath, true), savedUtc);
+        }
+        // The full capture meets the same fault and names it.
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
     private bool MoveIntoPlace(string staged, string destination)
     {
         if (Directory.Exists(destination)) return false;
@@ -196,16 +237,18 @@ public sealed class BaselineCapturePublisher
         else File.Delete(path);
     }
 
-    private static string Digest(string folder, CancellationToken cancellationToken, string? ignored = null)
+    private static string Digest(string folder, CancellationToken cancellationToken, string? ignored = null) =>
+        Digest(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(path => (Path.GetRelativePath(folder, path).Replace('\\', '/'), path))
+            .Where(file => file.Item1 != ignored), cancellationToken);
+
+    private static string Digest(IEnumerable<(string Relative, string Path)> files, CancellationToken cancellationToken)
     {
         using var all = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        foreach (var (relative, path) in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
-                     .Select(path => (Path.GetRelativePath(folder, path).Replace('\\', '/'), path))
-                     .Where(file => file.Item1 != ignored)
-                     .OrderBy(file => file.Item1, StringComparer.Ordinal))
+        foreach (var (relative, path) in files.OrderBy(file => file.Relative, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var stream = File.OpenRead(path);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             all.AppendData(Encoding.UTF8.GetBytes(relative + "\0"));
             all.AppendData(SHA256.HashData(stream));
         }

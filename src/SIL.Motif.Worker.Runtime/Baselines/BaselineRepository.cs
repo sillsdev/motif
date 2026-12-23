@@ -648,11 +648,13 @@ public sealed class BaselineRepository
         {
             summaryCommand.Transaction = transaction;
             summaryCommand.CommandText = """
-                INSERT INTO BaselineSummaries (ProjectKey, SummaryJson) VALUES ($project, $summary)
+                INSERT INTO BaselineSummaries (ProjectKey, SummaryJson)
+                VALUES ($project, json_set($summary, '$.capturedBy', $build))
                 ON CONFLICT(ProjectKey) DO UPDATE SET SummaryJson = excluded.SummaryJson;
                 """;
             summaryCommand.Parameters.AddWithValue("$project", projectKey);
             summaryCommand.Parameters.AddWithValue("$summary", summaryJson);
+            summaryCommand.Parameters.AddWithValue("$build", ThisBuild.Value);
             summaryCommand.ExecuteNonQuery();
         }
         InsertRows(connection, transaction,
@@ -683,6 +685,46 @@ public sealed class BaselineRepository
         reader.Close();
         transaction.Commit();
         return result;
+    }
+
+    // Assembly ids, not the version: a local rebuild can change what a capture records.
+    private static readonly Lazy<string> ThisBuild =
+        new(() => SIL.Motif.Worker.Jobs.TrialBuildIdentity.Identify(AppContext.BaseDirectory));
+
+    /// <summary>Whether this build recorded the project's Baseline, so its stored projections are the ones it would make.</summary>
+    internal bool CapturedByThisBuild(string projectKey)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT json_extract(SummaryJson, '$.capturedBy') FROM BaselineSummaries " +
+            "WHERE ProjectKey = $project;";
+        command.Parameters.AddWithValue("$project", projectKey);
+        return command.ExecuteScalar() as string == ThisBuild.Value;
+    }
+
+    /// <summary>Records that the Baseline's own bytes were saved again; writes nothing when the stamps are unchanged.</summary>
+    internal void RestampSave(string projectKey, DateTimeOffset sourceLastWriteUtc, ProgressFileStamp[] stamps)
+    {
+        var saved = sourceLastWriteUtc.ToString("O", CultureInfo.InvariantCulture);
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "UPDATE Baselines SET SourceLastWriteUtc = $saved " +
+            "WHERE ProjectKey = $project AND SourceLastWriteUtc <> $saved;";
+        command.Parameters.AddWithValue("$project", projectKey);
+        command.Parameters.AddWithValue("$saved", saved);
+        command.ExecuteNonQuery();
+        command.CommandText = "SELECT SourceIdentityJson FROM ProgressState WHERE Id = 1 AND PendingReceiptId IS NULL;";
+        var identity = ProgressSourceIdentity.Parse(command.ExecuteScalar() as string);
+        if (identity is not null && !identity.Files.SequenceEqual(stamps))
+        {
+            command.CommandText = "UPDATE ProgressState SET SourceLastWriteUtc = $saved, SourceIdentityJson = $identity " +
+                "WHERE Id = 1;";
+            command.Parameters.AddWithValue("$identity", (identity with { Files = stamps }).Serialize());
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
     }
 
     private static void AddParameters(SqliteCommand command, string projectKey,
