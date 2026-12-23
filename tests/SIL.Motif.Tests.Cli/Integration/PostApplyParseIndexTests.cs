@@ -121,13 +121,13 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
                 await Succeeds([.. query, "--at", proposal, "--vs", "baseline", "--json"]);
                 await Succeeds("dry-run", proposal, "--project", project, "--wait", "--wait-timeout-ms", "60000", "--json");
                 await Succeeds("apply", "--proposal", proposal, "--project", project, "--force", "--json");
-                string[] atBaseline = [.. query, "--at", "baseline", "--where", "tokens > 0", "--json"];
+                string[] atBaseline = [.. query, "--at", "baseline", "--where", "parse.state not none", "--json"];
                 var stale = await Run(atBaseline);
                 Assert.True(stale.Error.Contains("query.state-unavailable", StringComparison.Ordinal), $"{cycle}: {stale.Output}{stale.Error}");
                 await Succeeds("baseline", "capture", "--project", project, "--json");
                 var after = await Run(atBaseline);
                 Assert.True(after.ExitCode == 0, $"{cycle}: {after.Output}{after.Error}");
-                Assert.False(after.Error.Contains("building parse index", StringComparison.Ordinal), $"{cycle}: {after.Error}");
+                Assert.True(after.Output.Contains("its parse index was already cached", StringComparison.Ordinal), $"{cycle}: {after.Output}");
             }
 
             await ApplyThenCapture("phonemes",
