@@ -34,6 +34,9 @@ public static class SourceIndexRefresh
     public static void Enqueue(MotifDatabase database, IReadOnlyList<SourceListEntry>? sources = null) =>
         Enqueue(database, RefreshRequest.Explicit, sources);
 
+    /// <summary>Queues a refresh unless one is already queued or running.</summary>
+    public static void EnqueueUnlessWaiting(MotifDatabase database) => Enqueue(database, RefreshRequest.Reconcile);
+
     private static bool Enqueue(MotifDatabase database, RefreshRequest request,
         IReadOnlyList<SourceListEntry>? sources = null)
     {
@@ -336,6 +339,42 @@ public static class SourceIndexRefresh
             [], [], [], previous?.Generation ?? "");
     }
 
+    /// <summary>Whether a rebuild would find nothing: every generation is built and still matches its inputs.</summary>
+    public static bool IsCurrent(MotifDatabase database)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT SourceId, Kind, IdentityJson, TokenizerVersion, AnchorVersion, Status FROM SourceIndexState;";
+        using var rows = command.ExecuteReader();
+        var any = false;
+        while (rows.Read())
+        {
+            var status = rows.GetString(5);
+            if (status is "failed" or SourceIndexRepository.DeferredStatus || !StateCurrent(database, rows.GetString(0),
+                    rows.GetString(1), rows.GetString(2), rows.GetString(3), rows.GetString(4), status)) return false;
+            any = true;
+        }
+        return any;
+    }
+
+    private static bool StateCurrent(MotifDatabase database, string id, string kind, string identityJson,
+        string tokenizer, string anchor, string status)
+    {
+        var identity = SourceIndexIdentity.Parse(identityJson);
+        var provider = SourceProviders.Versions(kind);
+        try
+        {
+            var folder = provider.Folder(ProjectWorkspaceKey.Compute(database.Project), id);
+            var projectPath = database.Project.FullFwDataPath;
+            var current = identity?.UnavailableInputs is { } unavailable
+                ? identity.ProjectCurrent(projectPath) && unavailable.Matches(SourceIndexIdentity.ObserveFolder(folder))
+                : identity?.Current(projectPath, folder) == true;
+            return status != "pending" && current &&
+                tokenizer == provider.TokenizerVersion && anchor == provider.AnchorVersion;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>Queues changed inputs from worker maintenance; reads neither build nor call this method.</summary>
     public static bool Reconcile(MotifDatabase database)
     {
@@ -362,20 +401,8 @@ public static class SourceIndexRefresh
             return !SourceIndexFailureInputs.StillCurrent(failedInputs, database) && Enqueue(database, RefreshRequest.Reconcile);
         foreach (var state in states)
         {
-            var identity = SourceIndexIdentity.Parse(state.Identity);
-            var provider = SourceProviders.Versions(state.Kind);
-            try
-            {
-                var folder = provider.Folder(workspace, state.Id);
-                var projectPath = database.Project.FullFwDataPath;
-                var current = identity?.UnavailableInputs is { } unavailable
-                    ? identity.ProjectCurrent(projectPath) && unavailable.Matches(SourceIndexIdentity.ObserveFolder(folder))
-                    : identity?.Current(projectPath, folder) == true;
-                if (state.Status != "pending" && current &&
-                    state.Tokenizer == provider.TokenizerVersion && state.Anchor == provider.AnchorVersion)
-                    continue;
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+            if (StateCurrent(database, state.Id, state.Kind, state.Identity, state.Tokenizer, state.Anchor, state.Status))
+                continue;
             return Enqueue(database, RefreshRequest.Reconcile);
         }
         return false;
