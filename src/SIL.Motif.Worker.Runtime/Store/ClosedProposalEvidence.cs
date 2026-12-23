@@ -31,7 +31,7 @@ internal sealed record SidecarSweep(long BytesRemoved, long BytesKept)
 /// Evicts the Trial evidence of closed Proposals (ADR 0023): their Trial Jobs, review reports,
 /// Assessments, and the input files beside the store. A live Proposal (proposed, deferred or a
 /// Draft), and anything a Receipt, Report, pin or active job still needs
-/// are never touched. Evicted evidence is derived; a Trial can be rerun.
+/// are never touched. Nor is the newest Trial Job whose screen says what one costs, which the next Trial's screen rule reads. Evicted evidence is derived; a Trial can be rerun.
 /// </summary>
 internal static class ClosedProposalEvidence
 {
@@ -42,7 +42,7 @@ internal static class ClosedProposalEvidence
 
     /// <summary>
     /// The select that finds each Trial Job's Proposal and each active job. It reads job rows only: the Proposal is the
-    /// stored <c>TrialProposalId</c>, so no Job input, which for a large Proposal is hundreds of megabytes, is parsed.
+    /// stored <c>TrialProposalId</c>, so no Job input, which for a large Proposal is hundreds of megabytes, is loaded.
     /// </summary>
     internal const string OwnersSql = $"""
         SELECT JobId, Status IN {ActiveJobs}, TrialProposalId FROM Jobs WHERE Kind = 'trial' OR Status IN {ActiveJobs};
@@ -96,6 +96,9 @@ internal static class ClosedProposalEvidence
         var active = new HashSet<string>(StringComparer.Ordinal);
         var jobIds = new HashSet<string>(StringComparer.Ordinal);
         var owners = new HashSet<string>(StringComparer.Ordinal);
+        // The project's screen rule has no memory but this job's row, so it stays as an active job does.
+        if (JobRepository.ScreenRecordsNewestFirst(connection, transaction).FirstOrDefault() is { } screened)
+            active.Add(screened.JobId);
         using (var jobs = connection.CreateCommand())
         {
             jobs.Transaction = transaction;
@@ -103,7 +106,7 @@ internal static class ClosedProposalEvidence
             using var reader = jobs.ExecuteReader();
             while (reader.Read())
             {
-                if (reader.GetInt64(1) != 0) { active.Add(reader.GetString(0)); continue; }
+                if (reader.GetInt64(1) != 0 || active.Contains(reader.GetString(0))) { active.Add(reader.GetString(0)); continue; }
                 if (!reader.IsDBNull(2) && proposals.Contains(reader.GetString(2)))
                 {
                     jobIds.Add(reader.GetString(0));

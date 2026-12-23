@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Host;
 using System.Text;
 using System.Text.Json;
@@ -15,11 +16,11 @@ namespace SIL.Motif.Commands.Affected;
 /// Proposal's queries for every word, merged by word. A word is in the set unless both runs answer no.
 /// </summary>
 internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvoker = false, string? scratchRoot = null,
-    bool? keepScratch = null, string? cacheDir = null, string? parserSha256 = null) : ICostedScreenSource, IDisposable
+    bool? keepScratch = null, string? cacheDir = null, string? parserSha256 = null, string? parserPath = null) : ICostedScreenSource, IDisposable
 {
     /// <summary>The pinned parser's screen, or a backend that says the parser is missing.</summary>
     public static IMarkedScreenSource Default() => PanGlossExecutable.TryLocate() is { } path
-        ? new MarkedScreenSource(new PanGlossInvoker(path), ownsInvoker: true, parserSha256: ParserIdentity.KeyOf(path))
+        ? new MarkedScreenSource(new PanGlossInvoker(path), ownsInvoker: true, parserSha256: ParserIdentity.KeyOf(path), parserPath: path)
         : new NoMarkedScreenSource($"{AffectedFallbacks.ScreenUnavailable}:parser-not-found");
 
     public void Dispose()
@@ -30,11 +31,13 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     private static bool KeepScratch() => MotifSettings.IsTrue(MotifSettings.KeepAffectedScreen);
 
     /// <summary>The name this backend gives its results.</summary>
-    public const string Name = "pangloss screen --query";
+    public const string Name = ScreenRecords.Backend;
 
     private static readonly UTF8Encoding Utf8 = new(false);
 
     public string? ParserSha256 => parserSha256;
+
+    public string? ParserVersion => parserPath is null ? null : TrialBuildIdentity.Running(parserPath).PanglossVersion;
 
     private static string WriteWords(string scratch, IReadOnlyList<string> words)
     {
@@ -88,11 +91,10 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
     public MarkedScreenRun Screen(MarkedScreenInput input, Action<string> notice, CancellationToken cancellationToken)
     {
         if (input.Words.Count == 0) return new MarkedScreenRun([], [], null, "none needed", 0);
-        var started = DateTime.UtcNow;
         var ownedBudget = input.Budget is null ? new AffectedBudget(AffectedBudget.DefaultTotal) : null;
         var budget = input.Budget ?? ownedBudget!;
-        var waitedBefore = budget.SlotWait;
-        double Took() => Math.Max(0, (DateTime.UtcNow - started - (budget.SlotWait - waitedBefore)).TotalSeconds);
+        var (startedAt, waitedBefore) = (budget.Elapsed, budget.SlotWait);
+        double Took() => Math.Max(0, (budget.Elapsed - startedAt - (budget.SlotWait - waitedBefore)).TotalSeconds);
         var scratch = MakeScratch();
         var keep = keepScratch ?? KeepScratch();
         if (keep)

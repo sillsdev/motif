@@ -1,3 +1,4 @@
+using SIL.Motif.Worker.Jobs;
 namespace SIL.Motif.Commands.Affected;
 
 /// <summary>What a marked screen is asked: the Proposal's marks, the two grammars and the words to answer for.</summary>
@@ -66,6 +67,9 @@ internal interface ICostedScreenSource : IMarkedScreenSource
 {
     /// <summary>The hash of the parser executable, which stored parse times must match; null when unknown.</summary>
     string? ParserSha256 { get; }
+
+    /// <summary>The PanGloss version as a Trial records it in its build; null when it cannot be read.</summary>
+    string? ParserVersion { get; }
 }
 
 /// <summary>The codes a whole-corpus fallback carries.</summary>
@@ -78,7 +82,7 @@ internal static class AffectedFallbacks
     public const string ScreenStoppedCost = "screen-stopped:cost";
 
     /// <summary>No marked screen backend answered, so every word is in the set.</summary>
-    public const string ScreenUnavailable = "screen-unavailable";
+    public const string ScreenUnavailable = ScreenRecords.Unavailable;
 
     /// <summary>An operation's kind cannot be marked, so every word is in the set.</summary>
     public const string Unmarkable = "unmarkable";

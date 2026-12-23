@@ -1,3 +1,6 @@
+using System.Text.Json;
+using SIL.Motif.Contract;
+using SIL.Motif.Contract.Responses;
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
@@ -162,8 +165,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
     {
         var closed = Seed("rejected");
         var live = Seed("proposed");
-        var proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = live.Proposal.Value });
-        var input = System.Text.Json.JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { closed.Before } });
+        var proposalJson = JsonSerializer.Serialize(new { proposalId = live.Proposal.Value });
+        var input = JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { closed.Before } });
         new JobRepository(_database).Create("live-second", "project", "trial", input, "2026-01-02T00:00:00Z");
 
         Evict();
@@ -267,8 +270,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         var aged = DateTime.UtcNow - JobWordLists.UnreferencedGrace - TimeSpan.FromMinutes(10);
         File.SetLastWriteTimeUtc(closedJobInputPath, aged);
         File.SetLastWriteTimeUtc(liveJobInputPath, aged);
-        var liveProposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = live.Proposal.Value });
-        var liveInputJson = System.Text.Json.JsonSerializer.Serialize(new { proposalJson = liveProposalJson, wordList = liveWordList });
+        var liveProposalJson = JsonSerializer.Serialize(new { proposalId = live.Proposal.Value });
+        var liveInputJson = JsonSerializer.Serialize(new { proposalJson = liveProposalJson, wordList = liveWordList });
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
@@ -291,6 +294,32 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Assert.True(sweep.BytesKept < sizeBefore);
     }
 
+    [Fact]
+    public void TheNewestScreenedTrialOfAClosedProposalStaysUntilANewerOneScreens()
+    {
+        var first = Seed("applied");
+        Screened(first, "2026-01-01T00:00:00Z");
+
+        Evict();
+        ClosedProposalEvidence.SweepFiles(_database);
+        Assert.True(first.Survives(this));
+
+        var second = Seed("rejected");
+        Screened(second, "2026-01-02T00:00:00Z");
+        Evict();
+        ClosedProposalEvidence.SweepFiles(_database);
+
+        Assert.True(first.Gone(this));
+        Assert.True(second.Survives(this));
+    }
+
+    private void Screened(Seeded seeded, string createdUtc) => Execute(
+        $"UPDATE Jobs SET CreatedUtc = '{createdUtc}' WHERE JobId = '{seeded.Job}';" +
+        "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.affected', json('" +
+        JsonSerializer.Serialize(new TrialAffected("auto", TrialUniverse.Affected, 1, 2, "sha256:d", null, [],
+            new TrialAffectedMarks(1, 1, 0), new TrialAffectedScreen(ScreenRecords.Backend, 1)), MotifJson.CreateOptions()) +
+        $"')) WHERE JobId = '{seeded.Job}';");
+
     private ClosedEvidenceEviction Evict(bool fullPass = false)
     {
         using var lease = ProjectParseLease.TryAcquire(_database)!;
@@ -312,8 +341,8 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Record(after, proposal, number);
         var wordList = JobWordLists.Store(_database, ["w1", "w2"]);
         var job = $"job-{number}";
-        var proposalJson = System.Text.Json.JsonSerializer.Serialize(new { proposalId = proposal.Value });
-        var input = System.Text.Json.JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { before }, wordList });
+        var proposalJson = JsonSerializer.Serialize(new { proposalId = proposal.Value });
+        var input = JsonSerializer.Serialize(new { proposalJson, baselineAssessmentIds = new[] { before }, wordList });
         new JobRepository(_database).Create(job, "project", "trial", input, "2026-01-01T00:00:00Z");
         Execute($"UPDATE Jobs SET Status = 'completed', ResultJson = '{{\"assessmentIds\":[\"{after}\"]}}' WHERE JobId = '{job}';");
         Execute($"INSERT INTO ReviewReports (ReportId, ProjectKey, ProposalId, TrialJobId, ManifestDigest, SummaryJson, " +

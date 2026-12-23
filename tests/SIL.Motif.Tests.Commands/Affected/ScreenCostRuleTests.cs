@@ -148,32 +148,44 @@ public sealed class ScreenCostRuleTests
     }
 
     [Fact]
-    public void TheNewestRecordedScreenIsReadPastTrialsThatRanNoneOrGotNoSlot() => InStore(database =>
+    public void TheNewestRecordedScreenIsReadPastTrialsThatSayNothingAboutItsCost() => InStore(database =>
     {
         var jobs = new JobRepository(database);
         var minute = 0;
-        void Trial(string backend, string? reason, double seconds, double? parse)
+        void Trial(string backend, string? reason, double seconds, double? parse, string version = "2",
+            params TrialAffectedFallback[] refused)
         {
-            var affected = new TrialAffected("auto", TrialUniverse.WholeCorpus, 1, 1, "sha256:d", reason, [],
+            var affected = new TrialAffected("auto", TrialUniverse.WholeCorpus, 1, 1, "sha256:d", reason, refused,
                 new TrialAffectedMarks(0, 0, 0), new TrialAffectedScreen(backend, seconds))
             {
                 ScreenCost = parse is null ? null : new TrialScreenCost(TrialScreenCost.Screened, "line", parse, null),
             };
-            var input = JsonSerializer.Serialize(new TrialJobInput("{}", null) { Affected = affected }, MotifJson.CreateOptions());
+            var input = JsonSerializer.Serialize(new TrialJobInput("{}", null)
+            {
+                Affected = affected,
+                Build = TrialBuildIdentity.Describe(null, version),
+            }, MotifJson.CreateOptions());
             var at = $"2026-01-01T00:{minute++:D2}:00.0000000Z";
             jobs.Create($"job{minute}", "key", TrialJobHandler.TrialKind, input, at);
         }
+        RecordedScreen? Last(string version = "2") => ScreenCostRule.LastScreen(database, version);
 
-        Assert.Null(ScreenCostRule.LastScreen(database));
+        Assert.Null(Last());
         Trial(MarkedScreenSource.Name, null, 10, 100);
-        Assert.Equal(new RecordedScreen(true, 10, 100), ScreenCostRule.LastScreen(database));
+        Assert.Equal(new RecordedScreen(true, 10, 100), Last());
+        Assert.Null(Last("3"));
         Trial(MarkedScreenSource.Name, AffectedRunner.BaselineRowsMissing, 11, null);
-        Assert.Equal(new RecordedScreen(true, 11, null), ScreenCostRule.LastScreen(database));
+        Assert.Equal(new RecordedScreen(true, 11, null), Last());
         Trial(MarkedScreenSource.Name, AffectedFallbacks.ScreenStoppedCost, 50, 100);
         Trial("none (cost)", AffectedFallbacks.ScreenSkippedCost, 0, 100);
         Trial("none needed", TrialUniverse.ScopeAll, 0, null);
         Trial(MarkedScreenSource.Name, AffectedBudget.SlotsReason, 600, 100);
-        Assert.Equal(new RecordedScreen(false, 50, 100), ScreenCostRule.LastScreen(database));
+        Trial(MarkedScreenSource.Name, AffectedFallbacks.QueryRefused, 1, 100, "2",
+            new TrialAffectedFallback("q", "before", AffectedFallbacks.NonHeadRestriction));
+        foreach (var transient in new[] { "unavailable", "parser-killed", "memory-killed" })
+            Trial(MarkedScreenSource.Name, $"{AffectedFallbacks.ScreenUnavailable}:after-{transient}", 2, 100);
+        Trial(MarkedScreenSource.Name, null, 3, 100, "1");
+        Assert.Equal(new RecordedScreen(false, 50, 100), Last());
     });
 
     [Fact]

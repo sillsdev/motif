@@ -86,6 +86,25 @@ public sealed class ScreenCostSourceTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AWaitForAParserSlotComesOutOfNeitherTheCapNorTheRecordedSeconds()
+    {
+        using var clock = new SteppedClock(DateTimeOffset.UnixEpoch);
+        using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), clock);
+        var invoker = new Fake((request, _, _) =>
+        {
+            clock.Advance(TimeSpan.FromSeconds(100));
+            PanGlossSlotWait.CurrentLog!.Add(new PanGlossAdmission("job", PanGlossJobClass.Batch, Words.Length,
+                TimeSpan.FromSeconds(96), TimeSpan.Zero));
+            return Done((PanGlossRequest.Screen)request);
+        });
+
+        var run = WithInput(budget, TimeSpan.FromSeconds(10), input => new MarkedScreenSource(invoker).Screen(input, _ => { }, CancellationToken.None));
+
+        Assert.Equal([TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(6)], invoker.Calls.Select(call => call.Cap!.Value));
+        Assert.Equal(8, run.Seconds);
+    }
+
+    [Fact]
     public void AScreenThatStopsItselfAtTheCapIsStoppedForCost()
     {
         using var budget = new AffectedBudget(TimeSpan.FromMinutes(30), new SteppedClock(DateTimeOffset.UnixEpoch));

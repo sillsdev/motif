@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
-using SIL.Motif.Commands.Review;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
@@ -51,7 +49,7 @@ internal static class ScreenCostRule
         var parse = source.ParserSha256 is { } sha
             ? StoredParse(new AssessmentRepository(database), input.Words, limits, sha)
             : null;
-        return Run(source, input, parse, LastScreen(database), cancellationToken);
+        return Run(source, input, parse, LastScreen(database, source.ParserVersion), cancellationToken);
     }
 
     /// <summary>As the overload that reads the store, with the full parse time and the last screen it gives.</summary>
@@ -90,19 +88,15 @@ internal static class ScreenCostRule
     }
 
     /// <summary>
-    /// The newest screen a Trial of this project recorded; null when none did. A Trial that ran no screen records none,
-    /// and one that never got a parser slot says nothing about the screen.
+    /// The newest screen that says what one costs, among those a Trial ran under this PanGloss version; null when none did.
     /// </summary>
-    internal static RecordedScreen? LastScreen(MotifDatabase database)
+    internal static RecordedScreen? LastScreen(MotifDatabase database, string? parserVersion)
     {
-        var options = SIL.Motif.Contract.MotifJson.CreateOptions();
-        foreach (var json in new JobRepository(database).TrialAffectedNewestFirst())
+        using var connection = database.OpenConnection();
+        foreach (var (_, affected, version) in JobRepository.ScreenRecordsNewestFirst(connection))
         {
-            if (JsonSerializer.Deserialize<TrialAffected>(json, options) is not { Screen.Backend: MarkedScreenSource.Name } affected ||
-                affected.WholeCorpusReason == AffectedBudget.SlotsReason)
-                continue;
-            var finished = affected.Fallbacks.Count == 0 &&
-                affected.WholeCorpusReason is null or AffectedRunner.BaselineRowsMissing;
+            if (version != parserVersion) continue;
+            var finished = affected.WholeCorpusReason is null or AffectedRunner.BaselineRowsMissing;
             return new RecordedScreen(finished, affected.Screen.Seconds, affected.ScreenCost?.ParseSeconds);
         }
         return null;

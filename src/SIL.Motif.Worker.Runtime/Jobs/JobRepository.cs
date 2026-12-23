@@ -1,3 +1,5 @@
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -402,17 +404,21 @@ public sealed class JobRepository
         reader.GetString(2), JobStatusJson.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5),
         ReadBoolean(reader, 6, "DryRunPublished"), reader.GetBoolean(7), reader.GetBoolean(8));
 
-    /// <summary>The <c>affected</c> record of each Trial job that has one, newest first, read one at a time.</summary>
-    internal IEnumerable<string> TrialAffectedNewestFirst()
+    /// <summary>The screens that say what one costs, newest Trial first, read one at a time.</summary>
+    internal static IEnumerable<ScreenRecord> ScreenRecordsNewestFirst(SqliteConnection connection, SqliteTransaction? transaction = null)
     {
-        using var connection = _database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT json_extract(p.InputJson, '$.affected') FROM Jobs j JOIN JobPayloads p ON p.JobId = j.JobId " +
-            "WHERE j.Kind = $kind AND json_valid(p.InputJson) ORDER BY j.CreatedUtc DESC, j.rowid DESC;";
+        command.Transaction = transaction;
+        command.CommandText = "SELECT j.JobId, json_extract(p.InputJson, '$.affected'), " +
+            "json_extract(p.InputJson, '$.build.panglossVersion') FROM Jobs j JOIN JobPayloads p ON p.JobId = j.JobId " +
+            "WHERE j.Kind = $kind AND json_valid(p.InputJson) ORDER BY j.CreatedUtc DESC, j.JobId;";
         command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
+        var options = MotifJson.CreateOptions();
         using var reader = command.ExecuteReader();
         while (reader.Read())
-            if (!reader.IsDBNull(0)) yield return reader.GetString(0);
+            if (!reader.IsDBNull(1) && JsonSerializer.Deserialize<TrialAffected>(reader.GetString(1), options) is { } affected &&
+                ScreenRecords.TellsCost(affected))
+                yield return new ScreenRecord(reader.GetString(0), affected, reader.IsDBNull(2) ? null : reader.GetString(2));
     }
 
     /// <summary>Reads one job's result document only, or null when the job has none or is not stored.</summary>
