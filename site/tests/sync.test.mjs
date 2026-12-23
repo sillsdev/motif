@@ -13,7 +13,7 @@ const execFileAsync = promisify(execFile);
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const guideSections = [
 	['what-is-motif', 'install', 'open-a-project', 'first-run-setup', 'reading-the-overview', 'building-a-grammar'],
-	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'settings', 'why-this-analysis', 'timing', 'warnings'],
+	['the-window', 'progress', 'overview', 'proposals', 'compare-proposals', 'ask-claude', 'grammar-guide', 'sources', 'diagnostics', 'texts', 'passage', 'words', 'settings', 'why-this-analysis', 'warnings'],
 	['refresh-numbers', 'change-an-analysis', 'replace-a-pending-change', 'apply-to-fieldworks', 'review-a-proposal', 'when-a-change-no-longer-fits', 'switch-projects', 'cancel-a-long-run', 'query-a-corpus', 'guide-query-blocks', 'back-up-and-upgrade-the-store', 'when-something-goes-wrong'],
 	['baseline', 'assessment', 'pangloss', 'text-coverage', 'default-selection', 'drift', 'pending-changes', 'writing-systems', 'corpus', 'call-log'],
 	['agents/start-here', 'agents/output-and-exit-codes', 'agents/measure-a-grammar', 'agents/work-with-jobs'],
@@ -534,7 +534,7 @@ test('sync resolves Help links and publishes every authored Guide page from the 
 	assert.ok(guideIndex.includes(`[${pangloss.title}](/guide/pangloss/)`));
 	const featureCards = JSON.parse(await readFile(path.join(site, 'src', 'data', 'guide-features.json'), 'utf8'));
 	assert.deepEqual(featureCards.map(({ title, description }) => ({ title, description })),
-		['overview', 'texts', 'why-this-analysis', 'timing', 'warnings'].map((code) => {
+		['overview', 'texts', 'why-this-analysis', 'warnings'].map((code) => {
 			const entry = entries.get(`guide:${code}`);
 			assert.ok(entry, `The CLI export must include Guide ${code}.`);
 			return { title: entry.title, description: entry.description };
