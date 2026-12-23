@@ -3702,7 +3702,7 @@
     "TrialLaterDeclaration": {
       "type": "object",
       "properties": {
-        "kind": { "enum": ["loss", "gold-doubled", "expected-capped"] },
+        "kind": { "enum": ["loss", "gold-doubled", "expected-capped", "open"] },
         "declaredBy": { "type": "string" },
         "declaredUtc": { "type": "string" },
         "lines": { "type": "array", "items": { "type": "string" } },

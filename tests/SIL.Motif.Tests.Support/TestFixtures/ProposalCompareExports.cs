@@ -90,7 +90,7 @@ public static class ProposalCompareExports
         IReadOnlyList<string>? expectedGain = null, bool frozenAffected = false,
         IReadOnlyList<string>? expectedCapped = null, Func<FrozenReviewInputs, FrozenReviewInputs>? freeze = null,
         IReadOnlyList<string>? canaryWords = null,
-        SIL.Motif.Contract.Responses.TrialAffected? affected = null)
+        SIL.Motif.Contract.Responses.TrialAffected? affected = null, IReadOnlyList<string>? expectedOpen = null)
     {
         proposalId ??= CanonicalId.Mint("proposal/").Value;
         jobId ??= "job/" + Guid.NewGuid().ToString("D");
@@ -110,6 +110,7 @@ public static class ProposalCompareExports
             ExpectedGoldDoubled = expectedGoldDoubled,
             ExpectedGain = expectedGain,
             ExpectedCapped = expectedCapped,
+            ExpectedOpen = expectedOpen,
             Affected = affected ?? (frozenAffected ? ReviewAcceptanceFixture.SampleAffected : null),
             Canary = frozenAffected ? ReviewAcceptanceFixture.SampleCanary : null,
             CanaryList = canaryWords is null ? null : SIL.Motif.Worker.Jobs.JobWordLists.Store(database, canaryWords),

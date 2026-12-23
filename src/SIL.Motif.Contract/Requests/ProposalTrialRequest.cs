@@ -18,6 +18,7 @@ namespace SIL.Motif.Contract.Requests;
 /// <param name="MaxDoubled">Check: the most doubled words allowed, counting every doubled word.</param>
 /// <param name="MaxDoubledFrac">Check: the most doubled words allowed as a fraction from 0 to 1 of the words that parsed before, counting only doubled words not declared with expect-gold-doubled.</param>
 /// <param name="ExpectGoldDoubled">Check, or with refresh a declaration: a file of word and reason lines for gold words allowed to gain a Reading.</param>
+/// <param name="ExpectOpen">With refresh: a file of word and reason lines for approved or gold words meant to stay without a reading.</param>
 /// <param name="KeepCase">Check: compare words without folding case.</param>
 /// <param name="Force">With out: replace an existing file; an agent replaces only a file Motif wrote that is unchanged since.</param>
 /// <param name="WriteReceipt">Check: the file to write a receipt to when the check is green; an agent writes it only where --out may go, and replaces only a receipt Motif wrote.</param>
@@ -25,7 +26,8 @@ public sealed record ProposalTrialRequest(string ProjectPath, string ProposalId,
     bool Latest = false, int? Limit = null, string? Out = null, string? Select = null, bool RefreshReport = false,
     string? ExpectLoss = null, string? ExpectDeclaredSets = null, string? ExpectRetired = null, string? ExpectAdded = null,
     long? MaxDoubled = null, double? MaxDoubledFrac = null, string? ExpectGoldDoubled = null, bool KeepCase = false,
-    string? WriteReceipt = null, bool Force = false, string? ExpectCapped = null)
+    string? WriteReceipt = null, bool Force = false, string? ExpectCapped = null,
+    string? ExpectOpen = null)
 {
     /// <summary>The bytes a read or check answer may hold before it is refused instead of cut.</summary>
     public const int BudgetBytes = 8192;

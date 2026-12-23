@@ -101,14 +101,16 @@ internal static class AutonomousTrialGate
         }).ToArray();
         var goldDoubled = (report.HeldWaivedWords ?? []).Order(StringComparer.Ordinal).ToArray();
         var capped = (report.ExpectedCappedWords ?? []).Order(StringComparer.Ordinal).ToArray();
+        var open = (report.OpenWaivedWords ?? []).Order(StringComparer.Ordinal).ToArray();
         return new TrialGateWaiver(report.ReportId, report.ReportDigest, losses, goldDoubled,
-            DeclaredSetsDigest(report.ReportDigest, losses, goldDoubled, capped, report.LaterDeclarations),
-            capped.Length == 0 ? null : capped, report.LaterDeclarations);
+            DeclaredSetsDigest(report.ReportDigest, losses, goldDoubled, capped, report.LaterDeclarations, open),
+            capped.Length == 0 ? null : capped, report.LaterDeclarations, open.Length == 0 ? null : open);
     }
 
     /// <summary>A digest over the judged report and every declared set, so Apply's echo and its Receipt can be checked against the Trial.</summary>
     internal static string DeclaredSetsDigest(string reportDigest, IReadOnlyList<WaivedLoss> losses, IReadOnlyList<string> goldDoubled,
-        IReadOnlyList<string>? expectedCapped = null, IReadOnlyList<TrialLaterDeclaration>? later = null)
+        IReadOnlyList<string>? expectedCapped = null, IReadOnlyList<TrialLaterDeclaration>? later = null,
+        IReadOnlyList<string>? expectedOpen = null)
     {
         var text = new System.Text.StringBuilder(reportDigest).Append('\n');
         foreach (var loss in losses.OrderBy(item => item.Word, StringComparer.Ordinal))
@@ -116,6 +118,7 @@ internal static class AutonomousTrialGate
                 .Append(string.Join(',', loss.AnalysisIds.Order(StringComparer.Ordinal))).Append('\n');
         foreach (var row in goldDoubled.Order(StringComparer.Ordinal)) text.Append("gold-doubled\t").Append(row).Append('\n');
         foreach (var word in (expectedCapped ?? []).Order(StringComparer.Ordinal)) text.Append("expected-capped\t").Append(word).Append('\n');
+        foreach (var row in (expectedOpen ?? []).Order(StringComparer.Ordinal)) text.Append("open\t").Append(row).Append('\n');
         foreach (var item in later ?? [])
             text.Append("later\t").Append(item.Kind).Append('\t').Append(item.DeclaredBy).Append('\t').Append(item.DeclaredUtc)
                 .Append('\t').Append(string.Join('\n', item.Lines)).Append('\n');
@@ -127,7 +130,7 @@ internal static class AutonomousTrialGate
         new(waiver.ReportId, waiver.ReportDigest, waiver.Losses.Select(loss => loss.Word).ToArray(),
             waiver.GoldDoubled ?? [], waiver.ExpectedCapped ?? [],
             waiver.DeclaredSetsDigest ?? DeclaredSetsDigest(waiver.ReportDigest, waiver.Losses, waiver.GoldDoubled ?? [], waiver.ExpectedCapped,
-                waiver.LaterDeclarations), waiver.LaterDeclarations);
+                waiver.LaterDeclarations, waiver.ExpectedOpen), waiver.LaterDeclarations, waiver.ExpectedOpen);
 
     /// <summary>
     /// Why Autonomous Apply may not proceed, or null when the newest Trial's gate is green. <paramref name="waived"/> lists
@@ -144,8 +147,8 @@ internal static class AutonomousTrialGate
             reason + (declaredSets is null ? "" : " The Trial gated declared sets " + declaredSets + ".") +
             (reason.EndsWith(TrialGateEvaluation.NoLossWaiverRemedy, StringComparison.Ordinal) ||
              reason.EndsWith(TrialGateEvaluation.CanaryRemedy, StringComparison.Ordinal) ? "" :
-                " Review the Trial's named losses, held second readings and stopped words. If each is intended, declare it with " +
-                "'proposal trial --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>]', " +
+                " Review the Trial's named losses, held second readings, stopped words and words without a reading. If each is intended, declare it with " +
+                "'proposal trial --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>]', " +
                 "which rebuilds the gate from the retained evidence without a new parse and excuses only the words named. " +
                 "Otherwise change the Proposal and run a fresh Trial with --wait."),
             new Dictionary<string, string> { ["proposalId"] = proposal.ProposalId.Value, ["jobId"] = jobId ?? "" });
@@ -204,7 +207,7 @@ internal static class AutonomousTrialGate
                         measuredSidecars != liveSidecars.Digest)
                         return Refuse("The loaded live project's semantic state or writing-system files differ from the Trial Baseline.");
                 }
-                if (gate.State == TrialGateState.Green && (gate.ExpectedLosses.Count > 0 || available.Report.HeldWaivedWords is { Count: > 0 } || available.Report.ExpectedCappedWords is { Count: > 0 } ||
+                if (gate.State == TrialGateState.Green && (gate.ExpectedLosses.Count > 0 || available.Report.HeldWaivedWords is { Count: > 0 } || available.Report.OpenWaivedWords is { Count: > 0 } || available.Report.ExpectedCappedWords is { Count: > 0 } ||
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
                 return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
                     gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."));

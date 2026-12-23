@@ -41,6 +41,7 @@ motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <propos
 `--refresh-report` rebuilds the report from the retained evidence with no new parse, so what you intended can be declared after the Trial has finished:
 
 - `--expect-loss <file>` declares intended losses: one word per line, or a word, a TAB and an analysis id.
+- `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines. `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole.
 - `--expect-gold-doubled <file>` declares intended second readings: word, TAB, reason lines, as `motif trial` reads them. Here it is a declaration, not a check.
 - `--expect-capped <file>` declares words expected to stop on a parser budget: one word per line.
 

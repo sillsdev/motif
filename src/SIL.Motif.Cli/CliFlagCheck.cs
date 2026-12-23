@@ -80,8 +80,8 @@ internal static class CliFlagCheck
     [
         ("apply", flag => flag.StartsWith("expect-", StringComparison.Ordinal) || flag.StartsWith("max-doubled", StringComparison.Ordinal),
             flag => $"Apply uses the sets declared on its gate Trial. Declare --{flag} on the Trial: 'motif trial ... --wait --expect-loss <file> " +
-                "--expect-gold-doubled <file> --expect-capped <file> --expect-gain <file>', or afterwards 'motif proposal trial --project <fwdata> " +
-                "<proposalId> --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>]', then run apply again."),
+                "--expect-gold-doubled <file> --expect-capped <file> --expect-gain <file> --expect-open <file>', or afterwards 'motif proposal trial --project <fwdata> " +
+                "<proposalId> --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>]', then run apply again."),
         ("trial", flag => flag is "all-words" or "review-set" or "no-base-sample" or "touched" or "siblings",
             flag => "A Trial measures the Affected Set and a canary. Use --scope all to parse every word of the Texts and the corpus."),
         ("trial", flag => flag == "words",

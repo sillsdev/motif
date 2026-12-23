@@ -273,6 +273,18 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWaivedWords { get; init; }
 
+    /// <summary>Approved or gold words with no reading before or after the change that no <c>--expect-open</c> line names; they hold the gate.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? OpenWords { get; init; }
+
+    /// <summary>Words declared with <c>--expect-open</c> that have no reading, as word, TAB, reason; they do not hold the gate.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? OpenWaivedWords { get; init; }
+
+    /// <summary>Words declared with <c>--expect-open</c> that now have a reading; a note, not a failure.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DeclaredOpenButRead { get; init; }
+
     /// <summary>Words declared with <c>--expect-capped</c> that stopped at the parser work limit or memory limit (<c>expected-capped</c>), each as the word, a tab and its Before state (the limit it hit, <c>work-limit</c> or <c>memory-limit</c>, or both joined as <c>memory-limit+work-limit</c> when several reasons applied, a semicolon, then <c>capped before too</c>, <c>parsed before</c> or <c>no parse before</c>); they do not fail the gate.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? ExpectedCappedWords { get; init; }
@@ -314,7 +326,8 @@ public sealed record ReportView(
     private void Validate()
     {
         if (HeldWords?.Any(item => item is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
-            DeclaredCappedButParsed?.Any(item => item is null) == true || GainTargets?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
+            DeclaredCappedButParsed?.Any(item => item is null) == true || OpenWords?.Any(item => item is null) == true ||
+            OpenWaivedWords?.Any(item => item is null) == true || DeclaredOpenButRead?.Any(item => item is null) == true || GainTargets?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
             Schema is null ||
             ReportId is null ||
             ReportDigest is null ||
@@ -1646,6 +1659,9 @@ public static class TrialDeclarationKinds
 
     /// <summary>Words expected to stop on a parser budget, from <c>--expect-capped</c>.</summary>
     public const string ExpectedCapped = "expected-capped";
+
+    /// <summary>Words meant to stay without a reading, from <c>--expect-open</c>.</summary>
+    public const string Open = "open";
 }
 
 /// <summary>The lines one refresh declared on a finished Trial for one kind.</summary>

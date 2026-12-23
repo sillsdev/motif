@@ -44,6 +44,9 @@ public sealed record EnqueueTrialRequest(
     /// <summary>Words the author expects the Trial to gain; each is always measured and reported as gained, not gained or already parsed.</summary>
     public IReadOnlyList<string>? ExpectedGain { get; init; }
 
+    /// <summary>Approved or gold words the author means to leave without a reading, each as the word, a tab and the reason.</summary>
+    public IReadOnlyList<string>? ExpectedOpen { get; init; }
+
     /// <summary>The Affected Set this Trial froze, set by the workflow; null for a Trial that measures a list of its own.</summary>
     internal SIL.Motif.Contract.Responses.TrialAffected? Affected { get; init; }
 

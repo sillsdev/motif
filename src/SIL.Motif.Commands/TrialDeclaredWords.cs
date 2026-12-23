@@ -4,15 +4,16 @@ using SIL.Motif.Contract.Review;
 namespace SIL.Motif.Commands;
 
 /// <summary>
-/// The words a Trial's author declares (<c>--expect-loss</c>, <c>--expect-gold-doubled</c>, <c>--expect-capped</c> and <c>--expect-gain</c>). A declared word is a word the
+/// The words a Trial's author declares (<c>--expect-loss</c>, <c>--expect-gold-doubled</c>, <c>--expect-capped</c>, <c>--expect-gain</c> and <c>--expect-open</c>). A declared word is a word the
 /// author wants judged, so it always joins the Trial's measured set, outside any sample cap and never trimmed.
 /// </summary>
 public static class TrialDeclaredWords
 {
     private static string Key(string word) => word.Normalize(NormalizationForm.FormD);
 
-    /// <summary>The distinct declared words, in declaration order: the loss words, the gold-doubled words, the capped words, then the gain targets.</summary>
-    public static IReadOnlyList<string> Of(IEnumerable<string>? expectedLosses, IEnumerable<string>? expectedGoldDoubled, IEnumerable<string>? expectedCapped = null, IEnumerable<string>? expectedGain = null)
+    /// <summary>The distinct declared words, in declaration order: the loss words, the gold-doubled words, the capped words, the gain targets, then the open words.</summary>
+    public static IReadOnlyList<string> Of(IEnumerable<string>? expectedLosses, IEnumerable<string>? expectedGoldDoubled, IEnumerable<string>? expectedCapped = null, IEnumerable<string>? expectedGain = null,
+        IEnumerable<string>? expectedOpen = null)
     {
         var words = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -25,6 +26,7 @@ public static class TrialDeclaredWords
         foreach (var line in expectedGoldDoubled ?? []) Add(line.Split('\t', 2)[0]);
         foreach (var line in expectedCapped ?? []) Add(line.Split('\t', 2)[0]);
         foreach (var line in expectedGain ?? []) Add(line.Split('\t', 2)[0]);
+        foreach (var line in expectedOpen ?? []) Add(line.Split('\t', 2)[0]);
         return words;
     }
 

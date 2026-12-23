@@ -413,6 +413,8 @@ public static class CommandTextRenderer
             sb.AppendLine($"  waived losses (declared expected): {string.Join(", ", waived)}");
         if (projection.DeclaredSets is { } declared)
         {
+            if (declared.ExpectedOpen is { Count: > 0 } stayOpen)
+                sb.AppendLine($"  words declared to stay without a reading: {string.Join(", ", stayOpen.Select(row => row.Replace('\t', ' ')))}");
             if (declared.GoldDoubled.Count > 0)
                 sb.AppendLine($"  gold words declared to gain a Reading: {string.Join(", ", declared.GoldDoubled.Select(row => row.Replace('\t', ' ')))}");
             if (declared.ExpectedCapped.Count > 0)

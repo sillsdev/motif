@@ -36,11 +36,13 @@ public static class CompetingParse
     }
 
     /// <summary>
-    /// Reads an expect-gold-doubled file: one word per line, a tab, then the reason, which is required. The words are NFC.
+    /// Reads an expect-gold-doubled or expect-open file: one word per line, a tab, then the reason, which is required. The words are NFC.
     /// </summary>
     /// <param name="lines">The file's lines; blank lines are skipped.</param>
+    /// <param name="flag">The flag the file was given to, named in the message.</param>
     /// <returns>The words with their reasons, or the message of the first line that is not a declaration.</returns>
-    public static (IReadOnlyList<(string Word, string Reason)> Waivers, string? Error) ParseWaivers(IReadOnlyList<string>? lines)
+    public static (IReadOnlyList<(string Word, string Reason)> Waivers, string? Error) ParseWaivers(
+        IReadOnlyList<string>? lines, string flag = "--expect-gold-doubled")
     {
         var waivers = new List<(string, string)>();
         for (var index = 0; index < (lines?.Count ?? 0); index++)
@@ -48,9 +50,9 @@ public static class CompetingParse
             if (string.IsNullOrWhiteSpace(lines![index])) continue;
             var parts = lines[index].Split('\t', 2);
             if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0]) || string.IsNullOrWhiteSpace(parts[1]))
-                return ([], $"--expect-gold-doubled line {index + 1}: each line is word<TAB>reason and the reason is required.");
+                return ([], $"{flag} line {index + 1}: each line is word<TAB>reason and the reason is required.");
             var word = parts[0].Trim().Normalize(System.Text.NormalizationForm.FormC);
-            if (waivers.Any(item => item.Item1 == word)) return ([], $"--expect-gold-doubled line {index + 1}: {word} is declared twice.");
+            if (waivers.Any(item => item.Item1 == word)) return ([], $"{flag} line {index + 1}: {word} is declared twice.");
             waivers.Add((word, parts[1].Trim()));
         }
         return (waivers, null);

@@ -22,6 +22,9 @@ public static class TrialGateEvaluation
 
         /// <summary>Canary words that had an analysis in the Baseline and could not be compared with it.</summary>
         public IReadOnlyList<string> UncomparableCanaryWords { get; init; } = [];
+
+        /// <summary>Approved or gold words with no reading after the change whose Baseline parse did not finish.</summary>
+        public IReadOnlyList<string> UnjudgedOpenWords { get; init; } = [];
     }
 
     /// <summary>The most changed canary words the gate reason names.</summary>
@@ -66,8 +69,9 @@ public static class TrialGateEvaluation
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline analysis
-    /// stopped before it finished, or an approved word has a confirmed or unresolved hold for an unapproved second Reading. Otherwise the gate is <c>green</c>.
+    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline
+    /// analysis stopped before it finished, an approved word has a confirmed or unresolved hold for an unapproved second Reading,
+    /// or an approved or gold word has no reading and is not declared open. Otherwise the gate is <c>green</c>.
     /// </summary>
     /// <param name="result">The report to judge.</param>
     /// <param name="expectedLosses">Words the author intends to lose.</param>
@@ -147,6 +151,14 @@ public static class TrialGateEvaluation
             return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
         if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
             return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
+        if (words.UnjudgedOpenWords.Count > 0)
+            return new TrialGate(TrialGateState.Unmeasured,
+                words.UnjudgedOpenWords.Count + " approved or gold word(s) have no reading after this change and their Baseline " +
+                "parse did not finish, so a loss cannot be ruled out and they cannot be declared open: " +
+                Named(words.UnjudgedOpenWords) + ". Parse them with a larger limit, " + NoLossWaiverRemedy,
+                lostCount, matched, [], stopped);
+        if (result.Report.OpenWords is { Count: > 0 } open)
+            return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
 
@@ -165,6 +177,19 @@ public static class TrialGateEvaluation
                ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines): on this finished Trial with " +
                "`motif proposal trial --refresh-report --expect-gold-doubled <file>`, which parses nothing again.";
     }
+
+    private static string Named(IReadOnlyList<string> words)
+    {
+        var named = words.Order(StringComparer.Ordinal).Take(MaxNamedHeldWords).ToArray();
+        var more = words.Count - named.Length;
+        return string.Join(", ", named) + (more > 0 ? " and " + more + " more" : "");
+    }
+
+    private static string OpenReason(IReadOnlyList<string> open) =>
+        open.Count + " approved or gold word(s) have no reading after this change: " + Named(open) +
+        ". Give each a reading, or declare those meant to stay without one with --expect-open <file> (word<TAB>reason lines). " +
+        "`motif proposal trial --project <fwdata> <proposalId> --out <file> --select open` writes them all in that form; then " +
+        "`motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-open <file>` parses nothing again.";
 
     private static string Key(string word) => Dispositions.WordTypeKey.Of(word);
 

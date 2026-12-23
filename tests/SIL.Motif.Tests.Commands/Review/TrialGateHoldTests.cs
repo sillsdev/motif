@@ -204,6 +204,109 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         finally { Directory.Delete(root, recursive: true); }
     }
 
+    [Theory]
+    [InlineData("gold")]
+    [InlineData("approved")]
+    public void AWordMeantToParseWithNoReadingOnEitherSideHoldsAndIsNamed(string meant)
+    {
+        var report = ReportOf([Word("silent", [], []), Word("kept", [1], [1])],
+            meant == "gold" ? Gold("silent") : Approved("silent"));
+
+        Assert.Equal(TrialGateState.Unmeasured, report.Report.Gate!.State);
+        Assert.Contains("1 approved or gold word(s) have no reading after this change: silent.", report.Report.Gate.Reason,
+            StringComparison.Ordinal);
+        Assert.Contains("--select open", report.Report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Equal(["silent"], report.Report.OpenWords);
+    }
+
+    [Fact]
+    public void AnUnparsedWordThatIsNeitherApprovedNorGoldHoldsNothing()
+    {
+        var report = ReportOf([Word("silent", [], []), Word("kept", [1], [1])], Gold("kept"));
+
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+        Assert.Null(report.Report.OpenWords);
+    }
+
+    [Fact]
+    public void ADeclaredOpenWordIsListedAndHoldsNothing()
+    {
+        var report = ReportOf([Word("silent", [], []), Word("fixed", [], [2])], Gold("silent", "fixed"),
+            open: ["silent\tnot yet analysed", "fixed\tnot yet analysed"]);
+
+        Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
+        Assert.Equal(["silent\tnot yet analysed"], report.Report.OpenWaivedWords);
+        Assert.Equal(["fixed"], report.Report.DeclaredOpenButRead);
+        Assert.Null(report.Report.OpenWords);
+    }
+
+    [Theory]
+    [InlineData("lost", TrialGateState.Loss)]
+    [InlineData("stopped", TrialGateState.Unmeasured)]
+    public void ADeclarationThatAWordStaysOpenExcusesNoLossAndNoStop(string which, TrialGateState expected)
+    {
+        var word = which == "lost" ? Word("word", [1], []) : Word("word", [1], []) with { Complete = false };
+
+        var report = ReportOf([word], Gold("word"), open: ["word\topen"]);
+
+        Assert.Equal(expected, report.Report.Gate!.State);
+        Assert.Null(report.Report.OpenWaivedWords);
+    }
+
+    [Fact]
+    public void TheWordsWrittenByAFinishedTrialDeclaredBackClearThatHoldWithoutAParse()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("silent", [], []), Word("mute", [], []), Word("kept", [1], [1])],
+            memberships: Gold("silent", "mute", "kept"));
+        var file = Path.Combine(fixture.Root, "open.txt");
+
+        var written = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, Out: file, Select: "open"), TestActors.Person);
+        Assert.True(written.Succeeded, written.Refusal?.Message);
+        Assert.Equal(["mute\tno reading before or after", "silent\tno reading before or after"], File.ReadAllLines(file));
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectOpen: file), TestActors.Person);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var summary = JsonNode.Parse(refreshed.Value!.Json)!;
+
+        Assert.Equal("green", summary["gate"]!["state"]!.GetValue<string>());
+        Assert.Equal(2, summary["counts"]!["openWaived"]!.GetValue<int>());
+        Assert.Equal(0, summary["counts"]!["open"]!.GetValue<int>());
+        ProposalTrialReads.Run(new ProposalTrialRequest(fixture.Project, proposal, Out: file, Select: "open", Force: true),
+            TestActors.Person);
+        Assert.Equal(2, File.ReadAllLines(file).Length);
+    }
+
+    private static Func<FrozenReviewInputs, FrozenReviewInputs> Gold(params string[] words) => inputs => inputs with
+    {
+        Cases = [.. inputs.Cases.Select(planned => words.Contains(planned.Word)
+            ? planned with { Memberships = [new ReviewMembership("gold", planned.Word, "regression", 1, null, null, [])] }
+            : planned)],
+    };
+
+    private static Func<FrozenReviewInputs, FrozenReviewInputs> Approved(string word) => inputs => inputs with
+    {
+        Cases = [.. inputs.Cases.Select(planned => planned.Word == word
+            ? planned with
+            {
+                Assertions = [new ReviewAssertion("approved", "reading", null, ReferenceAuthority.Human, "actor", "1",
+                    true, false, true, [])],
+            }
+            : planned)],
+    };
+
+    private static AvailableTrialResult ReportOf(ProposalCompareExports.FormSpec[] forms,
+        Func<FrozenReviewInputs, FrozenReviewInputs> memberships, string[]? open = null)
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, forms, memberships: memberships, open: open);
+        var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/held",
+            TimeSpan.FromMinutes(1));
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        return Assert.IsType<AvailableTrialResult>(read.Value);
+    }
+
     // The published schema closes the object, so every property of the answer is declared.
     private static void AssertMatchesSchema(string json, string definition, string property)
     {
@@ -242,15 +345,16 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
     }
 
     private static string Publish(string project, ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
-        TrialAffected? affected = null, bool freeze = false)
+        TrialAffected? affected = null, bool freeze = false,
+        Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null)
     {
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/held", canaryWords: canary,
-                affected: affected, freeze: freeze
+                affected: affected, expectedOpen: open, freeze: freeze
                     ? inputs => WithDeclaredSets(located, inputs)
-                    : null);
+                    : memberships);
             ProposalCompareExports.RecordCurrentBaseline(database, located);
             return CommandOutcome<string>.Success("");
         });
