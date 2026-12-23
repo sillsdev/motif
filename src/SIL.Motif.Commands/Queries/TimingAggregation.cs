@@ -31,7 +31,7 @@ public static class TimingAggregation
         return new OverviewTiming(median, percentile95, slowest, parserWorkLimited)
         {
             MeasuredWordCount = durations.Length,
-            TotalWordTimeMs = durations.Sum(),
+            TotalWordTimeMs = materialized.Any(word => word.TimeNotKept) ? null : durations.Sum(),
             Work = SummarizeWork(materialized.Select(WorkOf)),
         };
     }
@@ -69,6 +69,13 @@ public static class TimingAggregation
             .ThenBy(item => item.Word.Word, StringComparer.Ordinal)
             .Take(top).Select(item => item.Word).ToArray();
     }
+
+    /// <summary>
+    /// The recorded times added up. When a word's time was not kept, the run's stored total, or null without one: a
+    /// sum of the times that were kept is never offered.
+    /// </summary>
+    public static double? TotalTimeMs(IReadOnlyList<AssessedWord> words, long? runMs) =>
+        words.Any(word => word.TimeNotKept) ? runMs : words.Sum(word => word.ElapsedMs ?? 0d);
 
     /// <summary>A word's parse time in milliseconds, or null when none was recorded.</summary>
     public static double? WordTimeMs(AssessedWord word)

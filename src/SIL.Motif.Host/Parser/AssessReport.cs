@@ -23,6 +23,13 @@ public sealed record AssessedWord(
     public long? ParserWork { get; init; }
     /// <summary>The producing run, attached when its stored words are selected as evidence.</summary>
     public SIL.Motif.Contract.Responses.WordMeasurementOrigin? Origin { get; init; }
+
+    /// <summary>
+    /// Whether the word gave the same result as in the run this one was stored over, so that its time in this run was
+    /// not kept and <see cref="ElapsedMs"/> is null.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TimeNotKept { get; init; }
     public SIL.Motif.Contract.Responses.WordCorrectness? Correctness { get; init; }
     public string? ProjectStanding { get; init; }
     public int? OccurrenceCount { get; init; }

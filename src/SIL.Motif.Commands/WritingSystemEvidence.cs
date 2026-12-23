@@ -74,6 +74,7 @@ internal static class WritingSystemEvidence
             {
                 Subject = subject with { Selection = Selection.Create("writing systems", all.Select(word => word.Word)) },
                 Details = details with { Rows = all },
+                RunElapsedMs = null,
             }
             : record;
     }

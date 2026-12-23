@@ -226,6 +226,12 @@ public sealed record AssessmentRecord(
     public string? ReplacesAssessmentId { get; init; }
     public string? BaseAssessmentId { get; init; }
 
+    /// <summary>
+    /// The parse times of the whole run added up, or null when a word of the run had none or the record was not read
+    /// from a stored run.
+    /// </summary>
+    public long? RunElapsedMs { get; init; }
+
     public AssessmentSubject.Words RequireWords() => Subject as AssessmentSubject.Words
         ?? throw new InvalidOperationException("This projection requires a Words Assessment.");
 
@@ -1278,6 +1284,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                ReplacesAssessmentId, SubjectKind, SubjectJson,
                (SELECT InputProfileJson FROM AssessmentInvocations ai WHERE ai.InvocationId = Assessments.InvocationId) AS InvocationInputProfileJson,
                BaseAssessmentId,
+               (SELECT ElapsedMs FROM ResultLayers WHERE LayerId = Assessments.LayerId AND UntimedWords = 0) AS RunElapsedMs,
                (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = Assessments.SelectionWordsPayload) AS SelectionWordsPayload,
                (SELECT Payload FROM AssessmentWordPayloads WHERE Hash = Assessments.ScopePayload) AS ScopePayload,
                (Assessments.SelectionWordsPayload IS NOT NULL AND NOT EXISTS (SELECT 1 FROM AssessmentWordPayloads WHERE Hash = Assessments.SelectionWordsPayload)) OR
@@ -1346,6 +1353,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         {
             ReplacesAssessmentId = row.OptionalString("ReplacesAssessmentId"),
             BaseAssessmentId = row.OptionalString("BaseAssessmentId"),
+            RunElapsedMs = row.OptionalLong("RunElapsedMs"),
         };
     }
 

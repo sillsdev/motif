@@ -24,6 +24,24 @@ public sealed class TrialWorkComparisonTests
     }
 
     [Fact]
+    public void ATimeThatWasNotKeptComesFromTheRunTotalOrIsUnknown()
+    {
+        var before = new[] { Word("a", 100) with { ElapsedMs = 4 }, Word("b", 200) with { ElapsedMs = 5 } };
+        var after = new[]
+        {
+            Word("a", 100) with { ElapsedMs = null, TimeNotKept = true }, Word("b", 210) with { ElapsedMs = 7 },
+        };
+
+        Assert.Equal(12, TrialWorkComparison.Compare(before, after, trialRunMs: 12).TrialTimeMs);
+        var unknown = TrialWorkComparison.Compare(before, after);
+        Assert.Null(unknown.TrialTimeMs);
+        Assert.Null(unknown.BaselineTimeMs);
+        var timing = SIL.Motif.Commands.Queries.TimingAggregation.SummarizeWords(after);
+        Assert.Null(timing.TotalWordTimeMs);
+        Assert.Equal("b", Assert.Single(timing.SlowestWords).Word);
+    }
+
+    [Fact]
     public void MissingAndStoppedEvidenceDoesNotProduceAComparison()
     {
         var before = new[] { Word("a", 100), Word("b", 200) };

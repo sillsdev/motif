@@ -765,7 +765,9 @@ public static class MotifSchema
             C("BaselineToken", "TEXT", true), C("InvocationId", "TEXT"), C("ReplacesAssessmentId", "TEXT"), C("SubjectKind", "TEXT", true), C("SubjectJson", "TEXT"),
             C("BaseAssessmentId", "TEXT"), C("SelectionWordsPayload", "BLOB"), C("ScopePayload", "BLOB"),
             C("LayerId", "INTEGER")],
-        "ResultLayers" => [C("LayerId", "INTEGER", false, 1), C("BaseLayerId", "INTEGER"), C("WordTimes", "BLOB")],
+        "ResultLayers" => [C("LayerId", "INTEGER", false, 1), C("BaseLayerId", "INTEGER"),
+            C("ElapsedMs", "INTEGER", true), C("UntimedWords", "INTEGER", true), C("TimedElapsedMs", "INTEGER", true),
+            C("TimedParserWork", "TEXT", true)],
         "Morphs" => [C("MorphId", "INTEGER", false, 1), C("Hash", "INTEGER", true), C("MorphJson", "TEXT", true)],
         "Judgements" =>
             [C("JudgementId", "INTEGER", false, 1), C("Hash", "INTEGER", true), C("JudgementJson", "TEXT", true)],
@@ -1504,7 +1506,10 @@ public static class MotifSchema
         CREATE TABLE ResultLayers (
             LayerId INTEGER PRIMARY KEY AUTOINCREMENT,
             BaseLayerId INTEGER NULL REFERENCES ResultLayers(LayerId),
-            WordTimes BLOB NULL
+            ElapsedMs INTEGER NOT NULL,
+            UntimedWords INTEGER NOT NULL,
+            TimedElapsedMs INTEGER NOT NULL,
+            TimedParserWork TEXT NOT NULL
         );
         CREATE INDEX IX_ResultLayers_Base ON ResultLayers(BaseLayerId) WHERE BaseLayerId IS NOT NULL;
 

@@ -146,7 +146,13 @@ public static class OverviewCommand
             var assessment = evidence.MatchingAssessment;
             var assessedWords = evidence.EffectiveWords;
             var metrics = OverviewMetrics.Build(words, occurrenceSnapshot, assessedWords);
-            var timing = TimingAggregation.SummarizeWords(assessedWords);
+            // The stored run total stands for these words only when they are exactly the run's own.
+            var runMs = assessment is not null && evidence.RerunAssessments.Count == 0 &&
+                assessedWords.Count == assessment.Words?.Count &&
+                assessedWords.All(word => word.Origin?.AssessmentId == assessment.AssessmentId)
+                    ? assessment.RunElapsedMs : null;
+            var totalMs = TimingAggregation.TotalTimeMs(assessedWords, runMs);
+            var timing = TimingAggregation.SummarizeWords(assessedWords) with { TotalWordTimeMs = totalMs };
             var storedCheck = evidence.Baseline is null ? null : evidence.Set is
                 { GrammarCheckId: not null, Origin: { Kind: EvidenceOriginKind.Trial, ProposalId: { } proposalId,
                     IntentDigest: { } intentDigest } } trialEvidence
@@ -213,7 +219,7 @@ public static class OverviewCommand
                 summary?.LexemeCount ?? 0, assessment?.AssessmentId,
                 assessment is null ? null : DateTimeOffset.Parse(
                     assessment.SavedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-                assessment is null ? null : assessedWords.Select(TimingAggregation.WordTimeMs).OfType<double>().Sum() / 1000d,
+                assessment is null ? null : totalMs / 1000d,
                 assessment?.GrammarSourceSha256, selection?.Selection.Sha256,
                 metrics.TextCoverage with
                 {

@@ -142,35 +142,34 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
-    public void TheNewestLayerHoldingAWordWinsAndNothingIsRemoved()
+    public void TheNewestLayerHoldingAWordWinsAndOnlyItsOwnWordsHaveTimes()
     {
         var first = Write(null, Plain("b", 1), Plain("a", 2), Plain("c", 3));
         var second = Write(first, Plain("a", 20), Plain("d", 4));
         var third = Write(second, Plain("a", 200));
 
         using var connection = Open();
-        Assert.Equal(["b:1", "a:200", "c:3", "d:4"], Times(WordLayers.Read(connection, null, third)));
+        Assert.Equal(["b:", "a:200", "c:", "d:"], Times(WordLayers.Read(connection, null, third)));
         Assert.Equal(["b:1", "a:2", "c:3"], Times(WordLayers.Read(connection, null, first)));
-        Assert.Equal(["d:4", "a:200"], Times(WordLayers.Read(connection, null, third, ["d", "a", "d", "absent"])));
+        Assert.Equal(["d:", "a:200"], Times(WordLayers.Read(connection, null, third, ["d", "a", "d", "absent"])));
         Assert.Equal(20, WordLayers.Find(connection, null, second, "a")!.ElapsedMs);
         Assert.Null(WordLayers.Find(connection, null, third, "absent"));
-        Assert.Equal((2080m, 208m), WordLayers.Totals(connection, null, third));
-        Assert.Equal((2000m, 200m), WordLayers.Totals(connection, null, third, ["a"]));
+        Assert.Equal((2000m, 200m), WordLayers.Totals(connection, null, third));
     }
 
     [Fact]
-    public void AnAppendedRunThatOnlyTookOtherTimesAddsNoRowAndReadsItsOwnTimesAndNoneOfTheBasesJudging()
+    public void AnAppendedRunKeepsOneRowPerChangedWordAndItsRunTotalsButNoTimeForAWordThatOnlyTookAnotherTime()
     {
         var judged = Word("judged", 1) with
         {
-            ElapsedMs = 5, OccurrenceCount = 3, ProjectStanding = "approved", ReadingGrades = ["approved"],
+            ElapsedMs = 5, ParserWork = 10, OccurrenceCount = 3, ProjectStanding = "approved", ReadingGrades = ["approved"],
             AnalysisComparison = new WordAnalysisComparison([], [], []), MissedApprovedCount = 0, MissedApproved = [],
         };
-        var first = Write(null, judged, Word("lost", 2) with { ElapsedMs = 6 });
+        var first = Write(null, judged, Word("lost", 2) with { ElapsedMs = 6, ParserWork = 20 });
         AssessedWord[] later =
         [
-            Word("judged", 1) with { ElapsedMs = 50, ProjectStanding = "approved" },
-            Word("lost") with { ElapsedMs = null },
+            Word("judged", 1) with { ElapsedMs = 50, ParserWork = 10, ProjectStanding = "approved" },
+            Word("lost") with { ElapsedMs = 60, ParserWork = 20 },
         ];
 
         long second;
@@ -182,12 +181,14 @@ public sealed class WordLayersTests : IDisposable
         }
 
         using var after = Open();
-        Assert.Equal(later.Select(word => JsonSerializer.Serialize(word)),
-            WordLayers.Read(after, null, second).Select(word => JsonSerializer.Serialize(word)));
+        var read = WordLayers.Read(after, null, second).ToList();
+        Assert.Equal(new[] { later[0] with { ElapsedMs = null }, later[1] }.Select(word => JsonSerializer.Serialize(word)),
+            read.Select(word => JsonSerializer.Serialize(word)));
+        Assert.Equal([true, false], read.Select(word => word.TimeNotKept));
         Assert.Equal(3, Count("WordResults"));
-        Assert.Equal(50, WordLayers.Find(after, null, second, "judged")!.ElapsedMs);
-        Assert.Equal(["judged:50", "lost:"], WordLayers.Facts(after, null, second)
+        Assert.Equal(["judged:", "lost:60"], WordLayers.Facts(after, null, second)
             .Select(fact => $"{fact.Word}:{fact.ElapsedMs}"));
+        Assert.Equal((30m, 110m), WordLayers.Totals(after, null, second));
         Assert.Equal(5, WordLayers.Find(after, null, first, "judged")!.ElapsedMs);
     }
 
