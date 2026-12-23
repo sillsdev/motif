@@ -192,13 +192,13 @@ public class FwDataProjectLoader
                 : IntPtr.Zero);
     }
 
-    private static InvalidOperationException CreateCustomIcuFailure(
+    private static WritingSystemLibraryException CreateCustomIcuFailure(
         string dataDirectory, IReadOnlyCollection<string> loadedLibraries, string cause, Exception? innerException = null)
     {
         var loaded = loadedLibraries.Count == 0
             ? "No bundled ICU native library was loaded."
             : "Bundled ICU native libraries loaded from: " + string.Join(", ", loadedLibraries) + ".";
-        return new InvalidOperationException(
+        return new WritingSystemLibraryException(
             "Motif refuses to open a FieldWorks project without SIL ICU 70. " + cause + ". " + loaded + " " +
             $"Motif's bundled ICU data directory is '{dataDirectory}'. Expected nfc_fw.nrm, nfkc_fw.nrm, " +
             $"and UnicodeDataOverrides.txt beside that directory or its parent data directory.",
@@ -208,15 +208,19 @@ public class FwDataProjectLoader
     private static bool SldrOfflineByDefault() =>
         string.IsNullOrWhiteSpace(MotifSettings.Text(MotifSettings.SldrOnline));
 
-    /// <summary>
-    /// Initializes SLDR, offline unless <see cref="MotifSettings.SldrOnline"/> is set, when nothing has. Each Motif process
-    /// calls this as it starts, so a command that opens no project cache reads the same language tag one that does reads.
-    /// </summary>
-    public static void EnsureSldr()
+    // Only Init calls this: a command that opens no project cache calls Init before it reads a language tag.
+    private static void EnsureSldr()
     {
         lock (InitLock)
         {
-            if (!Sldr.IsInitialized) InitializeSldr();
+            if (Sldr.IsInitialized) return;
+            try { InitializeSldr(); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TargetInvocationException)
+            {
+                var cause = (exception as TargetInvocationException)?.InnerException ?? exception;
+                throw new WritingSystemLibraryException(
+                    "Motif could not start its writing-system library: " + cause.Message, exception);
+            }
         }
     }
 

@@ -126,6 +126,25 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.True(composed.Succeeded, composed.Refusal?.Message);
     }
 
+    // The CLI must be a process of its own: finalize opens no project there, and this one has already started SLDR.
+    [Fact]
+    public async Task AFreshProcessFinalizesAnAddWritingSystemDraft()
+    {
+        var path = ProjectWithBaseline();
+        Assert.True(ProposalCommands.New(new(path, "1.0", "addws", "Add ws"), TestActors.Person).Succeeded);
+        var composed = ProposalCommands.Compose(new(path, "1.0", "addws",
+            [new("compose-add-vernacular-writing-system", JsonSerializer.SerializeToElement(new { ws = "ta-Latn" }), "add", null)],
+            null), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
+        Assert.True(DraftRationale.Write(path, "1.0", "addws", "Adds ta-Latn for a phonemic script.").Succeeded);
+        DraftRationale.Black(path, "addws");
+
+        var run = await CliProcess.RunWithoutRunnerAsync(_root, null, false, "finalize", "--project", path, "--draft",
+            "addws", "--json");
+
+        Assert.True(run.ExitCode == 0, run.FailureDetails);
+    }
+
     private string WordList(string name)
     {
         var file = Path.Combine(_root, name + ".txt");

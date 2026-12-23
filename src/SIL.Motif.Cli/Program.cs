@@ -72,18 +72,14 @@ public static int Main(string[] args)
         return McpInstallCommand.Run(args[2..], Console.Out, Console.Error, processEnvironment);
     }
 
+    if (args.Length > 0 && args[0] == "mcp")
+        return McpCommand.Run(args[1..], Console.Error);
+
     if (args.Length == 1 && args[0] == "--version")
     {
-        Console.OutputEncoding = new UTF8Encoding(false);
         Console.WriteLine(MotifProductVersion.DisplayText);
         return 0;
     }
-
-    // Writing-system code is reached without a project cache too, so every command and MCP tool starts with SLDR.
-    SIL.Motif.Host.LcmUtils.FwDataProjectLoader.EnsureSldr();
-
-    if (args.Length > 0 && args[0] == "mcp")
-        return McpCommand.Run(args[1..], Console.Error);
 
     // Emit UTF-8 on stdout and stderr so Windows does not encode CLI output in the console code page.
     Console.OutputEncoding = new UTF8Encoding(false);

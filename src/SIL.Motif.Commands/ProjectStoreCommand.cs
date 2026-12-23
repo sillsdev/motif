@@ -372,6 +372,11 @@ public static class ProjectStoreCommand
         {
             return CommandOutcome<T>.Refused(WritingSystemRefusal(failure, fwDataPath));
         }
+        catch (WritingSystemLibraryException exception)
+        {
+            return CommandOutcome<T>.Refused(new Refusal(RefusalCodes.ProjectWritingSystemLibrary,
+                FailureReason.Refused, exception.Message, Fact(fwDataPath)));
+        }
         catch (ProjectSavingException)
         {
             return CommandOutcome<T>.Refused(new Refusal("change.project-saving", FailureReason.Busy,

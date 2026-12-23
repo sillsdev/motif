@@ -1356,6 +1356,7 @@
         "project.not-found",
         "project.invalid",
         "project.busy",
+        "project.writing-system-library",
         "project.writing-system-missing",
         "change.project-saving",
         "project.in-use",

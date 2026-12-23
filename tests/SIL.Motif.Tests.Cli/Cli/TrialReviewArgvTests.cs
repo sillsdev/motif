@@ -335,6 +335,36 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         finally { Directory.Delete(seed.Root, recursive: true); }
     }
 
+    [Fact]
+    public async Task AWritingSystemLibraryThatCannotStartIsAPlainRefusalAndHelpStillAnswers()
+    {
+        FwDataProjectLoader.Init();
+        var seed = SeedTrial(_ => (
+            [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
+            [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]), ["alpha"], recordBuild: true);
+        try
+        {
+            var (database, _) = await PublishSavedTrial(seed);
+            database.Dispose();
+            // A file where the SLDR cache folder belongs stops the library from starting.
+            var home = Path.Combine(seed.Root, "home");
+            var cache = MotifDataPaths.SldrCacheIn(home);
+            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+            File.WriteAllText(cache, "");
+            var environment = new Dictionary<string, string> { [MotifSettings.UserDataHome] = home };
+
+            var help = await CliProcess.RunWithoutRunnerAsync(seed.Root, environment, "help");
+            var run = await CliProcess.RunWithoutRunnerAsync(seed.Root, environment, "proposal", "trial", "--project",
+                seed.Project, seed.Proposal, "--refresh-report", "--json");
+
+            Assert.True(help.ExitCode == 0, help.FailureDetails);
+            var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
+            Assert.True(refusal.Code == RefusalCodes.ProjectWritingSystemLibrary, run.FailureDetails);
+            Assert.Contains("could not start its writing-system library", refusal.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
     private static async Task<(SIL.Motif.Host.Store.MotifDatabase Database, ReportView Report)> PublishSavedTrial(
         (string Project, string Proposal, string Job, string Root) seed)
     {

@@ -636,6 +636,8 @@ public static partial class ProposalCommands
                     return CommandOutcome<ProposalFinalizedResponse>.Refused(blackRefusal);
 
                 var proposalJson = BuildProposalJson(draft);
+                // Parsing canonicalizes language tags, and finalize opens no project that would have started SLDR.
+                SIL.Motif.Host.LcmUtils.FwDataProjectLoader.Init();
 
                 SIL.Motif.Contract.Model.Proposal envelope;
                 try
