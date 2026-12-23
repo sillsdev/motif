@@ -15,6 +15,10 @@ using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
+using SIL.Motif.Model.Effects;
+using SIL.Motif.Model.Snapshot;
+using SIL.Motif.Contract.Settings;
+using SIL.Motif.Contract.Assess;
 using Xunit;
 
 namespace SIL.Motif.Tests.Commands;
@@ -25,7 +29,7 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
     private readonly string _root = MachineScope.Scratch("SIL.Motif.TwoWritingSystemReadinessTests",
         Guid.NewGuid().ToString("N"));
     private readonly TrialsTests.ProjectFixture _fixture;
-    private readonly TrialsTests.SavedProposal _proposal;
+    private TrialsTests.SavedProposal _proposal;
     private readonly BaselineToken _token;
 
     public TwoWritingSystemReadinessTests()
@@ -81,12 +85,14 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
         return Record(null, AssessmentKinds.Coverage, invocation, rows);
     }
 
+    private IReadOnlyList<ExpectedEffect>? _effects;
+
     // Stores one completed Trial that measured each partition in its own writing system.
     private void Trial(string jobId, string createdUtc, string? before,
         params (string WritingSystem, string AssessmentId)[] partitions)
     {
         var ids = partitions.Select(partition => partition.AssessmentId).ToArray();
-        _fixture.CreateJob(_proposal.Json, createdUtc, jobId, ids,
+        _fixture.CreateJob(_proposal.Json, createdUtc, jobId, ids, effects: _effects,
             baselineAssessmentIds: before is null ? null : [before]);
         using var connection = _fixture.Database.OpenConnection();
         using var command = connection.CreateCommand();
@@ -155,6 +161,31 @@ public sealed class TwoWritingSystemReadinessTests : IDisposable
                 StringComparison.Ordinal);
         else
             Assert.Empty(readiness.Reasons);
+    }
+
+    [Fact]
+    public void AProposalThatNeedsNoCorrectnessAssessmentNeedsNoBeforeRun()
+    {
+        using var parser = AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath,
+        });
+        PromoteCurrent();
+        _proposal = _fixture.SaveWritingSystemAddProposal();
+        _effects = [new ExpectedEffect(CanonicalId.FromGuid(Guid.NewGuid()), SnapshotFields.LangProjectWritingSystemVernacular,
+            new Dictionary<string, string>(), new Dictionary<string, string> { ["ta-Latn"] = "current@1" })];
+        var parserKey = ParserIdentity.KeyOf(FakeParser.ExecutablePath)!;
+        string Pinned(TrialsTests.SavedProposal? proposal, string word) => Record(proposal, RegressionChecker.RequiredKind,
+            new BatchInvocationEvidence("invocation-" + word, "source", "source-hash", parserKey, "words", "words-hash",
+                "tsv", "tsv-hash", "stderr", "stderr-hash", null, ParserWorkLimit.Default, 1), [Row(word, true)]);
+        // Verified parser runs make the Trial current, so its Dry Run can exempt; its before run measures no word here.
+        Trial("trial", "2026-09-24T11:00:00Z", Pinned(null, "dog"),
+            ("en", Pinned(_proposal, "cat")), ("es", Pinned(_proposal, "gato")));
+
+        var readiness = Readiness();
+
+        Assert.False(readiness.CorrectnessAssessmentRequired, string.Join(" | ", readiness.Reasons));
+        Assert.Empty(readiness.Reasons);
     }
 
     [Fact]

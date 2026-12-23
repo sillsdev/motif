@@ -245,7 +245,7 @@ internal static class ApplyAuthorization
             if (beforeIncomplete is not null)
                 return decision with { Reasons = [.. decision.Reasons,
                     "its regression check could not cover every word: " + beforeIncomplete] };
-            return !missingBefore ? decision
+            return !missingBefore || !decision.CorrectnessAssessmentRequired ? decision
                 : decision with { Reasons = [.. decision.Reasons,
                     "it has no before measurement, so a lost approved analysis could not be checked; " +
                     "run a Trial (`motif trial <id>`)"] };

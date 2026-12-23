@@ -20,6 +20,7 @@ using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
+using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
@@ -860,6 +861,20 @@ public sealed class TrialsTests : IDisposable
         {
             var id = CanonicalId.Mint("proposal/");
             var json = ProposalCommands.BuildProposalJson(Draft(id, "proposal"));
+            var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
+            _proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null), TestActors.Person.Identity);
+            return new SavedProposal(id, json, digest);
+        }
+
+        // A Proposal that needs no Correctness Assessment: it only adds a vernacular writing system.
+        public SavedProposal SaveWritingSystemAddProposal()
+        {
+            var id = CanonicalId.Mint("proposal/");
+            var draft = Draft(id, "proposal");
+            draft.ContractVersions = new Dictionary<string, string>(StringComparer.Ordinal) { ["writingSystems"] = "1.0" };
+            draft.Operations[0].Kind = LangProjectVernacularWritingSystemOperationKinds.AddVernacular;
+            draft.Operations[0].Target = CanonicalId.FromGuid(Guid.NewGuid()).Value;
+            var json = ProposalCommands.BuildProposalJson(draft);
             var digest = IntentDigest.Compute(ProposalJsonParser.Parse(json));
             _proposals.SaveRevision(new ProposalRevisionRecord(id, digest, json, "proposed", null, null, null), TestActors.Person.Identity);
             return new SavedProposal(id, json, digest);
