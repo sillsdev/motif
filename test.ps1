@@ -38,7 +38,7 @@
   .PARAMETER All
   Run Unit, Integration and System tests. This is the merge-gate mode, and CI runs it. Outside CI (CI=true) it is
   refused unless a -Filter narrows it, the -Project list is recorded at 1000 test-seconds or less
-  (tests/test-project-seconds.json), or -AllHere gives a reason. -BuildMap, -Coverage, -RunShard and a -Project
+  (tests/test-project-seconds.json), or -AllHere gives a reason. -Coverage, -RunShard and a -Project
   list above that limit are refused the same way. No run builds the portable package: its one test,
   PortableWorkerPackageTests, is skipped with a line saying so, unless -Filter names it, as the package workflow does.
 
@@ -98,50 +98,22 @@
   and the process is named.
 
   .PARAMETER Changed
-  The default when no other scope switch (-All, -System, -Project, -Filter, -BuildMap, -Coverage, -Quarantined, -RunShard,
-  -PlanShards) is given. With no usable map it fetches one with tools/Get-TestMap.ps1, then refuses with how to get one or to
-  pass -All; it never runs a partial set it cannot vouch for. Run only the test classes the current diff can affect, for a landing that should take a minute or two. The diff is
-  `git diff <Base>` plus untracked files. A class is selected when the coverage map says it executes a changed
-  source file, when it is declared in a changed or added test file, or when it is in the smoke set
-  (tests/test-smoke-classes.txt); every selected class runs at every level, as under -All. Each selected class is
-  printed with its seconds and the reason. Anything the map cannot vouch for runs the full suite instead, with the
-  reason printed: no map, a map from another history or more than -MaxMapAge commits old (-Changed then stops instead of running the suite: get a map with tools/Get-TestMap.ps1), a build, project or
-  tooling file, new shared test code, a source file outside src/ and tests/, or a data file no source names. The
-  tooling regression scripts run only in that fallback. -All stays the full gate; docs/testing-changed-files.md has
-  the rules. Outside CI a selection above 1000 recorded test-seconds, the full-suite fallback included, is capped:
-  the changed test classes run, then the closest classes that fit; the output and the run receipt say what was left
-  out and that the run is not a full check.
+  The default when no other scope switch (-All, -System, -Project, -Filter, -Coverage, -Quarantined, -RunShard,
+  -PlanShards) is given. Runs the test classes the diff adds or changes, the classes named after a changed source file
+  (Foo.cs selects FooTests) and tests/test-smoke-classes.txt, at every level, one process per project; the diff runs to the
+  working tree, untracked files included. The tooling regressions run when a tool, script or workflow changed. It misses
+  tests a change reaches under another name: CI's merge queue runs the full suite. Outside CI a selection above 1000
+  recorded test-seconds is cut: the changed test classes run, then the others that fit; the output and the run receipt say
+  what was left out and that the run is not a full check. docs/testing-changed-files.md has the rules.
 
   .PARAMETER PullRequestBase
-  What CI runs on a pull request, with -PlanShards or -RunShard: the test classes the diff from this commit adds or changes,
-  the classes named after a changed source file (Foo.cs selects FooTests) and tests/test-smoke-classes.txt, at every level,
-  one process per project. The tooling regressions run when a tool, script or workflow changed. No coverage map is read.
-  The merge queue runs the full suite.
+  What CI runs on a pull request, with -PlanShards or -RunShard: the -Changed selection against this commit.
 
   .PARAMETER Base
   The ref -Changed diffs against. Defaults to the merge-base of HEAD with origin/main, then with main.
 
   .PARAMETER Explain
-  With -Changed, print the selection and its reasons, and the estimated time, then stop: nothing is built or run.
-
-  .PARAMETER BuildMap
-  Build the coverage map -Changed reads: one full-suite run under coverlet (restored on demand; no project references
-  it) in which every test process runs one class at a time in a private copy of its test folder, and
-  SIL.Motif.Tests.Support records which source files each class executed. It takes about as long as the full gate
-  plus instrumentation, so the daily test-map.yml run builds it and uploads it as the test-map-<sha> artifact;
-  tools/Get-TestMap.ps1 downloads the newest one for an ancestor of HEAD (the workflow runs it per shard with -RunShard and
-  merges the partial maps with Merge-MotifCoverageMapFiles). The map goes to
-  <git common dir>/motif-test-map/coverage-map-<HEAD sha>.json, shared by every worktree, or to -MapPath.
-
-  .PARAMETER AllowFailedTests
-  With -BuildMap: exit 0 when tests failed but every run finished and produced results. The failed classes are flagged in the
-  map and always selected. A run that crashed, reported no results or never started still fails, and so does a tooling regression.
-
-  .PARAMETER MapPath
-  The coverage map file -Changed reads and -BuildMap writes.
-
-  .PARAMETER MaxMapAge
-  The most commits the map's commit may trail HEAD before -Changed stops. Default 200.
+  With -Changed, print the selection and its reasons, then stop: nothing is built or run.
 
   .PARAMETER NoProcessSweep
   Keep the worktree lock and process policy but skip stale-process cleanup.
@@ -202,10 +174,6 @@ param(
     [string] $Base,
     [string] $PullRequestBase,
     [switch] $Explain,
-    [switch] $BuildMap,
-    [switch] $AllowFailedTests,
-    [string] $MapPath,
-    [int] $MaxMapAge = 200,
     [switch] $NoProcessSweep,
     [ValidateRange(0, 64)]
     [int] $PlanShards,
@@ -264,7 +232,7 @@ $notMeasured = [Collections.Generic.List[string]]::new()
 Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
 $ciRun = Test-MotifCiRun
 # Refused before anything is locked, swept or built.
-if (-not (Confirm-MotifFullRun -All:$All -BuildMap:$BuildMap -Coverage:$Coverage -RunShard $RunShard -Quarantined:$Quarantined `
+if (-not (Confirm-MotifFullRun -All:$All -Coverage:$Coverage -RunShard $RunShard -Quarantined:$Quarantined `
         -PlanShards $PlanShards -Project $Project -Filter $Filter -AllHere $AllHere -CI $ciRun `
         -ProjectSecondsPath (Join-Path $repoRoot 'tests/test-project-seconds.json'))) { exit 1 }
 $solution = Join-Path $repoRoot 'Motif.sln'
@@ -321,30 +289,23 @@ if (Test-Path $shardWeights) { $env:MOTIF_TEST_SHARD_WEIGHTS = $shardWeights }
 # Failed test names are kept in a machine-wide file across runs; see TestFailureLog.
 if (-not $env:MOTIF_TEST_FAILURE_LOG) { $env:MOTIF_TEST_FAILURE_LOG = Join-Path $testSlotDirectory 'test-failures.tsv' }
 if ($All -and $System) { throw 'Choose either -All or -System.' }
-if ($Changed -and ($All -or $System -or $Project -or $Filter -or $BuildMap)) {
-    throw '-Changed selects its own classes; do not combine it with -All, -System, -Project, -Filter or -BuildMap.'
-}
-if ($AllowFailedTests -and -not $BuildMap) { throw '-AllowFailedTests applies only to -BuildMap.' }
-if ($BuildMap -and ($System -or $Project -or $Filter -or $Coverage)) {
-    throw '-BuildMap runs the whole suite; do not combine it with -System, -Project, -Filter or -Coverage.'
+if ($Changed -and ($All -or $System -or $Project -or $Filter)) {
+    throw '-Changed selects its own classes; do not combine it with -All, -System, -Project or -Filter.'
 }
 # A bare run tests what the diff can affect; every other scope switch names its own.
-if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $BuildMap -or $Coverage -or $Quarantined -or $RunShard -or $PlanShards -or $PullRequestBase)) {
+if (-not ($Changed -or $All -or $System -or $Project -or $Filter -or $Coverage -or $Quarantined -or $RunShard -or $PlanShards -or $PullRequestBase)) {
     $Changed = [switch]::Present
 }
 if ($Explain -and -not $Changed) { throw '-Explain belongs to -Changed.' }
 if ($RunShard -and $PlanShards) { throw 'Choose either -RunShard or -PlanShards.' }
-if ($PullRequestBase -and ($Changed -or $System -or $Project -or $Filter -or $BuildMap -or $Coverage -or $Quarantined)) {
-    throw '-PullRequestBase selects its own classes; do not combine it with -Changed, -System, -Project, -Filter, -BuildMap, -Coverage or -Quarantined.'
+if ($PullRequestBase -and ($Changed -or $System -or $Project -or $Filter -or $Coverage -or $Quarantined)) {
+    throw '-PullRequestBase selects its own classes; do not combine it with -Changed, -System, -Project, -Filter, -Coverage or -Quarantined.'
 }
 if ($PullRequestBase -and -not ($PlanShards -or $RunShard)) { throw '-PullRequestBase is CI''s selection; give it with -PlanShards or -RunShard.' }
 # A pull request's selection is small, so more than two jobs would mostly repeat the host setup.
 if ($PullRequestBase -and $PlanShards -gt 2) { $PlanShards = 2 }
-if (($RunShard -or $PlanShards) -and ($Changed -or $Coverage -or ($BuildMap -and $PlanShards))) {
-    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed or -Coverage (only -RunShard combines with -BuildMap).'
-}
-if ($BuildMap -and $RunShard -and -not $MapPath) {
-    throw '-BuildMap with -RunShard writes a partial map that Merge-MotifCoverageMapFiles (tools/MotifChangedTests.psm1) combines; name it with -MapPath so it never lands in the shared map folder.'
+if (($RunShard -or $PlanShards) -and ($Changed -or $Coverage)) {
+    throw '-RunShard and -PlanShards deal the selected runs among CI jobs; do not combine them with -Changed or -Coverage.'
 }
 $runShardIndex = $null
 $runShardCount = 0
@@ -352,10 +313,6 @@ if ($RunShard) {
     $runShardIndex = [int] $RunShard.Split('/')[0]
     $runShardCount = [int] $RunShard.Split('/')[1]
     if ($runShardIndex -ge $runShardCount) { throw "-RunShard $RunShard names a shard past the last (shards count from 0)." }
-}
-if ($BuildMap) {
-    $All = [switch]::Present
-    Assert-MotifSymlinkSupport -Directory (Join-Path $repoRoot 'bin')
 }
 $levelSelection = if ($All -or $Changed -or $PullRequestBase) { 'All' } elseif ($System) { 'System' } else { 'Unit,Integration' }
 
@@ -389,7 +346,7 @@ foreach ($sourceFile in Get-ChildItem -LiteralPath $testsRoot -Filter '*.cs' -Fi
 $quarantineFilter = if ($Quarantined) { (@($quarantineIssues.Values | Sort-Object -Unique | ForEach-Object { "$_~#" }) -join '|') }
     else { (@($quarantineIssues.Keys | Sort-Object | ForEach-Object { $_ }) -join '&') }
 if ($Quarantined) {
-    if ($System -or $Changed -or $BuildMap) { throw '-Quarantined runs by itself; do not combine it with -System, -Changed or -BuildMap.' }
+    if ($System -or $Changed) { throw '-Quarantined runs by itself; do not combine it with -System or -Changed.' }
     if ($quarantineIssues.Count -eq 0) { Write-Host 'No quarantined tests.'; Exit-Run 0 }
     $All = [switch]::Present
     $levelSelection = 'All'
@@ -399,65 +356,18 @@ $runFilter = if ($quarantineFilter -and $Filter) { "($Filter)&$quarantineFilter"
 
 if ($Filter -and -not $Project) { throw '-Filter requires -Project.' }
 
-# -Changed picks classes from the diff and the coverage map; unknown means everything.
-$changedSelection = $null
+# -Changed and a pull request pick classes from the diff by one rule; a developer machine also caps them.
 $changedPlan = $null
-$defaultMapDirectory = $null
-if ($Changed -or $BuildMap) {
-    $defaultMapDirectory = Get-MotifTestMapDirectory -RepoRoot $repoRoot
-}
-if ($Changed) {
-    $mapToRead = $MapPath
-    if (-not $mapToRead) {
-        $mapToRead = Find-MotifTestMap -RepoRoot $repoRoot -Directory $defaultMapDirectory -MaxMapAge $MaxMapAge
-        if (-not $mapToRead) {
-            # Nothing usable is shared yet: fetch the newest CI-built map for an ancestor of HEAD.
-            Write-Host '  no usable coverage map in the shared folder; fetching one with tools/Get-TestMap.ps1' -ForegroundColor Cyan
-            Push-Location $repoRoot
-            $notMeasured.Add('the coverage map download')
-            try { & pwsh -NoProfile -File (Join-Path $repoRoot 'tools/Get-TestMap.ps1') -RepositoryRoot $repoRoot -MaxMapAge $MaxMapAge }
-            finally { Pop-Location }
-            $mapToRead = Find-MotifTestMap -RepoRoot $repoRoot -Directory $defaultMapDirectory -MaxMapAge $MaxMapAge
-        }
-        if (-not $mapToRead) {
-            Write-Host "  No coverage map for an ancestor of HEAD within $MaxMapAge commits, so the affected tests cannot be chosen, and test.ps1 will not run a partial set it cannot vouch for." -ForegroundColor Red
-            Write-Host '  Get one: ./tools/Get-TestMap.ps1 (needs gh; run git fetch origin first).' -ForegroundColor Red
-            Write-Host '  Or push a draft PR and read CI, running the tests you changed here with -All -Project <name> -Filter <expression>.' -ForegroundColor Red
-            Exit-Run 1
-        }
-    }
-    $changedSelection = Select-MotifChangedTests -RepoRoot $repoRoot -Base $Base -MaxMapAge $MaxMapAge `
-        -MapPath $mapToRead `
-        -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt')
-    if (-not $changedSelection.MapProblem) {
-        $changedSelection = Limit-MotifChangedSelection -Selection $changedSelection -RepoRoot $repoRoot -MapPath $mapToRead `
-            -CI $ciRun -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
-        if ($changedSelection.PSObject.Properties['Capped']) { $capped = $changedSelection.Capped }
-    }
-    $changedPlan = Get-MotifChangedPlan -Selection $changedSelection `
-        -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
-    Write-MotifChangedSelection -Selection $changedSelection -Plan $changedPlan
-    # Without a usable map -Changed would run everything; stop instead.
-    if ($changedSelection.MapProblem) {
-        Write-Host "  coverage map unusable: $($changedSelection.MapProblem). Run ./tools/Get-TestMap.ps1 (newest daily map for an ancestor of HEAD), or push a draft PR and read CI." -ForegroundColor Red
-        Exit-Run 1
-    }
-    Write-Host "  coverage map used: $($changedSelection.MapCommit) ($($changedSelection.MapAge) commits behind HEAD)" -ForegroundColor Cyan
-    if ($Explain) { Exit-Run 0 }
-    if ($changedSelection.Full) { $All = [switch]::Present }
-}
-$changedClasses = $Changed -and -not $changedSelection.Full
-# A capped full-suite selection still runs the tooling regressions: they are what most full-run reasons need.
-$classesOnly = $changedClasses -and -not ($capped -and $capped.WasFull)
-if ($PullRequestBase) {
-    $changedPlan = Select-MotifPullRequestTests -RepoRoot $repoRoot -Base $PullRequestBase `
+$changedClasses = [bool] ($Changed -or $PullRequestBase)
+if ($changedClasses) {
+    $changedPlan = Select-MotifTests -RepoRoot $repoRoot -Base $(if ($PullRequestBase) { $PullRequestBase } else { $Base }) `
         -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt') -WeightsPath (Join-Path $repoRoot 'tests/test-shard-weights.json')
-    $changedClasses = $true
-    $classesOnly = -not $changedPlan.Tooling
-    Write-Host ("Pull-request selection against {0}: {1} classes, {2:N0} recorded test-seconds; tooling regressions {3}." -f
-        $PullRequestBase, $changedPlan.ClassCount, $changedPlan.Seconds, $(if ($classesOnly) { 'skipped' } else { 'run' }))
-    foreach ($name in $changedPlan.Classes.Keys) { Write-Host ('  {0,6:N1}s {1}  [{2}]' -f $changedPlan.Classes[$name].Seconds, $name, $changedPlan.Classes[$name].Reason) }
+    if ($Changed) { $changedPlan = Limit-MotifSelection -Selection $changedPlan -CI $ciRun }
+    $capped = $changedPlan.Capped
+    Write-MotifSelection -Selection $changedPlan
+    if ($Explain) { Exit-Run 0 }
 }
+$classesOnly = $changedClasses -and -not $changedPlan.Tooling
 # A -Project run is an iteration, and a class selection skips them unless what they test changed.
 $runTooling = -not $Project -and -not $classesOnly -and ($null -eq $runShardIndex -or $runShardIndex -eq 0)
 
@@ -574,7 +484,6 @@ if ($runTooling) {
         @{ Name = 'changed-files selection regression'; Title = 'changed-files selection regression'; Script = 'MotifChangedTests.Tests.ps1' }
         @{ Name = 'shard weights regression'; Title = 'shard weight merge regression'; Script = 'Update-TestShardWeights.Tests.ps1' }
         @{ Name = 'slow-scale list regression'; Title = 'slow-scale required-list regression'; Script = 'Assert-SlowScaleRan.Tests.ps1' }
-        @{ Name = 'test map download regression'; Title = 'coverage map download regression'; Script = 'Get-TestMap.Tests.ps1' }
         @{ Name = 'grammar-data range regression'; Title = 'grammar-data range resolution regression'; Script = 'Resolve-GrammarDataRange.Tests.ps1' }
         @{ Name = 'shard plan regression'; Title = 'test shard plan regression'; Script = 'MotifTestShardPlan.Tests.ps1' }
         @{ Name = 'failure classifier regression'; Title = 'failed-test classification regression'; Script = 'MotifFailureClassifier.Tests.ps1' }
@@ -642,7 +551,7 @@ $availableProcessors = [Environment]::ProcessorCount
 $projectConcurrency = Get-MotifTestProcessConcurrency -ProcessorCount $availableProcessors
 $projectConcurrencyCap = $projectConcurrency
 # Coverlet instruments the product directory in place: one instrumented process at a time.
-if ($Coverage -and -not $BuildMap) {
+if ($Coverage) {
     $projectConcurrency = 1
     Write-Host '-Coverage: one test process at a time, no shards, so coverlet instruments the product assemblies once.'
 }
@@ -666,7 +575,7 @@ $testRuns = @(foreach ($testProject in $startOrder) {
     elseif ($Filter -or $Quarantined) { $runShards = 1 }
     elseif (-not $All -and -not $idleClass) { $runShards = [Math]::Max(1, [int][Math]::Ceiling($runShards / 2.0)) }
     # With one project selected, shards past the process cap would only run as a short second wave.
-    if ($Coverage -and -not $BuildMap) { $runShards = 1 }
+    if ($Coverage) { $runShards = 1 }
     # A CI deal caps at six (TEST_SHARDS_MAX) so every runner derives the same labels.
     if ($testProjects.Count -eq 1) { $runShards = [Math]::Min($runShards, $(if ($PlanShards -gt 0 -or $RunShard) { 6 } else { $projectConcurrency })) }
     for ($index = 0; $index -lt $runShards; $index++) {
@@ -817,17 +726,7 @@ if (-not $env:MOTIF_PANGLOSS_EXE) {
 
 $coverageAdapter = ''
 $coverageSettings = ''
-$mapDirectory = ''
 $classSelectionFile = ''
-if ($BuildMap) {
-    Import-Module (Join-Path $repoRoot 'tools/MotifCoverage.psm1') -Force
-    Import-Module (Join-Path $repoRoot 'tools/MotifChangedTests.psm1') -Force
-    Write-Step 'coverage collector (coverage-map build: the whole suite, one class at a time per process)'
-    $coverageAdapter = Install-MotifCoverageCollector -RepoRoot $repoRoot
-    $mapDirectory = Join-Path $resultsRoot 'coverage-map'
-    New-Item -ItemType Directory -Force -Path $mapDirectory | Out-Null
-    $coverageSettings = Join-Path $repoRoot 'tools/coverage/map.runsettings'
-}
 if ($changedClasses) {
     $classSelectionFile = Join-Path $resultsRoot 'class-selection.txt'
     Set-Content -LiteralPath $classSelectionFile -Value @($changedPlan.SelectionEntries)
@@ -911,22 +810,15 @@ $jobs = foreach ($run in $testRuns) {
     [IO.File]::WriteAllText($projectInput, $inputToken)
     $runSettings = $coverageSettings
     $runAssembly = $run.Assembly
-    if ($BuildMap) {
-        $runAssembly = New-MotifMapRunDirectory -ProductDirectory (Join-Path $repoRoot "bin/$Configuration") `
-            -Destination (Join-Path $repoRoot 'bin') -Label $run.Label -Assembly $run.Assembly
-        Test-MotifMapRunDirectory -Root (Split-Path -Parent $runAssembly | Split-Path -Parent)
-        $runSettings = New-MotifMapRunSettings -Template $coverageSettings -Project $run.Project `
-            -TestProjects @($testProjects.Name) -OutputPath (Join-Path $resultsRoot "$($run.Label).runsettings")
-    }
     Start-ThreadJob -Name $run.Label -ThrottleLimit $projectConcurrency `
         -ArgumentList $run.Label, $runAssembly, $run.Shard, $runFilter, $levelSelection, $Configuration,
             $projectResults, $projectLog, $projectErrorLog, $projectInput, $inputToken, $coverageAdapter,
             $runSettings, $testThreads, $(if ($run.Project -eq 'SIL.Motif.Tests.Cli') { $portablePrepare } else { $null }),
-            $mapDirectory, $classSelectionFile, $HangDump.IsPresent, $countingPython, $counterScript,
+            $classSelectionFile, $HangDump.IsPresent, $countingPython, $counterScript,
             (Join-Path $stepIoDirectory "$($run.Label).io") -ScriptBlock {
         param($name, $assemblyPath, $shard, $filter, $levels, $configuration, $projectResults, $log, $errorLog,
             $inputPath, $inputToken, $coverageAdapter, $coverageSettings, $threads, $portablePrepare,
-            $mapDirectory, $classSelectionFile, $hangDump, $countingPython, $counterScript, $counter)
+            $classSelectionFile, $hangDump, $countingPython, $counterScript, $counter)
         $projectClock = [Diagnostics.Stopwatch]::StartNew()
         if ($portablePrepare) {
             $portablePrepare.WaitForExit()
@@ -979,7 +871,6 @@ $jobs = foreach ($run in $testRuns) {
         # Passed to the test host alone: a thread job's own environment is shared with every other job.
         if ($shard) { $arguments += @('--environment', ('"MOTIF_TEST_SHARD={0}"' -f $shard)) }
         $arguments += @('--environment', ('"MOTIF_TEST_LEVELS={0}"' -f $levels))
-        if ($mapDirectory) { $arguments += @('--environment', ('"MOTIF_TEST_COVERAGE_MAP_DIR={0}"' -f $mapDirectory)) }
         if ($classSelectionFile) { $arguments += @('--environment', ('"MOTIF_TEST_CLASS_SELECTION={0}"' -f $classSelectionFile)) }
         $arguments += @('--environment', ('"TESTINGPLATFORM_TELEMETRY_OPTOUT={0}"' -f $env:TESTINGPLATFORM_TELEMETRY_OPTOUT))
         $arguments += @('--environment', ('"MOTIF_TEST_STDIN_TOKEN={0}"' -f $inputToken))
@@ -1168,33 +1059,9 @@ if ($Coverage) {
         $coverageSummary.parsimony.percent, $coverageSummary.parsimony.covered, $coverageSummary.parsimony.total,
         (Join-Path $resultsRoot 'coverage/coverage-summary.md')) }
 }
-if ($BuildMap) {
-    $mapCommit = (& git -C $repoRoot rev-parse HEAD).Trim()
-    $mapTarget = if ($MapPath) { $MapPath } else { Join-Path $defaultMapDirectory "coverage-map-$mapCommit.json" }
-    if (& git -C $repoRoot status --porcelain --untracked-files=no) {
-        Write-Host '  the worktree has uncommitted changes; the map is keyed by HEAD but measures the working tree' -ForegroundColor Yellow
-    }
-    Get-ChildItem -LiteralPath (Join-Path $repoRoot 'bin') -Directory -Filter 'map-run-*' | Remove-Item -Recurse -Force
-    # A project ran if no run of it crashed, had no results or never started; failing tests do not unrun it.
-    $incompleteProjects = @($testRuns | Where-Object { $_.Label -in $incompleteCoverage } | ForEach-Object Project)
-    $ranMapProjects = @($testRuns | ForEach-Object Project | Where-Object { $_ -notin $incompleteProjects } | Sort-Object -Unique)
-    $mapResult = Merge-MotifCoverageMap -InputDirectory $mapDirectory -OutputPath $mapTarget -RepoRoot $repoRoot `
-        -Commit $mapCommit -ResultsDirectory $resultsRoot -Shard $RunShard -Projects $ranMapProjects `
-        -IncompleteRuns @($incompleteCoverage) -FailedTests $totals.failed
-    Write-Host ('  coverage map: {0} classes over {1} source files, commit {2}, written to {3}' -f
-        $mapResult.Classes, $mapResult.Files, $mapCommit.Substring(0, 9), $mapResult.Path)
-    if (-not $MapPath) { Remove-MotifOldTestMaps -Directory $defaultMapDirectory }
-    if ($failed) { Write-Host '  the suite had failures, so the classes that failed have partial coverage' -ForegroundColor Yellow }
-}
 Write-PhaseDuration 'whole gate'
 $script:testSeconds = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
 
-# A map build that only had failing tests is complete: those classes are flagged always-selected in the map.
-if ($failed -and $BuildMap -and $AllowFailedTests -and $incompleteCoverage.Count -eq 0 -and -not $regressionFailed) {
-    Write-Host ''
-    Write-Host "Coverage map kept despite $($totals.failed) failing test(s): every run finished, and the classes that failed are always selected." -ForegroundColor Yellow
-    Exit-Run 0
-}
 if ($capped) {
     Write-Host ''
     Get-MotifCapNotice -Capped $capped | ForEach-Object { Write-Host $_ -ForegroundColor Yellow }
@@ -1213,10 +1080,8 @@ if ($failed) {
 
 Write-Host ''
 if ($capped) { Write-Host "Capped run passed: $($changedPlan.ClassCount) classes. NOT a full check; CI must pass before this merges." -ForegroundColor Yellow }
-elseif ($changedClasses -and $changedPlan.ClassCount -eq 0) { Write-Host 'No tests ran: the changes touch only files no test executes (-Changed); CI runs the full suite.' -ForegroundColor Yellow }
 elseif ($PullRequestBase) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (pull-request selection); the merge queue runs the full suite." -ForegroundColor Green }
-elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (affected tests, the default); CI runs the full suite." -ForegroundColor Green }
-elseif ($BuildMap) { Write-Host 'Coverage map built from a full-suite run.' -ForegroundColor Green }
+elseif ($changedClasses) { Write-Host "Tests OK: $($changedPlan.ClassCount) selected classes (-Changed, the default); CI runs the full suite." -ForegroundColor Green }
 elseif ($Project -and $All) { Write-Host "Tests OK: $($Project -join ', '), all levels; not the whole suite (no tooling regressions)." -ForegroundColor Green }
 elseif ($All) { Write-Host 'Tests OK: full suite.' -ForegroundColor Green }
 elseif ($System) { Write-Host 'Tests OK: System subset.' -ForegroundColor Green }

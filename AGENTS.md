@@ -17,17 +17,15 @@ first, so one green run means clean comments, a clean compile, and a passing sui
 
 In a seeded worktree, build only through `./build.ps1` or the stile build-env shell: a raw `dotnet build`/`dotnet restore` without `NUGET_PACKAGES` rewrites the `nuget.g.*` files and recompiles everything (docs/testing-changed-files.md, Build seeds).
 
-The default `./test.ps1` run is not a merge gate: it runs only the tests the diff can affect. The gate is CI: green pull request checks, then the merge queue's full run.
+The default `./test.ps1` run is not a merge gate: it runs only the selection below. The gate is CI: green pull request checks, then the merge queue's full run.
 CI and release validation use `-All`; pull requests and the merge queue run Ubuntu 22.04 only, while Windows and macOS run once nightly (`schedule`) and on manual `workflow_dispatch` (Intel macOS on manual dispatch only; failures on main file issues).
 
 - **Permanent CI cost rule (2026-12-17):** macOS CI runners cost money and must only run once per night (`schedule`) and on manual `workflow_dispatch` — never on `pull_request`, `merge_group`, or `push` (enforced by `CiMacOsScheduleTests`).
 
 In CI the Ubuntu gate builds once (`linux-build`), then deals the suite's test runs among up to six `linux-test` shards (`test.ps1 -RunShard K/N`; `-PlanShards N` prints the deal), and the required check `build-and-test (ubuntu-22.04, linux-x64)` is the aggregate that fails unless every shard passed and together they ran every test run once. A pull request runs a small set instead (`test.ps1 -PullRequestBase`, one or two shards): the test classes the diff changes or adds, `FooTests` for a changed `Foo.cs`, the smoke set, and the tooling tests when a tool, script or workflow changed; the label `full-tests` asks for the whole suite. It fails on any failed test; `tools/Invoke-TestsClassifyingFailures.ps1` reruns each failed test once only to report it as flaky (passed on rerun) or broken (failed again). The merge queue runs the full suite, the one full run of each change. Code reaches main only through the merge queue, because a pull request runs only a small part of the tests.
 
-**Bare `./test.ps1` runs only the tests your diff can affect; CI is the gate.** The rules, the shared map and the
-changes whose tests the map cannot always see, which CI covers (store or schema upgrades, shared test helpers, the test framework or runner, CI and tooling files) are in
-[docs/testing-changed-files.md](docs/testing-changed-files.md). It never runs a partial set it cannot vouch for: with no map it
-fetches one, then stops and says how to get one. If you cannot get one, push and read CI.
+**Bare `./test.ps1` runs a small set picked from your diff by name, the same set a pull request runs; CI is the gate.**
+The rules are in [docs/testing-changed-files.md](docs/testing-changed-files.md).
 
 **Ten tests and two layout cells run only in the scheduled slow run, and landing does not prove them.**
 `.github/workflows/slow.yml` (daily and by manual dispatch) sets `MOTIF_SLOW_SCALE=1` and runs the six slow-scale App

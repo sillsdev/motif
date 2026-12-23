@@ -66,7 +66,7 @@ $failed = @(Get-MotifFailedTests -ResultsDirectory $resultsDirectory)
 if ($MissBase -and $failed.Count -gt 0) {
     try {
         Import-Module (Join-Path $PSScriptRoot 'MotifChangedTests.psm1') -Force
-        $selection = Select-MotifPullRequestTests -RepoRoot $repoRoot -Base $MissBase -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt')
+        $selection = Select-MotifTests -RepoRoot $repoRoot -Base $MissBase -SmokePath (Join-Path $repoRoot 'tests/test-smoke-classes.txt')
         $missed = @(Get-MotifMissedClasses -Selection $selection -FailedTest @($failed.BaseName))
         if ($missed) { Add-Summary "Pull-request selection miss: $($missed -join ', ') failed here and was not selected for the pull request." }
     }

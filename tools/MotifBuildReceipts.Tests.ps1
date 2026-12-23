@@ -153,16 +153,12 @@ try {
     & git -C $checkout init -q
     & git -C $checkout add -A
     & git -C $checkout -c user.email=t@example.org -c user.name=t commit -q -m fixture
-    $map = Join-Path $base 'map.json'
-    @{ version = 1; commit = (& git -C $checkout rev-parse HEAD).Trim(); files = @(); classes = @{} } |
-        ConvertTo-Json | Set-Content -LiteralPath $map
-
     $savedCi = $env:CI
     $env:CI = 'true'
     try {
         $cases = [ordered]@{
             'no quarantined tests' = @('-Quarantined')
-            '-Explain' = @('-Changed', '-Explain', '-MapPath', $map)
+            '-Explain' = @('-Changed', '-Explain', '-Base', 'HEAD')
             '-PlanShards' = @('-All', '-PlanShards', '2', '-PlanPath', (Join-Path $base 'plan.json'))
         }
         foreach ($case in $cases.GetEnumerator()) {
