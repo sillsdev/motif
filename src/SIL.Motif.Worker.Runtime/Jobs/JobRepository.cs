@@ -404,21 +404,43 @@ public sealed class JobRepository
         reader.GetString(2), JobStatusJson.Parse(reader.GetString(3)), reader.GetString(4), reader.GetString(5),
         ReadBoolean(reader, 6, "DryRunPublished"), reader.GetBoolean(7), reader.GetBoolean(8));
 
-    /// <summary>The screens that say what one costs, newest Trial first, read one at a time.</summary>
+    /// <summary>How far back <see cref="ScreenRecordsNewestFirst"/> looks; an older screen counts as no record.</summary>
+    internal const int ScreenRecordJobs = 50;
+
+    /// <summary>
+    /// The screens that say what one costs among the newest <see cref="ScreenRecordJobs"/> Trial jobs, newest first. A job's
+    /// input is read only when the caller asks past the jobs before it.
+    /// </summary>
     internal static IEnumerable<ScreenRecord> ScreenRecordsNewestFirst(SqliteConnection connection, SqliteTransaction? transaction = null)
     {
+        var jobs = new List<string>();
+        using (var newest = connection.CreateCommand())
+        {
+            newest.Transaction = transaction;
+            newest.CommandText = "SELECT JobId FROM Jobs WHERE Kind = $kind ORDER BY CreatedUtc DESC, JobId LIMIT $most;";
+            newest.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
+            newest.Parameters.AddWithValue("$most", ScreenRecordJobs);
+            using var ids = newest.ExecuteReader();
+            while (ids.Read()) jobs.Add(ids.GetString(0));
+        }
+        var options = MotifJson.CreateOptions();
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
-        command.CommandText = "SELECT j.JobId, json_extract(p.InputJson, '$.affected'), " +
-            "json_extract(p.InputJson, '$.build.panglossVersion') FROM Jobs j JOIN JobPayloads p ON p.JobId = j.JobId " +
-            "WHERE j.Kind = $kind AND json_valid(p.InputJson) ORDER BY j.CreatedUtc DESC, j.JobId;";
-        command.Parameters.AddWithValue("$kind", TrialJobHandler.TrialKind);
-        var options = MotifJson.CreateOptions();
-        using var reader = command.ExecuteReader();
-        while (reader.Read())
-            if (!reader.IsDBNull(1) && JsonSerializer.Deserialize<TrialAffected>(reader.GetString(1), options) is { } affected &&
-                ScreenRecords.TellsCost(affected))
-                yield return new ScreenRecord(reader.GetString(0), affected, reader.IsDBNull(2) ? null : reader.GetString(2));
+        command.CommandText = "SELECT json_extract(InputJson, '$.affected'), json_extract(InputJson, '$.build.panglossVersion') " +
+            "FROM JobPayloads WHERE JobId = $id AND json_valid(InputJson);";
+        var id = command.Parameters.Add("$id", SqliteType.Text);
+        foreach (var job in jobs)
+        {
+            id.Value = job;
+            RepositoryReadCounters.JobPayloadRead();
+            ScreenRecord? record = null;
+            using (var reader = command.ExecuteReader())
+                if (reader.Read() && !reader.IsDBNull(0) &&
+                    JsonSerializer.Deserialize<TrialAffected>(reader.GetString(0), options) is { } affected &&
+                    ScreenRecords.TellsCost(affected))
+                    record = new ScreenRecord(job, affected, reader.IsDBNull(1) ? null : reader.GetString(1));
+            if (record is not null) yield return record;
+        }
     }
 
     /// <summary>Reads one job's result document only, or null when the job has none or is not stored.</summary>

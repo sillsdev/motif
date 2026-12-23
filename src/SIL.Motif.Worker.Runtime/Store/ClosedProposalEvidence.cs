@@ -42,7 +42,9 @@ internal static class ClosedProposalEvidence
 
     /// <summary>
     /// The select that finds each Trial Job's Proposal and each active job. It reads job rows only: the Proposal is the
-    /// stored <c>TrialProposalId</c>, so no Job input, which for a large Proposal is hundreds of megabytes, is loaded.
+    /// stored <c>TrialProposalId</c>, so this select reads no Job input, which for a large Proposal is hundreds of megabytes. Finding
+    /// the Trial Job to keep for its screen record does read inputs, one at a time from the newest Trial, until one answers or
+    /// <see cref="JobRepository.ScreenRecordJobs"/> have been read.
     /// </summary>
     internal const string OwnersSql = $"""
         SELECT JobId, Status IN {ActiveJobs}, TrialProposalId FROM Jobs WHERE Kind = 'trial' OR Status IN {ActiveJobs};

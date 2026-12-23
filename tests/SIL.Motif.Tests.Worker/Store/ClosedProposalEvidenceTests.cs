@@ -313,6 +313,30 @@ public sealed class ClosedProposalEvidenceTests : IDisposable
         Assert.True(second.Survives(this));
     }
 
+    [Fact]
+    public void TheScreenRecordIsReadOneJobAtATimeFromTheNewestAndNoFurtherThanTheLimit()
+    {
+        var jobs = new JobRepository(_database);
+        var older = Seed("proposed");
+        Screened(older, "2026-01-01T00:00:00Z");
+        Execute($"UPDATE JobPayloads SET InputJson = '{{\"affected\":5}}' WHERE JobId = '{older.Job}';");
+        var newer = Seed("proposed");
+        Screened(newer, "2026-01-02T00:00:00Z");
+        using var connection = _database.OpenConnection();
+
+        using (var reads = RepositoryReadCounters.BeginScope())
+        {
+            Assert.Equal(newer.Job, JobRepository.ScreenRecordsNewestFirst(connection).First().JobId);
+            Assert.Equal(1, reads.Snapshot().JobPayloads);
+        }
+
+        Execute($"UPDATE JobPayloads SET InputJson = '{{}}' WHERE JobId = '{older.Job}';");
+        for (var at = 0; at < JobRepository.ScreenRecordJobs; at++)
+            jobs.Create($"unscreened-{at}", "project", "trial", "{}", "2026-01-03T00:00:00Z");
+
+        Assert.Empty(JobRepository.ScreenRecordsNewestFirst(connection));
+    }
+
     private void Screened(Seeded seeded, string createdUtc) => Execute(
         $"UPDATE Jobs SET CreatedUtc = '{createdUtc}' WHERE JobId = '{seeded.Job}';" +
         "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.affected', json('" +
