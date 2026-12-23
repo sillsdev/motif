@@ -372,6 +372,20 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
         CancellationToken cancellationToken, Action<int>? onStarted = null, PanGlossInvocationNote? note = null)
     {
+        var outcome = await LaunchOnceAsync(executable, request, containment, cap, cancellationToken, onStarted, note,
+            factsInMemory: true).ConfigureAwait(false);
+        // The room estimate was short and memory filled while the facts were written, so they go to disk.
+        if (request is PanGlossRequest.GrammarHealth { FactsContextJson: not null } &&
+            outcome is PanGlossOutcome.Refused refused && PanGlossOutcome.RanOutOfRoom(refused.StandardError))
+            return await LaunchOnceAsync(executable, request, containment, cap, cancellationToken, onStarted, note,
+                factsInMemory: false).ConfigureAwait(false);
+        return outcome;
+    }
+
+    private static async Task<PanGlossOutcome> LaunchOnceAsync(
+        string executable, PanGlossRequest request, PanGlossContainmentJob containment, TimeSpan cap,
+        CancellationToken cancellationToken, Action<int>? onStarted, PanGlossInvocationNote? note, bool factsInMemory)
+    {
         if (request is PanGlossRequest.Import) CostTally.CountGrammarExport();
         var scratch = MachineScope.Scratch("SIL.Motif.PanGloss", Guid.NewGuid().ToString("N"));
         var retained = request is PanGlossRequest.Batch { ArtifactDirectory: not null } or PanGlossRequest.Facts or PanGlossRequest.GrammarHealth { FactsContextJson: not null };
@@ -393,7 +407,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         {
             try
             {
-                if (request is PanGlossRequest.GrammarHealth { FactsContextJson: not null, GrammarPath: var factsSource } &&
+                if (factsInMemory && request is PanGlossRequest.GrammarHealth { FactsContextJson: not null, GrammarPath: var factsSource } &&
                     (factsFolder = RamScratch.TryLendForFacts(factsSource)) is not null)
                     scratch = Path.Combine(factsFolder.Path, "facts");
                 if (retained && Directory.Exists(scratch))

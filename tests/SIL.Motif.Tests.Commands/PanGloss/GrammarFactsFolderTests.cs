@@ -56,6 +56,23 @@ public sealed class GrammarFactsFolderTests : IDisposable
         Assert.False(Directory.Exists(memory));
     }
 
+    [Fact]
+    public async Task FactsThatFillMemoryAreWrittenAgainOnDisk()
+    {
+        var memory = Path.Combine(_root, "memory");
+        using var ram = RamScratch.Use(memory);
+        var parser = FakeParser.CopyRecordingInvocations(_root);
+        FakeParser.BehaveBesideExecutable(parser, new { subcommands = new { facts = new { mode = "fullOnce" } } });
+
+        var completed = await RunAsync(parser);
+
+        using var lease = completed.FactsArtifactLease;
+        Assert.StartsWith(memory, File.ReadAllText(Path.Combine(_root, "_fake-pangloss-filled")), StringComparison.Ordinal);
+        Assert.False(completed.Facts!.Path.StartsWith(memory, StringComparison.Ordinal));
+        Assert.True(File.Exists(completed.Facts.Path));
+        Assert.False(Directory.Exists(memory));
+    }
+
     private async Task<PanGlossOutcome.Completed> RunAsync(string parser)
     {
         using var invoker = new PanGlossInvoker(parser);

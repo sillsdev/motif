@@ -891,9 +891,16 @@ internal static class Program
             {
                 var factsBehaviour = Behaviour.Read(directory, "facts");
                 if (factsBehaviour.Mode == "fail") return 1;
+                var filled = Path.Combine(directory!, "_fake-pangloss-filled");
+                if (factsBehaviour.Mode == "fullOnce" && !File.Exists(filled))
+                {
+                    File.WriteAllText(filled, args[factsIndex + 1]);
+                    Console.Error.WriteLine("pangloss: database or disk is full");
+                    return 1;
+                }
                 if (factsBehaviour.Mode != "noReport")
                     _ = FactsArtifact.Write(snapshotPath, args[contextIndex + 1], args[factsIndex + 1],
-                        factsBehaviour.Mode, Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-facts.json"),
+                        factsBehaviour.Mode == "fullOnce" ? "succeed" : factsBehaviour.Mode, Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-facts.json"),
                         args.Contains("--facts-light"));
             }
             if (snapshotIndex < 0) File.Delete(snapshotPath);

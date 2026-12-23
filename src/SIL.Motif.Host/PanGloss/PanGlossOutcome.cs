@@ -25,6 +25,12 @@ public abstract record PanGlossOutcome
     /// <param name="Elapsed">Wall-clock time from process start to exit.</param>
     public sealed record Completed(string Output, string StandardError, TimeSpan Elapsed) : PanGlossOutcome
     {
+        /// <summary>
+        /// Whether the parser says it built the grammar without the project's writing systems, so nothing counted
+        /// or parsed from it stands for the project.
+        /// </summary>
+        public bool ReadInPart => StandardError.Contains("Writing-system data for FieldWorks project", StringComparison.Ordinal);
+
         /// <summary>Retained batch evidence when the caller requested an artifact directory.</summary>
         public BatchInvocationEvidence? BatchEvidence { get; init; }
         /// <summary>Validated phonology evidence with independent invocation bindings.</summary>
@@ -102,6 +108,11 @@ public abstract record PanGlossOutcome
         public bool TerminationUnconfirmed { get; init; }
         public override string Message => Detail;
     }
+
+    /// <summary>Whether what the parser wrote says the folder it was writing to ran out of room.</summary>
+    public static bool RanOutOfRoom(string parserWords) =>
+        parserWords.Contains("os error 28", StringComparison.Ordinal) ||
+        parserWords.Contains("database or disk is full", StringComparison.Ordinal);
 
     /// <summary>No parser ran: the executable is absent or would not start.</summary>
     public sealed record Unavailable(string Detail) : PanGlossOutcome

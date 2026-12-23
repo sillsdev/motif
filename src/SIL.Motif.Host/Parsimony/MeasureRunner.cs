@@ -680,6 +680,9 @@ public static partial class MeasureRunner
         {
             FamilyDescriptions = discovery.Families.ToDictionary(item => item.Key, item => item.Description,
                 StringComparer.Ordinal),
+            FamilyEntries = discovery.Families.ToDictionary(item => item.Key,
+                item => (IReadOnlyList<string>)item.Members.Select(member => member.EntryGuid).ToArray(),
+                StringComparer.Ordinal),
         };
     }
 
@@ -1400,4 +1403,7 @@ public sealed record ParsimonyMeasureResult
 
     /// <summary>Each alternation family's description by key, so the report need not read the same input again.</summary>
     internal IReadOnlyDictionary<string, string>? FamilyDescriptions { get; init; }
+
+    /// <summary>Each alternation family's entries by key, which the run counts once however many families hold one.</summary>
+    internal IReadOnlyDictionary<string, IReadOnlyList<string>>? FamilyEntries { get; init; }
 }
