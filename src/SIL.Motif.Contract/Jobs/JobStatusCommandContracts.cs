@@ -175,5 +175,12 @@ public sealed record JobQueueListResponse
 
 /// <summary>One Known project whose store a queue read could not open, and why.</summary>
 /// <param name="Project">The project's FieldWorks data file.</param>
-/// <param name="Unreadable">Why: <c>store-busy</c> when another process held the store, else <c>store-unreadable</c>.</param>
-public sealed record UnreadableProject(string Project, string Unreadable);
+/// <param name="Unreadable">
+/// Why: <c>store-busy</c> when another process held the store, <c>store-needs-upgrade</c> when <c>motif open</c> must
+/// upgrade it first, else <c>store-unreadable</c>.
+/// </param>
+public sealed record UnreadableProject(string Project, string Unreadable)
+{
+    /// <summary>The reason for an older store that <c>motif open</c> upgrades.</summary>
+    public const string NeedsUpgrade = "store-needs-upgrade";
+}

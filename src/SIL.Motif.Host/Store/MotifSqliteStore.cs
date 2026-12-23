@@ -129,6 +129,11 @@ internal sealed class MotifSqliteStore : IDisposable
     /// <summary>Where an upgrade or reset is, for tests that stop it between steps as a crash would.</summary>
     internal static readonly TestHook<Action<string>> StepHook = new();
 
+    /// <summary>The bytes free on the store's disk, for tests of an upgrade that does not fit.</summary>
+    internal static readonly TestHook<Func<long>> FreeSpaceHook = new();
+
+    private const long UpgradeSpaceMarginBytes = 64L << 20;
+
     private static readonly TimeSpan DefaultOwnershipPatience = TimeSpan.FromSeconds(30);
     private readonly string _path;
     private readonly string _name;
@@ -314,6 +319,7 @@ internal sealed class MotifSqliteStore : IDisposable
             if (!NeedsRebuild(path, descriptor, out var schema)) return null;
             var next = descriptor.CurrentSchema;
             descriptor.CheckBeforeRebuild?.Invoke(path);
+            RefuseWithoutRoom(path, schema, next);
             var dropped = CountRows(path).Where(pair => !descriptor.CarriedTables.Contains(pair.Key)).ToDictionary(pair => pair.Key, pair => pair.Value);
             StoreSafetyBackup? safety = null;
             if (descriptor.BackUp is not null)
@@ -361,6 +367,20 @@ internal sealed class MotifSqliteStore : IDisposable
     }
 
     private const string RebuildingSuffix = ".rebuilding";
+
+    // The old store is moved rather than copied, and the new one is built from part of it, so it is no larger.
+    private static void RefuseWithoutRoom(string path, int schema, int next)
+    {
+        var wal = new FileInfo(path + "-wal");
+        var needed = new FileInfo(path).Length + (wal.Exists ? wal.Length : 0) + UpgradeSpaceMarginBytes;
+        long free;
+        try { free = FreeSpaceHook.Value?.Invoke() ?? new DriveInfo(Path.GetDirectoryName(path)!).AvailableFreeSpace; }
+        // A network share has no drive to ask; a full one still fails the build and keeps the old store.
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException) { return; }
+        if (free >= needed) return;
+        throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.SpaceStep, schema, next, null,
+            new IOException(StoreUpgradeMessages.Format("NoSpace", (needed >> 20) + 1, free >> 20)));
+    }
 
     private static IReadOnlyDictionary<string, long>? BuildRebuilt(string pending, MotifSqliteStoreDescriptor descriptor, string backupStore)
     {

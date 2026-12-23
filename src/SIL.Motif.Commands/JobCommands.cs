@@ -1309,7 +1309,9 @@ public static class JobCommands
             {
                 // One unreadable project must not hide every other project's queue, but it is named, not dropped.
                 unreadable.Add(new UnreadableProject(known.FullFwDataPath,
-                    SqliteConnections.IsBusyInChain(exception) ? StoreBusyReason : "store-unreadable"));
+                    SqliteConnections.IsBusyInChain(exception) ? StoreBusyReason
+                    : exception is MotifStoreVersionException { Upgradable: true } ? UnreadableProject.NeedsUpgrade
+                    : "store-unreadable"));
             }
         }
         return (entries.OrderBy(entry => entry.QueueOrder).ThenBy(entry => entry.Job.JobId, StringComparer.Ordinal)

@@ -89,7 +89,8 @@ public sealed class ProjectStoreOperationFactsTests : IDisposable
     {
         Assert.Contains($"schema {olderSchema}", message);
         Assert.Contains($"schema {MotifSchema.CurrentSchema}", message);
-        Assert.Contains("not supported by this build", message);
+        Assert.Contains("needs an upgrade", message);
+        Assert.Contains("`motif open <fwdata>`", message);
         Assert.DoesNotContain("motif store upgrade", message);
         Assert.DoesNotContain("recreate", message);
     }
