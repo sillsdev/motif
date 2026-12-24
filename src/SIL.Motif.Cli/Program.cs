@@ -140,12 +140,12 @@ internal static int Run(
         MemoryBudget.ReportStartup();
         return RunCore(args, output, error, environment, startRunner, assess, null);
     }
-    // A --json call holds both streams until the end so its notices can join the one envelope it writes.
+    // A --json call holds its streams until the end, for one envelope; a wait alone is also written at once.
     var heldOutput = new StringWriter();
     var heldError = new StringWriter();
     var named = new NamedProject();
     IReadOnlyList<InvocationNotice> notices = [];
-    using var scope = InvocationOutput.Begin(null, NoticeMode.Collect);
+    using var scope = InvocationOutput.Begin(OutputText.Displaying(error), NoticeMode.Collect);
     MemoryBudget.ReportStartup();
     try
     {

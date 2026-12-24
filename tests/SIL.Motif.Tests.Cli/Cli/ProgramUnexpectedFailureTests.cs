@@ -261,7 +261,15 @@ public sealed class ProgramUnexpectedFailureTests(PristineProjectFixture pristin
                     }
                     throw new InvalidOperationException("injected runner failure");
                 });
-            var envelope = System.Text.Json.JsonDocument.Parse(error.ToString()).RootElement;
+            var written = error.ToString();
+            // A wait is also written as plain text while it lasts, ahead of the envelope that still holds it.
+            if (source == "wait")
+            {
+                var waitLine = "waiting for a slot" + Environment.NewLine;
+                Assert.StartsWith(waitLine, written, StringComparison.Ordinal);
+                written = written[waitLine.Length..];
+            }
+            var envelope = System.Text.Json.JsonDocument.Parse(written).RootElement;
             Assert.Equal("cli.unexpected", envelope.GetProperty("code").GetString());
             var texts = envelope.GetProperty("notices").EnumerateArray().Select(n => n.GetProperty("text").GetString()!).ToArray();
             Assert.Contains(texts, text => text.Contains("slow to start") || text.Contains("lcm notice text") || text.Contains("waiting for a slot") || text.Contains("stats cleanup notice"));

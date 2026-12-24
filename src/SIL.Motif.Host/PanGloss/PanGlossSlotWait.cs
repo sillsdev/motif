@@ -20,6 +20,13 @@ public static class PanGlossSlotWait
     internal static PanGlossAdmissionLog? CurrentLog => AmbientLog.Value;
 
     /// <summary>
+    /// <see cref="Collect"/> for a command whose own word list is small; null, so its batches queue as whole-corpus work,
+    /// for a longer list or inside a caller's collection.
+    /// </summary>
+    internal static PanGlossAdmissionLog? CollectForWords(int words) =>
+        CurrentLog is null && words <= PanGlossInvoker.SmallBatchWordLimit ? Collect() : null;
+
+    /// <summary>
     /// Collects one entry per PanGloss run queued from this async flow until the returned log is disposed: how long each
     /// waited for a slot and how long it ran beside another job.
     /// </summary>

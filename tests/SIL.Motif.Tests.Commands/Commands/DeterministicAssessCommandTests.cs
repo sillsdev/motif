@@ -935,6 +935,26 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.Single(repository.ListBaselineAssessments(AssessmentKind.Coverage.ToStoredKind()));
     }
 
+    [Theory]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void AnAssessIsSmallByItsWholeSelectionSoALargeRunsShortRetryIsNot(int count, bool small)
+    {
+        using var seeded = NewSeededScratch();
+        var lanes = new List<bool>();
+        var assessor = new FakeAssessor("fake-assessor", CollectedKinds)
+        {
+            EmitProgress = _ => lanes.Add(PanGlossInvoker.JobClassFor(
+                new PanGlossRequest.Batch(seeded.FwDataPath, ["motifa"], TimeSpan.FromSeconds(10))) == PanGlossJobClass.Small),
+        };
+
+        AssessCommand.Run(new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [],
+            [.. Enumerable.Range(0, count).Select(i => "w" + i)], false, null)), NewManagedRoot(), assessor,
+            NewInvoker(), null, CancellationToken.None);
+
+        Assert.Equal([small], lanes);
+    }
+
     [Fact]
     public void ACapitalisedSelectionWordIsAssessedWithItsLowercaseWordformAsARowOfItsOwn()
     {

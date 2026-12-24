@@ -58,6 +58,56 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void ASmallChecksParseRunsBesideAWholeCorpusJobWhileAnotherWaits()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "check-beside", "Nothing"), TestActors.Person).Succeeded);
+        using var queue = new MachinePanGlossQueue(["MotifCheckLaneTest-" + Guid.NewGuid().ToString("N")]);
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = queue.RunAsync("corpus-running", (_, _) => release.Task, CancellationToken.None);
+        var waiting = queue.RunAsync("corpus-waiting", (_, _) => release.Task, CancellationToken.None);
+        using var hang = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var invoker = new FakeInvoker
+        {
+            Respond = request => queue.RunAsync("check", (_, _) => Task.FromResult<PanGlossOutcome>(
+                    new PanGlossOutcome.Refused(1, "broken", "", "it was admitted")), hang.Token,
+                jobClass: PanGlossInvoker.JobClassFor(request)).GetAwaiter().GetResult(),
+        };
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "check-beside", ["sag"]), "pangloss", hang.Token, invoker);
+
+        Assert.Equal(RefusalCodes.CheckParserRefused, outcome.Refusal!.Code);
+        Assert.False(running.IsCompleted);
+        Assert.False(waiting.IsCompleted);
+        release.SetResult(0);
+    }
+
+    [Theory]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void ACheckIsSmallByItsWholeWordListNotByOneBatch(int count, bool small)
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "check-size", "Nothing"), TestActors.Person).Succeeded);
+        var lanes = new List<bool>();
+        var invoker = new FakeInvoker
+        {
+            Respond = _ =>
+            {
+                // A later batch of a few words, as a second pass is, takes the lane the command's own list allows.
+                lanes.Add(PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch(path, ["sag"], TimeSpan.FromSeconds(1)))
+                    == PanGlossJobClass.Small);
+                return new PanGlossOutcome.Refused(1, "broken", "", "seen");
+            },
+        };
+
+        CheckCommand.Run(new CheckRequest(path, "check-size", [.. Enumerable.Range(0, count).Select(i => "w" + i)]),
+            "pangloss", CancellationToken.None, invoker);
+
+        Assert.Equal([small], lanes);
+    }
+
+    [Fact]
     public void AProjectSavedAfterItsBaselineIsRefusedAsADryRunRefusesIt()
     {
         var path = pristine.CopyProjectFile();

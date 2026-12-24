@@ -108,6 +108,9 @@ public static class CheckCommand
         using var owned = given is null ? new PanGlossInvoker(parserPath) : null;
         var invoker = given ?? owned!;
         ProposedProject? opened = null;
+        // A check of few words and never-forms queues in the small lane beside a whole-corpus job.
+        using var admissions = PanGlossSlotWait.CollectForWords(words.Count + never.Count);
+        using var slotWait = PanGlossSlotWait.Begin("check", project.FullFwDataPath);
         try
         {
             using (baseline is null ? null : AssessmentRunLock.AcquireForBaseline(baseline.FwDataPath))
@@ -150,6 +153,7 @@ public static class CheckCommand
                 MegabytesWritten = BytesWritten() is { } now && writtenBefore is { } then
                     ? Math.Round((now - then) / 1e6, 2) : null,
             };
+            admissions?.TellOverlap();
             return CommandOutcome<CheckResponse>.Success(response);
         }
         catch (ParserFailure failure)

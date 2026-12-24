@@ -6,7 +6,7 @@ namespace SIL.Motif.Cli.Rendering;
 
 /// <summary>
 /// Puts the human lines of a <c>--json</c> call into the one envelope it writes, as <c>notices[]</c>, so standard
-/// error carries the failure envelope or nothing. The envelope goes where the call put its document: a failure on
+/// error carries the failure envelope or nothing, after any wait lines already written there. The envelope goes where the call put its document: a failure on
 /// standard error, anything else on standard output. When neither holds one JSON object (an array, lines, nothing),
 /// the notices go to the log passed in, because standard error must stay clean and a notice must not be lost.
 /// </summary>
