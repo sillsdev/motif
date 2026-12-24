@@ -143,6 +143,84 @@ public sealed class RecordImportContractTests
         Assert.False(Schema.Evaluate(JsonSerializer.SerializeToElement(response)).IsValid);
     }
 
+    [Fact]
+    public void AnIncompleteResponseValidatesAgainstTheSchemaAndRejectsMalformedEntries()
+    {
+        var withOptional = ProjectionJson.Deserialize<RecordImportResponse>(ReadGolden("summary").ToJsonString())! with
+        {
+            Incomplete = new RecordImportIncomplete(1,
+                [new RecordImportIncompleteRecord("new.md", "-AAAAAAAAAAAAAAAAAAAAAA", 2, ["senses", "examples"])]),
+        };
+        var withOptionalJson = ProjectionJson.Serialize(withOptional);
+        var node = JsonNode.Parse(withOptionalJson)!;
+        Assert.True(Schema.Evaluate(JsonSerializer.SerializeToElement(node), new EvaluationOptions { OutputFormat = OutputFormat.List }).IsValid,
+            withOptionalJson);
+        Assert.True(JsonNode.DeepEquals(node, JsonNode.Parse(ProjectionJson.Serialize(ProjectionJson.Deserialize<RecordImportResponse>(withOptionalJson)))));
+
+        var withoutOptional = withOptional with
+        {
+            Incomplete = new RecordImportIncomplete(1, [new RecordImportIncompleteRecord("new.md", null, 1)]),
+        };
+        var withoutOptionalJson = ProjectionJson.Serialize(withoutOptional);
+        Assert.True(Schema.Evaluate(JsonSerializer.SerializeToElement(JsonNode.Parse(withoutOptionalJson)!),
+            new EvaluationOptions { OutputFormat = OutputFormat.List }).IsValid, withoutOptionalJson);
+
+        var bad = node.DeepClone();
+        bad["incomplete"]!["count"] = 0;
+        Assert.False(Schema.Evaluate(JsonSerializer.SerializeToElement(bad)).IsValid);
+
+        bad = node.DeepClone();
+        bad["incomplete"]!["first"]![0]!["path"] = "";
+        Assert.False(Schema.Evaluate(JsonSerializer.SerializeToElement(bad)).IsValid);
+
+        bad = node.DeepClone();
+        bad["incomplete"]!["first"]![0]!["missing"] = new JsonArray("a", "b", "c", "d");
+        Assert.False(Schema.Evaluate(JsonSerializer.SerializeToElement(bad)).IsValid);
+
+        bad = node.DeepClone();
+        bad["incomplete"]!["extra"] = true;
+        Assert.False(Schema.Evaluate(JsonSerializer.SerializeToElement(bad)).IsValid);
+    }
+
+    [Fact]
+    public void IncompleteNewHandlesMissingRecordAndNonStringFieldsWithoutThrowing()
+    {
+        using var doc = JsonDocument.Parse("""
+            {
+              "composers": [
+                { "composer": 123, "input": { "recordImport": { "entries": [{ "path": "ignored.md", "refusedChanges": 1 }] } } },
+                {
+                  "composer": "RecordImport",
+                  "input": {
+                    "recordImport": {
+                      "entries": [
+                        { "path": "no-record.md", "refusedChanges": 2 },
+                        { "path": "non-string-record.md", "record": 42, "status": "created", "refusedChanges": 1 },
+                        { "path": "null-record.md", "record": null, "status": "created", "refusedChanges": 3 },
+                        { "path": "updated.md", "record": "id", "status": "updated", "refusedChanges": 1 },
+                        { "path": "non-string-status.md", "status": 7, "refusedChanges": 1 },
+                        { "path": 99, "refusedChanges": 1 },
+                        { "path": "", "refusedChanges": 1 },
+                        { "path": "zero.md", "refusedChanges": 0 }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+            """);
+
+        var rows = ProposalRecordRow.IncompleteNew(doc.RootElement);
+
+        Assert.Equal(
+            [
+                new RecordImportIncompleteRecord("no-record.md", null, 2),
+                new RecordImportIncompleteRecord("non-string-record.md", null, 1),
+                new RecordImportIncompleteRecord("null-record.md", null, 3),
+            ],
+            rows);
+    }
+
     private static JsonNode ReadGolden(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(
         RepoPaths.FindRepoRoot(), "tests", "SIL.Motif.Tests.Contract", "Golden", "RecordImport", name + ".json")))!;
 

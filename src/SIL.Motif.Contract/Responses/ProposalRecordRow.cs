@@ -46,9 +46,9 @@ public sealed record ProposalRecordRow(string Path, string? Record, string? Kind
         foreach (var entry in ImportEntries(composers).SelectMany(entries => entries))
         {
             if (!entry.TryGetProperty("refusedChanges", out var count) || !count.TryGetInt32(out var refused) || refused <= 0 ||
-                entry.TryGetProperty("status", out var status) && status.GetString() != "created" ||
-                !entry.TryGetProperty("path", out var path) || !entry.TryGetProperty("record", out var record)) continue;
-            found.Add(new(path.GetString()!, record.GetString(), refused));
+                entry.TryGetProperty("status", out var status) && (status.ValueKind != JsonValueKind.String || status.GetString() != "created") ||
+                Text(entry, "path") is not { Length: > 0 } path) continue;
+            found.Add(new(path, Text(entry, "record"), refused));
         }
         return found;
     }
@@ -58,7 +58,7 @@ public sealed record ProposalRecordRow(string Path, string? Record, string? Kind
         foreach (var provenance in composers.EnumerateArray())
         {
             if (provenance.ValueKind != JsonValueKind.Object ||
-                !provenance.TryGetProperty("composer", out var name) || name.GetString() != "RecordImport" ||
+                Text(provenance, "composer") != "RecordImport" ||
                 !provenance.TryGetProperty("input", out var input) || input.ValueKind != JsonValueKind.Object ||
                 !input.TryGetProperty("recordImport", out var import) || import.ValueKind != JsonValueKind.Object ||
                 !import.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
@@ -81,13 +81,14 @@ public sealed record ProposalRecordRow(string Path, string? Record, string? Kind
 
     private static ProposalRecordRow Row(JsonElement entry)
     {
-        string? Text(string property) =>
-            entry.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-        var status = Text("status") ?? "";
+        var status = Text(entry, "status") ?? "";
         var edges = entry.TryGetProperty("dependsOn", out var depends) && depends.ValueKind == JsonValueKind.Array ? depends.GetArrayLength() : 0;
-        return new ProposalRecordRow(Text("path") ?? "", Text("record"), Text("kind"),
+        return new ProposalRecordRow(Text(entry, "path") ?? "", Text(entry, "record"), Text(entry, "kind"),
             status switch { "created" => "create", "updated" => "update", _ => status },
             entry.TryGetProperty("operations", out var count) && count.TryGetInt32(out var number) ? number : null,
-            edges, edges > 0, Text("code"));
+            edges, edges > 0, Text(entry, "code"));
     }
+
+    private static string? Text(JsonElement entry, string property) =>
+        entry.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }

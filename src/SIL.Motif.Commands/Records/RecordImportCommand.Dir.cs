@@ -795,7 +795,7 @@ public static partial class RecordImportCommand
         // The review rows, then what is missing, then the incomplete paths are cut until the summary fits.
         var counts = plan.Review is { } full ? full with { FirstHomographs = [], FirstBackReferences = [] } : null;
         var bare = incomplete is null ? null : incomplete with { First = incomplete.First.Select(item => item with { Missing = null }).ToList() };
-        foreach (var (review, named) in new[] { (plan.Review, incomplete), (counts, incomplete), (counts, bare) })
+        foreach (var (review, named) in new[] { (plan.Review, incomplete), (counts, incomplete), (counts, bare), (null, bare) })
         {
             var response = Build(null, review, named);
             if (ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;

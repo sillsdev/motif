@@ -357,10 +357,16 @@ public static partial class RecordImportCommand
         new(path, record, refusals.Count, refusals.Select(refusal => refusal.Field.Length > 0 ? refusal.Field : refusal.Code)
             .Distinct(StringComparer.Ordinal).Take(RecordImportPaging.SummaryIncompleteRows).ToList());
 
-    private static RecordImportIncomplete? Clipped(RecordImportIncomplete? incomplete, int length) =>
+    private static RecordImportIncomplete? Clipped(RecordImportIncomplete? incomplete, int length, bool keepMissing = true) =>
         incomplete is null ? null : incomplete with
         {
-            First = incomplete.First.Select(item => item with { Path = Clip(item.Path, Math.Max(length, 40))! }).ToList(),
+            First = incomplete.First.Select(item => item with
+            {
+                Path = Clip(item.Path, Math.Max(length, 40))!,
+                Missing = keepMissing && item.Missing is { Count: > 0 } missing
+                    ? missing.Select(name => Clip(name, Math.Max(length, 16))!).ToList()
+                    : null,
+            }).ToList(),
         };
 
     /// <summary>The counts-only summary, or with a cursor or limit a page of whole entries.</summary>
@@ -396,8 +402,8 @@ public static partial class RecordImportCommand
         }
     }
 
-    /// <summary>The summary, with the tallies cut until it fits 2 KB.</summary>
-    private static RecordImportResponse SummaryOf(string mode, string? kind, string? record, string verdict,
+    /// <summary>The summary, with the tallies, missing fields and paths cut until it fits 2 KB.</summary>
+    internal static RecordImportResponse SummaryOf(string mode, string? kind, string? record, string verdict,
         IReadOnlyList<RecordChange> changes, IReadOnlyList<OperationEnvelope> operations, IReadOnlyList<RecordImportRefusal> refusals,
         string? draftName, string? proposalId, string? firstPage, RecordImportIncomplete? incomplete)
     {
@@ -405,14 +411,23 @@ public static partial class RecordImportCommand
         var byKind = operations.GroupBy(operation => operation.Kind, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
         var byCode = refusals.GroupBy(refusal => refusal.Code, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
         for (var listed = 12; ; listed = listed > 1 ? listed / 2 : 0)
+        {
             for (var length = RecordImportPaging.TextLength; length >= 1; length /= 3)
             {
                 var response = new RecordImportResponse(mode, kind, record, verdict, changes.Count, operations.Count, refusals.Count,
                     [], [], Clip(draftName, length), proposalId, null, null, null, null, firstPage,
                     Tally(byField, listed, length), Tally(byKind, listed, length), Tally(byCode, listed, length),
                     Incomplete: Clipped(incomplete, length));
-                if (listed == 0 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
+                if (ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
             }
+            if (listed == 0) break;
+        }
+        var withoutMissing = new RecordImportResponse(mode, kind, record, verdict, changes.Count, operations.Count, refusals.Count,
+            [], [], Clip(draftName, 1), proposalId, null, null, null, null, firstPage,
+            Tally(byField, 0, 1), Tally(byKind, 0, 1), Tally(byCode, 0, 1),
+            Incomplete: Clipped(incomplete, 1, keepMissing: false));
+        if (ProjectionJson.ToUtf8Bytes(withoutMissing).Length <= RecordImportPaging.SummaryBytes) return withoutMissing;
+        return withoutMissing with { Incomplete = incomplete is null ? null : incomplete with { First = [] } };
     }
 
     private static RecordImportTally Tally(List<(string Name, int Count)> counts, int listed, int length) =>
