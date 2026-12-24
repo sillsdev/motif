@@ -16,8 +16,8 @@ The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relati
 
 `--out <file.jsonl>` writes one JSON object per line and answers with a receipt: `path`, `rows`, `bytes`, `sha256`, `written`, `reportId`, `reportDigest`, `trialJobId`, the attestation counts, `stoppedRows` (for `rows` or `stopped`) and, for `rows`, `retirementRows`, `signatureRows`, `witnessRows` and `lossLists`.
 
-- Line 1 is `{"kind":"report","row":R}`, where R is the whole stored report with every list in full (`heldWords`, `gate.*`, `losses.*`, `regressions`).
-- `stoppedWords` in R is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none, while `--select stopped` or `--select report,stopped` streams every `stopped` row without writing `retirement`, `loss` or `witness` rows).
+- Line 1 is `{"kind":"report","row":{"state":…,"report":{…},"gate":{…}}}`. The stored report is `row.report`, with every list in full (`row.report.heldWords`, `row.report.openWords`, `row.report.gate.*`, `row.report.losses.*`, `row.report.regressions`). To print one list from a file written with `--select report`: `jq '.row.report.openWords' trial.jsonl`.
+- `row.report.stoppedWords` is capped at the first 25 stopped cases (case key, then side); `stoppedWordsTotal` is the exact count. Every stopped case is a `{"kind":"stopped","row":...}` line, streamed from the retained cases (so it needs the report detail; `--select report` writes none, while `--select stopped` or `--select report,stopped` streams every `stopped` row without writing `retirement`, `loss` or `witness` rows).
 - `{"kind":"retirement"|"signature"|"loss"|"witness","row":...}` lines follow. A `witness` row is one measured word with its forms and Readings on both sides.
 - `--select` takes any comma-separated combination of `report` (line 1), `rows` (every row line) and `stopped` (`{"kind":"stopped","row":...}` lines only); the default is `report,rows`, or nothing but the check line when a check is asked for. `written` names what the file holds, such as `report,rows` or `check`. `--select report` writes line 1 only; `--select report,stopped` writes line 1 and every `stopped` line.
 
@@ -52,7 +52,7 @@ motif proposal trial --project "C:\FieldWorks\Projects\Koro\Koro.fwdata" <propos
 `--refresh-report` rebuilds the report from the retained evidence with no new parse, so what you intended can be declared after the Trial has finished:
 
 - `--expect-loss <file>` declares intended losses: one word per line, or a word, a TAB and an analysis id.
-- `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines. `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours.
+- `--expect-open <file>` declares approved or gold words meant to stay without a reading: word, TAB, reason lines. `--out <file> --select open` writes every word the report holds or already excuses, so the file replaces an earlier list whole, except for a listed word this Trial did not judge: compare before you replace yours. A report that does not record which words have no reading is refused as `trial.open-words-not-recorded`: run the Trial again. There `counts.open` is `null`, so `0` always means none.
 - `--expect-gold-doubled <file>` declares intended second readings: word, TAB, reason lines, as `motif trial` reads them. Here it is a declaration, not a check.
 - `--expect-capped <file>` declares words expected to stop on a parser budget: one word per line.
 

@@ -120,8 +120,10 @@ public sealed class ProposalWorkflowTests : IDisposable
             "--intents", intentsPath, "--json");
         Assert.True(composed.ExitCode == 0, composed.Error + composed.Output);
 
-        var labeled = Run("label", "--project", _fwDataPath, "--draft", draft, "CLI authored");
+        var labeled = Run("label", "--project", _fwDataPath, "--draft", draft, "CLI authored", "--json");
         Assert.True(labeled.ExitCode == 0, labeled.Error + labeled.Output);
+        using (var named = System.Text.Json.JsonDocument.Parse(labeled.Output))
+            Assert.Equal(draft, named.RootElement.GetProperty("draftName").GetString());
         var commented = Run("proposal", "rationale", proposalId, "--project", _fwDataPath, "--text",
             "Reviewed by a person");
         Assert.True(commented.ExitCode == 0, commented.Error + commented.Output);
@@ -134,6 +136,9 @@ public sealed class ProposalWorkflowTests : IDisposable
         DraftRationale.EnsureBlack(_fwDataPath, "1.0", draft);
         var finalized = Run("finalize", "--project", _fwDataPath, "--draft", draft, "--json");
         Assert.True(finalized.ExitCode == 0, finalized.Error + finalized.Output);
+        using var answer = System.Text.Json.JsonDocument.Parse(finalized.Output);
+        Assert.Equal(proposalId, answer.RootElement.GetProperty("proposalId").GetString());
+        Assert.StartsWith("sha256:", answer.RootElement.GetProperty("intentDigest").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

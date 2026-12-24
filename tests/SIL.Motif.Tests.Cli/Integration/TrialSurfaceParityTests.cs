@@ -63,7 +63,18 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         // The old call's Parsimony came from stored Reports; the Trial's own comparison names none.
         foreach (var pair in oldReport!["report"]!["pins"]!["parsimonyPairs"]!.AsArray())
             pair!["beforeReportId"] = pair["afterReportId"] = null;
-        Assert.Empty(Differences(Mask(oldReport), Mask(lines[0]["row"])));
+        // The report now says it has no open words, and its gate reason lists every hold ahead of the old text.
+        var reportLine = lines[0]["row"]!.DeepClone();
+        Assert.Empty(reportLine["report"]!["openWords"]!.AsArray());
+        reportLine["report"]!.AsObject().Remove("openWords");
+        foreach (var (now, before) in new[] { (reportLine["report"]!["gate"]!, oldReport["report"]!["gate"]!), (reportLine["gate"]!, oldReport["gate"]!) })
+        {
+            var reason = now["reason"]!.GetValue<string>();
+            Assert.StartsWith("Holds: ", reason, StringComparison.Ordinal);
+            Assert.EndsWith(before["reason"]!.GetValue<string>(), reason, StringComparison.Ordinal);
+            now["reason"] = before["reason"]!.DeepClone();
+        }
+        Assert.Empty(Differences(Mask(oldReport), Mask(reportLine)));
 
         var oldWords = JsonNode.Parse(Golden("plain", "export-page"))!["page"]!["words"];
         var witnesses = new JsonArray(lines.Where(line => line["kind"]!.GetValue<string>() == "witness").Select(line => line["row"]!.DeepClone()).ToArray());

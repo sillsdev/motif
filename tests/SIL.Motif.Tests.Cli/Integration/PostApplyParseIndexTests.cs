@@ -32,9 +32,8 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
         DraftRationale.EnsureBlack(project, "1.0", draft);
         var finalized = await run("finalize", "--project", project, "--draft", draft, "--json");
         Assert.Equal(0, finalized.ExitCode);
-        const string marker = "-> Proposal ";
-        var position = finalized.Output.IndexOf(marker, StringComparison.Ordinal);
-        return finalized.Output[(position + marker.Length)..].Split(' ', '\r', '\n')[0];
+        using var answer = JsonDocument.Parse(finalized.Output);
+        return answer.RootElement.GetProperty("proposalId").GetString()!;
     }
 
     private static async Task<string> Author(Cli run, string project, string draft, params string[] phonemes)

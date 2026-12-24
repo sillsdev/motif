@@ -234,6 +234,10 @@ public static class ProposalTrialReads
         if (!read.Succeeded) return Refuse(read.Refusal!);
         if (read.Value is not AvailableTrialResult { Report: { } report }) return Refuse(new Refusal(RefusalCodes.DifferenceNoTrial,
             FailureReason.NotFound, "The Proposal has no saved Trial report to read."));
+        if (report.OpenWords is null && report.OpenWaivedWords is null) return Refuse(new Refusal(
+            RefusalCodes.TrialOpenWordsNotRecorded, FailureReason.Refused,
+            "This Trial's report does not record which words have no reading, so no list can be written. Run the Trial again: " +
+            "motif trial --project <fwdata> " + report.Pins.ProposalId + " --wait"));
         var lines = (report.OpenWaivedWords ?? [])
             .Concat((report.OpenWords ?? []).Select(word => word + "\tno reading before or after"))
             .Order(StringComparer.Ordinal).ToArray();
@@ -434,12 +438,14 @@ public static class ProposalTrialReads
             }).ToArray());
         var gate = report["gate"] as JsonObject;
         int Count(JsonNode? node) => node is JsonArray array ? array.Count : 0;
+        var openRecorded = report["openWords"] is not null || report["openWaivedWords"] is not null;
         summary["counts"] = new JsonObject
         {
             ["lost"] = gate?["lostWords"]?.DeepClone(), ["unexpectedLosses"] = Count(gate?["unexpectedLosses"]),
             ["expectedLosses"] = Count(gate?["expectedLosses"]), ["stopped"] = report["stoppedWordsTotal"]?.GetValue<long>() ?? Count(report["stoppedWords"]),
             ["held"] = Count(report["heldWords"]), ["heldWaived"] = Count(report["heldWaivedWords"]),
-            ["open"] = Count(report["openWords"]), ["openWaived"] = Count(report["openWaivedWords"]),
+            ["open"] = openRecorded ? Count(report["openWords"]) : null,
+            ["openWaived"] = openRecorded ? Count(report["openWaivedWords"]) : null,
             ["noLongerOpen"] = Count(report["declaredOpenButRead"]),
             ["incomplete"] = report["summary"]?["incomplete"]?.DeepClone(), ["flags"] = report["summary"]?["flags"]?.DeepClone(),
         };
@@ -464,9 +470,10 @@ public static class ProposalTrialReads
         {
             ["unexpectedLosses"] = Words(gate?["unexpectedLosses"]), ["stopped"] = Words(report["stoppedWords"]),
             ["lost"] = Words(report["losses"]?["newNoParseWords"]).Concat(Words(report["losses"]?["newApprovedLossWords"])).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList(),
-            ["held"] = Words(report["heldWords"]), ["open"] = Words(report["openWords"]),
-            ["noLongerOpen"] = Words(report["declaredOpenButRead"]),
+            ["held"] = Words(report["heldWords"]),
         };
+        if (openRecorded) lists["open"] = Words(report["openWords"]);
+        lists["noLongerOpen"] = Words(report["declaredOpenButRead"]);
         if (facts is not null)
         {
             lists["changed"] = [.. facts.Changed];

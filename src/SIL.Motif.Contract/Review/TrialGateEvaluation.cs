@@ -69,6 +69,76 @@ public static class TrialGateEvaluation
               "would not be seen. Add words to the registered Source (`motif source list --project <fwdata>`), " + NoLossWaiverRemedy
             : null;
 
+    /// <summary>Starts a gate reason, ahead of its list of every kind of hold.</summary>
+    private const string HoldList = "Holds: ";
+
+    /// <summary>
+    /// The reason of a gate with one more kind of hold: <paramref name="kind"/> (a count and where its words are)
+    /// joins the list and <paramref name="detail"/> ends the reason.
+    /// </summary>
+    public static string AlsoHolds(string? reason, string kind, string detail) =>
+        reason is null ? HoldList + kind + ". " + detail
+        : reason.StartsWith(HoldList, StringComparison.Ordinal) ? HoldList + kind + "; " + reason[HoldList.Length..] + " " + detail
+        : reason + " Also holds: " + kind + ". " + detail;
+
+    // Every kind of hold the report has, not only the one whose remedy the reason gives.
+    private static IEnumerable<string> Holds(AvailableTrialResult result, GateWords words, TrialGate gate)
+    {
+        var report = result.Report;
+        if (gate.UnexpectedLosses.Count > 0)
+            yield return gate.UnexpectedLosses.Count + " unexpected lost word(s) (report.gate.unexpectedLosses)";
+        else if (gate.LostWords > 0 && gate.ExpectedLosses.Count == 0)
+            yield return gate.LostWords + " lost word(s) that cannot be named (report.summary.flags)";
+        if (report.Affected is { UniverseWords: 0 })
+            yield return "0 words in the Texts and corpus (report.affected.universeWords)";
+        if (report.Affected is { NoBaselineRow: > 0 } gap)
+            yield return gap.NoBaselineRow + " word(s) with no saved Baseline parse (report.affected.noBaselineRow)";
+        if (report.Summary is { } summary)
+        {
+            var notMeasured = (summary.Incomplete.Before.NotMeasured ?? 0) + (summary.Incomplete.After.NotMeasured ?? 0);
+            if (summary.Wordforms.Requested == 0)
+                yield return "0 measured words (report.summary.wordforms)";
+            else if (notMeasured > 0)
+                yield return notMeasured + " required case(s) not measured (report.summary.incomplete)";
+            if (summary.Incomplete.RunInterruptions.Count > 0)
+                yield return summary.Incomplete.RunInterruptions.Count + " run interruption(s) (report.summary.incomplete)";
+        }
+        if (words.ChangedCanaryWords.Count > 0)
+            yield return words.ChangedCanaryWords.Count + " changed canary word(s) (named below)";
+        if (gate.StoppedWords.Count > 0)
+            yield return gate.StoppedWords.Count + " stopped word(s) (report.gate.stoppedWords)";
+        else if (words.StoppedWords is null && report.Summary is { } counted &&
+                 (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) > 0)
+            yield return (counted.Incomplete.Before.Stopped ?? 0) + (counted.Incomplete.After.Stopped ?? 0) +
+                         " stopped case(s) (report.summary.incomplete)";
+        if (words.UncomparableCanaryWords.Count > 0)
+            yield return words.UncomparableCanaryWords.Count + " uncomparable canary word(s) (named below)";
+        if (report.HeldWords is { Count: > 0 } held)
+            yield return held.Count + " word(s) with a new second reading (report.heldWords)";
+        foreach (var limitation in report.Limitations.Where(item => item.Code is HoldIdentityUnavailable or BaselineReplaced))
+            yield return limitation.EvidenceRefs.Count +
+                         (limitation.Code == BaselineReplaced ? " word(s) whose Baseline reading was replaced"
+                             : " word(s) with an unidentified second reading") +
+                         " (report.limitations, " + limitation.Code + ")";
+        if (words.PolicyReason is not null)
+            yield return "1 declared word set or gate policy hold (named below)";
+        if (words.UnjudgedOpenWords.Count > 0)
+            yield return words.UnjudgedOpenWords.Count + " word(s) with no reading whose parse did not finish (named below)";
+        if (report.OpenWords is { Count: > 0 } open)
+            yield return open.Count + " approved or gold word(s) with no reading (report.openWords)";
+    }
+
+    // No report list holds these words, and a check reads measurement holds from here.
+    private static IEnumerable<string> UnlistedDetails(AvailableTrialResult result, GateWords words)
+    {
+        if (words.PolicyReason is { } policy) yield return policy;
+        if (words.UnjudgedOpenWords.Count > 0) yield return UnjudgedOpenReason(words.UnjudgedOpenWords);
+        if (words.UncomparableCanaryWords.Count > 0)
+            yield return CanaryReason(words.UncomparableCanaryWords, UncomparableCanary);
+        if (words.ChangedCanaryWords.Count > 0) yield return CanaryReason(words.ChangedCanaryWords, ChangedCanary);
+        if (NothingMeasuredReason(result) is { } nothing) yield return nothing;
+    }
+
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
@@ -83,15 +153,14 @@ public static class TrialGateEvaluation
     public static TrialGate GateOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
         var gate = JudgeOf(result, expectedLosses, words);
-        // A loss or a stop is named first; a measurement hold behind it is still named, so no later reading misses it.
-        if (gate.State != TrialGateState.Green && !HoldsOnMeasurement(gate.Reason) &&
-            (NothingMeasuredReason(result) ?? (words.ChangedCanaryWords.Count > 0
-                ? CanaryReason(words.ChangedCanaryWords, ChangedCanary)
-                : words.UncomparableCanaryWords.Count > 0
-                    ? CanaryReason(words.UncomparableCanaryWords, UncomparableCanary)
-                    : words.UnjudgedOpenWords.Count > 0 && !HoldsOnUnjudgedOpenWords(gate.Reason)
-                        ? UnjudgedOpenReason(words.UnjudgedOpenWords) : null)) is { } alsoHeld)
-            gate = gate with { Reason = gate.Reason + " " + alsoHeld };
+        if (gate is { State: not TrialGateState.Green, Reason: { } first })
+        {
+            var reason = first;
+            foreach (var detail in UnlistedDetails(result, words))
+                if (!reason.Contains(detail, StringComparison.Ordinal)) reason += " " + detail;
+            var kinds = string.Join("; ", Holds(result, words, gate));
+            gate = gate with { Reason = kinds.Length == 0 ? reason : HoldList + kinds + ". " + reason };
+        }
         // The stored gate names only the first stopped words, so it does not grow with them.
         return gate.StoppedWords.Count <= ReportView.StoppedWordsShown ? gate : gate with
         {

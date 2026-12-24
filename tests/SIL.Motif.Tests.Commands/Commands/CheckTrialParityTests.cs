@@ -104,7 +104,8 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         var trial = TrialOf(project, words, readings, side, side);
 
         Assert.Equal(TrialGateState.Unmeasured, trial.State);
-        Assert.Equal(TrialGateEvaluation.OpenReason([SeededProject.AnalysedWordForm]), trial.Reason);
+        Assert.Equal("Holds: 1 approved or gold word(s) with no reading (report.openWords). " +
+            TrialGateEvaluation.OpenReason([SeededProject.AnalysedWordForm]), trial.Reason);
         Assert.Equal(TrialGateState.Green, check.Verdict);
         Assert.Equal([SeededProject.AnalysedWordForm], check.OpenWords.Rows);
         Assert.Null(check.Hold);

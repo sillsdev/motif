@@ -273,7 +273,7 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWaivedWords { get; init; }
 
-    /// <summary>Approved or gold words with no reading before or after the change that no <c>--expect-open</c> line names; they hold the gate.</summary>
+    /// <summary>Approved or gold words with no reading before or after the change that no <c>--expect-open</c> line names; they hold the gate. Empty when there is none; null when the report does not say.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? OpenWords { get; init; }
 

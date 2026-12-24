@@ -348,12 +348,11 @@ try
     var alreadyRendered = false;
     var resultsOnStdout = false;
 
-    CommandResult RenderProposal<T>(CommandOutcome<T> outcome, bool successAsJson = true,
-        bool includeEffects = false) where T : class
+    CommandResult RenderProposal<T>(CommandOutcome<T> outcome, bool includeEffects = false) where T : class
     {
         alreadyRendered = true;
         CliCallNote.Current?.Refused(outcome.Refusal);
-        return ProposalCommandRenderer.Render(outcome, asJson, successAsJson, includeEffects);
+        return ProposalCommandRenderer.Render(outcome, asJson, includeEffects);
     }
 
     int PagingUsage(string message)
@@ -683,8 +682,7 @@ try
             result = RenderProposal(
                 ProposalCommands.AddSetGloss(new AddSetGlossRequest(
                     addProject, CliProductVersion(), addDraftName, addTarget, addWs, addText, addDependsOn),
-                    actor, commandCitation),
-                successAsJson: false);
+                    actor, commandCitation));
             break;
 
         case "add-delete-lexeme-form":
@@ -699,8 +697,7 @@ try
             result = RenderProposal(
                 ProposalCommands.AddDeleteLexemeForm(
                     new AddDeleteLexemeFormRequest(addDelProject, CliProductVersion(), addDelDraftName, addDelTarget),
-                    actor, commandCitation),
-                successAsJson: false);
+                    actor, commandCitation));
             break;
 
         case "compose-author-lexeme-form":
@@ -715,8 +712,7 @@ try
             result = RenderProposal(
                 ComposeWithCitation(composeProject, composeDraftName, composeIntent,
                     () => ProposalCommands.ComposeAuthorLexemeForm(new ComposeAuthorLexemeFormRequest(
-                        composeProject, CliProductVersion(), composeDraftName, composeIntent), actor)),
-                successAsJson: false);
+                        composeProject, CliProductVersion(), composeDraftName, composeIntent), actor)));
             break;
 
         case "compose-author-phoneme":
@@ -770,7 +766,7 @@ try
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 _ => throw new InvalidOperationException($"'{verb}' has a compose case label but no composer arm."),
             });
-            result = RenderProposal(soundOutcome, successAsJson: false);
+            result = RenderProposal(soundOutcome);
             break;
 
         case "compose-batch":
@@ -819,7 +815,7 @@ try
             }
             result = RenderProposal(ComposeWithCitation(composeFsProject, composeFsDraftName, composeFsIntent,
                 () => ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
-                    composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent), actor)), successAsJson: false);
+                    composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent), actor)));
             break;
 
         case "compose-edit-adhoc-prohibition":
@@ -830,7 +826,7 @@ try
                     "--project <fwdata> --intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(adhocProject, adhocDraft, adhocIntent,
                 () => ProposalCommands.ComposeEditAdhocProhibition(new ComposeEditAdhocProhibitionRequest(
-                    adhocProject, CliProductVersion(), adhocDraft, adhocIntent), actor)), successAsJson: false);
+                    adhocProject, CliProductVersion(), adhocDraft, adhocIntent), actor)));
             break;
 
         case "compose-edit-affix-slot":
@@ -841,7 +837,7 @@ try
                     "--intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(affixSlotProject, affixSlotDraft, affixSlotIntent,
                 () => ProposalCommands.ComposeEditAffixSlot(new ComposeEditAffixSlotRequest(
-                    affixSlotProject, CliProductVersion(), affixSlotDraft, affixSlotIntent), actor)), successAsJson: false);
+                    affixSlotProject, CliProductVersion(), affixSlotDraft, affixSlotIntent), actor)));
             break;
 
         case "compose-edit-affix-template":
@@ -852,7 +848,7 @@ try
                     "--intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(affixTemplateProject, affixTemplateDraft, affixTemplateIntent,
                 () => ProposalCommands.ComposeEditAffixTemplate(new ComposeEditAffixTemplateRequest(
-                    affixTemplateProject, CliProductVersion(), affixTemplateDraft, affixTemplateIntent), actor)), successAsJson: false);
+                    affixTemplateProject, CliProductVersion(), affixTemplateDraft, affixTemplateIntent), actor)));
             break;
 
         case "compose-edit-inflectional-affix":
@@ -864,7 +860,7 @@ try
             result = RenderProposal(ComposeWithCitation(inflectionalAffixProject, inflectionalAffixDraft,
                 inflectionalAffixIntent, () => ProposalCommands.ComposeEditInflectionalAffix(
                     new ComposeEditInflectionalAffixRequest(inflectionalAffixProject, CliProductVersion(),
-                        inflectionalAffixDraft, inflectionalAffixIntent), actor)), successAsJson: false);
+                        inflectionalAffixDraft, inflectionalAffixIntent), actor)));
             break;
 
         case "compose-edit-allomorph-condition":
@@ -876,7 +872,7 @@ try
             result = RenderProposal(ComposeWithCitation(allomorphConditionProject, allomorphConditionDraft,
                 allomorphConditionIntent, () => ProposalCommands.ComposeEditAllomorphCondition(
                     new ComposeEditAllomorphConditionRequest(allomorphConditionProject, CliProductVersion(),
-                        allomorphConditionDraft, allomorphConditionIntent), actor)), successAsJson: false);
+                        allomorphConditionDraft, allomorphConditionIntent), actor)));
             break;
 
         case "compose-author-text":
@@ -887,7 +883,7 @@ try
                     "--intent '<closed intent JSON>'", asJson);
             result = RenderProposal(ComposeWithCitation(authorTextProject, authorTextDraft, authorTextIntent,
                 () => ProposalCommands.ComposeAuthorText(new ComposeAuthorTextRequest(
-                    authorTextProject, CliProductVersion(), authorTextDraft, authorTextIntent), actor)), successAsJson: false);
+                    authorTextProject, CliProductVersion(), authorTextDraft, authorTextIntent), actor)));
             break;
 
         case "compose-edit-analysis-decision":
@@ -903,7 +899,7 @@ try
             var decisionTsv = decisionTsvPath is null ? null : File.ReadAllText(decisionTsvPath);
             result = RenderProposal(ComposeWithCitation(decisionProject, decisionDraft, decisionIntent,
                 () => ProposalCommands.ComposeEditAnalysisDecision(new ComposeEditAnalysisDecisionRequest(
-                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv), actor)), successAsJson: false);
+                    decisionProject, CliProductVersion(), decisionDraft, decisionIntent, commandPolicy.AutonomousEnabled, decisionTsv), actor)));
             break;
 
         case "order-allomorphs":
@@ -915,7 +911,7 @@ try
             result = RenderProposal(ComposeWithCitation(orderAllomorphsProject, orderAllomorphsDraft,
                 orderAllomorphsIntent, () => ProposalCommands.ComposeOrderAllomorphs(
                     new ComposeOrderAllomorphsRequest(orderAllomorphsProject, CliProductVersion(),
-                        orderAllomorphsDraft, orderAllomorphsIntent), actor)), successAsJson: false);
+                        orderAllomorphsDraft, orderAllomorphsIntent), actor)));
             break;
 
         case "promote-gloss":
@@ -933,8 +929,7 @@ try
             result = RenderProposal(
                 ProposalCommands.PromoteGloss(new PromoteGlossRequest(
                     promoteProject, CliProductVersion(), promoteDraftName, promoteTarget, promoteWs, promoteText,
-                    promoteCorpus, flags.GetValueOrDefault("document")), actor, commandCitation),
-                successAsJson: false);
+                    promoteCorpus, flags.GetValueOrDefault("document")), actor, commandCitation));
             break;
 
         case "label":
@@ -942,8 +937,7 @@ try
                 !flags.TryGetValue("draft", out var labelDraftName) || positionals.Count != 1)
                 return Usage("Usage: motif label --project <fwdata> --draft <name> <text>", asJson);
             result = RenderProposal(
-                ProposalCommands.Label(new LabelRequest(labelProject, CliProductVersion(), labelDraftName, positionals[0])),
-                successAsJson: false);
+                ProposalCommands.Label(new LabelRequest(labelProject, CliProductVersion(), labelDraftName, positionals[0])));
             break;
 
         case "finalize":
@@ -951,8 +945,7 @@ try
                 !flags.TryGetValue("draft", out var finalizeDraftName))
                 return Usage("Usage: motif finalize --project <fwdata> --draft <name>", asJson);
             result = RenderProposal(
-                ProposalCommands.Finalize(new FinalizeRequest(finalizeProject, CliProductVersion(), finalizeDraftName)),
-                successAsJson: false);
+                ProposalCommands.Finalize(new FinalizeRequest(finalizeProject, CliProductVersion(), finalizeDraftName)));
             break;
 
         case "discard-draft":
@@ -962,8 +955,7 @@ try
             result = RenderProposal(
                 ProposalCommands.DiscardNamedDraft(
                     new DiscardDraftRequest(discardProject, CliProductVersion(), discardDraftName,
-                        flags.GetValueOrDefault("revision")), actor),
-                successAsJson: false);
+                        flags.GetValueOrDefault("revision")), actor));
             break;
 
         case "reopen":
@@ -1003,24 +995,21 @@ try
             var removeForce = flags.TryGetValue("force", out var removeForceRaw) && IsTruthyFlag(removeForceRaw);
             result = RenderProposal(
                 ProposalCommands.RemoveOperations(new RemoveOperationsRequest(
-                    removeProject, CliProductVersion(), removeDraftName, positionals, removeForce)),
-                successAsJson: false);
+                    removeProject, CliProductVersion(), removeDraftName, positionals, removeForce)));
             break;
 
         case "defer":
             if (!flags.TryGetValue("project", out var deferProject) || positionals.Count != 1)
                 return Usage("Usage: motif defer --project <fwdata> <proposalId>", asJson);
             result = RenderProposal(
-                ProposalCommands.Defer(new DeferRequest(deferProject, CliProductVersion(), positionals[0]), actor),
-                successAsJson: false);
+                ProposalCommands.Defer(new DeferRequest(deferProject, CliProductVersion(), positionals[0]), actor));
             break;
 
         case "undefer":
             if (!flags.TryGetValue("project", out var undeferProject) || positionals.Count != 1)
                 return Usage("Usage: motif " + UsageLineFor("undefer"), asJson);
             result = RenderProposal(
-                ProposalCommands.Undefer(new UndeferRequest(undeferProject, CliProductVersion(), positionals[0]), actor),
-                successAsJson: false);
+                ProposalCommands.Undefer(new UndeferRequest(undeferProject, CliProductVersion(), positionals[0]), actor));
             break;
 
         case "supersede":
@@ -1028,8 +1017,7 @@ try
                 return Usage("Usage: motif supersede --project <fwdata> <proposalId> <supersededByProposalId>", asJson);
             result = RenderProposal(
                 ProposalCommands.Supersede(new SupersedeRequest(
-                    supersedeProject, CliProductVersion(), positionals[0], positionals[1]), actor),
-                successAsJson: false);
+                    supersedeProject, CliProductVersion(), positionals[0], positionals[1]), actor));
             break;
 
         case "list":
