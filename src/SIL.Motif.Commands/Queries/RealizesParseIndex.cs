@@ -10,6 +10,7 @@ using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Worker;
 using SIL.Motif.Host.Timing;
 
@@ -162,11 +163,9 @@ internal sealed class RealizesParseIndex
                 var status = Flag(row, "invalidShape") ? IndexedStatus.Unsegmentable : Flag(row, "timedOut") ? IndexedStatus.TimedOut
                     : Flag(row, "capped") ? IndexedStatus.Capped : IndexedStatus.Ok;
                 List<IndexedAnalysis>? analyses = null;
-                if (row.TryGetProperty("analyses", out var listed) && listed.ValueKind == JsonValueKind.Array && listed.GetArrayLength() > 0)
-                {
-                    analyses = [];
-                    foreach (var analysis in listed.EnumerateArray()) analyses.Add(ReadAnalysis(word, analysis));
-                }
+                if (row.TryGetProperty("analyses", out var listed) && listed.ValueKind == JsonValueKind.Array)
+                    foreach (var analysis in listed.EnumerateArray())
+                        if (!ParseMorphEvidence.IsOnSuppliedRoot(analysis)) (analyses ??= []).Add(ReadAnalysis(word, analysis));
                 all[word] = analyses is null ? EmptyWord(status) : new IndexedWord(status, analyses.ToArray());
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)

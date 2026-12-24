@@ -6,7 +6,7 @@ namespace SIL.Motif.Host.PanGloss;
 public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
-    public const string SourceTag = "v0.49.0";
+    public const string SourceTag = "v0.50.0";
     /// <summary>The oldest PanGloss Motif runs <c>batch</c> on: the first that, with two or more threads, writes each finished row as it goes, which the stall watch relies on.</summary>
     public const string OldestBatchVersion = "0.41.0";
 

@@ -181,7 +181,8 @@ public static class PanGlossTraceDiagnosticReader
             return [];
         if (analyses.ValueKind != JsonValueKind.Array)
             throw new PanGlossTraceDiagnosticFormatException("\"result.analyses\" must be a JSON array.");
-        return analyses.EnumerateArray().Select(ReadAnalysis).ToArray();
+        return analyses.EnumerateArray().Where(analysis => !Parser.ParseMorphEvidence.IsOnSuppliedRoot(analysis))
+            .Select(ReadAnalysis).ToArray();
     }
 
     private static PanGlossTraceAnalysis ReadAnalysis(JsonElement value)
@@ -292,8 +293,8 @@ public static class PanGlossTraceDiagnosticReader
             OptionalString(value, "fieldWorksLink"),
             value.Clone())
         {
-            MorphemeId = OptionalInt(identityElement, "morphemeId"),
-            AllomorphId = OptionalInt(identityElement, "allomorphId"),
+            MorphemeId = OptionalGrammarIndex(identityElement, "morphemeId"),
+            AllomorphId = OptionalGrammarIndex(identityElement, "allomorphId"),
             SourceFormIds = identityElement.ValueKind == JsonValueKind.Object &&
                 identityElement.TryGetProperty("sourceFormIds", out var sourceIds) && sourceIds.ValueKind == JsonValueKind.Array
                     ? sourceIds.EnumerateArray().Select(id => id.ValueKind == JsonValueKind.String ? id.GetString() : null).ToArray() : [],
@@ -480,6 +481,10 @@ public static class PanGlossTraceDiagnosticReader
     private static int? OptionalInt(JsonElement owner, string name) =>
         owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.Number ? value.GetInt32() : null;
+
+    // A morph on a root the grammar does not hold, such as a supplied one, carries the largest u32 as its index.
+    private static int? OptionalGrammarIndex(JsonElement owner, string name) =>
+        OptionalLong(owner, name) == uint.MaxValue ? null : OptionalInt(owner, name);
 
     private static long? OptionalLong(JsonElement owner, string name) =>
         owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(name, out var value) &&

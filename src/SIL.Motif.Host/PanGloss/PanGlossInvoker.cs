@@ -730,8 +730,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             try
             {
                 var line = raw.TrimStart('\uFEFF');
-                var row = System.Text.Json.JsonSerializer.Deserialize<SIL.Motif.Contract.Responses.ParseWordEvidence>(line,
-                    SIL.Motif.Host.Parser.ParseMorphEvidence.JsonOptions);
+                var row = SIL.Motif.Host.Parser.ParseMorphEvidence.Deserialize(line);
                 if (row is null || row.Index < 0 || row.Index >= batch.Words.Count || WordTypeKey.Of(row.Word) != WordTypeKey.Of(batch.Words[row.Index])) continue;
                 row = SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(row, row.Index, row.Word, guidPool);
                 if (!rows.TryAdd(row.Index, row)) duplicates.Add(row.Index);
