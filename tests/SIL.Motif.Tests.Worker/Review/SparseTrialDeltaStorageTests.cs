@@ -202,13 +202,12 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         var unchanged = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "unchanged", Limit: 50));
         Assert.Equal(["alpha", "beta", "delta", "epsilon"], unchanged.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var review = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "review", Limit: 50));
-        // Wrong, issue #2194: every omitted word hydrates as not parsed, because stored words hold no parsed analyses.
-        Assert.Equal(["alpha", "beta", "delta", "epsilon", "gamma", "zeta"],
+        Assert.Equal(["beta", "gamma", "zeta"],
             review.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var noParse = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "no-parse", Limit: 50));
-        Assert.Equal(["alpha", "beta", "delta", "epsilon", "gamma"], noParse.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
+        Assert.Equal(["beta", "gamma"], noParse.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var parsed = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "parsed", Limit: 50));
-        Assert.Empty(parsed.Items);
+        Assert.Equal(["alpha", "delta", "epsilon"], parsed.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
 
         // StreamStoppedCases reads stopped cases cleanly.
         var stopped = repo.StreamStoppedCases("project", reportId).ToArray();
@@ -329,8 +328,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(0L, repo.ReadWord("project", reportId, "fr-alpha").Row.Before.ObservedReadingCount);
         Assert.Equal(1L, repo.ReadWord("project", reportId, "dup-a").Row.Before.ObservedReadingCount);
         var parsedMap = assessments.ReadWordParsedMapByPartition([("en", ["a-en"]), ("fr", ["a-fr"])])!;
-        // Wrong, issue #2194: stored words hold no parsed analyses, so the map names each word as not parsed.
-        Assert.False(parsedMap[("en", "alpha")]);
+        Assert.True(parsedMap[("en", "alpha")]);
         Assert.False(parsedMap[("fr", "alpha")]);
 
         // P3-6: Omitted case sources read Unavailable instead of Complete(0).
@@ -601,10 +599,9 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
             "evidence"];
         string?[] filters = [null, "changed", "unchanged", "review", "incomplete"];
         string?[] outcomes = [null, "parsed", "no-parse", "unknown", "new-no-parse"];
-        // Cuts by the parsed flag are left out until issue #2194: omitted words hydrate as not parsed.
         foreach (var section in sections)
-            foreach (var filter in filters.Where(filter => filter != "review"))
-                foreach (var outcome in outcomes.Where(outcome => outcome is not ("parsed" or "no-parse")))
+            foreach (var filter in filters)
+                foreach (var outcome in outcomes)
                 {
                     var request = new ReviewPageRequest("project", report, section, Filter: filter, Outcome: outcome, Limit: 2);
                     Walk($"{section}/{filter}/{outcome}", cursor => repo.ReadPage(request with { Cursor = cursor }));
