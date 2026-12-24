@@ -483,11 +483,17 @@ public static class CheckCommand
         }
 
         // A Trial's sum, so the two never differ for the same words.
-        ParserWorkSum.Side? SideOf(IReadOnlyDictionary<string, Answer> side, string form) =>
-            side.GetValueOrDefault(form) is not { } answer ? null : new ParserWorkSum.Side(answer.Work,
-                answer.Unknown is "capped" or "timed-out" || answer.Evidence is { } evidence &&
-                !ReviewCaseClassifier.InventoryRejected(evidence, form) &&
-                !ReviewCaseClassifier.Observe(evidence, form).Complete);
+        static ParserWorkSum.Side? SideOf(IReadOnlyDictionary<string, Answer> side, string form)
+        {
+            if (side.GetValueOrDefault(form) is not { } answer) return null;
+            var evidence = answer.Evidence;
+            // A rule that did not load is named ahead of a limit, so the limit is read from the evidence too.
+            var stopped = answer.Unknown is "capped" or "timed-out" || evidence is { Capped: true } or { TimedOut: true };
+            var noAnswer = !stopped && (evidence is null || !ReviewCaseClassifier.InventoryRejected(evidence, form) &&
+                (evidence.InvalidShape || evidence.Refusal is not null ||
+                 !evidence.Unavailable.All(BatchInvocationEvidence.IsUnsupportedGrammarWarning)));
+            return new ParserWorkSum.Side(answer.Work, stopped, NoAnswer: noAnswer, InPart: answer.Warnings.Count > 0);
+        }
         var sum = ParserWorkSum.Of(casing.Expand(words).Words
             .Select(form => (form, SideOf(before, form), SideOf(after, form))));
 
@@ -495,7 +501,7 @@ public static class CheckCommand
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
                 .ToArray(),
-            new CheckParserWork(sum.WorkBefore, sum.WorkAfter, sum.WordsCompared), 0, null)
+            new CheckParserWork(sum.WorkBefore, sum.WorkAfter, sum.WordsCompared, sum.LeftOut, sum.GrammarLoadedInPart), 0, null)
         {
             StoppedParsing = Rows(stoppedRows),
             LostApproved = Rows(lostApproved),

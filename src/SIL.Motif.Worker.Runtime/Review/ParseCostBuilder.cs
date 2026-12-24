@@ -31,7 +31,7 @@ internal static class ParseCostBuilder
             var isLimit = Limited(now, cap);
             var isOver = cap is { } half && afterWork is { } used && (decimal)used * 2 > half;
             // A stopped search's work is not the word's cost, so it gives no increase.
-            var increase = old is { Stopped: false } && now is { Stopped: false } ? afterWork - beforeWork : null;
+            var increase = old is { Finished: true } && now is { Finished: true } ? afterWork - beforeWork : null;
             if (increase is > 0 || isOver || isLimit)
                 rows.Add(new ParseCostRow(word.Key, beforeWork, afterWork, increase, Percent(beforeWork, beforeCap),
                     Percent(afterWork, cap), isLimit, Limited(old, beforeCap), isOver));

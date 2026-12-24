@@ -29,6 +29,31 @@ public sealed class TrialReviewReportAcceptanceTests
         Assert.Equal(flagged, report.Summary.Flags.Any(flag => flag.Id == ReviewFlagId.ParserWorkIncrease));
     }
 
+    [Theory]
+    [InlineData("warning: a rule cannot be loaded as an affix rule.", false, 1, 0, 0, true, "; the grammar loaded in part")]
+    [InlineData("the parser gave no answer", false, 0, 1, 0, false, "left out: 1 without an answer")]
+    [InlineData(null, true, 0, 0, 1, false, "1 finished before and stopped after")]
+    public async Task ParserWorkComparesFinishedWordsAndSaysWhatItCouldNot(string? unavailable, bool afterCapped,
+        int compared, int noAnswer, int stoppedOnlyAfter, bool inPart, string line)
+    {
+        using var fixture = new ReviewAcceptanceFixture();
+        var reportId = fixture.CreateWorkOnlyReport(50, unavailable, afterCapped);
+
+        var result = SIL.Motif.Commands.ProjectStoreCommand.Run<TrialReviewResult>(fixture.Project,
+            SIL.Motif.Host.MotifProductVersion.CurrentText, (database, _) =>
+                new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new ReviewReadRequest(
+                    fixture.ProjectKey, fixture.Proposal, ReportId: reportId, Detail: DetailLevel.Failures)));
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        var work = Assert.IsType<AvailableTrialResult>(result.Value).Report.Summary.ParserWork;
+        var text = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(result.Value!);
+
+        Assert.Equal((compared, noAnswer, stoppedOnlyAfter, inPart),
+            (work.WordsCompared, work.LeftOut.NoAnswer, work.LeftOut.StoppedOnlyAfter, work.GrammarLoadedInPart));
+        var said = Assert.Single(text.Split('\n'), item => item.StartsWith("Parser work:", StringComparison.Ordinal));
+        Assert.Contains(line, said, StringComparison.Ordinal);
+        Assert.DoesNotContain("would not have held", afterCapped ? said : "", StringComparison.Ordinal);
+    }
+
     private static async Task<(int Exit, string Output, string Error)> Run(ReviewAcceptanceFixture fixture, bool json, params string[] options)
     {
         var start = CliProcess.NewStart();

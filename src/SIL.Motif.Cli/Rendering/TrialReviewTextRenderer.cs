@@ -200,19 +200,23 @@ public static class TrialReviewTextRenderer
         var left = work.LeftOut;
         var reasons = new (int Count, string Why)[]
         {
-            (left.Stopped, "stopped before finishing"), (left.NoBaseline, "not parsed before"),
+            (left.Stopped, "stopped by a limit"), (left.NoAnswer, "without an answer"), (left.NoBaseline, "not parsed before"),
             (left.NotMeasured, "not parsed after"), (left.NoCount, "without a work count"),
         }.Where(item => item.Count > 0).Select(item => $"{item.Count:N0} {item.Why}").ToArray();
         var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
+        if (left.StoppedOnlyAfter > 0)
+            leftOut += $"; {left.StoppedOnlyAfter:N0} finished before and stopped after, so the change costs more than this shows";
+        if (work.GrammarLoadedInPart) leftOut += "; the grammar loaded in part";
         if (work.WordsCompared == 0)
         {
             text.AppendLine("Parser work: not compared" + leftOut + ".");
             return;
         }
         var ratio = work.Ratio is { } value ? value.ToString("0.00", CultureInfo.InvariantCulture) + "x" : "no ratio";
-        var limit = work.OverLimit is not { } over ? "" :
-            $"; a limit of {work.LimitRatio.ToString("0.0#", CultureInfo.InvariantCulture)} would " +
-            (over ? "have held this" : "not have held this");
+        var limitRatio = work.LimitRatio.ToString("0.0#", CultureInfo.InvariantCulture);
+        var limit = work.OverLimit is { } over
+            ? $"; a limit of {limitRatio} would " + (over ? "have held this" : "not have held this")
+            : left.StoppedOnlyAfter > 0 ? $"; whether a limit of {limitRatio} would have held this is not known" : "";
         text.AppendLine($"Parser work: {ratio} ({work.WorkBefore:N0} before, {work.WorkAfter:N0} after over " +
             $"{work.WordsCompared:N0} words){leftOut}{limit}.");
         if (work.LargestIncreases.Count > 0)

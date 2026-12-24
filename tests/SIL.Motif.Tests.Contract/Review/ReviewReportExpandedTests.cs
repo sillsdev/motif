@@ -186,7 +186,7 @@ public sealed class ReviewReportExpandedTests
             ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections build heldWaivedWords openWords openWaivedWords declaredOpenButRead expectedCappedWords",
             ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
-            ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut largestIncreases",
+            ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut grammarLoadedInPart largestIncreases",
             ["WordRow"] = "rowKind caseKey wordKey word writingSystemId before after flagIds causes setIds membershipsTotal expectationsTotal attribution links samplePositions samplePositionsTotal otherCases",
             ["WordCase"] = "caseKey before after flagIds setIds links",
             ["TokenRow"] = "rowKind caseId wordKey occurrenceId weight sourceLocator before after links",

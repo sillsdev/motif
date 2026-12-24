@@ -15,8 +15,7 @@ public sealed record WordCase(
     [property: JsonRequired] IReadOnlyList<string> SetIds,
     [property: JsonRequired] IReadOnlyList<ReadTarget> Links);
 
-// A row stored before the parser work figure moved to the summary still carries it, and is read without it.
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WordRow(
     [property: JsonRequired] string CaseKey,
     [property: JsonRequired] string WordKey,

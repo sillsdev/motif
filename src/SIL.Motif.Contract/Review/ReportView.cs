@@ -949,25 +949,28 @@ public sealed record ParserWorkWord(
     [property: JsonRequired] string Word, [property: JsonRequired] long Before, [property: JsonRequired] long After);
 
 /// <summary>The words a parser work sum leaves out, each counted once under why.</summary>
-/// <param name="Stopped">The search stopped before it finished on either side, so its work is not its cost.</param>
+/// <param name="Stopped">A limit stopped the search on either side, and the word is not one of <paramref name="StoppedOnlyAfter"/>.</param>
+/// <param name="StoppedOnlyAfter">The word finished before and a limit stopped it after, so it got more costly by an unknown amount.</param>
+/// <param name="NoAnswer">No limit stopped a side, and the parser still gave no answer for it.</param>
 /// <param name="NoBaseline">The before side did not parse the word.</param>
 /// <param name="NotMeasured">The after side did not parse the word.</param>
 /// <param name="NoCount">A side recorded no parser work for the word.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ParserWorkLeftOut(
-    [property: JsonRequired] int Stopped, [property: JsonRequired] int NoBaseline,
+    [property: JsonRequired] int Stopped, [property: JsonRequired] int StoppedOnlyAfter,
+    [property: JsonRequired] int NoAnswer, [property: JsonRequired] int NoBaseline,
     [property: JsonRequired] int NotMeasured, [property: JsonRequired] int NoCount)
 {
     /// <summary>Every word left out.</summary>
     [JsonIgnore]
-    public int Total => Stopped + NoBaseline + NotMeasured + NoCount;
+    public int Total => Stopped + StoppedOnlyAfter + NoAnswer + NoBaseline + NotMeasured + NoCount;
 }
 
 /// <summary>
 /// Parser work before and after over the words whose search finished on both sides. A report saved before these fields
 /// reads with no word compared.
 /// </summary>
-// An older report's fields are passed over, so the rest of it stays readable.
+// Saved reports carry the earlier fields of this figure, and approvals and Apply still read them.
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed record ParserWorkChange : FlagFacts
 {
@@ -999,11 +1002,15 @@ public sealed record ParserWorkChange : FlagFacts
     /// <summary>The ratio a limit would be judged by.</summary>
     public double LimitRatio { get; init; } = Limit;
 
-    /// <summary>Whether a limit of <see cref="LimitRatio"/> would have been passed; null with no ratio.</summary>
+    /// <summary>Whether a limit of <see cref="LimitRatio"/> would have been passed; null when that is not known: with no ratio, or
+    /// under the limit while a word that finished before was stopped after.</summary>
     public bool? OverLimit { get; init; }
 
     /// <summary>The words not summed.</summary>
-    public ParserWorkLeftOut LeftOut { get; init; } = new(0, 0, 0, 0);
+    public ParserWorkLeftOut LeftOut { get; init; } = new(0, 0, 0, 0, 0, 0);
+
+    /// <summary>Whether a rule did not load on a side, so the work is that of the grammar without it.</summary>
+    public bool GrammarLoadedInPart { get; init; }
 
     /// <summary>The compared words whose work rose most.</summary>
     public IReadOnlyList<ParserWorkWord> LargestIncreases { get; init; } = [];

@@ -33,7 +33,7 @@ public sealed record CheckNever(int Named, int Judged, IReadOnlyList<CheckReadin
     IReadOnlyList<CheckUnknown> Unknown);
 
 /// <summary>Parser work over the words whose search finished both before and after, summed as a Trial sums it.</summary>
-public sealed record CheckParserWork(long Before, long After, int Words);
+public sealed record CheckParserWork(long Before, long After, int Words, ParserWorkLeftOut LeftOut, bool GrammarLoadedInPart);
 
 /// <summary>One list of a check: every row, with its count.</summary>
 public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);

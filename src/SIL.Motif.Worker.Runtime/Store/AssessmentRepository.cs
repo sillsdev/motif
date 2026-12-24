@@ -1551,13 +1551,25 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 List<LayerFacts> words;
                 try { words = WordReader.Facts(connection, transaction, assessmentId); }
                 catch (InvalidDataException) { continue; }
+                static bool Stopped(LayerFacts item) => item.IsIncomplete || item.Capped || item.TimedOut ||
+                    item.Outcome is "capped" or "timed-out" or "memory-capped";
+                // Only a row without a full answer needs its evidence read, to see whether the grammar is why.
+                var open = words.Where(item => item.Unfinished && !Stopped(item)).Select(item => item.Word)
+                    .ToHashSet(StringComparer.Ordinal);
+                var answered = open.Count == 0 ? [] : WordReader.Read(connection, transaction, assessmentId, open)
+                    .Where(word => word.Outcome is "analysed" or "no-analysis" &&
+                        word.Morphology is { InvalidShape: false, Refusal: null, Unavailable.Count: > 0 } evidence &&
+                        evidence.Unavailable.All(BatchInvocationEvidence.IsUnsupportedGrammarWarning))
+                    .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
                 foreach (var item in words)
                 {
+                    var stopped = Stopped(item);
+                    var inPart = answered.Contains(item.Word);
                     // Only the work limit counts here: a word stopped for memory did not reach it.
-                    var side = new ParserWorkSum.Side(item.ParserWork, item.Unfinished || item.IsIncomplete,
-                        item.Capped && item.Outcome != "memory-capped");
+                    var side = new ParserWorkSum.Side(item.ParserWork, stopped,
+                        item.Capped && item.Outcome != "memory-capped", !stopped && item.Unfinished && !inPart, inPart);
                     if (!result.TryGetValue((ws, item.Word), out var held) ||
-                        (!side.Stopped && (held.Stopped || side.Work is not null)))
+                        (side.Finished && (!held.Finished || side.Work is not null)))
                         result[(ws, item.Word)] = side;
                 }
             }

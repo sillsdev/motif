@@ -11,7 +11,7 @@ hydrates unchanged ordinary cases on demand from the retained delta-overlay Asse
 catalog while available, with cursors bound to the report and selectors. Writing systems and distinct case
 identities remain distinct. Named sets and their omissions are evidence, not a verdict.
 
-Parser work is summed over the words whose search finished before and after, the sum `motif check` makes.
+Parser work is summed over the words with an answer before and after from a search no limit stopped, the sum `motif check` makes.
 Every other word is left out and counted under why; a stopped search is never read as cheap. Diagnostic traces
 are explicit requests for one case and side. A saved trace can be read without a parser; a new trace
 requires the recorded grammar, parser and limits. It has its own identity and cannot change batch facts.

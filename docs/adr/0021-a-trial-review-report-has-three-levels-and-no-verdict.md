@@ -58,8 +58,12 @@ observed outcome unless producer evidence establishes more; trace participation 
    by an Approved analysis or a project-named reference/control set. Keeping a different reading hides none.
 3. **Known non-words now accepted:** a confirmed whole-word negative gains a parse. A Disapproved reading is
    not a whole-word negative.
-4. **Parser work more than 20% worse:** strictly more than 20% total parser work over the same Baseline scope
-   with comparable work. Show percent change, never milliseconds or raw counts in this review presentation.
+4. **Parser work more than 20% worse:** strictly more than 20% total parser work, summed over the words that have
+   an answer before and after from a search no limit stopped; a spelling counts once. The report gives the two
+   sums, their ratio, the words that rose most and a count of every word left out under why, and says whether a
+   limit of 1.5 times would have been passed, or that this is not known when words that finished before were
+   stopped after. That limit holds nothing. A grammar that loaded only in part is compared, and the report says
+   so. Never milliseconds (amended 2026-12-24, #2104).
 5. **New warnings or Parsimony findings:** identify each new warning, measure and finding against its bound
    Baseline evidence. Do not subtract aggregate totals or invent a Parsimony score.
 

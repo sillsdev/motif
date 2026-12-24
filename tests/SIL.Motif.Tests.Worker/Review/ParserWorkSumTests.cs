@@ -21,9 +21,9 @@ public sealed class ParserWorkSumTests
             ("uncounted", Done(10), new(null, false)),
         ]);
 
-        Assert.Equal((2, 1, 200L, 300L, (double?)1.5, (bool?)false),
+        Assert.Equal((2, 1, 200L, 300L, (double?)1.5, (bool?)null),
             (work.WordsCompared, work.WordsWithIncrease, work.WorkBefore, work.WorkAfter, work.Ratio, work.OverLimit));
-        Assert.Equal(new ParserWorkLeftOut(2, 1, 1, 1), work.LeftOut);
+        Assert.Equal(new ParserWorkLeftOut(1, 1, 0, 1, 1, 1), work.LeftOut);
         Assert.Equal(new ParserWorkWord("up", 100, 250), Assert.Single(work.LargestIncreases));
     }
 
@@ -35,6 +35,36 @@ public sealed class ParserWorkSumTests
 
         Assert.True(work.OverLimit);
         Assert.Equal(["w7", "w6", "w5", "w4", "w3"], work.LargestIncreases.Select(word => word.Word));
+    }
+
+    [Theory]
+    [InlineData(50, null)]
+    [InlineData(400, true)]
+    public void WordsStoppedOnlyAfterNeverLetARatioUnderTheLimitSayItPasses(long after, bool? over)
+    {
+        var work = ParserWorkSum.Of([("kept", Done(100), Done(after)), ("slower", Done(100), new(9, true))]);
+
+        Assert.Equal((over, 1), (work.OverLimit, work.LeftOut.StoppedOnlyAfter));
+    }
+
+    [Fact]
+    public void AWordStoppedBeforeAndNotAfterStillSaysWhetherTheLimitPasses()
+    {
+        var work = ParserWorkSum.Of([("kept", Done(100), Done(100)), ("faster", new(9, true), Done(5))]);
+
+        Assert.Equal(((bool?)false, 1, 0), (work.OverLimit, work.LeftOut.Stopped, work.LeftOut.StoppedOnlyAfter));
+    }
+
+    [Fact]
+    public void AWordWithoutAnAnswerKeepsItsOwnReasonAndAPartGrammarIsSaid()
+    {
+        var work = ParserWorkSum.Of([
+            ("silent", Done(100), new(1, false, NoAnswer: true)),
+            ("part", new(10, false, InPart: true), new(20, false, InPart: true)),
+        ]);
+
+        Assert.Equal((1, 1, 0, true),
+            (work.WordsCompared, work.LeftOut.NoAnswer, work.LeftOut.Stopped, work.GrammarLoadedInPart));
     }
 
     [Fact]
