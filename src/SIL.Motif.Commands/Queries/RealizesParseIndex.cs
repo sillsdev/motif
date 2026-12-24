@@ -510,29 +510,49 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     private string ParserDigest() => _parserDigest ??= BatchInvocationEvidence.DigestFile(executable);
 
     /// <summary>
-    /// A project state seen first is exported with <c>pangloss import</c>, into memory when it has room, and that snapshot is digested without the
-    /// texts' import diagnostics and the project's name, then deleted. <c>pangloss batch</c> reads the project itself, in place when it is a
-    /// published Baseline, else from a copy; a state whose digest <see cref="GrammarDigestMemo"/> remembers is not exported at all. Only a
-    /// snapshot that may not stand for the project's bytes is kept and parsed. A grammar that is already a snapshot, or any other file, is
-    /// copied into a private folder as it was read, and digested from those bytes.
+    /// A project state seen first has its grammar digest asked of <c>pangloss import --digest</c>, which writes no grammar. <c>pangloss batch</c>
+    /// reads the project itself, in place when it is a published Baseline, else from a copy; a state whose digest <see cref="GrammarDigestMemo"/>
+    /// remembers is not asked again. A digest the parser could not make from a whole read, or one of a project that changed meanwhile, is not
+    /// remembered, and a private copy digested by itself is parsed. A grammar that is already a snapshot, or any other file, is copied into a
+    /// private folder as it was read, and digested from that copy.
     /// </summary>
     public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
     {
         var extension = Path.GetExtension(grammarPath);
         if (!extension.Equals(".fwdata", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".fwbackup", StringComparison.OrdinalIgnoreCase))
-            return IntoFolder(null, folder =>
-            {
-                var bytes = File.ReadAllBytes(grammarPath);
-                var input = Path.Combine(folder, "grammar" + extension);
-                File.WriteAllBytes(input, bytes);
-                return (extension == ".json" ? GrammarContentDigest.OfSnapshot(bytes) : Convert.ToHexStringLower(SHA256.HashData(bytes)), input);
-            });
+            return CopiedFile(grammarPath, extension, cancellationToken);
         PreparedGrammar Deferred(string identity, string digest) =>
             new(digest, () => Unexported(grammarPath, cacheRoot, identity, digest, cancellationToken));
         var identity = SourceIdentity(grammarPath);
-        return identity is not null && GrammarDigestMemo.Read(cacheRoot, identity) is { } remembered
-            ? Deferred(identity, remembered)
-            : Import(grammarPath, cacheRoot, identity, digest => Deferred(identity!, digest), cancellationToken);
+        if (identity is not null && GrammarDigestMemo.Read(cacheRoot, identity) is { } remembered) return Deferred(identity, remembered);
+        var stamp = GrammarDigestMemo.StampOf(grammarPath);
+        var (digest, whole) = DigestOf(grammarPath, cancellationToken);
+        // A project saved while it was read, or read only in part, has no digest that stands for these bytes.
+        if (!whole || identity is null || identity != SourceIdentity(grammarPath) || stamp != GrammarDigestMemo.StampOf(grammarPath))
+            return Copied(grammarPath, cacheRoot, null, null, cancellationToken);
+        GrammarDigestMemo.Write(cacheRoot, identity, digest);
+        return Deferred(identity, digest);
+    }
+
+    private PreparedGrammar CopiedFile(string grammarPath, string extension, CancellationToken cancellationToken)
+    {
+        var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        var held = new PrivateFolder(folder);
+        try
+        {
+            var bytes = File.ReadAllBytes(grammarPath);
+            var input = Path.Combine(folder, "grammar" + extension);
+            File.WriteAllBytes(input, bytes);
+            var digest = extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
+                ? DigestOf(input, cancellationToken).Digest
+                : "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
+            return new(digest, input, held);
+        }
+        catch
+        {
+            held.Dispose();
+            throw;
+        }
     }
 
     // Set once a file read in place has changed, so it is then parsed from a copy.
@@ -557,8 +577,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         return Copied(projectPath, cacheRoot, identity, remembered, cancellationToken);
     }
 
+    // Copies read only in part, whose answers belong to the digest of that part.
+    private readonly HashSet<string> _readInPart = new(HostPaths.Comparer);
+
     // A live project can be saved during the parse, so the parser gets a copy, digested by what it holds.
-    private PreparedGrammar Copied(string projectPath, string cacheRoot, string identity, string remembered,
+    private PreparedGrammar Copied(string projectPath, string cacheRoot, string? identity, string? remembered,
         CancellationToken cancellationToken)
     {
         ScratchFolder? folder = null;
@@ -575,13 +598,16 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                 foreach (var file in store.GetFiles("*.ldml")) ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
             }
             var held = SourceIdentity(copy);
-            var digest = held == identity ? remembered : held is null ? null : GrammarDigestMemo.Read(cacheRoot, held);
-            PreparedGrammar OfCopy(string parsed)
+            var digest = identity is not null && held == identity ? remembered : held is null ? null : GrammarDigestMemo.Read(cacheRoot, held);
+            if (digest is null)
             {
-                kept = true;
-                return new(parsed, copy, folder);
+                (digest, var whole) = DigestOf(copy, cancellationToken);
+                if (!whole) _readInPart.Add(copy);
+                else if (held is not null) GrammarDigestMemo.Write(cacheRoot, held, digest);
             }
-            return digest is not null ? OfCopy(digest) : Import(copy, cacheRoot, held, OfCopy, cancellationToken);
+            var prepared = new PreparedGrammar(digest, copy, folder);
+            kept = true;
+            return prepared;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -595,63 +621,33 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());
 
-    /// <summary>Digests a snapshot; a sound one is deleted and <paramref name="direct"/> answers instead.</summary>
-    private PreparedGrammar Import(string projectPath, string cacheRoot, string? before, Func<string, PreparedGrammar> direct,
-        CancellationToken cancellationToken)
-    {
-        var stamp = GrammarDigestMemo.StampOf(projectPath);
-        var partial = false;
-        PreparedGrammar Export(ScratchFolder? memory) => IntoFolder(memory, folder =>
-        {
-            var input = Path.Combine(folder, "grammar.json");
-            partial = !ImportSnapshot(projectPath, input, cancellationToken);
-            return (GrammarContentDigest.OfSnapshot(File.ReadAllBytes(input)), input);
-        });
-        var lent = RamScratch.TryLendForExport(projectPath);
-        PreparedGrammar snapshot;
-        try { snapshot = Export(lent); }
-        // The room estimate was short and memory filled, so the export goes to disk.
-        catch (RealizesIndexException full) when (lent is not null && PanGlossOutcome.RanOutOfRoom(full.Message))
-        {
-            snapshot = Export(null);
-        }
-        // A project saved during the import, or read only in part, has no snapshot that stands for these bytes.
-        if (partial || before is null || before != SourceIdentity(projectPath) || stamp != GrammarDigestMemo.StampOf(projectPath))
-            return snapshot;
-        GrammarDigestMemo.Write(cacheRoot, before, snapshot.Digest);
-        snapshot.Dispose();
-        return direct(snapshot.Digest);
-    }
-
-    // The folder is the one lent in memory, else a private one on disk.
-    private static PreparedGrammar IntoFolder(ScratchFolder? memory, Func<string, (string Digest, string Input)> fill)
-    {
-        var folder = memory?.Path ??
-            Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
-        IDisposable held = (IDisposable?)memory ?? new PrivateFolder(folder);
-        try
-        {
-            var (digest, input) = fill(folder);
-            return new("sha256:" + digest, input, held);
-        }
-        catch
-        {
-            held.Dispose();
-            throw;
-        }
-    }
-
     private sealed class PrivateFolder(string path) : IDisposable
     {
         public void Dispose() => TryDelete(path);
     }
 
-    // False when the parser says it built the grammar without the writing systems.
-    private bool ImportSnapshot(string grammarPath, string output, CancellationToken cancellationToken)
+    // The grammar's digest, and whether the parser read the whole of it; one that cannot say is taken for a part.
+    private (string Digest, bool Whole) DigestOf(string grammarPath, CancellationToken cancellationToken)
     {
-        var imported = Run(new PanGlossRequest.Import(grammarPath, output) { EnvironmentSet = ParseSettings() },
-            "realizes-import", "grammar", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
-        return !imported.ReadInPart;
+        var answered = Run(new PanGlossRequest.ImportDigest(grammarPath) { EnvironmentSet = ParseSettings() },
+            "realizes-digest", "grammar digest", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
+        try
+        {
+            using var document = JsonDocument.Parse(answered.Output);
+            var root = document.RootElement;
+            var semantics = root.GetProperty("grammarDigestSemantics").GetString();
+            if (semantics != PanGlossInterfaceVersions.GrammarDigestSemantics)
+                throw new RealizesIndexException($"pangloss import --digest follows the rule '{semantics}', and Motif requires " +
+                    $"'{PanGlossInterfaceVersions.GrammarDigestSemantics}'. Update PanGloss and Motif together.");
+            var digest = root.GetProperty("grammarDigest").GetString();
+            if (!GrammarDigestMemo.IsDigest(digest))
+                throw new RealizesIndexException("pangloss import --digest printed no SHA-256 grammar digest.");
+            return (digest!, root.GetProperty("complete").ValueKind == JsonValueKind.True);
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            throw new RealizesIndexException("pangloss import --digest printed an answer Motif cannot read: " + Tail(answered.Output));
+        }
     }
 
     // Takes no machine slot, so a query does not wait behind a running Trial or Assess.
@@ -771,8 +767,9 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         try
         {
             var parsed = Run(batch, "realizes-batch", "analyses", Timeout.InfiniteTimeSpan, cancellationToken);
-            // A project parsed directly had no import to refuse a partial grammar, whose answers must not be kept.
-            if (!Path.GetExtension(grammarPath).Equals(".json", StringComparison.OrdinalIgnoreCase) && parsed.ReadInPart)
+            // A digest of a whole grammar must not take the answers of a part of it.
+            if (!Path.GetExtension(grammarPath).Equals(".json", StringComparison.OrdinalIgnoreCase) && parsed.ReadInPart &&
+                !_readInPart.Contains(grammarPath))
                 throw new RealizesIndexException("pangloss batch could not read the project's writing systems, so its answers are not kept.");
             kept = true;
             return analyses;

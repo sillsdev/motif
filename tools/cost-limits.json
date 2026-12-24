@@ -13,6 +13,6 @@
     "capture": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1150000 },
     "trial": { "projectLoads": 8, "grammarExports": 0, "keptBytes": 2220000 },
     "apply": { "projectLoads": 3, "grammarExports": 0, "keptBytes": 1520000 },
-    "firstQuery": { "projectLoads": 1, "grammarExports": 1, "keptBytes": 1200000 }
+    "firstQuery": { "projectLoads": 1, "grammarExports": 0, "keptBytes": 1200000 }
   }
 }

@@ -57,6 +57,24 @@ public sealed class ParseIndexInPlaceTests : IDisposable
     }
 
     [RealParserFact]
+    public void AGrammarChangeGivesANewStateWithItsOwnDigest()
+    {
+        var builder = Builder();
+        var cache = Path.Combine(MachineScope.UniqueScratch("motif-digest-states-"), "cache");
+        string Digest()
+        {
+            using var prepared = builder.Prepare(_cache.ProjectId.Path, cache, default);
+            return prepared.Digest;
+        }
+        var before = Digest();
+        Assert.Equal(before, Digest());
+
+        RealParserProject.PrepareForParsing(_cache, "o");
+
+        Assert.NotEqual(before, Digest());
+    }
+
+    [RealParserFact]
     public async Task AProjectTheExportRefusesIsRefusedWhenReadDirectly()
     {
         var project = _cache.ProjectId.Path;
@@ -73,7 +91,8 @@ public sealed class ParseIndexInPlaceTests : IDisposable
         Assert.IsType<PanGlossOutcome.Refused>(await Import(project, snapshot));
         var refusal = Assert.Throws<RealizesIndexException>(() => builder.Build(project, ["sita"], null, default));
         Assert.Contains("pangloss batch exited", refusal.Message, StringComparison.Ordinal);
-        Assert.Throws<RealizesIndexException>(() => builder.Prepare(project, root, default));
+        var digest = Assert.Throws<RealizesIndexException>(() => builder.Prepare(project, root, default));
+        Assert.Contains("pangloss import exited 1 and wrote no grammar digest.", digest.Message, StringComparison.Ordinal);
     }
 
     private static PanGlossIndexBuilder Builder() =>

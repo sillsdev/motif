@@ -24,7 +24,7 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>
 /// Answers write wordform analyses, evaluations, a spelling status and the assistant agent, none of which the
-/// <c>pangloss import</c> snapshot holds, so they never move the grammar content digest that keys the parse index.
+/// <c>pangloss import</c> snapshot holds, so they never move the grammar digest that keys the parse index.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group1)]
 public sealed class AnswerGrammarDigestTests : IDisposable
@@ -51,7 +51,7 @@ public sealed class AnswerGrammarDigestTests : IDisposable
     }
 
     [RealParserFact]
-    public void AProposalOfOnlyAnswersLeavesTheGrammarContentDigestOfThePanGlossImportUnchanged()
+    public void AProposalOfOnlyAnswersLeavesThePanGlossGrammarDigestUnchanged()
     {
         var kitu = Seed("kitu");
         var builder = new PanGlossIndexBuilder(PanGlossExecutable.TryLocate()!, new SIL.Motif.Contract.Query.Corpus.ParseLimitsUsed(SIL.Motif.Contract.Assess.ParserWorkLimit.Default, 180_000, "test"));

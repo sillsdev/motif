@@ -11,7 +11,7 @@ using System.Runtime.Versioning;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
-/// <summary>The real builder's grammar preparation, run against a fake <c>pangloss import</c> so no real parser is needed.</summary>
+/// <summary>The real builder's grammar preparation, run against a fake <c>pangloss import --digest</c> so no real parser is needed.</summary>
 // Both classes read and set HC_RSL, which is process-wide and part of the memo's key.
 [Collection("parse-setting-environment")]
 public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
@@ -28,15 +28,20 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     private static string Snapshot(string form) =>
         $$$"""{"schema":"pangloss.snapshot","schemaVersion":3,"project":{"name":"p","vernacularWritingSystems":["se"]},"lexicon":{"entries":[{"guid":"a1","allomorphs":[{"guid":"b1","form":"{{{form}}}"}]}]}}""";
 
-    // import <fwdata> --out <out>: the snapshot holds the first line as grammar, se.ldml as exemplars.
+    // import <grammar> --digest: a snapshot is digested whole, a project by its first line and se.ldml.
     private string FakeParser(string body = null!)
     {
         var exe = Path.Combine(_folder, "fake-pangloss.sh");
-        File.WriteAllText(exe, "#!/bin/sh\n" + (body ?? "form=$(head -n1 \"$2\")\nldml=$(tr -d '\"\\n' < \"$(dirname \"$2\")/WritingSystemStore/se.ldml\" 2>/dev/null)\n" +
-            "printf '{\"schema\":\"pangloss.snapshot\",\"schemaVersion\":3,\"project\":{\"name\":\"%s\",\"exemplars\":\"%s\"},\"lexicon\":{\"form\":\"%s\"}}' \"$(basename \"$2\")\" \"$ldml\" \"$form\" > \"$4\"\n"));
+        File.WriteAllText(exe, "#!/bin/sh\n" + (body ??
+            "case \"$2\" in *.json) read=$(cat \"$2\");; *) read=\"$(head -n1 \"$2\")|$(cat \"$(dirname \"$2\")/WritingSystemStore/se.ldml\" 2>/dev/null)\";; esac\n" +
+            "printf '{\"grammarDigest\":\"sha256:%s\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v1\",\"complete\":true}\\n' \"$(printf '%s' \"$read\" | sha256sum | cut -c1-64)\"\n"));
         if (!HostPlatform.IsWindows) File.SetUnixFileMode(exe, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return exe;
     }
+
+    // For a script whose tests are about its batches.
+    private static readonly string AnswersADigest = "if [ \"$1\" = import ]; then echo '{\"grammarDigest\":\"sha256:" + new string('a', 64) +
+        "\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v1\",\"complete\":true}'; exit 0; fi\n";
 
     private string DigestOf(PanGlossIndexBuilder builder, string grammar)
     {
@@ -113,7 +118,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var calls = Path.Combine(_folder, "calls.txt");
         var exe = FakeParser("if [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
             "echo \"$HC_RSL $*\" >> \"" + calls + "\"\n" +
-            "if [ \"$1\" = import ]; then echo '{\"schema\":\"pangloss.snapshot\"}' > \"$4\"; exit 0; fi\n" +
+            AnswersADigest +
             "while [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n");
         using var admissions = PanGlossSlotWait.Collect();
         using (TestProcessEnvironment.Set("HC_RSL", "7"))
@@ -219,7 +224,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     {
         var exe = Path.Combine(_folder, "limit-aware.sh");
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" + AnswersADigest +
             "echo \"$@\" >> \"" + _folder + "/batch-args.txt\"\n" +
             "cap=''\ntime=''\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --work-cap) cap=\"$2\";; --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\ncapped=false\nif [ \"$cap\" != unbounded ] && [ \"$cap\" -le 1000 ]; then capped=true; fi\n" +
@@ -335,7 +340,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var exe = Path.Combine(_folder, "lost-word.sh");
         var words = _folder + "/words-seen.txt";
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" + AnswersADigest +
             "time=''\nwordsfile=\"$3\"\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\n: > \"$out\"\n" +
             "while read -r w; do\n  if [ \"$w\" = lostword ] && [ ! -e \"" + _folder + "/first-done\" ]; then continue; fi\n" +

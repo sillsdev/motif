@@ -530,7 +530,6 @@
   "SIL.Motif.Tests.Commands.Queries.CorpusRowsOutStreamTests": 0.5,
   "SIL.Motif.Tests.Commands.Queries.CustomFieldColumnTests": 2.8,
   "SIL.Motif.Tests.Commands.Queries.FormsQueryCommandTests": 1.3,
-  "SIL.Motif.Tests.Commands.Queries.GrammarContentDigestTests": 0.0,
   "SIL.Motif.Tests.Commands.Queries.GuideLinksQueryTests": 6.8,
   "SIL.Motif.Tests.Commands.Queries.HumanAgreementClassifierTests": 0.1,
   "SIL.Motif.Tests.Commands.Queries.HumanAgreementDifferenceClassifierTests": 0.4,

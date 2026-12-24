@@ -94,7 +94,8 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine, ITe
         Directory.CreateDirectory(_root);
         var parser = Path.Combine(_root, "fake-pangloss.sh");
         File.WriteAllText(parser, "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
-            "if [ \"$1\" = import ]; then echo '{\"schema\":\"pangloss.snapshot\"}' > \"$4\"; exit 0; fi\n" +
+            "if [ \"$1\" = import ]; then echo '{\"grammarDigest\":\"sha256:" + new string('a', 64) +
+            "\",\"grammarDigestSemantics\":\"snapshot-grammar-sha256-v1\",\"complete\":true}'; exit 0; fi\n" +
             "while [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n");
         if (!HostPlatform.IsWindows) File.SetUnixFileMode(parser, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var builder = new PanGlossIndexBuilder(parser, new ParseLimitsUsed(ParserWorkLimit.Default, 180_000, "test"));
@@ -103,6 +104,7 @@ public sealed class WordsBaselineParseTests(PristineProjectFixture pristine, ITe
             () => [_root]);
 
         output.WriteLine(cost.Line("firstQuery"));
+        Assert.Equal(0, cost.GrammarExports);
     }
 
     public void Dispose()

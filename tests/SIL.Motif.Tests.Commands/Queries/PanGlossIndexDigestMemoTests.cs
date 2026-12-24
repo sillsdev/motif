@@ -29,7 +29,7 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     private string Fwdata => Path.Combine(_folder, "proj", "proj.fwdata");
     private string Ldml => Path.Combine(_folder, "proj", "WritingSystemStore", "se.ldml");
 
-    // The grammar is the first line and the writing system; a marker file makes one import edit the project.
+    // The grammar is the first line and the writing system; a marker file makes one digest run edit the project.
     private string FakeParser(string name = "fake-pangloss.sh", string comment = "")
     {
         var exe = Path.Combine(_folder, name);
@@ -37,16 +37,18 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
             "echo \"$1\" >> \"" + _folder + "/calls.txt\"\n" +
             "if [ \"$1\" = import ]; then\n" +
-            "  case \"$4\" in */memory/*) if [ -e \"" + _folder + "/memory-full\" ]; then echo 'No space left on device (os error 28)' >&2; exit 1; fi;; esac\n" +
-            "  echo \"$4\" > \"" + _folder + "/exported.txt\"\n" +
+            "  echo \"$*\" >> \"" + _folder + "/imports.txt\"\n" +
+            "  if [ -e \"" + _folder + "/digest-fails\" ]; then echo 'fatal import issue' >&2; exit 1; fi\n" +
             "  form=$(head -n1 \"$2\")\n  ldml=$(tr -d '\"\\n' < \"$(dirname \"$2\")/WritingSystemStore/se.ldml\")\n" +
-            "  printf '{\"schema\":\"pangloss.snapshot\",\"project\":{\"name\":\"p\",\"exemplars\":\"%s\"},\"lexicon\":{\"form\":\"%s\"}}' \"$ldml\" \"$form\" > \"$4\"\n" +
-            "  if [ -e \"" + _folder + "/warn\" ]; then echo \"  Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
+            "  whole=true\n" +
+            "  if [ -e \"" + _folder + "/warn\" ]; then whole=false; echo \"  Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
+            "  semantics=snapshot-grammar-sha256-v1\n" +
+            "  if [ -e \"" + _folder + "/other-semantics\" ]; then semantics=snapshot-grammar-sha256-v2; fi\n" +
+            "  printf '{\"grammarDigest\":\"sha256:%s\",\"grammarDigestSemantics\":\"%s\",\"complete\":%s}\\n' \"$(printf '%s|%s' \"$form\" \"$ldml\" | sha256sum | cut -c1-64)\" $semantics $whole\n" +
             "  if [ -e \"" + _folder + "/change-and-back\" ]; then f=$(cat \"" + _folder + "/change-and-back\"); rm \"" + _folder + "/change-and-back\"; cp \"$f\" \"$f.was\"; echo other >> \"$f\"; cat \"$f.was\" > \"$f\"; rm \"$f.was\"; fi\n" +
             "  if [ -e \"" + _folder + "/edit-during-import\" ]; then rm \"" + _folder + "/edit-during-import\"; echo edited >> \"$2\"; fi\n" +
             "  exit 0\nfi\n" +
             "if [ -e \"" + _folder + "/save-during-batch\" ]; then printf 'tiki\\n<texts/>\\n' > \"$(cat \"" + _folder + "/save-during-batch\")\"; rm \"" + _folder + "/save-during-batch\"; fi\n" +
-            "if [ -e \"$(cat \"" + _folder + "/exported.txt\" 2>/dev/null)\" ]; then echo kept > \"" + _folder + "/export-at-batch\"; fi\n" +
             "echo \"$2\" >> \"" + _folder + "/batched.txt\"\ncat \"$2\" > \"" + _folder + "/parsed.txt\"\n" +
             "if [ -e \"" + _folder + "/warn-batch\" ]; then echo \"warning: Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
             "words=\"$3\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n" +
@@ -157,17 +159,26 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         Assert.NotEqual(GrammarDigestMemo.IdentityOf(Fwdata, () => "parser", none), GrammarDigestMemo.IdentityOf(backup, () => "parser", none));
     }
 
+    // The second digest run, of a private copy nothing else writes, is the one kept.
+    private void AssertTheDisturbedReadWasAskedAgainOfACopy()
+    {
+        var asked = File.ReadAllLines(Path.Combine(_folder, "imports.txt"));
+        Assert.Equal(2, asked.Length);
+        Assert.Equal($"import {Fwdata} --digest", asked[0]);
+        Assert.NotEqual(asked[0], asked[1]);
+    }
+
     [RequiresNonWindowsTheory]
     [InlineData(false)]
     [InlineData(true)]
-    public void AnInputChangedAndPutBackDuringTheImportStoresNothing(bool writingSystem)
+    public void AnInputChangedAndPutBackDuringTheDigestIsAskedAgainOfACopy(bool writingSystem)
     {
         Project();
         var input = writingSystem ? Ldml : Fwdata;
         File.SetLastWriteTimeUtc(input, DateTime.UtcNow.AddDays(-1));
         File.WriteAllText(Path.Combine(_folder, "change-and-back"), input);
         Query();
-        Assert.Empty(Entries());
+        AssertTheDisturbedReadWasAskedAgainOfACopy();
     }
 
     [RequiresNonWindowsFact]
@@ -202,51 +213,52 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
-    public void AProjectEditedDuringTheImportStoresNothing()
+    public void AProjectEditedDuringTheDigestIsKeyedByTheCopyItIsParsedFrom()
     {
         Project();
         File.WriteAllText(Path.Combine(_folder, "edit-during-import"), "");
-        Query();
-        Assert.Empty(Entries());
-        Query();
+        var first = Query();
+        AssertTheDisturbedReadWasAskedAgainOfACopy();
+        Assert.Equal(first.GrammarDigest, Query().GrammarDigest);
         Assert.Equal(2, Runs("import"));
     }
 
     private string LastBatched => File.ReadAllLines(Path.Combine(_folder, "batched.txt"))[^1];
 
-    private string Exported => File.ReadAllText(Path.Combine(_folder, "exported.txt")).Trim();
-
-    private bool ExportWasThereAtTheBatch => File.Exists(Path.Combine(_folder, "export-at-batch"));
-
-    [RequiresNonWindowsTheory]
-    [InlineData(1024 * 1024, true)]
-    [InlineData(1, false)]
-    public void ANewStateIsExportedToMemoryWhenItHasRoomAndParsedFromTheProjectAfterTheExportIsDeleted(long room, bool inMemory)
+    [RequiresNonWindowsFact]
+    public void ANewStateAsksOnlyForADigestAndWritesNoGrammar()
     {
-        var memory = Path.Combine(_folder, "memory");
-        using var lent = RamScratch.Use(memory, room);
         Project();
         Query();
-        Assert.Equal(inMemory, Exported.StartsWith(memory, StringComparison.Ordinal));
-        Assert.False(File.Exists(Exported));
-        Assert.False(ExportWasThereAtTheBatch);
+        Assert.Equal($"import {Fwdata} --digest", Assert.Single(File.ReadAllLines(Path.Combine(_folder, "imports.txt"))));
+        Assert.Empty(Directory.GetFiles(_folder, "*.json", SearchOption.AllDirectories));
         Assert.EndsWith("proj.fwdata", LastBatched);
         Assert.NotEqual(Fwdata, LastBatched);
-        Assert.Equal(inMemory, LastBatched.StartsWith(memory, StringComparison.Ordinal));
         Assert.False(File.Exists(LastBatched));
     }
 
     [RequiresNonWindowsFact]
-    public void AnExportThatFillsMemoryIsMadeAgainOnDisk()
+    public void AGrammarChangeGivesANewState()
     {
-        var memory = Path.Combine(_folder, "memory");
-        using var lent = RamScratch.Use(memory);
         Project();
-        File.WriteAllText(Path.Combine(_folder, "memory-full"), "");
-        Query();
-        Assert.Equal(2, Runs("import"));
-        Assert.DoesNotContain("/memory/", Exported);
-        Assert.Single(Entries());
+        var first = Query();
+        Project("tiki");
+        var second = Query();
+        Assert.NotEqual(first.GrammarDigest, second.GrammarDigest);
+        Assert.True(second.Built);
+        Assert.Equal(2, Entries().Length);
+    }
+
+    [RequiresNonWindowsTheory]
+    [InlineData("digest-fails", "pangloss import exited 1 and wrote no grammar digest. fatal import issue")]
+    [InlineData("other-semantics", "follows the rule 'snapshot-grammar-sha256-v2'")]
+    public void ADigestTheParserCannotGiveIsARefusalAndNothingIsParsed(string marker, string expected)
+    {
+        Project();
+        File.WriteAllText(Path.Combine(_folder, marker), "");
+        var refusal = Assert.ThrowsAny<Exception>(() => Query());
+        Assert.Contains(expected, refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(0, File.ReadAllLines(Path.Combine(_folder, "calls.txt")).Count(line => line == "batch"));
     }
 
     [RequiresNonWindowsFact]
@@ -256,7 +268,6 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         using var lent = RamScratch.Use(memory, diskShares: true);
         Project();
         Query();
-        Assert.StartsWith(memory, Exported);
         Assert.DoesNotContain("/memory/", LastBatched);
     }
 
@@ -304,14 +315,15 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
-    public void AnExportThatCouldNotReadTheWritingSystemsIsTheOneParsed()
+    public void AProjectReadInPartIsParsedFromACopyAndItsDigestIsNotRemembered()
     {
         Project();
         File.WriteAllText(Path.Combine(_folder, "warn"), "");
-        Query();
-        Assert.Equal(Exported, LastBatched);
-        Assert.True(ExportWasThereAtTheBatch);
-        Assert.False(File.Exists(Exported));
+        File.WriteAllText(Path.Combine(_folder, "warn-batch"), "");
+        Assert.True(Query().Built);
+        Assert.NotEqual(Fwdata, LastBatched);
+        Assert.False(File.Exists(LastBatched));
+        Assert.Empty(Entries());
     }
 
     [RequiresNonWindowsFact]
@@ -463,13 +475,6 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         Assert.Throws<SIL.Motif.Contract.Query.QueryRefusalException>(() =>
             RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, ["itkas"], render, _ => { }, default));
         Assert.Equal(1, Runs("import"));
-    }
-
-    [Fact]
-    public void AChangedDigestRuleNeedsANewRuleVersion()
-    {
-        var digest = GrammarContentDigest.OfSnapshot("""{"schema":"pangloss.snapshot","project":{"name":"p","a":1},"conversionProvenance":[1],"lexicon":{}}"""u8.ToArray());
-        Assert.Equal((1, "c24fcd49ed07967aea37b56c8cdac7b0df367ca3b78d8b2be6d7c1f1eeb25955"), (GrammarContentDigest.RuleVersion, digest));
     }
 
     [RequiresNonWindowsFact]
