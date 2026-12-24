@@ -32,7 +32,7 @@ Every Receipt records how the Proposal was applied, `person` or `autonomous`, an
 
 ## Guide-only and Notes-only Proposals
 
-Autonomous Apply needs no green Trial gate for a Proposal whose every operation edits a Grammar Guide section (`guide add`, `guide edit`, `guide decide`, `guide move`, `guide refresh-tables`) or the Note of a Text segment (`compose-edit-text-notes`): none reaches the grammar, the lexicon or a parse, so no word can be lost. Apply then needs no Trial (`apply --proposal` takes the Dry Run already bound by `dryrun`, as `--no-trial` does), no declared `[gate]` and no receipt, and still needs `--message`. One other operation, even a Guide section's abbreviation, puts the whole Proposal under the gate. The saved Proposal's operations decide this; no flag does.
+Autonomous Apply needs no green Trial gate for a Proposal whose every operation edits a Grammar Guide section (`guide add`, `guide edit`, `guide decide`, `guide move`, `guide refresh-tables`), adds a Guide source (`guide source add`) or edits the Note of a Text segment (`compose-edit-text-notes`): none reaches the grammar, the lexicon or a parse, so no word can be lost. Apply then needs no Trial (`apply --proposal` takes the Dry Run already bound by `dryrun`, as `--no-trial` does), no declared `[gate]` and no receipt, and still needs `--message`. One other operation, even a Guide section's abbreviation, puts the whole Proposal under the gate. The saved Proposal's operations decide this; no flag does.
 
 ## What it prints
 

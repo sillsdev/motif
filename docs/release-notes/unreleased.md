@@ -1,5 +1,6 @@
 # Unreleased
 
+- A Proposal that edits the Grammar Guide and adds a Guide source with `guide source add` applies without a Trial, like other Guide-only Proposals (#2200).
 - Breaking: the CLI refuses a flag given twice before doing any work, where it used to keep the last value; for a list flag the refusal shows the comma form. `--assessment`, `--expect`, `--job`, `--with`, `--twin`, `--tried` and the `--where` of `query forms` and `query wordforms` still take several (#2192).
 - Breaking: a `proposal trial` check (`--max-doubled*`, `--expect-*`) with `--out` and no `--select` writes only the `check` line; add `--select report,rows` for the report and word rows. The `check` line also gives the report's own gate `state` and `reason`. The `--out` receipt names what was written in `written`, which replaces `select` (#2151).
 - `--out` and `--write-receipt` name a destination that the caller may not write before the command reads or computes anything (#2158).

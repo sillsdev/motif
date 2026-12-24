@@ -16,10 +16,10 @@ public sealed class ProjectTagArgvTests : IDisposable
         new[] { "--set", "--json", "--", "--set", "cebu" },
     };
 
-    public static TheoryData<string[], bool, string> RepeatedSetterCases => new()
+    public static TheoryData<string[]> RepeatedSetterCases => new()
     {
-        { new[] { "--set", "fji", "--set", "tuv", "--" }, true, "tuv" },
-        { new[] { "--set", "fji", "--set", "--json", "--" }, false, "ceb" },
+        new[] { "--set", "fji", "--set", "tuv", "--" },
+        new[] { "--set", "fji", "--set", "--json", "--" },
     };
 
     public ProjectTagArgvTests()
@@ -138,18 +138,16 @@ public sealed class ProjectTagArgvTests : IDisposable
 
     [Theory]
     [MemberData(nameof(RepeatedSetterCases))]
-    public async Task TheLastSetterBeforeForwardingControlsTheTag(
-        string[] setterArguments, bool succeeds, string expectedTag)
+    public async Task ASecondSetterBeforeForwardingIsRefusedAndLeavesTheTag(string[] setterArguments)
     {
         var project = Project("cebuano", "ceb");
         var arguments = new List<string> { "project", "tag", "--project", project };
         arguments.AddRange(setterArguments);
         var set = await Run(arguments.ToArray());
 
-        Assert.True((set.ExitCode == 0) == succeeds, ProcessFailure(set));
-        if (!succeeds)
-            Assert.Contains("project tag --set", set.Error, StringComparison.Ordinal);
-        Assert.Equal(expectedTag, await Read(project));
+        Assert.True(set.ExitCode != 0, ProcessFailure(set));
+        Assert.Contains("--set was given more than once", set.Error, StringComparison.Ordinal);
+        Assert.Equal("ceb", await Read(project));
     }
 
     [Fact]

@@ -184,23 +184,22 @@ public sealed class CommandsRefusalsTests : IDisposable
     {
         New("d", null);
         var proposalId = ReadDraft("d").ProposalId;
-        var project = $"--project \"{_fwDataPath}\"";
 
-        var added = RunCli($"proposal comment add {proposalId} {project} --text \"Checked it.\" --author \"Claude (Opus 5.5)\" --person John");
+        var added = RunCli($"proposal comment add {proposalId} --text \"Checked it.\" --author \"Claude (Opus 5.5)\" --person John");
         Assert.Equal(0, added.ExitCode);
         Assert.Contains("added", added.Output, StringComparison.Ordinal);
-        var shown = RunCli($"show {proposalId} {project}");
+        var shown = RunCli($"show {proposalId}");
         Assert.Contains("Claude (Opus 5.5) for John", shown.Output, StringComparison.Ordinal);
 
-        var edited = RunCli($"proposal comment edit {proposalId} 1 {project} --text \"Checked twice.\"");
+        var edited = RunCli($"proposal comment edit {proposalId} 1 --text \"Checked twice.\"");
         Assert.Equal(0, edited.ExitCode);
-        Assert.Contains("Checked twice.", RunCli($"show {proposalId} {project}").Output, StringComparison.Ordinal);
+        Assert.Contains("Checked twice.", RunCli($"show {proposalId}").Output, StringComparison.Ordinal);
 
-        Assert.NotEqual(0, RunCli($"proposal comment add {proposalId} {project}").ExitCode);
-        Assert.NotEqual(0, RunCli($"proposal comment delete {proposalId} {project}").ExitCode);
-        Assert.Equal(0, RunCli($"proposal comment delete {proposalId} 1 {project}").ExitCode);
-        Assert.DoesNotContain("Checked twice.", RunCli($"show {proposalId} {project}").Output, StringComparison.Ordinal);
-        Assert.NotEqual(0, RunCli($"proposal note {proposalId} {project} --text x").ExitCode); // the note verb is gone
+        Assert.NotEqual(0, RunCli($"proposal comment add {proposalId}").ExitCode);
+        Assert.NotEqual(0, RunCli($"proposal comment delete {proposalId}").ExitCode);
+        Assert.Equal(0, RunCli($"proposal comment delete {proposalId} 1").ExitCode);
+        Assert.DoesNotContain("Checked twice.", RunCli($"show {proposalId}").Output, StringComparison.Ordinal);
+        Assert.NotEqual(0, RunCli($"proposal note {proposalId} --text x").ExitCode); // the note verb is gone
     }
 
     [Fact]
@@ -208,12 +207,11 @@ public sealed class CommandsRefusalsTests : IDisposable
     {
         New("d", null);
         var proposalId = ReadDraft("d").ProposalId;
-        var project = $"--project \"{_fwDataPath}\"";
-        Assert.Equal(0, RunCli($"proposal comment add {proposalId} {project} --text \"One.\"").ExitCode);
+        Assert.Equal(0, RunCli($"proposal comment add {proposalId} --text \"One.\"").ExitCode);
 
-        var person = RunCli($"proposal rationale {proposalId} {project} --text x --person John");
-        var edit = RunCli($"proposal comment edit {proposalId} 1 {project} --text y --author Bot --json");
-        var delete = RunCli($"proposal comment delete {proposalId} 1 {project} --person John --json");
+        var person = RunCli($"proposal rationale {proposalId} --text x --person John");
+        var edit = RunCli($"proposal comment edit {proposalId} 1 --text y --author Bot --json");
+        var delete = RunCli($"proposal comment delete {proposalId} 1 --person John --json");
 
         Assert.NotEqual(0, person.ExitCode);
         Assert.Contains("--person", person.Error + person.Output, StringComparison.Ordinal);
@@ -223,7 +221,7 @@ public sealed class CommandsRefusalsTests : IDisposable
             Assert.Contains("cli.unknown-flag", refused.Error + refused.Output, StringComparison.Ordinal);
             Assert.Contains("takes --author or --person; an edit or delete is the person", refused.Error + refused.Output, StringComparison.Ordinal);
         }
-        Assert.Contains("One.", RunCli($"show {proposalId} {project}").Output, StringComparison.Ordinal);
+        Assert.Contains("One.", RunCli($"show {proposalId}").Output, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -232,7 +230,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         New("d", null);
         var proposalId = ReadDraft("d").ProposalId;
 
-        var refused = RunCli($"proposal rationale {proposalId} --project \"{_fwDataPath}\" --clear --json");
+        var refused = RunCli($"proposal rationale {proposalId} --clear --json");
 
         Assert.NotEqual(0, refused.ExitCode);
         Assert.Contains("cli.unknown-flag", refused.Error + refused.Output, StringComparison.Ordinal);

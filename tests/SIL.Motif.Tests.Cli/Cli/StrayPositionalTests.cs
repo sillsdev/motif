@@ -30,7 +30,8 @@ public sealed class StrayPositionalTests : IDisposable
 
     private static string[] Words(string alternative)
     {
-        alternative = alternative.Split("   ")[0];
+        // Prose naming the flag another one stands in for is not a second use of it.
+        alternative = Regex.Replace(alternative.Split("   ")[0], @" in place of --\S+", string.Empty);
         var tokens = Regex.Matches(alternative, @"'[^']*'|""[^""]*""|\S+").Select(match => match.Value).ToList();
         var words = new List<string>();
         var depth = 0;
