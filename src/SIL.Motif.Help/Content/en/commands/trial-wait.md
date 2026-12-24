@@ -23,7 +23,7 @@ When a word had a Baseline analysis but its spelling cannot be segmented by the 
 
 `report.regressions` names up to 10 lost or regressed words per cause with their analyses before and after, the count of the rest and a `nextStep` to page them; see [Trial a Proposal](cmd:trial). The printed `Unexpected losses` list stops at 10 words (`--json` lists all).
 
-Held second readings are named in `report.heldWords`, independently of the detail budget. Declare a deliberate one with `proposal trial --refresh-report --expect-gold-doubled <file>`, or independently approve the added reading and run a fresh Trial. Older reports without compact gate facts are unmeasured: use `proposal trial --refresh-report` with retained inputs, or rerun the Trial.
+Held second readings are named in `report.heldWords`, and new double readings outside the approved words in `report.doubledWords`, independently of the detail budget. Declare a deliberate one with `proposal trial --refresh-report --expect-gold-doubled <file>`, or independently approve the added reading and run a fresh Trial. Older reports without compact gate facts are unmeasured: use `proposal trial --refresh-report` with retained inputs, or rerun the Trial.
 
 Add `--wait-terminal` to cancel the exact Trial at the wait deadline and return after its execution and parser processes have stopped. The `job.wait-timeout` refusal reports the terminal job `status` and `jobId`. With an ordinary wait, the Trial can keep running after the wait expires.
 

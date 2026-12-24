@@ -115,6 +115,8 @@ public static class TrialGateEvaluation
             yield return words.UncomparableCanaryWords.Count + " uncomparable canary word(s) (named below)";
         if (report.HeldWords is { Count: > 0 } held)
             yield return held.Count + " word(s) with a new second reading (report.heldWords)";
+        if (report.DoubledWords is { Count: > 0 } doubled)
+            yield return doubled.Count + " word(s) outside the approved words with a new double reading (report.doubledWords)";
         foreach (var limitation in report.Limitations.Where(item => item.Code is HoldIdentityUnavailable or BaselineReplaced))
             yield return limitation.EvidenceRefs.Count +
                          (limitation.Code == BaselineReplaced ? " word(s) whose Baseline reading was replaced"
@@ -244,6 +246,8 @@ public static class TrialGateEvaluation
                 lostCount, matched, [], stopped);
         if (result.Report.OpenWords is { Count: > 0 } open)
             return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
+        if (result.Report.DoubledWords is { Count: > 0 } doubled)
+            return new TrialGate(TrialGateState.Unmeasured, DoubledReason(doubled), lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
 
@@ -262,6 +266,15 @@ public static class TrialGateEvaluation
                ". Declare a deliberate one with --expect-gold-doubled <file> (word<TAB>reason lines): on this finished Trial with " +
                "`motif proposal trial --refresh-report --expect-gold-doubled <file>`, which parses nothing again.";
     }
+
+    /// <summary>The gate reason for doubled words outside the approved words: names the first ones and says what to do.</summary>
+    /// <param name="doubled">The doubled words of the report.</param>
+    public static string DoubledReason(IReadOnlyList<string> doubled) =>
+        doubled.Count + " word(s) outside the approved words have a new double reading: " + Named(doubled) +
+        " (read all in row.report.doubledWords of `motif proposal trial --project <fwdata> <proposalId> --out <file.jsonl> --select report`). " +
+        "Narrow the change so they gain none, or declare the deliberate ones with --expect-gold-doubled <file> (word<TAB>reason lines): " +
+        "on this finished Trial with `motif proposal trial --project <fwdata> <proposalId> --refresh-report --expect-gold-doubled <file>`, " +
+        "which parses nothing again.";
 
     private static string Named(IReadOnlyList<string> words)
     {

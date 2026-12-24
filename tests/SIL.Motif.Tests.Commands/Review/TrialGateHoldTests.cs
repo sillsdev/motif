@@ -104,7 +104,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
     {
         var gate = which == "unparsed before"
             ? GateOf([Word("kept", [1], [1]), Word("new", [], [2])], canary: ["new"])
-            : GateOf([Word("kept", [1], [1]), Word("moved", [2], [2, 3])], canary: ["kept"]);
+            : GateOf([Word("kept", [1], [1]), Word("moved", [2], [3])], canary: ["kept"]);
 
         Assert.Equal(TrialGateState.Green, gate.State);
     }
@@ -363,6 +363,87 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
             AssertMatchesSchema(json, "ReportView", property);
     }
 
+    [Fact]
+    public void AnUnapprovedWordThatKeepsItsReadingAndGainsAnotherHoldsTheGate()
+    {
+        var report = ReportOf([Word("outside", [1], [1, 2]), Word("kept", [3], [3])], inputs => inputs).Report;
+
+        Assert.Equal(TrialGateState.Unmeasured, report.Gate!.State);
+        Assert.Equal(["outside"], report.DoubledWords);
+        Assert.Contains("1 word(s) outside the approved words with a new double reading (report.doubledWords)",
+            report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("outside the approved words have a new double reading: outside (read all in row.report.doubledWords",
+            report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("--out <file.jsonl> --select report", report.Gate.Reason, StringComparison.Ordinal);
+        Assert.Contains("--project <fwdata> <proposalId> --refresh-report --expect-gold-doubled", report.Gate.Reason, StringComparison.Ordinal);
+        AssertMatchesSchema(JsonSerializer.Serialize(report, ReviewJson.Options), "ReportView", "doubledWords");
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 2 }, new[] { 1, 2 })]
+    [InlineData(new[] { 1 }, new[] { 2 })]
+    [InlineData(new int[0], new[] { 1, 2 })]
+    public void AnUnapprovedWordWithoutANewDoubleReadingHoldsNothing(int[] before, int[] after)
+    {
+        var report = ReportOf([Word("outside", before, after), Word("kept", [3], [3])], inputs => inputs).Report;
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Null(report.DoubledWords);
+    }
+
+    [Fact]
+    public void ManyDoubledWordsAreCountedAndOnlyTheFirstTwentyNamed()
+    {
+        var words = Enumerable.Range(10, 23).Select(number => "w" + number).ToArray();
+
+        var report = ReportOf([.. words.Select(word => Word(word, [1], [1, 2]))], inputs => inputs).Report;
+
+        Assert.Equal(words, report.DoubledWords);
+        Assert.Contains("23 word(s) outside the approved words have a new double reading: " +
+            string.Join(", ", words.Take(20)) + " and 3 more", report.Gate!.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADeclaredDoubleReadingOutsideTheApprovedWordsIsReportedAndHoldsNothing()
+    {
+        var report = ReportOf([Word("outside", [1], [1, 2])], inputs => inputs, doubled: ["outside\tboth readings are right"]).Report;
+
+        Assert.Equal(TrialGateState.Green, report.Gate!.State);
+        Assert.Null(report.DoubledWords);
+        Assert.Equal(["outside\tboth readings are right"], report.HeldWaivedWords);
+    }
+
+    [Fact]
+    public void RefreshingAFinishedTrialWithExpectGoldDoubledClearsOutsideDoubledWordsWithoutAParse()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var proposal = Publish(fixture.Project, [Word("outside", [1], [1, 2]), Word("kept", [3], [3])],
+            memberships: inputs => inputs);
+        var file = Path.Combine(fixture.Root, "doubled.txt");
+        File.WriteAllLines(file, ["outside\tboth readings are right"]);
+
+        var refreshed = ProposalTrialReads.Run(
+            new ProposalTrialRequest(fixture.Project, proposal, RefreshReport: true, ExpectGoldDoubled: file), TestActors.Person);
+        Assert.True(refreshed.Succeeded, refreshed.Refusal?.Message);
+        var summary = JsonNode.Parse(refreshed.Value!.Json)!;
+
+        Assert.Equal("green", summary["gate"]!["state"]!.GetValue<string>());
+        Assert.Equal(1, summary["counts"]!["heldWaived"]!.GetValue<int>());
+        Assert.Equal(0, summary["counts"]!["doubled"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void AnOlderReportWithoutDoubledWordsStaysGreenAfterUpgrade()
+    {
+        var green = ReportOf([Word("kept", [1], [1])], inputs => inputs);
+        var saved = green.Report with { DoubledWords = null };
+
+        var gate = TrialGateEvaluation.GateOf(new AvailableTrialResult(saved), [], new TrialGateEvaluation.GateWords([], []));
+
+        Assert.Equal(TrialGateState.Green, gate.State);
+        Assert.Null(gate.Reason);
+    }
+
     private static Func<FrozenReviewInputs, FrozenReviewInputs> Gold(params string[] words) => inputs => inputs with
     {
         Cases = [.. inputs.Cases.Select(planned => words.Contains(planned.Word)
@@ -382,10 +463,11 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
     };
 
     private static AvailableTrialResult ReportOf(ProposalCompareExports.FormSpec[] forms,
-        Func<FrozenReviewInputs, FrozenReviewInputs> memberships, string[]? open = null, string[]? capped = null)
+        Func<FrozenReviewInputs, FrozenReviewInputs> memberships, string[]? open = null, string[]? capped = null,
+        string[]? doubled = null)
     {
         using var fixture = new SqliteProjectFixture();
-        var proposal = Publish(fixture.Project, forms, memberships: memberships, open: open, capped: capped);
+        var proposal = Publish(fixture.Project, forms, memberships: memberships, open: open, capped: capped, doubled: doubled);
         var read = TrialReviewReads.ReadJobAfterWait(fixture.Project, MotifProductVersion.CurrentText, proposal, "job/held",
             TimeSpan.FromMinutes(1));
         Assert.True(read.Succeeded, read.Refusal?.Message);
@@ -431,13 +513,14 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
 
     private static string Publish(string project, ProposalCompareExports.FormSpec[] forms, string[]? canary = null,
         TrialAffected? affected = null, bool freeze = false,
-        Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null, string[]? capped = null)
+        Func<FrozenReviewInputs, FrozenReviewInputs>? memberships = null, string[]? open = null, string[]? capped = null,
+        string[]? doubled = null)
     {
         var proposal = "";
         var result = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, located) =>
         {
             proposal = ProposalCompareExports.AddTrial(database, located, forms, jobId: "job/held", canaryWords: canary,
-                affected: affected, expectedOpen: open, expectedCapped: capped, freeze: freeze
+                affected: affected, expectedOpen: open, expectedCapped: capped, expectedGoldDoubled: doubled, freeze: freeze
                     ? inputs => WithDeclaredSets(located, inputs)
                     : memberships);
             ProposalCompareExports.RecordCurrentBaseline(database, located);

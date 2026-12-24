@@ -1228,14 +1228,20 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.True(read.Succeeded, read.Refusal?.Message);
             var result = Assert.IsType<AvailableTrialResult>(read.Value);
             var held = attested && !reviewed;
-            Assert.Equal(held ? TrialGateState.Unmeasured : TrialGateState.Green, result.Gate!.State);
+            var doubled = !attested && !reviewed;
+            Assert.Equal(held || doubled ? TrialGateState.Unmeasured : TrialGateState.Green, result.Gate!.State);
             if (count == 5100) Assert.Equal(DetailAvailability.Available, result.Report.DetailAvailability);
             var saved = TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("", seed.Proposal));
             var available = Assert.IsType<AvailableTrialResult>(saved.Value);
             using var json = JsonDocument.Parse(JsonSerializer.Serialize(available, ReviewJson.Options));
-            Assert.Equal(held && signed ? new[] { words[0] } : Array.Empty<string>(), json.RootElement.GetProperty("report")
+            var reportJson = json.RootElement.GetProperty("report");
+            Assert.Equal(held && signed ? new[] { words[0] } : Array.Empty<string>(), reportJson
                 .GetProperty("heldWords").EnumerateArray().Select(item => item.GetString()));
-            if (held && signed) Assert.Contains(words[0], SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(available));
+            if (doubled && signed)
+                Assert.Equal(new[] { words[0] }, reportJson.GetProperty("doubledWords").EnumerateArray().Select(item => item.GetString()));
+            else
+                Assert.False(reportJson.TryGetProperty("doubledWords", out _));
+            if ((held || doubled) && signed) Assert.Contains(words[0], SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(available));
             if (held && !signed)
             {
                 Assert.Contains("identity", result.Gate.Reason);

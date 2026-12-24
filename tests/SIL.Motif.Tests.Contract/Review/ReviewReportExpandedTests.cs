@@ -183,7 +183,7 @@ public sealed class ReviewReportExpandedTests
     {
         var expected = new Dictionary<string, string>
         {
-            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections build heldWaivedWords openWords openWaivedWords declaredOpenButRead expectedCappedWords",
+            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections build heldWaivedWords doubledWords openWords openWaivedWords declaredOpenButRead expectedCappedWords",
             ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
             ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut grammarLoadedInPart largestIncreases",

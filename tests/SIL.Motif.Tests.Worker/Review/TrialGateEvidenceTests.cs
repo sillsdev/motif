@@ -194,4 +194,29 @@ public sealed class TrialGateEvidenceTests
         Assert.Empty(evidence.HeldWords);
         Assert.True(evidence.HoldIdentityUnavailable);
     }
+
+    [Fact]
+    public void AnOutsideWordWithAnUnsignedBaselineReadingAndAGainIsUndecided()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("outside", false,
+            Row(Side.Before, "x", false, exact: false),
+            Row(Side.After, "x", false, exact: false), Row(Side.After, "b", false)),
+            new HashSet<string>());
+        Assert.Empty(evidence.DoubledWords);
+        Assert.True(evidence.HoldIdentityUnavailable);
+        Assert.Equal(["outside"], evidence.HoldUndecidedWords);
+    }
+
+    [Fact]
+    public void AnOutsideWordWithAnUnchangedUnsignedReadingIsNeitherDoubledNorUndecided()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("outside", false,
+            Row(Side.Before, "x", false, exact: false),
+            Row(Side.After, "x", false, exact: false)),
+            new HashSet<string>());
+        Assert.Empty(evidence.DoubledWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
 }

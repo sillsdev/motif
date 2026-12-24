@@ -262,7 +262,11 @@ public sealed record ReportView(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWords { get; init; }
 
-    /// <summary>Approved words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>
+    /// <summary>Words outside the approved and gold words that kept every reading and gained more, and that no <c>--expect-gold-doubled</c> line names; they hold the gate. Null when there is none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DoubledWords { get; init; }
+
+    /// <summary>Words that gained a competing reading and were declared with <c>--expect-gold-doubled</c>, as word, TAB, reason; they do not hold the report.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? HeldWaivedWords { get; init; }
 
@@ -318,7 +322,7 @@ public sealed record ReportView(
 
     private void Validate()
     {
-        if (HeldWords?.Any(item => item is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
+        if (HeldWords?.Any(item => item is null) == true || DoubledWords?.Any(item => item is null) == true || ExpectedCappedWords?.Any(item => item is null) == true ||
             DeclaredCappedButParsed?.Any(item => item is null) == true || OpenWords?.Any(item => item is null) == true ||
             OpenWaivedWords?.Any(item => item is null) == true || DeclaredOpenButRead?.Any(item => item is null) == true || GainTargets?.Any(item => item is null) == true || StoppedWords?.Any(item => item is null) == true ||
             Schema is null ||
