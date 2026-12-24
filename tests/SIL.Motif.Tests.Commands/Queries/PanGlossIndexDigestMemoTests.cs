@@ -374,6 +374,21 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
+    public void ABuildParsesInMemoryWhereThereIsRoomAndDiscardingItLeavesNothingThere()
+    {
+        Project();
+        var memory = Path.Combine(_folder, "memory");
+        using var lent = RamScratch.Use(memory);
+        var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
+        using var prepared = builder.Prepare(Fwdata, Cache, default);
+        var analyses = builder.Build(prepared.Path, ["tikas"], null, default);
+        Assert.StartsWith(memory, analyses);
+        PanGlossIndexBuilder.DiscardBatch(analyses);
+        Assert.False(Directory.Exists(Path.GetDirectoryName(analyses)));
+        Assert.False(File.Exists(Path.GetDirectoryName(analyses) + ScratchCopies.OwnerSuffix));
+    }
+
+    [RequiresNonWindowsFact]
     public void ASecondWordListOfAnUnchangedProjectParsesACopyOfTheProjectAndExportsNothing()
     {
         Project();
