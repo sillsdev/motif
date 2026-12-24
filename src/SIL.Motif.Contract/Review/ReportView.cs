@@ -733,6 +733,18 @@ public sealed record NegativeSummary(
     [property: JsonRequired]
     [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] long? UnknownWords) : IJsonOnDeserialized, IJsonOnSerializing
 {
+    /// <summary>Never-forms that parsed before the change and no longer parse after it; absent when the report predates this field.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? NewlyRejectedWords { get; init; }
+
+    /// <summary>The words counted in <see cref="NewlyRejectedWords"/>; absent when none or when the report predates this field.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? NewlyRejected { get; init; }
+
+    /// <summary>The words counted in <see cref="AlreadyAcceptedWords"/>; absent when none or when the report predates this field.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? AlreadyAccepted { get; init; }
+
     void IJsonOnDeserialized.OnDeserialized() => Validate();
     void IJsonOnSerializing.OnSerializing() => Validate();
 
@@ -741,7 +753,10 @@ public sealed record NegativeSummary(
         if (SetCount is < 0 or > 9007199254740991L ||
             NewlyAcceptedWords is < 0 or > 9007199254740991L ||
             AlreadyAcceptedWords is < 0 or > 9007199254740991L ||
-            UnknownWords is < 0 or > 9007199254740991L)
+            UnknownWords is < 0 or > 9007199254740991L ||
+            NewlyRejectedWords is < 0 or > 9007199254740991L ||
+            NewlyRejected is { } rejected && rejected.Any(item => item is null) ||
+            AlreadyAccepted is { } accepted && accepted.Any(item => item is null))
             throw new JsonException("Invalid NegativeSummary.");
     }
 }

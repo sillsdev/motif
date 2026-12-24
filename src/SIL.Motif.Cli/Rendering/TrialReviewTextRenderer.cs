@@ -76,6 +76,15 @@ public static class TrialReviewTextRenderer
                 text.AppendLine("Retirement rows: " + losses.RetirementAttestation.RowCount +
                     " in all; read the next with --cursor " + nextRows + ".");
         }
+        if (report.Summary.Negatives is { } negatives)
+        {
+            if (negatives.NewlyRejectedWords is > 0)
+                text.AppendLine($"Newly rejected negatives (stopped parsing): {negatives.NewlyRejectedWords}" +
+                    (negatives.NewlyRejected is { Count: > 0 } rejected ? " (" + Capped(rejected) + ")" : ""));
+            if (negatives.AlreadyAcceptedWords is > 0)
+                text.AppendLine($"Still-accepted negatives (parsed before and after): {negatives.AlreadyAcceptedWords}" +
+                    (negatives.AlreadyAccepted is { Count: > 0 } stillAccepted ? " (" + Capped(stillAccepted) + ")" : ""));
+        }
         if (report.HeldWords is { Count: > 0 } held)
             text.AppendLine("New second readings held for review: " + string.Join(", ", held));
         if (report.DoubledWords is { Count: > 0 } doubled)

@@ -288,4 +288,34 @@ public sealed class TrialGateEvidenceTests
         Assert.Equal(holds ? ["w"] : [], evidence.BlockingStoppedWords);
         Assert.Equal(holds ? [] : [$"w\t{reason}; {TrialGateEvidence.NoParseBefore}"], evidence.ExpectedCappedWords);
     }
+
+    [Fact]
+    public void ANegativeOnlyWordRejectedAfterIsNeitherALossNorBlockingStopped()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(new ReviewCaseDelta("case-neg", "neg", "neg", "ws", false, false, false, [], [],
+            [new ReviewMembership("never", "case-neg", "negative", 1, null, null, [])], [])
+        {
+            NewlyRejectedNegative = true,
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = true },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = false },
+        }, new HashSet<string> { "never" });
+        Assert.Empty(evidence.Losses.Words);
+        Assert.Empty(evidence.BlockingStoppedWords);
+    }
+
+    [Fact]
+    public void AConflictingNegativeWordThatStopsParsingStaysALoss()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(new ReviewCaseDelta("case-both", "both", "both", "ws", true, false, false, [], [ReviewFlagId.NewWordFailures],
+            [new ReviewMembership("never", "case-both", "negative", 1, null, null, []),
+                new ReviewMembership("gold", "case-both", "regression", 1, null, null, [])],
+            ["negative-positive-conflict"])
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = true },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
+        }, new HashSet<string> { "never", "gold" });
+        Assert.Equal(["both"], evidence.Losses.Words);
+    }
 }

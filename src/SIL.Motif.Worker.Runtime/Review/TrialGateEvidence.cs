@@ -83,7 +83,7 @@ internal sealed class TrialGateEvidence
         // Inventory rejection sets Parsed == false with Stopped or Unavailable, not an unfinished search.
         var stoppedAfter = item.After.Completion is Completion.Stopped or Completion.Unavailable && item.After.Parsed != false;
         if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
-        else if (finishedBefore && !item.NewNoParse && stoppedAfter)
+        else if (finishedBefore && !item.NewNoParse && !item.NewlyRejectedNegative && stoppedAfter)
             _blockingStopped.Add(item.Word);
     }
 

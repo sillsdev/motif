@@ -53,6 +53,10 @@ public sealed record ReviewCaseDelta(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public bool Attested { get; init; }
 
+    /// <summary>Whether a negative-only word parsed before the change and stopped parsing after it.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NewlyRejectedNegative { get; init; }
+
     public ReviewCaseSideFacts Before { get; init; } = ReviewCaseSideFacts.NotMeasured;
     public ReviewCaseSideFacts After { get; init; } = ReviewCaseSideFacts.NotMeasured;
     public IReadOnlyList<ReviewAssertion> Assertions { get; init; } = [];

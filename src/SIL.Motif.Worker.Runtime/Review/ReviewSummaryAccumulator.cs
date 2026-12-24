@@ -12,6 +12,10 @@ public sealed class ReviewSummaryAccumulator
     private readonly HashSet<string> _gained = new(StringComparer.Ordinal);
     private readonly HashSet<string> _attestedWords = new(StringComparer.Ordinal);
     private readonly HashSet<string> _alreadyAcceptedNegative = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _newlyRejectedNegative = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _alreadyAcceptedNegativeWords = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _newlyRejectedNegativeWords = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _negativePositiveConflicts = new(StringComparer.Ordinal);
     private readonly HashSet<string> _unknownNegative = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ControlTotals> _controlTotals = new(StringComparer.Ordinal);
     private readonly HashSet<(string Set, string Case)> _negativeMemberships = [];
@@ -91,6 +95,8 @@ public sealed class ReviewSummaryAccumulator
         }
         if (item.Limitations.Contains("negative-context-unavailable", StringComparer.Ordinal))
             _negativeContextUnavailable = true;
+        if (item.Limitations.Contains(ReviewCaseClassifier.NegativePositiveConflict, StringComparer.Ordinal))
+            _negativePositiveConflicts.Add(item.Word);
         if (item.Limitations.Contains(ReviewCaseClassifier.ReadingIdentityUnavailable, StringComparer.Ordinal))
             _readingIdentityUnavailable = true;
         if (item.Assertions.Any(assertion => assertion.Approved && !assertion.WholeWordNegative && !assertion.Eligible))
@@ -186,6 +192,7 @@ public sealed class ReviewSummaryAccumulator
         var limitations = new HashSet<string>(StringComparer.Ordinal);
         if (_approvedIdentityIncomplete) limitations.Add("expectation-identity-unavailable");
         if (_negativeContextUnavailable) limitations.Add("negative-context-unavailable");
+        if (_negativePositiveConflicts.Count > 0) limitations.Add(ReviewCaseClassifier.NegativePositiveConflict);
         if (_readingIdentityUnavailable) limitations.Add(ReviewCaseClassifier.ReadingIdentityUnavailable);
         foreach (var coverage in new[] { wordBefore, wordAfter, tokenBefore, tokenAfter, cellBefore, cellAfter })
             foreach (var reason in coverage.ReasonCodes.Where(reason => reason is "count-overflow" or "invalid-weight"))
@@ -211,7 +218,13 @@ public sealed class ReviewSummaryAccumulator
             Limitations = limitations.Order(StringComparer.Ordinal).ToArray(),
             Controls = ControlSummaries(),
             Negatives = new NegativeSummary(_sets.LongCount(set => set.Role == "negative"), _negative.Count,
-                _alreadyAcceptedNegative.Count, _unknownNegative.Count),
+                _alreadyAcceptedNegative.Count, _unknownNegative.Count)
+            {
+                NewlyRejectedWords = _newlyRejectedNegative.Count,
+                NewlyRejected = _newlyRejectedNegativeWords.Count == 0 ? null : _newlyRejectedNegativeWords.Order(StringComparer.Ordinal).ToArray(),
+                AlreadyAccepted = _alreadyAcceptedNegativeWords.Count == 0 ? null : _alreadyAcceptedNegativeWords.Order(StringComparer.Ordinal).ToArray(),
+            },
+            NegativePositiveConflictWords = _negativePositiveConflicts.Order(StringComparer.Ordinal).ToArray(),
             ApprovedNewlyLost = _approvedReadings.Count,
             Flags = ObservedFlags(),
             ParserWork = _parserWork,
@@ -236,13 +249,42 @@ public sealed class ReviewSummaryAccumulator
 
     private void AddNegative(ReviewCaseDelta item)
     {
-        // Parsed is false for a side the inventory rejected: no Reading, though the search has no completion.
-        if (item.Before.Parsed == true ||
-            item.Limitations.Contains(ReviewCaseClassifier.LowercaseAcceptedBefore, StringComparer.Ordinal))
-            _alreadyAcceptedNegative.Add(_identity.Of(item.Word, item.WritingSystemId));
-        else if (!item.NewlyAcceptedNegative && (item.Before.Parsed is null || item.After.Parsed is null ||
-                     item.Limitations.Contains(ReviewCaseClassifier.LowercaseUnmeasured, StringComparer.Ordinal)))
-            _unknownNegative.Add(_identity.Of(item.Word, item.WritingSystemId));
+        var word = _identity.Of(item.Word, item.WritingSystemId);
+        if (item.NewlyRejectedNegative)
+        {
+            _newlyRejectedNegative.Add(word);
+            _newlyRejectedNegativeWords.Add(item.Word);
+            return;
+        }
+        if (item.Limitations.Contains(ReviewCaseClassifier.LowercaseUnmeasured, StringComparer.Ordinal) &&
+            !item.NewlyAcceptedNegative)
+        {
+            _unknownNegative.Add(word);
+            return;
+        }
+        if (item.Limitations.Contains(ReviewCaseClassifier.LowercaseAcceptedBefore, StringComparer.Ordinal))
+        {
+            _alreadyAcceptedNegative.Add(word);
+            _alreadyAcceptedNegativeWords.Add(item.Word);
+            return;
+        }
+        if (item.Before.Parsed == true)
+        {
+            if (item.After.Parsed == true)
+            {
+                _alreadyAcceptedNegative.Add(word);
+                _alreadyAcceptedNegativeWords.Add(item.Word);
+            }
+            else if (item.After.Parsed == false && ReviewCaseClassifier.IsNegativeOnly(item))
+            {
+                _newlyRejectedNegative.Add(word);
+                _newlyRejectedNegativeWords.Add(item.Word);
+            }
+            else if (item.After.Parsed is null)
+                _unknownNegative.Add(word);
+        }
+        else if (!item.NewlyAcceptedNegative && (item.Before.Parsed is null || item.After.Parsed is null))
+            _unknownNegative.Add(word);
     }
 
     private void AddControl(ReviewCaseDelta item, ReviewMembership member)
@@ -362,6 +404,8 @@ public sealed record ReviewAccumulatedFacts(Coverage WordBefore, Coverage WordAf
     public IReadOnlyList<ControlSummary> Controls { get; init; } = [];
     /// <summary>Confirmed and unresolved negative-set outcomes.</summary>
     public NegativeSummary Negatives { get; init; } = new(0, null, null, null);
+    /// <summary>Words belonging to both a negative set and a positive or approved expectation.</summary>
+    public IReadOnlyList<string> NegativePositiveConflictWords { get; init; } = [];
     /// <summary>Comparison limitations discovered during accumulation.</summary>
     public IReadOnlyList<string> Limitations { get; init; } = [];
     /// <summary>Observed flag families in the report's fixed order.</summary>

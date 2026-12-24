@@ -115,7 +115,7 @@ public sealed partial class AutonomousApplyGateMatrixTests
     }
 
     // Before and After kinds: p parsed, n none, r rejected, t timed out, - no row.
-    private sealed record GateWord(string Text, string Kinds, string? Twin = null, bool Negative = false);
+    private sealed record GateWord(string Text, string Kinds, string? Twin = null, bool Negative = false, bool AlsoGold = false, bool AlsoApproved = false);
 
     [Theory]
     [InlineData("capitals-first-inventory", true)]
@@ -127,7 +127,12 @@ public sealed partial class AutonomousApplyGateMatrixTests
     [InlineData("negative-first-inventory", false)]
     [InlineData("negative-twin-accepted", false)]
     [InlineData("negative-undeclared", true)]
+    [InlineData("negative-rejected", true)]
+    [InlineData("negative-inventory-rejected-after", true)]
     [InlineData("negative-twin-rejected", true)]
+    [InlineData("negative-twin-inventory-rejected-after", true)]
+    [InlineData("negative-and-gold-lost", false)]
+    [InlineData("negative-approved-twin-lost", false)]
     [InlineData("negative-already", true)]
     [InlineData("negative-unmeasured", false)]
     [InlineData("twin-lost-word-declared", true)]
@@ -151,7 +156,12 @@ public sealed partial class AutonomousApplyGateMatrixTests
             "negative-quiet" => [new("beta", "pp"), new("zzz", "nn", Negative: true)],
             "negative-first-inventory" => [new("beta", "rp"), new("zzz", "rp", Negative: true)],
             "negative-twin-accepted" => [new("beta", "pp"), new("Zzz", "rr", "rp", Negative: true)],
+            "negative-rejected" => [new("beta", "pp"), new("zzz", "pn", Negative: true)],
+            "negative-inventory-rejected-after" => [new("beta", "pp"), new("zzz", "pr", Negative: true)],
             "negative-twin-rejected" => [new("beta", "pp"), new("Zzz", "rr", "pn", Negative: true)],
+            "negative-twin-inventory-rejected-after" => [new("beta", "pp"), new("Zzz", "rr", "pr", Negative: true)],
+            "negative-and-gold-lost" => [new("beta", "pp"), new("zzz", "pn", Negative: true, AlsoGold: true)],
+            "negative-approved-twin-lost" => [new("beta", "pp"), new("Zzz", "rr", "pn", Negative: true, AlsoApproved: true)],
             "negative-already" => [new("beta", "pp"), new("zzz", "pp", Negative: true)],
             "negative-unmeasured" => [new("beta", "pp"), new("zzz", "nt", Negative: true)],
             "twin-lost-word-declared" or "twin-lost-lowercase-declared" => [new("Alpha", "rr", "pn"), new("beta", "pp")],
@@ -211,15 +221,54 @@ public sealed partial class AutonomousApplyGateMatrixTests
             Assert.Equal(accepted, report.Summary.Negatives.NewlyAcceptedWords);
             Assert.Equal(accepted, report.Summary.Flags.Count(flag => flag.Id == ReviewFlagId.KnownNonwordsNowAccepted));
             Assert.Equal(scenario is "negative-already" or "negative-written-before" or "negative-twin-before" or
-                "negative-rejected-twin-before" or "negative-twin-rejected" ? 1 : 0, report.Summary.Negatives.AlreadyAcceptedWords);
+                "negative-rejected-twin-before" ? 1 : 0, report.Summary.Negatives.AlreadyAcceptedWords);
+            Assert.Equal(scenario is "negative-rejected" or "negative-inventory-rejected-after" or
+                "negative-twin-rejected" or "negative-twin-inventory-rejected-after" ? 1 : 0, report.Summary.Negatives.NewlyRejectedWords);
+            Assert.Equal(scenario switch
+            {
+                "negative-rejected" or "negative-inventory-rejected-after" => ["zzz"],
+                "negative-twin-rejected" or "negative-twin-inventory-rejected-after" => ["Zzz"],
+                _ => null,
+            }, report.Summary.Negatives.NewlyRejected);
+            Assert.Equal(scenario switch
+            {
+                "negative-already" => ["zzz"],
+                "negative-written-before" or "negative-twin-before" or "negative-rejected-twin-before" => ["Zzz"],
+                _ => null,
+            }, report.Summary.Negatives.AlreadyAccepted);
             Assert.Equal(scenario == "negative-unmeasured" ? 1 : 0, report.Summary.Negatives.UnknownWords);
+            if (scenario is "negative-rejected" or "negative-inventory-rejected-after" or "negative-twin-inventory-rejected-after")
+            {
+                var gate = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(database).Read(new ReviewReadRequest(key,
+                    proposalId, Trials.SelectGateJob(database, key, proposalId)!.JobId)).Value).Gate!;
+                Assert.Equal(TrialGateState.Green, gate.State);
+                Assert.Empty(gate.UnexpectedLosses);
+                Assert.Empty(report.Losses!.NewNoParseWords);
+            }
+            if (scenario == "negative-and-gold-lost")
+            {
+                var conflict = Assert.Single(report.Limitations, item => item.Code == "negative-positive-conflict");
+                Assert.Equal(["zzz"], conflict.EvidenceRefs);
+            }
+            if (scenario == "negative-approved-twin-lost")
+            {
+                var conflict = Assert.Single(report.Limitations, item => item.Code == "negative-positive-conflict");
+                Assert.Equal(["Zzz"], conflict.EvidenceRefs);
+            }
             // A rejected side leaves the report's evidence partial, as any unfinished case does.
             if (!shape.Any(word => word.Kinds.Contains('r') || word.Twin?.Contains('r') == true))
                 Assert.Equal(scenario == "negative-unmeasured", report.FlagEvidence.Single(flag =>
                     flag.Id == ReviewFlagId.KnownNonwordsNowAccepted).State != EvidenceState.Complete);
         }
         if (refusal is null) return;
-        if (scenario == "negative-unmeasured")
+        if (scenario is "negative-and-gold-lost" or "negative-approved-twin-lost")
+        {
+            var lost = Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(database).Read(new ReviewReadRequest(key,
+                proposalId, Trials.SelectGateJob(database, key, proposalId)!.JobId)).Value).Gate!;
+            Assert.Equal(TrialGateState.Loss, lost.State);
+            Assert.Equal(["zzz"], lost.UnexpectedLosses);
+        }
+        else if (scenario == "negative-unmeasured")
         {
             Assert.Contains("not fully measured", refusal.Message, StringComparison.Ordinal);
         }
@@ -358,13 +407,21 @@ public sealed partial class AutonomousApplyGateMatrixTests
         ReviewSetBinding Binding(string id, string name, string role) => new(id, name, role, "members", "expectations",
             ReviewWordSetManifestReader.Read(Path.Combine(Path.GetDirectoryName(fwDataPath)!, id + ".jsonl"), role).SourceDigest, []);
         var negatives = shape?.Where(word => word.Negative).Select(word => word.Text).ToHashSet(StringComparer.Ordinal) ?? [];
+        var alsoGold = shape?.Where(word => word.AlsoGold).Select(word => word.Text).ToHashSet(StringComparer.Ordinal) ?? [];
+        var alsoApproved = shape?.Where(word => word.AlsoApproved).Select(word => word.Text).ToHashSet(StringComparer.Ordinal) ?? [];
         ReviewSetBinding[] sets = negatives.Count > 0
             ? [Binding("gold", "Gold", "regression"), Binding("never", "Never", "negative")]
             : [Binding("gold", "Gold", "regression")];
+        var approvedAssertion = new ReviewAssertion("approved-1", "reading-1", null, ReferenceAuthority.Human,
+            "actor", "revision", Approved: true, WholeWordNegative: false, Eligible: true, []);
         var inputs = new FrozenReviewInputs(key, proposalId, "scope", "manifest", null, sets, [],
             words.Select(word => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null,
-                [negatives.Contains(word) ? new ReviewMembership("never", "case-" + word, "negative", 1, null, null, [])
-                    : new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])], [])).ToArray());
+                alsoGold.Contains(word)
+                    ? [new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, []),
+                        new ReviewMembership("never", "case-" + word, "negative", 1, null, null, [])]
+                    : [negatives.Contains(word) ? new ReviewMembership("never", "case-" + word, "negative", 1, null, null, [])
+                        : new ReviewMembership("gold", "case-" + word, "regression", 1, null, null, [])],
+                alsoApproved.Contains(word) ? [approvedAssertion] : [])).ToArray());
         inputs = inputs with { DeclaredGate = DeclaredTrialGatePolicy.Capture(configuration, inputs) };
         if (scenario == "undeclared-scope") inputs = inputs with { DeclaredGate = null };
         if (scenario == "omitted-required") inputs = inputs with

@@ -221,6 +221,55 @@ public sealed class ReviewCaseClassifierTests
         Assert.True(result.After.Parsed);
     }
 
+    [Fact]
+    public void NegativeOnlyWordThatStopsParsingIsRejectedAndNotALoss()
+    {
+        var result = ReviewCaseClassifier.Compare(Facts([Form1], [], [Negative()]));
+        Assert.False(result.NewNoParse);
+        Assert.True(result.NewlyRejectedNegative);
+        Assert.DoesNotContain(ReviewFlagId.NewWordFailures, result.Flags);
+        Assert.DoesNotContain("negative-positive-conflict", result.Limitations);
+    }
+
+    [Fact]
+    public void NegativeWordWithApprovedReadingThatStopsParsingStaysALossAndFlagsConflict()
+    {
+        var result = ReviewCaseClassifier.Compare(Facts([Form1], [], [Negative(), Assertion(Form1, true)]));
+        Assert.True(result.NewNoParse);
+        Assert.True(result.NewApprovedLoss);
+        Assert.False(result.NewlyRejectedNegative);
+        Assert.Contains(ReviewFlagId.NewWordFailures, result.Flags);
+        Assert.Contains(ReviewFlagId.ConfirmedReadingsLost, result.Flags);
+        Assert.Contains("negative-positive-conflict", result.Limitations);
+    }
+
+    [Fact]
+    public void NegativeWordInGoldSetThatStopsParsingStaysALossAndFlagsConflict()
+    {
+        var facts = Facts([Form1], [], [Negative()]) with
+        {
+            Memberships =
+            [
+                new ReviewMembership("negative-set", "case", "negative", 1, null, null, ["negative"]),
+                new ReviewMembership("gold-set", "case", "regression", 1, null, null, []),
+            ],
+        };
+        var result = ReviewCaseClassifier.Compare(facts);
+        Assert.True(result.NewNoParse);
+        Assert.False(result.NewlyRejectedNegative);
+        Assert.Contains(ReviewFlagId.NewWordFailures, result.Flags);
+        Assert.Contains("negative-positive-conflict", result.Limitations);
+    }
+
+    [Fact]
+    public void NegativeWordWithPositiveExpectationFlagsConflictEvenWithoutLoss()
+    {
+        var result = ReviewCaseClassifier.Compare(Facts([Form1], [Form1], [Negative(), Assertion(Form1, true)]));
+        Assert.False(result.NewNoParse);
+        Assert.False(result.NewlyRejectedNegative);
+        Assert.Contains("negative-positive-conflict", result.Limitations);
+    }
+
     private static ReviewCaseFacts Facts(string[] before, string[] after, ReviewAssertion[] assertions, bool signed = false) =>
         new("case", "word", "word", "ws", Evidence(before, signed: signed), Evidence(after, signed: signed), assertions,
             assertions.Where(a => !a.Approved && !a.WholeWordNegative && a.Eligible)
