@@ -72,7 +72,7 @@ internal sealed record PhonologyInvocationInputs(string GrammarPath, string Gram
         var inputDirectory = Path.Combine(scratch, "inputs");
         Directory.CreateDirectory(inputDirectory);
         var grammar = Path.Combine(inputDirectory, Path.GetFileName(request.GrammarPath));
-        File.Copy(request.GrammarPath, grammar);
+        LinkedFiles.Copy(request.GrammarPath, grammar);
         var dependencies = new List<PhonologyGrammarDependency>();
         var store = Path.Combine(Path.GetDirectoryName(request.GrammarPath)!, "WritingSystemStore");
         if (string.Equals(Path.GetExtension(request.GrammarPath), ".fwdata", StringComparison.OrdinalIgnoreCase) && Directory.Exists(store))

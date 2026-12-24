@@ -128,24 +128,6 @@ public static partial class ScratchCopies
     }
 
     /// <summary>
-    /// Lends a new private folder that <paramref name="source"/> can be hard-linked into: in the temp folder, or else in
-    /// Motif's data folder when that is on the source's volume and the temp folder is not.
-    /// </summary>
-    internal static ScratchFolder LendForLink(string purpose, string source)
-    {
-        var lent = Lend(purpose);
-        var full = MachineScope.FullPath(source);
-        var data = MotifDataPaths.ResolveWorkerRoot();
-        if (SameDevice(full, lent.Path) ||
-            !Path.IsPathFullyQualified(data)) return lent;
-        var beside = LendIn(Path.Combine(MachineScope.FullPath(data), RootName), purpose, RootKind.Shared, null);
-        // Neither shares the volume: the link is refused in the temp folder, which says why.
-        var chosen = SameDevice(full, beside.Path) ? beside : lent;
-        (ReferenceEquals(chosen, beside) ? lent : beside).Dispose();
-        return chosen;
-    }
-
-    /// <summary>
     /// Lends an empty private folder inside <paramref name="root"/>, so it can be renamed to a sibling of that root's
     /// folders. The root is removed with its last folder, and a folder a dead process left is deleted first.
     /// </summary>
@@ -161,7 +143,7 @@ public static partial class ScratchCopies
         var probe = Path.Combine(folder, "clone-probe");
         try
         {
-            using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var input = LinkedFiles.OpenRead(source, FileShare.ReadWrite | FileShare.Delete);
             using var output = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             return TryShare(input, output);
         }

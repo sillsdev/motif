@@ -498,6 +498,11 @@ public sealed class UserDataSweep
         }
     }
 
+    // An assess of a Trial's copy stages its link beside that job's folder.
+    private static string[] TrialLinkStagingRoots() => Directory.Exists(MotifDataPaths.TrialScratchRoot)
+        ? Directory.GetDirectories(MotifDataPaths.TrialScratchRoot, "*" + BaselineScratchFactory.StagingSuffix)
+        : [];
+
     /// <summary>Runs one sweep, checking <paramref name="cancellationToken"/> between entries.</summary>
     public UserDataSweepResult Sweep(CancellationToken cancellationToken = default)
     {
@@ -523,6 +528,8 @@ public sealed class UserDataSweep
         var leftovers = ScratchCopies.SweepLeftovers(_root, _projects.List().Select(project => project.FullFwDataPath),
             [BaselineScratchFactory.StagingRootFor(MotifDataPaths.Baselines(_root)),
                 Baselines.BaselineCapturePublisher.StagingRootIn(MotifDataPaths.Baselines(_root)),
+                BaselineScratchFactory.StagingRootFor(MotifDataPaths.AssessmentSources(_root)),
+                .. TrialLinkStagingRoots(),
                 .. RamScratch.Root is { } memory ? [memory] : Array.Empty<string>()],
             now, _dryRun, _allowed);
         paths.AddRange(leftovers.Paths);

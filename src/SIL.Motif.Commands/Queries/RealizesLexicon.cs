@@ -1,5 +1,6 @@
 using System.Text;
 using System.Xml;
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.Motif.Contract.Query;
 
@@ -31,7 +32,8 @@ internal static class RealizesLexicon
         var msas = new List<(string Guid, string Class, string Owner)>();
         try
         {
-            using var reader = XmlReader.Create(fwdataPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, IgnoreWhitespace = true });
+            using var stream = LinkedFiles.OpenRead(fwdataPath, FileShare.Read | FileShare.Delete);
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, IgnoreWhitespace = true });
             while (reader.Read())
             {
                 if (reader.NodeType != XmlNodeType.Element || reader.Name != "rt") continue;
@@ -90,7 +92,8 @@ internal static class RealizesLexicon
     {
         try
         {
-            using var reader = XmlReader.Create(fwdataPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, IgnoreWhitespace = true });
+            using var stream = LinkedFiles.OpenRead(fwdataPath, FileShare.Read | FileShare.Delete);
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, IgnoreWhitespace = true });
             var sawRoot = false;
             var found = new SortedSet<string>(StringComparer.Ordinal);
             while (reader.Read())

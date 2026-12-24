@@ -1,5 +1,6 @@
 using System.Xml;
 using SIL.Motif.Contract.Phonology;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.Commands;
 
@@ -25,7 +26,8 @@ internal static class PhonologyEntryVerification
         var neededEntries = wanted.Select(pair => pair.fw!.EntryGuid).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var neededMsas = wanted.Select(pair => pair.fw!.MsaGuid).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, IgnoreWhitespace = true };
-        using (var reader = XmlReader.Create(fwDataPath, settings))
+        using (var stream = LinkedFiles.OpenRead(fwDataPath, FileShare.Read | FileShare.Delete))
+        using (var reader = XmlReader.Create(stream, settings))
         {
             reader.MoveToContent();
             reader.Read();

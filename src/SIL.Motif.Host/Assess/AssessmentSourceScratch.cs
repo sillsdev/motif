@@ -24,6 +24,16 @@ public sealed class AssessmentSourceScratch : IDisposable
     public string Path => Copy.FwDataPath;
 
     /// <summary>
+    /// Where a link to <paramref name="source"/> is staged: beside the folder that holds its own folder, so on its
+    /// volume. A sweep looks there for what a crash left.
+    /// </summary>
+    internal static string StagingRootFor(string source)
+    {
+        var folder = System.IO.Path.GetDirectoryName(MachineScope.FullPath(source))!;
+        return Baselines.BaselineScratchFactory.StagingRootFor(System.IO.Path.GetDirectoryName(folder)!);
+    }
+
+    /// <summary>
     /// Stages a source Motif wrote and will not write in place, verified against the recorded digest.
     /// </summary>
     /// <exception cref="Baselines.BaselineStagingException">The filesystem refused the hard link.</exception>
@@ -33,7 +43,8 @@ public sealed class AssessmentSourceScratch : IDisposable
     internal static AssessmentSourceScratch Create(string source, string digest, Func<string, string, int>? hardLink)
     {
         if (!File.Exists(source)) throw new FileNotFoundException("The Assessment source was not found.", source);
-        var scratch = new AssessmentSourceScratch(ScratchCopies.LendForLink("assessment-source", source));
+        var scratch = new AssessmentSourceScratch(
+            ScratchCopies.LendWithin(StagingRootFor(source), "assessment-source"));
         try
         {
             AssessmentSourceFolders.Link(source, scratch.Path, hardLink);

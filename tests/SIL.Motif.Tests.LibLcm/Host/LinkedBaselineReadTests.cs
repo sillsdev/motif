@@ -182,6 +182,19 @@ public sealed class LinkedBaselineReadTests : IDisposable
     }
 
     [Fact]
+    public void AnAssessScratchIsStagedBesideItsSourcesStoreWhereverTheTempFolderIs()
+    {
+        var kept = AssessmentSourceFolders.Publish(Path.Combine(_root, "assessment-sources"), _fwData);
+        using var temp = MachineScope.UseTempRoot(Path.Combine(_root, "elsewhere"));
+        var staging = BaselineScratchFactory.StagingRootFor(Path.Combine(_root, "assessment-sources"));
+
+        using (var scratch = AssessmentSourceScratch.Create(kept, BatchInvocationEvidence.DigestSource(kept)))
+            Assert.Equal(staging, Path.GetDirectoryName(Path.GetDirectoryName(scratch.Path)));
+
+        Assert.False(Directory.Exists(staging));
+    }
+
+    [Fact]
     public void AnAssessScratchRefusesAChangedSourceAndARefusedLink()
     {
         var digest = BatchInvocationEvidence.DigestSource(_fwData);

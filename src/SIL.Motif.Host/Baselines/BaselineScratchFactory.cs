@@ -143,8 +143,9 @@ public sealed class BaselineScratchFactory
         throw new BaselineStagingException(
             "Motif needs to hard-link the project file into a private staging folder on the same volume, " +
             $"and the operating system refused (error {error}). Staging is '{staging}' for the file at " +
-            $"'{existing}'. Keep the Motif data folder on a filesystem that supports hard links " +
-            "(not a FAT/exFAT volume or a network share), then run the command again.",
+            $"'{existing}'. Keep the Motif data folder, and the Trial scratch " +
+            "folder if you set one, on a filesystem that supports hard links (not a FAT/exFAT volume or a network " +
+            "share), then run the command again.",
             new Dictionary<string, string>
             {
                 ["error"] = error.ToString(System.Globalization.CultureInfo.InvariantCulture),

@@ -424,7 +424,11 @@ public class FwDataProjectLoader
                     ProjectFileHeldException.MentionsSharingViolation(failure) ||
                     ProjectFileHeldException.IsHeld(fwDataFilePath);
                 if (!held) throw;
-                if (attempt >= attempts) throw new ProjectFileHeldException(fwDataFilePath);
+                // Only Motif gives a project file a second name, so whoever holds a linked one is Motif.
+                if (attempt >= attempts)
+                    throw LinkedFiles.IsLinked(fwDataFilePath)
+                        ? new ProjectStartupBusyException(fwDataFilePath, holderKind: null)
+                        : new ProjectFileHeldException(fwDataFilePath);
                 sleepMilliseconds(HeldOpenDelayMilliseconds);
             }
         }
