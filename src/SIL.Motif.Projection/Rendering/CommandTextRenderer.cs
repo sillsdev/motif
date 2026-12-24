@@ -85,6 +85,12 @@ public static class CommandTextRenderer
         foreach (var link in projection.Links ?? [])
             sb.AppendLine($"  link:                {link.Kind} {link.Ref}" + (link.Text is null ? "" : $" ({link.Text})") +
                 (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
+        if (projection.RecordImportIncomplete is { } incomplete)
+        {
+            sb.AppendLine($"  incompleteRecords:   {incomplete.Count:N0} new record(s) will be made without part of their file");
+            foreach (var item in incomplete.First)
+                sb.AppendLine($"    {item.Path}: {item.Refused:N0} change(s) refused");
+        }
         if (projection.GuideSections is { } guideSections)
             sb.AppendLine($"  {guideSections.ToText()}");
         if (projection.Reaffirmations is { } reaffirmations)

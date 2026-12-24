@@ -120,6 +120,9 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.True(shown.Succeeded, shown.Refusal?.Message);
         Assert.Equal(dry.OperationCount, shown.Value!.Operations.Count);
         Assert.Equal(1, shown.Value.RecordImportRefused);
+        // An edit of an existing record leaves no new record incomplete.
+        Assert.Null(shown.Value.RecordImportIncomplete);
+        Assert.Null(staged.Value.Incomplete);
     }
 
     [Fact]

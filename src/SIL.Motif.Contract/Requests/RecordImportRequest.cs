@@ -49,6 +49,9 @@ public static class RecordImportPaging
     /// <summary>The renumbered entries, and separately the back-referenced entries, a folder summary lists.</summary>
     public const int SummaryReviewRows = 3;
 
+    /// <summary>The incomplete new records, and the missing fields of each, an answer names.</summary>
+    public const int SummaryIncompleteRows = 3;
+
     /// <summary>The most files one folder import takes.</summary>
     public const int MaxFiles = 10_000;
 

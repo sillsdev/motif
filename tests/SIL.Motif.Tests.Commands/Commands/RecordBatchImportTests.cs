@@ -199,6 +199,29 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     }
 
     [Fact]
+    public void AFolderSummaryCountsTheIncompleteNewEntriesAndNamesTheFirstThreeWithinTheSize()
+    {
+        var seed = Seeded();
+        foreach (var name in new[] { "a", "b", "c", "d" })
+            Write(seed, name + "-partial.fw.md", seed.Main, edit: RecordCreateEntryTests.AddARefusedExample);
+        Write(seed, "e-whole.fw.md", seed.Main);
+
+        var request = new RecordImportRequest(seed.Project, null, null, null, false, Folder, false, null, null);
+        var dry = RecordImportCommand.Run(request, TestActors.Person).Value!;
+        var staged = RecordImportCommand.Run(request with { DraftName = DraftName }, TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var shown = ProposalCommands.Show(new(seed.Project, "0.1.0", staged.Value!.ProposalId!), TestActors.Person).Value!;
+
+        Assert.Equal(5, dry.Dir!.Created);
+        Assert.Equal(4, dry.Incomplete!.Count);
+        Assert.Equal(["a-partial.fw.md", "b-partial.fw.md", "c-partial.fw.md"], dry.Incomplete.First.Select(item => item.Path));
+        Assert.Equal(["senses"], dry.Incomplete.First[0].Missing!);
+        Assert.True(ProjectionJson.ToUtf8Bytes(dry).Length <= RecordImportPaging.SummaryBytes);
+        Assert.Equal(4, staged.Value.Incomplete!.Count);
+        Assert.Equal(4, shown.RecordImportIncomplete!.Count);
+    }
+
+    [Fact]
     public void ANewVariantOfANewMainEntryInAnotherFileAppliesAndReadsBackAsTheFiles()
     {
         var seed = Seeded();

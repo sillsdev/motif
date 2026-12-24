@@ -306,6 +306,10 @@
           "description": "Summary only: refusals per code.",
           "$ref": "#/$defs/Tally"
         },
+        "incomplete": {
+          "description": "The new records that would be made without part of their file; absent when there is none.",
+          "$ref": "#/$defs/Incomplete"
+        },
         "alreadyApplied": {
           "description": "True for an update file whose edits an applied Proposal made from this same file text already made; baseVerdict is then unchanged.",
           "type": "boolean"
@@ -532,6 +536,52 @@
               "complexForms": {
                 "type": "integer",
                 "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "Incomplete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "count",
+        "first"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "first": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "refused"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "record": {
+                "type": "string"
+              },
+              "refused": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "missing": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "string"
+                }
               }
             }
           }

@@ -218,6 +218,11 @@ public sealed record ProposalDetailProjection(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? RecordImportRefused { get; init; }
 
+    /// <summary>The new records of a record import that will be made without part of their file; null when there is none. The
+    /// missing fields are not kept with the Proposal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RecordImportIncomplete? RecordImportIncomplete { get; init; }
+
     /// <summary>
     /// The record files of a record import, one row each, when <c>show</c> was asked to group by record; null otherwise.
     /// Then <see cref="Operations"/> is empty and <see cref="OperationTotal"/> counts the operations the rows stand for.
