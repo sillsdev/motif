@@ -52,6 +52,11 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
             "echo \"$2\" >> \"" + _folder + "/batched.txt\"\ncat \"$2\" > \"" + _folder + "/parsed.txt\"\n" +
             "if [ -e \"" + _folder + "/warn-batch\" ]; then echo \"warning: Writing-system data for FieldWorks project 'proj' could not be read.\" >&2; fi\n" +
             "words=\"$3\"\nwhile [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n" +
+            // The failures a parse meets, in memory or on disk, each after a partial line.
+            "case \"$out\" in */memory/*) at=memory;; *) at=disk;; esac\n" +
+            "if [ -e \"" + _folder + "/$at-full\" ]; then printf partial >> \"$out\"; echo 'Error: No space left on device (os error 28)' >&2; exit 1; fi\n" +
+            "if [ -e \"" + _folder + "/$at-killed\" ]; then printf partial >> \"$out\"; kill -9 $$; fi\n" +
+            "if [ -e \"" + _folder + "/$at-refuses\" ]; then echo 'bad grammar' >&2; exit 1; fi\n" +
             "while read -r w; do\n" +
             "  printf '{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"%s\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\\n' \"$w\" >> \"$out\"\n" +
             "done < \"$words\"\n");
@@ -379,6 +384,7 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         Project();
         var memory = Path.Combine(_folder, "memory");
         using var lent = RamScratch.Use(memory);
+        using var ceiling = Ceiling("8GiB");
         var builder = new PanGlossIndexBuilder(FakeParser(), Limits);
         using var prepared = builder.Prepare(Fwdata, Cache, default);
         var analyses = builder.Build(prepared.Path, ["tikas"], null, default);
@@ -387,6 +393,69 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
         Assert.False(Directory.Exists(Path.GetDirectoryName(analyses)));
         Assert.False(File.Exists(Path.GetDirectoryName(analyses) + ScratchCopies.OwnerSuffix));
     }
+
+    private static IDisposable Ceiling(string limit) => MotifSettings.Push((MotifSettings.ParserMemoryLimit, limit));
+
+    private string Memory => Path.Combine(_folder, "memory");
+
+    private (ParseIndexAt Answer, List<string> Notices) QueryInMemory(string ceiling, params string[] failures)
+    {
+        Project();
+        foreach (var failure in failures) File.WriteAllText(Path.Combine(_folder, failure), "");
+        using var lent = RamScratch.Use(Memory);
+        using var limit = Ceiling(ceiling);
+        var notices = new List<string>();
+        var answer = RealizesParseIndexCache.GetOrBuild(Cache, Fwdata, ["tikas"], new PanGlossIndexBuilder(FakeParser(), Limits), notices.Add, default);
+        return (answer, notices);
+    }
+
+    private void AssertNoParseFilesStayInMemory() =>
+        Assert.Empty(Directory.Exists(Memory) ? Directory.GetFiles(Memory, "analyses.jsonl", SearchOption.AllDirectories) : []);
+
+    [RequiresNonWindowsTheory]
+    [InlineData("memory-full", "Memory ran out of room")]
+    [InlineData("memory-killed", "The parser was stopped for memory")]
+    public void AParseThatMemoryCannotHoldIsRunOnceMoreOnDiskAndSaysWhy(string failure, string why)
+    {
+        var (answer, notices) = QueryInMemory("8GiB", failure);
+        Assert.Equal(IndexedStatus.Ok, answer.Index.Get("tikas")!.Status);
+        Assert.Equal(2, Runs("batch"));
+        Assert.Contains($"{why} while the parse files were held in memory, so the parse starts again on disk.", notices);
+        AssertNoParseFilesStayInMemory();
+        // The stored index holds the second run's answers alone.
+        Assert.Equal(answer.Index.Get("tikas")!.Status, Query().Index.Get("tikas")!.Status);
+        Assert.Equal(2, Runs("batch"));
+    }
+
+    [RequiresNonWindowsTheory]
+    [InlineData("memory-full", "disk-full")]
+    [InlineData("memory-killed", "disk-killed")]
+    public void AParseThatFailsOnDiskTooFailsAfterTwoRuns(string first, string second)
+    {
+        Assert.ThrowsAny<Exception>(() => QueryInMemory("8GiB", first, second));
+        Assert.Equal(2, Runs("batch"));
+        AssertNoParseFilesStayInMemory();
+        Assert.False(Directory.Exists(Cache) && Directory.EnumerateFiles(Cache, "*.gz", SearchOption.AllDirectories).Any());
+    }
+
+    [RequiresNonWindowsFact]
+    public void AnyOtherFailureOfAParseInMemoryIsNotRunAgain()
+    {
+        Assert.ThrowsAny<Exception>(() => QueryInMemory("8GiB", "memory-refuses"));
+        Assert.Equal(1, Runs("batch"));
+    }
+
+    [RequiresNonWindowsFact]
+    public void AParserMemoryCeilingWithNoRoomForItsFilesKeepsTheParseOnDisk()
+    {
+        var (_, notices) = QueryInMemory("3GiB", "memory-full");
+        Assert.Equal(1, Runs("batch"));
+        Assert.DoesNotContain(notices, notice => notice.Contains("starts again", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AKillAtTheParsersMemoryCeilingIsAShortageOfMemory() =>
+        Assert.NotNull(PanGlossIndexBuilder.MemoryShortage(new PanGlossOutcome.MemoryLimit(new PanGlossMemoryKill(4UL << 30, null))));
 
     [RequiresNonWindowsFact]
     public void ASecondWordListOfAnUnchangedProjectParsesACopyOfTheProjectAndExportsNothing()

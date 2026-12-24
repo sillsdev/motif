@@ -1,4 +1,5 @@
 using SIL.Motif.Host.Platform;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics;
@@ -8,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -19,7 +21,11 @@ using SIL.Motif.Host.Timing;
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>The parse index could not be built: <c>pangloss batch</c> failed, or what it wrote is malformed.</summary>
-internal sealed class RealizesIndexException(string message) : Exception(message);
+internal sealed class RealizesIndexException(string message) : Exception(message)
+{
+    /// <summary>Why a parse whose files were in memory may yet finish on disk, or null when disk would not help.</summary>
+    public string? MemoryShortage { get; init; }
+}
 
 /// <summary>How the grammar answered one word of the index.</summary>
 internal enum IndexedStatus
@@ -417,7 +423,15 @@ internal sealed class RealizesParseIndex
     {
         using var zip = new GZipStream(destination, CompressionLevel.Fastest, leaveOpen: true);
         zip.Write(Encoding.UTF8.GetBytes(Header + "\n"));
-        using var json = new Utf8JsonWriter(zip);
+        // Flushing a writer over the gzip stream would end a block at every word, so it writes to a buffer.
+        var buffer = new ArrayBufferWriter<byte>();
+        using var json = new Utf8JsonWriter(buffer);
+        void Drain()
+        {
+            json.Flush();
+            zip.Write(buffer.WrittenSpan);
+            buffer.ResetWrittenCount();
+        }
         foreach (var (word, entry) in Words)
         {
             json.Reset();
@@ -468,13 +482,15 @@ internal sealed class RealizesParseIndex
                 }
                 json.WriteEndArray();
                 json.WriteEndObject();
-                if (json.BytesPending > 1 << 16) json.Flush();
+                if (json.BytesPending > 1 << 16) Drain();
             }
             json.WriteEndArray();
             json.WriteEndObject();
             json.Flush();
-            zip.WriteByte((byte)'\n');
+            buffer.Write("\n"u8);
+            if (buffer.WrittenCount > 1 << 16) Drain();
         }
+        Drain();
     }
 
     private static IndexedAnalysis ReadStored(JsonElement analysis, IndexPool pool)
@@ -621,7 +637,7 @@ internal interface IRealizesIndexBuilder
 
     /// <summary>
     /// Fixes the grammar one query parses: its <see cref="PreparedGrammar.Digest"/> names what the parser reads (never the texts or anything else
-    /// in the project) and <see cref="PreparedGrammar.Path"/> holds the very bytes that digest stands for, which <see cref="Build"/> must be given.
+    /// in the project) and <see cref="PreparedGrammar.Path"/> holds the very bytes that digest stands for, which a build must be given.
     /// <paramref name="cacheRoot"/> is the index cache, where a builder may remember digests.
     /// A builder with no parser to ask (a test's recording) answers with the digest of the file's bytes and its writing system store, and the file itself.
     /// </summary>
@@ -642,6 +658,10 @@ internal interface IRealizesIndexBuilder
     /// <paramref name="progress"/> hears (words done, words total) while the parse runs, for a builder that can tell.
     /// </summary>
     string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken);
+
+    /// <summary>The same parse, telling <paramref name="notice"/> when it starts again.</summary>
+    string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, Action<string> notice,
+        CancellationToken cancellationToken) => Build(grammarPath, words, progress, cancellationToken);
 }
 
 /// <summary>The real builder: one <c>pangloss batch</c> child process with a few threads, under the given parse limits.</summary>
@@ -861,7 +881,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         catch (FileNotFoundException missing) { throw new RealizesIndexException(missing.Message); }
         if (outcome is PanGlossOutcome.Completed completed) return completed;
         if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
-        throw new RealizesIndexException(RefusalText(request, product, outcome));
+        throw new RealizesIndexException(RefusalText(request, product, outcome)) { MemoryShortage = MemoryShortage(outcome) };
     }
 
     /// <summary>What the index says about a parser run that did not complete.</summary>
@@ -883,24 +903,75 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         };
     }
 
-    public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+    public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+        Build(grammarPath, words, progress, _ => { }, cancellationToken);
+
+    /// <summary>
+    /// Parses in memory where there is room. A parse that memory could not hold is discarded whole and run once more on disk.
+    /// </summary>
+    public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, Action<string> notice,
+        CancellationToken cancellationToken)
     {
         RequireBatchVersion();
-        var analyses = RunBatch(grammarPath, words, limits.Work, limits.TimeoutMs, progress, cancellationToken);
-        if (limits.SecondPass is not { } second) return analyses;
-        // As a Trial does, the stopped words are parsed again under the second pass's limits.
+        if (TryMemoryFolder(words.Count) is { } memory)
+        {
+            try { return BuildIn(memory, grammarPath, words, progress, cancellationToken); }
+            catch (Exception exception) when (ShortageOf(exception) is { } why)
+            {
+                notice($"{why} while the parse files were held in memory, so the parse starts again on disk.");
+            }
+        }
+        return BuildIn(DiskFolder(), grammarPath, words, progress, cancellationToken);
+    }
+
+    // Both passes in one folder, which a failure removes with everything the parser wrote there.
+    private string BuildIn(string folder, string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress,
+        CancellationToken cancellationToken)
+    {
+        var analyses = Path.Combine(folder, "analyses.jsonl");
+        var kept = false;
         try
         {
-            var stopped = StoppedWords(analyses);
-            if (stopped.Count > 0)
-                RunBatch(grammarPath, stopped, second.Work, second.TimeoutMs, null, cancellationToken, SecondPassFolder(analyses));
+            RunBatch(grammarPath, words, limits.Work, limits.TimeoutMs, progress, folder, cancellationToken);
+            // As a Trial does, the stopped words are parsed again under the second pass's limits.
+            if (limits.SecondPass is { } second && StoppedWords(analyses) is { Count: > 0 } stopped)
+                RunBatch(grammarPath, stopped, second.Work, second.TimeoutMs, null,
+                    Directory.CreateDirectory(SecondPassFolder(analyses)).FullName, cancellationToken);
+            kept = true;
             return analyses;
         }
-        catch
+        finally
         {
-            DiscardBatch(analyses);
-            throw;
+            if (!kept) DiscardBatch(analyses);
         }
+    }
+
+    private static string? ShortageOf(Exception exception) => exception switch
+    {
+        RealizesIndexException failed => failed.MemoryShortage,
+        IOException full when NoRoom(full.Message) => MemoryFilled,
+        _ => null,
+    };
+
+    private const string MemoryFilled = "Memory ran out of room";
+
+    private static bool NoRoom(string words) =>
+        PanGlossOutcome.RanOutOfRoom(words) || words.Contains("No space left on device", StringComparison.Ordinal);
+
+    // Files in memory count against the parser's ceiling, and the system ends a process for memory by SIGKILL.
+    internal static string? MemoryShortage(PanGlossOutcome outcome)
+    {
+        const string Stopped = "The parser was stopped for memory";
+        return outcome switch
+        {
+            PanGlossOutcome.MemoryLimit => Stopped,
+            PanGlossOutcome.Refused { TerminationSignal: 9 } => Stopped,
+            PanGlossOutcome.Refused { FailureCategory: JobFailureCategory.OutOfMemory } => Stopped,
+            PanGlossOutcome.Refused refused when NoRoom(refused.StandardError) || NoRoom(refused.StandardOutput) => MemoryFilled,
+            PanGlossOutcome.Unavailable unstaged when NoRoom(unstaged.Detail) => MemoryFilled,
+            PanGlossOutcome.Incomplete unfinished when NoRoom(unfinished.Detail) => MemoryFilled,
+            _ => null,
+        };
     }
 
     /// <summary>The words an <c>--analyses</c> file answers as capped or timed out.</summary>
@@ -916,10 +987,9 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         return stopped;
     }
 
-    private string RunBatch(string grammarPath, IReadOnlyList<string> words, ParserWorkLimit work, int? wordTimeoutMs, Action<int, int>? progress,
-        CancellationToken cancellationToken, string? within = null)
+    private void RunBatch(string grammarPath, IReadOnlyList<string> words, ParserWorkLimit work, int? wordTimeoutMs, Action<int, int>? progress,
+        string folder, CancellationToken cancellationToken)
     {
-        var folder = within is null ? NewBatchFolder(words.Count) : Directory.CreateDirectory(within).FullName;
         var analyses = Path.Combine(folder, "analyses.jsonl");
         using var watching = new CancellationTokenSource();
         Task? watcher = null;
@@ -936,7 +1006,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             OnDispatched = progress is null ? null
                 : (_, _) => watcher = ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
         };
-        var kept = false;
         try
         {
             var parsed = Run(batch, "realizes-batch", "analyses", Timeout.InfiniteTimeSpan, cancellationToken);
@@ -944,33 +1013,39 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             if (!Path.GetExtension(grammarPath).Equals(".json", StringComparison.OrdinalIgnoreCase) && parsed.ReadInPart &&
                 !_readInPart.Contains(grammarPath))
                 throw new RealizesIndexException("pangloss batch could not read the project's writing systems, so its answers are not kept.");
-            kept = true;
-            return analyses;
         }
         finally
         {
             watching.Cancel();
             watcher?.GetAwaiter().GetResult();
-            if (!kept) DiscardBatch(analyses);
         }
     }
 
     // The folders lent in memory, each held until its batch is discarded.
     private static readonly ConcurrentDictionary<string, ScratchFolder> InMemory = new(HostPaths.Comparer);
 
-    // In memory where there is room, as a parse's files are read once and deleted; else under the temp folder.
-    private static string NewBatchFolder(int words)
+    // The least parser memory ceiling that leaves the parser room for its files beside itself.
+    private const ulong CeilingForMemoryFiles = 4UL << 30;
+
+    // In memory, as a parse's files are read once and deleted; null where they belong on disk.
+    private static string? TryMemoryFolder(int words)
     {
-        if (RamScratch.TryLendForBatch(words) is { } lent)
-        {
-            InMemory[lent.Path] = lent;
-            return lent.Path;
-        }
         SweepAbandoned(MachineScope.TempRoot);
-        return Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            if (PanGlossMemoryLimit.FromEnvironment() is { } ceiling && ceiling < CeilingForMemoryFiles) return null;
+        }
+        // An unreadable setting keeps the files on disk.
+        catch (PanGlossMemoryLimitSettingException) { return null; }
+        if (RamScratch.TryLendForBatch(words) is not { } lent) return null;
+        InMemory[lent.Path] = lent;
+        return lent.Path;
     }
 
-    /// <summary>Deletes the folder around an analyses file <see cref="Build"/> returned.</summary>
+    private static string DiskFolder() =>
+        Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+
+    /// <summary>Deletes the folder around an analyses file a build returned.</summary>
     internal static void DiscardBatch(string analysesPath)
     {
         var folder = Path.GetDirectoryName(analysesPath)!;
@@ -1253,7 +1328,7 @@ internal static class RealizesParseIndexCache
             notice(grammar.Note!);
             if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false) with { Note = grammar.Note };
             if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
-            var parsed = builder.Build(grammar.Path, words, null, cancellationToken);
+            var parsed = builder.Build(grammar.Path, words, null, notice, cancellationToken);
             try
             {
                 using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
@@ -1309,7 +1384,7 @@ internal static class RealizesParseIndexCache
             notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
             var buildClock = Stopwatch.StartNew();
             // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
-            var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
             try
             {
@@ -1385,7 +1460,7 @@ internal static class RealizesParseIndexCache
             var again = TimedOutUnderShorterNet(path, current, builder);
             if (again.Count == 0) return current;
             notice($"parsing again the {again.Count} word types that timed out under a shorter time limit");
-            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             try
             {
                 grammar.RequireUnchanged();
@@ -1419,7 +1494,7 @@ internal static class RealizesParseIndexCache
             var again = TransientWords(current, timedOut, !Retried(path));
             if (again.Count == 0) return current;
             notice($"parsing again the {again.Count} word types of the parse index that got no answer or timed out");
-            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             try
             {
                 grammar.RequireUnchanged();
