@@ -171,6 +171,38 @@ public sealed class UserDataSweepTests : IDisposable
         Assert.False(File.Exists(stale + ".owner"));
     }
 
+    // A store moved away by an upgrade or restore that stopped, or that is running now, is not a deleted store.
+    [Theory]
+    [InlineData(".rebuilding")]
+    [InlineData(".upgrading")]
+    [InlineData("backups")]
+    public void AStoreStoppedPartwayKeepsItsRunSourceAndBaselineFromEverySweep(string evidence)
+    {
+        AddLiveProject("live", "run-referenced-0001");
+        var folder = Path.Combine(_root, "stopped");
+        var store = Path.Combine(folder, "s.motif.db");
+        Directory.CreateDirectory(folder);
+        _registry.Record("stopped", Path.Combine(folder, "s.fwdata"), Now.AddDays(-2));
+        if (evidence == "backups") Directory.CreateDirectory(Path.Combine(folder, "s.motif-backups"));
+        else File.WriteAllText(store + evidence, "not yet in place");
+        var run = OwnedRun("run-stopped-owner-0009", 30, store);
+        var digest = new string('f', 64);
+        var (source, _) = NewSource(Path.Combine(Data, "assessment-sources"), digest, ".fwdata", "wanted");
+        EntryOwners.Record(Data, "assessment-sources", digest, store);
+        var baseline = Path.Combine(Data, "baselines", digest);
+        Directory.CreateDirectory(baseline);
+        File.WriteAllText(Path.Combine(baseline, "bundle"), "wanted");
+        EntryOwners.Record(Data, "baselines", digest, store);
+        Age(baseline, 30);
+
+        new UserDataSweep(Data, _registry, new SteppedClock(DateTimeOffset.UtcNow.AddDays(30))).SweepOrphans();
+        Sweep(new UserDataSweepOptions { MinimumAge = TimeSpan.FromDays(1) });
+
+        Assert.True(Directory.Exists(run), "run");
+        Assert.True(File.Exists(source), "source");
+        Assert.True(Directory.Exists(baseline), "baseline");
+    }
+
     private string OwnedRun(string name, int ageDays, string ownerStore)
     {
         var run = Run(name, ageDays);

@@ -545,7 +545,8 @@ public sealed class UserDataSweep
             if (File.Exists(store) || Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
             {
                 if (!_dryRun && File.Exists(marker)) File.Delete(marker);
-                if (File.Exists(store)) liveStores[MachineScope.FullPath(store)] = false;
+                if (File.Exists(store) || MotifDatabase.StoppedPartway(store))
+                    liveStores[MachineScope.FullPath(store)] = false;
                 continue;
             }
             // The grace runs from the first sweep that saw the folder missing, not from the project's last use.
@@ -798,7 +799,7 @@ public sealed class UserDataSweep
         foreach (var project in _projects.List())
         {
             var store = MachineScope.FullPath(Path.ChangeExtension(project.FullFwDataPath, ".motif.db"));
-            if (File.Exists(store)) currentStores.Add(store);
+            if (File.Exists(store) || MotifDatabase.StoppedPartway(store)) currentStores.Add(store);
             else if (missingProjectStores is null && !Directory.Exists(Path.GetDirectoryName(project.FullFwDataPath)))
                 missing.Add(store);
         }
@@ -863,6 +864,8 @@ public sealed class UserDataSweep
         foreach (var owner in owners)
         {
             if (!TryFullPath(owner, out var ownerPath)) return "markerInvalid";
+            // A stopped upgrade or restore has no store to read, and what it names is still wanted.
+            if (MotifDatabase.StoppedPartway(ownerPath)) return "ownerStoreUnreadable";
             if (accounting.MissingProjectStores.Contains(ownerPath)) return "projectFolderMissing";
             if (accounting.UnreadableStores.Contains(ownerPath)) return "ownerStoreUnreadable";
             if (!accounting.ReadableStores.Contains(ownerPath) && Probe(ownerPath) != Presence.Absent)
