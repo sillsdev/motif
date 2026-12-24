@@ -42,7 +42,12 @@ public sealed record BacklogRollup(int Total, int Done, int Answered, int Droppe
 /// <param name="TrialGate">For an applied Proposal, its Trial report's gate at Apply, or null.</param>
 public sealed record BacklogProposalItem(
     string Id, string? Name, string? Label, string State, string Status, TrialStanding? Trial, string? TrialJobId,
-    DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode, string? TrialGate);
+    DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode, string? TrialGate)
+{
+    /// <summary>Whether the Trial fields above came from the Proposal's Receipt at Apply rather than a live Trial job.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TrialFromReceipt { get; init; }
+}
 
 /// <summary>One Backlog item as a front end shows it, with its state read from its linked Proposals.</summary>
 /// <param name="Id">The permanent id, <c>BI-n</c>; never reused.</param>

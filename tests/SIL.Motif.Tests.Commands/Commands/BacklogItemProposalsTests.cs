@@ -157,6 +157,65 @@ public sealed class BacklogItemProposalsTests : IDisposable
         Assert.Equal("autonomous", proposal.AppliedMode);
     }
 
+    [Fact]
+    public void AReceiptTrialWinsOverALaterTrialAndSurvivesReportRemoval()
+    {
+        Add("Plural -ti");
+        var saved = _fixture.SaveProposal();
+        _fixture.CreateJob(saved.Json, "2026-12-24T11:00:00Z", "later-trial", []);
+        Resolve("BI-1", saved.Id.Value);
+        new ProposalRepository(_fixture.Database).SetStatus(saved.Id, "applied", null);
+        using (var connection = _fixture.Database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc)
+                VALUES ('r1', $id, $digest, '{"firstTrialUtc":"2026-12-24T09:00:00Z","trial":{"JobId":"apply-trial","Standing":"Current","Reason":null,"Gate":"green","CompletedUtc":"2026-12-24T09:30:00+00:00"},"AppliedLogEntry":{"User":"","TimestampUtc":"20261224T094500Z","Mode":"autonomous"}}', '2026-12-24T09:45:00Z');
+                DELETE FROM ReviewReports;
+                """;
+            command.Parameters.AddWithValue("$id", saved.Id.Value);
+            command.Parameters.AddWithValue("$digest", saved.Digest);
+            command.ExecuteNonQuery();
+        }
+
+        var proposal = Only(Show("BI-1"));
+
+        Assert.True(proposal.TrialFromReceipt);
+        Assert.Equal("apply-trial", proposal.TrialJobId);
+        Assert.Equal(TrialStandingKind.Current, proposal.Trial!.Kind);
+        Assert.Null(proposal.Trial.Reason);
+        Assert.Equal("green", proposal.TrialGate);
+        Assert.Equal(new DateTimeOffset(2026, 12, 24, 9, 30, 0, TimeSpan.Zero), proposal.TrialCompletedUtc);
+    }
+
+    [Fact]
+    public void AnAppliedProposalWithoutATrialShowsNotTriedAndNoReceiptTrial()
+    {
+        Add("Guide note");
+        var saved = _fixture.SaveProposal();
+        Resolve("BI-1", saved.Id.Value);
+        new ProposalRepository(_fixture.Database).SetStatus(saved.Id, "applied", null);
+        using (var connection = _fixture.Database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = """
+                INSERT INTO Receipts (ReceiptId, ProposalId, IntentDigest, ReceiptJson, RecordedUtc)
+                VALUES ('r1', $id, $digest, '{"AppliedLogEntry":{"User":"","TimestampUtc":"20261224T094500Z","Mode":"autonomous"}}', '2026-12-24T09:45:00Z');
+                """;
+            command.Parameters.AddWithValue("$id", saved.Id.Value);
+            command.Parameters.AddWithValue("$digest", saved.Digest);
+            command.ExecuteNonQuery();
+        }
+
+        var proposal = Only(Show("BI-1"));
+
+        Assert.False(proposal.TrialFromReceipt);
+        Assert.Equal(TrialStandingKind.NotTried, proposal.Trial!.Kind);
+        Assert.Null(proposal.TrialJobId);
+        Assert.Null(proposal.TrialGate);
+        Assert.Null(proposal.TrialCompletedUtc);
+    }
+
     [Theory]
     [InlineData("rejected")]
     [InlineData("withdrawn")]

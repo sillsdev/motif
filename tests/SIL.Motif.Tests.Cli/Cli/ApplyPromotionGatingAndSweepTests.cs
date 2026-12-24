@@ -488,6 +488,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     [Fact]
     public void BacklogShowStillSaysHowAnAppliedProposalWasTriedAndWhoAppliedIt()
     {
+        using var parser = SIL.Motif.Contract.Settings.AmbientEnvironment.Push(new Dictionary<string, string?>
+            { [PanGlossExecutable.PathVariable] = FakeParser.ExecutablePath });
         WriteGateConfiguration();
         var proposalId = FinalizeAndTrial("backlog-after-apply", "backlog after apply gloss");
         RecordAssessment(proposalId, GetRecord(proposalId).IntentDigest!, "Correctness", ("alpha", true));
@@ -497,7 +499,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
             TestActors.Person).Succeeded);
         var before = Assert.Single(BacklogCommands.Show(new ShowBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1"))
             .Value!.Item.Proposals!).Trial;
-        Assert.True(ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person)).Succeeded);
+        var applied = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
 
         var shown = BacklogCommands.Show(new ShowBacklogItemRequest(_fwDataPath, ProductVersion, "BI-1"));
 
@@ -507,6 +510,17 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.NotNull(proposal.TrialJobId);
         Assert.NotNull(proposal.TrialCompletedUtc);
         Assert.Equal("green", proposal.TrialGate);
+        Assert.True(proposal.TrialFromReceipt);
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        using (var connection = database.OpenConnection())
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT json_extract(ReceiptJson, '$.trial') FROM Receipts WHERE ProposalId = $id;";
+            command.Parameters.AddWithValue("$id", proposalId);
+            using var stored = System.Text.Json.JsonDocument.Parse((string)command.ExecuteScalar()!);
+            Assert.Equal(["JobId", "Standing", "Reason", "Gate", "CompletedUtc"],
+                stored.RootElement.EnumerateObject().Select(property => property.Name).ToArray());
+        }
         var text = global::SIL.Motif.Cli.Rendering.BacklogRenderer.RenderItem(shown.Value);
         Assert.Contains($"Trial when applied: Current, gate green, finished ", text, StringComparison.Ordinal);
         Assert.Matches(@" applied by (a person|\S.* \(person\)) at \d{4}-\d\d-\d\d \d\d:\d\d UTC", text);
