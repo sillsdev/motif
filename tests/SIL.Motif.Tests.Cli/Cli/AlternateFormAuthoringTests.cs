@@ -2,6 +2,7 @@ using SIL.Motif.Host;
 using System;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.Motif.Cli;
 using SIL.Motif.Contract.Ids;
@@ -44,14 +45,10 @@ public sealed class AlternateFormAuthoringTests(PristineProjectFixture pristine)
             "--intent", intent, "--json");
 
         Assert.True(composed.ExitCode == 0, composed.Error);
-        var createLine = Assert.Single(composed.Output.Split(Environment.NewLine,
-            StringSplitOptions.RemoveEmptyEntries), line =>
-            line.Contains("(lexical/lexEntry/createAlternateForms)", StringComparison.Ordinal));
-        var marker = ") creates ";
-        var markerIndex = createLine.IndexOf(marker, StringComparison.Ordinal);
-        Assert.True(markerIndex >= 0, createLine);
-        var createdId = createLine[(markerIndex + marker.Length)..].Trim();
-        Assert.True(CanonicalId.TryParse(createdId, out _), $"Expected a canonical created id in: {createLine}");
+        var created = Assert.Single(JsonNode.Parse(composed.Output)!["operations"]!.AsArray(), operation =>
+            operation!["kind"]!.GetValue<string>() == "lexical/lexEntry/createAlternateForms");
+        var createdId = created!["entityId"]!.GetValue<string>();
+        Assert.True(CanonicalId.TryParse(createdId, out _), $"Expected a canonical created id in: {composed.Output}");
     }
 
     public void Dispose()

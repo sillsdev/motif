@@ -79,7 +79,7 @@ public static class TrialGateEvaluation
     public static string AlsoHolds(string? reason, string kind, string detail) =>
         reason is null ? HoldList + kind + ". " + detail
         : reason.StartsWith(HoldList, StringComparison.Ordinal) ? HoldList + kind + "; " + reason[HoldList.Length..] + " " + detail
-        : reason + " " + detail;
+        : reason + " Also holds: " + kind + ". " + detail;
 
     // Every kind of hold the report has, not only the one whose remedy the reason gives.
     private static IEnumerable<string> Holds(AvailableTrialResult result, GateWords words, TrialGate gate)
