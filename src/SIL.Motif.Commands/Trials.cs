@@ -144,11 +144,15 @@ public static class Trials
         }
     }
 
-    private static AssessmentRecord? MergeBefore(MotifDatabase database, AssessmentRecord after,
+    internal static AssessmentRecord? MergeBefore(MotifDatabase database, AssessmentRecord after,
         IReadOnlyList<string>? baselineAssessmentIds, Func<string, AssessmentRecord> read) =>
         Assess.BeforeEvidenceMerge.Merge(
-            (baselineAssessmentIds ?? []).Select(read)
-                .Where(record => record.Kind == AssessmentKinds.Coverage && record.Assessor == after.Assessor &&
+            (baselineAssessmentIds ?? [])
+                // A header names the Kind without reading a word; a missing id still reaches the read, which refuses it.
+                .Where(id => new AssessmentRepository(database).GetHeader(id) is not { } header ||
+                    header.Kind == AssessmentKinds.Coverage)
+                .Select(read)
+                .Where(record => record.Assessor == after.Assessor &&
                     Assess.BeforeAssessmentReuse.MatchesBaseline(database, record, after))
                 .ToArray(), after);
 
