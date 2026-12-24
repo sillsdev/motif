@@ -71,23 +71,29 @@ public static class TrialReviewReads
         });
     }
 
-    // A word verdict that is not green already fails a script, so only a green one changes.
+    // Only a green verdict changes state; the others already fail a script.
     private static TrialGate? Gated(TrialGate? gate, DroppedGrammar dropped)
     {
-        if (gate is not { State: TrialGateState.Green } || dropped.IsClean) return gate;
-        return dropped.Introduced.Count > 0
-            ? gate with
+        if (gate is null || dropped.IsClean) return gate;
+        var found = dropped.Introduced.Count > 0;
+        var code = found ? RefusalCodes.ApplyDroppedGrammar : RefusalCodes.ApplyNotReady;
+        var kind = found
+            ? $"{dropped.Introduced.Count + dropped.OmittedFindings} dropped grammar finding(s) (report.droppedGrammar)"
+            : "1 grammar that was not checked (report.droppedGrammar)";
+        if (gate.State != TrialGateState.Green)
+            return gate with
             {
-                State = TrialGateState.DroppedGrammar,
-                Reason = $"Apply will refuse this Proposal ({RefusalCodes.ApplyDroppedGrammar}): " +
-                    $"{Readiness.DescribeDroppedGrammar(dropped, brief: true)}. The word results are separate and unchanged by this.",
-            }
-            : gate with
-            {
-                State = TrialGateState.Unmeasured,
-                Reason = $"Apply will refuse this Proposal ({RefusalCodes.ApplyNotReady}): " +
-                    Readiness.DescribeUncheckedGrammar(dropped) + ".",
+                Reason = TrialGateEvaluation.AlsoHolds(gate.Reason, kind, $"Apply will also refuse this Proposal ({code})."),
             };
+        var detail = found
+            ? $"Apply will refuse this Proposal ({code}): " +
+              $"{Readiness.DescribeDroppedGrammar(dropped, brief: true)}. The word results are separate and unchanged by this."
+            : $"Apply will refuse this Proposal ({code}): " + Readiness.DescribeUncheckedGrammar(dropped) + ".";
+        return gate with
+        {
+            State = found ? TrialGateState.DroppedGrammar : TrialGateState.Unmeasured,
+            Reason = TrialGateEvaluation.AlsoHolds(null, kind, detail),
+        };
     }
 
     /// <summary>The outcome of a read when the project has no Motif store yet.</summary>
