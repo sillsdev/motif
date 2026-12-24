@@ -340,6 +340,21 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnEntryLinkMatchesAStoredReadingThatCarriesOnlyItsAllomorphGuid()
+    {
+        using var cache = pristine.NewScratch();
+        var (_, entry, process) = SeedGrammar(cache);
+        AddRecord(cache, "GDR-18", "Allomorph selection", Heading("Examples"),
+            [Cite("mang-", entry.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit")]);
+        var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([process.Guid])));
+
+        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
+        Assert.Equal(["palit"], finding.Subjects);
+    }
+
+    [Fact]
     public void ASenseLinkIsAClaimOnTheSenseOrItsEntry()
     {
         using var cache = pristine.NewScratch();
