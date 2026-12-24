@@ -45,18 +45,12 @@ public sealed record WaitForParsimonyCandidateRequest(string FwDataPath, string 
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
 /// <param name="JobId">The queued job whose result to read.</param>
 /// <param name="Timeout">The maximum wait for this call; the job continues after the wait ends.</param>
+/// <param name="Out">The file to write every finding to; null returns the answer cut to the read budget.</param>
+/// <param name="Force">Whether <paramref name="Out"/> may replace a file.</param>
 public sealed record WaitForParsimonyReportRequest(
-    string FwDataPath, string ProductVersion, string JobId, TimeSpan Timeout);
+    string FwDataPath, string ProductVersion, string JobId, TimeSpan Timeout, string? Out = null, bool Force = false);
 
-/// <summary>Selects one retained Parsimony report.</summary>
-/// <param name="FwDataPath">The recorded project path.</param>
-/// <param name="ProductVersion">The Motif product version writing the store.</param>
-/// <param name="ReportId">The exact stored Parsimony report identity.</param>
-/// <param name="Out">A file to write the whole report to; the answer is then its header and receipt. Without it a report over the read budget is cut to its header, counts and the first findings that fit, with a next step.</param>
-/// <param name="Force">Whether out may replace an existing file.</param>
-public sealed record ShowParsimonyReportRequest(string FwDataPath, string ProductVersion, string ReportId, string? Out = null, bool Force = false);
-
-/// <summary>Selects the newest retained Parsimony report.</summary>
+/// <summary>Selects the project whose newest retained Report set is wanted.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
 public sealed record ReadLatestParsimonyReportRequest(string FwDataPath, string ProductVersion);
@@ -152,7 +146,7 @@ public sealed record ListParsimonyMeasuresRequest(string FwDataPath, string Prod
 /// <param name="FwDataPath">The recorded project path.</param>
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
 /// <param name="Query">The declared named Parsimony view and its filters.</param>
-public sealed record ReadParsimonyViewRequest(
+internal sealed record ReadParsimonyViewRequest(
     string FwDataPath,
     string ProductVersion,
     ParsimonyNamedViewRequest Query);
@@ -162,8 +156,10 @@ public sealed record ReadParsimonyViewRequest(
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
 /// <param name="JobId">The queued job whose Reports to read.</param>
 /// <param name="Timeout">The maximum wait for this call; the job continues after the wait ends.</param>
+/// <param name="Out">The file to write every finding to; null returns the answer cut to the read budget.</param>
+/// <param name="Force">Whether <paramref name="Out"/> may replace a file.</param>
 public sealed record WaitForParsimonyReportSetRequest(
-    string FwDataPath, string ProductVersion, string JobId, TimeSpan Timeout);
+    string FwDataPath, string ProductVersion, string JobId, TimeSpan Timeout, string? Out = null, bool Force = false);
 
 /// <summary>Reads whether Parsimony has measured one Proposal's candidate.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>

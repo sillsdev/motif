@@ -1842,7 +1842,7 @@ public sealed class McpRoundTripTests(
         var resource = await session.Client.ReadResourceAsync("motif://parsimony/measures");
         // The resource is the whole catalog; the tool pages it.
         var whole = new SIL.Motif.Contract.Parsimony.ParsimonyMeasureCatalogResponse(SIL.Motif.Contract.Parsimony.MeasureCatalog.MeasureSetVersion,
-            SIL.Motif.Contract.Parsimony.MeasureCatalog.All, SIL.Motif.Contract.Parsimony.ParsimonyViewCatalog.All);
+            SIL.Motif.Contract.Parsimony.MeasureCatalog.All);
         Assert.Equal(ProjectionJson.Serialize(whole), Assert.IsType<TextResourceContents>(
             Assert.Single(resource.Contents)).Text);
 
@@ -1857,23 +1857,15 @@ public sealed class McpRoundTripTests(
                 : await session.CallAsync("motif_parsimony_measures", ("limit", 3), ("cursor", cursor));
             var result = page.GetProperty("result");
             Assert.Equal(whole.Measures.Count, result.GetProperty("measuresTotal").GetInt32());
-            Assert.Equal(whole.Views.Count, result.GetProperty("viewsTotal").GetInt32());
             seen.AddRange(result.GetProperty("measures").EnumerateArray().Select(row => row.GetProperty("id").GetString()!));
-            seen.AddRange(result.GetProperty("views").EnumerateArray().Select(row => "view:" + row.GetProperty("code").GetString()));
             cursor = result.TryGetProperty("nextCursor", out var next) ? next.GetString() : null;
         }
         while (cursor is not null);
-        Assert.Equal(whole.Measures.Select(measure => measure.Id).Concat(whole.Views.Select(view => "view:" + view.Code)), seen);
+        Assert.Equal(whole.Measures.Select(measure => measure.Id), seen);
         var run = await session.CallAsync("motif_run_parsimony_measure", ("measure_id", "P-adhoc-duplicate"),
             ("evidence_scope", "project-approved"), ("wait_seconds", 120));
         Assert.True(run.GetProperty("ok").GetBoolean(), run.ToString());
         var report = run.GetProperty("result");
-        var cliReport = ParsimonyCommands.Show(new ShowParsimonyReportRequest(project.FwDataPath,
-            MotifProductVersion.CurrentText, report.GetProperty("reportId").GetString()!), TestActors.Person);
-        Assert.True(cliReport.Succeeded, cliReport.Refusal?.Message);
-        Assert.Equal(JsonNode.Parse(ProjectionJson.Serialize(cliReport.Value!))!.ToJsonString(),
-            JsonNode.Parse(report.GetRawText())!.ToJsonString());
-
         var all = await session.CallAsync("motif_run_parsimony_measure", ("measure_id", "all"),
             ("evidence_scope", "project-approved"), ("wait_seconds", 120));
         Assert.True(all.GetProperty("ok").GetBoolean(), all.ToString());
@@ -1881,19 +1873,6 @@ public sealed class McpRoundTripTests(
         Assert.Equal(SIL.Motif.Host.Parsimony.ParsimonyAdmission.SupportedMeasureIds().Count, allReports.Length);
         Assert.Single(allReports.Select(item => item.GetProperty("inputs").GetProperty("bundleId").GetString())
             .Distinct());
-
-        var bundleId = report.GetProperty("inputs").GetProperty("bundleId").GetString()!;
-        var viewRequest = new ReadParsimonyViewRequest(project.FwDataPath, MotifProductVersion.CurrentText,
-            new ParsimonyNamedViewRequest(bundleId, "parsimony-active-findings",
-                new ParsimonyViewFilters(ReportId: cliReport.Value!.ReportId)));
-        var cliView = ParsimonyViewsCommand.View(viewRequest);
-        Assert.True(cliView.Succeeded, cliView.Refusal?.Message);
-        var mcpView = await session.CallAsync("motif_parsimony_view", ("bundle_id", bundleId),
-            ("view", "parsimony-active-findings"), ("report_id", cliReport.Value.ReportId));
-        Assert.Equal(JsonNode.Parse(ProjectionJson.Serialize(cliView.Value!))!.ToJsonString(),
-            JsonNode.Parse(mcpView.GetProperty("result").GetRawText())!.ToJsonString());
-        Assert.Equal(cliView.Value!.ActiveCount,
-            mcpView.GetProperty("result").GetProperty("activeCount").GetInt32());
 
         await session.CallAsync("motif_start_proposal", ("draft", "slot-edit"),
             ("label", "Make one affix slot optional"), ("rationale", "This is a Draft-only check."));

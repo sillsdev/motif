@@ -165,39 +165,19 @@ public sealed class CommandTextRendererReviewFindingsTests
     }
 
     [Fact]
-    public void ParsimonyCatalogAndNamedViewTextShowSchemaAndEvidenceIdentity()
+    public void ParsimonyCatalogTextShowsSchemaIdentity()
     {
         var measure = new MeasureDefinition("measure/one", ParsimonyAxis.Parsimony, ParsimonyTier.Static,
             ParsimonyAttachmentKind.AuthoredObject, ParsimonyAuthoredObjectKind.AdhocProhibition, null,
             ["capability/one"], "guide:recipe/one", "query/one",
             new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 3, "threshold/one"),
             ["view/one"], ["citation/one"], "prohibitions");
-        var definition = new ParsimonyViewDefinition("view/one", 4, "view-description", ["capability/one"], "object-guid");
-        var catalog = new ParsimonyMeasureCatalogResponse(7, [measure], [definition]);
+        var catalog = new ParsimonyMeasureCatalogResponse(7, [measure]);
         var catalogText = CommandTextRenderer.Render(CommandOutcome<ParsimonyMeasureCatalogResponse>.Success(catalog),
             asJson: false).Output;
-        var namedView = new ParsimonyNamedViewResponse("bundle/one", "view/one", 4, ParsimonyMeasureStatus.Computed,
-            ["capability/one"], 9, 1, null, false, [], "items-digest/one", null)
-        {
-            ActiveCount = 5,
-            SuppressedCount = 2,
-            ResurfacedCount = 1,
-            UnresolvedJudgmentCount = 1,
-            JudgmentProjectionDigest = "judgment-digest/one",
-        };
-        var viewText = CommandTextRenderer.Render(CommandOutcome<ParsimonyNamedViewResponse>.Success(namedView),
-            asJson: false).Output;
-
         Assert.Contains("AuthoredObject", catalogText, StringComparison.Ordinal);
         Assert.Contains("threshold/one", catalogText, StringComparison.Ordinal);
         Assert.Contains("> 3", catalogText, StringComparison.Ordinal);
-        Assert.Contains("v4", catalogText, StringComparison.Ordinal);
-        Assert.Contains("object-guid", catalogText, StringComparison.Ordinal);
-        Assert.Contains("bundle/one", viewText, StringComparison.Ordinal);
-        Assert.Contains("capability/one", viewText, StringComparison.Ordinal);
-        Assert.Contains("items-digest/one", viewText, StringComparison.Ordinal);
-        Assert.Contains("5 active", viewText, StringComparison.Ordinal);
-        Assert.Contains("judgment-digest/one", viewText, StringComparison.Ordinal);
     }
 
     private static ParsimonyFinding CandidateFinding(string description, string digest, long count) =>

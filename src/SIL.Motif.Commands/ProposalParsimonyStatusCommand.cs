@@ -147,7 +147,7 @@ public static class ProposalParsimonyStatusCommand
             check.After, check.Unit, null, null, null)).ToArray();
         var changes = compared.Checks.Where(check => check.Limitation is null).Select(check =>
             new ProposalParsimonyMeasureChange(check.MeasureId, check.Added.Count, check.Removed.Count,
-                check.Unchanged.Count, check.EvidenceChanged.Count, "", "")).ToArray();
+                check.Unchanged.Count, check.EvidenceChanged.Count, null, null)).ToArray();
         var state = runs.Any(run => run.Status == ParsimonyMeasureStatus.Computed) ? ProposalParsimonyGroupState.Ready
             : runs.Any(run => run.Status == ParsimonyMeasureStatus.Failed) ? ProposalParsimonyGroupState.Failed
             : ProposalParsimonyGroupState.Abstained;

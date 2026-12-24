@@ -429,21 +429,16 @@ public sealed record ParsimonyNamedViewResponse(
     public string? JudgmentProjectionDigest { get; init; }
 }
 
-/// <summary>The registered Parsimony measures and named views available in this build.</summary>
+/// <summary>The registered Parsimony measures available in this build.</summary>
 public sealed record ParsimonyMeasureCatalogResponse(
     int MeasureSetVersion,
-    IReadOnlyList<MeasureDefinition> Measures,
-    IReadOnlyList<ParsimonyViewDefinition> Views)
+    IReadOnlyList<MeasureDefinition> Measures)
 {
     /// <summary>How many measures the catalog holds when <see cref="Measures"/> is one page of the catalog; null when the answer is whole.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? MeasuresTotal { get; init; }
 
-    /// <summary>How many views the catalog holds when <see cref="Views"/> is one page of the catalog; null when the answer is whole.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public int? ViewsTotal { get; init; }
-
-    /// <summary>The cursor that starts the next page, which runs through the measures and then the views; null at the end or when this is not a page.</summary>
+    /// <summary>The cursor that starts the next page, null at the end or when this is not a page.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextCursor { get; init; }
 
@@ -455,26 +450,23 @@ public sealed record ParsimonyMeasureCatalogResponse(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public OutReceipt? Out { get; init; }
 
-    /// <summary>How many rows, measures then views, the catalog holds.</summary>
+    /// <summary>How many measures the catalog holds.</summary>
     [JsonIgnore]
-    public int RowTotal => (MeasuresTotal ?? Measures.Count) + (ViewsTotal ?? Views.Count);
+    public int RowTotal => MeasuresTotal ?? Measures.Count;
 
     /// <summary>This page with the command for the next one, built from its cursor; unchanged at the end.</summary>
     public ParsimonyMeasureCatalogResponse WithNextStep(Func<string, string> step) =>
         NextCursor is { } next ? this with { NextStep = step(next) } : this;
 
-    /// <summary>One page of the catalog read as its measures and then its views; the totals still say how many it holds.</summary>
+    /// <summary>One page of the catalog; the total still says how many measures it holds.</summary>
     public ParsimonyMeasureCatalogResponse Window(int offset, int limit)
     {
         var measures = ResultPaging.Slice(offset, limit, 0, Measures.Count);
-        var views = ResultPaging.Slice(offset, limit, Measures.Count, Views.Count);
-        var returned = measures.Take + views.Take;
         return this with
         {
             Measures = [.. Measures.Skip(measures.Start).Take(measures.Take)],
-            Views = [.. Views.Skip(views.Start).Take(views.Take)],
-            MeasuresTotal = Measures.Count, ViewsTotal = Views.Count,
-            NextCursor = ResultPaging.NextCursor(offset, returned, Measures.Count + Views.Count),
+            MeasuresTotal = Measures.Count,
+            NextCursor = ResultPaging.NextCursor(offset, measures.Take, Measures.Count),
         };
     }
 }
@@ -705,7 +697,7 @@ public sealed record ParsimonyParserAnalysisViewRow(int Ordinal, string Signatur
 /// <summary>One ordered parser morph with exact source identities or its captured guessed string.</summary>
 public sealed record ParsimonyParserMorphViewRow(int Ordinal, string? FormGuid, string? MsaGuid,
     string? InflectionTypeGuid, string? GuessedStringNfd);
-/// <summary>Fixed bounds that keep a view row, a Report limit line and an MCP result from growing with grammar size.</summary>
+/// <summary>Fixed bounds that keep a view row, and a Report limit line from growing with grammar size.</summary>
 public static class ParsimonyViewLimits
 {
     /// <summary>The most names a context list in an excess view row carries; the row's totals give the full count.</summary>
@@ -713,9 +705,6 @@ public static class ParsimonyViewLimits
 
     /// <summary>The most names a Report limit line lists before it says how many more there are.</summary>
     public const int LimitLineNames = 12;
-
-    /// <summary>The most UTF-8 bytes one MCP view result carries before it returns fewer rows and a cursor.</summary>
-    public const int McpResultBytes = 200_000;
 }
 
 /// <summary>A bounded environment's licensed contexts beside its uniquely aligned Approved triggers.</summary>

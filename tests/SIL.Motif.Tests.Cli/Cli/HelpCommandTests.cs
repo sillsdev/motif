@@ -355,7 +355,7 @@ public sealed class HelpCommandTests : HelpTestBase
         Assert.Contains("Developer commands (enabled)", result.Output,
             StringComparison.Ordinal);
         Assert.Contains("Start a Proposal", result.Output, StringComparison.Ordinal);
-        Assert.Contains("parsimony show", result.Output, StringComparison.Ordinal);
+        Assert.Contains("parsimony status", result.Output, StringComparison.Ordinal);
         Assert.Contains("store prune", result.Output, StringComparison.Ordinal);
     }
 
@@ -453,8 +453,6 @@ public sealed class HelpCommandTests : HelpTestBase
             StringComparison.Ordinal);
         Assert.Contains("motif parsimony --project \"<fwdata>\" --measure P-adhoc-duplicate " +
             "--evidence-scope project-approved --wait --json", parsimony.Output, StringComparison.Ordinal);
-        Assert.Contains("motif parsimony show --project \"<fwdata>\" \"<reportId>\" --json", parsimony.Output,
-            StringComparison.Ordinal);
 
         var report = Run("help", "report", "--full");
         Assert.Equal(0, report.ExitCode);

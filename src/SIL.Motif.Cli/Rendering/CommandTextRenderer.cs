@@ -102,11 +102,9 @@ public static class CommandTextRenderer
             ParsimonyReportSetResponse r => RenderParsimonyReportSet(r),
             ParsimonyCandidateEvidenceResponse r => RenderParsimonyCandidateEvidence(r),
             ParsimonyMeasureCatalogResponse r => RenderParsimonyMeasureCatalog(r),
-            ParsimonyNamedViewResponse r => RenderParsimonyNamedView(r),
             NotebookRecordTypesResponse r => RenderNotebookRecordTypes(r),
             RuleAttemptSummary r => TrialReviewTextRenderer.RenderRuleAttempts(r),
             ProposalParsimonyStatus r => ParsimonyStatusText.Render(r),
-            ParsimonyLatestReportResponse r => "Latest Parsimony Report " + r.ReportId + "\n  Baseline bundle: " + r.BundleId,
             ParsimonyExpectationProjection p => RenderParsimonyExpectations(p),
             FindComposerResponse r => RenderFindComposer(r),
             GroupResponse r => RenderGroup(r),
@@ -425,8 +423,7 @@ public static class CommandTextRenderer
     private static string RenderParsimonyMeasureCatalog(ParsimonyMeasureCatalogResponse response)
     {
         var text = new StringBuilder();
-        text.AppendLine($"Parsimony measure set {response.MeasureSetVersion}: {response.MeasuresTotal ?? response.Measures.Count:N0} measure(s), " +
-            $"{response.ViewsTotal ?? response.Views.Count:N0} view(s).");
+        text.AppendLine($"Parsimony measure set {response.MeasureSetVersion}: {response.MeasuresTotal ?? response.Measures.Count:N0} measure(s).");
         foreach (var measure in response.Measures)
         {
             text.AppendLine($"  {measure.Id}: {measure.Axis}; {measure.Tier} tier; counts {measure.Unit}; " +
@@ -441,15 +438,9 @@ public static class CommandTextRenderer
                 $"({measure.Threshold.Version})."));
             RenderLimitedValues(text, "    required capabilities", measure.RequiredCapabilities, capability => capability);
             RenderLimitedValues(text, "    citations", measure.CitationKeys, citation => citation);
-            RenderLimitedValues(text, "    evidence views", measure.EvidenceViews, view => view);
-        }
-        foreach (var view in response.Views)
-        {
-            text.AppendLine($"  View {view.Code} v{view.Version}: {view.Description}; filter {view.FilterShape}.");
-            RenderLimitedValues(text, "    required capabilities", view.RequiredCapabilities, capability => capability);
         }
         AppendPageFooter(text, response.Out, response.NextCursor, response.NextStep,
-            response.Measures.Count + response.Views.Count, response.RowTotal);
+            response.Measures.Count, response.RowTotal);
         return text.ToString();
     }
 
@@ -460,32 +451,6 @@ public static class CommandTextRenderer
             text.AppendLine($"Wrote {written.Rows:N0} rows to {written.Path} ({written.Sha256}).");
         if (nextCursor is not null)
             text.AppendLine($"Showing {shown:N0} of {total:N0} rows. Next: {nextStep ?? "read with cursor " + nextCursor}");
-    }
-
-    private static string RenderParsimonyNamedView(ParsimonyNamedViewResponse response)
-    {
-        var text = new StringBuilder();
-        var definition = ParsimonyViewCatalog.Find(response.View);
-        text.AppendLine($"Parsimony view {response.View} v{response.Version}: {response.Status}; bundle {response.BundleId}; " +
-            $"showing {response.Returned:N0} of {response.Total?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} row(s)." +
-            (response.Truncated ? " More rows are available." : string.Empty));
-        text.AppendLine($"  Schema filter: {definition?.FilterShape ?? "unknown"}.");
-        RenderLimitedValues(text, "  capabilities", response.Capabilities, capability => capability);
-        text.AppendLine("  Items digest: " + (response.ItemsDigest ?? "unavailable") + ".");
-        if (response.ActiveCount is not null || response.SuppressedCount is not null ||
-            response.ResurfacedCount is not null || response.UnresolvedJudgmentCount is not null)
-            text.AppendLine($"  Disposition counts: {response.ActiveCount?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} active, " +
-                $"{response.SuppressedCount?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} suppressed, " +
-                $"{response.ResurfacedCount?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} resurfaced, " +
-                $"{response.UnresolvedJudgmentCount?.ToString("N0", CultureInfo.CurrentCulture) ?? "unknown"} unresolved.");
-        if (response.JudgmentProjectionDigest is not null)
-            text.AppendLine("  Judgment projection digest: " + response.JudgmentProjectionDigest);
-        if (response.Detail is not null) text.AppendLine(response.Detail);
-        foreach (var row in response.Rows.Take(TextListLimit))
-            text.AppendLine("  " + JsonSerializer.Serialize(row, row.GetType()));
-        AppendTextListOverflow(text, response.Rows.Count, TextListLimit);
-        if (response.NextCursor is not null) text.AppendLine("Next cursor: " + response.NextCursor);
-        return text.ToString();
     }
 
     private static string RenderProposalDeleted(ProposalDeletedResponse response) =>
@@ -1295,6 +1260,12 @@ public static class CommandTextRenderer
         text.AppendLine("  Assessments: " + (response.AssessmentIds.Count == 0
             ? "(none)" : string.Join(", ", response.AssessmentIds)));
         text.Append(response.Text);
+        if (response.NextStep is { } next)
+        {
+            text.AppendLine($"  {response.Findings.Count:N0} of {response.FindingsTotal:N0} findings: " +
+                string.Join(", ", response.Findings.Select(finding => finding.FindingId)));
+            text.AppendLine(next);
+        }
         if (response.Out is { } written) text.AppendLine($"Wrote the whole report to {written.Path} ({written.Rows:N0} findings, {written.Sha256}).");
         return text.ToString();
     }
@@ -1308,6 +1279,8 @@ public static class CommandTextRenderer
             text.AppendLine();
             text.AppendLine(RenderParsimonyReport(report).TrimEnd());
         }
+        if (response.Out is { } written)
+            text.AppendLine($"Wrote every Report to {written.Path} ({written.Rows:N0} findings, {written.Sha256}).");
         if (response.Note is { } note)
         {
             text.AppendLine();

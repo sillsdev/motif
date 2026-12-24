@@ -31,7 +31,7 @@ public sealed class ReadVerbScopeWiringTests : IDisposable
         {
             "check", "dry-run", "dry-run --wait", "explain", "grammar check", "jobs cancel", "jobs move", "jobs requeue",
             "parsimony --dry-run", "parsimony --dry-run --wait", "parsimony --measure all --wait", "parsimony --wait",
-            "parsimony view", "trial --wait",
+            "trial --wait",
         };
         var actual = CommandCatalog.All.Where(command => command.Agent != AgentClass.Read && command.NeverRecapturesBaseline)
             .Select(command => command.Name).Order(StringComparer.Ordinal).ToArray();

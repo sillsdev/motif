@@ -251,30 +251,23 @@ public static class CommandCatalog
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--json]" }) },
         new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> [--measure <measure-id>] --wait " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--json]" }) },
+                "[--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --measure all --wait " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--trend <tsv>] [--json]" }) },
+                "[--wait-timeout-ms <ms>] [--trend <tsv>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.RuleAttemptSummary), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" }) },
         new CommandDescriptor("parsimony --group", typeof(EnqueueParsimonyGroupRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --group grammar|text|all [--measure <measure-id>] " +
-                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--json]" }) },
+                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
                 "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" }) },
         new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +
                 "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] " +
                 "[--wait-timeout-ms <ms>] [--json]" }) },
         new CommandDescriptor("parsimony status", typeof(ReadProposalParsimonyStatusRequest), typeof(ProposalParsimonyStatus), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony status --project <fwdata> --proposal <id> [--json]" }) },
-        new CommandDescriptor("parsimony show", typeof(ShowParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony show --project <fwdata> <reportId> [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("parsimony latest", typeof(ReadLatestParsimonyReportRequest), typeof(ParsimonyLatestReportResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony latest --project <fwdata> [--json]" }) },
         new CommandDescriptor("parsimony retirement-review", typeof(ReadRetirementReviewRequest),
             typeof(RetirementReviewQueryResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony retirement-review <draft-id> --project <fwdata> [--json]" }) },
         new CommandDescriptor("parsimony measures", typeof(ListParsimonyMeasuresRequest), typeof(ParsimonyMeasureCatalogResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony measures --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }) },
         new CommandDescriptor("parsimony expectations", typeof(ReadParsimonyExpectationsRequest), typeof(ParsimonyExpectationProjection), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony expectations --project <fwdata> [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("parsimony view", typeof(ReadParsimonyViewRequest), typeof(ParsimonyNamedViewResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony view <view-code> --project <fwdata> --bundle <id> " +
-                "[--object-id <guid> | --category-id <guid> | --statement-kind environment|natural-class] " +
-                "[--scope project-approved|default-selection] [--case-key <key>] [--report <id>] " +
-                "[--measure-id <id>] [--disposition keep|defer|fix|ask] [--state <state>] [--search <text>] " +
-                "[--subject-key <key>] [--cursor <cursor>] [--limit <n>] [--json]" }) },
         new CommandDescriptor("parsimony record-types", typeof(ListNotebookRecordTypesRequest),
             typeof(NotebookRecordTypesResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony record-types --project <fwdata> [--json]" }) },
         new CommandDescriptor("parsimony dispose", typeof(RecordParsimonyDispositionFromFindingRequest),

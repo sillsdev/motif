@@ -63,7 +63,6 @@ public sealed class ReadOutConfinementCliTests : IDisposable
     [InlineData("guide", "check")]
     [InlineData("hypothesis", "neighbours")]
     [InlineData("hypothesis", "report")]
-    [InlineData("parsimony", "show")]
     [InlineData("parsimony", "expectations")]
     [InlineData("query", "affected")]
     [InlineData("query", "guide")]

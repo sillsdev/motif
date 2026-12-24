@@ -19,4 +19,3 @@ A `ready` status was checked against the Baseline and PanGloss. An edit to the P
 ## Related commands
 
 - [Review grammar parsimony](cmd:parsimony) runs a measure or group by hand.
-- [Show a Parsimony Report](cmd:parsimony%20show) reads a stored Report.

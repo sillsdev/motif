@@ -38,33 +38,14 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
     }
 
     [Fact]
-    public void ShowCutsAReportOverTheBudgetAndOutWritesEveryFinding()
-    {
-        var fwDataPath = CreateProject();
-        SaveReport(fwDataPath, "report/big", "bundle/big", "2026-10-01T09:00:00.0000000+00:00");
-
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big"), TestActors.Person);
-
-        Assert.True(shown.Succeeded, shown.Refusal?.Message);
-        AssertCut(shown.Value!, "report/big");
-
-        var file = Path.Combine(_root, "whole.json");
-        var written = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", "report/big", file), TestActors.Person);
-        Assert.True(written.Succeeded, written.Refusal?.Message);
-        Assert.Equal(Findings, written.Value!.Out!.Rows);
-        var whole = JsonSerializer.Deserialize<ParsimonyReportResponse>(File.ReadAllText(file),
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.Equal(Findings, whole.Findings.Count);
-    }
-
-    [Fact]
     public void AWaitedReportAndAWaitedSetOverTheBudgetAreCutTheSameWay()
     {
         var fwDataPath = CreateProject();
         var jobId = CompleteJob(fwDataPath, "report/first", "report/second");
 
-        var set = ParsimonyReportBudget.Bound(ParsimonyCommands.WaitAll(
-            new WaitForParsimonyReportSetRequest(fwDataPath, "1.0", jobId, TimeSpan.FromSeconds(5))));
+        var set = ParsimonyReportBudget.Deliver(ParsimonyCommands.WaitAll(
+            new WaitForParsimonyReportSetRequest(fwDataPath, "1.0", jobId, TimeSpan.FromSeconds(5))),
+            null, false, fwDataPath, TestActors.Person, "Read the rest.");
 
         Assert.True(set.Succeeded, set.Refusal?.Message);
         Assert.True(ReadBudget.EmittedBytes(set.Value!) <= ReadBudget.Bytes);
@@ -74,12 +55,13 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
             Assert.Equal(Findings, report.FindingsTotal);
             Assert.Equal(Findings - report.Findings.Count, report.FindingsOmitted);
             Assert.True(report.FindingsOmitted > 0);
-            Assert.Contains($"parsimony show {report.ReportId} --out", report.NextStep);
+            Assert.Contains("counts are for the whole Report", report.NextStep);
         });
 
         var singleJob = CompleteJob(fwDataPath, "report/third");
-        var single = ParsimonyReportBudget.Bound(ParsimonyCommands.Wait(
-            new WaitForParsimonyReportRequest(fwDataPath, "1.0", singleJob, TimeSpan.FromSeconds(5))));
+        var single = ParsimonyReportBudget.Deliver(ParsimonyCommands.Wait(
+            new WaitForParsimonyReportRequest(fwDataPath, "1.0", singleJob, TimeSpan.FromSeconds(5))),
+            null, false, fwDataPath, TestActors.Person, "Read the rest.");
         Assert.True(single.Succeeded, single.Refusal?.Message);
         AssertCut(single.Value!, "report/third");
     }
@@ -89,7 +71,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
     {
         var response = Report("report/small", "bundle/small", 2);
 
-        Assert.Same(response, ParsimonyReportBudget.Bound(response));
+        Assert.Same(response, ParsimonyReportBudget.Bound(response, "Read the rest."));
     }
 
     private static void AssertCut(ParsimonyReportResponse report, string reportId)
@@ -100,8 +82,7 @@ public sealed class ParsimonyReportBudgetTests : IDisposable
         Assert.Equal(Findings - report.Findings.Count, report.FindingsOmitted);
         Assert.True(report.FindingsOmitted > 0);
         Assert.Equal(0, report.NotesOmitted);
-        Assert.Contains($"parsimony show {reportId} --out <file>", report.NextStep);
-        Assert.Contains("parsimony view parsimony-active-findings", report.NextStep);
+        Assert.Contains("counts are for the whole Report", report.NextStep);
     }
 
     private string CompleteJob(string fwDataPath, params string[] reportIds)

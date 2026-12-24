@@ -83,15 +83,7 @@
       "class": "Evaluate"
     },
     {
-      "name": "motif_parsimony_report",
-      "class": "Read"
-    },
-    {
       "name": "motif_retirement_review",
-      "class": "Read"
-    },
-    {
-      "name": "motif_parsimony_view",
       "class": "Read"
     },
     {

@@ -19,10 +19,8 @@ public sealed class ParsimonyToolSurfaceTests
         "motif_query",
         "motif_parsimony_measures",
         "motif_run_parsimony_measure",
-        "motif_parsimony_report",
         "motif_parsimony_status",
         "motif_retirement_review",
-        "motif_parsimony_view",
         "motif_proposal_black",
         "motif_parsimony_record_types",
         "motif_dispose_parsimony_finding",
@@ -163,25 +161,6 @@ public sealed class ParsimonyToolSurfaceTests
         }
 
         Assert.DoesNotContain(tools, tool => tool.Name.Contains("apply", StringComparison.Ordinal));
-    }
-
-    [Theory]
-    [InlineData("sql")]
-    [InlineData("query")]
-    public void NamedViewRejectsAdHocQueryArguments(string argument)
-    {
-        var tool = MotifMcpServer.Expose(ToolProfile.Load(ShippedProfile("parsimony-experimental")))
-            .Single(candidate => candidate.Name == "motif_parsimony_view").Tool;
-        var args = new JsonObject
-        {
-            ["bundle_id"] = "bundle/one",
-            ["view"] = "parsimony-suppressed",
-            [argument] = "select * from evidence",
-        };
-
-        var refusal = Assert.Throws<ToolArgumentException>(() => new ToolArgs(args, tool.ArgumentNames));
-
-        Assert.Equal("tool.unknown-argument", refusal.Code);
     }
 
     private static string ShippedProfile(string name) =>

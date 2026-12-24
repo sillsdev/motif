@@ -112,9 +112,23 @@ internal static class PagingFlags
             parts.Add(rows.ToString(CultureInfo.InvariantCulture));
         }
         return string.Join(' ', parts);
-
-        static string Quote(string text) =>
-            text.Length > 0 && text.All(character => !char.IsWhiteSpace(character) && character != '"') ? text
-                : "\"" + text.Replace("\"", "\\\"") + "\"";
     }
+
+    /// <summary>The same command again, with the whole answer going to a file the caller names.</summary>
+    internal static string OutCommand(string verb, IReadOnlyDictionary<string, string> flags)
+    {
+        var parts = new List<string> { "motif", verb };
+        foreach (var (name, value) in flags)
+        {
+            if (name is "out" or "force" or "json" or "trend") continue;
+            parts.Add("--" + name);
+            if (value != "true") parts.Add(Quote(value));
+        }
+        parts.Add("--out <file>");
+        return string.Join(' ', parts);
+    }
+
+    private static string Quote(string text) =>
+        text.Length > 0 && text.All(character => !char.IsWhiteSpace(character) && character != '"') ? text
+            : "\"" + text.Replace("\"", "\\\"") + "\"";
 }

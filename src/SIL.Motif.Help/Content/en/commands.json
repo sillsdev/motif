@@ -2934,14 +2934,9 @@
     "description": "Reads human-confirmed negatives and native Approved and Disapproved readings from the saved FieldWorks project. The versioned projection keeps surface negatives, exact reading negatives, and native Opinions separate for later Parsimony measures and paired verification. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.",
     "source": "Hand-written from the expectation projection contract."
   },
-  "parsimony latest": {
-    "title": "Find the newest Report",
-    "description": "Names the newest stored Parsimony Report and the bundle it was measured from. It reads the project's store only and does not run PanGloss.",
-    "source": "Hand-written from command behavior."
-  },
   "parsimony measures": {
     "title": "List Parsimony measures",
-    "description": "Lists registered grammar checks, their axes, evidence tiers, citations, and fixed views. It reads the catalog without invoking PanGloss. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.",
+    "description": "Lists registered grammar checks, their axes, evidence tiers, and citations. It reads the catalog without invoking PanGloss. It returns the rows that fit the 8 KB read budget with the totals and names the next cursor; limit and cursor read the rest and out writes every row.",
     "source": "Hand-written from command behavior."
   },
   "parsimony negative confirm": {
@@ -2974,19 +2969,9 @@
     "description": "Stages a revision to a saved Parsimony ruling using its exact current Notebook heads and digests. The revision keeps the same finding subject and evidence, and only a person can Apply it.",
     "source": "Hand-written from command behavior."
   },
-  "parsimony show": {
-    "title": "Read a Parsimony Report",
-    "description": "Reads a stored Parsimony Report by id. It uses the saved Report and does not run PanGloss.",
-    "source": "Hand-written from command behavior."
-  },
   "parsimony status": {
     "title": "Read Parsimony status",
     "description": "Says what Parsimony found in a Proposal's latest Trial: not set up, not yet run, ready or stale, with a Grammar group and a Text group. It reads stored jobs only and never starts a run, and Parsimony is advisory and never changes the Trial, Readiness or Apply.",
-    "source": "Hand-written from command behavior."
-  },
-  "parsimony view": {
-    "title": "Read a Parsimony view",
-    "description": "Reads a bounded page from a fixed view over one frozen bundle. Parser views use a Report id to bind the exact Assessment references; filters and cursors are bound to the bundle. Only the declared view filters are accepted.",
     "source": "Hand-written from command behavior."
   },
   "phonology-examples check": {

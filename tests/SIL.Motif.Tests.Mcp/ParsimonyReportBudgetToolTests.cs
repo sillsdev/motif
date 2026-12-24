@@ -16,7 +16,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-/// <summary>Issue 398: <c>motif_parsimony_report</c> and a finished <c>motif_run_parsimony_measure</c> cut a Report over 8 KB, and <c>out</c> keeps all of it.</summary>
+/// <summary>Issue 398: a finished <c>motif_run_parsimony_measure</c> cut a Report over 8 KB, and <c>out</c> keeps all of it.</summary>
 public sealed class ParsimonyReportBudgetToolTests : IDisposable
 {
     private const int Findings = 200;
@@ -37,7 +37,7 @@ public sealed class ParsimonyReportBudgetToolTests : IDisposable
     }
 
     [Fact]
-    public async Task TheReportToolAndAFinishedMeasureRunReturnACutReportAndOutWritesItWhole()
+    public async Task AFinishedMeasureRunReturnsACutReport()
     {
         var fwDataPath = CreateProjectWithReport("report/big");
         var jobId = CompleteJob(fwDataPath, "report/big");
@@ -46,20 +46,18 @@ public sealed class ParsimonyReportBudgetToolTests : IDisposable
             TextWriter.Null);
         var tools = MotifMcpServer.Expose(ToolProfile.Load("full"));
 
-        var shown = await Call(context, tools, "motif_parsimony_report", new() { ["report_id"] = "report/big" });
-        AssertCut(shown);
-
         var waited = await Call(context, tools, "motif_run_parsimony_measure",
             new() { ["measure_id"] = "P-adhoc-duplicate", ["job"] = jobId, ["wait_seconds"] = 5 });
         AssertCut(waited);
 
-        var outFolder = MachineScope.Scratch("motif-out", "report-budget-" + Guid.NewGuid().ToString("N"));
-        var file = Path.Combine(outFolder, "whole.json");
-        var written = await Call(context, tools, "motif_parsimony_report",
-            new() { ["report_id"] = "report/big", ["out"] = file });
+        var outFile = Path.Combine(RunnerOptions.ResolveRoot(), "whole.json");
+        var written = await Call(context, tools, "motif_run_parsimony_measure",
+            new() { ["measure_id"] = "P-adhoc-duplicate", ["job"] = jobId, ["wait_seconds"] = 5, ["out"] = outFile });
         Assert.Equal(Findings, written.GetProperty("out").GetProperty("rows").GetInt32());
-        Assert.Equal(Findings, JsonDocument.Parse(File.ReadAllText(file)).RootElement.GetProperty("findings").GetArrayLength());
-        Directory.Delete(outFolder, true);
+        Assert.Equal(0, written.GetProperty("findings").GetArrayLength());
+        var whole = JsonDocument.Parse(File.ReadAllText(outFile)).RootElement.GetProperty("findings");
+        Assert.Equal(Enumerable.Range(1, Findings).Select(number => $"finding-{number}"),
+            whole.EnumerateArray().Select(finding => finding.GetProperty("findingId").GetString()));
     }
 
     private static void AssertCut(JsonElement text)
@@ -69,7 +67,7 @@ public sealed class ParsimonyReportBudgetToolTests : IDisposable
         var shown = text.GetProperty("findings").GetArrayLength();
         Assert.InRange(shown, 1, Findings - 1);
         Assert.Equal(Findings - shown, text.GetProperty("findingsOmitted").GetInt32());
-        Assert.Contains("parsimony show report/big --out", text.GetProperty("nextStep").GetString());
+        Assert.Contains("counts are for the whole Report", text.GetProperty("nextStep").GetString());
     }
 
     private static async Task<JsonElement> Call(ServerContext context, IReadOnlyList<ExposedTool> tools, string tool,

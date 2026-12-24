@@ -18,10 +18,10 @@ using SIL.Motif.Projection.HumanJudgments;
 
 namespace SIL.Motif.Commands;
 
-/// <summary>Lists the fixed Parsimony catalog and reads bounded named views from published bundles.</summary>
+/// <summary>Lists the fixed Parsimony catalog, and counts findings from published bundles for the Report set query.</summary>
 public static class ParsimonyViewsCommand
 {
-    /// <summary>Lists registered measures and fixed named views without reading project artifacts.</summary>
+    /// <summary>Lists registered measures without reading project artifacts.</summary>
     public static CommandOutcome<ParsimonyMeasureCatalogResponse> Measures(ListParsimonyMeasuresRequest request, Actor actor)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -29,14 +29,14 @@ public static class ParsimonyViewsCommand
         if (string.IsNullOrWhiteSpace(request.FwDataPath) || string.IsNullOrWhiteSpace(request.ProductVersion))
             return Refused<ParsimonyMeasureCatalogResponse>(ParsimonyRefusalCodes.InvalidCatalogRequest,
                 FailureReason.InvalidArgument, "A project path and product version are required.");
-        var whole = new ParsimonyMeasureCatalogResponse(MeasureCatalog.MeasureSetVersion, MeasureCatalog.All, ParsimonyViewCatalog.All);
+        var whole = new ParsimonyMeasureCatalogResponse(MeasureCatalog.MeasureSetVersion, MeasureCatalog.All);
         return ReadPaging.Page(whole, whole.RowTotal, request.Limit, request.Cursor, request.Out, request.Force, request.FwDataPath, actor,
             (all, offset, rows) => all.Window(offset, rows), (page, step) => page.WithNextStep(step),
             (page, receipt) => page with { Out = receipt }, request.NextStep);
     }
 
     /// <summary>Reads one fixed view from the exact bundle resolved in the current project store.</summary>
-    public static CommandOutcome<ParsimonyNamedViewResponse> View(ReadParsimonyViewRequest request) =>
+    internal static CommandOutcome<ParsimonyNamedViewResponse> View(ReadParsimonyViewRequest request) =>
         ViewWithLeaseSignal(request, CancellationToken.None);
 
     /// <summary>Reads a view while also stopping it when the caller signals that its reader lease is lost.</summary>

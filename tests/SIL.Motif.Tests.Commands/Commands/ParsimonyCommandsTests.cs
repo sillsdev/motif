@@ -31,38 +31,6 @@ public sealed class ParsimonyCommandsTests : IDisposable
     public ParsimonyCommandsTests() => _privateRoot = PrivateManagedRoot.Use(_root);
 
     [Fact]
-    public void ShowReadsTheStoredParsimonyReportWithoutOpeningItsEvidenceFiles()
-    {
-        Directory.CreateDirectory(_root);
-        var fwDataPath = Path.Combine(_root, "project.fwdata");
-        File.WriteAllText(fwDataPath, "project marker");
-        var project = new SIL.Motif.Contract.Projects.ProjectLocator(fwDataPath, "project");
-        var reportId = "report/stored-parsimony";
-        var response = new ParsimonyReportResponse(reportId, Inputs(), [], "Stored recommendation.")
-        {
-            Notes = [],
-            JoinQuality = new ParsimonyJoinQuality("default-selection", false, 0, 0, 0, 0, 0, 0, 0,
-                null, null, null, null, null),
-        };
-        var reportJson = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
-
-        using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-                   MotifSchema.CurrentSchema, new Version(1, 0)))
-        {
-            new ReportRepository(database).Save(new ReportRecord(reportId, null, null,
-                reportJson, "{}", "parsimony", response.Text));
-        }
-
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(
-            fwDataPath, "1.0", reportId), TestActors.Person);
-
-        Assert.True(shown.Succeeded, shown.Refusal?.Message);
-        Assert.Equal(reportId, shown.Value!.ReportId);
-        Assert.Equal("Stored recommendation.", shown.Value.Text);
-        Assert.Empty(shown.Value.AssessmentIds);
-    }
-
-    [Fact]
     public void EnqueueRefusesCataloguedMeasuresWhenTheirFixedQueryIsUnavailable()
     {
         const string measureId = "B-adhoc-is-slot-order";
@@ -87,64 +55,6 @@ public sealed class ParsimonyCommandsTests : IDisposable
         Assert.Equal("parsimony.negative-confirmation-required", result.Refusal!.Code);
         Assert.Contains(ParsimonyCommands.ReviewedNegativeConfirmationPhrase, result.Refusal.Message,
             StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void LatestRefusesWithNoReportYetWhenTheProjectHasNoParsimonyReport()
-    {
-        var fwDataPath = CreateProject("latest-empty");
-
-        var latest = ParsimonyCommands.ReadLatest(new ReadLatestParsimonyReportRequest(fwDataPath, "1.0"));
-
-        Assert.False(latest.Succeeded);
-        Assert.Equal("parsimony.no-report", latest.Refusal!.Code);
-        Assert.Equal("No Parsimony Report yet.", latest.Refusal.Message);
-    }
-
-    [Fact]
-    public void LatestNamesTheNewestParsimonyReportAndItsBundleWithoutOpeningEvidence()
-    {
-        var fwDataPath = CreateProject("latest-newest");
-        var project = new SIL.Motif.Contract.Projects.ProjectLocator(fwDataPath, "project");
-        using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-                   MotifSchema.CurrentSchema, new Version(1, 0)))
-        {
-            var repository = new ReportRepository(database);
-            SaveParsimonyReport(repository, "report/older", "bundle/older", "2026-10-01T09:00:00.0000000+00:00");
-            SaveParsimonyReport(repository, "report/newest", "bundle/newest", "2026-10-02T09:00:00.0000000+00:00");
-            repository.Save(new ReportRecord("report/correctness", null, null, "{}", "{}", "correctness",
-                "other kind", "2026-10-09T09:00:00.0000000+00:00"));
-        }
-
-        var latest = ParsimonyCommands.ReadLatest(new ReadLatestParsimonyReportRequest(fwDataPath, "1.0"));
-
-        Assert.True(latest.Succeeded, latest.Refusal?.Message);
-        Assert.Equal("report/newest", latest.Value!.ReportId);
-        Assert.Equal("bundle/newest", latest.Value.BundleId);
-    }
-
-    [Fact]
-    public void LatestRefusesAStoredReportWhoseIdentityDoesNotMatchItsRow()
-    {
-        var fwDataPath = CreateProject("latest-mismatch");
-        var project = new SIL.Motif.Contract.Projects.ProjectLocator(fwDataPath, "project");
-        var response = new ParsimonyReportResponse("report/inside", Inputs("bundle/x"), [], "text")
-        {
-            JoinQuality = new ParsimonyJoinQuality("default-selection", false, 0, 0, 0, 0, 0, 0, 0, null, null, null, null, null),
-            Notes = [],
-        };
-        using (var database = MotifDatabase.OpenOwned(ProjectDatabaseCatalog.DatabasePathFor(project), project,
-                   MotifSchema.CurrentSchema, new Version(1, 0)))
-        {
-            new ReportRepository(database).Save(new ReportRecord("report/row", null, null,
-                JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "{}",
-                "parsimony", "text", "2026-10-02T09:00:00.0000000+00:00"));
-        }
-
-        var latest = ParsimonyCommands.ReadLatest(new ReadLatestParsimonyReportRequest(fwDataPath, "1.0"));
-
-        Assert.False(latest.Succeeded);
-        Assert.Equal("parsimony.report-damaged", latest.Refusal!.Code);
     }
 
     [Fact]
@@ -314,11 +224,12 @@ public sealed class ParsimonyCommandsTests : IDisposable
         var reportId = "report/damaged-parsimony";
         SaveReport(fwDataPath, reportId, ReportJson(node => node.Remove("notes"), null));
 
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", reportId), TestActors.Person);
+        var disposed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
+            fwDataPath, "1.0", reportId, "finding-1", "keep", RecordTypeId, "draft"), TestActors.Person);
 
-        Assert.False(shown.Succeeded);
-        Assert.Equal("parsimony.report-damaged", shown.Refusal!.Code);
-        Assert.EndsWith("Run the measure again for a new Report; this one cannot be read.", shown.Refusal.Message,
+        Assert.False(disposed.Succeeded);
+        Assert.Equal("parsimony.report-damaged", disposed.Refusal!.Code);
+        Assert.EndsWith("Run the measure again for a new Report; this one cannot be read.", disposed.Refusal.Message,
             StringComparison.Ordinal);
     }
 
@@ -327,10 +238,6 @@ public sealed class ParsimonyCommandsTests : IDisposable
         var fwDataPath = CreateProject();
         var reportId = "report/damaged-parsimony";
         SaveReport(fwDataPath, reportId, ReportJson(damage, findings));
-
-        var shown = ParsimonyCommands.Show(new ShowParsimonyReportRequest(fwDataPath, "1.0", reportId), TestActors.Person);
-        Assert.False(shown.Succeeded);
-        Assert.Equal("parsimony.report-damaged", shown.Refusal!.Code);
 
         var disposed = ParsimonyCommands.RecordDisposition(new RecordParsimonyDispositionFromFindingRequest(
             fwDataPath, "1.0", reportId, "finding-1", "keep", RecordTypeId, "draft"), TestActors.Person);

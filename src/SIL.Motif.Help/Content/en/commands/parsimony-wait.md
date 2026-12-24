@@ -12,8 +12,9 @@ Capture a Baseline first. PanGloss imports that Baseline to create grammar facts
 
 Use `--wait-timeout-ms` to set the wait bound. Omit `--wait` to receive the queued job id.
 
+Add `--out <file>` to write every finding to a file when the answer is over the 8 KB read budget; `--force` replaces one.
+
 ## Related commands
 
 - [Review grammar parsimony](cmd:parsimony) queues the same review without waiting.
-- [Read a Parsimony Report](cmd:parsimony%20show) opens a stored result.
-- [List Parsimony measures](cmd:parsimony%20measures) shows registered checks and views.
+- [List Parsimony measures](cmd:parsimony%20measures) shows registered checks.

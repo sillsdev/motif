@@ -370,7 +370,7 @@ public sealed record MeasureDefinition(
     string RecipeLink,
     string? QueryId,
     ParsimonyMeasureThreshold? Threshold,
-    IReadOnlyList<string> EvidenceViews,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string> EvidenceViews,
     IReadOnlyList<string> CitationKeys,
     string Unit,
     string? Partial = null)

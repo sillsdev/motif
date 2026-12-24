@@ -15,4 +15,3 @@ The response names the Draft, the matching Dry Run when there is one, and each p
 ## Related commands
 
 - [Review grammar parsimony](cmd:parsimony) queues a selected measure.
-- [Read a Parsimony Report](cmd:parsimony%20show) reads one stored Report by id.
