@@ -63,6 +63,7 @@ public sealed class CorpusRunLineTests
     [InlineData("--where 'readings > 1' --frobnicate x")]
     [InlineData("--where 'readings > 1' --limit many")]
     [InlineData("--group suffix:an,parse.state")]
+    [InlineData("--in corpus:other.tsv")]
     [InlineData("--vs approved:approved.jsonl")]
     [InlineData("--sample 5:x")]
     [InlineData("where 'readings > 1'")]

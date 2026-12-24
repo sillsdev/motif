@@ -87,6 +87,11 @@ public static class CorpusRunLine
                         refusal = Invalid($"A Guide block reads a corpus: --in corpus:<paths>, not --in {value}.", "in");
                         return false;
                     }
+                    if (sawIn)
+                    {
+                        refusal = Invalid("A Guide block gives --in once; separate the paths with commas: --in corpus:a,b.", "in");
+                        return false;
+                    }
                     sawIn = true;
                     mapped.AddRange(["--corpus", value["corpus:".Length..]]);
                     break;

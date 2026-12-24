@@ -135,6 +135,10 @@ public static class Trials
             {
                 try { return shared.GetForWork(id); }
                 catch (KeyNotFoundException) { throw new AssessmentExpiredException(id); }
+            }, id =>
+            {
+                try { return shared.GetHeader(id); }
+                catch (KeyNotFoundException) { return null; }
             });
             return standing.Record with { Work = TrialWorkComparison.Compare(before, after, before is not null) };
         }
@@ -145,16 +149,20 @@ public static class Trials
     }
 
     internal static AssessmentRecord? MergeBefore(MotifDatabase database, AssessmentRecord after,
-        IReadOnlyList<string>? baselineAssessmentIds, Func<string, AssessmentRecord> read) =>
-        Assess.BeforeEvidenceMerge.Merge(
+        IReadOnlyList<string>? baselineAssessmentIds, Func<string, AssessmentRecord> read,
+        Func<string, AssessmentRecord?>? readHeader = null)
+    {
+        readHeader ??= new AssessmentRepository(database).GetHeader;
+        return Assess.BeforeEvidenceMerge.Merge(
             (baselineAssessmentIds ?? [])
                 // A header names the Kind without reading a word; a missing id is still passed to the read.
-                .Where(id => new AssessmentRepository(database).GetHeader(id) is not { } header ||
+                .Where(id => readHeader(id) is not { } header ||
                     header.Kind == AssessmentKinds.Coverage)
                 .Select(read)
                 .Where(record => record.Assessor == after.Assessor &&
                     Assess.BeforeAssessmentReuse.MatchesBaseline(database, record, after))
                 .ToArray(), after);
+    }
 
     private static Dictionary<string, TrialRead> ReadLatestForAll(TrialReadContext context, Func<string, bool>? wanted,
         bool includeDryRun)
