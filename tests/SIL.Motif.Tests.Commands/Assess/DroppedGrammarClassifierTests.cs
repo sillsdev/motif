@@ -44,9 +44,9 @@ public sealed class DroppedGrammarClassifierTests
     }
 
     [Fact]
-    public void ABeforeCompoundingNotHonouredWarningIsAnImportWarningThatTheBaselineAlreadyHadAndStaysPreExisting()
+    public void AnImportWarningOffTheListThatTheBaselineAlreadyHadStaysPreExisting()
     {
-        var finding = Finding("grammar.compound-rule.before-compounding-not-honoured", Allomorph);
+        var finding = Finding("grammar.compound-rule.side-features-ignored", Allomorph);
         Assert.False(DroppedGrammarClassifier.Codes.Contains(finding.Code!));
 
         var untouched = DroppedGrammarClassifier.Classify(Check(finding), Check(finding), new HashSet<Guid>());
