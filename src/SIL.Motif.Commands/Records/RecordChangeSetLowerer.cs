@@ -501,8 +501,11 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             var child = subtree.Class ?? ChildOf(type, key) ?? throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                 "The added object's class is not named.");
             var owner = target.ToGuid();
-            var list = List(owner, key, binding);
-            var placement = list is null ? null : Place(change, list, anchor, null);
+            var made = _created.Contains(owner);
+            var list = List(owner, key, binding) ?? (made ? _lists[(owner, key)] = [] : null);
+            // An owner this import creates holds only what the import has added, so file order is append order.
+            var placement = list is null ? null : !made ? Place(change, list, anchor, null)
+                : list.Count > 0 && IsSequence(binding) ? new Placement(CanonicalId.FromGuid(list[^1]), null) : null;
             var kind = KindFor(change, type, key, RecordWriteVerb.AddObject, child, placement);
             var write = OperationHandlerRegistry.FieldWrites(kind).FirstOrDefault(item => item.Verb == RecordWriteVerb.AddObject &&
                 item.DeclaringClass == binding.DeclaringClass && item.Field == binding.Field &&
@@ -515,7 +518,8 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             _pending.Add(Operation(Id(role + ":" + kind), kind, target, after, placement, entity));
             _created.Add(entity.ToGuid());
             _classes[entity.ToGuid()] = child;
-            list?.Insert(placement?.After is { } after1 ? list.IndexOf(after1.ToGuid()) + 1 : 0, entity.ToGuid());
+            list?.Insert(placement?.After is { } after1 ? list.IndexOf(after1.ToGuid()) + 1 : made ? list.Count : 0,
+                entity.ToGuid());
             LowerFields(change, child, subtree, entity, role);
             return entity;
         }
@@ -646,6 +650,10 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             CanonicalId? right = at + 1 < rest.Count ? CanonicalId.FromGuid(rest[at + 1]) : null;
             return left is null && right is null ? null : new Placement(left, right);
         }
+
+        private bool IsSequence((string DeclaringClass, string Field, bool IsCustom) binding) =>
+            (CellarPropertyType)cache.MetaDataCacheAccessor.GetFieldType(cache.MetaDataCacheAccessor.GetFieldId(
+                binding.DeclaringClass, binding.Field, true)) == CellarPropertyType.OwningSequence;
 
         private static bool IsVector(CellarPropertyType type) => type is CellarPropertyType.OwningCollection
             or CellarPropertyType.OwningSequence or CellarPropertyType.ReferenceCollection or CellarPropertyType.ReferenceSequence;

@@ -116,6 +116,15 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         return file;
     }
 
+    /// <summary>The analyses are an unordered collection, which an export lists by GUID.</summary>
+    internal static void SortAnalyses(RecordDocument document)
+    {
+        if (document.Data["morpho-syntax-analyses"] is not RecordList analyses) return;
+        var sorted = new RecordList();
+        foreach (var analysis in analyses.Items.OfType<RecordObject>().OrderBy(item => item.Guid)) sorted.Add(analysis);
+        document.Data["morpho-syntax-analyses"] = sorted;
+    }
+
     private static string Normalized(string text, ProjectRecordSchemaResult schema, ProjectRecordExporter exporter)
     {
         var read = RecordFileReader.Read(text, schema.Schema, exporter.CreateReadOptions());
@@ -123,6 +132,7 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         read.Document!.Base = null;
         read.Document.Data["head-word"] = null;
         read.Document.Data["homograph-number"] = null;
+        SortAnalyses(read.Document);
         return RecordFileWriter.Write(read.Document, schema.Schema);
     }
 
@@ -212,6 +222,72 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
 
         Assert.True(staged.Succeeded, staged.Refusal?.Message);
         Assert.Equal(0, staged.Value!.RefusalCount);
+    }
+
+    private static RecordObject Copy(RecordObject item)
+    {
+        var copy = new RecordObject { Guid = Guid.NewGuid(), Class = item.Class };
+        foreach (var (name, value) in item.Fields) copy[name] = value;
+        return copy;
+    }
+
+    private static RecordList ListOf(RecordDocument d, string field) => (RecordList)d.Data[field]!;
+
+    /// <summary>Two more senses, the second of them on a second analysis of its own.</summary>
+    internal static void AddSensesAndAnalysis(RecordDocument d)
+    {
+        var first = (RecordObject)((RecordList)d.Data["senses"]!).Items[0];
+        var analysis = (RecordObject)((RecordList)d.Data["morpho-syntax-analyses"]!).Items[0];
+        var other = Copy(analysis);
+        ((RecordList)d.Data["morpho-syntax-analyses"]!).Add(other);
+        foreach (var gloss in new[] { "zzsecond", "zzthird" })
+        {
+            var sense = Copy(first);
+            sense["gloss"] = new RecordAlternatives().Add("en", new RecordScalar(gloss));
+            if (gloss == "zzsecond")
+                sense["morpho-syntax-analysis"] = new RecordScalar(((RecordScalar)first["morpho-syntax-analysis"]!).Text
+                    .Replace(analysis.Guid!.Value.ToString("D"), other.Guid!.Value.ToString("D"), StringComparison.Ordinal));
+            ((RecordList)d.Data["senses"]!).Add(sense);
+        }
+    }
+
+    private static void AddComplexFormRef(RecordDocument d)
+    {
+        var second = Copy(Ref(d));
+        second["summary"] = new RecordAlternatives().Add("fr", new RecordScalar("zzsecondref"));
+        ((RecordList)d.Data["entry-refs"]!).Add(second);
+    }
+
+    [Theory]
+    [InlineData("senses")]
+    [InlineData("entry-refs")]
+    public void EveryItemOfAnOrderedListOfANewEntryIsAppliedInFileOrder(string list)
+    {
+        var seed = Seeded();
+        var file = NewFile(seed, list == "senses" ? seed.Main : seed.Complex, list == "senses" ? AddSensesAndAnalysis : AddComplexFormRef);
+        var created = RecordFileReader.Read(File.ReadAllText(file), Exported(new FwDataProjectLoader().LoadCache(seed.Project), seed.Main).Schema.Schema,
+            default).Document!.Data.Guid!.Value;
+        var dryRun = RecordImportCommand.Run(new(seed.Project, file, Limit: 50), TestActors.Person);
+        Assert.Empty(dryRun.Value!.Refusals);
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var schema = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schema);
+        Assert.Equal(Normalized(File.ReadAllText(file), schema, exporter), Normalized(exporter.Export(created).Text!, schema, exporter));
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(created);
+        if (list == "senses")
+        {
+            Assert.Equal(["zzglossnew", "zzsecond", "zzthird"],
+                entry.SensesOS.Select(sense => sense.Gloss.get_String(reopened.DefaultAnalWs).Text));
+            Assert.Equal(2, entry.MorphoSyntaxAnalysesOC.Count);
+        }
+        else
+        {
+            Assert.Equal([null, "zzsecondref"], entry.EntryRefsOS
+                .Select(reference => reference.Summary.get_String(reopened.DefaultVernWs).Text));
+        }
     }
 
     private static RecordObject Form(RecordDocument d) => (RecordObject)d.Data["lexeme-form"]!;
