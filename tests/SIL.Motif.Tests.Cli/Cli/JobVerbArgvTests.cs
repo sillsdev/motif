@@ -21,18 +21,41 @@ namespace SIL.Motif.Tests.Cli;
 /// <remarks>
 /// Commands run in the test process, except where the subject is a wait in one process on work held by another.
 /// </remarks>
-public sealed class JobVerbArgvTests : IDisposable
+[Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
+public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposable
 {
     private readonly string _root =
         MachineScope.UniqueScratch("motif-job-verbs-");
+    private readonly List<string> _extraRoots = [];
+    private string? _seededProject;
 
-    public JobVerbArgvTests()
+    private string Project
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Project, string.Empty);
+        get
+        {
+            if (_seededProject is not null) return _seededProject;
+            Directory.CreateDirectory(_root);
+            var path = Path.Combine(_root, "project.fwdata");
+            File.WriteAllText(path, string.Empty);
+            _seededProject = path;
+            return path;
+        }
     }
 
-    private string Project => Path.Combine(_root, "project.fwdata");
+    // A real project with a registered corpus (empty so no parse is needed) and no Baseline.
+    private string SeededTrialProject()
+    {
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        SIL.Motif.Tests.Scripture.SeededSourceList.AddList(scratch,
+            new SIL.Motif.Tests.Scripture.SeededSourceList.Item("W", "W", "", "word-list", null, null, "words.tsv"));
+        var corpora = Path.Combine(Path.GetDirectoryName(path)!, "corpora");
+        Directory.CreateDirectory(corpora);
+        File.WriteAllText(Path.Combine(corpora, "words.tsv"), "form\tcount\n");
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(scratch);
+        _extraRoots.Add(Path.GetDirectoryName(path)!);
+        return path;
+    }
 
     [Fact]
     public void EnqueueingADryRunLoadsAndValidatesTheProposalFirstThenPrintsAJobIdAndSucceeds()
@@ -74,9 +97,10 @@ public sealed class JobVerbArgvTests : IDisposable
     [InlineData("trial")]
     public void AWaitThatTimesOutSaysTheJobKeepsRunningAndNamesTheCommandThatResumesTheWait(string verb)
     {
-        var proposalId = FinalizeOneOperationProposal();
+        var project = verb == "trial" ? SeededTrialProject() : Project;
+        var proposalId = FinalizeOneOperationProposal(project);
 
-        var result = Run($"{verb} --project \"{Project}\" {proposalId} --wait --wait-timeout-ms 0 --json");
+        var result = Run($"{verb} --project \"{project}\" {proposalId} --wait --wait-timeout-ms 0 --json");
 
         Assert.Equal(3, result.ExitCode);
         var refusal = Envelope(result.Error[result.Error.IndexOf('{')..]);
@@ -102,14 +126,15 @@ public sealed class JobVerbArgvTests : IDisposable
     [InlineData("trial")]
     public void TerminalWaitCancelsTheExactQueuedJobBeforeReturning(string verb)
     {
-        var unrelated = Enqueue();
-        var proposal = FinalizeOneOperationProposal();
-        var result = Run($"{verb} --project \"{Project}\" {proposal} --wait --wait-terminal --wait-timeout-ms 0 --json");
+        var project = verb == "trial" ? SeededTrialProject() : Project;
+        var unrelated = Enqueue(project);
+        var proposal = FinalizeOneOperationProposal(project);
+        var result = Run($"{verb} --project \"{project}\" {proposal} --wait --wait-terminal --wait-timeout-ms 0 --json");
 
         Assert.Equal(3, result.ExitCode);
         var refusal = Envelope(result.Error[result.Error.IndexOf('{')..]);
         Assert.Equal("job.wait-timeout", refusal.Code);
-        using var database = ProjectMotifDatabase.Open(Project);
+        using var database = ProjectMotifDatabase.Open(project);
         var jobs = new JobRepository(database);
         Assert.Equal(JobStatus.Cancelled, jobs.Get(refusal.Detail!["jobId"])!.Status);
         Assert.Equal("cancelled", refusal.Detail["status"]);
@@ -219,17 +244,18 @@ public sealed class JobVerbArgvTests : IDisposable
     [Fact]
     public void EnqueueingATrialOfAFinalizedProposalPrintsAJobIdAndSucceeds()
     {
-        var proposalId = FinalizeOneOperationProposal();
+        var project = SeededTrialProject();
+        var proposalId = FinalizeOneOperationProposal(project);
 
-        var result = Run($"trial --project \"{Project}\" {proposalId}");
+        var result = Run($"trial --project \"{project}\" {proposalId}");
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
-        Assert.DoesNotContain("affected:", result.Error, StringComparison.Ordinal);
+        Assert.Contains("affected: the whole corpus, 0 words", result.Error, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(result.Output));
 
         var jobId = result.Output.Trim();
-        var shown = Run($"jobs show {jobId} --project \"{Project}\" --json");
+        var shown = Run($"jobs show {jobId} --project \"{project}\" --json");
         Assert.Equal(0, shown.ExitCode);
         using var document = JsonDocument.Parse(shown.Output);
         Assert.Equal("trial", document.RootElement.GetProperty("kind").GetString());
@@ -238,10 +264,11 @@ public sealed class JobVerbArgvTests : IDisposable
     [Fact]
     public void TrialScopeAllRequestsTheWholeCorpusAndSaysWhy()
     {
-        var proposalId = FinalizeOneOperationProposal();
-        var defaultRun = Run($"trial --project \"{Project}\" {proposalId}");
-        var allRun = Run($"trial --project \"{Project}\" {proposalId} --scope all");
-        var badRun = Run($"trial --project \"{Project}\" {proposalId} --scope some");
+        var project = SeededTrialProject();
+        var proposalId = FinalizeOneOperationProposal(project);
+        var defaultRun = Run($"trial --project \"{project}\" {proposalId}");
+        var allRun = Run($"trial --project \"{project}\" {proposalId} --scope all");
+        var badRun = Run($"trial --project \"{project}\" {proposalId} --scope some");
 
         Assert.True(defaultRun.ExitCode == 0, $"Expected exit code 0; got {defaultRun.ExitCode}.{Environment.NewLine}{defaultRun.Error}");
         Assert.True(allRun.ExitCode == 0, $"Expected exit code 0; got {allRun.ExitCode}.{Environment.NewLine}{allRun.Error}");
@@ -252,7 +279,8 @@ public sealed class JobVerbArgvTests : IDisposable
     [Fact]
     public void EnqueueingATrialOfAnUncommittedDraftPrintsAJobIdAndSucceeds()
     {
-        var created = Run($"new --project \"{Project}\" --draft d2");
+        var project = SeededTrialProject();
+        var created = Run($"new --project \"{project}\" --draft d2");
         Assert.Equal(0, created.ExitCode);
 
         const string marker = "proposalId: ";
@@ -260,7 +288,7 @@ public sealed class JobVerbArgvTests : IDisposable
         Assert.True(start >= 0, "Could not find '" + marker + "' in new's output: " + created.Output);
         var proposalId = created.Output.Substring(start + marker.Length).TrimEnd('\r', '\n');
 
-        var result = Run($"trial --project \"{Project}\" {proposalId}");
+        var result = Run($"trial --project \"{project}\" {proposalId}");
 
         Assert.Equal(0, result.ExitCode);
         Assert.False(string.IsNullOrWhiteSpace(result.Output));
@@ -276,17 +304,18 @@ public sealed class JobVerbArgvTests : IDisposable
         Assert.Contains("not found", result.Error);
     }
 
-    private string FinalizeOneOperationProposal()
+    private string FinalizeOneOperationProposal(string? project = null)
     {
-        Assert.Equal(0, RunInProcess($"new --project \"{Project}\" --draft d").ExitCode);
+        project ??= Project;
+        Assert.Equal(0, RunInProcess($"new --project \"{project}\" --draft d").ExitCode);
         Assert.Equal(0, RunInProcess(
-            $"add-set-gloss --project \"{Project}\" --draft d --target agent_AAECAwQFBgcICQoLDA0ODw " +
+            $"add-set-gloss --project \"{project}\" --draft d --target agent_AAECAwQFBgcICQoLDA0ODw " +
                 "--ws en --text hello").ExitCode);
-        Assert.Equal(0, RunInProcess($"label --project \"{Project}\" --draft d \"a label\"").ExitCode);
-        Assert.True(DraftRationale.Write(Project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d", "a rationale")
+        Assert.Equal(0, RunInProcess($"label --project \"{project}\" --draft d \"a label\"").ExitCode);
+        Assert.True(DraftRationale.Write(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d", "a rationale")
             .Succeeded);
-        DraftRationale.EnsureBlack(Project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d");
-        var finalized = RunInProcess($"finalize --project \"{Project}\" --draft d");
+        DraftRationale.EnsureBlack(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d");
+        var finalized = RunInProcess($"finalize --project \"{project}\" --draft d");
         Assert.Equal(0, finalized.ExitCode);
 
         const string marker = "-> Proposal ";
@@ -398,9 +427,9 @@ public sealed class JobVerbArgvTests : IDisposable
         Assert.Contains("Usage: motif jobs show <jobId> --project", result.Error, StringComparison.Ordinal);
     }
 
-    private string Enqueue()
+    private string Enqueue(string? project = null)
     {
-        var queuedId = JobProgress.QueueJob(Project);
+        var queuedId = JobProgress.QueueJob(project ?? Project);
         return queuedId;
     }
 
@@ -442,8 +471,11 @@ public sealed class JobVerbArgvTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); }
-        catch (DirectoryNotFoundException) { }
-        catch (IOException) { }
+        foreach (var path in _extraRoots.Prepend(_root))
+        {
+            try { Directory.Delete(path, true); }
+            catch (DirectoryNotFoundException) { }
+            catch (IOException) { }
+        }
     }
 }
