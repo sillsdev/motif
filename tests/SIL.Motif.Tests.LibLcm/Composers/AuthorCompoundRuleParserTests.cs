@@ -97,6 +97,68 @@ public sealed class AuthorCompoundRuleParserTests(PristineProjectFixture pristin
         Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, plain + tagged))[plain + tagged]);
     }
 
+    // The head is first, so the non-head's prefix stands inside the word and belongs to no other stem.
+    [RealParserFact]
+    public async Task ANonHeadTakesItsInflectionalPrefixOnlyWithInflectBeforeCompoundingOn()
+    {
+        var noun = Noun();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var category = services.GetInstance<IPartOfSpeechRepository>().GetObject(noun.ToGuid());
+            var slot = services.GetInstance<IMoInflAffixSlotFactory>().Create();
+            category.AffixSlotsOC.Add(slot);
+            slot.Name.set_String(_cache.DefaultAnalWs, "Linking");
+            var template = services.GetInstance<IMoInflAffixTemplateFactory>().Create();
+            category.AffixTemplatesOS.Add(template);
+            template.Name.set_String(_cache.DefaultAnalWs, "Compound member");
+            template.Final = false;
+            template.PrefixSlotsRS.Add(slot);
+            var prefix = services.GetInstance<ILexEntryFactory>().Create(
+                services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphPrefix),
+                TsStringUtils.MakeString("go", _cache.DefaultVernWs), "linking", SandboxGenericMSA.Create(MsaType.kInfl, category));
+            ((IMoInflAffMsa)prefix.MorphoSyntaxAnalysesOC.Single()).SlotsRC.Add(slot);
+        });
+        await TheAffixedNonHeadParsesOnlyWithTheOptionOn(noun, "bagogobago",
+            rule => new EditCompoundRuleIntent(rule, null, null, InflectBeforeCompounding: true));
+    }
+
+    [RealParserFact]
+    public async Task ANonHeadTakesItsDerivationalPrefixOnlyWithDeriveBeforeCompoundingOn()
+    {
+        var noun = Noun();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        {
+            var services = _cache.ServiceLocator;
+            var category = services.GetInstance<IPartOfSpeechRepository>().GetObject(noun.ToGuid());
+            var prefix = services.GetInstance<ILexEntryFactory>().Create(
+                services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphPrefix),
+                TsStringUtils.MakeString("go", _cache.DefaultVernWs), "derivation", SandboxGenericMSA.Create(MsaType.kDeriv, category));
+            var derivation = (IMoDerivAffMsa)prefix.MorphoSyntaxAnalysesOC.Single();
+            derivation.FromPartOfSpeechRA = category;
+            derivation.ToPartOfSpeechRA = category;
+        });
+        await TheAffixedNonHeadParsesOnlyWithTheOptionOn(noun, "bagogobago",
+            rule => new EditCompoundRuleIntent(rule, null, null, DeriveBeforeCompounding: true));
+    }
+
+    private async Task TheAffixedNonHeadParsesOnlyWithTheOptionOn(CanonicalId noun, string word,
+        Func<CanonicalId, EditCompoundRuleIntent> turnOn)
+    {
+        SoundSystemComposerTests.Execute(_cache, AuthorCompoundRuleComposer.Build(_cache,
+            new(CompoundRulePayload.Endocentric, null, noun, noun, false, null)));
+        new FwDataProjectLoader().SavePrivate(_cache);
+        using var invoker = new PanGlossInvoker();
+        var before = await ParseAsync(invoker, word, "bagobago");
+        Assert.Equal(WordOutcome.NoAnalysis, before[word]);
+        Assert.Equal(WordOutcome.Analysed, before["bagobago"]);
+
+        var rule = _cache.LangProject.MorphologicalDataOA.CompoundRulesOS.Single();
+        SoundSystemComposerTests.Execute(_cache, EditCompoundRuleComposer.Build(_cache, turnOn(CanonicalId.FromGuid(rule.Guid))));
+        new FwDataProjectLoader().SavePrivate(_cache);
+        Assert.Equal(WordOutcome.Analysed, (await ParseAsync(invoker, word))[word]);
+    }
+
     private CanonicalId SeedFeatureAndStems(out string tagged, out string plain)
     {
         tagged = "bago";
