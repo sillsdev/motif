@@ -197,6 +197,23 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
     [Fact]
     public void AVariantEntryIsStagedAppliedAndReadsBackAsTheFile() => RoundTrips(seed => seed.Variant);
 
+    [Fact]
+    public void AComplexFormWithOnlyTheFieldsTheHelpShowsIsStagedWithoutRefusals()
+    {
+        var seed = Seeded();
+        var file = NewFile(seed, seed.Complex, document =>
+        {
+            Ref(document)["complex-entry-types"] = null;
+            Ref(document)["hide-minor-entry"] = null;
+            Ref(document)["show-complex-forms-in"] = null;
+        });
+
+        var staged = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
+
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Equal(0, staged.Value!.RefusalCount);
+    }
+
     private static RecordObject Form(RecordDocument d) => (RecordObject)d.Data["lexeme-form"]!;
 
     private static RecordObject Sense(RecordDocument d) => (RecordObject)((RecordList)d.Data["senses"]!).Items[0];
