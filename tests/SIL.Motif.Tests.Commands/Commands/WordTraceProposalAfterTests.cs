@@ -22,6 +22,7 @@ using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Platform;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Tests.Parser;
 using Xunit;
@@ -170,6 +171,28 @@ public sealed class WordTraceProposalAfterTests(PristineProjectFixture pristine)
     {
         return ProjectStoreCommand.Run<ProposalAfterGrammar>(path, Version, (database, located) =>
             ProposalAfterGrammar.Resolve(database, facts.Current, located, proposalId, lookup, token));
+    }
+
+    [Fact]
+    public void AScratchBuildIsReadThroughALinkThatGoesWithIt()
+    {
+        var (path, proposalId) = ProjectWithAProposalThatAddsAWord();
+        var facts = ReadFacts(path, proposalId);
+        var outcome = ResolveWith(path, proposalId, facts, LookupOf(null));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var after = outcome.Value!;
+        string opened;
+
+        using (after)
+        using (var reader = after.OpenRead())
+        {
+            opened = reader.Cache.ProjectId.Path;
+            Assert.NotEqual(after.FwDataPath, opened);
+            Assert.Equal(FileIdentity.Read(after.FwDataPath)!.Value.Index, FileIdentity.Read(opened)!.Value.Index);
+        }
+
+        Assert.False(File.Exists(opened));
+        Assert.False(File.Exists(after.FwDataPath));
     }
 
     [Fact]

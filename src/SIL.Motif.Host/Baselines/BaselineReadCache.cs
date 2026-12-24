@@ -5,8 +5,8 @@ using SIL.Motif.Host.LcmUtils;
 namespace SIL.Motif.Host.Baselines;
 
 /// <summary>
-/// Owns a private staging folder for one read, including its disposable cache and files. A published Baseline's
-/// project file is hard-linked there, never copied; any other project is copied.
+/// Owns a private staging folder for one read, including its disposable cache and files. A published Baseline, or a
+/// project Motif has finished writing, is hard-linked there, never copied; any other project is copied.
 /// </summary>
 public sealed class BaselineReadCache : IDisposable
 {
@@ -38,6 +38,14 @@ public sealed class BaselineReadCache : IDisposable
     internal static BaselineReadCache OpenWithCoordinatedCopy(string fwDataPath, CancellationToken cancellationToken) =>
         Open(fwDataPath, coordinateProjectFile: true, cancellationToken);
 
+    /// <summary>
+    /// Reads, through a link staged under <paramref name="stagingRoot"/>, a project Motif saved and will not write
+    /// again. The reader cannot be saved.
+    /// </summary>
+    /// <exception cref="BaselineStagingException">The project could not be hard-linked.</exception>
+    internal static BaselineReadCache OpenFinished(string fwDataPath, string stagingRoot,
+        Func<string, string, int>? hardLink = null) => Linked(fwDataPath, stagingRoot, hardLink);
+
     private static BaselineReadCache Open(string fwDataPath, bool coordinateProjectFile,
         CancellationToken cancellationToken, Func<string, string, int>? hardLink = null)
     {
@@ -45,7 +53,11 @@ public sealed class BaselineReadCache : IDisposable
         using var baselineLease = PanGloss.AssessmentRunLock.AcquireForBaseline(fwDataPath, cancellationToken);
         if (baselineLease is not null && !File.Exists(fwDataPath)) throw new BaselineFolderMissingException(fwDataPath);
         // A live project is never linked: the load would hold FieldWorks' own file.
-        if (!coordinateProjectFile && ImmutableSources.IsPublishedBaseline(fwDataPath)) return Linked(fwDataPath, hardLink);
+        if (!coordinateProjectFile && ImmutableSources.IsPublishedBaseline(fwDataPath))
+        {
+            var store = Path.GetDirectoryName(Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!)!;
+            return Linked(fwDataPath, BaselineScratchFactory.StagingRootFor(store), hardLink);
+        }
         var folder = ScratchCopies.Lend("baseline-read", fwDataPath);
         try
         {
@@ -59,11 +71,10 @@ public sealed class BaselineReadCache : IDisposable
         }
     }
 
-    private static BaselineReadCache Linked(string fwDataPath, Func<string, string, int>? hardLink)
+    private static BaselineReadCache Linked(string fwDataPath, string stagingRoot, Func<string, string, int>? hardLink)
     {
-        var published = Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!;
-        var staging = ScratchCopies.LendWithin(
-            BaselineScratchFactory.StagingRootFor(Path.GetDirectoryName(published)!), "baseline-read");
+        var folder = Path.GetDirectoryName(MachineScope.FullPath(fwDataPath))!;
+        var staging = ScratchCopies.LendWithin(stagingRoot, "baseline-read");
         try
         {
             var loader = new FwDataProjectLoader();
@@ -72,7 +83,7 @@ public sealed class BaselineReadCache : IDisposable
                 : new BaselineScratchFactory(loader, hardLink);
             // Left unmarked: a linked read has nothing to save.
             return new BaselineReadCache(staging,
-                loader.LoadScratchCache(factory.Stage(published, fwDataPath, staging.Path)));
+                loader.LoadScratchCache(factory.Stage(folder, fwDataPath, staging.Path)));
         }
         catch (SIL.Motif.Projection.ProjectWritingSystemsUnavailableException exception)
         {

@@ -43,6 +43,9 @@ internal sealed class ProposedProject : IDisposable
     /// <summary>The opened copy.</summary>
     internal LcmCache Cache => _scratch.PeekCache();
 
+    /// <summary>Where a reader of the closed copy stages its link: in memory when the copy is, and deleted with it.</summary>
+    internal string LinkStagingRoot => Path.Combine(_folder.Path, "links");
+
     /// <summary>A folder beside the copy, deleted with it, for the files a parser run exchanges.</summary>
     internal string NewWorkDirectory() => Path.Combine(_folder.Path, "work-" + Guid.NewGuid().ToString("N"));
 

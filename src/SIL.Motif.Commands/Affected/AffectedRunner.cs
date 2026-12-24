@@ -109,7 +109,7 @@ internal static class AffectedRunner
         if (!resolved.Succeeded) return CommandOutcome<AffectedRun>.Refused(resolved.Refusal!);
         using var after = resolved.Value!;
         using var before = BaselineReadCache.Open(baseline.FwDataPath);
-        using var afterCache = BaselineReadCache.Open(after.FwDataPath);
+        using var afterCache = after.OpenRead();
         var operations = OperationsOf(database, proposalId, before.Cache);
         if (!operations.Succeeded) return CommandOutcome<AffectedRun>.Refused(operations.Refusal!);
         var marks = AffectedMarks.Compute(operations.Value!, before.Cache, afterCache.Cache);
