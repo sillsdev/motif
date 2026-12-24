@@ -146,11 +146,13 @@ Covered	LexEntry	do-not-show-main-entry-in	LexEntry.DoNotShowMainEntryIn	AddRefe
 Covered	LexEntry	do-not-show-main-entry-in	LexEntry.DoNotShowMainEntryIn	RemoveReference	lexical/lexEntry/removeRefDoNotShowMainEntryIn	-	-
 Covered	LexEntry	do-not-use-for-parsing	LexEntry.DoNotUseForParsing	Set	lexical/lexEntry/setDoNotUseForParsing	-	-
 Covered	LexEntry	do-not-use-for-parsing	LexEntry.DoNotUseForParsing	Clear	lexical/lexEntry/clearDoNotUseForParsing	-	-
+Covered	LexEntry	etymology	LexEntry.Etymology	AddObject	lexical/lexEntry/createEtymology	-	-
 Covered	LexEntry	lexeme-form	LexEntry.LexemeForm	AddObject	lexical/lexEntry/createLexemeForm	-	-
 Covered	LexEntry	literal-meaning	LexEntry.LiteralMeaning	SetPlainRich	lexical/lexEntry/setLiteralMeaning	-	-
 Covered	LexEntry	literal-meaning	LexEntry.LiteralMeaning	SetRich	text/setRichString	-	-
 Covered	LexEntry	literal-meaning	LexEntry.LiteralMeaning	ClearRich	text/setRichString	-	-
 Covered	LexEntry	morpho-syntax-analyses	LexEntry.MorphoSyntaxAnalyses	AddObject	lexical/lexEntry/createMorphoSyntaxAnalyses	-	-
+Covered	LexEntry	pronunciations	LexEntry.Pronunciations	AddObject	lexical/lexEntry/createPronunciations	-	-
 Covered	LexEntry	restrictions	LexEntry.Restrictions	SetPlainRich	lexical/lexEntry/setRestrictions	-	-
 Covered	LexEntry	restrictions	LexEntry.Restrictions	SetRich	text/setRichString	-	-
 Covered	LexEntry	restrictions	LexEntry.Restrictions	ClearRich	text/setRichString	-	-
@@ -200,6 +202,8 @@ Covered	LexEtymology	form	LexEtymology.Form	SetPlainRich	lexical/lexEtymology/se
 Covered	LexEtymology	form	LexEtymology.Form	ClearRich	lexical/lexEtymology/clearForm	-	-
 Covered	LexEtymology	gloss	LexEtymology.Gloss	SetPlainRich	lexical/lexEtymology/setGloss	-	-
 Covered	LexEtymology	gloss	LexEtymology.Gloss	ClearRich	lexical/lexEtymology/clearGloss	-	-
+Covered	LexEtymology	language	LexEtymology.Language	AddReference	lexical/lexEtymology/addRefLanguage	-	-
+Covered	LexEtymology	language	LexEtymology.Language	RemoveReference	lexical/lexEtymology/removeRefLanguage	-	-
 Covered	LexEtymology	language-notes	LexEtymology.LanguageNotes	SetPlainRich	text/setRichString	-	-
 Covered	LexEtymology	language-notes	LexEtymology.LanguageNotes	SetRich	text/setRichString	-	-
 Covered	LexEtymology	language-notes	LexEtymology.LanguageNotes	ClearRich	text/setRichString	-	-
@@ -223,8 +227,12 @@ Covered	LexExtendedNote	discussion	LexExtendedNote.Discussion	ClearRich	text/set
 Covered	LexPronunciation	cv-pattern	LexPronunciation.CVPattern	SetPlainRich	text/setRichString	-	-
 Covered	LexPronunciation	cv-pattern	LexPronunciation.CVPattern	SetRich	text/setRichString	-	-
 Covered	LexPronunciation	cv-pattern	LexPronunciation.CVPattern	ClearRich	text/setRichString	-	-
+Covered	LexPronunciation	do-not-publish-in	LexPronunciation.DoNotPublishIn	AddReference	lexical/lexPronunciation/addRefDoNotPublishIn	-	-
+Covered	LexPronunciation	do-not-publish-in	LexPronunciation.DoNotPublishIn	RemoveReference	lexical/lexPronunciation/removeRefDoNotPublishIn	-	-
 Covered	LexPronunciation	form	LexPronunciation.Form	SetAlternative	lexical/lexPronunciation/setForm	-	-
 Covered	LexPronunciation	form	LexPronunciation.Form	ClearAlternative	lexical/lexPronunciation/clearForm	-	-
+Covered	LexPronunciation	location	LexPronunciation.Location	Set	lexical/lexPronunciation/setLocation	-	-
+Covered	LexPronunciation	location	LexPronunciation.Location	Clear	lexical/lexPronunciation/clearLocation	-	-
 Covered	LexPronunciation	tone	LexPronunciation.Tone	SetPlainRich	text/setRichString	-	-
 Covered	LexPronunciation	tone	LexPronunciation.Tone	SetRich	text/setRichString	-	-
 Covered	LexPronunciation	tone	LexPronunciation.Tone	ClearRich	text/setRichString	-	-
@@ -571,9 +579,7 @@ LexiconEditReferenceSets	LexEntryRef	primary-lexemes	LexEntryRef.PrimaryLexemes	
 LexiconEditReferenceSets	LexEntryRef	primary-lexemes	LexEntryRef.PrimaryLexemes	MoveReference	none	NoOperationKind	no-kind-built
 LexiconEditReferenceSets	LexEntryRef	variant-entry-types	LexEntryRef.VariantEntryTypes	InsertReference	none	UnsupportedPlacement	append-only-kind
 LexiconEditReferenceSets	LexEntryRef	variant-entry-types	LexEntryRef.VariantEntryTypes	MoveReference	none	NoOperationKind	no-kind-built
-LexiconEditReferenceSets	LexEtymology	language	LexEtymology.Language	AddReference	none	NoOperationKind	no-kind-built
-LexiconEditReferenceSets	LexEtymology	language	LexEtymology.Language	InsertReference	none	NoOperationKind	no-kind-built
-LexiconEditReferenceSets	LexEtymology	language	LexEtymology.Language	RemoveReference	none	NoOperationKind	no-kind-built
+LexiconEditReferenceSets	LexEtymology	language	LexEtymology.Language	InsertReference	none	UnsupportedPlacement	append-only-kind
 LexiconEditReferenceSets	LexEtymology	language	LexEtymology.Language	MoveReference	none	NoOperationKind	no-kind-built
 LexiconEditReferenceSets	LexSense	dialect-labels	LexSense.DialectLabels	InsertReference	none	UnsupportedPlacement	append-only-kind
 LexiconEditReferenceSets	LexSense	dialect-labels	LexSense.DialectLabels	MoveReference	none	NoOperationKind	no-kind-built
@@ -913,10 +919,8 @@ OtherFields	FsSharedValue	value	FsSharedValue.Value	Clear	none	NoOperationKind	-
 OtherFields	LexEntry	entry-refs	LexEntry.EntryRefs	AddObject	none	AmbiguousOperationKind	-
 OtherFields	LexEntry	entry-refs	LexEntry.EntryRefs	RemoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	entry-refs	LexEntry.EntryRefs	MoveObject	none	NoOperationKind	-
-OtherFields	LexEntry	etymology	LexEntry.Etymology	AddObject	none	NoOperationKind	-
 OtherFields	LexEntry	etymology	LexEntry.Etymology	RemoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	etymology	LexEntry.Etymology	MoveObject	none	NoOperationKind	-
-OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	AddObject	none	NoOperationKind	-
 OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	RemoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	MoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	senses	LexEntry.Senses	MoveObject	none	NoOperationKind	-
@@ -1001,10 +1005,6 @@ OtherFields	LexExtendedNote	examples	LexExtendedNote.Examples	RemoveObject	none	
 OtherFields	LexExtendedNote	examples	LexExtendedNote.Examples	MoveObject	none	NoOperationKind	-
 OtherFields	LexExtendedNote	extended-note-type	LexExtendedNote.ExtendedNoteType	Set	none	NoOperationKind	-
 OtherFields	LexExtendedNote	extended-note-type	LexExtendedNote.ExtendedNoteType	Clear	none	NoOperationKind	-
-OtherFields	LexPronunciation	do-not-publish-in	LexPronunciation.DoNotPublishIn	AddReference	none	NoOperationKind	-
-OtherFields	LexPronunciation	do-not-publish-in	LexPronunciation.DoNotPublishIn	RemoveReference	none	NoOperationKind	-
-OtherFields	LexPronunciation	location	LexPronunciation.Location	Set	none	NoOperationKind	-
-OtherFields	LexPronunciation	location	LexPronunciation.Location	Clear	none	NoOperationKind	-
 OtherFields	LexPronunciation	media-files	LexPronunciation.MediaFiles	AddObject	none	NoOperationKind	-
 OtherFields	LexPronunciation	media-files	LexPronunciation.MediaFiles	RemoveObject	none	NoOperationKind	-
 OtherFields	LexPronunciation	media-files	LexPronunciation.MediaFiles	MoveObject	none	NoOperationKind	-
@@ -1750,8 +1750,10 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntry/clearSummaryDefinition	LexEntry	SummaryDefinition	ClearRich	Forbidden	-		Unspecified	True
 # Handler	lexical/lexEntry/createAlternateForms	LexEntry	AlternateForms	AddObject	RequiredWhenNonempty	-	MoAffixAllomorph,MoAffixProcess,MoStemAllomorph	Unspecified	False
 # Handler	lexical/lexEntry/createComplexFormRef	LexEntry	EntryRefs	AddObject	Forbidden	-	LexEntryRef	ComplexFormReference	False
+# Handler	lexical/lexEntry/createEtymology	LexEntry	Etymology	AddObject	RequiredWhenNonempty	-	LexEtymology	Unspecified	False
 # Handler	lexical/lexEntry/createLexemeForm	LexEntry	LexemeForm	AddObject	Forbidden	-	MoAffixAllomorph,MoAffixProcess,MoStemAllomorph	Unspecified	False
 # Handler	lexical/lexEntry/createMorphoSyntaxAnalyses	LexEntry	MorphoSyntaxAnalyses	AddObject	Forbidden	-	MoDerivAffMsa,MoInflAffMsa,MoStemMsa,MoUnclassifiedAffixMsa	Unspecified	False
+# Handler	lexical/lexEntry/createPronunciations	LexEntry	Pronunciations	AddObject	RequiredWhenNonempty	-	LexPronunciation	Unspecified	False
 # Handler	lexical/lexEntry/createSenses	LexEntry	Senses	AddObject	RequiredWhenNonempty	-	LexSense	Unspecified	False
 # Handler	lexical/lexEntry/createVariantRef	LexEntry	EntryRefs	AddObject	Forbidden	-	LexEntryRef	VariantReference	False
 # Handler	lexical/lexEntry/deleteAlternateForm	(no direct field edit)
@@ -1783,15 +1785,21 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntryRef/removeRefComponentLexemes	LexEntryRef	ComponentLexemes	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryRef/removeRefVariantEntryTypes	LexEntryRef	VariantEntryTypes	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntryRef/setVariantLink	(no direct field edit)
+# Handler	lexical/lexEtymology/addRefLanguage	LexEtymology	Language	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEtymology/clearForm	LexEtymology	Form	ClearRich	Forbidden	-		Unspecified	True
 # Handler	lexical/lexEtymology/clearGloss	LexEtymology	Gloss	ClearRich	Forbidden	-		Unspecified	True
+# Handler	lexical/lexEtymology/removeRefLanguage	LexEtymology	Language	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEtymology/setForm	LexEtymology	Form	SetPlainRich	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEtymology/setGloss	LexEtymology	Gloss	SetPlainRich	Forbidden	-		Unspecified	False
 # Handler	lexical/lexExampleSentence/addRefDoNotPublishIn	LexExampleSentence	DoNotPublishIn	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexExampleSentence/moveToSense	(no direct field edit)
 # Handler	lexical/lexExampleSentence/removeRefDoNotPublishIn	LexExampleSentence	DoNotPublishIn	RemoveReference	Forbidden	-		Unspecified	False
+# Handler	lexical/lexPronunciation/addRefDoNotPublishIn	LexPronunciation	DoNotPublishIn	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexPronunciation/clearForm	LexPronunciation	Form	ClearAlternative	Forbidden	-		Unspecified	False
+# Handler	lexical/lexPronunciation/clearLocation	LexPronunciation	Location	Clear	Forbidden	-		Unspecified	False
+# Handler	lexical/lexPronunciation/removeRefDoNotPublishIn	LexPronunciation	DoNotPublishIn	RemoveReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexPronunciation/setForm	LexPronunciation	Form	SetAlternative	Forbidden	-		Unspecified	False
+# Handler	lexical/lexPronunciation/setLocation	LexPronunciation	Location	Set	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/addRefAnthroCodes	LexSense	AnthroCodes	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/addRefDialectLabels	LexSense	DialectLabels	AddReference	Forbidden	-		Unspecified	False
 # Handler	lexical/lexSense/addRefDoNotPublishIn	LexSense	DoNotPublishIn	AddReference	Forbidden	-		Unspecified	False

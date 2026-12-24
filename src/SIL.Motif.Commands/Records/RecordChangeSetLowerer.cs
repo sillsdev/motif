@@ -538,12 +538,28 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
                     $"{kind} takes its own payload, which this lowering does not author.");
             var entity = subtree.Guid is { } given ? CanonicalId.FromGuid(given) : Id(role + ":entity");
             object after = write.CreatePayload == OwningCreatePayload.ClassProperty ? new { @class = child } : new { };
-            _pending.Add(Operation(Id(role + ":" + kind), kind, target, after, placement, entity));
+            var createOpId = Id(role + ":" + kind);
+            _pending.Add(Operation(createOpId, kind, target, after, placement, entity));
             _created.Add(entity.ToGuid());
             _classes[entity.ToGuid()] = child;
-            list?.Insert(placement?.After is { } after1 ? list.IndexOf(after1.ToGuid()) + 1 : made ? list.Count : 0,
-                entity.ToGuid());
+            if (list is not null)
+            {
+                var at = placement?.After is { } afterId ? list.IndexOf(afterId.ToGuid()) + 1
+                    : placement?.Before is { } beforeId ? Math.Max(0, list.IndexOf(beforeId.ToGuid()))
+                    : made ? list.Count : 0;
+                list.Insert(at, entity.ToGuid());
+            }
+            var beforeFields = _pending.Count;
             LowerFields(change, child, subtree, entity, role);
+            for (var i = beforeFields; i < _pending.Count; i++)
+            {
+                var operation = _pending[i];
+                if (operation.DependsOn.Any(dep => dep.OperationId == createOpId)) continue;
+                _pending[i] = new OperationEnvelope(operation.OperationId, operation.Kind, operation.EntityId,
+                    operation.Target, operation.After, operation.Placement,
+                    operation.DependsOn.Append(new OperationDependency(createOpId)).ToArray(),
+                    rationale: operation.Rationale);
+            }
             return entity;
         }
 
