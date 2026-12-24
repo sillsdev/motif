@@ -57,18 +57,13 @@ internal sealed class EarlierSave(string currentSource, ProjectLocator project, 
     private string? GrammarOf(string source, CancellationToken cancellationToken)
     {
         if (_digests.TryGetValue(source, out var known)) return known;
-        var outcome = PanGlossInvoker.RunUnadmittedAsync(parserPath, new PanGlossRequest.ImportDigest(source),
-            "reuse-grammar-digest", cancellationToken, ParseRunLimits.SecondPassFallbackNet).GetAwaiter().GetResult();
-        if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
         string? digest = null;
-        if (outcome is PanGlossOutcome.Completed completed)
+        try
         {
-            using var document = JsonDocument.Parse(completed.Output);
-            var root = document.RootElement;
-            if (root.GetProperty("grammarDigestSemantics").GetString() == PanGlossInterfaceVersions.GrammarDigestSemantics &&
-                root.GetProperty("complete").ValueKind == JsonValueKind.True)
-                digest = root.GetProperty("grammarDigest").GetString();
+            var read = PanGlossIndexBuilder.ReadGrammarDigest(parserPath, source, "reuse-grammar-digest", cancellationToken);
+            if (read.Whole) digest = read.Digest;
         }
+        catch (RealizesIndexException) { }
         return _digests[source] = digest;
     }
 }

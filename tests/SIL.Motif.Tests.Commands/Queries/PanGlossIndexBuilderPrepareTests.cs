@@ -210,6 +210,21 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         Assert.Equal(["PanGlossInvoker.cs", "RealizesParseIndex.cs"], naming);
     }
 
+    [RequiresNonWindowsTheory]
+    [InlineData("not json", true)]
+    [InlineData("""{"grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":true}""", true)]
+    [InlineData("""{"grammarDigest":"","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":true}""", true)]
+    [InlineData("""{"grammarDigest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":false}""", false)]
+    public void ReadGrammarDigestRejectsMalformedOrEmptyAnswersAndMarksIncompleteOnes(string output, bool throws)
+    {
+        var exe = FakeParser($"printf '%s\\n' '{output}'\n");
+        var fwdata = Project("tika", "[a]");
+        if (throws)
+            Assert.Throws<RealizesIndexException>(() => PanGlossIndexBuilder.ReadGrammarDigest(exe, fwdata, "test-digest", default));
+        else
+            Assert.False(PanGlossIndexBuilder.ReadGrammarDigest(exe, fwdata, "test-digest", default).Whole);
+    }
+
     [Fact]
     public void AProjectWithNoStoreReadsUnderTheDefaultLimitsAndSaysSo()
     {

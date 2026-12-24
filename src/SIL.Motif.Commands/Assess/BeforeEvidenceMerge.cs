@@ -44,7 +44,7 @@ internal static class BeforeEvidenceMerge
             .Select(row => row with
             {
                 LowercaseOf = marks[row.Word].LowercaseOf,
-                OccurrenceCount = marks[row.Word].OccurrenceCount ?? row.OccurrenceCount,
+                OccurrenceCount = marks[row.Word].OccurrenceCount,
             }).ToArray();
         return first.Details is AssessmentRecordDetails.Words details
             ? first with { Details = details with { Rows = rows } }
@@ -53,8 +53,10 @@ internal static class BeforeEvidenceMerge
 
     private static bool SameMarks(AssessmentRecord before, AssessmentRecord after)
     {
-        var marks = (after.Words ?? []).ToLookup(word => word.Word, word => word.LowercaseOf, StringComparer.Ordinal);
-        return (before.Words ?? []).All(word => !marks.Contains(word.Word) || marks[word.Word].Contains(word.LowercaseOf));
+        var marks = (after.Words ?? []).ToLookup(word => word.Word, word => (word.LowercaseOf, word.OccurrenceCount),
+            StringComparer.Ordinal);
+        return (before.Words ?? []).All(word => !marks.Contains(word.Word) ||
+            marks[word.Word].Contains((word.LowercaseOf, word.OccurrenceCount)));
     }
 
     /// <summary>

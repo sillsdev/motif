@@ -565,6 +565,28 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         var row = Assert.Single(merged.Words!);
         Assert.Equal("balay", row.Word);
         Assert.Null(row.LowercaseOf);
+
+        static AssessmentRecord WithCount(AssessmentRecord record, string word, int? count)
+        {
+            var details = (AssessmentRecordDetails.Words)record.Details;
+            return record with
+            {
+                Details = details with
+                {
+                    Rows = details.Rows.Select(item => item.Word == word ? item with { OccurrenceCount = count } : item).ToArray(),
+                },
+            };
+        }
+
+        // A null count in the current run must not inherit an earlier run's count.
+        var cleared = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.Merge(
+            [WithCount(Coverage(first), "balay", 5)], WithCount(Coverage(fresh), "balay", null))!;
+        Assert.Null(Assert.Single(cleared.Words!).OccurrenceCount);
+
+        // Even with the same selection and casing, a changed count must not return the earlier record verbatim.
+        var updated = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.Merge(
+            [WithCount(Coverage(fresh), "balay", 5)], WithCount(Coverage(fresh), "balay", 7))!;
+        Assert.Equal(7, Assert.Single(updated.Words!).OccurrenceCount);
     }
 
     private static void ParserTakes(string parser, double elapsedMs) =>
