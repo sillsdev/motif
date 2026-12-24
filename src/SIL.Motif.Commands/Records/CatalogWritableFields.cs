@@ -79,7 +79,9 @@ public sealed class CatalogWritableFields : WritableFields
         // Of the entry references, only a complex-form link can be added to an existing entry.
         (ownerClassName, ownerFieldName, className) is ("LexEntry", "EntryRefs", "LexEntryRef") ||
         // The alternate-form composer makes these.
-        (ownerClassName, ownerFieldName, className) is ("LexEntry", "AlternateForms", "MoStemAllomorph" or "MoAffixAllomorph");
+        (ownerClassName, ownerFieldName, className) is ("LexEntry", "AlternateForms", "MoStemAllomorph" or "MoAffixAllomorph") ||
+        // LexExampleOperationKinds.Create makes these with their translations.
+        (ownerClassName, ownerFieldName, className) is ("LexSense", "Examples", "LexExampleSentence");
 
     /// <summary>A new entry is built whole by the entry composers, so the parts they make are creatable in it: the lexeme form, the analyses, the senses and the entry references.</summary>
     public override bool CanCreateInNewRecord(string ownerClassName, string ownerFieldName, string className) =>
