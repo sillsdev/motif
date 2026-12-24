@@ -1,3 +1,5 @@
+using SIL.Motif.Host.Baselines;
+using SIL.Motif.Host;
 using SIL.LCModel;
 using SIL.Motif.Host.LcmUtils;
 using Xunit;
@@ -10,6 +12,28 @@ public sealed class HeldProjectRetryTests
 
     private static LcmInitializationException Violation() => new(
         "The process cannot access the file 'Proj.fwdata' because it is being used by another process.");
+
+    [Fact]
+    public void AFileMotifGaveASecondNameIsRefusedAsHeldByMotif()
+    {
+        var folder = MachineScope.Scratch("SIL.Motif.HeldProjectRetryTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = System.IO.Path.Combine(folder, "a.fwdata");
+            File.WriteAllText(file, "x");
+            BaselineScratchFactory.Link(file, System.IO.Path.Combine(folder, "b.fwdata"));
+
+            var refusal = Assert.Throws<ProjectStartupBusyException>(() => FwDataProjectLoader.RetryWhileHeld<string>(
+                file, () => throw new IOException("held", unchecked((int)0x80070020)), _ => { }, attempts: 2));
+
+            Assert.Contains("Another Motif task", refusal.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 
     [Fact]
     public void ASharingViolationThatClearsBeforeTheProbeIsRetriedAndThenOpens()

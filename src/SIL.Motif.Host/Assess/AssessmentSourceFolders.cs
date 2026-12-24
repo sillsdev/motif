@@ -21,7 +21,24 @@ public static class AssessmentSourceFolders
     /// <summary>Copies a project's <c>.fwdata</c> and its sibling <c>WritingSystemStore/*.ldml</c> to a new <c>.fwdata</c> path.</summary>
     public static PrivateProjectCopy Copy(string sourceFwData, string destinationFwData)
     {
-        File.Copy(sourceFwData, destinationFwData);
+        LinkedFiles.Copy(sourceFwData, destinationFwData);
+        return CopyWritingSystems(sourceFwData, destinationFwData);
+    }
+
+    /// <summary>
+    /// <see cref="Copy"/> with the <c>.fwdata</c> hard-linked, for a source Motif never rewrites and a destination
+    /// nothing saves.
+    /// </summary>
+    /// <exception cref="Baselines.BaselineStagingException">The filesystem refused the hard link.</exception>
+    internal static PrivateProjectCopy Link(string sourceFwData, string destinationFwData,
+        Func<string, string, int>? hardLink = null)
+    {
+        Baselines.BaselineScratchFactory.Link(MachineScope.FullPath(sourceFwData), destinationFwData, hardLink);
+        return CopyWritingSystems(sourceFwData, destinationFwData);
+    }
+
+    private static PrivateProjectCopy CopyWritingSystems(string sourceFwData, string destinationFwData)
+    {
         var from = Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(sourceFwData))!, Store);
         if (Directory.Exists(from))
         {
@@ -39,8 +56,13 @@ public static class AssessmentSourceFolders
     /// <summary>
     /// Publishes the project as <c>&lt;directory&gt;/&lt;identity&gt;/source.fwdata</c> with its <c>WritingSystemStore</c>, or
     /// returns the folder already there after verifying it. Two sources that differ only in an LDML file get different folders.
+    /// A published Baseline's <c>.fwdata</c> is hard-linked into the folder; any other is copied.
     /// </summary>
-    public static string Publish(string directory, string sourceFwData)
+    /// <exception cref="Baselines.BaselineStagingException">A published Baseline could not be hard-linked.</exception>
+    public static string Publish(string directory, string sourceFwData) => Publish(directory, sourceFwData, null);
+
+    /// <summary><see cref="Publish(string, string)"/> with the link step replaced.</summary>
+    internal static string Publish(string directory, string sourceFwData, Func<string, string, int>? hardLink)
     {
         var digest = BatchInvocationEvidence.DigestSource(sourceFwData);
         var folder = Path.Combine(directory, digest["sha256:".Length..]);
@@ -58,7 +80,8 @@ public static class AssessmentSourceFolders
         {
             Directory.CreateDirectory(temporary);
             var staged = Path.Combine(temporary, FwDataName);
-            Copy(sourceFwData, staged);
+            if (Baselines.ImmutableSources.IsPublishedBaseline(sourceFwData)) Link(sourceFwData, staged, hardLink);
+            else Copy(sourceFwData, staged);
             Verify(staged, digest);
             try { Directory.Move(temporary, folder); }
             catch (IOException) when (Directory.Exists(folder)) { Verify(destination, digest); }

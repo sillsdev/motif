@@ -139,7 +139,7 @@ internal static class ReviewTrialCapture
                 if (!applied.ReviewDecisions.SequenceEqual(appliedAfter.ReviewDecisions) ||
                     !applied.Unreadable.SequenceEqual(appliedAfter.Unreadable))
                     throw new InvalidOperationException("Applied source decisions changed during review capture.");
-                using var baselineBytes = File.OpenRead(evidence.Baseline.FwDataPath);
+                using var baselineBytes = SIL.Motif.Host.LinkedFiles.OpenRead(evidence.Baseline.FwDataPath);
                 var baselineFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(baselineBytes));
                 var sidecars = SIL.Motif.Worker.Baselines.ProgressSourceIdentity.CaptureSidecars(evidence.Baseline.FwDataPath)
                     ?? throw new InvalidOperationException("The Baseline writing-system files changed during review capture.");

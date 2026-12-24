@@ -31,6 +31,30 @@ public sealed class UserDataSweepTests : IDisposable
 
     private string Data => Path.Combine(_root, "data");
 
+    [Fact]
+    public void TheLinksACrashedAssessStagedAreSwept()
+    {
+        using var temp = MachineScope.UseTempRoot(Path.Combine(_root, "temp"));
+        var deadOwner = $"motif-scratch-owner 1\n{Environment.MachineName}\n{int.MaxValue}\n1\ntest\nend\n";
+        var sources = new[]
+        {
+            Path.Combine(MotifDataPaths.AssessmentSources(Data), new string('d', 64), "source.fwdata"),
+            Path.Combine(MotifDataPaths.TrialScratchRoot, new string('e', 64), "Candidate", "Candidate.fwdata"),
+        };
+        var left = sources.Select(source =>
+        {
+            var folder = Path.Combine(AssessmentSourceScratch.StagingRootFor(source), Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "source.fwdata"), "link");
+            File.WriteAllText(folder + ".owner", deadOwner);
+            return folder;
+        }).ToArray();
+
+        Sweep();
+
+        Assert.All(left, folder => Assert.False(Directory.Exists(folder), folder));
+    }
+
     [Theory]
     [InlineData(".fwdata")]
     [InlineData(".json")]

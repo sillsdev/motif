@@ -37,7 +37,7 @@ internal static class SharedAssessmentArtifacts
         var temporary = destination + ".tmp-" + Guid.NewGuid().ToString("N");
         try
         {
-            File.Copy(source, temporary);
+            LinkedFiles.Copy(source, temporary);
             Verify(temporary, digest);
             try { File.Move(temporary, destination); }
             catch (IOException) when (File.Exists(destination)) { Verify(destination, digest); }

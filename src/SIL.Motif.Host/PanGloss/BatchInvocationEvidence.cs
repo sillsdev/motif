@@ -126,7 +126,7 @@ public sealed record BatchInvocationEvidence(
     /// <summary>Hashes a file's bytes, independently of parser semantic identities.</summary>
     public static string DigestFile(string path)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = LinkedFiles.OpenRead(path);
         return "sha256:" + Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
     }
 
@@ -162,7 +162,7 @@ public sealed record BatchInvocationEvidence(
 
     // On Windows any narrower share makes FieldWorks' save of the live project fail while it is being hashed.
     private static FileStream OpenWithoutBlockingWriters(string path) =>
-        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        LinkedFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
 
     /// <summary>
     /// The digest of each <c>WritingSystemStore/*.ldml</c> by relative name. The <c>.fwdata</c> is left out so a

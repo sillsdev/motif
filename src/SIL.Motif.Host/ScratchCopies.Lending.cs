@@ -143,7 +143,7 @@ public static partial class ScratchCopies
         var probe = Path.Combine(folder, "clone-probe");
         try
         {
-            using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var input = LinkedFiles.OpenRead(source, FileShare.ReadWrite | FileShare.Delete);
             using var output = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             return TryShare(input, output);
         }

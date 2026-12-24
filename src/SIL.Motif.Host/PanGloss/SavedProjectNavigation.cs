@@ -34,7 +34,7 @@ public sealed class SavedProjectNavigation
         if (!Guid.TryParse(expectedProjectIdentity, out var expected)) return new(path, "unknown", objects);
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var stream = LinkedFiles.OpenRead(path, FileShare.Read | FileShare.Delete);
             using var reader = XmlReader.Create(stream, new XmlReaderSettings
                 { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             Guid? project = null;

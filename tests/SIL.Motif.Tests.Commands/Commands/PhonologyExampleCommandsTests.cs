@@ -104,8 +104,10 @@ public sealed class PhonologyExampleCommandsTests(PristineProjectFixture pristin
         Assert.Equal("not-applicable", hcOnly.Value!.EntryVerification);
     }
 
-    [Fact]
-    public void AnUnreadableBaselineFileDoesNotStopSaveAndReportsTheEntriesWereNotVerified()
+    [Theory]
+    [InlineData(true, "project.startup-busy")]
+    [InlineData(false, "project.unreadable")]
+    public void ABaselineFileThatCannotBeReadSavesNothing(bool held, string code)
     {
         var projectPath = pristine.CopyProjectFile();
         var managedRoot = MachineScope.Scratch("SIL.Motif.PhonologySaveVerify", Guid.NewGuid().ToString("N"));
@@ -113,14 +115,17 @@ public sealed class PhonologyExampleCommandsTests(PristineProjectFixture pristin
         {
             var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(projectPath), managedRoot);
             Assert.True(captured.Succeeded, captured.Refusal?.Message);
-            foreach (var file in Directory.GetFiles(managedRoot, "*.fwdata", SearchOption.AllDirectories))
-                File.WriteAllText(file, "<not-xml");
+            var baseline = Assert.Single(Directory.GetFiles(managedRoot, "*.fwdata", SearchOption.AllDirectories));
+            if (!held) File.WriteAllText(baseline, "<not-xml");
+            using var holder = held
+                ? new FileStream(baseline, FileMode.Open, FileAccess.Read, FileShare.None)
+                : null;
 
-            var saved = PhonologyExampleCommands.Save(new SavePhonologyExamplesRequest(projectPath, "Broken",
-                [FieldWorksExample("broken", Guid.NewGuid().ToString(), Guid.NewGuid().ToString())]));
+            var saved = PhonologyExampleCommands.Save(new SavePhonologyExamplesRequest(projectPath, "Unread",
+                [FieldWorksExample("unread", Guid.NewGuid().ToString(), Guid.NewGuid().ToString())]));
 
-            Assert.True(saved.Succeeded, saved.Refusal?.Message);
-            Assert.Equal("not-verified-baseline-file-missing", saved.Value!.EntryVerification);
+            Assert.Equal(code, saved.Refusal?.Code);
+            Assert.Empty(PhonologyExampleCommands.List(new ListPhonologyExamplesRequest(projectPath)).Value!.Items);
         }
         finally
         {

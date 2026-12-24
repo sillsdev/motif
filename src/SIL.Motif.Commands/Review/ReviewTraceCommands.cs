@@ -158,7 +158,7 @@ public sealed class ReviewTraceCommands(MotifDatabase database)
     }
 
     private static string Hash(string text) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-    private static string HashFile(string path) { using var stream = File.OpenRead(path); return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(stream)); }
+    private static string HashFile(string path) { using var stream = SIL.Motif.Host.LinkedFiles.OpenRead(path); return "sha256:" + Convert.ToHexStringLower(SHA256.HashData(stream)); }
     internal static ReadingAgreement CompareReadings(IReadOnlyList<TraceAnalysis> diagnostic, IReadOnlyList<ReadingRow> saved)
     {
         static string? Key(IEnumerable<(string? Form, string? Msa, string? Infl, string? Guess)> morphs)

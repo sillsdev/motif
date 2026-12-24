@@ -13,7 +13,7 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Mcp;
 
-/// <summary>One reader session reuses a Baseline copy and replaces or releases it safely.</summary>
+/// <summary>One reader session reuses one open Baseline and replaces or releases it safely.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
 public sealed class BaselineReadCacheTests : IDisposable
 {
@@ -44,7 +44,7 @@ public sealed class BaselineReadCacheTests : IDisposable
 
         Assert.Same(first, second);
         Assert.False(first.IsDisposed);
-        Assert.Equal(CopiesRoot, Path.GetDirectoryName(root));
+        Assert.EndsWith(BaselineScratchFactory.StagingSuffix, Path.GetDirectoryName(root));
         Assert.True(File.Exists(root + ".owner"));
     }
 
@@ -162,8 +162,8 @@ public sealed class BaselineReadCacheTests : IDisposable
     private static int EntryCount(LcmCache cache) =>
         cache.ServiceLocator.GetInstance<ILexEntryRepository>().Count;
 
-    private static string CopyRoot(LcmCache cache) =>
-        Path.GetDirectoryName(Path.GetDirectoryName(cache.ProjectId.Path))!;
+    // A published Baseline is opened through a link that sits directly in its staging folder.
+    private static string CopyRoot(LcmCache cache) => Path.GetDirectoryName(cache.ProjectId.Path)!;
 
     private string CopiesRoot => ScratchCopies.TempScratchRoot(_temporaryRoot);
 

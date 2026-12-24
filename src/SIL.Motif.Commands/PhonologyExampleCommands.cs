@@ -1,3 +1,4 @@
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Phonology;
 using SIL.Motif.Contract.Requests;
@@ -48,9 +49,14 @@ public static class PhonologyExampleCommands
                     {
                         PhonologyEntryVerification.Missing? missing = null;
                         try { missing = PhonologyEntryVerification.FindMissing(baseline.FwDataPath, validated.Examples); }
-                        catch (Exception exception) when (exception is IOException or System.Xml.XmlException)
+                        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
                         {
                             verification = "not-verified-baseline-file-missing";
+                        }
+                        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                            System.Xml.XmlException)
+                        {
+                            return CommandOutcome<PhonologyExamplesSavedResponse>.Refused(UnreadBaseline(exception));
                         }
                         if (missing is { Total: > 0 })
                             return CommandOutcome<PhonologyExamplesSavedResponse>.Refused(new Refusal(
@@ -87,6 +93,16 @@ public static class PhonologyExampleCommands
             }
         });
     }
+
+    // A Baseline that is there and cannot be read leaves the entries unchecked, so nothing is saved.
+    private static Refusal UnreadBaseline(Exception exception) =>
+        ProjectFileHeldException.IsSharingViolation(exception)
+            ? new Refusal(RefusalCodes.ProjectStartupBusy, FailureReason.Busy,
+                "Another Motif task is using the Baseline's project file. Nothing was saved. Wait for it to finish, " +
+                "then try again.")
+            : new Refusal(RefusalCodes.ProjectUnreadable, FailureReason.Refused,
+                "Motif could not read the Baseline's project file, so the entries could not be checked. Nothing was " +
+                "saved. Capture a new Baseline, then try again.");
 
     /// <summary>Lists current Example Set revisions for the project in stable identifier order.</summary>
     /// <param name="request">The project, bounded page size, and optional project-scoped cursor.</param>

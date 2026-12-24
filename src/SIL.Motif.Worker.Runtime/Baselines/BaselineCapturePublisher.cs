@@ -257,7 +257,7 @@ public sealed class BaselineCapturePublisher
         foreach (var (relative, path) in files.OrderBy(file => file.Relative, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var stream = LinkedFiles.OpenRead(path, FileShare.Read | FileShare.Delete);
             all.AppendData(Encoding.UTF8.GetBytes(relative + "\0"));
             all.AppendData(SHA256.HashData(stream));
         }
