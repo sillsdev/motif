@@ -148,7 +148,7 @@ public static class Trials
         IReadOnlyList<string>? baselineAssessmentIds, Func<string, AssessmentRecord> read) =>
         Assess.BeforeEvidenceMerge.Merge(
             (baselineAssessmentIds ?? [])
-                // A header names the Kind without reading a word; a missing id still reaches the read, which refuses it.
+                // A header names the Kind without reading a word; a missing id is still passed to the read.
                 .Where(id => new AssessmentRepository(database).GetHeader(id) is not { } header ||
                     header.Kind == AssessmentKinds.Coverage)
                 .Select(read)
