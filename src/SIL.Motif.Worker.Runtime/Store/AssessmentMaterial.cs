@@ -20,7 +20,7 @@ public static class AssessmentMaterial
         AssessmentRaw.WordMeasurements measurements => measurements.Words,
         AssessmentRaw.Batch batch => batch.Analysis.Words
             .Select(word => new AssessedWord(
-                word.Word, word.Outcome.ToStoredOutcome(), Array.Empty<ParsedAnalysis>(), word.ElapsedMs, word.Signature)
+                word.Word, word.Outcome.ToStoredOutcome(), Array.Empty<ParsedAnalysis>(), word.ElapsedMs)
             {
                 Morphology = word.Morphology,
                 Correctness = word.Correctness,

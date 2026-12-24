@@ -14,7 +14,7 @@ public sealed class AssessmentCostPresentationTests
     private static BaselineToken Token() => new("project", "sha256:" + new string('a', 64), "1",
         "2026-11-07T00:00:00Z", "sha256:" + new string('b', 64));
 
-    private static AssessmentWordResult Word() => new("word", "analysed", false, "Search completed", 123, null)
+    private static AssessmentWordResult Word() => new("word", "analysed", false, "Search completed", 123)
     {
         ParserWork = 9876,
         Attempts = 88,

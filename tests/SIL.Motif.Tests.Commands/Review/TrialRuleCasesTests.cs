@@ -297,7 +297,7 @@ public sealed class TrialRuleCasesTests
         private static AssessedWord? Row(Word word, string side)
         {
             if (side == "-") return null;
-            if (side == "x") return new AssessedWord(word.Form, "crashed", []);
+            if (side == "x") return new AssessedWord(word.Form, "analysed", []);
             ParseAnalysis[] readings = side switch
             {
                 "g" => [new([new ParseMorph(null, null, null, null) { GuessedString = "guess" }])
@@ -307,7 +307,7 @@ public sealed class TrialRuleCasesTests
             };
             var outcome = side switch
             {
-                "c" => "capped", "t" => "timed-out", "m" => "memory-capped", "k" => "killed", "r" => "skipped", "n" => "no-analysis",
+                "c" => "capped", "t" => "timed-out", "m" => "memory-capped", "k" => "skipped", "r" => "skipped", "n" => "no-analysis",
                 _ => "analysed",
             };
             var evidence = new ParseWordEvidence(ParseMorphEvidence.Schema, 0, word.Form, 1, side is "c" or "m", side == "t",

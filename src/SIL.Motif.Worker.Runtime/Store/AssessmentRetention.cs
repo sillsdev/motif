@@ -39,7 +39,7 @@ internal static class AssessmentRetention
         int largeRemovalWords = LargeRemovalWords)
     {
         using var command = connection.CreateCommand();
-        command.CommandText = $"SELECT 1 FROM AssessedWords LIMIT 1 OFFSET {largeRemovalWords};";
+        command.CommandText = $"SELECT 1 FROM WordResults LIMIT 1 OFFSET {largeRemovalWords};";
         return command.ExecuteScalar() is null ? null : MotifSqliteConnection.UseTemporaryFiles(connection);
     }
 
@@ -185,13 +185,7 @@ internal static class AssessmentRetention
                                 NOT IN (SELECT BundleDigest FROM Baselines) THEN 0
                        ELSE 1
                    END AS IsCurrent,
-                   CASE WHEN a.SubjectKind = 'words'
-                        THEN (SELECT COUNT(*) FROM AssessedWords aw
-                              WHERE aw.AssessmentId = COALESCE(
-                                  (SELECT b.OwnerAssessmentId FROM AssessmentWordSetBindings b WHERE b.AssessmentId = a.AssessmentId),
-                                  a.AssessmentId))
-                        ELSE 0
-                   END AS WordCount,
+                   a.LayerId,
                    a.SelectionName
             FROM Assessments a
             WHERE a.ProposalId IS NULL
@@ -205,7 +199,7 @@ internal static class AssessmentRetention
                 var kind = reader.GetString(1);
                 var subjectKind = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
                 var isCurrent = reader.GetInt64(3) != 0;
-                var wordCount = reader.GetInt64(4);
+                var wordCount = reader.IsDBNull(4) ? 0 : WordLayers.Count(connection, transaction, reader.GetInt64(4));
                 removable.Add(id);
                 if (!reader.IsDBNull(5) && reader.GetString(5) == BaselineRowRepairSelection)
                     keep.Add(id);
@@ -964,29 +958,11 @@ internal static class AssessmentRetention
                 Execute(connection, transaction, "DELETE FROM RetainedInvocationMembers WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);");
                 Execute(connection, transaction, "DELETE FROM RetainedInvocations WHERE InvocationId IN (SELECT InvocationId FROM temp.RemovedInvocations) AND NOT EXISTS (SELECT 1 FROM RetainedInvocationMembers m WHERE m.InvocationId = RetainedInvocations.InvocationId);");
             }
-            using (var owner = Command(connection, transaction,
-                       "SELECT MIN(AssessmentId) FROM AssessmentWordSetBindings WHERE OwnerAssessmentId = $id;", ("$id", id)))
-            {
-                if (owner.ExecuteScalar() is string successor)
-                {
-                    Execute(connection, transaction, "UPDATE AssessedWords SET AssessmentId = $next WHERE AssessmentId = $id;",
-                        ("$next", successor), ("$id", id));
-                    Execute(connection, transaction, "UPDATE AssessmentWordSetBindings SET OwnerAssessmentId = $next WHERE OwnerAssessmentId = $id;",
-                        ("$next", successor), ("$id", id));
-                    Execute(connection, transaction, "DELETE FROM AssessmentWordSetBindings WHERE AssessmentId = $next;", ("$next", successor));
-                }
-            }
-            Execute(connection, transaction, "DELETE FROM AssessmentWordSetBindings WHERE AssessmentId = $id;", ("$id", id));
             foreach (var sql in new[]
             {
                 "DELETE FROM PhonologyAssessmentDependencies WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 "DELETE FROM PhonologyAssessmentRows WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 "DELETE FROM PhonologyAssessmentBindings WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
-                """
-                DELETE FROM ParsedAnalyses WHERE AssessedWordId IN (SELECT AssessedWordId FROM AssessedWords
-                    WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments));
-                """,
-                "DELETE FROM AssessedWords WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 "DELETE FROM Assessments WHERE AssessmentId IN (SELECT AssessmentId FROM temp.RemovedAssessments);",
                 "DELETE FROM temp.RemovedAssessments;",
             })
@@ -994,8 +970,11 @@ internal static class AssessmentRetention
             deleted.Add(id);
             progress?.Invoke($"Removed Assessment {id} ({++number} of {removable.Count}).");
         }
-        // Payloads are shared by hash; a stopped sweep leaves orphans for the next one.
-        if (!cancellationToken.IsCancellationRequested) RemoveUnusedPayloads(connection, transaction);
+        // A removed Assessment's words go with it, even when the sweep stops early.
+        WordLayers.DeleteUnused(connection, transaction);
+        // Payloads are shared; a stopped sweep leaves orphans for the next one.
+        if (!cancellationToken.IsCancellationRequested)
+            RemoveUnusedPayloads(connection, transaction);
         if (removeInvocations)
             Execute(connection, transaction, "DELETE FROM AssessmentInvocations WHERE NOT EXISTS (SELECT 1 FROM Assessments a WHERE a.InvocationId = AssessmentInvocations.InvocationId) AND NOT EXISTS (SELECT 1 FROM RetainedInvocations r WHERE r.ArtifactInvocationId = AssessmentInvocations.InvocationId);");
         return deleted;
@@ -1033,14 +1012,8 @@ internal static class AssessmentRetention
     internal static void RemoveUnusedPayloads(SqliteConnection connection, SqliteTransaction transaction) =>
             Execute(connection, transaction, """
                 DELETE FROM AssessmentWordPayloads WHERE Hash NOT IN (
-                    SELECT MorphologyJson FROM AssessedWords WHERE MorphologyJson IS NOT NULL
-                    UNION SELECT CorrectnessJson FROM AssessedWords WHERE CorrectnessJson IS NOT NULL
-                    UNION SELECT ReadingGradesJson FROM AssessedWords WHERE ReadingGradesJson IS NOT NULL
-                    UNION SELECT AnalysisComparisonJson FROM AssessedWords WHERE AnalysisComparisonJson IS NOT NULL
-                    UNION SELECT MissedApprovedJson FROM AssessedWords WHERE MissedApprovedJson IS NOT NULL
-                    UNION SELECT SelectionWordsPayload FROM Assessments WHERE SelectionWordsPayload IS NOT NULL
+                    SELECT SelectionWordsPayload FROM Assessments WHERE SelectionWordsPayload IS NOT NULL
                     UNION SELECT ScopePayload FROM Assessments WHERE ScopePayload IS NOT NULL
-                    UNION SELECT WorkDeltaPayload FROM Assessments WHERE WorkDeltaPayload IS NOT NULL
                     UNION SELECT SelectionDescriptorPayload FROM RetainedInvocations WHERE SelectionDescriptorPayload IS NOT NULL
                     UNION SELECT ScopePayload FROM RetainedInvocations WHERE ScopePayload IS NOT NULL
                     UNION SELECT PayloadHash FROM ReviewReportEvents WHERE PayloadHash IS NOT NULL);

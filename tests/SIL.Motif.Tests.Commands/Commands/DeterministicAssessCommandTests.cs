@@ -1434,12 +1434,10 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.StartsWith("1 search completed; 1 incomplete", response.CompletionSummary);
         Assert.True(response.Words[0].IsIncomplete);
         Assert.StartsWith("INCOMPLETE", response.Words[0].CompletionStatus);
-        Assert.Equal("partial-match", response.Words[0].RawSignature);
         Assert.False(response.Words[1].IsIncomplete);
         var timing = response.Measurements.Single(item => item.Kind == "Coverage");
         var stored = OpenRepository(seeded.FwDataPath).Get(timing.AssessmentId).Words!;
         Assert.Equal("capped", stored[0].Outcome);
-        Assert.Equal("partial-match", stored[0].RawSignature);
         Assert.Empty(stored[0].Analyses);
     }
 

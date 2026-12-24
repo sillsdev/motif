@@ -137,18 +137,24 @@ public sealed record OverviewAccuracy(
     public int ApprovedWordsSkipped { get; init; }
 }
 
-/// <summary>Per-word Parse time percentiles, slowest words, and parser-work-limited count.</summary>
+/// <summary>
+/// Per-word Parse time percentiles, slowest words, and parser-work-limited count. The figures taken from per-word times
+/// are null for a Trial that did not keep every word's time.
+/// </summary>
 public sealed record OverviewTiming(
     double? MedianMs,
     double? Percentile95Ms,
-    IReadOnlyList<SlowWordTiming> SlowestWords,
+    IReadOnlyList<SlowWordTiming>? SlowestWords,
     int ParserWorkLimitedWordCount)
 {
     /// <summary>The number of words with a recorded parse time, which the percentiles are taken over.</summary>
-    public int MeasuredWordCount { get; init; }
+    public int? MeasuredWordCount { get; init; }
 
-    /// <summary>The measured words' parse times added up, in milliseconds on this computer.</summary>
-    public double TotalWordTimeMs { get; init; }
+    /// <summary>
+    /// The measured words' parse times added up, in milliseconds on this computer; null when a Trial did not keep
+    /// every word's time and its run total does not cover these words.
+    /// </summary>
+    public double? TotalWordTimeMs { get; init; }
 
     /// <summary>The selection's parser work: how many words carried a count, the total, and the per-word median and 95th percentile.</summary>
     public WordWorkSummary Work { get; init; } = WordWorkSummary.None;

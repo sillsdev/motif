@@ -23,7 +23,7 @@ public sealed class AssessWordNormalizationTests
     private static AssessCommandResponse Response() => new(new BaselineCaptureResponse(Token(), "project", DateTimeOffset.UtcNow,
         false, true), new SelectionProjection([.. Words.Select(Nfd)], []), ["assessment"], "complete")
     {
-        Words = [.. Words.Select(word => new AssessmentWordResult(Nfd(word), "analysed", false, "Search completed", 1, null))],
+        Words = [.. Words.Select(word => new AssessmentWordResult(Nfd(word), "analysed", false, "Search completed", 1))],
     };
 
     [Fact]

@@ -160,14 +160,10 @@ static IEnumerable<(string Key, string Select)> JsonColumns(SqliteConnection db)
             var holdsJson = false;
             while (!holdsJson && reader.Read())
                 holdsJson = Decode(reader.GetValue(0)) is { Length: > 1 } text && (text[0] is '{' or '[') && Parses(text);
-            if (holdsJson && !(table == "AssessmentWordPayloads" && column == "Payload"))
+            if (holdsJson)
                 yield return ($"{table}.{column}", $"SELECT \"{column}\"{(table == "Jobs" ? ", Kind" : "")} FROM \"{table}\" WHERE \"{column}\" IS NOT NULL");
         }
     }
-    // AssessedWords holds payload hashes, so each payload column is read through the payload table.
-    if (tables.Contains("AssessedWords") && tables.Contains("AssessmentWordPayloads"))
-        foreach (var column in new[] { "MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "AnalysisComparisonJson", "MissedApprovedJson" })
-            yield return ($"AssessedWords.{column}", $"SELECT p.Payload FROM AssessedWords w JOIN AssessmentWordPayloads p ON p.Hash = w.{column}");
 
     static bool Parses(string text)
     {

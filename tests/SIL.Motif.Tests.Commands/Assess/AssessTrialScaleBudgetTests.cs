@@ -216,7 +216,7 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
 
         Assert.True(peakBytes - startHeap < HeadroomBytes,
             $"Peak heap growth {(peakBytes - startHeap) >> 20} MB exceeded {HeadroomBytes >> 20} MB budget.");
-        Assert.Equal(coverageId, assessments.WordSetOwnerOf(correctnessId));
+        Assert.Equal(assessments.WordSetOwnerOf(coverageId), assessments.WordSetOwnerOf(correctnessId));
 
         var loadedCoverage = assessments.Get(coverageId);
         var loadedCorrectness = assessments.Get(correctnessId);
@@ -287,8 +287,8 @@ public sealed class AssessTrialScaleBudgetTests(PristineProjectFixture pristine,
         var corAId = responseA.Measurements.Single(m => m.Kind == "Correctness").AssessmentId;
         var covBId = responseB.Measurements.Single(m => m.Kind == "Coverage").AssessmentId;
         var corBId = responseB.Measurements.Single(m => m.Kind == "Correctness").AssessmentId;
-        Assert.Equal(covAId, repoA.WordSetOwnerOf(corAId));
-        Assert.Equal(covBId, repoB.WordSetOwnerOf(corBId));
+        Assert.Equal(repoA.WordSetOwnerOf(covAId), repoA.WordSetOwnerOf(corAId));
+        Assert.Equal(repoB.WordSetOwnerOf(covBId), repoB.WordSetOwnerOf(corBId));
 
         var covA = repoA.Get(covAId);
         var covB = repoB.Get(covBId);

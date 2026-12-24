@@ -69,7 +69,7 @@ public sealed class InspectQueryTests
             MembershipGrammaticalInfoIds = ["b"],
             AttributionLimits = [WarningAttributionReason.UnsupportedKind],
         });
-        var word = new AssessmentWordResult("kat", "no-analysis", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("kat", "no-analysis", false, "Search completed", 1)
         {
             StoredAnalyses = [new ParserReading([new ParserReadingMorph("kat", "cat", "noun", null, false, null)
                 { AllomorphId = "a", GrammaticalInfoId = "b" }]) { StoredAnalysisOpinion = ReadingGrade.Approved }],

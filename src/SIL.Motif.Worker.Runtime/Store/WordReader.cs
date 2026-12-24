@@ -1,0 +1,66 @@
+using Microsoft.Data.Sqlite;
+using SIL.Motif.Host.Parser;
+
+namespace SIL.Motif.Worker.Store;
+
+/// <summary>The one way from an Assessment to its stored words: its layer, read by <see cref="WordLayers"/>.</summary>
+internal static class WordReader
+{
+    /// <summary>The Assessment's layer, or null when it holds no words.</summary>
+    /// <exception cref="InvalidDataException">The Assessment is not stored.</exception>
+    public static long? LayerOf(SqliteConnection connection, SqliteTransaction? transaction, string assessmentId)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = "SELECT LayerId FROM Assessments WHERE AssessmentId = $id;";
+        command.Parameters.AddWithValue("$id", assessmentId);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new InvalidDataException($"Assessment '{assessmentId}' is missing.");
+        return reader.IsDBNull(0) ? null : reader.GetInt64(0);
+    }
+
+    /// <summary>The Assessment's words, or those of <paramref name="wordForms"/> it holds, in its own order.</summary>
+    public static List<AssessedWord> Read(SqliteConnection connection, SqliteTransaction? transaction,
+        string assessmentId, IReadOnlySet<string>? wordForms = null,
+        AssessmentRepository.WordProjection projection = AssessmentRepository.WordProjection.Full)
+    {
+        RepositoryReadCounters.QueryExecuted();
+        if (LayerOf(connection, transaction, assessmentId) is not { } layer) return [];
+        var words = WordLayers.Read(connection, transaction, layer, wordForms is null ? null : [.. wordForms],
+            layerOrder: true);
+        for (var i = 0; i < words.Count; i++)
+        {
+            RepositoryReadCounters.RecordDeserialized();
+            words[i] = Project(words[i], projection);
+        }
+
+        return words;
+    }
+
+    /// <summary>What the rows of the Assessment's words say without decoding their readings, in its own order.</summary>
+    public static List<LayerFacts> Facts(SqliteConnection connection, SqliteTransaction? transaction,
+        string assessmentId, IReadOnlyList<string>? wordForms = null)
+    {
+        RepositoryReadCounters.QueryExecuted();
+        return LayerOf(connection, transaction, assessmentId) is { } layer
+            ? WordLayers.Facts(connection, transaction, layer, wordForms) : [];
+    }
+
+    // A caller of a narrow projection sees only what it asked for.
+    private static AssessedWord Project(AssessedWord word, AssessmentRepository.WordProjection projection) =>
+        projection switch
+        {
+            AssessmentRepository.WordProjection.MorphologyOnly => word with
+            {
+                Correctness = null, ProjectStanding = null, OccurrenceCount = null, ReadingGrades = null,
+                AnalysisComparison = null, MissedApprovedCount = null, MissedApproved = null,
+            },
+            AssessmentRepository.WordProjection.CorrectnessOnly => word with
+            {
+                ProjectStanding = null, OccurrenceCount = null, ReadingGrades = null, AnalysisComparison = null,
+                MissedApprovedCount = null, MissedApproved = null,
+            },
+            AssessmentRepository.WordProjection.OverviewOnly => word with { Correctness = null, MissedApproved = null },
+            _ => word,
+        };
+}

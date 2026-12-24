@@ -18,7 +18,7 @@ public sealed class WarningWordsQueryTests
     [Fact]
     public void TypedWordsUseParserAnalysisIdentitiesWithoutFieldWorksAnalyses()
     {
-        var word = new AssessmentWordResult("trois", "analysed", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("trois", "analysed", false, "Search completed", 1)
         {
             Morphology = new ParseWordEvidence("v1", 0, "trois", 1, false, false, false,
                 [new ParseAnalysis([new ParseMorph("form-trois", "msa-trois", null, null)])], []),
@@ -36,7 +36,7 @@ public sealed class WarningWordsQueryTests
     public void RefusedTypedWordsCanMatchAllomorphSpellingWithoutClaimingIdentity()
     {
         var words = new[] { "Fenêtre", "fenêtres", "other" }.Select(word =>
-            new AssessmentWordResult(word, "skipped", false, "Invalid shape", 0, null)
+            new AssessmentWordResult(word, "skipped", false, "Invalid shape", 0)
             {
                 Morphology = new ParseWordEvidence("v1", 0, word, 0, false, false, true, [], []),
             }).ToArray();
@@ -52,7 +52,7 @@ public sealed class WarningWordsQueryTests
     [Fact]
     public void LexicalSpellingDoesNotOverrideADifferentRecordedAnalysis()
     {
-        var word = new AssessmentWordResult("chat", "analysed", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("chat", "analysed", false, "Search completed", 1)
         {
             Morphology = new ParseWordEvidence("v1", 0, "chat", 1, false, false, false,
                 [new ParseAnalysis([new ParseMorph("another-form", "another-msa", null, null)])], []),
@@ -69,7 +69,7 @@ public sealed class WarningWordsQueryTests
     {
         var id = Guid.NewGuid().ToString("D");
         var analysis = new ParseAnalysis([new ParseMorph(id.ToUpperInvariant(), null, null, null)]);
-        var word = new AssessmentWordResult("trois", "analysed", false, "Search completed", 1, null)
+        var word = new AssessmentWordResult("trois", "analysed", false, "Search completed", 1)
         {
             Morphology = new ParseWordEvidence("v1", 0, "trois", 1, false, false, false, [analysis, analysis], []),
         };
@@ -91,7 +91,7 @@ public sealed class WarningWordsQueryTests
     private static readonly ParserReadingMorph Fv = Morph("-a", "FV", "fv");
 
     private static AssessmentWordResult Word(string word, string outcome, params ParserReadingMorph[] morphs) =>
-        new(word, outcome, false, "Search completed", 1, null)
+        new(word, outcome, false, "Search completed", 1)
         {
             ProjectStanding = ProjectStanding.Approved,
             StoredAnalyses = [new ParserReading(morphs) { StoredAnalysisId = "analysis-" + word, StoredAnalysisOpinion = ReadingGrade.Approved }],

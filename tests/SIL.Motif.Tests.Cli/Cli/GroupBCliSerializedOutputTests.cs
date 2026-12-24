@@ -102,7 +102,7 @@ public sealed class GroupBCliSerializedOutputTests(PristineProjectFixture pristi
         var response = new AssessCommandResponse(null!, null!, ["a-1"], "")
         {
             Words = Enumerable.Range(0, 1000).Select(index => new AssessmentWordResult("w" + index.ToString("D4"), "no-analysis", false,
-                "Search completed", 1, null)).ToArray(),
+                "Search completed", 1)).ToArray(),
             Measurements = [new ProducedAssessmentReference("a-1", "Coverage", "inv")],
         };
         var seen = new List<string>();

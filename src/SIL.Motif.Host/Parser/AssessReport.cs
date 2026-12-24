@@ -13,10 +13,8 @@ public sealed record ParsedAnalysis(
 
 /// <summary>One word and what the parser made of it.</summary>
 /// <param name="ElapsedMs">How long this word took to parse, when the producing run recorded a time.</param>
-/// <param name="RawSignature">Opaque parser text, independent of completion and never an authoritative analysis identity.</param>
 public sealed record AssessedWord(
-    string Word, string Outcome, IReadOnlyList<ParsedAnalysis> Analyses, int? ElapsedMs = null,
-    string? RawSignature = null)
+    string Word, string Outcome, IReadOnlyList<ParsedAnalysis> Analyses, int? ElapsedMs = null)
 {
     public SIL.Motif.Contract.Responses.ParseWordEvidence? Morphology { get; init; }
     /// <summary>The word's attempt count of its producing run.</summary>
@@ -25,6 +23,13 @@ public sealed record AssessedWord(
     public long? ParserWork { get; init; }
     /// <summary>The producing run, attached when its stored words are selected as evidence.</summary>
     public SIL.Motif.Contract.Responses.WordMeasurementOrigin? Origin { get; init; }
+
+    /// <summary>
+    /// Whether the word gave the same result as in the run this one was stored over, so that its time in this run was
+    /// not kept and <see cref="ElapsedMs"/> is null.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool TimeNotKept { get; init; }
     public SIL.Motif.Contract.Responses.WordCorrectness? Correctness { get; init; }
     public string? ProjectStanding { get; init; }
     public int? OccurrenceCount { get; init; }

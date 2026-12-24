@@ -146,29 +146,30 @@ internal sealed class RetentionPlan : IDisposable
     /// <summary>The Assessments the plan removes.</summary>
     internal int AssessmentCount => _steps.OfType<AssessmentsStep>().Sum(step => step.Ids.Count);
 
-    private static readonly string[] HashColumns =
-        ["MorphologyJson", "CorrectnessJson", "ReadingGradesJson", "AnalysisComparisonJson", "MissedApprovedJson"];
-
     private static readonly string[] AssessmentHashColumns =
-        ["SelectionWordsPayload", "ScopePayload", "WorkDeltaPayload"];
+        ["SelectionWordsPayload", "ScopePayload"];
 
     /// <summary>
-    /// An estimate of the store bytes the removed Assessments hold: the lengths of their rows, their words' rows and
-    /// the payloads only those words name. Pages shared by b-tree layout are not counted, so a real prune can differ.
+    /// An estimate of the store bytes the removed Assessments hold: the lengths of their rows, the word rows of the
+    /// layers only they stand on and the payloads only they name. Pages shared by b-tree layout are not counted, so a real prune can differ.
     /// </summary>
     internal long EstimateBytes()
     {
         if (AssessmentCount == 0) return 0;
         var gone = $"(SELECT Id FROM {Gone} WHERE Kind = 'a')";
-        var words = $"SELECT AssessedWordId FROM main.AssessedWords WHERE AssessmentId IN {gone}";
         long total = RowBytes("Assessments", $"AssessmentId IN {gone}");
-        foreach (var table in new[] { "AssessedWords", "PhonologyAssessmentDependencies",
+        foreach (var table in new[] { "PhonologyAssessmentDependencies",
                      "PhonologyAssessmentRows", "PhonologyAssessmentBindings" })
             total += RowBytes(table, $"AssessmentId IN {gone}");
-        total += RowBytes("ParsedAnalyses", $"AssessedWordId IN ({words})");
+        total += RowBytes("WordResults", $"""
+            LayerId NOT IN (WITH RECURSIVE held(Id) AS (
+                SELECT LayerId FROM main.Assessments WHERE LayerId IS NOT NULL AND AssessmentId NOT IN {gone}
+                UNION SELECT r.BaseLayerId FROM main.ResultLayers r JOIN held ON r.LayerId = held.Id
+                    WHERE r.BaseLayerId IS NOT NULL)
+              SELECT Id FROM held)
+            """);
         string Hashes(string condition) => string.Join(" UNION ",
-            HashColumns.Select(column => $"SELECT {column} FROM main.AssessedWords WHERE {column} IS NOT NULL AND {condition}")
-                .Concat(AssessmentHashColumns.Select(column => $"SELECT {column} FROM main.Assessments WHERE {column} IS NOT NULL AND {condition}")));
+            AssessmentHashColumns.Select(column => $"SELECT {column} FROM main.Assessments WHERE {column} IS NOT NULL AND {condition}"));
         total += RowBytes("AssessmentWordPayloads",
             $"Hash IN ({Hashes($"AssessmentId IN {gone}")}) AND Hash NOT IN ({Hashes($"AssessmentId NOT IN {gone}")} " +
             "UNION SELECT PayloadHash FROM main.ReviewReportEvents WHERE PayloadHash IS NOT NULL " +

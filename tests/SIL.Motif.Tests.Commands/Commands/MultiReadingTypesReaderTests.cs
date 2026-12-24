@@ -13,7 +13,7 @@ public sealed class MultiReadingTypesReaderTests
         new(form, gloss, category, null, false, null);
 
     private static AssessmentWordResult Word(string word, params ParserReading[] readings) =>
-        new(word, "Parsed", false, "complete", 1, null) { Readings = readings };
+        new(word, "Parsed", false, "complete", 1) { Readings = readings };
 
     [Fact]
     public void WordTypesWithMoreThanOneReadingAreCountedAndGroupedByMorphemePattern()
@@ -28,8 +28,8 @@ public sealed class MultiReadingTypesReaderTests
             Word("pigia", Reading(Stem("pig"), Affix("-i", "APPL"), Affix("-a", "FV")),
                 Reading(Stem("pig"), Affix("-i", "", "appl"), Affix("-a", "FV"))),
             Word("kula", Reading(Stem("kul"), Affix("-a", "FV"))),
-            new AssessmentWordResult("zzz", "NoParse", false, "complete", 1, null),
-            new AssessmentWordResult("slow", "TimedOut", true, "timed-out", 1, null),
+            new AssessmentWordResult("zzz", "NoParse", false, "complete", 1),
+            new AssessmentWordResult("slow", "TimedOut", true, "timed-out", 1),
         };
 
         var report = MultiReadingTypesReader.Read(words);

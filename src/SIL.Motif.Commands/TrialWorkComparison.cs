@@ -15,7 +15,8 @@ public static class TrialWorkComparison
 
     internal static TrialWork Compare(AssessmentRecord? baseline, AssessmentRecord trial, bool sameBaseline)
     {
-        return Compare(AreCompatible(baseline, trial, sameBaseline) ? baseline!.Words ?? [] : [], trial.Words ?? []) with
+        return Compare(AreCompatible(baseline, trial, sameBaseline) ? baseline!.Words ?? [] : [], trial.Words ?? [],
+            trial.RunElapsedMs) with
         {
             PerWordParserWorkLimit = trial.Invocation?.PerWordParserWorkLimit,
         };
@@ -42,7 +43,9 @@ public static class TrialWorkComparison
     }
 
     /// <summary>Returns unknown totals if any requested word lacks complete, comparable evidence.</summary>
-    public static TrialWork Compare(IReadOnlyList<AssessedWord> baseline, IReadOnlyList<AssessedWord> trial)
+    /// <remarks><paramref name="trialRunMs"/> is the Trial run's stored total, for a Trial that did not keep every word's time.</remarks>
+    public static TrialWork Compare(IReadOnlyList<AssessedWord> baseline, IReadOnlyList<AssessedWord> trial,
+        long? trialRunMs = null)
     {
         var before = baseline.ToDictionary(word => word.Word, StringComparer.Ordinal);
         var stops = trial.Select(word => (word.Word, Limit: ParseEnding.Of(word.Outcome, word.Morphology).StoppedBy)).ToArray();
@@ -53,14 +56,15 @@ public static class TrialWorkComparison
         var pairs = trial.Select(word => (After: word, Before: before.GetValueOrDefault(word.Word))).ToArray();
         // Time is secondary and only comparable over the same words; it never decides the work comparison.
         var beforeTime = pairs.Select(pair => pair.Before is null ? null : TimingAggregation.WordTimeMs(pair.Before)).ToArray();
-        var afterTime = pairs.Select(pair => TimingAggregation.WordTimeMs(pair.After)).ToArray();
-        var timed = pairs.Length > 0 && beforeTime.All(time => time is not null) && afterTime.All(time => time is not null);
+        var afterTotal = TimingAggregation.TotalTimeMs(trial, trialRunMs);
+        var timed = pairs.Length > 0 && beforeTime.All(time => time is not null) && afterTotal is not null &&
+            trial.All(word => word.ElapsedMs is not null || word.TimeNotKept);
         TrialWork WithStops(TrialWork result) => result with
         {
             WorkLimitWords = workWords,
             TimeSafetyNetWords = timeWords,
             BaselineTimeMs = timed ? beforeTime.Sum(time => time!.Value) : null,
-            TrialTimeMs = timed ? afterTime.Sum(time => time!.Value) : null,
+            TrialTimeMs = timed ? afterTotal : null,
         };
         if (pairs.Length == 0 || pairs.Any(pair => pair.Before is null ||
                 pair.Before.IsIncomplete || pair.After.IsIncomplete ||

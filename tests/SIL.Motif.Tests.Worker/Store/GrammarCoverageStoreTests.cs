@@ -329,7 +329,7 @@ public sealed class GrammarCoverageStoreTests : IDisposable
         var store = Store();
         var manifest = Manifest() with { Rows = [new("01", "ws", "Dog", "Dog", 5, "dog")] };
         var basis = Save(database, store.Prepare(database, manifest), "before", "dog",
-            ["DOG", "Dog"], [new("dog", "analysed", [new(null, [], -1, "a")]) { LowercaseOf = "DOG" }],
+            ["DOG", "Dog"], [new("dog", "analysed", []) { LowercaseOf = "DOG", Morphology = Morphology("dog", "analysed", [PathOne]) }],
             expectedGeneratedKeys: ["dog"]);
 
         Assert.Equal(5, store.Build(database, "before", basis).ProvedOccurrences.Analysed);
@@ -702,25 +702,24 @@ public sealed class GrammarCoverageStoreTests : IDisposable
     }
 
     [Fact]
-    public void OpaqueLegacyDigestsAndRepeatedPathsDoNotEstablishCompetition()
+    public void RepeatedPathsDoNotEstablishCompetition()
     {
         using var database = Open();
         var store = Store();
         var manifest = Manifest() with
         {
-            Rows = [new("01", "ws", "opaque", "opaque", 2), new("02", "ws", "repeat", "repeat", 3)],
+            Rows = [new("02", "ws", "repeat", "repeat", 3)],
         };
-        var basis = Save(database, store.Prepare(database, manifest), "before", "", ["opaque", "repeat"],
+        var basis = Save(database, store.Prepare(database, manifest), "before", "", ["repeat"],
         [
-            new("opaque", "analysed", [new(null, [], -1, "a"), new(null, [], -1, "b")]),
             new("repeat", "analysed", []) { Morphology = Morphology("repeat", "analysed", [PathOne, PathOne]) },
         ]);
 
         var summary = store.Build(database, "before", basis);
-        Assert.Equal(5, summary.ProvedOccurrences.Analysed);
+        Assert.Equal(3, summary.ProvedOccurrences.Analysed);
         Assert.Equal(0, summary.ProvedOccurrences.Ambiguous);
-        Assert.Equal(5, summary.UnknownOccurrences.Ambiguous);
-        Assert.Equal(5, summary.Aggregate.OccurrenceBuckets.Unmeasured);
+        Assert.Equal(3, summary.UnknownOccurrences.Ambiguous);
+        Assert.Equal(3, summary.Aggregate.OccurrenceBuckets.Unmeasured);
     }
 
     private ProjectLocator Project => new(Path.Combine(_root, "test.fwdata"), "test");
@@ -760,13 +759,12 @@ public sealed class GrammarCoverageStoreTests : IDisposable
                 "stop" or "partial" => "timed-out", "cap" => "capped", "parsed" or "E\u0301" or "outside" => "analysed",
                 _ => word == changed ? "analysed" : "no-analysis",
             };
-            IReadOnlyList<ParsedAnalysis> analyses = word switch
+            var paths = word switch
             {
-                "partial" or "E\u0301" => [new(null, [], -1, "a"), new(null, [], -1, "b"), new(null, [], -1, "b")],
-                _ => outcome == "analysed" ? [new(null, [], -1, "a")] : [],
+                "partial" or "E\u0301" => new[] { PathOne, PathTwo, PathTwo },
+                _ => outcome == "analysed" ? [PathOne] : [],
             };
-            var paths = analyses.Count > 1 ? new[] { PathOne, PathTwo, PathTwo } : analyses.Count == 1 ? [PathOne] : [];
-            return new AssessedWord(word, outcome, analyses)
+            return new AssessedWord(word, outcome, [])
             {
                 LowercaseOf = word == "parsed" ? "Parsed" : null,
                 Morphology = Morphology(word, outcome, paths),

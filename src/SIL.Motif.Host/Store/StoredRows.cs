@@ -9,9 +9,6 @@ namespace SIL.Motif.Host.Store;
 internal interface IRowSink
 {
     void Put(string column, object? value);
-
-    /// <summary>A column holding the hash of a payload that is stored once in its own table.</summary>
-    void PutPayload(string column, StoredPayload? payload);
 }
 
 /// <summary>A row of one table; <see cref="Write"/> is the only place its columns are named, each beside its value.</summary>
@@ -95,9 +92,6 @@ internal sealed class StoredPayload
     public byte[] Hash { get; }
 
     public string Key => Convert.ToHexString(Hash);
-
-    public static bool SameBytes(StoredPayload? left, StoredPayload? right) =>
-        left is null ? right is null : right is not null && left.Bytes.AsSpan().SequenceEqual(right.Bytes);
 }
 
 /// <summary>Inserts typed rows with prepared statements, one statement per batch of rows.</summary>
@@ -129,41 +123,11 @@ internal static class RowInserter
         return names.Names.ToArray();
     }
 
-    /// <summary>True when two rows write equal values, apart from the named columns (ids that differ by design).</summary>
-    public static bool SameValues<TRow>(in TRow left, in TRow right, params string[] ignoring) where TRow : struct, IStoredRow
-    {
-        var first = new ValueSink(ignoring);
-        var second = new ValueSink(ignoring);
-        left.Write(first);
-        right.Write(second);
-        if (first.Values.Count != second.Values.Count) return false;
-        for (var index = 0; index < first.Values.Count; index++)
-        {
-            var (a, b) = (first.Values[index], second.Values[index]);
-            if (a is byte[] bytes ? b is not byte[] other || !bytes.AsSpan().SequenceEqual(other) : !Equals(a, b)) return false;
-        }
-        return true;
-    }
-
-    private sealed class ValueSink(string[] ignoring) : IRowSink
-    {
-        public List<object?> Values { get; } = [];
-
-        public void Put(string column, object? value)
-        {
-            if (Array.IndexOf(ignoring, column) < 0) Values.Add(value);
-        }
-
-        public void PutPayload(string column, StoredPayload? payload) => Put(column, payload?.Bytes);
-    }
-
     private sealed class NameSink : IRowSink
     {
         public List<string> Names { get; } = [];
 
         public void Put(string column, object? value) => Names.Add(column);
-
-        public void PutPayload(string column, StoredPayload? payload) => Names.Add(column);
     }
 
     private sealed class BindSink(SqliteParameterCollection parameters, string[] names) : IRowSink
@@ -186,8 +150,6 @@ internal static class RowInserter
                 throw new InvalidOperationException($"A row wrote column '{column}' where the statement expects another.");
             parameters[index].Value = value ?? DBNull.Value;
         }
-
-        public void PutPayload(string column, StoredPayload? payload) => Put(column, payload?.Hash);
     }
 
     /// <summary>An INSERT of a fixed number of rows of one type, prepared once and run once per batch.</summary>

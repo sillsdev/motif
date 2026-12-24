@@ -81,17 +81,17 @@ public sealed class StoredRecordShapeCorpusTests
     // The product's own private options, read by reflection so a change to them reaches the corpus.
     private static readonly JsonSerializerOptions Invocation = ProductOptions("AssessmentRepository", "InvocationJsonOptions");
     private static readonly JsonSerializerOptions TextWords = ProductOptions("BaselineRepository", "TextWordsJson");
+    private static readonly JsonSerializerOptions MorphEntries = ProductOptions("WordLayers", "EntryJson");
 
     private sealed record Column(string Key, params Func<string, object?>[] AnyOf);
 
     // How the product reads each JSON column; a column read by several record types lists each, one must read.
     private static readonly Column[] Columns =
     [
-        new("AssessedWords.MorphologyJson", J<ParseWordEvidence>(ParseMorphEvidence.StoredJsonOptions)),
-        new("AssessedWords.CorrectnessJson", J<WordCorrectness>(ParseMorphEvidence.JsonOptions)),
-        new("AssessedWords.ReadingGradesJson", J<string[]>(Plain)),
-        new("AssessedWords.AnalysisComparisonJson", J<WordAnalysisComparison>(ParseMorphEvidence.JsonOptions)),
-        new("AssessedWords.MissedApprovedJson", J<ParserReading[]>(ParseMorphEvidence.JsonOptions)),
+        new("Morphs.MorphJson", Named("WordLayers+MorphEntry", MorphEntries),
+            J<ParseAnalysis>(ParseMorphEvidence.StoredJsonOptions)),
+        new("Judgements.JudgementJson", Named("WordLayers+Judgement", ParseMorphEvidence.JsonOptions)),
+        new("WordResults.ExtraJson", Named("WordLayers+Extra", ParseMorphEvidence.StoredJsonOptions)),
         new("AssessmentInvocations.EvidenceJson", J<BatchInvocationEvidence>(Invocation)),
         new("AssessmentInvocations.InputProfileJson", J<BatchInputProfile>(Invocation)),
         new("Assessments.BaselineToken", J<BaselineToken>(Motif)),
@@ -140,7 +140,6 @@ public sealed class StoredRecordShapeCorpusTests
         new("NamedSelections.WordListJson", J<SelectionWordList>(Motif)),
         new("NamedSelections.ExcludedTextIdsJson", J<Guid[]>(Plain)),
         new("ParserRefusals.RefusalJson", J<Refusal>(Plain)),
-        new("ParsedAnalyses.MorphemeGuidsJson", J<List<string>>(Plain)),
         new("ParsimonyBundles.BaselineTokenJson", J<BaselineToken>(Web)),
         new("ProgressState.ExcludedJson", J<Dictionary<string, int>>(Motif)),
         new("ProgressState.SourceIdentityJson", Named("Baselines.ProgressSourceIdentity", Plain)),
@@ -209,7 +208,8 @@ public sealed class StoredRecordShapeCorpusTests
         "HypothesisTests.ControlHitsJson", "Proposals.BlackJson", "BacklogItems.WordsJson", "BacklogItems.RungTriedJson", "BacklogItems.CitesJson",
         "NamedSelections.TextIdsJson", "NamedSelections.AddedWordsJson", "NamedSelections.WordListJson",
         "NamedSelections.ExcludedTextIdsJson",
-        "ParserRefusals.RefusalJson", "ParsedAnalyses.MorphemeGuidsJson",
+        "ParserRefusals.RefusalJson",
+        "Morphs.MorphJson", "Judgements.JudgementJson", "WordResults.ExtraJson",
         "Assessments.SubjectJson", "Assessments.SelectionProvenanceJson",
         "ProposalDifferences.SummaryJson", "ProposalDifferenceCases.FactsJson", "ReadOccurrences.FingerprintJson",
         "PendingChangeFits.FitSummaryJson", "PhonologyAssessmentBindings.HeaderJson", "PhonologyAssessmentRows.EvidenceJson",

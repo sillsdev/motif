@@ -3003,7 +3003,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Equal(keptAsDelta ? earlier : null, after.BaseAssessmentId);
         if (narrowed) return;
         Assert.Equal(words.Order(StringComparer.Ordinal), after.Words!.Select(word => word.Word).Order(StringComparer.Ordinal));
-        Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId, includeRestrictedRemoved: true).RemovedWords);
+        Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId).RemovedWords);
     }
 
     private string RecordBeforeSide(string assessmentId, params string[] words)

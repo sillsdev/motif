@@ -35,7 +35,7 @@ public sealed class ObjectUsesQueryTests
         new(morphs) { StoredAnalysisId = "analysis-" + string.Concat(morphs.Select(morph => morph.Form)), StoredAnalysisOpinion = opinion };
 
     private static AssessmentWordResult Word(string word, string standing, string outcome, params ParserReading[] stored) =>
-        new(word, outcome, false, "Search completed", 1, null)
+        new(word, outcome, false, "Search completed", 1)
         {
             ProjectStanding = standing,
             StoredAnalyses = stored,

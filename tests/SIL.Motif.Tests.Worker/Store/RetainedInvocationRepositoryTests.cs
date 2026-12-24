@@ -96,7 +96,7 @@ public sealed class RetainedInvocationRepositoryTests : IDisposable
         Assert.Equal(0L, Scalar(verificationConnection, "SELECT COUNT(*) FROM RetainedInvocations;"));
         Assert.Equal(0L, Scalar(verificationConnection, "SELECT COUNT(*) FROM RetainedInvocationMembers;"));
         Assert.Equal(0L, Scalar(verificationConnection, "SELECT COUNT(*) FROM Assessments;"));
-        Assert.Equal(0L, Scalar(verificationConnection, "SELECT COUNT(*) FROM AssessedWords;"));
+        Assert.Equal(0L, Scalar(verificationConnection, "SELECT COUNT(*) FROM WordResults;"));
         Assert.Equal(0L, Scalar(verificationConnection, "SELECT COUNT(*) FROM AssessmentInvocations;"));
     }
 

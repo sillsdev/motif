@@ -69,7 +69,7 @@ public sealed record ParseReuseReport(int ReusedWords, int ParsedWords, string? 
 
 /// <summary>One word's completion is independent of whatever findings the parser returned.</summary>
 public sealed record AssessmentWordResult(
-    string Word, string Outcome, bool IsIncomplete, string CompletionStatus, int? ElapsedMs, string? RawSignature)
+    string Word, string Outcome, bool IsIncomplete, string CompletionStatus, int? ElapsedMs)
 {
     /// <summary>The listed word whose lowercase form this row is; null for a word the caller gave.</summary>
     public string? LowercaseOf { get; init; }

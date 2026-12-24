@@ -7,7 +7,10 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Pure summaries of the per-word parse time and parser work an Assessment stored.</summary>
 public static class TimingAggregation
 {
-    /// <summary>Builds median, nearest-rank 95th percentile, and the requested slowest words.</summary>
+    /// <summary>
+    /// Builds median, nearest-rank 95th percentile, and the requested slowest words. Every time figure is null when a
+    /// word's time was not kept.
+    /// </summary>
     public static OverviewTiming SummarizeWords(IEnumerable<AssessedWord> words, int top = 3)
     {
         ArgumentNullException.ThrowIfNull(words);
@@ -28,10 +31,12 @@ public static class TimingAggregation
         var slowest = SelectSlowestWords(materialized, top)
             .Select(word => new SlowWordTiming(word.Word, WordTimeMs(word)!.Value) { ParserWork = WorkOf(word) }).ToArray();
         var parserWorkLimited = materialized.Count(word => ParseEnding.Of(word.Outcome, word.Morphology).HitWorkLimit);
-        return new OverviewTiming(median, percentile95, slowest, parserWorkLimited)
+        var partial = materialized.Any(word => word.TimeNotKept);
+        return new OverviewTiming(partial ? null : median, partial ? null : percentile95, partial ? null : slowest,
+            parserWorkLimited)
         {
-            MeasuredWordCount = durations.Length,
-            TotalWordTimeMs = durations.Sum(),
+            MeasuredWordCount = partial ? null : durations.Length,
+            TotalWordTimeMs = partial ? null : durations.Sum(),
             Work = SummarizeWork(materialized.Select(WorkOf)),
         };
     }
@@ -69,6 +74,13 @@ public static class TimingAggregation
             .ThenBy(item => item.Word.Word, StringComparer.Ordinal)
             .Take(top).Select(item => item.Word).ToArray();
     }
+
+    /// <summary>
+    /// The recorded times added up. When a word's time was not kept, the run's stored total, or null without one: a
+    /// sum of the times that were kept is never offered.
+    /// </summary>
+    public static double? TotalTimeMs(IReadOnlyList<AssessedWord> words, long? runMs) =>
+        words.Any(word => word.TimeNotKept) ? runMs : words.Sum(word => word.ElapsedMs ?? 0d);
 
     /// <summary>A word's parse time in milliseconds, or null when none was recorded.</summary>
     public static double? WordTimeMs(AssessedWord word)

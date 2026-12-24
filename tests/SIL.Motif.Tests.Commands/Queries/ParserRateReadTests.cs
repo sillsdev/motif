@@ -88,7 +88,7 @@ public sealed class ParserRateReadTests : IDisposable
             New("owner", "2026-01-01T00:00:00Z", words, "Correctness"),
             New("bound", "2026-01-01T00:00:00Z", words),
         ]);
-        Assert.Equal("owner", _repository.WordSetOwnerOf("bound"));
+        Assert.Equal(_repository.WordSetOwnerOf("owner"), _repository.WordSetOwnerOf("bound"));
 
         Assert.False(AssertSameAsFullRead().IsTypicalMachine);
     }

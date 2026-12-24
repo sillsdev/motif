@@ -187,8 +187,9 @@ public sealed class TrialWriteBudgetTests : IDisposable
             using (var checkConn = database.OpenConnection())
             using (var checkCmd = checkConn.CreateCommand())
             {
-                checkCmd.CommandText = "SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = 'wc-after';";
-                Assert.Equal(0L, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
+                checkCmd.CommandText = "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = 'wc-after';";
+                // Every word's work changed, so the Trial's layer lists every word once.
+                Assert.Equal((long)wordCount, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
                 checkCmd.CommandText = "SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId = $r AND CaseKey = $k AND Ordinal >= 0;";
                 checkCmd.Parameters.AddWithValue("$r", reportId.Value);
                 checkCmd.Parameters.AddWithValue("$k", "\u001fsection:parser-work");
@@ -389,7 +390,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
             dbDeltaBytes = Math.Max(0, afterDbWal - beforeTotalBytes);
             sidecarDeltaBytes = preSidecars + SidecarDeadDirsSize(database);
 
-            // Confirm unchanged gateWords did not bloat ReviewReportCases or AssessedWords.
+            // Confirm unchanged gateWords did not bloat ReviewReportCases or the Trial's word layer.
             using (var checkConn = database.OpenConnection())
             using (var checkCmd = checkConn.CreateCommand())
             {
@@ -398,11 +399,11 @@ public sealed class TrialWriteBudgetTests : IDisposable
                 var materialRows = Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
                 Assert.True(materialRows <= deltaSlice * 3 + 5,
                     $"Expected unchanged gateWords omitted from ReviewReportCases, got {materialRows} rows.");
-                checkCmd.CommandText = "SELECT COUNT(*) FROM AssessedWords WHERE AssessmentId = $a;";
+                checkCmd.CommandText = "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = $a;";
                 checkCmd.Parameters.AddWithValue("$a", afterAssessmentId);
                 var deltaWordRows = Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture);
-                Assert.True(deltaWordRows <= deltaSlice * 2 + 5,
-                    $"Expected unchanged enriched Baseline words omitted from AssessedWords, got {deltaWordRows} rows.");
+                // Two slices change their ending or readings and one only its parser work; every other word only its time.
+                Assert.Equal((long)deltaSlice * 3, deltaWordRows);
             }
 
             Assert.Equal(0L, SidecarDeadDirsSize(database));
@@ -462,52 +463,6 @@ public sealed class TrialWriteBudgetTests : IDisposable
             var maxDeserialized = Math.Max(400, deltaSlice * 7);
             Assert.True(deserialized <= maxDeserialized, $"Expected delta-only read, deserialized {deserialized}.");
         }
-
-        // Verify consecutive Trial promotion compaction (depth 8), ancestor pruning, and GDR reads.
-        VerifyTenConsecutivePromotionsAndGdr(projectPath, parserSha, baselineJson, invocation);
-    }
-
-    private static void VerifyTenConsecutivePromotionsAndGdr(
-        string projectPath, string parserSha, string baselineJson, BatchInvocationEvidence invocation)
-    {
-        var result = ProjectStoreCommand.Run<string>(projectPath, MotifProductVersion.CurrentText, (database, _) =>
-        {
-            var repo = new AssessmentRepository(database);
-            ProposalCompareExports.RunPromotionChain(repo, "chain-", 200, baselineJson, parserSha, null);
-
-            // Depth 8 triggers compaction at chain-8, resetting its BaseAssessmentId to null.
-            Assert.Null(repo.GetHeader("chain-8")!.BaseAssessmentId);
-            Assert.Equal("chain-8", repo.GetHeader("chain-9")!.BaseAssessmentId);
-            Assert.Equal(200, repo.Get("chain-10").Words!.Count);
-
-            using var lease = ProjectParseLease.TryAcquire(database)!;
-            int swept;
-            using (var conn = database.OpenConnection())
-            {
-                using (var meta = conn.CreateCommand())
-                {
-                    meta.CommandText = "SELECT CurrentAssessmentId FROM MotifMetadata WHERE Id = 1;";
-                    Assert.Equal("chain-10", meta.ExecuteScalar() as string);
-                }
-                using var tx = conn.BeginTransaction();
-                swept = AssessmentRetention.SweepStandalone(conn, tx, lease, 0, ["chain-10"]);
-                tx.Commit();
-            }
-            Assert.True(swept > 0);
-            Assert.Null(repo.GetHeader("chain-0"));
-            Assert.Null(repo.GetHeader("chain-7"));
-            Assert.NotNull(repo.GetHeader("chain-8"));
-            Assert.Equal(200, repo.Get("chain-10").Words!.Count);
-
-            // GdrExampleEvidenceRepository resolves compacted (c0001, c0150), mid-hop (c0009), and tip (c0010).
-            var gdr = new GdrExampleEvidenceRepository(database).Read(["c0001", "c0009", "c0010", "c0150"]);
-            Assert.False(gdr["c0001"].Parsed);
-            Assert.False(gdr["c0009"].Parsed);
-            Assert.False(gdr["c0010"].Parsed);
-            Assert.True(gdr["c0150"].Parsed);
-            return CommandOutcome<string>.Success("");
-        });
-        Assert.True(result.Succeeded, result.Refusal?.Message);
     }
 
     private async Task<long> MeasureCandidateWorkerRootBytesAsync(string projectPath)

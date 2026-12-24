@@ -46,7 +46,7 @@ public sealed class ParseEndingTests
     {
         var stopped = limit is not null;
         var word = new AssessedWord("w", outcome, [], 5) { Morphology = evidence, ParserWork = 1 };
-        var row = new AssessmentWordResult("w", outcome, stopped, "x", 5, "sig") { Morphology = evidence };
+        var row = new AssessmentWordResult("w", outcome, stopped, "x", 5) { Morphology = evidence };
 
         Assert.Equal(limit, row.StoppedBy);
         Assert.Equal(stopped, AssessmentWordRows.IsIncomplete(outcome, evidence));

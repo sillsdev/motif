@@ -27,7 +27,7 @@ public sealed class CatalogAggregationTests
         Assert.Equal(25, result.MedianMs);
         Assert.Equal(40, result.Percentile95Ms);
         Assert.Equal(1, result.ParserWorkLimitedWordCount);
-        Assert.Equal(["d", "c"], result.SlowestWords.Select(word => word.Word));
+        Assert.Equal(["d", "c"], result.SlowestWords!.Select(word => word.Word));
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public sealed class CatalogAggregationTests
         Assert.Equal(100, result.Work.TotalParserWork);
         Assert.Equal(25, result.Work.MedianParserWork);
         Assert.Equal(40, result.Work.Percentile95ParserWork);
-        Assert.Equal([(string?)"d", "c"], result.SlowestWords.Select(word => (string?)word.Word));
-        Assert.Equal([(long?)40, 30], result.SlowestWords.Select(word => word.ParserWork));
+        Assert.Equal([(string?)"d", "c"], result.SlowestWords!.Select(word => (string?)word.Word));
+        Assert.Equal([(long?)40, 30], result.SlowestWords!.Select(word => word.ParserWork));
     }
 
     [Fact]
@@ -71,8 +71,8 @@ public sealed class CatalogAggregationTests
             Assert.Equal(20, work.MedianParserWork);
             Assert.Equal(30, work.Percentile95ParserWork);
         }
-        Assert.Null(overview.SlowestWords.Single(word => word.Word == "never").ParserWork);
-        Assert.Equal("c", overview.SlowestWords[0].Word);
+        Assert.Null(overview.SlowestWords!.Single(word => word.Word == "never").ParserWork);
+        Assert.Equal("c", overview.SlowestWords![0].Word);
     }
 
     [Fact]
@@ -117,8 +117,8 @@ public sealed class CatalogAggregationTests
         var result = TimingAggregation.SummarizeWords(words, top: 3);
 
         Assert.Equal(3, result.MeasuredWordCount);
-        Assert.Equal(["z", "a", "zero"], result.SlowestWords.Select(word => word.Word));
-        Assert.Equal([8.0, 2.0, 0], result.SlowestWords.Select(word => (double)word.ElapsedMs!));
+        Assert.Equal(["z", "a", "zero"], result.SlowestWords!.Select(word => word.Word));
+        Assert.Equal([8.0, 2.0, 0], result.SlowestWords!.Select(word => (double)word.ElapsedMs!));
     }
 
     [Fact]
@@ -181,13 +181,13 @@ public sealed class CatalogAggregationTests
         var ja = Morph("ja-", "ja");
         var suffix = Morph("-a", "suffix");
         AssessmentWordResult Lost(string word, ParserReadingMorph distinctive) =>
-            new(word, "no-analysis", false, "No parse", null, null)
+            new(word, "no-analysis", false, "No parse", null)
         {
             ProjectStanding = ProjectStanding.Approved,
             StoredAnalyses = [new ParserReading([distinctive, suffix]) { StoredAnalysisOpinion = ReadingGrade.Approved }],
         };
-        var limited = new AssessmentWordResult("limited", "capped", true, "INCOMPLETE — parsing did not finish (work limit)", 400, null);
-        var different = new AssessmentWordResult("different", "analysed", false, "Completed", 10, null)
+        var limited = new AssessmentWordResult("limited", "capped", true, "INCOMPLETE — parsing did not finish (work limit)", 400);
+        var different = new AssessmentWordResult("different", "analysed", false, "Completed", 10)
         {
             ProjectStanding = ProjectStanding.Candidate,
             Morphology = Parsed(1),
@@ -206,7 +206,7 @@ public sealed class CatalogAggregationTests
             Identity = new ApprovedMorphology([new ApprovedMorph(
                 approvedMorph.AllomorphId, approvedMorph.GrammaticalInfoId, null, [])]),
         };
-        var differentEntry = new AssessmentWordResult("same-text", "analysed", false, "Completed", 10, null)
+        var differentEntry = new AssessmentWordResult("same-text", "analysed", false, "Completed", 10)
         {
             ProjectStanding = ProjectStanding.Approved,
             ExpectedAnalysis = approvedAnalysis,

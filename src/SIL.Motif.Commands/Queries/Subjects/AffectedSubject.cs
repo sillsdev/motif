@@ -195,8 +195,12 @@ internal static class AffectedSubject
         {
             var repository = new AssessmentRepository(database);
             var latest = repository.ListByKind(AssessmentKind.Coverage.ToStoredKind()).LastOrDefault();
-            var timed = (latest is null ? null : repository.Get(latest.AssessmentId))?.Words?.Where(word => word.ElapsedMs is > 0).ToArray();
-            if (timed is { Length: > 0 }) perWord = timed.Average(word => (decimal)word.ElapsedMs!.Value);
+            var run = latest is null ? null : repository.Get(latest.AssessmentId);
+            var timed = run?.Words?.Where(word => word.ElapsedMs is > 0).ToArray();
+            // A Trial that kept only some words' times answers from its run total.
+            if (run?.Words is { } all && all.Any(word => word.TimeNotKept))
+                perWord = run.RunElapsedMs is { } total ? (decimal)total / all.Count : null;
+            else if (timed is { Length: > 0 }) perWord = timed.Average(word => (decimal)word.ElapsedMs!.Value);
         }
         catch (Exception exception) when (exception is InvalidOperationException or IOException) { }
         var estimate = new JsonObject { ["affectedWords"] = affected, ["basis"] = perWord is null ? "no stored parse time" : "baseline parse time" };

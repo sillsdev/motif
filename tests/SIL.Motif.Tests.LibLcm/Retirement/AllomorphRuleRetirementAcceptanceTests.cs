@@ -674,8 +674,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     }
 
     private static IReadOnlyList<AssessedWord> ToAssessedWords(IReadOnlyList<WordAnalysis> words) =>
-        words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [], word.ElapsedMs,
-            word.Signature) { Morphology = word.Morphology }).ToArray();
+        words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [], word.ElapsedMs) { Morphology = word.Morphology }).ToArray();
 
     private async Task<AlternationFamilyRead> ReadAlternationFamilyAsync(LcmCache cache, BaselineToken token,
         PanGlossInvoker invoker, string artifactRoot)
