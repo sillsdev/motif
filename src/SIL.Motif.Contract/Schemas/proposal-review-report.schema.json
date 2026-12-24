@@ -403,6 +403,7 @@
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },
         "heldWords": { "type": "array", "items": { "type": "string" } },
         "heldWaivedWords": { "type": "array", "items": { "type": "string" } },
+        "doubledWords": { "type": "array", "items": { "type": "string" } },
         "openWords": { "type": "array", "items": { "type": "string" } },
         "openWaivedWords": { "type": "array", "items": { "type": "string" } },
         "declaredOpenButRead": { "type": "array", "items": { "type": "string" } },

@@ -19,6 +19,7 @@ public sealed class TrialGateHoldListTests
     private const string Open = "1 approved or gold word(s) with no reading (report.openWords)";
     private const string Unjudged = "1 word(s) with no reading whose parse did not finish (named below)";
     private const string Held = "1 word(s) with a new second reading (report.heldWords)";
+    private const string Doubled = "1 word(s) outside the approved words with a new double reading (report.doubledWords)";
     private const string Changed = "1 changed canary word(s) (named below)";
     private const string Uncomparable = "1 uncomparable canary word(s) (named below)";
     private const string Lost = "1 unexpected lost word(s) (report.gate.unexpectedLosses)";
@@ -31,14 +32,15 @@ public sealed class TrialGateHoldListTests
     [InlineData("open", TrialGateState.Unmeasured, 2)]
     [InlineData("unjudged", TrialGateState.Unmeasured, 2)]
     [InlineData("held", TrialGateState.Unmeasured, 2)]
+    [InlineData("doubled", TrialGateState.Unmeasured, 2)]
     [InlineData("changed", TrialGateState.Unmeasured, 2)]
     [InlineData("uncomparable", TrialGateState.Unmeasured, 2)]
     [InlineData("lost", TrialGateState.Loss, 6)]
     [InlineData("stopped", TrialGateState.Unmeasured, 2)]
     [InlineData("no row", TrialGateState.Unmeasured, 2)]
     [InlineData("no text", TrialGateState.Unmeasured, 2)]
-    [InlineData("open held unjudged changed uncomparable", TrialGateState.Unmeasured, 2)]
-    [InlineData("lost open held changed no row", TrialGateState.Loss, 6)]
+    [InlineData("open held doubled unjudged changed uncomparable", TrialGateState.Unmeasured, 2)]
+    [InlineData("lost open held doubled changed no row", TrialGateState.Loss, 6)]
     public void TheReasonListsEveryHoldAndTheVerdictAndExitCodeStayTheSame(string holds, TrialGateState state, int exit)
     {
         using var fixture = new SqliteProjectFixture();
@@ -55,7 +57,7 @@ public sealed class TrialGateHoldListTests
         Assert.StartsWith("Holds: ", gate.Reason, StringComparison.Ordinal);
         foreach (var (name, entry) in new[]
         {
-            ("open", Open), ("unjudged", Unjudged), ("held", Held), ("changed", Changed), ("uncomparable", Uncomparable),
+            ("open", Open), ("unjudged", Unjudged), ("held", Held), ("doubled", Doubled), ("changed", Changed), ("uncomparable", Uncomparable),
             ("lost", Lost), ("stopped", Stopped), ("no row", NoRow), ("no text", NoText),
         })
             if (holds.Contains(name, StringComparison.Ordinal))
@@ -109,9 +111,10 @@ public sealed class TrialGateHoldListTests
         if (Has("open")) Gold(new("silent", [], []));
         if (Has("unjudged")) Gold(new("slow", [], []) { AfterCapped = true });
         if (Has("held")) forms.Add(new("twice", [1, 2], [1, 2, 3]));
+        if (Has("doubled")) forms.Add(new("outside", [9], [9, 10]));
         if (Has("changed"))
         {
-            forms.Add(new("moved", [4], [4, 5]));
+            forms.Add(new("moved", [4], [5]));
             canary.Add("moved");
         }
         if (Has("uncomparable"))

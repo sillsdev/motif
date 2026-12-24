@@ -412,7 +412,7 @@ public static class CheckCommand
                 .Select(assertion => assertion.Morphology).OfType<ApprovedMorphology>());
         }
         var losses = gate.Losses;
-        var held = gate.HeldWords.ToHashSet(StringComparer.Ordinal);
+        var held = gate.HeldWords.Concat(gate.DoubledWords).ToHashSet(StringComparer.Ordinal);
         var stoppedParsing = losses.NewNoParseWords.ToHashSet(StringComparer.Ordinal);
         var lostApproved = new List<CheckReadings>();
         var stoppedRows = new List<CheckReadings>();
@@ -528,6 +528,8 @@ public static class CheckCommand
         }
 
         Add(gate.HeldWords, "have a new competing reading",
+            "A Trial holds on each unless its --expect-gold-doubled file declares it.");
+        Add(gate.DoubledWords, "outside the approved words have a new double reading",
             "A Trial holds on each unless its --expect-gold-doubled file declares it.");
         Add(gate.HoldUndecidedWords, "may have a new second reading, but a reading has no exact identity",
             "Approve the added reading to settle it.");

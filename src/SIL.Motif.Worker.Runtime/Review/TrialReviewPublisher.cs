@@ -417,7 +417,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)
                 .ThenBy(item => item.CaseKey, StringComparer.Ordinal).ToArray() };
         var unwaivedHeld = named.HeldWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
-        var heldWaived = named.HeldWords.Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
+        var unwaivedDoubled = named.DoubledWords.Where(word => !goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC))).ToArray();
+        var heldWaived = named.HeldWords.Concat(named.DoubledWords).Order(StringComparer.Ordinal)
+            .Where(word => goldWaivers.ContainsKey(word.Normalize(System.Text.NormalizationForm.FormC)))
             .Select(word => word + "\t" + goldWaivers[word.Normalize(System.Text.NormalizationForm.FormC)]).ToArray();
         // A spelling still open in one writing system must keep its line, whatever another writing system read.
         openButRead.ExceptWith(unread);
@@ -430,6 +432,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations, DetailAvailability.Available, [], null, null, null, [])
         { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
+            DoubledWords = unwaivedDoubled.Length == 0 ? null : unwaivedDoubled,
             // Empty says there is none; only a report from a build that recorded none leaves it out.
             OpenWords = openWords,
             OpenWaivedWords = openWaived.Length == 0 ? null : openWaived,
