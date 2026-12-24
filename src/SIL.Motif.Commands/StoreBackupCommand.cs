@@ -131,8 +131,7 @@ public static partial class StoreBackupCommand
         var project = located.Value!;
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
 
-        // A finished upgrade left beside a missing store goes in first, so the restore saves it like any other store.
-        // Whatever else stopped partway, this restore is what repairs it.
+        // Finishes a stopped upgrade so the restore saves it; any other stopped state is this restore's to repair.
         _ = ProjectStoreCommand.Unfinished<StoreRestoreResponse>(project, storePath, out _);
         var read = ReadReceipt(request.BackupPath, project, storePath);
         if (read.Refusal is { } refusal) return CommandOutcome<StoreRestoreResponse>.Refused(refusal);

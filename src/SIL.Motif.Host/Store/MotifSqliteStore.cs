@@ -380,7 +380,7 @@ internal sealed class MotifSqliteStore : IDisposable
 
     private const string RebuildingSuffix = ".rebuilding";
 
-    // What an upgrade of an earlier build built beside the store; that build's swap could stop with no store in place.
+    // An earlier build's new store; its swap could stop with no store in place.
     private const string EarlierRebuildingSuffix = ".upgrading";
 
     /// <summary>

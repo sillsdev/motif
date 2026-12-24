@@ -59,10 +59,7 @@ public sealed partial class MotifDatabase : IDisposable
     /// <exception cref="InvalidDataException">The file identity, metadata, or project binding is invalid.</exception>
     /// <exception cref="NotSupportedException">The store schema or worker compatibility is unsupported.</exception>
     /// <exception cref="IOException">The existing store is unavailable.</exception>
-    /// <summary>
-    /// Whether the project has a store at <paramref name="path"/>. Ask this, never <see cref="File.Exists"/>, before
-    /// treating it as absent.
-    /// </summary>
+    /// <summary>Whether the project has a store; ask this, never <see cref="File.Exists"/>.</summary>
     /// <exception cref="MotifStoreVersionException">A stopped upgrade or restore left the store elsewhere.</exception>
     /// <exception cref="MotifStoreLockException">Another Motif process is putting it in place now.</exception>
     public static bool Exists(string path, ProjectLocator project) => MotifSqliteStore.Exists(path,
@@ -144,10 +141,6 @@ public sealed partial class MotifDatabase : IDisposable
         };
     }
 
-    /// <summary>
-    /// Reads the random id written when the store file at a path was created, or null when the file cannot be read
-    /// as a current Motif store (absent, locked, another schema, or being created). A copy keeps its source's id.
-    /// </summary>
     // Where a project's store is when it is not at its path because an upgrade or restore stopped partway.
     private static string? KeptElsewhere(string path, ProjectLocator project)
     {
@@ -166,6 +159,10 @@ public sealed partial class MotifDatabase : IDisposable
         return old is null ? null : StoreUpgradeMessages.Format("MovedOldStore", old);
     }
 
+    /// <summary>
+    /// Reads the random id written when the store file at a path was created, or null when the file cannot be read
+    /// as a current Motif store (absent, locked, another schema, or being created). A copy keeps its source's id.
+    /// </summary>
     public static string? TryReadStoreId(string path)
     {
         try

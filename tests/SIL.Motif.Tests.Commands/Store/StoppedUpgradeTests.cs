@@ -1,11 +1,13 @@
 using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
-using SIL.Motif.Tests.Support;
+using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using static SIL.Motif.Tests.Commands.OlderStoreFixture;
 
@@ -27,7 +29,7 @@ public sealed class StoppedUpgradeTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         File.WriteAllText(FwData, "<languageproject />");
-        Create(Store, Project);
+        Seed(Store, Project);
         StoreFiles.Quiesce(Store);
     }
 
@@ -143,10 +145,10 @@ public sealed class StoppedUpgradeTests : IDisposable
     {
         await KillOpenAt(step);
 
-        var copy = ProjectCopyCommand.Copy(new ProjectCopyRequest(FwData, Path.Combine(_root, "copy"), WithStore: true),
-            Actor.Person, Path.Combine(_root, "wr"));
+        var copy = ProjectCopyCommand.Copy(new ProjectCopyRequest(FwData, Path.Combine(_root, "copy", "copy.fwdata"), WithStore: true),
+            Actor.Person("test"), Path.Combine(_root, "wr"));
         Assert.Equal(RefusalCodes.StoreOtherVersion, copy.Refusal?.Code);
-        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person);
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person("test"));
 
         Assert.True(backup.Succeeded, backup.Refusal?.Message);
         Assert.True(File.Exists(Store));
@@ -174,23 +176,23 @@ public sealed class StoppedUpgradeTests : IDisposable
     public void AKilledRestoreNeverReadsAsNoStore()
     {
         Open();
-        var made = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person);
+        var made = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person("test"));
         Assert.True(made.Succeeded, made.Refusal?.Message);
         var expected = Counts(Store);
         StoreFiles.Quiesce(Store);
         using (StoreBackupCommand.StepHook.Set(reached =>
                    { if (reached == "old-store-moved") throw new InvalidOperationException("killed"); }))
             Assert.Throws<InvalidOperationException>(() =>
-                StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value!.Directory)));
+                StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value!.BackupDirectory)));
         Assert.False(File.Exists(Store));
 
         var read = Backlog();
 
         Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal?.Code);
-        Assert.Contains("motif store restore '" + made.Value!.Directory, read.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("motif store restore '" + made.Value!.BackupDirectory, read.Refusal!.Message, StringComparison.Ordinal);
         Assert.False(ProposalCommandsOpen().Succeeded);
         Assert.False(File.Exists(Store));
-        var again = StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value.Directory));
+        var again = StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value.BackupDirectory));
         Assert.True(again.Succeeded, again.Refusal?.Message);
         AssertEverything(expected);
     }
@@ -222,14 +224,30 @@ public sealed class StoppedUpgradeTests : IDisposable
     private async Task KillOpenAt(string step)
     {
         var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");
-        CliProcess.UnderFaultHost(start, "--no-runner", "--kill-at-store-step", step);
-        var run = await TestChildren.RunAsync(start, TestChildren.CliDeadline);
-        Assert.True(run.ExitCode != 0 && run.ExitCode != 64, $"the open was not killed at {step}: {run.ExitCode} {run.StandardOutput} {run.StandardError}");
+        var reached = Path.Combine(_root, step + ".reached");
+        CliProcess.UnderFaultHost(start, "--no-runner", "--hold-at-store-step", step, reached);
+        using var child = TestChildren.Start(start);
+        await Wait.UntilAsync(() => File.Exists(reached) || child.HasExited, "the open to reach " + step,
+            timeout: TimeSpan.FromSeconds(90));
+        if (child.HasExited)
+        {
+            await Wait.Bound(child.Exited, "the exited open to finish draining");
+            Assert.Fail($"The open exited with {child.ExitCode} before {step}: {await child.Output} {await child.Error}");
+        }
+        Assert.True(child.Stop(), $"The killed open (process {child.Id}) did not stop.");
+    }
+
+    // The fixture's short Proposal ids cannot be listed, so the Backlog item loses its link to one.
+    private static void Seed(string store, ProjectLocator project)
+    {
+        Create(store, project);
+        using var db = OlderStoreFixture.Open(store);
+        Execute(db, "DELETE FROM BacklogLinks;");
     }
 
     private void Open() => MotifDatabase.OpenOwned(Store, Project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
 
-    private CommandOutcome<BacklogListResponse> Backlog() => BacklogCommands.List(new ListBacklogRequest(FwData));
+    private CommandOutcome<BacklogListResponse> Backlog() => BacklogCommands.List(new ListBacklogRequest(FwData, MotifProductVersion.CurrentText));
 
     private CommandOutcome<StoreOpenState> ProposalCommandsOpen() =>
         ProjectStoreCommand.OpenAndUpgradeStore(FwData, MotifProductVersion.CurrentText);
@@ -262,7 +280,7 @@ public sealed class StoppedUpgradeTests : IDisposable
         Directory.CreateDirectory(folder);
         var store = Path.Combine(folder, "project.motif.db");
         var project = new ProjectLocator(Path.Combine(folder, "project.fwdata"), "project");
-        Create(store, project);
+        Seed(store, project);
         StoreFiles.Quiesce(store);
         MotifDatabase.OpenOwned(store, project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
         var counts = Counts(store);

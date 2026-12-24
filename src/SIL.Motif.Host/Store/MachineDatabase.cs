@@ -48,7 +48,7 @@ public sealed class MachineDatabase : IDisposable
         return new MachineDatabase(MotifSqliteStore.OpenExistingReadOnly(path, Describe(path, null)));
     }
 
-    /// <summary>Whether the machine store is there; refuses, naming what to run, when a stopped upgrade left it elsewhere.</summary>
+    /// <summary>Whether the machine store is there; a refusal when its data is elsewhere.</summary>
     public static bool Exists(string root)
     {
         var path = Path.Combine(root, DatabaseName);
