@@ -87,12 +87,13 @@ public sealed class BacklogRepository
     /// <summary>The fields a new item is born with.</summary>
     public sealed record NewItem(
         string Title, string? Intent, string? Scope, string? WordSet, IReadOnlyList<BacklogWord> Words, string? Effect, int? Rung,
-        bool IsQuestion, string? ParentId, int? At, string CreatedBy, string? Session, IReadOnlyList<string>? Cites = null);
+        bool IsQuestion, string? ParentId, int? At, string CreatedBy, string? Session, IReadOnlyList<string>? Cites = null,
+        IReadOnlyList<int>? RungTried = null);
 
     /// <summary>The fields an edit changes; a null leaves the field, and <see cref="ClearParent"/> makes the item a root.</summary>
     public sealed record ItemEdit(
         string? Title = null, string? Intent = null, string? Scope = null, int? Rung = null, string? ParentId = null,
-        bool ClearParent = false, int? At = null);
+        bool ClearParent = false, int? At = null, IReadOnlyList<int>? RungTried = null);
 
     /// <summary>Stores a new item under the next permanent <c>BI-n</c> id; an id is never reused, because no item is ever deleted.</summary>
     public BacklogItemRow Add(NewItem item)
@@ -105,7 +106,7 @@ public sealed class BacklogRepository
         var position = Place(connection, transaction, item.ParentId, item.At, null);
         var now = Now();
         Insert(connection, transaction, new BacklogItemRow(id, seq, item.Title, item.Intent, item.Scope, item.WordSet, item.Words,
-            item.Effect, item.Rung, [], item.Cites ?? [], item.IsQuestion, item.ParentId, position, item.CreatedBy, item.Session,
+            item.Effect, item.Rung, item.RungTried ?? [], item.Cites ?? [], item.IsQuestion, item.ParentId, position, item.CreatedBy, item.Session,
             now, item.CreatedBy, now, null, null, null, null, null, null, null));
         transaction.Commit();
         return Get(id)!;
@@ -202,12 +203,13 @@ public sealed class BacklogRepository
         var position = moved ? Place(connection, transaction, parent, edit.At, current.ItemId) : current.Position;
         using var update = connection.CreateCommand();
         update.Transaction = transaction;
-        update.CommandText = "UPDATE BacklogItems SET Title = $title, Intent = $intent, Scope = $scope, Rung = $rung, " +
+        update.CommandText = "UPDATE BacklogItems SET Title = $title, Intent = $intent, Scope = $scope, Rung = $rung, RungTriedJson = $tried, " +
             "ParentId = $parent, Position = $position, UpdatedBy = $by, UpdatedUtc = $now WHERE ItemId = $id;";
         update.Parameters.AddWithValue("$title", edit.Title ?? current.Title);
         update.Parameters.AddWithValue("$intent", Db(edit.Intent ?? current.Intent));
         update.Parameters.AddWithValue("$scope", Db(edit.Scope ?? current.Scope));
         update.Parameters.AddWithValue("$rung", Db(edit.Rung ?? current.Rung));
+        update.Parameters.AddWithValue("$tried", System.Text.Json.JsonSerializer.Serialize(edit.RungTried ?? current.RungTried, Json));
         update.Parameters.AddWithValue("$parent", Db(parent));
         update.Parameters.AddWithValue("$position", position);
         update.Parameters.AddWithValue("$by", by);

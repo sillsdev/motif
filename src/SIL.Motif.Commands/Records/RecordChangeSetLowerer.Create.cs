@@ -240,28 +240,12 @@ public sealed partial class RecordChangeSetLowerer
                     foreach (var refIndex in complexRefs)
                     {
                         var reference = Changes[refIndex].Subtree!;
-                        var components = Targets(reference, "component-lexemes");
-                        var primary = reference["primary-lexemes"] is null ? null : Targets(reference, "primary-lexemes");
-                        var shown = reference["show-complex-forms-in"] is null ? null : Targets(reference, "show-complex-forms-in");
-                        if (components.Count == 0)
-                            return Whole(plan, "at least one component entry or sense for the complex form", ComplexFormPath);
-                        if (components.Any(item => item == record || senseGuids.Contains(item)))
-                            return Whole(plan, "components that are not the entry itself or one of its own senses", ComplexFormPath);
-                        if (components.Select(NotEntryOrSense).FirstOrDefault(item => item is not null) is { } notComponent)
-                            return Whole(plan, "components that are entries or senses", ComplexFormPath, notComponent);
-                        if (primary?.Except(components).Any() == true || shown?.Except(components).Any() == true)
-                            return Whole(plan, "primary lexemes and ShowComplexFormsIn that are components", ComplexFormPath);
+                        if (ComplexFormRefusal(reference, record, senseGuids) is { } refusal)
+                            return Whole(plan, refusal.Needs, ComplexFormPath, refusal.Detail);
                         var refId = reference.Guid is { } refGuid ? CanonicalId.FromGuid(refGuid) : Id("create:ref:" + refIndex);
-                        var types = Targets(reference, "complex-entry-types");
-                        var hide = (reference["hide-minor-entry"] as RecordScalar)?.AsBoolean() ?? false;
-                        var intentRef = new ComplexFormRefIntent(entryId, components.Select(item => CanonicalId.FromGuid(item)).ToList(),
-                            types.Select(item => CanonicalId.FromGuid(item)).ToList(), primary?.Select(item => CanonicalId.FromGuid(item)).ToList(),
-                            shown?.Select(item => CanonicalId.FromGuid(item)).ToList(), hide);
-                        created.Add(ComplexFormRefComposer.Build(cache, intentRef, Mint(), refId, entryCreate,
-                            InBatch(components) is { Count: > 0 } batchComponents ? batchComponents : null));
+                        created.Add(ComplexFormLink(reference, entryId, Mint(), refId, entryCreate));
                         required.Add(refIndex);
-                        consumed[refIndex] = (refId, (key, _) => key is "ref-type" or "hide-minor-entry" or "component-lexemes" or "complex-entry-types" or
-                            "primary-lexemes" or "show-complex-forms-in");
+                        consumed[refIndex] = (refId, ComplexFormWrites);
                         skeletonClasses[refId.ToGuid()] = "LexEntryRef";
                     }
                 }
@@ -292,6 +276,74 @@ public sealed partial class RecordChangeSetLowerer
             }
             Depend();
             return new(Operations, Refusals, plan.ChangeSet.Refusals, OperationChanges, RefusedCodes, null, required);
+        }
+
+        // What the composer writes of a complex-form link.
+        private static readonly Func<string, string?, bool> ComplexFormWrites = (key, _) => key is "ref-type" or "hide-minor-entry" or
+            "component-lexemes" or "complex-entry-types" or "primary-lexemes" or "show-complex-forms-in";
+
+        /// <summary>What a complex-form link of the entry lacks or breaks, or null.</summary>
+        private (string Needs, string? Detail)? ComplexFormRefusal(RecordObject reference, Guid entry, IReadOnlySet<Guid> senses)
+        {
+            var components = Targets(reference, "component-lexemes");
+            var primary = reference["primary-lexemes"] is null ? null : Targets(reference, "primary-lexemes");
+            var shown = reference["show-complex-forms-in"] is null ? null : Targets(reference, "show-complex-forms-in");
+            if (components.Count == 0)
+                return ("at least one component entry or sense for the complex form", null);
+            if (components.Any(item => item == entry || senses.Contains(item)))
+                return ("components that are not the entry itself or one of its own senses", null);
+            if (components.Select(NotEntryOrSense).FirstOrDefault(item => item is not null) is { } notComponent)
+                return ("components that are entries or senses", notComponent);
+            return primary?.Except(components).Any() == true || shown?.Except(components).Any() == true
+                ? ("primary lexemes and ShowComplexFormsIn that are components", null) : null;
+        }
+
+        private OperationEnvelope ComplexFormLink(RecordObject reference, CanonicalId entry, CanonicalId operationId, CanonicalId referenceId,
+            CanonicalId? entryCreate)
+        {
+            var components = Targets(reference, "component-lexemes");
+            var primary = reference["primary-lexemes"] is null ? null : Targets(reference, "primary-lexemes");
+            var shown = reference["show-complex-forms-in"] is null ? null : Targets(reference, "show-complex-forms-in");
+            var intent = new ComplexFormRefIntent(entry, components.Select(item => CanonicalId.FromGuid(item)).ToList(),
+                Targets(reference, "complex-entry-types").Select(item => CanonicalId.FromGuid(item)).ToList(),
+                primary?.Select(item => CanonicalId.FromGuid(item)).ToList(), shown?.Select(item => CanonicalId.FromGuid(item)).ToList(),
+                (reference["hide-minor-entry"] as RecordScalar)?.AsBoolean() ?? false);
+            return ComplexFormRefComposer.Build(cache, intent, operationId, referenceId, entryCreate,
+                InBatch(components) is { Count: > 0 } batchComponents ? batchComponents : null);
+        }
+
+        /// <summary>A complex-form link added to an entry the project already has.</summary>
+        private void LowerComplexFormLink(RecordChange change, CanonicalId target, string role, RecordObject reference)
+        {
+            if (RefTypeOf(reference) != LexEntryRefTags.krtComplexForm)
+                throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
+                    "Only a complex-form link (ref-type 1) can be added here; add a variant link with compose-link-variant.");
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(target.ToGuid());
+            if (_complexLinked.Contains(target.ToGuid()) || entry.EntryRefsOS.Any(item => item.RefType == LexEntryRefTags.krtComplexForm))
+                throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
+                    "The entry already has a complex-form link; add the component to that item's component-lexemes.");
+            // FieldWorks' Add Complex Form Info also changes a root to a stem, which this link alone would not do.
+            if (entry.LexemeFormOA?.MorphTypeRA?.Guid is { } morph &&
+                (morph == MoMorphTypeTags.kguidMorphRoot || morph == MoMorphTypeTags.kguidMorphBoundRoot))
+                throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
+                    "A complex form is not a root; change the entry's morph type to stem (a bound root to bound stem) first.");
+            var senses = entry.AllSenses.Select(sense => sense.Guid).ToHashSet();
+            if (ComplexFormRefusal(reference, entry.Guid, senses) is { } refusal)
+                throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
+                    $"A complex form needs {refusal.Needs}. {refusal.Detail}".TrimEnd());
+            var refId = reference.Guid is { } given ? CanonicalId.FromGuid(given) : Id(role + ":entity");
+            try
+            {
+                _pending.Add(ComplexFormLink(reference, target, Id(role + ":createComplexFormRef"), refId, null));
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or ContractParseException or ArgumentException or KeyNotFoundException)
+            {
+                throw Refuse(RefusalCodes.RecordImportNotExecutable, change, exception.Message);
+            }
+            _created.Add(refId.ToGuid());
+            _classes[refId.ToGuid()] = "LexEntryRef";
+            LowerFields(change, "LexEntryRef", reference, refId, role, ComplexFormWrites);
+            _complexLinked.Add(target.ToGuid());
         }
 
         // Components an earlier file of the batch creates; the composer cannot read them from the project.

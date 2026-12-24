@@ -127,6 +127,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
         private readonly Dictionary<int, CanonicalId> _added = [];
         private readonly HashSet<int> _refused = [];
         private readonly HashSet<Guid> _created = [];
+        private readonly HashSet<Guid> _complexLinked = [];
         private readonly Dictionary<Guid, string> _classes = [];
         private readonly Dictionary<(Guid Owner, string Field), List<Guid>> _lists = [];
         private List<OperationEnvelope> _pending = [];
@@ -490,7 +491,10 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             (string DeclaringClass, string Field, bool IsCustom) binding, CanonicalId target, string role)
         {
             var subtree = change.Subtree ?? throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change, "The added object is not in the change.");
-            _added[index] = CreateOwned(change, type, key, binding, target, role, subtree, change.Anchor);
+            if (type == "LexEntry" && key == "entry-refs")
+                LowerComplexFormLink(change, target, role, subtree);
+            else
+                _added[index] = CreateOwned(change, type, key, binding, target, role, subtree, change.Anchor);
         }
 
         /// <summary>Creates an owned object under the target and lowers what it holds.</summary>

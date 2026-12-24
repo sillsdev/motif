@@ -16,11 +16,13 @@ namespace SIL.Motif.Commands.Requests;
 /// <param name="BlockedBy">Items or external references that block it, such as <c>BI-3</c> or <c>pangloss#891</c>.</param>
 /// <param name="Cites">Free-text citations.</param>
 /// <param name="Question">Whether the item is a question to answer rather than a change to make.</param>
+/// <param name="RungTried">Lower mechanism-ladder rungs already tried, each from 1.</param>
 public sealed record AddBacklogItemRequest(
     string FwDataPath, string ProductVersion, string Title, string? Intent = null, string? Parent = null, int? At = null,
     string? Scope = null, string? WordSet = null, IReadOnlyList<string>? Words = null, string? Effect = null, int? Rung = null,
     string? Guide = null, IReadOnlyList<string>? Labels = null, IReadOnlyList<string>? BlockedBy = null,
-    IReadOnlyList<string>? Cites = null, bool Question = false);
+    IReadOnlyList<string>? Cites = null, bool Question = false,
+    IReadOnlyList<int>? RungTried = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>
@@ -58,9 +60,11 @@ public sealed record ShowBacklogItemRequest(string FwDataPath, string ProductVer
 /// <param name="At">A new place among the parent's children.</param>
 /// <param name="Rung">A new planned rung.</param>
 /// <param name="Guide">A Guide section to cite, as section number; kept as a link.</param>
+/// <param name="RungTried">The tried rungs, replacing the item's list; null leaves it.</param>
 public sealed record EditBacklogItemRequest(
     string FwDataPath, string ProductVersion, string ItemId, string? Title = null, string? Intent = null, string? Scope = null,
-    string? Parent = null, bool NoParent = false, int? At = null, int? Rung = null, string? Guide = null);
+    string? Parent = null, bool NoParent = false, int? At = null, int? Rung = null, string? Guide = null,
+    IReadOnlyList<int>? RungTried = null);
 
 /// <param name="FwDataPath">The saved FieldWorks project path supplied by the caller.</param>
 /// <param name="ProductVersion">The Motif product version used to open its paired store.</param>

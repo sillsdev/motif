@@ -73,6 +73,11 @@ internal sealed class ComplexFormRefCreateHandler : IOperationHandler
             shows = derivation is not null && types.Any(type => type.Guid == derivation.Guid) ? [] : components.ToList();
         }
 
+        if (entry.EntryRefsOS.Where(item => item.RefType == LexEntryRefTags.krtComplexForm)
+            .SelectMany(item => item.ComponentLexemesRS).Any(linked => components.Any(component => component.Guid == linked.Guid)))
+            throw VariantLinkSafety.Refuse(RefusalCodes.VariantInvalidComponent,
+                "The entry already has a complex-form link to this component.");
+
         var before = Read(entry, entityId);
         touchedTargets.Add(id);
         var reference = cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create(entityId.ToGuid());
