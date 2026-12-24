@@ -324,7 +324,7 @@ public static partial class RecordImportCommand
         foreach (var file in files.OrderBy(item => Path.GetRelativePath(root, item), StringComparer.Ordinal))
         {
             hash.AppendData(Encoding.UTF8.GetBytes(Path.GetRelativePath(root, file) + "\n"));
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+            using var stream = LinkedFiles.OpenRead(file, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
             var buffer = new byte[1 << 16];
             int read;
             while ((read = stream.Read(buffer, 0, buffer.Length)) > 0) hash.AppendData(buffer, 0, read);

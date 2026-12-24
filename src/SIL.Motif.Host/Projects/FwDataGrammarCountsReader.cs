@@ -38,8 +38,8 @@ public static class FwDataGrammarCountsReader
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, IgnoreWhitespace = true,
             CheckCharacters = false };
-        using var stream = new FileStream(fwDataPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 1 << 16, FileOptions.SequentialScan);
+        using var stream = LinkedFiles.OpenRead(fwDataPath, FileShare.ReadWrite | FileShare.Delete,
+            1 << 16, FileOptions.SequentialScan);
         using var xml = XmlReader.Create(stream, settings);
         if (xml.MoveToContent() != XmlNodeType.Element || xml.Name != "languageproject")
             throw new XmlException($"'{Path.GetFileName(fwDataPath)}' is not a FieldWorks project file: its root element is not languageproject.");

@@ -407,7 +407,7 @@ internal sealed class TrialJobHandler
         {
             CandidatePath = path;
             if (!File.Exists(path)) return;
-            using var stream = File.OpenRead(path);
+            using var stream = SIL.Motif.Host.LinkedFiles.OpenRead(path);
             Ledger = Ledger with { CandidateFileDigest = "sha256:" + Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream)) };
         }
         public void BindEntryMerges(IEnumerable<SIL.Motif.Model.Effects.ExpectedEffect> effects)

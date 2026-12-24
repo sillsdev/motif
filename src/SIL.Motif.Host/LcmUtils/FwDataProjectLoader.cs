@@ -324,8 +324,9 @@ public class FwDataProjectLoader
 
     private static LcmCache OpenSerialized(string fwDataFilePath, Func<LcmCache> open)
     {
-        // Wait for this project's reader before taking the load gate needed by every project in the process.
-        using var startup = ProjectStartupGate.Enter(fwDataFilePath);
+        // Wait for this file's reader, under any of its names, before the load gate the whole process shares.
+        using var startup = ProjectStartupGate.Enter(fwDataFilePath,
+            waitBudget: LinkedFiles.IsLinked(fwDataFilePath) ? LinkedFiles.WaitBudget : null);
         return MemoryBudget.Open(fwDataFilePath, () => Serialized(open));
     }
 
@@ -364,6 +365,8 @@ public class FwDataProjectLoader
 
         var lcmDirectories = new LcmDirectories(projectsPath, templatesFolder);
         var progress = new LcmThreadedProgress();
+        // A reader of a linked file's other name holds it for as long as a whole read, not for an instant.
+        var attempts = LinkedFiles.IsLinked(fwDataFilePath) ? LinkedHeldOpenAttempts : HeldOpenAttempts;
         try
         {
             return RetryWhileHeld(fwDataFilePath, () =>
@@ -376,7 +379,7 @@ public class FwDataProjectLoader
                 CostTally.CountProjectLoad();
                 OpenedProjects.Add(cache, new OpenedProject(MachineScope.FullPath(fwDataFilePath), mode, lease));
                 return cache;
-            }, Thread.Sleep);
+            }, LinkedFiles.Pause, attempts);
         }
         catch (LcmDataMigrationForbiddenException) when (!allowMigration)
         {
@@ -391,6 +394,8 @@ public class FwDataProjectLoader
 
     private const int HeldOpenAttempts = 8;
     private const int HeldOpenDelayMilliseconds = 100;
+    private static readonly int LinkedHeldOpenAttempts =
+        (int)(LinkedFiles.WaitBudget.TotalMilliseconds / HeldOpenDelayMilliseconds);
 
     /// <summary>
     /// Runs <paramref name="open"/>, and when it fails because another holder has the project file, tries again a
@@ -402,7 +407,8 @@ public class FwDataProjectLoader
     /// as held. A transient hold then retries, and a lasting one is the retryable in-use refusal, never an
     /// unreadable project.
     /// </remarks>
-    internal static T RetryWhileHeld<T>(string fwDataFilePath, Func<T> open, Action<int> sleepMilliseconds)
+    internal static T RetryWhileHeld<T>(string fwDataFilePath, Func<T> open, Action<int> sleepMilliseconds,
+        int attempts = HeldOpenAttempts)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -418,7 +424,7 @@ public class FwDataProjectLoader
                     ProjectFileHeldException.MentionsSharingViolation(failure) ||
                     ProjectFileHeldException.IsHeld(fwDataFilePath);
                 if (!held) throw;
-                if (attempt >= HeldOpenAttempts) throw new ProjectFileHeldException(fwDataFilePath);
+                if (attempt >= attempts) throw new ProjectFileHeldException(fwDataFilePath);
                 sleepMilliseconds(HeldOpenDelayMilliseconds);
             }
         }

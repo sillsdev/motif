@@ -225,7 +225,7 @@ public class ScratchCacheFactory
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                System.IO.File.Copy(source, destination, overwrite: true);
+                LinkedFiles.Copy(source, destination, overwrite: true);
                 return;
             }
             catch (System.IO.IOException ex) when (attempt < 20 && ex is not System.IO.FileNotFoundException and not System.IO.DirectoryNotFoundException)

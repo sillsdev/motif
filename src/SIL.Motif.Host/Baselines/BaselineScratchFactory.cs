@@ -12,8 +12,8 @@ using SIL.Motif.Runner.Execution;
 namespace SIL.Motif.Host.Baselines;
 
 /// <summary>
-/// Opens the <c>.fwdata</c> recorded inside an immutable, already-published Baseline directory for exactly
-/// one Dry Run, from a private per-run staging directory on the Baseline's own filesystem.
+/// Stages the <c>.fwdata</c> recorded inside an immutable, already-published Baseline directory in a private
+/// per-use directory on the Baseline's own filesystem, for one Dry Run or one read.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -35,8 +35,9 @@ namespace SIL.Motif.Host.Baselines;
 /// Staging sits beside the Baseline root, in <c>&lt;root&gt;.dryrun-staging</c>, so it shares the Baseline's
 /// volume by construction and falls outside the <c>baselines</c> folder whose size is budgeted.
 /// <see cref="ScratchCopies"/> lends each run's folder there.
-/// On Windows a hard link shares one file's sharing state, so a concurrent reader of the published
-/// <c>.fwdata</c> can collide with the scratch's open; that is unverified there (Windows is not a required check).
+/// A link shares one file's sharing state, and LibLCM opens the file it loads for itself alone, so another reader
+/// of the published <c>.fwdata</c> is refused while the load runs; <see cref="LinkedFiles"/> waits that out.
+/// How Windows treats the two names is unverified (Windows is not a required check).
 /// </para>
 /// </remarks>
 public sealed class BaselineScratchFactory
@@ -114,30 +115,42 @@ public sealed class BaselineScratchFactory
     }
 
     // Links the .fwdata (refusing if it cannot) and copies only the two folders LibLCM writes.
-    private PrivateProjectCopy Stage(string baselineDirectory, string publishedFwDataPath, string staging)
+    internal PrivateProjectCopy Stage(string baselineDirectory, string publishedFwDataPath, string staging)
     {
         var staged = Path.Combine(staging, Path.GetFileName(publishedFwDataPath));
-        var error = _hardLink(publishedFwDataPath, staged);
-        if (error != 0)
-        {
-            throw new BaselineStagingException(
-                "A Dry Run needs to hard-link the Baseline project into a private staging folder on the same volume, " +
-                $"and the operating system refused (error {error}). Staging is '{staging}' for the Baseline at " +
-                $"'{publishedFwDataPath}'. Keep the Motif data folder on a filesystem that supports hard links " +
-                "(not a FAT/exFAT volume or a network share), then run the Dry Run again.",
-                new Dictionary<string, string>
-                {
-                    ["error"] = error.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["baseline"] = publishedFwDataPath,
-                    ["staging"] = staging,
-                });
-        }
+        Link(publishedFwDataPath, staged, _hardLink);
         foreach (var folder in new[] { "WritingSystemStore", "SharedSettings" })
         {
             var source = Path.Combine(baselineDirectory, folder);
             if (Directory.Exists(source)) CopyFolder(source, Path.Combine(staging, folder));
         }
         return new PrivateProjectCopy(staged);
+    }
+
+    /// <summary>
+    /// Gives a write-once file a second name, so a reader opens it without its bytes being written again. A refused
+    /// link is a refusal, with no copy made in its place.
+    /// </summary>
+    /// <param name="existing">The file to name again.</param>
+    /// <param name="link">The new name, on the same volume.</param>
+    /// <param name="hardLink">The link step, returning 0 or the OS error code; null for the operating system's.</param>
+    /// <exception cref="BaselineStagingException">The filesystem refused the hard link.</exception>
+    internal static void Link(string existing, string link, Func<string, string, int>? hardLink = null)
+    {
+        var error = (hardLink ?? HardLinkFile)(existing, link);
+        if (error == 0) return;
+        var staging = Path.GetDirectoryName(link)!;
+        throw new BaselineStagingException(
+            "Motif needs to hard-link the project file into a private staging folder on the same volume, " +
+            $"and the operating system refused (error {error}). Staging is '{staging}' for the file at " +
+            $"'{existing}'. Keep the Motif data folder on a filesystem that supports hard links " +
+            "(not a FAT/exFAT volume or a network share), then run the command again.",
+            new Dictionary<string, string>
+            {
+                ["error"] = error.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["baseline"] = existing,
+                ["staging"] = staging,
+            });
     }
 
     private static void CopyFolder(string source, string destination)
@@ -180,6 +193,6 @@ public sealed class BaselineScratchFactory
     }
 }
 
-/// <summary>A Dry Run could not stage the Baseline privately because the filesystem refused a hard link.</summary>
+/// <summary>A project file could not be staged privately because the filesystem refused a hard link.</summary>
 public sealed class BaselineStagingException(string message, IReadOnlyDictionary<string, string> facts)
     : ProposalRefusalException(RefusalCodes.JobBaselineStagingUnavailable, FailureReason.Refused, message, facts);

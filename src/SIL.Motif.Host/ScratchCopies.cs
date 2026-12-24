@@ -19,7 +19,7 @@ public static partial class ScratchCopies
     /// </summary>
     public static void CopyFile(string source, string destination)
     {
-        using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var input = LinkedFiles.OpenRead(source, FileShare.ReadWrite | FileShare.Delete);
         using var output = new FileStream(destination, FileMode.Create, FileAccess.Write, FileShare.None);
         if (TryShare(input, output)) return;
         input.CopyTo(output);

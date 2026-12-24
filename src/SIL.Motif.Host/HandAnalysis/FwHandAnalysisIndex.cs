@@ -107,7 +107,7 @@ public sealed class FwHandAnalysisIndex : IHandAnalysisIndex
         {
             var info = new FileInfo(path);
             if (!info.Exists) return null;
-            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var file = LinkedFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[Edge];
             hash.AppendData(buffer, 0, file.Read(buffer, 0, Edge));

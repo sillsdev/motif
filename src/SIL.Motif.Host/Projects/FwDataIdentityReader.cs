@@ -20,8 +20,8 @@ public static class FwDataIdentityReader
         ArgumentException.ThrowIfNullOrWhiteSpace(fwDataPath);
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, IgnoreWhitespace = true,
             CheckCharacters = false };
-        using var stream = new FileStream(fwDataPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
-            bufferSize: 1 << 16, FileOptions.SequentialScan);
+        using var stream = LinkedFiles.OpenRead(fwDataPath, FileShare.ReadWrite | FileShare.Delete,
+            1 << 16, FileOptions.SequentialScan);
         using var xml = XmlReader.Create(stream, settings);
         var entries = 0;
         var sawLangProject = false;

@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Xml;
 
 namespace SIL.Motif.Commands.Queries;
@@ -191,7 +192,7 @@ internal static class FwdataStructure
         var stemMsaOwner = new List<(string Msa, string Owner)>();
         var featItem = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var ruleFeats = new List<(string Rule, string Feat)>();
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        using var stream = LinkedFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit, CheckCharacters = false });
         reader.MoveToContent();
         if (reader.Name != "languageproject") throw new InvalidDataException("it is not a FieldWorks project file");

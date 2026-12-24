@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Text;
 using System.Xml;
 
@@ -65,7 +66,7 @@ internal sealed class WordformInventory
         var vernacular = new List<string>();
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+            using var stream = LinkedFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit, CheckCharacters = false });
             reader.MoveToContent();
             if (reader.Name != "languageproject") throw new NotAProjectFileException(path);

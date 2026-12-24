@@ -1,3 +1,4 @@
+using SIL.Motif.Host;
 using System.Globalization;
 using System.Text;
 using System.Xml;
@@ -180,7 +181,7 @@ internal sealed class FwdataLexicon
         var analysisWss = new List<string>();
         var allAnalysisWss = new List<string>();
         var vernacularWss = new List<string>();
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
+        using var stream = LinkedFiles.OpenRead(path, FileShare.ReadWrite | FileShare.Delete, 1 << 16);
         using var reader = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Prohibit, CheckCharacters = false });
         reader.MoveToContent();
         if (reader.Name != "languageproject") throw new InvalidDataException("it is not a FieldWorks project file");
