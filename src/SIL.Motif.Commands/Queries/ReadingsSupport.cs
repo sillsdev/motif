@@ -342,6 +342,9 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     /// <summary>The parse of the twin forms the corpus lacks, which answers for them; null when there are none.</summary>
     public ParsedReadings? Extra { get; set; }
 
+    /// <summary>What the answer must say about how the grammar these readings came from was read, or null.</summary>
+    public string? Note { get; init; }
+
     /// <summary>The spelling the parse index holds a corpus word under, when the index was built over another spelling of the word; null when it is the word itself.</summary>
     public Func<string, string>? IndexKey { get; init; }
 

@@ -411,11 +411,11 @@ public static class CorpusQueryCommand
                 var reported = words;
                 if (twins is not null)
                     reported = [.. words, .. BindTwins(twins, corpus, readings, catalogUsed, request.GrammarPath!, cacheRoot, indexBuilder, parserPath, readLimits.Value, notice, cancellationToken, request.NoWait, request.FoldCase)];
-                readingsReport = readings.Report(reported, needsClasses);
+                readingsReport = Noted(readings.Report(reported, needsClasses), built.Note ?? readings.Extra?.Note);
                 if (approvedOnly)
                 {
                     const string scope = "This covers only the approved words that occur in the source, and no others.";
-                    readingsReport = readingsReport with { Note = readingsReport.Note is { } told ? told + " " + scope : scope };
+                    readingsReport = Noted(readingsReport, scope);
                 }
                 if (request.WithExport)
                 {
@@ -449,6 +449,7 @@ public static class CorpusQueryCommand
                     baseline = pairing is null ? BaselineCells.Bind(words, beforeReadings, readings)
                         : BaselineCells.Bind(words, beforeReadings, readings, word => (pairing.IsPaired(word), pairing.AtForm(word), pairing.VsForm(word)));
                     readingsReport = WithBaseline(readingsReport, baselineReport, words.Count(word => baseline.Cell(word)?.ChangeKind == BaselineSet.Unknown));
+                    if (before.Note is { } unread) readingsReport = Noted(readingsReport, "The baseline grammar: " + unread);
                 }
                 if (seqItems.Count > 0)
                 {
@@ -652,7 +653,7 @@ public static class CorpusQueryCommand
                 var built = RealizesParseIndexCache.GetOrBuild(Path.Combine(cacheRoot ?? RealizesParseIndexCache.DefaultRoot, RealizesParseIndexCache.TwinsFolder), grammarPath, absent,
                     indexBuilder ?? RealizesQuery.BatchBuilder(parserPath, limits), notice ?? (_ => { }), cancellationToken,
                     waiting: noWait ? BuildWaiting.Default with { NoWait = true } : null);
-                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase);
+                extra = new ParsedReadings(built.Index, catalog, foldCase: foldCase) { Note = built.Note };
             }
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
         }
@@ -660,6 +661,10 @@ public static class CorpusQueryCommand
         twins.Bind(corpus, readings.Get);
         return absent;
     }
+
+    private static ReadingsReport Noted(ReadingsReport report, string? note) => note is null || report.Note?.Contains(note, StringComparison.Ordinal) == true
+        ? report
+        : report with { Note = report.Note is { } told ? told + " " + note : note };
 
     // The cause and morphSeq columns the expression, the groups or the rows name, each once.
     private static List<string> NamedReadingColumns(QueryExpr? where, IReadOnlyList<string>? groupColumns, CorpusFormsRequest request) =>

@@ -327,12 +327,50 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
-    public void AProjectWithAWritingSystemThatCannotBeOpenedIsStillParsed()
+    public void AProjectWithAWritingSystemThatCannotBeOpenedIsStillParsedAndTheAnswerNamesTheFile()
     {
         Project();
         File.SetUnixFileMode(Ldml, UnixFileMode.None);
-        Assert.True(Query().Built);
+        var answered = Query();
+        Assert.True(answered.Built);
         Assert.NotEqual(Fwdata, LastBatched);
+        Assert.Contains("WritingSystemStore/se.ldml could not be opened, so the grammar was read without it and words may parse differently.",
+            answered.Note);
+        Assert.Contains("run the query again", answered.Note);
+    }
+
+    [RequiresNonWindowsFact]
+    public void NeitherTheDigestNorTheIndexOfAParseWithoutAWritingSystemIsRemembered()
+    {
+        Project();
+        File.SetUnixFileMode(Ldml, UnixFileMode.None);
+        var without = Query();
+        Assert.True(Query().Built);
+        Assert.False(Directory.Exists(Cache) && Directory.EnumerateFiles(Cache, "*", SearchOption.AllDirectories)
+            .Any(file => file.EndsWith(".gz", StringComparison.Ordinal) || file.EndsWith(".grammar-digest", StringComparison.Ordinal)));
+
+        File.SetUnixFileMode(Ldml, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        var readable = Query();
+        Assert.True(readable.Built);
+        Assert.Null(readable.Note);
+        Assert.NotEqual(without.GrammarDigest, readable.GrammarDigest);
+    }
+
+    [RequiresNonWindowsFact]
+    public void AWritingSystemAnotherProgramKeepsHeldIsLeftOutWithANote()
+    {
+        Project();
+        using var held = new FileStream(Ldml, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Contains("se.ldml", Query().Note);
+    }
+
+    [RequiresNonWindowsFact]
+    public void AWritingSystemAnotherProgramHoldsForAMomentIsReadOnceItIsLetGo()
+    {
+        Project();
+        var held = new FileStream(Ldml, FileMode.Open, FileAccess.Read, FileShare.None);
+        using var release = new Timer(_ => held.Dispose(), null, TimeSpan.FromMilliseconds(700), Timeout.InfiniteTimeSpan);
+        Assert.Null(Query().Note);
     }
 
     [RequiresNonWindowsFact]

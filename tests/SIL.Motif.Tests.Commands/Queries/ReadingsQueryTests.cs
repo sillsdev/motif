@@ -77,6 +77,23 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         }
     }
 
+    private sealed class ReadWithout(string recording, string note) : IRealizesIndexBuilder
+    {
+        private readonly IRealizesIndexBuilder _recorded = new Recorded(recording);
+
+        public string Identity => _recorded.Identity;
+
+        public PreparedGrammar Prepare(string grammarPath, string cacheRoot, CancellationToken cancellationToken)
+        {
+            var prepared = _recorded.Prepare(grammarPath, cacheRoot, cancellationToken);
+            prepared.Note = note;
+            return prepared;
+        }
+
+        public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+            _recorded.Build(grammarPath, words, progress, cancellationToken);
+    }
+
     // tofauti fused vs derived, kulishana reordered, pendwa SM vs OM, dupe unrelated.
     private static readonly string Recording = string.Join("\n",
         Line("tofauti", "", [M(Fused, "tofauti")], [M(Root, "tofaut"), M(Deriv, "i")]),
@@ -112,6 +129,17 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
         if (grammarPath is not null && !File.Exists(grammarPath)) File.WriteAllText(grammarPath, "grammar");
         return CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), where, GrammarPath: grammarPath, ProjectPath: project, Limit: limit, GroupBy: groupBy, WhatIfRetire: retire),
             TestActors.Person, null, default, new Recorded(Recording), Path.Combine(_folder, "cache"), catalog: catalog);
+    }
+
+    [Fact]
+    public void AnAnswerFromAGrammarReadOnlyInPartCarriesTheReason()
+    {
+        var grammar = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammar, "grammar");
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "readings > 1", GrammarPath: grammar), TestActors.Person, null, default,
+            new ReadWithout(Recording, "A writing system file was left out."), Path.Combine(_folder, "cache"));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains("A writing system file was left out.", outcome.Value!.ReadingsInfo!.Note);
     }
 
     [Fact]

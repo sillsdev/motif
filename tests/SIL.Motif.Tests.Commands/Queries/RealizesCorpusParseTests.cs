@@ -1,4 +1,4 @@
-using SIL.Motif.Host.PanGloss;
+﻿using SIL.Motif.Host.PanGloss;
 using System.Diagnostics;
 using SIL.Motif.Host.Platform;
 using System.Text.Json;

@@ -280,7 +280,7 @@ public static class CoverageCommands
             .OrderByDescending(item => item.Value.Types).ThenBy(item => item.Key, StringComparer.Ordinal).ToArray();
         var measured = new CoverageMeasured(live.GrammarRevision, live.IndexBuilt, live.IndexSeconds, live.WordsInIndex, live.WordsStopped,
             live.WordsFailed, report.Rows.Count(row => row.Check is null), live.ReadingTypesSetAside);
-        return new(1,
+        return new CoverageResponse(1,
             new(stamp.GrammarRevision, stamp.LedgerSha256, stamp.FrequencySha256, stamp.TokenizerId), measured,
             new(done.Verdict.ToString().ToLowerInvariant(), Test(done.Accounted), Test(done.Correct), Test(done.Stable)),
             new(State(ReportState.Expected), State(ReportState.Unverified), State(ReportState.Disposition), State(ReportState.Open),
@@ -292,7 +292,7 @@ public static class CoverageCommands
                 ranked.Take(MaxLimit).Select(item => new CoverageRankedOpen(item.Key, item.Weight, item.Mechanism, item.Stale)).ToArray(),
                 ranked.Count, mechanisms.Length, null),
             Ambiguity(report, live.GrammarRevision), Gold(report, live.GrammarRevision),
-            request.Tokens ? report.OpenSingletonTokenShare : null);
+            request.Tokens ? report.OpenSingletonTokenShare : null) { ParseNote = live.Note };
     }
 
     private static CoverageShare Share(Tally part, Tally whole) => new(

@@ -14,7 +14,11 @@ namespace SIL.Motif.Commands;
 /// <summary>What <c>coverage</c> measured at: the checks of the live parse, the revision they were made at, and how the index was got.</summary>
 internal sealed record LiveParse(
     IReadOnlyDictionary<string, TypeCheck> Checks, string GrammarRevision, bool IndexBuilt, double IndexSeconds,
-    long WordsInIndex, long WordsStopped, long WordsFailed, long ReadingTypesSetAside = 0);
+    long WordsInIndex, long WordsStopped, long WordsFailed, long ReadingTypesSetAside = 0)
+{
+    /// <summary>What the answer must say about how the grammar was read, or null.</summary>
+    public string? Note { get; init; }
+}
 
 /// <summary>Reads the Reading of a parsed analysis as the ledger names one, sense left out; a test replaces <see cref="CoverageParse.OpenProjector"/>.</summary>
 internal interface IReadingProjector : IDisposable
@@ -58,7 +62,8 @@ internal static class CoverageParse
             using var projector = new LazyProjector(fwdata);
             var checks = ChecksOf(built.Index, fold, built.GrammarDigest, needReadings, projector);
             var (stopped, failed) = Marked(built.Index);
-            return CommandOutcome<LiveParse>.Success(new(checks, built.GrammarDigest, built.Built, built.Seconds, built.Index.Words.Count, stopped, failed));
+            return CommandOutcome<LiveParse>.Success(new(checks, built.GrammarDigest, built.Built, built.Seconds, built.Index.Words.Count, stopped, failed)
+            { Note = built.Note });
         }
         catch (RealizesIndexException unavailable) { return Unavailable(unavailable.Message); }
         catch (QueryRefusalException refused) { return CommandOutcome<LiveParse>.Refused(refused.Refusal); }

@@ -416,6 +416,9 @@ internal sealed class PreparedGrammar : IDisposable
     /// <summary>Asks, after a parse, whether an input read in place still holds what <see cref="Digest"/> stands for; null for a private one.</summary>
     public Func<bool>? Changed { get; private set; }
 
+    /// <summary>Why the input is not the whole grammar, or null. Answers from such an input carry this and are not stored.</summary>
+    public string? Note { get; set; }
+
     /// <summary>A grammar read where it is, at <paramref name="path"/>.</summary>
     public PreparedGrammar(string digest, string path, IDisposable held, Func<bool> changed) : this(digest, path, held) => Changed = changed;
 
@@ -441,7 +444,7 @@ internal sealed class PreparedGrammar : IDisposable
         if (_take is null) return;
         var taken = _take();
         _take = null;
-        (Digest, _path, _held, Changed) = (taken.Digest, taken._path, taken._held, taken.Changed);
+        (Digest, _path, _held, Changed, Note) = (taken.Digest, taken._path, taken._held, taken.Changed, taken.Note);
     }
 
     public void Dispose() => _held?.Dispose();
@@ -586,6 +589,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     {
         ScratchFolder? folder = null;
         var kept = false;
+        var unreadable = new List<string>();
         try
         {
             folder = RamScratch.LendForCopy("realizes-grammar", projectPath);
@@ -596,10 +600,12 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             {
                 var into = Directory.CreateDirectory(Path.Combine(folder.Path, store.Name)).FullName;
                 // The parser reads past a writing system it cannot open, so the copy goes without that one.
-                foreach (var file in store.GetFiles("*.ldml").Where(file => CanOpen(file.FullName)))
-                    ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
+                foreach (var file in store.GetFiles("*.ldml"))
+                    if (CanOpen(file.FullName, cancellationToken)) ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
+                    else unreadable.Add(file.Name);
             }
-            var held = SourceIdentity(copy);
+            // A copy without a file has the identity and digest of a project that lacks it, so neither is remembered.
+            var held = unreadable.Count == 0 ? SourceIdentity(copy) : null;
             var digest = identity is not null && held == identity ? remembered : held is null ? null : GrammarDigestMemo.Read(cacheRoot, held);
             if (digest is null)
             {
@@ -607,7 +613,10 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                 if (!whole) _readInPart.Add(copy);
                 else if (held is not null) GrammarDigestMemo.Write(cacheRoot, held, digest);
             }
-            var prepared = new PreparedGrammar(digest, copy, folder);
+            var prepared = new PreparedGrammar(digest, copy, folder)
+            {
+                Note = unreadable.Count == 0 ? null : UnreadableNote(unreadable),
+            };
             kept = true;
             return prepared;
         }
@@ -621,15 +630,33 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         }
     }
 
-    private static bool CanOpen(string path)
+    private static readonly TimeSpan SharingRetry = TimeSpan.FromSeconds(2);
+
+    // Another program may hold a file for a moment, so a failed open is tried again before the file is left out.
+    private static bool CanOpen(string path, CancellationToken cancellationToken)
     {
-        try
+        var waited = Stopwatch.StartNew();
+        while (true)
         {
-            using var opened = File.OpenRead(path);
-            return true;
+            try
+            {
+                using var opened = File.OpenRead(path);
+                return true;
+            }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (IOException) when (waited.Elapsed < SharingRetry)
+            {
+                cancellationToken.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(100));
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (IOException) { return false; }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
+
+    private static string UnreadableNote(IReadOnlyList<string> files) =>
+        $"The writing system file {string.Join(", ", files.Order(StringComparer.Ordinal).Select(file => "WritingSystemStore/" + file))} " +
+        "could not be opened, so the grammar was read without it and words may parse differently. Close any program that holds " +
+        "the file, or give yourself permission to read it, and run the query again.";
 
     private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());
 
@@ -843,7 +870,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 }
 
 /// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
-internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest);
+internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest)
+{
+    /// <summary>What an answer from this index must say about how the grammar was read, or null.</summary>
+    public string? Note { get; init; }
+}
 
 /// <summary>
 /// The parse index of a corpus, kept under the user's Motif folder and keyed by what the parser reads: the grammar's content (not the
@@ -1015,7 +1046,7 @@ internal static class RealizesParseIndexCache
         {
             using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
             var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
-            if (!File.Exists(path)) return null;
+            if (grammar.Note is not null || !File.Exists(path)) return null;
             using var stream = File.OpenRead(path);
             return RealizesParseIndex.Read(stream);
         }
@@ -1054,6 +1085,24 @@ internal static class RealizesParseIndexCache
         string PathNow() => Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
         var path = PathNow();
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+        // A grammar read only in part answers this query and no other: nothing is read from the cache or written to it.
+        ParseIndexAt Unkept()
+        {
+            notice(grammar.Note!);
+            if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false) with { Note = grammar.Note };
+            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
+            var parsed = builder.Build(grammar.Path, words, null, cancellationToken);
+            try
+            {
+                using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
+                return At(RealizesParseIndex.FromBatch(parsed, words), true) with { Note = grammar.Note };
+            }
+            finally
+            {
+                try { Directory.Delete(Path.GetDirectoryName(parsed)!, true); } catch (IOException) { }
+            }
+        }
+        if (grammar.Note is not null) return Unkept();
         if (covering is not null && TryRead(Path.Combine(root, KeyFor(grammar.Digest, covering, builder.Identity)), notice) is { } whole
             && words.All(word => whole.Get(word) is { Status: not (IndexedStatus.TimedOut or IndexedStatus.Failed) }))
             return At(whole, false);
@@ -1066,6 +1115,7 @@ internal static class RealizesParseIndexCache
         {
             var keyed = grammar.Digest;
             grammar.Take();
+            if (grammar.Note is not null) return Unkept();
             if (grammar.Digest != keyed)
             {
                 path = PathNow();
@@ -1091,6 +1141,7 @@ internal static class RealizesParseIndexCache
             if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
             var keyed = grammar.Digest;
             grammar.Take();
+            if (grammar.Note is not null) return Unkept();
             if (grammar.Digest != keyed)
             {
                 path = PathNow();
