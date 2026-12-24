@@ -785,6 +785,12 @@ public sealed class GdrEditCommandsTests(PristineProjectFixture pristine)
         Assert.Null(GuideNotesOnlyProposal.ExemptionFor([Op(TextParagraphsOperationKinds.Set, other)], sections));
         Assert.Null(GuideNotesOnlyProposal.ExemptionFor([Op(TextParagraphsOperationKinds.Set, guide), Op(CmPossibilityAbbreviationOperationKinds.SetAbbreviation, guide)], sections));
         Assert.Null(GuideNotesOnlyProposal.ExemptionFor([], sections));
+
+        // A source create targets the project, not a section: it only writes the Guide's list of sources.
+        var source = Op(GuideSourceOperationKinds.Create, other);
+        Assert.NotNull(GuideNotesOnlyProposal.ExemptionFor([source], sections));
+        Assert.NotNull(GuideNotesOnlyProposal.ExemptionFor([source, Op(TextParagraphsOperationKinds.Set, guide)], sections));
+        Assert.Null(GuideNotesOnlyProposal.ExemptionFor([source, Op(PhPhonDataNaturalClassesOperationKinds.Create, other)], sections));
     }
 
     private static void HeadingStyles(LcmCache cache) => NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>

@@ -112,6 +112,9 @@ public static partial class ProposalCommands
             try
             {
                 var projectName = Path.GetFileNameWithoutExtension(projectPath);
+                // A section saved since the Baseline is only in the project itself; its id finds the Draft's earlier edit.
+                target ??= ProjectReadCache.ReadSaved(project, (_, saved) =>
+                    GdrSectionLookup.FindSection(saved, section) is { } live ? CanonicalId.FromGuid(live.Guid) : (CanonicalId?)null);
                 var steps = new List<ComposeStep>
                 {
                     new(null, "LinkGuideSource", (cache, _) =>

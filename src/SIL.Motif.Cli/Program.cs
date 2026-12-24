@@ -193,7 +193,7 @@ var usageVerb = args.Length > 0 ? args[0] : "cli";
 var usageArguments = args.Length > 0
     ? ParseArgs(args[1..], usageVerb == "query")
     : (new Dictionary<string, string>(StringComparer.Ordinal), new List<string>(),
-        (IReadOnlyList<string>)Array.Empty<string>());
+        (IReadOnlyList<string>)Array.Empty<string>(), default((string Name, IReadOnlyList<string> Values)?));
 var resolvedUsageCommand = args.Length > 0
     ? CliCommandNames.Resolve(usageVerb, usageArguments.Item1, usageArguments.Item2)
     : usageVerb;
@@ -237,7 +237,10 @@ string? namedProject = null;
 
 try
 {
-    var (flags, parsedPositionals, _) = ParseArgs(rest, verb == "query");
+    var (flags, parsedPositionals, _, repeated) = ParseArgs(rest, verb == "query");
+    if (repeated is { } twice)
+        return Usage(RepeatedFlags.Message(resolvedUsageCommand, parsedPositionals, twice.Name, twice.Values),
+            flags.ContainsKey("json") || asJson);
     // A count outside a block's expect fails the exit code; other findings stay advisory.
     var guideCountMismatch = false;
     int? checkExit = null;
@@ -4210,48 +4213,69 @@ static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<stri
     return WordListFile.Resolve(words, null);
 }
 
-static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded) ParseArgs(
-    string[] tokens, bool joinRepeatedCorpus = false)
+static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded,
+    (string Name, IReadOnlyList<string> Values)? Repeated) ParseArgs(string[] tokens, bool isQuery = false)
 {
     var flags = new Dictionary<string, string>(StringComparer.Ordinal);
     var positionals = new List<string>();
+    // Every value given, so a repeat that does not join is reported.
+    var given = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+    bool Joins(string name) =>
+        name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" || (name == "corpus" && isQuery);
+
+    void Set(string name, string value)
+    {
+        if (!given.TryGetValue(name, out var values)) given[name] = values = [];
+        values.Add(value);
+        flags[name] = Joins(name) && flags.TryGetValue(name, out var previous) ? previous + "\n" + value : value;
+    }
+
+    (string, IReadOnlyList<string>)? FirstRepeated()
+    {
+        foreach (var (name, values) in given)
+        {
+            if (values.Count < 2 || Joins(name)) continue;
+            // A forms or wordforms query reads every --where from the raw tokens.
+            if (name == "where" && isQuery && positionals is ["forms" or "wordforms", ..]) continue;
+            return (name, values);
+        }
+        return null;
+    }
 
     for (var i = 0; i < tokens.Length; i++)
     {
         var token = tokens[i];
         // A standalone "--" ends Motif's own vocabulary; everything after it is left unparsed.
         if (token == "--")
-            return (flags, positionals, tokens[(i + 1)..]);
+            return (flags, positionals, tokens[(i + 1)..], FirstRepeated());
 
         if (token.StartsWith("--", StringComparison.Ordinal))
         {
             var name = token[2..];
             if (name is "latest" or "invocations" or "wait-terminal" or "refresh-report" or "trace" or "apply" or "bulk" or "effects" or "no-background" or "verbose" or "replace" or "json" or "current" or "tokens" or "strict" or "fold-case" or "split-hyphens" or "affected" or "thorough" or "no-wait" or "with-counts" or "no-run" or "with-store" or "build" or "validate" or "claims" || (tokens.Length > 0 && tokens[0] == "backlog" && name is "done" or "open" or "closed" or "question" or "blocked" or "cascade" or "no-parent"))
             {
-                flags[name] = "true";
+                Set(name, "true");
                 continue;
             }
             // --autonomous and --force are switches: the next token stays a positional unless it is true or false.
             if (name == CommandSurfacePolicy.AutonomousFlag[2..] || name == "force")
             {
                 var explicitValue = i + 1 < tokens.Length && tokens[i + 1] is "true" or "false";
-                flags[name] = explicitValue ? tokens[++i] : "true";
+                Set(name, explicitValue ? tokens[++i] : "true");
                 continue;
             }
             // Canonical ids can start with "--", so recognize those before treating a token as another switch.
             if (i + 1 >= tokens.Length ||
                 (tokens[i + 1].StartsWith("--", StringComparison.Ordinal) &&
                     !CanonicalId.TryParse(tokens[i + 1], out _)))
-                flags[name] = "true";
+                Set(name, "true");
             else
             {
                 var value = tokens[++i];
                 // A word a caller types or pastes may be composed or decomposed; matching is decomposed (ADR 0037).
                 if (name is "word" or "morpheme" or "with" or "expect" or "filter") value = OutputText.Nfd(value);
-                var joins = name is "assessment" or "expect" or "job" or "with" or "twin" or "tried" || (name == "corpus" && joinRepeatedCorpus);
-                flags[name] = joins && flags.TryGetValue(name, out var previous)
-                    ? previous + "\n" + value
-                    : value;
+                Set(name, value);
             }
         }
         else
@@ -4260,7 +4284,7 @@ static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyLis
         }
     }
 
-    return (flags, positionals, Array.Empty<string>());
+    return (flags, positionals, Array.Empty<string>(), FirstRepeated());
 }
 
 static bool HasProjectTagValue(string[] tokens)

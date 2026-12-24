@@ -374,8 +374,8 @@ public static class HelpCommand
         output.WriteLine("Every guide verb is an MCP tool; motif_guide_show with no id is guide list, and decide takes one call (the --from batch is CLI only: call motif_guide_decide once per row).");
         output.WriteLine();
         output.WriteLine("Gate rule: Autonomous Apply needs a green Trial gate, except for a Proposal whose every operation edits a Grammar Guide");
-        output.WriteLine("section (add, move, edit, decide, refresh-tables, and the style a body needs) or the Note of a Text segment");
-        output.WriteLine("(compose-edit-text-notes). Those change no grammar and no lexicon, so no word can be lost. For such a Proposal Apply needs");
+        output.WriteLine("section (add, move, edit, decide, refresh-tables, and the style a body needs), adds a Guide source (guide source");
+        output.WriteLine("add) or edits the Note of a Text segment (compose-edit-text-notes). Those change no grammar and no lexicon, so no word can be lost. For such a Proposal Apply needs");
         output.WriteLine("no Trial, no declared [gate] and no receipt, and still needs --message. Add any other operation, even a Guide section's");
         output.WriteLine("abbreviation, and the gate applies to the whole Proposal: 'apply.trial-gate' or 'apply.gate-undeclared' on a Guide-only");
         output.WriteLine("Proposal means it holds another operation, so read 'proposal show'.");

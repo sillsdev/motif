@@ -201,6 +201,41 @@ public sealed class GuideSourceCommandsTests(PristineProjectFixture pristine)
         Assert.Equal(["Vowels merge.", .. sources.Select(title => "Source: " + title)], DiscussionOf(path, added.Abbreviation));
     }
 
+    [Fact]
+    public void ASectionSavedSinceTheBaselineTakesTwoSources()
+    {
+        var path = Project();
+        var sources = new[] { "A Grammar of Koro", "A Second Grammar" };
+        foreach (var title in sources) Staged(GuideSourceCommands.Add(Grammar(path, title), TestActors.Person));
+        Staged(GdrAddCommands.Add(new GdrAddRequest(path, "Stress", Markdown: "Stress is final."), TestActors.Person));
+        Applied(path);
+        var section = SaveASectionAsFieldWorksDoes(path, "Sandhi");
+
+        foreach (var title in sources) Staged(GuideSourceCommands.Link(new GuideSourceLinkRequest(path, section, title), TestActors.Person));
+        Assert.Single(PendingTextOperations(path));
+        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
+        Applied(path);
+
+        Assert.Equal([.. sources.Select(title => "Source: " + title)], DiscussionOf(path, section));
+    }
+
+    private static string SaveASectionAsFieldWorksDoes(string path, string title)
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
+        var id = Guid.Empty;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var item = cache.ServiceLocator.GetInstance<ICmCustomItemFactory>().Create();
+            var list = GdrSectionSupport.FindList(cache, "test")!;
+            list.WsSelector = WritingSystemServices.kwsAnals;
+            list.PossibilitiesOS.Add(item);
+            item.Name.SetAnalysisDefaultWritingSystem(title);
+            id = item.Guid;
+        });
+        new FwDataProjectLoader().SavePrivate(cache);
+        return CanonicalId.FromGuid(id).Value;
+    }
+
     private static void EditByAddingALine(string path, string section, string line)
     {
         var asOf = PendingChangesStaged(path) ? PendingChanges.DraftName : null;

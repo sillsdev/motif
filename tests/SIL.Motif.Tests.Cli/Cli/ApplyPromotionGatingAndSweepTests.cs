@@ -685,8 +685,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal("proposed", GetRecord(id).Status);
     }
 
-    [Fact]
-    public void AGuideOnlyProposalAppliesAutonomouslyWithNoTrial()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGuideOnlyProposalAppliesAutonomouslyWithNoTrial(bool addsASource)
     {
         var loader = new FwDataProjectLoader();
         using (var cacheLease = ProjectApplyLease.TryAcquire(_fwDataPath)!)
@@ -709,6 +711,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         {
             var added = GdrAddCommands.Add(new GdrAddRequest(_fwDataPath, "Stems", Markdown: "### How it works\n\nStems are listed here.", Draft: draft), TestActors.Person);
             Assert.True(added.Succeeded, added.Refusal?.Message);
+            if (!addsASource) return;
+            var source = GuideSourceCommands.Add(new GuideSourceAddRequest(_fwDataPath, "grammar", "A Grammar of Koro",
+                Citation: "Smith 1998", Edition: "2", Draft: draft), TestActors.Person);
+            Assert.True(source.Succeeded, source.Refusal?.Message);
         });
 
         var applied = PendingChangesWorkflow.Apply(new ApplyProposalRequest(_fwDataPath, proposalId, null, TestActors.Agent,
