@@ -87,6 +87,35 @@ public sealed class CatalogTextRenderingTests
         Assert.DoesNotContain("0/", rendered.Output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ParsimonyTextDoesNotNameARemovedEvidenceView()
+    {
+        var token = new BaselineToken("project", "sha256:" + new string('a', 64), "1",
+            "2026-10-05T00:00:00Z", "sha256:" + new string('b', 64));
+        using var arguments = JsonDocument.Parse("{\"objectGuid\":\"18f47b40-0c5f-4d08-a9b4-9988f2e47702\"}");
+        var finding = new ParsimonyFinding("finding/one", "P-adhoc-duplicate", ParsimonyAxis.Parsimony,
+            ParsimonyTier.Static,
+            new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject,
+                "18f47b40-0c5f-4d08-a9b4-9988f2e47702", ParsimonyAuthoredObjectKind.AdhocProhibition),
+            "group/one", new ParsimonyMeasureNumber(2, 3, "prohibitions"),
+            new ParsimonyMeasureThreshold(ParsimonyThresholdOperator.GreaterThan, 1, "1"), new string('a', 64),
+            [new ParsimonyEvidenceReference("bundle/one", "adhoc-context", arguments.RootElement.Clone())],
+            "guide:parsimony/recipes/p-adhoc-duplicate", [], ParsimonyVerification.NotRun);
+        var binding = new ParsimonyCandidateBinding("identity-digest", token, "dry-run/one", "proposal/one",
+            "intent-digest", "content-digest", [], "effect-digest", "anchor-digest", "baseline-source",
+            "candidate-source", "judgment-digest");
+        var response = new ParsimonyCandidateEvidenceResponse(1, "P-adhoc-duplicate", binding, null!, null!,
+            [new ParsimonyCandidateFindingChange("finding/one", "added", null, finding)],
+            new ParsimonyApprovedAnalysisPreservation("complete", 0, 0, []));
+
+        var rendered = CommandTextRenderer.Render(CommandOutcome<ParsimonyCandidateEvidenceResponse>.Success(response),
+            asJson: false);
+
+        Assert.DoesNotContain("Evidence view", rendered.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("adhoc-context", rendered.Output, StringComparison.Ordinal);
+        Assert.Contains("18f47b40-0c5f-4d08-a9b4-9988f2e47702", rendered.Output, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0, "No known word matches")]
     [InlineData(2, "At least 2 of your words")]

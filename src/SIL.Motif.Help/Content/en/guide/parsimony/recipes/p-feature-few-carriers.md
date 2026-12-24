@@ -4,7 +4,7 @@ This check finds exception features that fewer than four entries carry on stem M
 
 ## Analyse
 
-Read the finding: it names the carrier entries, the affix MSAs that require the feature, and the rules that require or exclude it. Open each requiring MSA with `affix-context`. A rule that uses a feature with exactly one carrier is a rule that applies to a single word. The finding also states how many of PanGloss's 64 feature slots the grammar uses (inflection classes including subclasses, exception features and entry inflection types), so a reader sees the headroom before adding another feature. The count is approximate where PanGloss dedupes differently.
+Read the finding: it names the carrier entries, the affix MSAs that require the feature, and the rules that require or exclude it. A rule that uses a feature with exactly one carrier is a rule that applies to a single word. The finding also states how many of PanGloss's 64 feature slots the grammar uses (inflection classes including subclasses, exception features and entry inflection types), so a reader sees the headroom before adding another feature. The count is approximate where PanGloss dedupes differently.
 
 ## Ruling
 

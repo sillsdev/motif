@@ -50,11 +50,9 @@ times do not. Suppression is derived from captured judgement revisions, never de
 Identity comprises measure, attachment kind, exact item and canonical group identity, with no invented group
 GUID. The separate evidence digest covers relevant facts, witnesses, counterexamples, scope, measure/
 threshold versions and judgement revisions, excluding labels, timestamps, unrelated Texts and page limits.
-Every recommendation names a versioned Recipe or states why a safe update is unavailable. Recipes use only
-supported semantic operations and state required FieldWorks work, unanswered questions or missing operations.
-Evidence queries use fixed named views with typed arguments or a **closed typed query record**. The
-record permits length-capped **non-backtracking regular expressions on string columns**. Callers cannot
-supply SQL, joins, nesting or other expressions.
+Every recommendation names a versioned Recipe or states why a safe update is unavailable. Recipes use only supported semantic operations and state required FieldWorks work, unanswered questions or missing operations.
+Findings carry their measured numbers, limitations and referenced object identities directly; the former
+named-view query engine (`parsimony view`) and `ParsimonyFrozenViews` cache were removed.
 
 Verification addresses the exact intended item and preserves known valid readings and reviewed negatives
 in its declared universe. Incomplete searches prove no absence. Verification produces advice, never an
@@ -88,7 +86,7 @@ Grouping follows actual input dependencies, not a fixed catalog size. Alternatio
 different selection gates/unloaded allomorphs and name those limits. Unconditioned families with unknown
 abstract flags, multiple source allomorphs or inconsistent compiled order name their abstention reason.
 
-### D5. Keep Reports and referenced views, discard grammar facts
+### D5. Keep Reports, discard grammar facts
 
 PanGloss `grammar-facts.sqlite` and Motif `evidence.sqlite` are separate versioned derived artifacts, bound
 to full Baseline token, model fingerprint, input kind and candidate identity. Candidate evidence never
@@ -99,12 +97,9 @@ digest, render, then delete the facts. Retain their digest, schema and filename 
 existing-file path. Store Report bindings, measure/threshold versions, rendered findings and limitations.
 Unsupported derived formats are refused or rebuilt, never migrated as authored data.
 
-While facts are open, compute each full filtered view a finding references. `ParsimonyFrozenViews` records
-bundle, view/filter identity, version, rows digest and JSON. Each kept view is at most 1 MiB and all bundle
-views at most 3 MiB, measured as UTF-8 bytes. Keeping is best effort; all failures except Job cancellation
-omit the view. Kept rows preserve the live result byte-for-byte; deleting a bundle cascades its views.
-Facts-dependent views not kept say Unavailable and ask to rerun measures. Evidence-only join-quality,
-parser-case, active/suppressed/history views remain available. Finding Search reads the stored Description.
+The former `ParsimonyFrozenViews` view cache and named-view engine were removed; findings store their
+measured values, descriptions, item names and referenced object identities directly so Reports stay
+self-contained once grammar facts are discarded.
 
 Reuse needs matching material key/evidence digest, Reports whose input digests match the bundle, and a
 Report for every requested measure. It opens no facts session and runs no parser. Candidate-before reuse
@@ -222,6 +217,6 @@ person sees; it never changes the grammar, the finding or any other person's vie
 
 ## Consequences
 
-Missing capabilities and unkept views remain explicit. Stored evidence retains precise identity while large
+Missing capabilities remain explicit. Stored evidence retains precise identity while large
 facts files are disposable. People can revisit suppressed advice, and autonomous drivers can opt into only
 the declared hold policy without converting grammar preferences into validity rules.

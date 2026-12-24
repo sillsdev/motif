@@ -4,7 +4,7 @@ This check finds stem MSAs that name no part of speech. A stem with no category 
 
 ## Analyse
 
-Read the MSA in `affix-context` to confirm that it has no category. Then read the entry's senses: if none has a gloss, the entry is a stub left from an import or a first pass; if some do, the entry was analysed but never given a part of speech. Count only stem MSAs; inflectional and derivational MSAs name their categories in other roles and are not read here.
+Read the MSA in the project to confirm that it has no category. Then read the entry's senses: if none has a gloss, the entry is a stub left from an import or a first pass; if some do, the entry was analysed but never given a part of speech. Count only stem MSAs; inflectional and derivational MSAs name their categories in other roles and are not read here.
 
 ## Ruling
 

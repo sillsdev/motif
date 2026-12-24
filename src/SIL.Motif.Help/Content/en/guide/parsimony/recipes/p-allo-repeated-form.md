@@ -4,7 +4,7 @@ This check finds an entry whose allomorphs repeat the same morph type and forms 
 
 ## Analyse
 
-Read the entry, the member allomorph GUIDs, their forms and their environment lists in `allomorph-context`. The finding says, per repeated form, which copy subsumes which. An unconditioned copy applies in every context, so a conditioned copy of the same form adds nothing the parser can use. An environment list that is a subset of another's is covered by it.
+Read the entry, the member allomorph GUIDs, their forms and their environment lists in the project. The finding says, per repeated form, which copy subsumes which. An unconditioned copy applies in every context, so a conditioned copy of the same form adds nothing the parser can use. An environment list that is a subset of another's is covered by it.
 
 ## Ruling
 

@@ -4,7 +4,7 @@ This check finds environments and natural classes that the parser never applies.
 
 ## Analyse
 
-Read `statement-usage` for each statement's references and their parser effect. Every reference in the grammar facts counts, so a reference from an affix process, a rule context or an infix position is seen the same way as one from an allomorph environment. A statement is used for parsing when one reference is `applied`. A statement whose references are all not applied, such as `ignored`, `unresolved` or `owner_not_loaded`, is unused for parsing. A statement with no reference at all is unused. The finding names each referrer that does not apply it.
+Inspect each statement's references and their parser effect. Every reference in the grammar facts counts, so a reference from an affix process, a rule context or an infix position is seen the same way as one from an allomorph environment. A statement is used for parsing when one reference is `applied`. A statement whose references are all not applied, such as `ignored`, `unresolved` or `owner_not_loaded`, is unused for parsing. A statement with no reference at all is unused. The finding names each referrer that does not apply it.
 
 ## Ruling
 
@@ -22,7 +22,7 @@ No typed retirement action is available for this finding. After confirming that 
 
 ## Verify
 
-Re-run the view and confirm the retired statement is absent while every applied reference and Approved reading remains intact.
+Re-run the check and confirm the retired statement is absent while every applied reference and Approved reading remains intact.
 
 ## Grounding
 

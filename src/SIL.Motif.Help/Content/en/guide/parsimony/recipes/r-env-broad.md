@@ -4,7 +4,7 @@ Unobserved contexts are not bad forms. The first check covers one neighboring ph
 
 ## Analyse
 
-Read `environment-excess` for the effective contexts after compiled sibling order, OR alternatives, observed triggers, extra contexts, and missed triggers. Reading the whole view, each list shows its first 30 names; reading one object (`--object-id`, which a finding's evidence links use) lists every name. The row's `totals` give the full count of every list and of the loaded context universe. A limit line in the Report names the first dozen contexts and counts the rest. Filter by an environment identity to inspect the other measured users. `approved-morph-sequences` carries the aligned word evidence. Ambiguous alignment or a condition outside the one-neighbor capability is reported as inconclusive.
+Inspect the finding for the effective contexts after compiled sibling order, OR alternatives, observed triggers, extra contexts, and missed triggers. A limit line in the Report names the first dozen contexts and counts the rest. Inspect other allomorphs sharing the environment identity in the project, along with the aligned Approved words. Ambiguous alignment or a condition outside the one-neighbor capability is reported as inconclusive.
 
 ## Ruling
 
@@ -22,7 +22,7 @@ Only after a linguist confirms a wrong-context example, stage changes with `Auth
 
 ## Verify
 
-Use the Proposal in Proposals to inspect what the edit would write, then compare parser results from the current and edited scratch copies for the same words. Check every exact Approved reading, held-out positive forms, and reviewed wrong-context negatives; confirm the shared users remain unchanged. The view reports extra and missed trigger sets; a missed trigger prevents an excess score. Show context counts, not a correctness rate. If the context universe, compiler order, or unique alignment is unavailable, name it and defer.
+Use the Proposal in Proposals to inspect what the edit would write, then compare parser results from the current and edited scratch copies for the same words. Check every exact Approved reading, held-out positive forms, and reviewed wrong-context negatives; confirm the shared users remain unchanged. The finding reports extra and missed trigger sets; a missed trigger prevents an excess score. Show context counts, not a correctness rate. If the context universe, compiler order, or unique alignment is unavailable, name it and defer.
 
 ## Grounding
 

@@ -415,8 +415,7 @@ public static class CommandTextRenderer
         RenderLimitedValues(text, "      item names", finding.ItemNames, name => name);
         RenderLimitedValues(text, "      limitations", finding.Limitations, limitation => limitation);
         foreach (var reference in finding.EvidenceRefs.Take(TextListLimit))
-            text.AppendLine($"      Evidence view {reference.View} from bundle {reference.BundleId}: " +
-                JsonSerializer.Serialize(reference.Arguments) + ".");
+            text.AppendLine($"      Evidence object: {JsonSerializer.Serialize(reference.Arguments)}.");
         AppendTextListOverflow(text, finding.EvidenceRefs.Count, TextListLimit);
     }
 

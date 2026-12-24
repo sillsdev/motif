@@ -4,7 +4,7 @@ This Text-tier finding shows an Approved form that fits no applicable template w
 
 ## Analyse
 
-Read each Approved sequence against every applicable template that embeds it in order. Inspect the obligatory slots left unfilled in each failed template; alternative templates can leave different slots as joint or ambiguous causes. Read every slot user and any possible feature-bearing zeroes. The slot-context evidence must include every template and category that shares the slot, including subcategories, because optionality changes all of those users.
+Read each Approved sequence against every applicable template that embeds it in order. Inspect the obligatory slots left unfilled in each failed template; alternative templates can leave different slots as joint or ambiguous causes. Read every slot user and any possible feature-bearing zeroes. The slot evidence must include every template and category that shares the slot, including subcategories, because optionality changes all of those users.
 
 ## Ruling
 

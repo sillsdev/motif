@@ -4,7 +4,7 @@ Repeated listed shapes can point to one sound change when their segment identiti
 
 ## Analyse
 
-Read `alternation-families` for the segment alignments and feature changes, independent morphemes, normalized conditions, the compiler's allomorph gates, and nearby rule limitations. Read each member's allomorph context to inspect its listed forms. Text and parser counts are unavailable in this static measure.
+Inspect the finding for the segment alignments and feature changes, independent morphemes, normalized conditions, the compiler's allomorph gates, and nearby rule limitations. Read each member allomorph in the project to inspect its listed forms. Text and parser counts are unavailable in this static measure.
 
 The `feature-weighted` lane reports feature changes only when the needed feature vectors are complete. The `segment-identity` lane records an equal-length pair that differs at exactly one phoneme identity; it reports the exact phoneme identities without feature changes or a generalized target. A whole allomorph form of `^0`, `*0`, `&0`, or `∅` is treated as empty. The limitations include abstention counts by reason, including forms that cannot be tokenized from the project's phoneme inventory.
 

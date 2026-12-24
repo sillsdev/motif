@@ -4,7 +4,7 @@ This check finds an environment side or a phonological rule context made only of
 
 ## Analyse
 
-Read `statement-usage` for the environment and `allomorph-context` for each allomorph that names it. A rule context has no view; the finding names the rule, its right-hand side and the segments. Boundaries are not counted as segments: a word anchor, a morpheme boundary and a segment spelled without a letter or digit, such as the hyphen of an affix, all count as boundaries. Sides with a class, a variable or a repetition are never flagged, nor are one-segment sides.
+Inspect the environment and each allomorph that names it. For a rule context, the finding names the rule, its right-hand side and the segments. Boundaries are not counted as segments: a word anchor, a morpheme boundary and a segment spelled without a letter or digit, such as the hyphen of an affix, all count as boundaries. Sides with a class, a variable or a repetition are never flagged, nor are one-segment sides.
 
 ## Ruling
 

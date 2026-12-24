@@ -4,7 +4,7 @@ Extra natural-class members may be productive. Review every usage site, its Appr
 
 ## Analyse
 
-Read `natural-class-excess` for each measured usage site, the current effective extension, observed triggers, missed triggers, feature-intersection extension, and unknown members. Reading the whole view, each list shows its first 30 names; reading one object (`--object-id`, which a finding's evidence links use) lists every name. The row's `totals` give the full count of every list and of the loaded context universe. A limit line in the Report names the first dozen members and counts the rest. `approved-morph-sequences` contains aligned Approved words. The shared feature assignments determine the set of possible class members from the loaded chart; this calculation has no sampling model and is not a probability. Missing feature values remain unknown, and a class may intentionally generalize beyond its current observations.
+Inspect the finding for each measured usage site, the current effective extension, observed triggers, missed triggers, feature-intersection extension, and unknown members. A limit line in the Report names the first dozen members and counts the rest. Check aligned Approved words in the project. The shared feature assignments determine the set of possible class members from the loaded chart; this calculation has no sampling model and is not a probability. Missing feature values remain unknown, and a class may intentionally generalize beyond its current observations.
 
 ## Ruling
 
@@ -22,7 +22,7 @@ Use `EditNaturalClass` to change the segment members of one explicitly scoped cl
 
 ## Verify
 
-Use the Proposal in Proposals to inspect what the edit would write, then compare parser results from the current and edited scratch copies for the same words. A confirmed correction must make the reviewed wrong form complete with no accepted reading, preserve every Approved reading, and retain valid held-out positives such as b and m. For a relink, verify the intended user changes and the other users still parse through the original class. A Keep records its reason against the finding evidence and makes no grammar edit. The view reports the definite feature-intersection extension and unknown members; when membership is unknown, do not claim an exact excess rate or a tightest class. If class extension or unique context attribution is unavailable, name it and defer.
+Use the Proposal in Proposals to inspect what the edit would write, then compare parser results from the current and edited scratch copies for the same words. A confirmed correction must make the reviewed wrong form complete with no accepted reading, preserve every Approved reading, and retain valid held-out positives such as b and m. For a relink, verify the intended user changes and the other users still parse through the original class. A Keep records its reason against the finding evidence and makes no grammar edit. The finding reports the definite feature-intersection extension and unknown members; when membership is unknown, do not claim an exact excess rate or a tightest class. If class extension or unique context attribution is unavailable, name it and defer.
 
 ## Grounding
 
