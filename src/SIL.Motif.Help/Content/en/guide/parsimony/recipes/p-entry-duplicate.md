@@ -4,7 +4,7 @@ This check finds lexical entries that say the same thing twice. Entries are comp
 
 ## Analyse
 
-Read each member's lexeme form in `allomorph-context` and compare the group's glosses and MSAs. A pair that differs only by a trailing hyphen, such as `xy` and `xy-`, is one entry typed twice when the morph type class is the same. Homographs with different glosses or categories, such as an inflectional and a derivational `-a`, are not reported. A dotted suffix on the gloss of a same-form homograph can also be a real distinction, such as a person or number label and its extension (`1` and `1.SG`), so check the member's MSA and the feature it carries before treating it as a copy.
+Read each member's lexeme form in the project and compare the group's glosses and MSAs. A pair that differs only by a trailing hyphen, such as `xy` and `xy-`, is one entry typed twice when the morph type class is the same. Homographs with different glosses or categories, such as an inflectional and a derivational `-a`, are not reported. A dotted suffix on the gloss of a same-form homograph can also be a real distinction, such as a person or number label and its extension (`1` and `1.SG`), so check the member's MSA and the feature it carries before treating it as a copy.
 
 ## Ruling
 

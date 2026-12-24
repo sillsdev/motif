@@ -114,6 +114,37 @@ public sealed class KnownProjectsQueryTests : IDisposable
     }
 
     [Fact]
+    public void AStoreStoppedPartwayReportsItsStateWhileAnEmptyBackupsFolderDoesNot()
+    {
+        var stoppedPath = NewProjectFile("stopped.fwdata", Guid.NewGuid());
+        var emptyBackupsPath = NewProjectFile("empty-backups.fwdata", Guid.NewGuid());
+        using (var machine = MachineDatabase.Open(_root))
+        {
+            var registry = new KnownProjectRegistry(machine);
+            registry.Record("stopped", stoppedPath, DateTimeOffset.UtcNow);
+            registry.Record("empty-backups", emptyBackupsPath, DateTimeOffset.UtcNow.AddMinutes(-1));
+        }
+
+        var stoppedDb = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(stoppedPath, "stopped"));
+        var stoppedBackup = Path.Combine(Path.GetDirectoryName(stoppedDb)!, "stopped.motif-backups",
+            "pre-upgrade-schema91-20260101T000000000Z");
+        Directory.CreateDirectory(stoppedBackup);
+        File.WriteAllText(Path.Combine(stoppedBackup, StoreBackups.StoreName), "old store");
+        File.WriteAllText(stoppedDb + ".rebuilding", "partial");
+
+        var emptyDb = ProjectDatabaseCatalog.DatabasePathFor(new ProjectLocator(emptyBackupsPath, "empty-backups"));
+        Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(emptyDb)!, "empty-backups.motif-backups"));
+
+        var projects = KnownProjectsQuery.List(_root);
+        var stopped = projects.Single(project => project.FullFwDataPath == stoppedPath);
+        var empty = projects.Single(project => project.FullFwDataPath == emptyBackupsPath);
+
+        Assert.Equal("Store needs recovery", stopped.StateText);
+        Assert.False(MotifDatabase.StoppedPartway(emptyDb));
+        Assert.Null(empty.StateText);
+    }
+
+    [Fact]
     public void OmitsAnUnavailableProjectWithoutForgettingIt()
     {
         var missing = Path.Combine(_root, "deleted.fwdata");

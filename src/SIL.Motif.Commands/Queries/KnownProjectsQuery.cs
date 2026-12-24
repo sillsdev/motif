@@ -85,10 +85,20 @@ public static class KnownProjectsQuery
         var fullPath = MachineScope.FullPath(known.FullFwDataPath);
         var project = new ProjectLocator(fullPath, Path.GetFileNameWithoutExtension(fullPath));
         var databasePath = ProjectDatabaseCatalog.DatabasePathFor(project);
-        if (!File.Exists(databasePath)) return known;
+        if (!File.Exists(databasePath) && !MotifDatabase.StoppedPartway(databasePath)) return known;
         try
         {
             return MotifDatabase.ReadExisting(databasePath, project, (connection, transaction) => ReadSummary(connection, transaction, project, known));
+        }
+        catch (MotifStoreVersionException exception)
+        {
+            return known with
+            {
+                StateText = exception.Newer ? "Store needs a newer Motif"
+                    : MotifDatabase.StoppedPartway(databasePath)
+                        ? exception.Upgradable ? "Upgrade interrupted (run motif open)" : "Store needs recovery"
+                        : "Store upgrade needed (run motif open)",
+            };
         }
         catch (SqliteException exception) when (SqliteConnections.IsBusy(exception))
         {

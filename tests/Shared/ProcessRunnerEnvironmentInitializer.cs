@@ -1,4 +1,5 @@
 using SIL.Motif.Host;
+using SIL.Motif.Host.Parser;
 using System.Runtime.CompilerServices;
 using SIL.Motif.Worker;
 using SIL.Motif.Contract.Settings;
@@ -38,5 +39,11 @@ internal static class ProcessRunnerEnvironmentInitializer
         Environment.SetEnvironmentVariable(MotifSettings.WorkerRoot, Root);
         Environment.SetEnvironmentVariable(MotifSettings.TrialScratchRoot,
             Path.Combine(Root, "TrialScratch"));
+        // The build stages pangloss one folder above tests/; mirror test.ps1 for direct dotnet test runs.
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(MotifSettings.PanGlossExe.Name)) &&
+            PanGlossExecutable.TryLocate() is null &&
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", PanGlossExecutable.ExecutableFileName)) is var staged &&
+            File.Exists(staged))
+            Environment.SetEnvironmentVariable(MotifSettings.PanGlossExe.Name, staged);
     }
 }

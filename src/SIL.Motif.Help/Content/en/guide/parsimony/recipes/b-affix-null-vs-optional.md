@@ -4,7 +4,7 @@ Remove a zero affix only when it adds no grammatical distinction and no Approved
 
 ## Analyse
 
-Read `null-optional`, the authored form and its compiler record, feature and class contributions, slot optionality, senses, and incoming references. Count a null marker only when PanGloss facts show a final ordinary morphology output for its MSA; an import record alone is not proof. An empty string or a dropped or compacted marker alone does not establish a loaded zero.
+Read the authored form and its compiler record, feature and class contributions, slot optionality, senses, and incoming references. Count a null marker only when PanGloss facts show a final ordinary morphology output for its MSA; an import record alone is not proof. An empty string or a dropped or compacted marker alone does not establish a loaded zero.
 
 ## Ruling
 

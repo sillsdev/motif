@@ -214,6 +214,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     [InlineData("not json", true)]
     [InlineData("""{"grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":true}""", true)]
     [InlineData("""{"grammarDigest":"","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":true}""", true)]
+    [InlineData("""{"grammarDigest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","grammarDigestSemantics":"other-semantics-v9","complete":true}""", true)]
     [InlineData("""{"grammarDigest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":false}""", false)]
     public void ReadGrammarDigestRejectsMalformedOrEmptyAnswersAndMarksIncompleteOnes(string output, bool throws)
     {

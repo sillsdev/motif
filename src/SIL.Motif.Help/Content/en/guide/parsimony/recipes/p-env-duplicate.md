@@ -4,7 +4,7 @@ This check finds sets of two or more environments whose left sides match and who
 
 ## Analyse
 
-Read `statement-usage` for each environment in the set and `allomorph-context` for each allomorph that names one. An allomorph uses an environment as a phone environment or as an infix Position; both count. Environments that did not parse as valid are left out of the comparison and the finding says how many. Equal keys show the copies mean the same thing to the parser; they do not show the copies were meant to be one.
+Inspect each environment in the set and each allomorph that names one. An allomorph uses an environment as a phone environment or as an infix Position; both count. Environments that did not parse as valid are left out of the comparison and the finding says how many. Equal keys show the copies mean the same thing to the parser; they do not show the copies were meant to be one.
 
 ## Ruling
 

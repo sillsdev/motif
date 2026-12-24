@@ -546,6 +546,24 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.Equal([word], ParsedWordsOf(seeded, second));
     }
 
+    [Theory]
+    [InlineData("incomplete", """{"grammarDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","grammarDigestSemantics":"snapshot-grammar-sha256-v1","complete":false}""")]
+    [InlineData("wrong-semantics", """{"grammarDigest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","grammarDigestSemantics":"other-semantics-v9","complete":true}""")]
+    [InlineData("malformed", "not json")]
+    public void AnotherSaveNeverCarriesWhenDigestIsIncompleteWrongSemanticsOrMalformed(string caseName, string rawJson)
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("bad-digest-" + caseName, "balay", "ba");
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-grammar-digest-json"), rawJson);
+        AssessWords(seeded, parser, root, limits, "balay");
+        SaveAnotherEntry(seeded);
+
+        var second = AssessWords(seeded, parser, root, limits, "balay", "ba");
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Equal(["ba", "balay"], ParsedWordsOf(seeded, second));
+    }
+
     [Fact]
     public void ACarriedRunCountsOnlyTheWordsAskedForAndMarksTheirCasingAgain()
     {

@@ -4,7 +4,7 @@ This check finds senses whose gloss is only the entry's form written in capitals
 
 ## Analyse
 
-Read the entry in `allomorph-context` and compare its forms with the sense's glosses in every analysis writing system. Process affixes with no form text are not read, because there is no form to echo.
+Read the entry in the project and compare its forms with the sense's glosses in every analysis writing system. Process affixes with no form text are not read, because there is no form to echo.
 
 ## Ruling
 

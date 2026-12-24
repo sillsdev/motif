@@ -92,12 +92,24 @@ public static class StoreBackups
         var receipt = new StoreBackupResponse(destination, receiptPath, project.FullFwDataPath,
             FwDataProjectGuid.TryRead(project.FullFwDataPath), project.FieldWorksProjectIdentity, facts.SchemaVersion,
             MotifProductVersion.CurrentText, now, files, false, FwDataNote);
-        // Written beside, then renamed in, so a half-written receipt is never mistaken for a finished backup.
+        // Written beside, flushed, then renamed in, so a partial receipt never looks finished.
         var receiptTemp = receiptPath + ".tmp";
-        File.WriteAllText(receiptTemp, JsonSerializer.Serialize(receipt, ReceiptJson));
+        WriteDurable(receiptTemp, JsonSerializer.Serialize(receipt, ReceiptJson));
         File.Move(receiptTemp, receiptPath, overwrite: true);
         return receipt;
     }
+
+    /// <summary>Writes UTF-8 text and flushes it to disk before closing so power loss cannot leave a zero-length marker or receipt.</summary>
+    public static void WriteDurable(string path, string contents)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(contents);
+        using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        stream.Write(bytes);
+        stream.Flush(flushToDisk: true);
+    }
+
+    internal static bool HasReceipt(string folder) =>
+        new FileInfo(Path.Combine(folder, ReceiptName)) is { Exists: true, Length: > 0 };
 
     /// <summary>
     /// Reads every file of a backup back and checks it against its receipt, and that its store is a Motif store at
@@ -201,7 +213,7 @@ public static class StoreBackups
         if (!Directory.Exists(root)) return null;
         return Directory.EnumerateDirectories(root, PreUpgrade + "-schema*")
             .Where(folder => File.Exists(Path.Combine(folder, StoreName)) &&
-                File.Exists(Path.Combine(folder, ReceiptName)) == withReceipt)
+                HasReceipt(folder) == withReceipt)
             .OrderBy(folder => folder[(folder.IndexOf("-schema", StringComparison.Ordinal) + 1)..].Split('-').ElementAtOrDefault(1),
                 StringComparer.Ordinal)
             .LastOrDefault();
@@ -212,7 +224,7 @@ public static class StoreBackups
     {
         var root = BackupsRoot(storePath, project);
         return Directory.Exists(root) && Directory.EnumerateDirectories(root, reason + "-schema*").Any(folder =>
-            File.Exists(Path.Combine(folder, StoreName)) && !File.Exists(Path.Combine(folder, ReceiptName)));
+            File.Exists(Path.Combine(folder, StoreName)) && !HasReceipt(folder));
     }
 
     /// <summary>
@@ -226,7 +238,7 @@ public static class StoreBackups
         foreach (var folder in Directory.EnumerateDirectories(root, reason + "-schema*").Order(StringComparer.Ordinal))
         {
             var moved = Path.Combine(folder, StoreName);
-            if (!File.Exists(moved) || File.Exists(Path.Combine(folder, ReceiptName))) continue;
+            if (!File.Exists(moved) || HasReceipt(folder)) continue;
             try
             {
                 var schema = MotifDatabase.ReadStoreFileFacts(moved).SchemaVersion;

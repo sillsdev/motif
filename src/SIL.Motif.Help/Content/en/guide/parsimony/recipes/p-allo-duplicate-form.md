@@ -4,7 +4,7 @@ This check finds non-abstract allomorphs of one entry with the same morph type, 
 
 ## Analyse
 
-Read the entry, duplicate allomorph GUIDs, forms, morph type, and exact environment lists in `allomorph-context`. Confirm the matching fields; no similarity or language-wide generalization is inferred.
+Read the entry, duplicate allomorph GUIDs, forms, morph type, and exact environment lists in the project. Confirm the matching fields; no similarity or language-wide generalization is inferred.
 
 ## Ruling
 

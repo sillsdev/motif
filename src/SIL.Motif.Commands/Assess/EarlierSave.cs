@@ -44,7 +44,7 @@ internal sealed class EarlierSave(string currentSource, ProjectLocator project, 
     {
         var rows = assessments.ReadWords(assessmentId, null);
         var judgments = WordJudgments.Read(cache, project, current, rows.Select(row => row.Word).ToArray(), [],
-            withStored: true);
+            withStored: false);
         return rows.All(row => Text(row) == Text(judgments.Judge(row)));
 
         static string Text(AssessedWord row) => JsonSerializer.Serialize(new

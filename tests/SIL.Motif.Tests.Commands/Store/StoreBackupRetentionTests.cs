@@ -197,6 +197,22 @@ public sealed class StoreBackupRetentionTests : IDisposable
     }
 
     [Fact]
+    public void AZeroLengthReceiptDoesNotCoverASchemaBackup()
+    {
+        var store = Path.Combine(_root, "project.motif.db");
+        Directory.CreateDirectory(_root);
+        var old = store + ".schema60.bak";
+        File.WriteAllBytes(old, new byte[10]);
+        var folder = Path.Combine(_root, "pre-upgrade-schema70-20261103T000000000Z");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, StoreBackups.StoreName), new byte[10]);
+        File.WriteAllBytes(Path.Combine(folder, StoreBackups.ReceiptName), []);
+
+        Assert.Empty(StoreBackupRetention.RemoveSchemaBackups(store, _root, "pre-upgrade", 79).Removed);
+        Assert.True(File.Exists(old));
+    }
+
+    [Fact]
     public void AbsentRootIsNothingToDo() =>
         Assert.Empty(StoreBackupRetention.Prune(Path.Combine(_root, "none"), "pre-upgrade", null, 79));
 

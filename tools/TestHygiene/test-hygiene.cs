@@ -342,6 +342,8 @@ internal static class TestHygiene
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/Shared/ProcessRunnerEnvironmentInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.TrialScratchRoot",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
+        new("tests/Shared/ProcessRunnerEnvironmentInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.PanGlossExe.Name",
+            "a module initializer installs this once at test-host start, before any test runs, so direct dotnet test runs find the staged parser one folder up just as test.ps1 does"),
         new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.SldrOnline",
             "a module initializer installs this once at test-host start, before any test runs, so the child processes it starts inherit it and no test writes it"),
         new("tests/Shared/ProcessWritingSystemRepositoryInitializer.cs", "Environment.SetEnvironmentVariable(MotifSettings.MachineScope",
