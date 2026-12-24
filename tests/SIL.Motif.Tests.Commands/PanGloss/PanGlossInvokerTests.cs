@@ -1098,7 +1098,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Equal("--out", argv[3]);
         Assert.EndsWith("out.tsv", argv[4], StringComparison.Ordinal);
         Assert.Equal(["--word-timeout-ms", "1500", "--work-cap",
-            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads",
+            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--max-words", "all", "--work-columns", "--threads",
             PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], argv[5..]);
     }
 
@@ -1113,7 +1113,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             "test:batch-threads", CancellationToken.None);
 
         Assert.Equal(["--word-timeout-ms", "1000", "--work-cap",
-            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--work-columns", "--threads", "3"], Argv(project)[5..]);
+            ParserWorkLimit.DefaultWork.ToString(CultureInfo.InvariantCulture), "--max-words", "all", "--work-columns", "--threads", "3"], Argv(project)[5..]);
     }
 
     [Fact]
@@ -1155,7 +1155,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromMilliseconds(700), PerWordParserWorkLimit: 12_300),
             "test:batch-budget", CancellationToken.None);
 
-        Assert.Equal(["--word-timeout-ms", "700", "--work-cap", "12300", "--work-columns", "--threads",
+        Assert.Equal(["--word-timeout-ms", "700", "--work-cap", "12300", "--max-words", "all", "--work-columns", "--threads",
             PanGlossCpuBudget.DefaultBatchThreadCount.ToString(CultureInfo.InvariantCulture)], Argv(project)[5..]);
     }
 

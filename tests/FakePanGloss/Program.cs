@@ -77,7 +77,7 @@ internal static class Program
         new("phonology-examples", ["grammar", "request.json"], [new("--out", true)], RunPhonologyExamples),
         new("batch", ["grammar", "words.txt"],
             [new("--out", true), new("--word-timeout-ms", true), new("--work-cap", true), new("--capture-cap-mib", true), new("--threads", true),
-                new("--work-columns", false), new("--analyses", true)], RunBatch),
+                new("--work-columns", false), new("--analyses", true), new("--max-words", true)], RunBatch),
         new("screen", ["grammar", "wordforms.tsv"],
             [new("--out", true), new("--summary-out", true), new("--query", true), new("--deadline-ms", true), new("--cache-dir", true)], RunScreen),
         new("facts", ["snapshot.json"],

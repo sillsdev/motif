@@ -887,7 +887,7 @@ public sealed class PanGlossAssessorTests : IDisposable
             var completed = Assert.IsType<PanGlossOutcome.Completed>(
                 await inner.RunAsync(request, label, cancellationToken, wallClockCap));
             var evidence = completed.BatchEvidence!;
-            const string rows = "0\tmotifa\t12\tok\tcomplete-match\n1\tmotifb\t0\tNOTPARSED\t-\n";
+            var rows = File.ReadAllLines(evidence.TsvPath!)[0] + "\n1\tmotifb\t0\tNOTPARSED\t-\n";
             var first = File.ReadAllLines(evidence.AnalysesPath!)[0];
             var jsonl = first + "\n" +
                 """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":1,"word":"motifb","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""" + "\n";
