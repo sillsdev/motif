@@ -774,27 +774,33 @@ public static partial class RecordImportCommand
         var counted = plan.Staged.Sum(file => file.Operations);
         var refusals = plan.Count(RefusedStatus) + plan.RefusedChanges;
         var manifest = Manifest(plan);
-        RecordImportResponse Build(IReadOnlyList<RecordImportFileRow>? rows, RecordImportReview? review) =>
+        var partial = plan.Files.Where(file => file.Status == CreatedStatus && file.RefusedChanges > 0).ToList();
+        var incomplete = partial.Count == 0 ? null : Clipped(new RecordImportIncomplete(partial.Count,
+            partial.Take(RecordImportPaging.SummaryIncompleteRows).Select(file => IncompleteRecord(file.Input.Path,
+                file.Record is { } record ? CanonicalId.FromGuid(record).Value : null, Refusals(file.Planned!, file.Lowering!))).ToList()),
+            RecordImportPaging.TextLength);
+        RecordImportResponse Build(IReadOnlyList<RecordImportFileRow>? rows, RecordImportReview? review, RecordImportIncomplete? named) =>
             new(mode, null, null, "not-checked", plan.Staged.Sum(file => file.Changes), counted, refusals, [], [],
                 Clip(draftName, RecordImportPaging.TextLength), proposalId, null,
                 new RecordImportDirSummary(plan.Files.Count, plan.Count(CreatedStatus), plan.Count(UpdatedStatus),
                     plan.Count(UnchangedStatus), plan.Count(RefusedStatus), ignored, manifest, request.Source, request.Revision,
-                    request.Licence, review), rows, null, nextCursor);
+                    request.Licence, review), rows, null, nextCursor, Incomplete: named);
         if (listRows)
         {
             var source = refusedOnly ? plan.Files.Where(file => file.Status == RefusedStatus) : plan.Files;
             var rows = source.Skip(start).Take(size)
                 .Select(file => Row(file, int.MaxValue)).ToList();
-            return Build(rows, plan.Review);
+            return Build(rows, plan.Review, incomplete);
         }
-        // The review rows are cut until the summary fits.
-        var reviews = new[] { plan.Review, plan.Review is { } counts ? counts with { FirstHomographs = [], FirstBackReferences = [] } : null };
-        foreach (var review in reviews)
+        // The review rows, then what is missing, then the incomplete paths are cut until the summary fits.
+        var counts = plan.Review is { } full ? full with { FirstHomographs = [], FirstBackReferences = [] } : null;
+        var bare = incomplete is null ? null : incomplete with { First = incomplete.First.Select(item => item with { Missing = null }).ToList() };
+        foreach (var (review, named) in new[] { (plan.Review, incomplete), (counts, incomplete), (counts, bare) })
         {
-            var response = Build(null, review);
+            var response = Build(null, review, named);
             if (ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
         }
-        return Build(null, null);
+        return Build(null, null, incomplete is null ? null : incomplete with { First = [] });
     }
 
     private static CommandOutcome<RecordImportResponse> Reported(BatchPlan plan, CommandOutcome<RecordImportResponse> outcome) =>

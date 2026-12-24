@@ -37,6 +37,18 @@ public sealed record RecordImportTally(IReadOnlyList<RecordImportCount> Items, i
 /// <param name="Reason">What stopped the change, in whole.</param>
 public sealed record RecordImportRefusal(string Code, string? Class, string Field, string? Object, string Reason);
 
+/// <summary>A new record that would be made without part of what its file says.</summary>
+/// <param name="Path">The file's path in the folder, or its name for a single file.</param>
+/// <param name="Record">The canonical id of the new record.</param>
+/// <param name="Refused">The changes of the file that were refused.</param>
+/// <param name="Missing">The first few fields those changes were about; null where only the count is kept.</param>
+public sealed record RecordImportIncompleteRecord(string Path, string? Record, int Refused, IReadOnlyList<string>? Missing = null);
+
+/// <summary>The new records that would be made with part of their file left out, because a change was refused.</summary>
+/// <param name="Count">How many new records.</param>
+/// <param name="First">The first few, in path order.</param>
+public sealed record RecordImportIncomplete(int Count, IReadOnlyList<RecordImportIncompleteRecord> First);
+
 /// <summary>One file of a folder import.</summary>
 /// <param name="Path">The file's path relative to the folder, with <c>/</c> separators.</param>
 /// <param name="Kind">The record kind the file names, when it could be read.</param>
@@ -111,6 +123,7 @@ public sealed record RecordImportDirSummary(int Files, int Created, int Updated,
 /// <param name="Dir">For a folder import, the counts and the first refused files; the fields above then hold totals and <c>baseVerdict</c> is <c>not-checked</c>.</param>
 /// <param name="Files">For a folder import asked for by page, that page of file rows.</param>
 /// <param name="AlreadyApplied">True when the file is an update whose edits an applied Proposal made from this same file text already made, so <c>baseVerdict</c> is <c>unchanged</c>.</param>
+/// <param name="Incomplete">The new records that would be made without part of their file; null when there is none.</param>
 /// <param name="ReportRows">For a folder import given a report path, every file row, for the host to write to that file; never serialized.</param>
 /// <param name="NextCursor">The cursor for the next page of the longest list (or of the file rows), or null at the end. The summary's is the cursor of the first page.</param>
 /// <param name="ChangesByField">In the summary, how many changes name each field; null on a page.</param>
@@ -136,4 +149,5 @@ public sealed record RecordImportResponse(
     RecordImportTally? ChangesByField = null,
     RecordImportTally? OperationsByKind = null,
     RecordImportTally? RefusalsByCode = null,
-    bool? AlreadyApplied = null);
+    bool? AlreadyApplied = null,
+    RecordImportIncomplete? Incomplete = null);

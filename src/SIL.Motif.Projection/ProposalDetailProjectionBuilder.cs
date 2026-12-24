@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Projection.Store;
 using System.Collections.Generic;
@@ -51,8 +52,17 @@ public static class ProposalDetailProjectionBuilder
             CommentsChanged: PersonCommentIsNewer(manifest))
         {
             RecordImportRefused = RecordImportRefusedIn(envelope),
+            RecordImportIncomplete = RecordImportIncompleteIn(envelope),
             AnswersDigest = AnswerOperations.Records(envelope).Count > 0 ? AnswerOperations.Digest(envelope) : null,
         };
+    }
+
+    /// <summary>The new records whose import entry counts a refused change; a single file's has no status.</summary>
+    private static RecordImportIncomplete? RecordImportIncompleteIn(Proposal envelope)
+    {
+        var found = ProposalRecordRow.IncompleteNew(envelope.Extensions);
+        return found.Count == 0 ? null
+            : new RecordImportIncomplete(found.Count, found.Take(RecordImportPaging.SummaryIncompleteRows).ToList());
     }
 
     /// <summary>The refused-change count the import stored in composer provenance, or null if none.</summary>

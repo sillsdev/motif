@@ -474,6 +474,44 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         Assert.Equal(0, outcome.Value.OperationCount);
     }
 
+    /// <summary>Record import cannot make an example, so the entry would be made without it.</summary>
+    internal static void AddARefusedExample(RecordDocument d)
+    {
+        var example = new RecordObject { Guid = Guid.NewGuid(), Class = "LexExampleSentence" };
+        example["example"] = new RecordAlternatives().Add("fr", new RecordScalar("zzexample"));
+        Sense(d)["examples"] = new RecordList().Add(example);
+    }
+
+    [Fact]
+    public void ANewEntryWithARefusedPartIsNamedIncompleteByTheDryRunTheStageAndTheProposal()
+    {
+        var seed = Seeded();
+        var file = NewFile(seed, seed.Main, AddARefusedExample);
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file), TestActors.Person).Value!;
+        var staged = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var shown = ProposalCommands.Show(new(seed.Project, Version, staged.Value!.ProposalId!), TestActors.Person).Value!;
+
+        var named = Assert.Single(dry.Incomplete!.First);
+        Assert.Equal((1, "new.md", 1), (dry.Incomplete.Count, named.Path, named.Refused));
+        Assert.Equal(["senses"], named.Missing!);
+        Assert.Equal(1, staged.Value.Incomplete!.Count);
+        var reviewed = Assert.Single(shown.RecordImportIncomplete!.First);
+        Assert.Equal((1, "new.md", 1), (shown.RecordImportIncomplete.Count, reviewed.Path, reviewed.Refused));
+        Assert.Null(reviewed.Missing);
+    }
+
+    [Fact]
+    public void ANewEntryStagedWholeIsNotNamedIncomplete()
+    {
+        var seed = Seeded();
+
+        var dry = RecordImportCommand.Run(new(seed.Project, NewFile(seed, seed.Main)), TestActors.Person).Value!;
+
+        Assert.Null(dry.Incomplete);
+    }
+
     private static RecordObject Form(RecordDocument d) => (RecordObject)d.Data["lexeme-form"]!;
 
     private static RecordObject Sense(RecordDocument d) => (RecordObject)((RecordList)d.Data["senses"]!).Items[0];

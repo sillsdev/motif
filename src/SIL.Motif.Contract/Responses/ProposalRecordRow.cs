@@ -28,6 +28,33 @@ public sealed record ProposalRecordRow(string Path, string? Record, string? Kind
             !root.TryGetProperty("composers", out var composers) || composers.ValueKind != JsonValueKind.Array)
             return null;
         List<ProposalRecordRow>? rows = null;
+        foreach (var entries in ImportEntries(composers))
+        {
+            rows ??= [];
+            rows.AddRange(entries.Select(Row));
+        }
+        return rows;
+    }
+
+    /// <summary>The new records whose import entry counts a refused change: "created" in a folder, no status for one file.</summary>
+    public static IReadOnlyList<RecordImportIncompleteRecord> IncompleteNew(JsonElement? extensions)
+    {
+        if (extensions is not { ValueKind: JsonValueKind.Object } root ||
+            !root.TryGetProperty("composers", out var composers) || composers.ValueKind != JsonValueKind.Array)
+            return [];
+        var found = new List<RecordImportIncompleteRecord>();
+        foreach (var entry in ImportEntries(composers).SelectMany(entries => entries))
+        {
+            if (!entry.TryGetProperty("refusedChanges", out var count) || !count.TryGetInt32(out var refused) || refused <= 0 ||
+                entry.TryGetProperty("status", out var status) && status.GetString() != "created" ||
+                !entry.TryGetProperty("path", out var path) || !entry.TryGetProperty("record", out var record)) continue;
+            found.Add(new(path.GetString()!, record.GetString(), refused));
+        }
+        return found;
+    }
+
+    private static IEnumerable<IEnumerable<JsonElement>> ImportEntries(JsonElement composers)
+    {
         foreach (var provenance in composers.EnumerateArray())
         {
             if (provenance.ValueKind != JsonValueKind.Object ||
@@ -36,10 +63,8 @@ public sealed record ProposalRecordRow(string Path, string? Record, string? Kind
                 !input.TryGetProperty("recordImport", out var import) || import.ValueKind != JsonValueKind.Object ||
                 !import.TryGetProperty("entries", out var entries) || entries.ValueKind != JsonValueKind.Array)
                 continue;
-            rows ??= [];
-            rows.AddRange(entries.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object).Select(Row));
+            yield return entries.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object);
         }
-        return rows;
     }
 
     /// <summary>The rows in the order asked for, keeping only refused ones when <paramref name="refusedOnly"/>.</summary>

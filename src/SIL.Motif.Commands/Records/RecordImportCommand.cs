@@ -353,6 +353,16 @@ public static partial class RecordImportCommand
         return null;
     }
 
+    private static RecordImportIncompleteRecord IncompleteRecord(string path, string? record, IReadOnlyList<RecordImportRefusal> refusals) =>
+        new(path, record, refusals.Count, refusals.Select(refusal => refusal.Field.Length > 0 ? refusal.Field : refusal.Code)
+            .Distinct(StringComparer.Ordinal).Take(RecordImportPaging.SummaryIncompleteRows).ToList());
+
+    private static RecordImportIncomplete? Clipped(RecordImportIncomplete? incomplete, int length) =>
+        incomplete is null ? null : incomplete with
+        {
+            First = incomplete.First.Select(item => item with { Path = Clip(item.Path, Math.Max(length, 40))! }).ToList(),
+        };
+
     /// <summary>The counts-only summary, or with a cursor or limit a page of whole entries.</summary>
     private static RecordImportResponse Summarize(Planned found, RecordLowering lowering, string mode, RecordImportRequest request,
         string? draftName, string? proposalId)
@@ -363,9 +373,12 @@ public static partial class RecordImportCommand
         var record = found.Plan.RecordGuid is { } guid ? CanonicalId.FromGuid(guid).Value : null;
         var verdict = found.Plan.BaseVerdict.ToString().ToLowerInvariant();
         var longest = Math.Max(Math.Max(operations.Count, refusals.Count), changes.Count);
+        var incomplete = found.Plan.BaseVerdict == ProjectRecordBaseVerdict.New && operations.Count > 0 && refusals.Count > 0
+            ? new RecordImportIncomplete(1, [IncompleteRecord(Path.GetFileName(request.FilePath!), record, refusals)])
+            : null;
         if (request.Cursor is null && request.Limit is null)
             return SummaryOf(mode, found.Plan.Kind, record, verdict, changes, operations, refusals, draftName, proposalId,
-                longest > 0 ? ResultPaging.Cursor(0) : null);
+                longest > 0 ? ResultPaging.Cursor(0) : null, incomplete);
 
         var start = request.CursorOffset();
         var size = request.Limit ?? RecordImportPaging.PageSize;
@@ -377,7 +390,8 @@ public static partial class RecordImportCommand
                 refusals.Skip(start).Take(count).ToList(), draftName, proposalId,
                 changes.Skip(start).Take(count).Select((change, offset) => ChangeRow(change,
                     lowering.RefusedChanges?.GetValueOrDefault(start + offset))).ToList(),
-                null, null, null, ResultPaging.NextCursor(start, Math.Min(count, Math.Max(0, longest - start)), longest));
+                null, null, null, ResultPaging.NextCursor(start, Math.Min(count, Math.Max(0, longest - start)), longest),
+                Incomplete: Clipped(incomplete, RecordImportPaging.TextLength));
             if (count <= 1 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.PageBytes) return response;
         }
     }
@@ -385,7 +399,7 @@ public static partial class RecordImportCommand
     /// <summary>The summary, with the tallies cut until it fits 2 KB.</summary>
     private static RecordImportResponse SummaryOf(string mode, string? kind, string? record, string verdict,
         IReadOnlyList<RecordChange> changes, IReadOnlyList<OperationEnvelope> operations, IReadOnlyList<RecordImportRefusal> refusals,
-        string? draftName, string? proposalId, string? firstPage)
+        string? draftName, string? proposalId, string? firstPage, RecordImportIncomplete? incomplete)
     {
         var byField = changes.GroupBy(change => change.Field, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
         var byKind = operations.GroupBy(operation => operation.Kind, StringComparer.Ordinal).Select(group => (group.Key, group.Count())).ToList();
@@ -395,7 +409,8 @@ public static partial class RecordImportCommand
             {
                 var response = new RecordImportResponse(mode, kind, record, verdict, changes.Count, operations.Count, refusals.Count,
                     [], [], Clip(draftName, length), proposalId, null, null, null, null, firstPage,
-                    Tally(byField, listed, length), Tally(byKind, listed, length), Tally(byCode, listed, length));
+                    Tally(byField, listed, length), Tally(byKind, listed, length), Tally(byCode, listed, length),
+                    Incomplete: Clipped(incomplete, length));
                 if (listed == 0 || ProjectionJson.ToUtf8Bytes(response).Length <= RecordImportPaging.SummaryBytes) return response;
             }
     }

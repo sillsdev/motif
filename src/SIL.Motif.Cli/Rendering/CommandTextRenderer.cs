@@ -1734,6 +1734,7 @@ public static class CommandTextRenderer
             ? $"Staged {r.OperationCount:N0} operation(s) from {d.Files:N0} file(s) in Draft {r.DraftName} ({r.ProposalId}). Nothing was applied."
             : $"Dry run of {d.Files:N0} file(s): {r.OperationCount:N0} operation(s) would be staged. Nothing was written.");
         text.AppendLine($"  created: {d.Created:N0}; updated: {d.Updated:N0}; unchanged: {d.Unchanged:N0}; refused: {d.Refused:N0}; refused changes: {r.RefusalCount - d.Refused:N0}; ignored: {d.Ignored:N0}");
+        AppendIncomplete(text, r);
         text.AppendLine($"  manifest: {d.Manifest}");
         if (d.Source is not null || d.Revision is not null || d.Licence is not null)
             text.AppendLine($"  source: {d.Source}; revision: {d.Revision}; licence: {d.Licence}");
@@ -1760,6 +1761,7 @@ public static class CommandTextRenderer
             ? $"Staged {r.OperationCount:N0} operation(s) from the {r.RecordKind} file in Draft {r.DraftName} ({r.ProposalId}); {r.RefusalCount:N0} change(s) refused and not staged. Nothing was applied."
             : $"Dry run of the {r.RecordKind} file: {r.ChangeCount:N0} change(s) lower to {r.OperationCount:N0} operation(s). Nothing was written.");
         text.AppendLine($"  record: {r.RecordId}; base: {r.BaseVerdict}{(r.AlreadyApplied == true ? " (already applied)" : "")}; refused: {r.RefusalCount:N0}");
+        AppendIncomplete(text, r);
         AppendImportTally(text, "changes by field", r.ChangesByField);
         AppendImportTally(text, "operations by kind", r.OperationsByKind);
         AppendImportTally(text, "refusals by code", r.RefusalsByCode);
@@ -1775,6 +1777,15 @@ public static class CommandTextRenderer
                 ? $"  The changes, operations and refusals are listed by page: --cursor {next} (and --limit <n>)."
                 : $"  More: --cursor {next}");
         return text.ToString();
+    }
+
+    private static void AppendIncomplete(StringBuilder text, RecordImportResponse r)
+    {
+        if (r.Incomplete is not { } incomplete) return;
+        text.AppendLine($"  INCOMPLETE: {incomplete.Count:N0} new record(s) {(r.Mode == "draft" ? "will" : "would")} be made without part of their file.");
+        foreach (var item in incomplete.First)
+            text.AppendLine($"    {item.Path}: {item.Refused:N0} change(s) refused" +
+                (item.Missing is { Count: > 0 } missing ? $" ({string.Join(", ", missing)})" : ""));
     }
 
     private static void AppendImportTally(StringBuilder text, string title, RecordImportTally? tally)
