@@ -157,7 +157,7 @@ public static class TrialReviewReads
 
     /// <summary>The words a report's rows name, when the report can list them.</summary>
     /// <param name="LostWords">Words that went from analysed to no analysis, or lost a confirmed reading.</param>
-    /// <param name="StoppedWords">Words stopped by a budget or timeout that had an analysis in the Baseline.</param>
+    /// <param name="StoppedWords">Words stopped by a budget or timeout that finished in the Baseline.</param>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords);
 
     /// <summary>Evaluates captured facts with the shared Trial gate policy.</summary>

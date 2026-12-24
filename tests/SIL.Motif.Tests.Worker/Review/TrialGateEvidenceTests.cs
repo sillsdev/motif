@@ -219,4 +219,73 @@ public sealed class TrialGateEvidenceTests
         Assert.Empty(evidence.DoubledWords);
         Assert.False(evidence.HoldIdentityUnavailable);
     }
+
+    [Theory]
+    [InlineData("work-limit")]
+    [InlineData("memory-limit")]
+    [InlineData("time-limit")]
+    public void AnUnparsedWordThatFinishedBeforeAndStopsAfterHolds(string reason)
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", false) with
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = null, StopReasons = [reason] },
+        }, null);
+        Assert.Equal(["w"], evidence.BlockingStoppedWords);
+    }
+
+    [Fact]
+    public void AnUnparsedWordThatFinishedBeforeAndIsUnavailableWithoutAnAnswerAfterHolds()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", false) with
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Unavailable, Parsed = null, StopReasons = ["invalid-evidence"] },
+        }, null);
+        Assert.Equal(["w"], evidence.BlockingStoppedWords);
+    }
+
+    [Theory]
+    [InlineData(Completion.Unavailable)]
+    [InlineData(Completion.Stopped)]
+    public void AnUnparsedWordThatFinishedBeforeAndIsInventoryRejectedAfterDoesNotHoldAsStopped(Completion completion)
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", false) with
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = completion, Parsed = false, StopReasons = ["invalid-evidence"] },
+        }, null);
+        Assert.Empty(evidence.BlockingStoppedWords);
+    }
+
+    [Fact]
+    public void AWordStoppedOnBothSidesDoesNotHoldAsBlockingStopped()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("w", false) with
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = null, StopReasons = ["work-limit"] },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = null, StopReasons = ["work-limit"] },
+        }, null);
+        Assert.Empty(evidence.BlockingStoppedWords);
+    }
+
+    [Theory]
+    [InlineData("work-limit", false)]
+    [InlineData("memory-limit", false)]
+    [InlineData("time-limit", true)]
+    public void ExpectCappedWaivesBudgetStopsOnUnparsedBeforeWordsButNotTimeouts(string reason, bool holds)
+    {
+        var evidence = new TrialGateEvidence(declaredCapped: ["w"]);
+        evidence.Add(Case("w", false) with
+        {
+            Before = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Complete, Parsed = false },
+            After = ReviewCaseSideFacts.NotMeasured with { Completion = Completion.Stopped, Parsed = null, StopReasons = [reason] },
+        }, null);
+        Assert.Equal(holds ? ["w"] : [], evidence.BlockingStoppedWords);
+        Assert.Equal(holds ? [] : [$"w\t{reason}; {TrialGateEvidence.NoParseBefore}"], evidence.ExpectedCappedWords);
+    }
 }
