@@ -52,6 +52,22 @@ public sealed class TrialBeforePruneTests : IDisposable
         Assert.All(first, id => Assert.Null(new AssessmentRepository(database).GetHeader(id)));
     }
 
+    [Fact]
+    public void ASecondBeforeSideOfTheSameWordsIsKeptAsADeltaAgainstTheFirst()
+    {
+        var first = Before(SeededProject.FirstForm, []);
+        var second = TrialBaselines.Assess(_project.FwDataPath, [SeededProject.FirstForm], _project.ManagedRoot, _parser,
+            CancellationToken.None,
+            new SIL.Motif.Contract.Assess.TrialLimits(null, new SIL.Motif.Contract.Assess.ParserWorkLimit(4321)));
+        Assert.True(second.Succeeded, second.Refusal?.Message);
+        Assert.False(second.Value!.ReusedEvidence);
+
+        using var database = ProjectMotifDatabase.Open(_project.FwDataPath);
+        var repository = new AssessmentRepository(database);
+        var bases = second.Value.AssessmentIds.Select(id => repository.GetHeader(id)!.BaseAssessmentId).ToArray();
+        Assert.All(bases, baseId => Assert.Contains(baseId, first));
+    }
+
     // Newer standalone Assessments of each reference's kind push the references past the cap.
     private void SeedNewerStandalone(IReadOnlyList<string> referenceIds, int count)
     {

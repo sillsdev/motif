@@ -192,7 +192,8 @@ internal static class AssessmentRetention
                                   a.AssessmentId))
                         ELSE 0
                    END AS WordCount,
-                   a.SelectionName
+                   a.SelectionName,
+                   a.BaseAssessmentId IS NOT NULL AS IsDelta
             FROM Assessments a
             WHERE a.ProposalId IS NULL
             ORDER BY a.SavedUtc DESC, a.AssessmentId DESC;
@@ -206,6 +207,8 @@ internal static class AssessmentRetention
                 var subjectKind = reader.IsDBNull(2) ? string.Empty : reader.GetString(2);
                 var isCurrent = reader.GetInt64(3) != 0;
                 var wordCount = reader.GetInt64(4);
+                if (reader.GetBoolean(6) && subjectKind == "words")
+                    wordCount = AssessmentRepository.CountMergedWords(connection, transaction, id);
                 removable.Add(id);
                 if (!reader.IsDBNull(5) && reader.GetString(5) == BaselineRowRepairSelection)
                     keep.Add(id);

@@ -114,7 +114,7 @@ public static class AssessCommand
             onPartial, onDispatched);
         return RunCore(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission, limits, recordBudgetStop,
             reuseBefore ? parserPath : null, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh, parserPath,
-            includeWordRows, repair);
+            includeWordRows, repair, storeAsDelta: reuseBefore);
     }
 
     /// <summary>
@@ -144,14 +144,15 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits = null, bool recordBudgetStop = true, string? reuseParserPath = null, string? writingSystemId = null,
         IReadOnlyCollection<string>? alsoProtect = null, Action<IReadOnlyList<string>, string?>? onDispatched = null,
-        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true, BaselineRowRepairRun? repair = null)
+        bool requireExplicitRefresh = false, string? limitParserPath = null, bool includeWordRows = true, BaselineRowRepairRun? repair = null,
+        bool storeAsDelta = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         try
         {
             return RunMeasured(request, managedRoot, assessor, invoker, onProgress, cancellationToken, admission,
                 frozenLimits, recordBudgetStop, reuseParserPath, writingSystemId, alsoProtect, onDispatched, requireExplicitRefresh,
-                limitParserPath, includeWordRows, repair);
+                limitParserPath, includeWordRows, repair, storeAsDelta);
         }
         // Memory pressure is no corruption: nothing was saved, and a cheaper run is the cure.
         catch (OutOfMemoryException exception)
@@ -166,7 +167,8 @@ public static class AssessCommand
         Action<AssessmentProgress>? onProgress, CancellationToken cancellationToken, ProjectParseLease? admission,
         TrialLimits? frozenLimits, bool recordBudgetStop, string? reuseParserPath, string? writingSystemId,
         IReadOnlyCollection<string>? alsoProtect, Action<IReadOnlyList<string>, string?>? onDispatched,
-        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows, BaselineRowRepairRun? repair)
+        bool requireExplicitRefresh, string? limitParserPath, bool includeWordRows, BaselineRowRepairRun? repair,
+        bool storeAsDelta)
     {
         ArgumentNullException.ThrowIfNull(assessor);
         ArgumentNullException.ThrowIfNull(invoker);
@@ -874,6 +876,19 @@ public static class AssessCommand
                     AssessmentStage.Complete, assessmentIds.Count, assessmentIds.Count, completionSummary));
                 if (cancellationToken.IsCancellationRequested)
                     return CommandOutcome<AssessCommandResponse>.Refused(Stop());
+                if (storeAsDelta)
+                {
+                    for (var i = 0; i < pendingRecords.Count; i++)
+                    {
+                        var record = pendingRecords[i];
+                        var measured = ((AssessmentSubject.Words)record.Subject).Selection.Words;
+                        pendingRecords[i] = record with
+                        {
+                            BaseAssessmentId = assessments.FindDeltaBase(record.Kind, measured),
+                            FullWhenMostlyChanged = true,
+                        };
+                    }
+                }
                 try
                 {
                     // A repair keeps its rows only: with no retained invocation, nothing holds its Baseline copy.

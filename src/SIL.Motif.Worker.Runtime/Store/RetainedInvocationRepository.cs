@@ -47,9 +47,10 @@ public sealed class RetainedInvocationRepository
         ValidateAggregate(retained, assessments);
         cancellationToken.ThrowIfCancellationRequested();
 
+        var plans = new AssessmentRepository(_database).PlanDeltas(assessments);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        AssessmentRepository.InsertRecords(connection, transaction, assessments, cancellationToken);
+        AssessmentRepository.InsertRecords(connection, transaction, assessments, plans, cancellationToken);
         InsertAggregate(connection, transaction, retained);
         InsertMembers(connection, transaction, retained);
         cancellationToken.ThrowIfCancellationRequested();

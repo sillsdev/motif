@@ -323,6 +323,15 @@ public static class TrialReadingDelta
             foreach (var id in ids)
             {
                 var own = assessments.ReadOwnDeltaWords(id, includeRestrictedRemoved);
+                // Its own rows name what changed only against the whole before side; otherwise read it as a full copy.
+                if (own.BaseAssessmentId is { } baseId &&
+                    !(beforeByWs.GetValueOrDefault(ws ?? "") is [var before] && before == baseId))
+                {
+                    allAfterHaveBase = false;
+                    foreach (var word in assessments.ReadWordReuseFacts(id)?.Words ?? [])
+                        AddTarget(ws, word);
+                    continue;
+                }
                 if (own.BaseAssessmentId is null) allAfterHaveBase = false;
                 foreach (var w in own.ChangedWords)
                     AddTarget(ws, w.Word);
@@ -462,7 +471,7 @@ public static class TrialReadingDelta
         {
             foreach (var (ws, bIds) in beforePartitions)
                 foreach (var bId in bIds)
-                    foreach (var w in ReadIncompleteWords(database, bId))
+                    foreach (var w in new AssessmentRepository(database).ReadIncompleteWords(bId))
                         if (input?.Affected is null ||
                             caseKeysByWsWord.ContainsKey((ws, w)) ||
                             expandedBeforeLowercase.Contains((ws, w)))
@@ -619,17 +628,6 @@ public static class TrialReadingDelta
         return command.ExecuteScalar() is not null;
     }
 
-    private static IEnumerable<string> ReadIncompleteWords(MotifDatabase database, string assessmentId)
-    {
-        using var connection = database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Word FROM AssessedWords WHERE AssessmentId = $id AND IsIncomplete != 0;";
-        command.Parameters.AddWithValue("$id", assessmentId);
-        using var reader = command.ExecuteReader();
-        var list = new List<string>();
-        while (reader.Read()) list.Add(reader.GetString(0));
-        return list;
-    }
 
     private static IReadOnlySet<string>? CollectTargetWords(MotifDatabase database, TrialHandle handle,
         TrialExpectations? expectations, string? manifestDirectory)

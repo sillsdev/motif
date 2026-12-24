@@ -192,6 +192,9 @@ public sealed record NewAssessmentRecord(
     public string? ReplacesAssessmentId { get; init; }
     public string? BaseAssessmentId { get; init; }
 
+    /// <summary>Stored in full instead when more than a quarter of its rows differ from the base.</summary>
+    public bool FullWhenMostlyChanged { get; init; }
+
     /// <summary>Stored in full instead when the base has a word these rows do not.</summary>
     public bool FullUnlessBaseCovered { get; init; }
 
@@ -329,9 +332,9 @@ public sealed class AssessmentRepository : IAssessmentRepository
         [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
         bool ClearsEnrichment = false);
 
-    private readonly record struct DeltaRow(int OrdinalIndex, AssessedWord Word);
+    internal readonly record struct DeltaRow(int OrdinalIndex, AssessedWord Word);
 
-    private sealed record AssessmentChainHop(
+    internal sealed record AssessmentChainHop(
         string OwnerAssessmentId,
         string? BaseAssessmentId,
         byte[]? WorkDeltaBytes,
@@ -365,9 +368,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
     public void RecordBatch(IReadOnlyList<NewAssessmentRecord> assessments)
     {
         var headers = PrepareBatchHeaders(assessments);
+        var plans = PlanDeltas(assessments);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction();
-        InsertPrepared(connection, transaction, headers);
+        InsertPrepared(connection, transaction, headers, plans);
         transaction.Commit();
     }
 
@@ -517,15 +521,16 @@ public sealed class AssessmentRepository : IAssessmentRepository
 
     internal static void InsertRecords(
         SqliteConnection connection, SqliteTransaction transaction,
-        IReadOnlyList<NewAssessmentRecord> assessments, CancellationToken cancellationToken = default)
+        IReadOnlyList<NewAssessmentRecord> assessments, IReadOnlyDictionary<string, PlannedDelta> plans,
+        CancellationToken cancellationToken = default)
     {
         ValidateRecords(assessments);
-        InsertPrepared(connection, transaction, assessments.Select(PrepareHeader).ToArray(), cancellationToken);
+        InsertPrepared(connection, transaction, assessments.Select(PrepareHeader).ToArray(), plans, cancellationToken);
     }
 
     private static void InsertPrepared(
         SqliteConnection connection, SqliteTransaction transaction, IReadOnlyList<PreparedAssessmentHeader> assessments,
-        CancellationToken cancellationToken = default)
+        IReadOnlyDictionary<string, PlannedDelta> plans, CancellationToken cancellationToken = default)
     {
         var wordOwners = new List<(string AssessmentId, IReadOnlyList<AssessedWord> Rows, string? EffectiveBaseId, StoredPayload? WorkDeltaPayload)>();
         foreach (var prepared in assessments)
@@ -566,9 +571,11 @@ public sealed class AssessmentRepository : IAssessmentRepository
                         InsertRows(connection, transaction,
                             [new AssessmentWordSetBindingRow { AssessmentId = assessment.AssessmentId, OwnerAssessmentId = ownerId }]);
                     }
-                    else if (assessment.BaseAssessmentId is { } requestedBaseId)
+                    else if (assessment.BaseAssessmentId is not null)
                     {
-                        var delta = BuildDeltaPlan(connection, transaction, assessment, material.Rows, requestedBaseId);
+                        var delta = plans.TryGetValue(assessment.AssessmentId, out var planned) &&
+                            BaseUnchanged(connection, transaction, planned)
+                                ? planned.Plan : new DeltaWritePlan(null, null, null, material.Rows);
                         var deltaHeader = prepared with { EffectiveBaseId = delta.EffectiveBaseId, WorkDeltaPayload = delta.WorkDeltaPayload };
                         InsertHeaderPayloads(connection, transaction, deltaHeader);
                         InsertHeader(connection, transaction, deltaHeader);
@@ -648,7 +655,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
                     }
                     else if (assessment.BaseAssessmentId is { } requestedBaseId)
                     {
-                        var delta = BuildDeltaPlan(readConnection, readTransaction, assessment, material.Rows, requestedBaseId);
+                        var delta = TryPlanDelta(readConnection, readTransaction, assessment, material.Rows, requestedBaseId)?.Plan
+                            ?? new DeltaWritePlan(null, null, null, material.Rows);
                         var deltaHeader = prepared with { EffectiveBaseId = delta.EffectiveBaseId, WorkDeltaPayload = delta.WorkDeltaPayload };
                         var (total, chunks) = delta.SnapshotRows is { } fullRows
                             ? PrepareChunksOffLock(assessment.AssessmentId, fullRows, static (row, _) => (row, -1))
@@ -754,12 +762,75 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }
     }
 
-    private sealed record DeltaWritePlan(
+    internal sealed record DeltaWritePlan(
         string? EffectiveBaseId,
         StoredPayload? WorkDeltaPayload,
         IReadOnlyList<DeltaRow>? DeltaRows,
         IReadOnlyList<AssessedWord>? SnapshotRows);
 
+    /// <summary>A plan made outside the write transaction, with its base's headers as they were then.</summary>
+    internal sealed record PlannedDelta(DeltaWritePlan Plan, IReadOnlyList<AssessmentChainHop> Base);
+
+    /// <summary>Compares each delta candidate with its base, before any write lock is taken.</summary>
+    internal IReadOnlyDictionary<string, PlannedDelta> PlanDeltas(IReadOnlyList<NewAssessmentRecord> assessments)
+    {
+        var plans = new Dictionary<string, PlannedDelta>(StringComparer.Ordinal);
+        if (assessments.All(item => item.BaseAssessmentId is null)) return plans;
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        foreach (var assessment in assessments)
+        {
+            if (assessment is { BaseAssessmentId: { } baseId, Material: AssessmentRecordMaterial.Words material } &&
+                TryPlanDelta(connection, transaction, assessment, material.Rows, baseId) is { } planned)
+                plans[assessment.AssessmentId] = planned;
+        }
+        return plans;
+    }
+
+    // Null when the base cannot be read: the measurement is then stored in full rather than lost.
+    private static PlannedDelta? TryPlanDelta(
+        SqliteConnection connection, SqliteTransaction transaction, NewAssessmentRecord assessment,
+        IReadOnlyList<AssessedWord> rows, string requestedBaseId)
+    {
+        try
+        {
+            var plan = BuildDeltaPlan(connection, transaction, assessment, rows, requestedBaseId);
+            return new PlannedDelta(plan, plan.EffectiveBaseId is { } id ? ResolveChain(connection, transaction, id) : []);
+        }
+        catch (Exception exception) when (exception is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return null;
+        }
+    }
+
+    private static bool BaseUnchanged(SqliteConnection connection, SqliteTransaction transaction, PlannedDelta planned)
+    {
+        if (planned.Plan.EffectiveBaseId is not { } id) return true;
+        try
+        {
+            var now = ResolveChain(connection, transaction, id);
+            return now.Count == planned.Base.Count && now.Zip(planned.Base).All(pair =>
+                pair.First.OwnerAssessmentId == pair.Second.OwnerAssessmentId &&
+                pair.First.BaseAssessmentId == pair.Second.BaseAssessmentId &&
+                pair.First.WorkDeltaBytes.AsSpan().SequenceEqual(pair.Second.WorkDeltaBytes));
+        }
+        catch (Exception exception) when (exception is AssessmentExpiredException or InvalidDataException or KeyNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    // A full copy streams one word at a time. Only a chain, which no writer here names as a base, is merged whole.
+    private static IEnumerable<(int OrdinalIndex, AssessedWord Word)> EnumerateBaseWords(
+        SqliteConnection connection, SqliteTransaction transaction, string baseId)
+    {
+        var chain = ResolveChain(connection, transaction, baseId);
+        return chain.Count == 1
+            ? StreamWordsDirect(connection, chain[0].OwnerAssessmentId, null, transaction, WordProjection.Full)
+            : ReadWords(connection, baseId, null, transaction).Select(static (word, index) => (index, word));
+    }
+
+    // Holds the base's words by name only, so its payloads never accumulate however large it is.
     private static DeltaWritePlan BuildDeltaPlan(
         SqliteConnection connection, SqliteTransaction transaction, NewAssessmentRecord assessment,
         IReadOnlyList<AssessedWord> rows, string requestedBaseId)
@@ -768,60 +839,57 @@ public sealed class AssessmentRepository : IAssessmentRepository
             ?? throw new KeyNotFoundException($"Base Assessment '{requestedBaseId}' was not found.");
         baseHeader.RequireWords();
         var effectiveBaseId = ResolveWordSetOwner(connection, transaction, requestedBaseId);
-        var baseWords = ReadWords(connection, effectiveBaseId, null, transaction);
+        var full = new DeltaWritePlan(null, null, null, rows);
 
-        var baseByWord = new Dictionary<string, AssessedWord>(baseWords.Count, StringComparer.Ordinal);
-        foreach (var bw in baseWords)
+        var indexByWord = new Dictionary<string, int>(rows.Count, StringComparer.Ordinal);
+        for (var i = 0; i < rows.Count; i++)
+            if (!indexByWord.TryAdd(rows[i].Word, i)) return full;
+
+        var compareEnrichment = assessment.ProposalId is null;
+        var unchanged = new bool[rows.Count];
+        var updates = new WorkDeltaEntry?[rows.Count];
+        var baseNames = new List<(int OrdinalIndex, string Word)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var baseEnriched = false;
+        foreach (var (ordinal, baseWord) in EnumerateBaseWords(connection, transaction, effectiveBaseId))
         {
-            if (!baseByWord.TryAdd(bw.Word, bw))
-                return new DeltaWritePlan(null, null, null, rows);
+            if (!seen.Add(baseWord.Word)) return full;
+            baseNames.Add((ordinal, baseWord.Word));
+            baseEnriched |= HasEnrichment(baseWord);
+            if (!indexByWord.TryGetValue(baseWord.Word, out var i) ||
+                !SameNonWorkColumns(rows[i], baseWord, compareEnrichment))
+                continue;
+            unchanged[i] = true;
+            updates[i] = WorkUpdate(rows[i], baseWord);
         }
+        baseNames.Sort(static (left, right) => left.OrdinalIndex.CompareTo(right.OrdinalIndex));
+        // A full copy with a gap in its ordinals cannot be read back.
+        if (baseNames.Where((name, index) => name.OrdinalIndex != index).Any()) return full;
 
-        var currentWords = new HashSet<string>(rows.Count, StringComparer.Ordinal);
         var deltaRows = new List<DeltaRow>();
         var workUpdates = new List<WorkDeltaEntry>();
         var deltaOrdinals = new List<(int OrdinalIndex, string Word)>();
-        var compareEnrichment = assessment.ProposalId is null;
         for (var i = 0; i < rows.Count; i++)
         {
-            var word = rows[i];
-            if (!currentWords.Add(word.Word))
-                return new DeltaWritePlan(null, null, null, rows);
-            if (!baseByWord.TryGetValue(word.Word, out var baseWord) || !SameNonWorkColumns(word, baseWord, compareEnrichment))
+            if (!unchanged[i])
             {
-                deltaRows.Add(new DeltaRow(i, word));
-                deltaOrdinals.Add((i, word.Word));
+                deltaRows.Add(new DeltaRow(i, rows[i]));
+                deltaOrdinals.Add((i, rows[i].Word));
             }
-            else if (word.ParserWork != baseWord.ParserWork || word.Attempts != baseWord.Attempts ||
-                word.ElapsedMs != baseWord.ElapsedMs)
-            {
-                var attemptsChanged = word.Attempts != baseWord.Attempts;
-                var elapsedChanged = word.ElapsedMs != baseWord.ElapsedMs;
-                workUpdates.Add(new WorkDeltaEntry(
-                    word.Word,
-                    word.ParserWork,
-                    attemptsChanged ? word.Attempts : null,
-                    attemptsChanged && word.Attempts is null,
-                    elapsedChanged ? word.ElapsedMs : null,
-                    elapsedChanged));
-            }
+            else if (updates[i] is { } update) workUpdates.Add(update);
         }
 
+        // A measurement this unlike its base is stored in full, and the next one is compared with it.
+        if (assessment.FullWhenMostlyChanged && deltaRows.Count * 4L > rows.Count) return full;
         // A Trial row carries no enrichment, so words read through the base must not gain the base's.
-        var clearsEnrichment = !compareEnrichment && !rows.Any(HasEnrichment) && baseWords.Any(HasEnrichment);
+        var clearsEnrichment = !compareEnrichment && baseEnriched && !rows.Any(HasEnrichment);
 
-        var removedWords = new List<string>();
-        foreach (var bw in baseWords)
-        {
-            if (!currentWords.Contains(bw.Word))
-                removedWords.Add(bw.Word);
-        }
-        if (assessment.FullUnlessBaseCovered && removedWords.Count > 0)
-            return new DeltaWritePlan(null, null, null, rows);
+        var baseWordOrder = baseNames.Select(static name => name.Word).ToArray();
+        var removedWords = baseWordOrder.Where(word => !indexByWord.ContainsKey(word)).ToList();
+        if (assessment.FullUnlessBaseCovered && removedWords.Count > 0) return full;
 
         var removedSet = removedWords.Count == 0 ? null : removedWords.ToHashSet(StringComparer.Ordinal);
         var selectionWords = ((AssessmentSubject.Words)assessment.Subject).Selection.Words;
-        var baseWordOrder = baseWords.Select(w => w.Word).ToArray();
         var defaultOrder = ComputeMergedOrder(selectionWords, baseWordOrder, deltaOrdinals, removedSet);
         string[]? explicitOrder = null;
         if (defaultOrder.Count != rows.Count)
@@ -902,6 +970,16 @@ public sealed class AssessmentRepository : IAssessmentRepository
             if (emitted.Add(w)) result.Add(w);
         }
         return result;
+    }
+
+    private static WorkDeltaEntry? WorkUpdate(AssessedWord word, AssessedWord baseWord)
+    {
+        var attemptsChanged = word.Attempts != baseWord.Attempts;
+        var elapsedChanged = word.ElapsedMs != baseWord.ElapsedMs;
+        return word.ParserWork == baseWord.ParserWork && !attemptsChanged && !elapsedChanged
+            ? null
+            : new WorkDeltaEntry(word.Word, word.ParserWork, attemptsChanged ? word.Attempts : null,
+                attemptsChanged && word.Attempts is null, elapsedChanged ? word.ElapsedMs : null, elapsedChanged);
     }
 
     private static bool HasEnrichment(AssessedWord word) =>
@@ -1661,6 +1739,51 @@ public sealed class AssessmentRepository : IAssessmentRepository
         update.ExecuteNonQuery();
         transaction.Commit();
     }
+
+    /// <summary>
+    /// The stored words the next Baseline measurement of <paramref name="kind"/> over the same words can be kept as a
+    /// delta against: the newest such Assessment, or the full copy it is itself a delta of. Null when there is none.
+    /// </summary>
+    internal string? FindDeltaBase(string kind, IReadOnlyList<string> words)
+    {
+        var wanted = words.ToHashSet(StringComparer.Ordinal);
+        var latest = ListRecentBaselineHeaders(kind, DeltaBaseCandidates).FirstOrDefault(header =>
+            header.Subject is AssessmentSubject.Words subject && wanted.SetEquals(subject.Selection.Words));
+        return latest is null ? null : ReadSnapshotOwner(latest.AssessmentId);
+    }
+
+    /// <summary>The full copy an Assessment reads through; null when it cannot be read.</summary>
+    internal string? ReadSnapshotOwner(string assessmentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        try { return ResolveChain(connection, transaction, assessmentId)[0].OwnerAssessmentId; }
+        catch (Exception exception) when (exception is AssessmentExpiredException or InvalidDataException or KeyNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private const int DeltaBaseCandidates = 20;
+
+    /// <summary>The words an Assessment left incomplete, including those it reads through its base.</summary>
+    internal IReadOnlyList<string> ReadIncompleteWords(string assessmentId)
+    {
+        using var connection = _database.OpenConnection();
+        using var transaction = connection.BeginTransaction(deferred: true);
+        return MergeChain(
+            ResolveChain(connection, transaction, assessmentId), null, ordered: true,
+            hop => ReadWordWorkHop(connection, transaction, hop.OwnerAssessmentId),
+            static item => item.Word)
+            .Where(static item => item.Incomplete).Select(static item => item.Word).ToArray();
+    }
+
+    /// <summary>How many words an Assessment reads, which for a delta is more than the rows it stores.</summary>
+    internal static long CountMergedWords(SqliteConnection connection, SqliteTransaction transaction, string assessmentId) =>
+        MergeChain(
+            ResolveChain(connection, transaction, assessmentId), null, ordered: false,
+            hop => ReadWordNamesDirect(connection, transaction, hop.OwnerAssessmentId),
+            static word => word).Count;
 
     private static long CountAssessedWords(SqliteConnection connection, SqliteTransaction transaction, string assessmentId)
     {
@@ -2469,6 +2592,18 @@ public sealed class AssessmentRepository : IAssessmentRepository
         IReadOnlySet<string>? wordForms, SqliteTransaction? transaction, bool requireContiguous,
         WordProjection projection = WordProjection.Full)
     {
+        var words = InOrdinalOrder(
+            StreamWordsDirect(connection, ownerAssessmentId, wordForms, transaction, projection).ToList());
+        if (requireContiguous && words.Where((word, index) => word.OrdinalIndex != index).Any())
+            throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
+        return words;
+    }
+
+    // Stored order, one word at a time.
+    private static IEnumerable<(int OrdinalIndex, AssessedWord Word)> StreamWordsDirect(
+        SqliteConnection connection, string ownerAssessmentId,
+        IReadOnlySet<string>? wordForms, SqliteTransaction? transaction, WordProjection projection)
+    {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = WordReadSql(projection);
@@ -2476,7 +2611,6 @@ public sealed class AssessmentRepository : IAssessmentRepository
         command.Parameters.AddWithValue("$forms", wordForms is null ? DBNull.Value :
             JsonSerializer.Serialize(wordForms));
 
-        var words = new List<(int OrdinalIndex, AssessedWord Word)>();
         long? currentWordId = null;
         int currentOrdinal = 0;
         string currentWord = "";
@@ -2509,12 +2643,12 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 if (currentWordId is not null)
                 {
                     RepositoryReadCounters.RecordDeserialized();
-                    words.Add((currentOrdinal, new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
+                    yield return (currentOrdinal, new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
                     { Morphology = currentMorphology, Correctness = currentCorrectness,
                         ProjectStanding = currentStanding, OccurrenceCount = currentOccurrenceCount,
                         ReadingGrades = currentReadingGrades, AnalysisComparison = currentComparison, MissedApprovedCount = currentMissedApprovedCount,
                         MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
-                        Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf }));
+                        Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
                 }
                 currentWordId = wordId;
                 currentOrdinal = row.Int("OrdinalIndex");
@@ -2565,17 +2699,13 @@ public sealed class AssessmentRepository : IAssessmentRepository
         if (currentWordId is not null)
         {
             RepositoryReadCounters.RecordDeserialized();
-            words.Add((currentOrdinal, new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
+            yield return (currentOrdinal, new AssessedWord(currentWord, currentOutcome, currentAnalyses, currentElapsedMs, currentSignature)
             { Morphology = currentMorphology, Correctness = currentCorrectness,
                 ProjectStanding = currentStanding, OccurrenceCount = currentOccurrenceCount,
                 ReadingGrades = currentReadingGrades, AnalysisComparison = currentComparison, MissedApprovedCount = currentMissedApprovedCount,
                 MissedApproved = currentMissedApproved, IsIncomplete = currentIncomplete,
-                Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf }));
+                Attempts = currentAttempts, ParserWork = currentParserWork, LowercaseOf = currentLowercaseOf });
         }
-        words = InOrdinalOrder(words);
-        if (requireContiguous && words.Where((word, index) => word.OrdinalIndex != index).Any())
-            throw new InvalidDataException("Assessment case ordinals must be contiguous and begin at zero.");
-        return words;
     }
 
     // Ordering by ordinal in SQL would sort every payload as temporary data.
