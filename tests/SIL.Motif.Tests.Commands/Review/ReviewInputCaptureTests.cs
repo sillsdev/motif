@@ -90,13 +90,6 @@ public sealed class ReviewInputCaptureTests
             [Set("a", "reference", Member("one", "cat"))], null, ["cat", "dog"], identities, [], []);
         Assert.Equal(2, captured.Cases.Count);
         Assert.Single(Assert.Single(captured.Cases, item => item.Word == "cat").Memberships);
-        var keys = captured.Cases.ToDictionary(item => item.Word, item => item.CaseKey);
-        var scope = new ReviewWorkScope("scope", "baseline", "assessor", "parser", "counter", "settings", "tokeniser");
-        var work = new ReviewWorkInputs(scope, scope, keys.Values.ToArray(),
-            [new(keys["cat"], true, 100), new(keys["dog"], true, 100)],
-            [new(keys["cat"], true, 140), new(keys["dog"], true, 100)]);
-        Assert.Equal(20, SIL.Motif.Worker.Runtime.Review.ReviewWorkComparison.Compare(work).PercentChange);
-        Assert.False(SIL.Motif.Worker.Runtime.Review.ReviewWorkComparison.IsRedFlag(work));
     }
 
     [Fact]

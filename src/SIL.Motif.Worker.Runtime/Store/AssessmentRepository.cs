@@ -1538,10 +1538,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
             item.Outcome != "memory-capped" && item.IsIncomplete && item.TimedOut);
     }
 
-    internal Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)> ReadWordWorkByPartition(
+    internal Dictionary<(string? WritingSystemId, string Word), ParserWorkSum.Side> ReadWordWorkByPartition(
         IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions)
     {
-        var result = new Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)>();
+        var result = new Dictionary<(string? WritingSystemId, string Word), ParserWorkSum.Side>();
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
         foreach (var (ws, assessmentIds) in partitions)
@@ -1553,9 +1553,12 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 catch (InvalidDataException) { continue; }
                 foreach (var item in words)
                 {
-                    var (word, incomplete, work) = (item.Word, item.IsIncomplete, item.ParserWork);
-                    if (!result.TryGetValue((ws, word), out var held) || (!incomplete && (held.IsIncomplete || work is not null)))
-                        result[(ws, word)] = (incomplete, work);
+                    // Only the work limit counts here: a word stopped for memory did not reach it.
+                    var side = new ParserWorkSum.Side(item.ParserWork, item.Unfinished || item.IsIncomplete,
+                        item.Capped && item.Outcome != "memory-capped");
+                    if (!result.TryGetValue((ws, item.Word), out var held) ||
+                        (!side.Stopped && (held.Stopped || side.Work is not null)))
+                        result[(ws, item.Word)] = side;
                 }
             }
         }

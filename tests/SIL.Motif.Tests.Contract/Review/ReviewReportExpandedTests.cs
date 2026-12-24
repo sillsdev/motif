@@ -80,7 +80,10 @@ public sealed class ReviewReportExpandedTests
             Assert.Equal(type, JsonSerializer.Deserialize<ReviewRow>(json, ReviewJson.Options)!.GetType());
             var invalid = JsonNode.Parse(json)!.AsObject();
             invalid["extra"] = 1;
-            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReviewRow>(invalid.ToJsonString(), ReviewJson.Options));
+            // A word row passes over a member it no longer has, so an older saved report still reads.
+            if (type != typeof(WordRow))
+                Assert.Throws<JsonException>(
+                    () => JsonSerializer.Deserialize<ReviewRow>(invalid.ToJsonString(), ReviewJson.Options));
             AssertSchema(json, "ReviewRow");
         }
     }
@@ -126,7 +129,7 @@ public sealed class ReviewReportExpandedTests
     public void EveryFlagFactsKindRoundTripsStrictly()
     {
         Type[] types = [typeof(NewWordFacts), typeof(ReadingLossFacts), typeof(NegativeFacts),
-            typeof(WorkChange), typeof(NewFindingFacts)];
+            typeof(ParserWorkChange), typeof(NewFindingFacts)];
         foreach (var type in types)
         {
             var facts = (FlagFacts)Create(type);
@@ -181,10 +184,10 @@ public sealed class ReviewReportExpandedTests
         var expected = new Dictionary<string, string>
         {
             ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections build heldWaivedWords openWords openWaivedWords declaredOpenButRead expectedCappedWords",
-            ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork warnings parsimony effects sectionCounts gains ruleAttempts",
+            ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
-            ["WorkChange"] = "kind percentChange wordCount scopeDigest comparison reasonCodes",
-            ["WordRow"] = "rowKind caseKey wordKey word writingSystemId before after flagIds causes setIds membershipsTotal expectationsTotal work attribution links samplePositions samplePositionsTotal otherCases",
+            ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut largestIncreases",
+            ["WordRow"] = "rowKind caseKey wordKey word writingSystemId before after flagIds causes setIds membershipsTotal expectationsTotal attribution links samplePositions samplePositionsTotal otherCases",
             ["WordCase"] = "caseKey before after flagIds setIds links",
             ["TokenRow"] = "rowKind caseId wordKey occurrenceId weight sourceLocator before after links",
             ["CellRow"] = "rowKind setId cellId lexemeId features variantCount before after links",
@@ -323,8 +326,8 @@ public sealed class ReviewReportExpandedTests
             return Array.CreateInstance(type.GetGenericArguments()[0], 0);
         if (type == typeof(ReadTarget)) return new ReadTarget(TargetKind.Resource, "test", "motif://test", null, null);
         if (type == typeof(EvidencePin)) return Create(typeof(SetEvidencePin));
-        if (type == typeof(FlagFacts)) return new WorkChange(null, 0, "test", WorkComparison.NotComparable, []);
-        if (type == typeof(WorkChange)) return new WorkChange(null, 0, "test", WorkComparison.NotComparable, []);
+        if (type == typeof(FlagFacts)) return new ParserWorkChange();
+        if (type == typeof(ParserWorkChange)) return new ParserWorkChange();
         if (type == typeof(ReadingRow)) return new ReadingRow("test", Side.Before, IdentityState.Exact, [], true, [], []);
         var constructor = type.GetConstructors().Single();
         return constructor.Invoke(constructor.GetParameters().Select(p =>

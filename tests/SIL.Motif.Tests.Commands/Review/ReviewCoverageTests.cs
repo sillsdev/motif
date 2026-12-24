@@ -173,8 +173,7 @@ public sealed class ReviewCoverageTests
     [Fact]
     public void WorkAndFindingFlagsUseTheirOwnCompleteComparisons()
     {
-        var scope = new ReviewWorkScope("scope", "baseline", "assessor", "hash", "counter", "settings", "tokenizer");
-        var work = new ReviewWorkInputs(scope, scope, ["word"], [new("word", true, 100)], [new("word", true, 121)]);
+        var work = new ParserWorkChange { WordsCompared = 1, WorkBefore = 100, WorkAfter = 121, Ratio = 1.21 };
         var warning = new ReviewDiagnostic(null, "check", "code", ["subject"], [], "warning");
         var findings = new ReviewFindingInputs([], [warning], [], []);
         var accumulator = new ReviewSummaryAccumulator();
@@ -182,7 +181,7 @@ public sealed class ReviewCoverageTests
         accumulator.SetFindings(findings);
         var snapshot = accumulator.Snapshot();
         Assert.Equal([ReviewFlagId.ParserWorkIncrease, ReviewFlagId.NewWarningsOrParsimony], snapshot.Flags);
-        Assert.Equal(21, snapshot.ParserWork!.PercentChange);
+        Assert.Same(work, snapshot.ParserWork);
         Assert.Single(snapshot.Findings!.AddedWarnings);
     }
 

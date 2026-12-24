@@ -87,23 +87,6 @@ public sealed record ReviewCaseSideFacts(
     public static ReviewCaseSideFacts NotMeasured { get; } = new(global::SIL.Motif.Contract.Review.Completion.NotMeasured, null, [], [], [], []);
 }
 
-/// <summary>One checkpoint's exact parser and scope identity for a work comparison.</summary>
-public sealed record ReviewWorkScope(
-    string ScopeDigest, string BaselineTokenDigest, string Assessor, string? ParserDigest,
-    string? CounterSemantics, string SettingsDigest, string TokeniserDigest)
-{
-    /// <summary>The per-word parser work limit the side ran under; null when unbounded or the partitions differ.</summary>
-    public long? WorkCap { get; init; }
-}
-
-/// <summary>One case's internal work evidence; counters are never a report output field.</summary>
-public sealed record ReviewWorkCase(string CaseKey, bool Complete, long? Work);
-
-/// <summary>Both scope pins and counters selected for a same-scope comparison.</summary>
-public sealed record ReviewWorkInputs(
-    ReviewWorkScope BeforeScope, ReviewWorkScope AfterScope, IReadOnlyList<string> RequiredCases,
-    IReadOnlyList<ReviewWorkCase> Before, IReadOnlyList<ReviewWorkCase> After);
-
 /// <summary>One stable diagnostic identity and its warning-level state.</summary>
 public sealed record ReviewDiagnostic(
     string? ProducerId, string Origin, string Code, IReadOnlyList<string>? SubjectIds,

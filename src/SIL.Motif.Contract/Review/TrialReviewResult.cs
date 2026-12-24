@@ -71,7 +71,7 @@ public sealed class FlagFactsConverter : JsonConverter<FlagFacts>
             "word-failures" => JsonSerializer.Deserialize<NewWordFacts>(doc.RootElement, options)!,
             "reading-loss" => JsonSerializer.Deserialize<ReadingLossFacts>(doc.RootElement, options)!,
             "negative-accepted" => JsonSerializer.Deserialize<NegativeFacts>(doc.RootElement, options)!,
-            "parser-work" => JsonSerializer.Deserialize<WorkChange>(doc.RootElement, options)!,
+            "parser-work" => JsonSerializer.Deserialize<ParserWorkChange>(doc.RootElement, options)!,
             "new-findings" => JsonSerializer.Deserialize<NewFindingFacts>(doc.RootElement, options)!,
             _ => throw new JsonException("Unknown review discriminator."),
         };
@@ -84,7 +84,7 @@ public sealed class FlagFactsConverter : JsonConverter<FlagFacts>
             case NewWordFacts item: JsonSerializer.Serialize(writer, item, options); break;
             case ReadingLossFacts item: JsonSerializer.Serialize(writer, item, options); break;
             case NegativeFacts item: JsonSerializer.Serialize(writer, item, options); break;
-            case WorkChange item: JsonSerializer.Serialize(writer, item, options); break;
+            case ParserWorkChange item: JsonSerializer.Serialize(writer, item, options); break;
             case NewFindingFacts item: JsonSerializer.Serialize(writer, item, options); break;
             default: throw new JsonException("Unknown review variant.");
         }

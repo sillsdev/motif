@@ -299,7 +299,6 @@ public sealed class TrialReviewCommandsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("parser-work")]
     [InlineData("sampled-tokens")]
     [InlineData("paradigm-cells")]
     [InlineData("effects")]
@@ -449,25 +448,12 @@ public sealed class TrialReviewCommandsTests : IDisposable
     }
 
     [Fact]
-    public async Task FailureWorkGroupsRankChangesAndShareTheSampleBudget()
+    public async Task FailureGroupsShareTheSampleBudget()
     {
         var ledger = CreateInterrupted();
         var repository = new ReviewReportRepository(_database);
         var original = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(Job), ledger);
         var summary = repository.ReadManifest(original)!.Summary;
-        var scopeWork = new WorkChange(21, 6, "scope", WorkComparison.Comparable, []);
-        var flag = new FlagFact(ReviewFlagId.ParserWorkIncrease, "Work increase", 6, null,
-            EvidenceState.Complete, ["parser-work"], [], scopeWork);
-        summary = summary with { Summary = summary.Summary with { Flags = [flag], ParserWork = scopeWork } };
-        var template = repository.ReadWord("project", original, "case", 1).Row;
-        var changes = new double?[] { 21, 21, 21, 21, 21, 100, -50, -10, 0, null };
-        var workRows = changes.Select((change, i) =>
-        {
-            var work = change is null ? new WorkChange(null, 1, "scope", WorkComparison.NotComparable, ["missing"]) :
-                new WorkChange(change, 1, "scope", WorkComparison.Comparable, []);
-            var outcome = change switch { > 0 => "work-increase", < 0 => "work-decrease", 0 => "work-unchanged", _ => "work-unavailable" };
-            return new ReviewSectionItem("parser-work", template with { CaseKey = "work" + i, Word = "word" + i, Work = work }, Outcome: outcome);
-        }).ToArray();
         var cases = Enumerable.Range(0, 30).Select(i =>
         {
             var group = i / 5;
@@ -484,30 +470,12 @@ public sealed class TrialReviewCommandsTests : IDisposable
         {
             foreach (var item in cases) { yield return item; await Task.Yield(); }
         }
-        async IAsyncEnumerable<ReviewSectionItem> Sections()
-        {
-            foreach (var item in workRows) { yield return item; await Task.Yield(); }
-        }
         var id = await repository.PublishAsync(new ReviewReportPublication("project", _proposal.Value, Job,
-            "sha256:mixed-work", summary, [], 5_000_000) { AvailableSections = ["parser-work"], SectionItems = Sections() }, Cases());
+            "sha256:shared-budget", summary, [], 5_000_000), Cases());
         ReportView Read(string? section) => Assert.IsType<AvailableTrialResult>(new TrialReviewCommands(_database).Read(
             new ReviewReadRequest("project", _proposal.Value, ReportId: id.Value, Detail: DetailLevel.Failures, Section: section)).Value).Report;
-        var explicitReport = Read("parser-work");
-        var groups = Assert.Single(explicitReport.Sections).Groups;
-        var increases = Assert.Single(groups, group => group.Cause == "work-increase");
-        Assert.Equal(6, increases.Count);
-        Assert.Equal(100, Assert.IsType<SIL.Motif.Contract.Review.WordRow>(increases.Samples[0]).Work.PercentChange);
-        var decreases = Assert.Single(groups, group => group.Cause == "work-decrease");
-        Assert.Equal(-50, Assert.IsType<SIL.Motif.Contract.Review.WordRow>(decreases.Samples[0]).Work.PercentChange);
-        Assert.Single(groups, group => group.Cause == "work-unavailable");
-        Assert.DoesNotContain(groups, group => group.Cause == "work-unchanged");
         var defaults = Read(null);
         Assert.Equal(30, defaults.Sections.Sum(section => section.Groups.Sum(group => group.Samples.Count)));
-        var omitted = Assert.Single(Assert.Single(defaults.Sections, section => section.Id == "parser-work").Groups);
-        Assert.Equal(6, omitted.Count);
-        Assert.Equal(6, omitted.Remaining);
-        Assert.Empty(omitted.Samples);
-        Assert.Equal("motif_proposal_trial", omitted.Link.Tool);
     }
 
     [Fact]

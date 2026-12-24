@@ -482,21 +482,20 @@ public static class CheckCommand
             else neverUnknown.Add(new CheckUnknown(form, "after", now.Unknown));
         }
 
-        long workBefore = 0, workAfter = 0;
-        var compared = 0;
-        foreach (var form in casing.Expand(words).Words)
-            if (before.GetValueOrDefault(form)?.Work is { } first && after.GetValueOrDefault(form)?.Work is { } second)
-            {
-                workBefore += first;
-                workAfter += second;
-                compared++;
-            }
+        // A Trial's sum, so the two never differ for the same words.
+        ParserWorkSum.Side? SideOf(IReadOnlyDictionary<string, Answer> side, string form) =>
+            side.GetValueOrDefault(form) is not { } answer ? null : new ParserWorkSum.Side(answer.Work,
+                answer.Unknown is "capped" or "timed-out" || answer.Evidence is { } evidence &&
+                !ReviewCaseClassifier.InventoryRejected(evidence, form) &&
+                !ReviewCaseClassifier.Observe(evidence, form).Complete);
+        var sum = ParserWorkSum.Of(casing.Expand(words).Words
+            .Select(form => (form, SideOf(before, form), SideOf(after, form))));
 
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
                 .ToArray(),
-            new CheckParserWork(workBefore, workAfter, compared), 0, null)
+            new CheckParserWork(sum.WorkBefore, sum.WorkAfter, sum.WordsCompared), 0, null)
         {
             StoppedParsing = Rows(stoppedRows),
             LostApproved = Rows(lostApproved),

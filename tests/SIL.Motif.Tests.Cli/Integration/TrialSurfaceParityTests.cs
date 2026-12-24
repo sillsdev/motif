@@ -74,6 +74,17 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
             Assert.EndsWith(before["reason"]!.GetValue<string>(), reason, StringComparison.Ordinal);
             now["reason"] = before["reason"]!.DeepClone();
         }
+        // Parser work has new fields, no section of its own, and another limitation text.
+        foreach (var report in new[] { oldReport["report"]!, reportLine["report"]! })
+        {
+            report["summary"]!.AsObject().Remove("parserWork");
+            var sections = report["summary"]!["sectionCounts"]!.AsArray();
+            foreach (var section in sections.Where(item => item!["section"]!.GetValue<string>() == "parser-work").ToArray())
+                sections.Remove(section);
+            var limitations = report["limitations"]!.AsArray();
+            foreach (var work in limitations.Where(item => item!["code"]!.GetValue<string>() == "work-unavailable").ToArray())
+                limitations.Remove(work);
+        }
         Assert.Empty(Differences(Mask(oldReport), Mask(reportLine)));
 
         var oldWords = JsonNode.Parse(Golden("plain", "export-page"))!["page"]!["words"];

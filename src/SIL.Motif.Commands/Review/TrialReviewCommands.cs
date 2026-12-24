@@ -331,43 +331,6 @@ public sealed class TrialReviewCommands(MotifDatabase database, string? parserPa
                 [new ReadTarget(TargetKind.Tool, label, null, "motif_proposal_trial",
                     new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId))]));
         }
-        if (selected == "parser-work" || selected is null &&
-            report.Summary.Flags.Any(flag => flag.Id == ReviewFlagId.ParserWorkIncrease))
-        {
-            const string id = "parser-work";
-            var limitations = report.Limitations.Where(item => item.SectionIds.Contains(id)).ToList();
-            var causes = new List<CauseGroup>();
-            long? total = null;
-            var outcomes = selected is null ? new[] { "work-increase" } :
-                new[] { "work-increase", "work-decrease", "work-unavailable" };
-            try
-            {
-                foreach (var outcome in outcomes)
-                {
-                    var page = repository.ReadPage(new ReviewPageRequest(report.Pins.ProjectKey,
-                        new ReviewReportId(report.ReportId), id, Set: set, Outcome: outcome,
-                        Limit: Math.Max(1, Math.Min(5, remaining))));
-                    total = page.TotalInSection;
-                    if (page.TotalMatching == 0) continue;
-                    var samples = page.Items.Take(remaining).ToArray();
-                    remaining -= samples.Length;
-                    var target = new ReadTarget(TargetKind.Tool, outcome, null, "motif_proposal_trial",
-                        new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
-                    causes.Add(new CauseGroup(outcome, page.TotalMatching, page.Unit, samples,
-                        page.TotalMatching is null ? null : page.TotalMatching - samples.Length, target));
-                }
-                var full = new ReadTarget(TargetKind.Tool, "Parser work", null, "motif_proposal_trial",
-                    new ReadArguments(ProposalId: report.Pins.ProposalId, ReportId: report.ReportId));
-                sections.Add(new SectionView(id, "Parser work", "Stored Trial evidence", report.Pins.EvidenceManifestDigest,
-                    new SectionCounts("rows", total, null, null), causes, limitations, [full]));
-            }
-            catch (ReviewDetailUnavailableException)
-            {
-                limitations.Add(new Limitation("section-unavailable", [id], "This section was not retained.", []));
-                sections.Add(new SectionView(id, "Parser work", "Stored Trial evidence", report.Pins.EvidenceManifestDigest,
-                    new SectionCounts("rows", null, null, null), [], limitations, []));
-            }
-        }
         foreach (var (id, label) in new[] { ("effects", "Changes to the project"), ("evidence", "What was measured") }
             .Where(item => selected == item.Item1))
         {

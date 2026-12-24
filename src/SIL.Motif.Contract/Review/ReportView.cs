@@ -25,13 +25,6 @@ public enum EvidenceState
     [JsonStringEnumMemberName("not-configured")] NotConfigured,
 }
 
-[JsonConverter(typeof(StrictStringEnumConverter<WorkComparison>))]
-public enum WorkComparison
-{
-    [JsonStringEnumMemberName("comparable")] Comparable,
-    [JsonStringEnumMemberName("not-comparable")] NotComparable,
-}
-
 [JsonConverter(typeof(StrictStringEnumConverter<DetailLevel>))]
 public enum DetailLevel
 {
@@ -563,7 +556,7 @@ public sealed record ReviewSummary(
     [property: JsonRequired] CoverageSummary ParadigmCells,
     [property: JsonRequired] IReadOnlyList<ControlSummary> Controls,
     [property: JsonRequired] NegativeSummary Negatives,
-    [property: JsonRequired] WorkChange ParserWork,
+    [property: JsonRequired] ParserWorkChange ParserWork,
     [property: JsonRequired] WarningSummary Warnings,
     [property: JsonRequired] IReadOnlyList<ParsimonySummary> Parsimony,
     [property: JsonRequired] EffectsSummary Effects,
@@ -870,7 +863,7 @@ public sealed record FlagFact(
             (Id == ReviewFlagId.NewWordFailures && Facts is not NewWordFacts) ||
             (Id == ReviewFlagId.ConfirmedReadingsLost && Facts is not ReadingLossFacts) ||
             (Id == ReviewFlagId.KnownNonwordsNowAccepted && Facts is not NegativeFacts) ||
-            (Id == ReviewFlagId.ParserWorkIncrease && Facts is not WorkChange) ||
+            (Id == ReviewFlagId.ParserWorkIncrease && Facts is not ParserWorkChange) ||
             (Id == ReviewFlagId.NewWarningsOrParsimony && Facts is not NewFindingFacts))
             throw new JsonException("Invalid FlagFact.");
     }
@@ -947,33 +940,73 @@ public sealed record NegativeFacts(
     }
 }
 
-/// <summary>Percent change over the same scope, or a reason the comparison is unavailable.</summary>
+/// <summary>A word the parser worked harder on after the change.</summary>
+/// <param name="Word">The word.</param>
+/// <param name="Before">Its parser work before.</param>
+/// <param name="After">Its parser work after.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record WorkChange(
-    [property: JsonRequired]
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] double? PercentChange,
-    [property: JsonRequired] long WordCount,
-    [property: JsonRequired] string ScopeDigest,
-    [property: JsonRequired] WorkComparison Comparison,
-    [property: JsonRequired] IReadOnlyList<string> ReasonCodes) : FlagFacts, IJsonOnDeserialized, IJsonOnSerializing
+public sealed record ParserWorkWord(
+    [property: JsonRequired] string Word, [property: JsonRequired] long Before, [property: JsonRequired] long After);
+
+/// <summary>The words a parser work sum leaves out, each counted once under why.</summary>
+/// <param name="Stopped">The search stopped before it finished on either side, so its work is not its cost.</param>
+/// <param name="NoBaseline">The before side did not parse the word.</param>
+/// <param name="NotMeasured">The after side did not parse the word.</param>
+/// <param name="NoCount">A side recorded no parser work for the word.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record ParserWorkLeftOut(
+    [property: JsonRequired] int Stopped, [property: JsonRequired] int NoBaseline,
+    [property: JsonRequired] int NotMeasured, [property: JsonRequired] int NoCount)
 {
+    /// <summary>Every word left out.</summary>
+    [JsonIgnore]
+    public int Total => Stopped + NoBaseline + NotMeasured + NoCount;
+}
+
+/// <summary>
+/// Parser work before and after over the words whose search finished on both sides. A report saved before these fields
+/// reads with no word compared.
+/// </summary>
+// An older report's fields are passed over, so the rest of it stays readable.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
+public sealed record ParserWorkChange : FlagFacts
+{
+    /// <summary>The ratio of after to before past which <see cref="OverLimit"/> is true. It holds nothing.</summary>
+    public const double Limit = 1.5;
+
+    /// <summary>The most words <see cref="LargestIncreases"/> names.</summary>
+    public const int ListedWords = 5;
+
+    /// <summary>The discriminator of these facts.</summary>
     [JsonRequired]
     public string Kind { get; init; } = "parser-work";
 
-    void IJsonOnDeserialized.OnDeserialized() => Validate();
-    void IJsonOnSerializing.OnSerializing() => Validate();
+    /// <summary>The words summed.</summary>
+    public int WordsCompared { get; init; }
 
-    private void Validate()
-    {
-        if ((PercentChange is double percentChangeValue && !double.IsFinite(percentChangeValue)) ||
-            WordCount is < 0 or > 9007199254740991L ||
-            ScopeDigest is null ||
-            ReasonCodes is null ||
-            ReasonCodes.Any(item => item is null) ||
-            Kind != "parser-work" ||
-            (Comparison == WorkComparison.Comparable) != PercentChange.HasValue)
-            throw new JsonException("Invalid WorkChange.");
-    }
+    /// <summary>How many of them took more work.</summary>
+    public int WordsWithIncrease { get; init; }
+
+    /// <summary>The before work over the words compared.</summary>
+    public long WorkBefore { get; init; }
+
+    /// <summary>The after work over the same words.</summary>
+    public long WorkAfter { get; init; }
+
+    /// <summary>After divided by before, such as 1.72; null when there is no before work to divide by.</summary>
+    public double? Ratio { get; init; }
+
+    /// <summary>The ratio a limit would be judged by.</summary>
+    public double LimitRatio { get; init; } = Limit;
+
+    /// <summary>Whether a limit of <see cref="LimitRatio"/> would have been passed; null with no ratio.</summary>
+    public bool? OverLimit { get; init; }
+
+    /// <summary>The words not summed.</summary>
+    public ParserWorkLeftOut LeftOut { get; init; } = new(0, 0, 0, 0);
+
+    /// <summary>The compared words whose work rose most.</summary>
+    public IReadOnlyList<ParserWorkWord> LargestIncreases { get; init; } = [];
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

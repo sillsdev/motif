@@ -94,9 +94,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     .Distinct(StringComparer.Ordinal).ToArray()));
         var afterAssessmentIds = AfterAssessments(job.ResultJson).Distinct(StringComparer.Ordinal).ToArray();
         var isDeltaIndexed = afterAssessmentIds.Length > 0;
-        var work = TrialReviewWork.Read(_database, input, job.ResultJson, inputs, baseline, ledger);
-        if (work is not null) accumulator.SetWork(work);
-        var wordWorkRows = work is null || isDeltaIndexed ? null : WordWorkRows(inputs, before, after, work);
         var overlappingLosses = new HashSet<(string Word, string Reading)>();
         var negativeSets = new HashSet<string>(StringComparer.Ordinal);
         var reports = new ReviewReportRepository(_database);
@@ -156,6 +153,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, beforeIdsArr);
         var (_, partitionsAfter) = TrialReviewEvidence.ResolvePartitions(completion?.ReviewAfter,
             static p => p.WritingSystemId, static p => (IReadOnlyList<string>)p.AssessmentIds, afterIdsArr);
+        var workPairs = ParserWorkSum.Pair(repository, partitionsBefore, partitionsAfter,
+            inputs.Cases.Select(item => (item.WritingSystemId, item.Word)));
+        var work = ParserWorkSum.Of(workPairs.Select(pair => (pair.Key.Word, pair.Value.Before, pair.Value.After)));
+        accumulator.SetWork(work);
         var beforeLower = repository.ReadLowercaseMappingsByPartition(partitionsBefore);
         var afterLower = repository.ReadLowercaseMappingsByPartition(partitionsAfter);
 
@@ -345,12 +346,11 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             job.JobId, baseline, new CandidatePin(job.JobId, ledger.CandidateFileDigest, null), dryRun?.Pin, checkpoints, inputs.Sets.Count,
             Digest(inputs.Sets), Digest(inputs.Cases.Select(item => item.Assertions)), new WarningCheckPins(null, null),
             parsimony?.Pins ?? [], inputs.EvidenceManifestDigest, algorithm);
+        var parseCost = ParseCostBuilder.Build(work, workPairs,
+            ParserWorkSum.WorkCap(repository, partitionsBefore), ParserWorkSum.WorkCap(repository, partitionsAfter));
         var summary = BuildSummary(facts, inputs, ledger, overlappingLosses.Count, negativeSets.Order(StringComparer.Ordinal).ToArray(), hasWarnings)
             with { Gains = BuildGains(facts, inputs, proposal.Operations, unmeasuredCases), RuleAttempts = BuildRuleAttempts(inputs, proposal.Operations, new HypothesisRuleAttemptLedger(new HypothesisRepository(_database))), GdrSync = ClaimsTouched(ledger, changedWords, proposal.ProposalId.Value), ShadowedAlternates = ledger.ShadowedAlternates,
-                ParseCost = work is null ? null : ParseCostBuilder.Build(inputs, before, after, work) };
-        summary = summary with { SectionCounts = summary.SectionCounts.Select(section => section.Section == "parser-work"
-            ? new SectionCount("parser-work", work is null ? null : work.RequiredCases.Count, "rows",
-                work is null ? null : work.RequiredCases.Count) : section).ToArray() };
+                ParseCost = parseCost.PairedWords == 0 && parseCost.Rows.Count == 0 ? null : parseCost };
         if (dryRun is not null) summary = summary with { Effects = new EffectsSummary(dryRun.Value.Count, true) };
         var (parsedWaivers, waiverError) = CompetingParse.ParseWaivers(
             [.. input.ExpectedGoldDoubled ?? [], .. LaterDeclarations.Lines(later, TrialDeclarationKinds.GoldDoubled)]);
@@ -375,8 +375,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
         if (inputs.OmittedSetIds.Count > 0)
             limitations.Add(new Limitation("sets-omitted", ["evidence"], "Some configured review sets were omitted.", inputs.OmittedSetIds));
-        if (facts.ParserWork is not { Comparison: WorkComparison.Comparable })
-            limitations.Add(new Limitation("work-unavailable", ["parser-work"], "Comparable parser work is unavailable.", []));
+        if (work.WordsCompared == 0)
+            limitations.Add(new Limitation("work-unavailable", ["wordforms"],
+                "No word finished its search before and after, so parser work is not compared.", []));
         if (!hasWarnings)
             limitations.Add(new Limitation("warnings-unavailable", ["warnings"], "Paired warning evidence is unavailable.", []));
         if (parsimony is null)
@@ -385,8 +386,9 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations.Add(new Limitation("effects-detail-unavailable", ["effects"], "The Dry Run effect rows are not retained in this report.", []));
         summary = summary with { Incomplete = summary.Incomplete with { EvidenceGapCount = limitations.Count } };
         var evidence = Enum.GetValues<ReviewFlagId>().Select(id => new FlagEvidence(id,
-            id == ReviewFlagId.NewWarningsOrParsimony && parsimony is null && !hasWarnings || id == ReviewFlagId.ParserWorkIncrease &&
-                facts.ParserWork is not { Comparison: WorkComparison.Comparable } ? EvidenceState.Unavailable :
+            id == ReviewFlagId.NewWarningsOrParsimony && parsimony is null && !hasWarnings ||
+                id == ReviewFlagId.ParserWorkIncrease && work.WordsCompared == 0 ? EvidenceState.Unavailable :
+            id == ReviewFlagId.ParserWorkIncrease && work.LeftOut.Total > 0 ? EvidenceState.Partial :
             id == ReviewFlagId.KnownNonwordsNowAccepted && !inputs.Sets.Any(set => set.Role == "negative") ? EvidenceState.NotConfigured :
             id == ReviewFlagId.NewWarningsOrParsimony && (parsimony is null || !hasWarnings ||
                 (facts.Findings?.Limitations.Count ?? 0) > 0) ? EvidenceState.Partial :
@@ -447,20 +449,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                 UnjudgedOpenWords = [.. unjudgedOpen],
                 PolicyReason = DeclaredTrialGateEvaluation.Reason(inputs, summary, requiredIncomplete, unmeasuredForms, accepted,
                     provingSets, parsimony) }) };
-        var workEstimateCount = 0;
-        if (work is not null && !isDeltaIndexed)
-        {
-            var oldWorkByKey = work.Before.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
-            var newWorkByKey = work.After.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
-            foreach (var key in work.RequiredCases)
-            {
-                if (!oldWorkByKey.TryGetValue(key, out var oldWork) || !newWorkByKey.TryGetValue(key, out var newWork) ||
-                    !oldWork.Complete || !newWork.Complete || oldWork.Work != newWork.Work)
-                    workEstimateCount++;
-            }
-        }
         // Estimate strictly from the sparse rows persisted to SQLite, never the discarded full in-memory ledger.
-        var estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 2_000L + (long)workEstimateCount * 2_000L);
+        var estimate = checked(10_000L + materialEstimateBytes + (long)inputs.Sets.Count * 2_000L);
         var references = (input.BaselineAssessmentIds ?? []).Concat(input.ReviewBaselines?.SelectMany(part => part.AssessmentIds) ?? [])
             .Concat(AfterAssessments(job.ResultJson)).Concat(["sha256:" + reference.Sha256])
             .Concat(input.ReviewBeforePartial is { } partial ? ["review-before:" + partial] : [])
@@ -571,7 +561,6 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var warningRows = hasWarnings ? WarningRows(ledger.BeforeWarnings!, ledger.AfterWarnings!) : null;
         estimate = checked(estimate + (long)((warningRows?.Count ?? 0) + (parsimony?.Rows.Count ?? 0)) * 2_200L);
         var sections = new List<string> { "evidence" };
-        if (work is not null) sections.Add("parser-work");
         if (warningRows is not null) sections.Add("warnings");
         if (parsimony is not null) sections.Add("parsimony");
         var publication = new ReviewReportPublication(inputs.ProjectKey, inputs.ProposalId, job.JobId, digest, report, references, estimate)
@@ -580,45 +569,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             IsDeltaIndexed = isDeltaIndexed,
             ExplicitCaseKeys = explicitCaseKeys,
             Provenance = provenance,
-            SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? [])
-                .Concat(wordWorkRows ?? []), ct) };
+            SectionItems = Sections(SetRows(inputs).Concat(warningRows ?? []).Concat(parsimony?.Rows ?? []), ct) };
         BeforeStoringForTests.Value?.Invoke();
         var id = await new ReviewReportRepository(_database).PublishAsync(publication,
             Cases(inputs, before, after, retargets, WithTwins, ct), ct).ConfigureAwait(false);
         TrialScratchRetention.TrySweepReviewInputs(_database);
         return id;
-    }
-
-    internal static IEnumerable<ReviewSectionItem> WordWorkRows(FrozenReviewInputs inputs,
-        IReadOnlyDictionary<string, TrialReviewObservation> before, IReadOnlyDictionary<string, TrialReviewObservation> after,
-        ReviewWorkInputs work)
-    {
-        var cases = inputs.Cases.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
-        var old = work.Before.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
-        var current = work.After.ToDictionary(item => item.CaseKey, StringComparer.Ordinal);
-        WordSide Side(TrialReviewObservation? observation) => new(observation?.Completion ?? Completion.NotMeasured,
-            observation?.StopReasons ?? [], observation?.Morphology?.Analyses.Count, null, null, null, null, null, null, null, null);
-        var requests = inputs.Cases.ToLookup(item => (item.WritingSystemId, item.Word));
-        foreach (var key in work.RequiredCases)
-        {
-            var item = cases[key];
-            var matchingCases = requests[(item.WritingSystemId, item.Word)];
-            var memberships = matchingCases.SelectMany(candidate => candidate.Memberships).ToArray();
-            before.TryGetValue(key, out var b);
-            after.TryGetValue(key, out var a);
-            var comparison = ReviewWorkComparison.Compare(work with { RequiredCases = [key],
-                Before = old.TryGetValue(key, out var one) ? [one] : [],
-                After = current.TryGetValue(key, out var two) ? [two] : [] });
-            var row = new ReviewWordRow(key, item.WordKey, item.Word, item.WritingSystemId, Side(b), Side(a), [], [],
-                memberships.Select(member => member.SetId).Distinct(StringComparer.Ordinal).ToArray(),
-                memberships.Length, matchingCases.Sum(candidate => candidate.Assertions.Count), comparison, Attribution.NotAttributed,
-                [new ReadTarget(TargetKind.Tool, "Word detail", null, "motif_proposal_trial",
-                    new ReadArguments(ProposalId: inputs.ProposalId))]);
-            yield return new ReviewSectionItem("parser-work", row,
-                Outcome: comparison.PercentChange switch { > 0 => "work-increase", < 0 => "work-decrease",
-                    0 => "work-unchanged", _ => "work-unavailable" },
-                Changed: comparison.PercentChange is not null and not 0);
-        }
     }
 
     private static (DryRunPin Pin, int Count)? ReadDryRun(string job, string? json, string intent)
@@ -868,7 +824,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     private static ReviewSummary BuildSummary(ReviewAccumulatedFacts facts, FrozenReviewInputs inputs, TrialReviewLedger ledger,
         long overlappingLosses, IReadOnlyList<string> negativeSets, bool hasWarnings)
     {
-        var work = facts.ParserWork ?? new WorkChange(null, inputs.Cases.Count, inputs.ScopeDigest, WorkComparison.NotComparable, ["work-unavailable"]);
+        var work = facts.ParserWork ?? new ParserWorkChange();
         var flags = new List<FlagFact>();
         var state = facts.IncompleteCases > 0 ? EvidenceState.Partial : EvidenceState.Complete;
         if (facts.NewWordFailureWords > 0)
@@ -884,7 +840,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     facts.NewlyAcceptedNegativeMemberships, negativeSets)));
         if (facts.Flags.Contains(ReviewFlagId.ParserWorkIncrease))
             flags.Add(new(ReviewFlagId.ParserWorkIncrease, "Parser work increased", null, null, EvidenceState.Complete,
-                ["parser-work"], [], work));
+                [], [], work));
         if (facts.Findings is { } findingDelta && (findingDelta.AddedWarnings.Count > 0 ||
             findingDelta.Measures.Any(measure => measure.Limitation is null && measure.Added.Count > 0)))
             flags.Add(new(ReviewFlagId.NewWarningsOrParsimony, "New warnings or Parsimony findings", null, null,

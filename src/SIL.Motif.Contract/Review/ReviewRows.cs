@@ -15,7 +15,8 @@ public sealed record WordCase(
     [property: JsonRequired] IReadOnlyList<string> SetIds,
     [property: JsonRequired] IReadOnlyList<ReadTarget> Links);
 
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+// A row stored before the parser work figure moved to the summary still carries it, and is read without it.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Skip)]
 public sealed record WordRow(
     [property: JsonRequired] string CaseKey,
     [property: JsonRequired] string WordKey,
@@ -29,7 +30,6 @@ public sealed record WordRow(
     [property: JsonRequired] IReadOnlyList<string> SetIds,
     [property: JsonRequired] long MembershipsTotal,
     [property: JsonRequired] long ExpectationsTotal,
-    [property: JsonRequired] WorkChange Work,
     [property: JsonRequired] Attribution Attribution,
     [property: JsonRequired] IReadOnlyList<ReadTarget> Links) : ReviewRow, IJsonOnDeserialized, IJsonOnSerializing
 {
@@ -72,7 +72,6 @@ public sealed record WordRow(
                 SamplePositions.Count > SamplePositionsTotal) ||
             MembershipsTotal is < 0 or > 9007199254740991L ||
             ExpectationsTotal is < 0 or > 9007199254740991L ||
-            Work is null ||
             Links is null ||
             Links.Any(item => item is null) ||
             RowKind != "word")

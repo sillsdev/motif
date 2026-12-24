@@ -116,7 +116,7 @@ public sealed class AssessmentDeltaParityTests : IDisposable
             ((AssessmentSubject.Words)record.Subject).Selection,
             Totals = _repository.ReadNewestParserTotals(record.Kind).ToString(),
             Work = _repository.ReadWordWorkByPartition([(null, [id])]).OrderBy(item => item.Key.Word, StringComparer.Ordinal)
-                .Select(item => new { item.Key.Word, item.Value.IsIncomplete, item.Value.ParserWork }),
+                .Select(item => new { item.Key.Word, item.Value.Stopped, item.Value.Work }),
             reuse.Count,
             reuse.AnyIncomplete,
             Complete = reuse.CompleteWords?.Order(StringComparer.Ordinal),

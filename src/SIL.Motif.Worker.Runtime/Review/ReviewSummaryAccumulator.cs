@@ -39,8 +39,7 @@ public sealed class ReviewSummaryAccumulator
     private bool _approvedIdentityIncomplete;
     private bool _negativeContextUnavailable;
     private bool _readingIdentityUnavailable;
-    private WorkChange? _parserWork;
-    private bool _workFlag;
+    private ParserWorkChange? _parserWork;
     private ReviewFindingDelta? _findings;
 
     /// <summary>Starts an accumulator with the named sets captured for the Trial.</summary>
@@ -52,12 +51,8 @@ public sealed class ReviewSummaryAccumulator
         foreach (var set in sets) _sets.Add((set.Id, set.Role));
     }
 
-    /// <summary>Sets the same-scope work evidence and its exact threshold result.</summary>
-    public void SetWork(ReviewWorkInputs inputs)
-    {
-        _parserWork = ReviewWorkComparison.Compare(inputs);
-        _workFlag = ReviewWorkComparison.IsRedFlag(inputs);
-    }
+    /// <summary>Sets the parser work sum.</summary>
+    public void SetWork(ParserWorkChange work) => _parserWork = work;
 
     /// <summary>Sets the independent warning and Parsimony comparison.</summary>
     public void SetFindings(ReviewFindingInputs inputs) => SetFindings(ReviewFindingComparison.Compare(inputs));
@@ -230,8 +225,6 @@ public sealed class ReviewSummaryAccumulator
                 new("paradigm-cells", _cells.Count, "cells", null),
                 new("controls", _controls.Count, "memberships", null),
                 new("negative-controls", _negativeCases.Count, "memberships", null),
-                new("parser-work", _parserWork?.WordCount, "cases",
-                    _parserWork?.Comparison == WorkComparison.Comparable ? _parserWork.WordCount : null),
                 new("warnings", null, "diagnostics", null),
                 new("parsimony", null, "findings", null),
                 new("incomplete", _incompleteCases, "cases", null),
@@ -300,7 +293,9 @@ public sealed class ReviewSummaryAccumulator
         if (_noParse.Count > 0 || _approved.Count > 0) flags.Add(ReviewFlagId.NewWordFailures);
         if (_losses.Count > 0) flags.Add(ReviewFlagId.ConfirmedReadingsLost);
         if (_negative.Count > 0) flags.Add(ReviewFlagId.KnownNonwordsNowAccepted);
-        if (_workFlag) flags.Add(ReviewFlagId.ParserWorkIncrease);
+        // More than a fifth more work is a red flag.
+        if (_parserWork is { } work && (decimal)work.WorkAfter * 5 > (decimal)work.WorkBefore * 6 && work.WorkBefore > 0)
+            flags.Add(ReviewFlagId.ParserWorkIncrease);
         if (_findings is not null && (_findings.AddedWarnings.Count > 0 ||
             _findings.Measures.Any(measure => measure.Added.Count > 0))) flags.Add(ReviewFlagId.NewWarningsOrParsimony);
         return flags;
@@ -371,8 +366,8 @@ public sealed record ReviewAccumulatedFacts(Coverage WordBefore, Coverage WordAf
     public IReadOnlyList<string> Limitations { get; init; } = [];
     /// <summary>Observed flag families in the report's fixed order.</summary>
     public IReadOnlyList<ReviewFlagId> Flags { get; init; } = [];
-    /// <summary>Same-scope parser work, or null until it is supplied.</summary>
-    public WorkChange? ParserWork { get; init; }
+    /// <summary>Parser work before and after, or null until it is supplied.</summary>
+    public ParserWorkChange? ParserWork { get; init; }
     /// <summary>Paired warning and Parsimony facts, or null until supplied.</summary>
     public ReviewFindingDelta? Findings { get; init; }
     /// <summary>Distinct frozen Approved reading identities.</summary>

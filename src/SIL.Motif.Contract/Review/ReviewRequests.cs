@@ -53,7 +53,7 @@ public sealed record ReviewReadRequest(
         if ((Detail.HasValue && !Enum.IsDefined(Detail.Value)) || (Flag.HasValue && !Enum.IsDefined(Flag.Value)) ||
             (Side.HasValue && !Enum.IsDefined(Side.Value))) return "unknown enum value";
         if (Section is not null and not ("wordforms" or "sampled-tokens" or "paradigm-cells" or "controls" or
-            "negative-controls" or "parser-work" or "warnings" or "parsimony" or "incomplete" or "effects" or "evidence" or
+            "negative-controls" or "warnings" or "parsimony" or "incomplete" or "effects" or "evidence" or
             "readings" or "expectations" or "sources" or "memberships"))
             return "unknown section";
         if (Section is "readings" or "expectations" or "sources" or "memberships")

@@ -10,49 +10,23 @@ namespace SIL.Motif.Tests.Cli.Integration;
 [Collection(LcmCacheParallelCollections.Group1)]
 public sealed class TrialReviewReportAcceptanceTests
 {
-    [Fact]
-    public void WorkFailuresSectionIncludesTheMeasuredWordPercentage()
+    [Theory]
+    [InlineData(121, 1.21, true)]
+    [InlineData(50, 0.5, false)]
+    public void TheSummaryComparesTheMeasuredParserWork(long after, double ratio, bool flagged)
     {
         using var fixture = new ReviewAcceptanceFixture();
-        var reportId = fixture.CreateWorkOnlyReport(121);
-        var result = SIL.Motif.Commands.ProjectStoreCommand.Run<SIL.Motif.Contract.Review.TrialReviewResult>(
-            fixture.Project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, project) =>
-                new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new ReviewReadRequest(
-                    fixture.ProjectKey, fixture.Proposal, ReportId: reportId, Section: "parser-work")));
-        Assert.True(result.Succeeded, result.Refusal?.Message);
-        var report = Assert.IsType<AvailableTrialResult>(result.Value).Report;
-        Assert.Equal(21, report.Summary.ParserWork.PercentChange);
-        var section = Assert.Single(report.Sections);
-        var word = Assert.IsType<WordRow>(Assert.Single(Assert.Single(section.Groups).Samples));
-        Assert.Equal("work", word.Word);
-        Assert.Equal(21, word.Work.PercentChange);
-        Assert.NotEmpty(section.Links);
-        var defaults = SIL.Motif.Commands.ProjectStoreCommand.Run<SIL.Motif.Contract.Review.TrialReviewResult>(
-            fixture.Project, SIL.Motif.Host.MotifProductVersion.CurrentText, (database, project) =>
-                new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new ReviewReadRequest(
-                    fixture.ProjectKey, fixture.Proposal, ReportId: reportId, Detail: DetailLevel.Failures)));
-        var defaultReport = Assert.IsType<AvailableTrialResult>(defaults.Value).Report;
-        var workSection = Assert.Single(defaultReport.Sections, item => item.Id == "parser-work");
-        var group = Assert.Single(workSection.Groups);
-        Assert.Equal("work-increase", group.Cause);
-        Assert.Equal("motif_proposal_trial", group.Link.Tool);
-        var witness = Assert.IsType<WordRow>(Assert.Single(group.Samples));
-        Assert.Equal("motif_proposal_trial", Assert.Single(witness.Links).Tool);
-    }
-
-    [Fact]
-    public void DecreasedParserWorkIsNeverLabelledAsAnIncrease()
-    {
-        using var fixture = new ReviewAcceptanceFixture();
-        var reportId = fixture.CreateWorkOnlyReport(50);
+        var reportId = fixture.CreateWorkOnlyReport(after);
         var result = SIL.Motif.Commands.ProjectStoreCommand.Run<TrialReviewResult>(fixture.Project,
             SIL.Motif.Host.MotifProductVersion.CurrentText, (database, _) =>
                 new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new ReviewReadRequest(
-                    fixture.ProjectKey, fixture.Proposal, ReportId: reportId, Section: "parser-work")));
+                    fixture.ProjectKey, fixture.Proposal, ReportId: reportId, Detail: DetailLevel.Failures)));
+        Assert.True(result.Succeeded, result.Refusal?.Message);
         var report = Assert.IsType<AvailableTrialResult>(result.Value).Report;
-        var group = Assert.Single(Assert.Single(report.Sections).Groups);
-        Assert.Equal("work-decrease", group.Cause);
-        Assert.Equal(-50, Assert.IsType<WordRow>(Assert.Single(group.Samples)).Work.PercentChange);
+        var work = report.Summary.ParserWork;
+        Assert.Equal((1, 100L, after, (double?)ratio, (bool?)false),
+            (work.WordsCompared, work.WorkBefore, work.WorkAfter, work.Ratio, work.OverLimit));
+        Assert.Equal(flagged, report.Summary.Flags.Any(flag => flag.Id == ReviewFlagId.ParserWorkIncrease));
     }
 
     private static async Task<(int Exit, string Output, string Error)> Run(ReviewAcceptanceFixture fixture, bool json, params string[] options)
