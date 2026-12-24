@@ -194,7 +194,6 @@ public static class StoreBackups
         }
     }
 
-    /// <summary>Whether a moved-aside store of <paramref name="reason"/> lacks the receipt that makes it restorable.</summary>
     /// <summary>The newest pre-upgrade folder holding a moved store that has no receipt yet, else with one.</summary>
     public static string? MovedStoreFolder(ProjectLocator project, string storePath, bool withReceipt)
     {
@@ -208,6 +207,7 @@ public static class StoreBackups
             .LastOrDefault();
     }
 
+    /// <summary>Whether a moved-aside store of <paramref name="reason"/> lacks the receipt that makes it restorable.</summary>
     public static bool HasMoveAsideWithoutReceipt(ProjectLocator project, string storePath, string reason)
     {
         var root = BackupsRoot(storePath, project);

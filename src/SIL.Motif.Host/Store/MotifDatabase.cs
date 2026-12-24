@@ -51,14 +51,6 @@ public sealed partial class MotifDatabase : IDisposable
         return new MotifDatabase(MotifSqliteStore.Open(path, descriptor, ownershipPatience), project);
     }
 
-    /// <summary>Opens a validated existing project store for read-only access without creating or upgrading it.</summary>
-    /// <param name="path">The existing sibling Motif database path.</param>
-    /// <param name="project">The project locator that must match persisted metadata.</param>
-    /// <returns>A database boundary whose connections cannot write to the store.</returns>
-    /// <exception cref="FileNotFoundException">The store's active-use lease does not exist.</exception>
-    /// <exception cref="InvalidDataException">The file identity, metadata, or project binding is invalid.</exception>
-    /// <exception cref="NotSupportedException">The store schema or worker compatibility is unsupported.</exception>
-    /// <exception cref="IOException">The existing store is unavailable.</exception>
     /// <summary>Whether the project has a store; ask this, never <see cref="File.Exists"/>.</summary>
     /// <exception cref="MotifStoreVersionException">A stopped upgrade or restore left the store elsewhere.</exception>
     /// <exception cref="MotifStoreLockException">Another Motif process is putting it in place now.</exception>
@@ -72,6 +64,14 @@ public sealed partial class MotifDatabase : IDisposable
         MotifSqliteStore.FinishUnfinished(path, Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current));
     }
 
+    /// <summary>Opens a validated existing project store for read-only access without creating or upgrading it.</summary>
+    /// <param name="path">The existing sibling Motif database path.</param>
+    /// <param name="project">The project locator that must match persisted metadata.</param>
+    /// <returns>A database boundary whose connections cannot write to the store.</returns>
+    /// <exception cref="FileNotFoundException">The store's active-use lease does not exist.</exception>
+    /// <exception cref="InvalidDataException">The file identity, metadata, or project binding is invalid.</exception>
+    /// <exception cref="NotSupportedException">The store schema or worker compatibility is unsupported.</exception>
+    /// <exception cref="IOException">The existing store is unavailable.</exception>
     public static MotifDatabase OpenExistingReadOnly(string path, ProjectLocator project)
     {
         _ = Exists(path, project);
@@ -141,6 +141,33 @@ public sealed partial class MotifDatabase : IDisposable
         };
     }
 
+    // A reused pre-restore folder keeps an earlier attempt's store and numbers the later ones.
+    private static string? NewestMovedStore(string folder)
+    {
+        if (!Directory.Exists(folder)) return null;
+        const string again = StoreBackups.StoreName + ".again-";
+        return Directory.EnumerateFiles(folder, StoreBackups.StoreName + "*")
+            .Select(file => (file, name: Path.GetFileName(file)))
+            .Select(item => (item.file, number: item.name == StoreBackups.StoreName ? 1
+                : item.name.StartsWith(again, StringComparison.Ordinal) &&
+                    int.TryParse(item.name[again.Length..], out var n) ? n : 0))
+            .Where(item => item.number > 0).OrderBy(item => item.number).Select(item => item.file).LastOrDefault();
+    }
+
+    /// <summary>
+    /// Whether the store at <paramref name="storePath"/> is missing while an upgrade, restore or backup of it is beside
+    /// it, so what it names is unknown rather than nothing.
+    /// </summary>
+    public static bool StoppedPartway(string storePath)
+    {
+        if (File.Exists(storePath)) return false;
+        const string extension = ".motif.db";
+        var name = Path.GetFileName(storePath);
+        return File.Exists(storePath + ".rebuilding") || File.Exists(storePath + ".upgrading") ||
+            name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && Directory.Exists(MotifDataPaths.Backups(
+                Path.GetDirectoryName(MachineScope.FullPath(storePath))!, name[..^extension.Length]));
+    }
+
     // Where a project's store is when it is not at its path because an upgrade or restore stopped partway.
     private static string? KeptElsewhere(string path, ProjectLocator project)
     {
@@ -149,9 +176,12 @@ public sealed partial class MotifDatabase : IDisposable
             foreach (var folder in Directory.EnumerateDirectories(root, "pre-restore-*"))
             {
                 var marker = Path.Combine(folder, StoreBackups.RestoreIncompleteMarker);
-                var moved = Path.Combine(folder, "moved", StoreBackups.StoreName);
-                if (File.Exists(marker) && File.Exists(moved))
-                    return StoreUpgradeMessages.Format("StoppedRestore", moved, File.ReadAllText(marker));
+                var moved = NewestMovedStore(Path.Combine(folder, "moved"));
+                if (!File.Exists(marker) || moved is null) continue;
+                var backup = File.ReadAllText(marker).Trim();
+                return backup.Length > 0
+                    ? StoreUpgradeMessages.Format("StoppedRestore", moved, backup)
+                    : StoreUpgradeMessages.Format("StoppedRestoreUnnamed", moved, path);
             }
         var rebuilding = File.Exists(path + ".rebuilding");
         var old = StoreBackups.MovedStoreFolder(project, path, withReceipt: false) ??

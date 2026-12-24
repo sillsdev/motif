@@ -195,7 +195,12 @@ public static class ProjectStoreCommand
                 ReferenceEquals(probe.Value, CurrentStoreAbsent) ? new StoreOpenState(StoreOpenState.Absent) : current);
         var refusal = probe.Refusal!;
         if (refusal.Code != RefusalCodes.StoreOtherVersion || !refusal.Facts.ContainsKey(RefusalFactNames.StoreUpgradable))
+        {
+            // A moved store still gets its receipt, so that the restore the refusal names works.
+            if (refusal.Code == RefusalCodes.StoreOtherVersion)
+                _ = Unfinished<StoreOpenState>(located.Value!, ProjectDatabaseCatalog.DatabasePathFor(located.Value!), out _);
             return CommandOutcome<StoreOpenState>.Refused(refusal);
+        }
         using var notices = StoreUpgradeNotices.Begin();
         var upgraded = Run<object>(fwDataPath, productVersion, (_, _) => CommandOutcome<object>.Success(new object()));
         if (!upgraded.Succeeded) return CommandOutcome<StoreOpenState>.Refused(upgraded.Refusal!);
