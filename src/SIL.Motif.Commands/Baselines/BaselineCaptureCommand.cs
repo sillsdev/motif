@@ -77,7 +77,13 @@ public static class BaselineCaptureCommand
         BaselineCaptureRequest request, string managedRoot, TimeProvider timeProvider)
     {
         // Decided before any copy or model load: an unchanged project costs only reading and hashing its files.
-        if (new BaselineCapturePublisher(database, managedRoot).TryReuse(project, CancellationToken.None) is { } unchanged)
+        (BaselineCapturePublication Publication, DateTimeOffset SavedUtc)? unchanged;
+        try
+        {
+            unchanged = new BaselineCapturePublisher(database, managedRoot).TryReuse(project, CancellationToken.None);
+        }
+        catch (NewerBaselineLayoutException ex) { return NewerLayoutRefused(request, ex); }
+        if (unchanged is { } reused)
         {
             string? note = null;
             if (!SIL.Motif.Worker.Sources.SourceIndexRefresh.IsCurrent(database))
@@ -85,7 +91,7 @@ public static class BaselineCaptureCommand
                 if (request.NoBackground) note = RefreshSourceIndex(database, request, null);
                 else SIL.Motif.Worker.Sources.SourceIndexRefresh.EnqueueUnlessWaiting(database);
             }
-            return Captured(project, managedRoot, unchanged.Publication, unchanged.SavedUtc, note);
+            return Captured(project, managedRoot, reused.Publication, reused.SavedUtc, note);
         }
         ScratchFolder staging;
         try { staging = BaselineCapturePublisher.LendStaging(managedRoot); }
@@ -149,6 +155,10 @@ public static class BaselineCaptureCommand
                     copy.SourceLastWriteUtc, textWordsProjection, CancellationToken.None, projectSummary,
                     sourceIdentity);
             }
+            catch (NewerBaselineLayoutException ex)
+            {
+                return NewerLayoutRefused(request, ex);
+            }
             catch (Exception ex) when (ex is InvalidDataException or IOException)
             {
                 return PublicationRefused(request, ex);
@@ -185,6 +195,18 @@ public static class BaselineCaptureCommand
         return CommandOutcome<BaselineCaptureResponse>.Success(new BaselineCaptureResponse(
             publication.Token, publication.FwDataPath, savedUtc, held,
             publication.ReusedExistingBytes, registrationFailure, indexNote));
+    }
+
+    private static CommandOutcome<BaselineCaptureResponse> NewerLayoutRefused(
+        BaselineCaptureRequest request, NewerBaselineLayoutException exception)
+    {
+        var facts = Fact(
+            ("projectPath", request.ProjectPath),
+            ("layoutVersion", exception.LayoutVersion.ToString(CultureInfo.InvariantCulture)),
+            ("supportedLayoutVersion", exception.SupportedVersion.ToString(CultureInfo.InvariantCulture)),
+            ("next", "Use the newer Motif version that created this Baseline, or a later version."));
+        return CommandOutcome<BaselineCaptureResponse>.Refused(new Refusal(
+            RefusalCodes.BaselineNewerLayout, FailureReason.Refused, exception.Message, facts));
     }
 
     private static CommandOutcome<BaselineCaptureResponse> PublicationRefused(

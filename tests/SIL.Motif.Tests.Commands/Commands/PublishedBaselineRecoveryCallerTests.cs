@@ -124,7 +124,7 @@ public sealed class PublishedBaselineRecoveryCallerTests : IDisposable
     {
         var notMissing = new[]
         {
-            "baseline.busy", "baseline.copy-unloadable", "baseline.owned-root-violation", "baseline.source-incomplete",
+            "baseline.busy", "baseline.copy-unloadable", "baseline.newer-layout", "baseline.owned-root-violation", "baseline.source-incomplete",
             "baseline.text-words-unreadable", "difference.baseline-changed", "query.baseline-same-grammar",
             "query.trial-baseline-moved", "assess.baseline-changed", "phonology-examples.baseline-changed",
             "job.baseline-assessment-mismatch", "job.baseline-staging-unavailable", "word-context.baseline-changed",
