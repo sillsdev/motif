@@ -82,7 +82,7 @@ internal static class Program
             [new("--out", true), new("--summary-out", true), new("--query", true), new("--deadline-ms", true), new("--cache-dir", true)], RunScreen),
         new("facts", ["snapshot.json"],
             [new("--out", true), new("--context", true), new("--light", false), new("--json", false)], RunFacts),
-        new("import", ["project.fwdata"], [new("--out", true)], RunImport),
+        new("import", ["project.fwdata"], [new("--out", true), new("--digest", false)], RunImport),
         new("generate", ["grammar", "root-morpheme-id?", "other-morpheme-id..."], [new("--requests", true), new("--out", true)], RunGenerateBatch),
         new("parse", ["grammar", "word"],
             [new("--trace", true), new("--json", false), new("--trace-details", false),
@@ -485,15 +485,16 @@ internal static class Program
 
     private static int RunImport(string[] args)
     {
-        if (args.Length != 4 || args[2] != "--out")
+        var digestOnly = args.Length == 3 && args[2] == "--digest";
+        if (!digestOnly && (args.Length != 4 || args[2] != "--out"))
         {
-            Console.Error.WriteLine("usage: pangloss import <fwDataPath> --out <grammarJsonPath>");
+            Console.Error.WriteLine("usage: pangloss import <fwDataPath> (--out <grammarJsonPath> | --digest)");
             WriteError("import", "usage", "import needs a project path and --out.", "See pangloss import --help.");
             return 2;
         }
 
         var fwDataPath = args[1];
-        var grammarJsonPath = args[3];
+        var grammarJsonPath = digestOnly ? "" : args[3];
         var directory = Path.GetDirectoryName(Path.GetFullPath(fwDataPath));
         RecordArgv(directory, args);
         var behaviour = Behaviour.Read(directory, "import");
@@ -515,6 +516,13 @@ internal static class Program
                 Console.Error.WriteLine(behaviour.StandardError ?? "the fake parser was told to fail");
                 return behaviour.ExitCode == 0 ? 1 : behaviour.ExitCode;
             default:
+                if (digestOnly)
+                {
+                    var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fwDataPath)));
+                    Console.WriteLine(JsonSerializer.Serialize(new { grammarDigest = "sha256:" + digest,
+                        grammarDigestSemantics = "snapshot-grammar-sha256-v1", complete = true }));
+                    return behaviour.ExitCode;
+                }
                 var factsFixturePath = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-facts.json");
                 File.WriteAllText(grammarJsonPath, File.Exists(factsFixturePath)
                     ? FactsSnapshotJson()

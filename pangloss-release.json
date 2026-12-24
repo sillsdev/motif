@@ -33,7 +33,8 @@
         "--capture-cap-mib": true
       },
       "import": {
-        "--out": true
+        "--out": true,
+        "--digest": false
       },
       "generate": {
         "--requests": true,

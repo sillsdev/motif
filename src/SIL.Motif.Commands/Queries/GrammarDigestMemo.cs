@@ -8,7 +8,7 @@ namespace SIL.Motif.Commands.Queries;
 
 /// <summary>
 /// Remembers the grammar digest of a project source, one tiny file per source beside the parse indexes, so an unchanged project is keyed
-/// and parsed without <c>pangloss import</c>. An entry that cannot be read is a missing one.
+/// and parsed without asking <c>pangloss import --digest</c>. An entry that cannot be read is a missing one.
 /// </summary>
 internal static partial class GrammarDigestMemo
 {
@@ -16,8 +16,8 @@ internal static partial class GrammarDigestMemo
     internal const string Extension = ".grammar-digest";
 
     /// <summary>
-    /// Names everything the import and the digest of its snapshot read: the bytes of the project and of its <c>WritingSystemStore/*.ldml</c>,
-    /// whether it is a backup, the parser's bytes, the parser settings and the digest rule. Null when the source cannot be read.
+    /// Names everything the grammar digest depends on: the bytes of the project and of its <c>WritingSystemStore/*.ldml</c>,
+    /// whether it is a backup, the parser's bytes, the parser settings and the digest rule the parser follows. Null when the source cannot be read.
     /// </summary>
     public static string? IdentityOf(string projectPath, Func<string> parserDigest, IReadOnlyDictionary<string, string> settings)
     {
@@ -25,7 +25,7 @@ internal static partial class GrammarDigestMemo
         {
             string[] parts =
             [
-                "rule " + GrammarContentDigest.RuleVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                "digest " + PanGlossInterfaceVersions.GrammarDigestSemantics,
                 Path.GetExtension(projectPath).ToLowerInvariant(),
                 BatchInvocationEvidence.DigestSource(projectPath),
                 parserDigest(),
@@ -60,12 +60,15 @@ internal static partial class GrammarDigestMemo
         {
             if (!File.Exists(path)) return null;
             var digest = File.ReadAllText(path);
-            if (!Digest().IsMatch(digest)) return null;
+            if (!IsDigest(digest)) return null;
             try { File.SetLastWriteTimeUtc(path, DateTime.UtcNow); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
             return digest;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
     }
+
+    /// <summary>Whether <paramref name="digest"/> is <c>sha256:</c> and 64 lowercase hex digits.</summary>
+    public static bool IsDigest(string? digest) => digest is not null && Digest().IsMatch(digest);
 
     public static void Write(string cacheRoot, string identity, string digest)
     {
@@ -77,7 +80,7 @@ internal static partial class GrammarDigestMemo
             File.WriteAllText(temporary, digest);
             File.Move(temporary, path, true);
         }
-        // An entry only saves an export, so a cache that cannot be written fails no query.
+        // An entry only saves a parser run, so a cache that cannot be written fails no query.
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
     }
 

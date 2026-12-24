@@ -223,6 +223,7 @@ public sealed class FakePanGlossSurfaceTests
             new PanGlossRequest.Batch("project.fwdata", ["motifa"], TimeSpan.FromSeconds(1)),
             new PanGlossRequest.Facts("snapshot.json", "{}", "facts-artifact"),
             new PanGlossRequest.Import("project.fwdata", "grammar.json"),
+            new PanGlossRequest.ImportDigest("project.fwdata"),
             new PanGlossRequest.GenerateRequests("project.fwdata", [], "rows.jsonl"),
             new PanGlossRequest.GrammarHealth("project.fwdata", "project")
                 { SnapshotPath = "grammar.json", FactsContextJson = "{}", FactsLight = true },
@@ -246,7 +247,7 @@ public sealed class FakePanGlossSurfaceTests
         using var pin = JsonDocument.Parse(File.ReadAllText(
             Path.Combine(RepoPaths.FindRepoRoot(), "pangloss-release.json")));
         var pinnedRequests = pin.RootElement.GetProperty("interfaces").GetProperty("requests");
-        Assert.Equal(requests.Select(request => request.Subcommand).OrderBy(name => name, StringComparer.Ordinal),
+        Assert.Equal(requests.Select(request => request.Subcommand).Distinct().OrderBy(name => name, StringComparer.Ordinal),
             pinnedRequests.EnumerateObject().Select(command => command.Name)
                 .Where(name => includeFacts || name != "facts").Where(name => includeGenerate || name != "generate").OrderBy(name => name, StringComparer.Ordinal));
         foreach (var request in requests)
@@ -264,7 +265,7 @@ public sealed class FakePanGlossSurfaceTests
                             : request.Subcommand == "parse"
                                 ? name is "--trace" or "--json" or "--trace-details" or "--work-cap"
                                 : request.Subcommand == "import"
-                                    ? name is "--out"
+                                    ? name is "--out" or "--digest"
                                 : request.Subcommand == "generate"
                                     ? name is "--requests" or "--out"
                                     : request.Subcommand == "facts"

@@ -39,22 +39,6 @@ public sealed class RamScratchRoomTests : IDisposable
         Assert.Equal(long.MaxValue, RamScratch.CgroupRoom(_folder, ""));
     }
 
-    [Theory]
-    [InlineData("p.fwdata", 6)]
-    [InlineData("p.fwbackup", 60)]
-    public void AnExportIsSizedFromItsProjectAndABackupTenTimesLarger(string name, int bytesPerProjectByte)
-    {
-        var project = Path.Combine(_folder, name);
-        File.WriteAllBytes(project, new byte[100]);
-        var memory = Path.Combine(_folder, "memory");
-
-        using (RamScratch.Use(memory, 100 * bytesPerProjectByte))
-        using (var fits = RamScratch.TryLendForExport(project))
-            Assert.NotNull(fits);
-        using (RamScratch.Use(memory, 100 * bytesPerProjectByte - 1))
-            Assert.Null(RamScratch.TryLendForExport(project));
-    }
-
     [Fact]
     public void WhatADeadProcessLeftIsSweptEvenWhenNothingMoreIsLent()
     {

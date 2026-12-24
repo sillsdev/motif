@@ -701,6 +701,37 @@ public abstract record PanGlossRequest
         }
     }
 
+    /// <summary>
+    /// <c>pangloss import --digest</c>: the identity of the grammar in a project, backup or snapshot, printed without writing the snapshot.
+    /// </summary>
+    public sealed record ImportDigest(string GrammarPath) : PanGlossRequest
+    {
+        public override string Subcommand => "import";
+
+        internal override void Validate()
+        {
+            if (string.IsNullOrWhiteSpace(GrammarPath)) throw new ArgumentException("Required.", nameof(GrammarPath));
+            if (!File.Exists(GrammarPath))
+                throw new FileNotFoundException("The grammar file the parser must read does not exist.", GrammarPath);
+        }
+
+        internal override void AddArguments(ProcessStartInfo startInfo, string scratch)
+        {
+            startInfo.ArgumentList.Add("import");
+            startInfo.ArgumentList.Add(GrammarPath);
+            startInfo.ArgumentList.Add("--digest");
+        }
+
+        internal override PanGlossOutcome Finish(string scratch, string standardOutput, string standardError,
+            TimeSpan elapsed, out BatchInvocationEvidence.BatchFileDigests? batchFileDigests)
+        {
+            batchFileDigests = null;
+            return string.IsNullOrWhiteSpace(standardOutput)
+                ? new PanGlossOutcome.Incomplete("pangloss import exited 0 but printed no grammar digest.", standardError)
+                : new PanGlossOutcome.Completed(standardOutput, standardError, elapsed);
+        }
+    }
+
     /// <summary>Builds a retained grammar-facts database from one Snapshot and its frozen evidence context.</summary>
     /// <param name="SnapshotPath">The exact current pg-snapshot JSON input.</param>
     /// <param name="ContextJson">The versioned facts context passed to PanGloss.</param>

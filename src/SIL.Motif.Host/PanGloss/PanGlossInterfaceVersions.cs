@@ -61,6 +61,10 @@ public static class PanGlossInterfaceVersions
     public static ImmutableArray<string> RejectionTraceModes { get; } = ["lineage"];
     /// <summary>The meaning of the statistics cache counters.</summary>
     public const int StatsCounterSemanticsVersion = 8;
+    /// <summary>
+    /// The rule <c>pangloss import --digest</c> says its grammar digest follows; a release with another rule needs Motif's memo keys to change.
+    /// </summary>
+    public const string GrammarDigestSemantics = "snapshot-grammar-sha256-v1";
     /// <summary>The schema id of the grammar snapshot <c>pangloss import</c> writes.</summary>
     public const string SnapshotSchemaId = "pangloss.snapshot";
     /// <summary>The schema id of structured parser compile errors.</summary>

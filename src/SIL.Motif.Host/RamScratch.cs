@@ -59,15 +59,6 @@ internal static class RamScratch
     }
 
     /// <summary>
-    /// A new folder in memory for a snapshot of <paramref name="projectPath"/> that its one reader deletes at once, or null
-    /// when it belongs on disk. It is lent whenever the snapshot has room, however large the project.
-    /// </summary>
-    internal static ScratchFolder? TryLendForExport(string projectPath) => TryLendForProject("grammar-export", projectPath,
-        // A backup is compressed, to about a tenth of its project file.
-        Path.GetExtension(projectPath).Equals(".fwbackup", StringComparison.OrdinalIgnoreCase)
-            ? 10 * SnapshotBytesPerProjectByte : SnapshotBytesPerProjectByte);
-
-    /// <summary>
     /// A new folder in memory for the grammar facts of <paramref name="projectPath"/>, or null when they belong on disk.
     /// </summary>
     internal static ScratchFolder? TryLendForFacts(string projectPath) =>
