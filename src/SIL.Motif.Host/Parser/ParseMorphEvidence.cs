@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using SIL.Motif.Host.Analysis;
@@ -28,6 +29,36 @@ public static class ParseMorphEvidence
     {
         TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ConfigureParseWire } },
     };
+
+    private const string SuppliedEntryMember = "suppliedEntry";
+
+    /// <summary>
+    /// Whether a parser reading stands on a root that a <c>serve</c> session's lexicon supplied: a morph, or its trace
+    /// identity, names a <c>suppliedEntry</c>. Its root has no form or MSA, and it is not a reading of the grammar.
+    /// </summary>
+    public static bool IsOnSuppliedRoot(JsonElement reading) =>
+        reading.ValueKind == JsonValueKind.Object && reading.TryGetProperty("morphs", out var morphs) &&
+        morphs.ValueKind == JsonValueKind.Array && morphs.EnumerateArray().Any(morph =>
+            NamesSuppliedEntry(morph) ||
+            morph.ValueKind == JsonValueKind.Object && morph.TryGetProperty("identity", out var identity) &&
+            NamesSuppliedEntry(identity));
+
+    private static bool NamesSuppliedEntry(JsonElement owner) =>
+        owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(SuppliedEntryMember, out var entry) &&
+        entry.ValueKind == JsonValueKind.String;
+
+    /// <summary>One parse row off the wire, keeping only the readings of the grammar: none on a supplied root.</summary>
+    internal static ParseWordEvidence? Deserialize(string row)
+    {
+        if (row.Contains('"' + SuppliedEntryMember + '"', StringComparison.Ordinal) &&
+            JsonNode.Parse(row) is JsonObject parsed && parsed["analyses"] is JsonArray analyses)
+        {
+            for (var at = analyses.Count - 1; at >= 0; at--)
+                if (IsOnSuppliedRoot(JsonSerializer.SerializeToElement(analyses[at]))) analyses.RemoveAt(at);
+            row = parsed.ToJsonString();
+        }
+        return JsonSerializer.Deserialize<ParseWordEvidence>(row, JsonOptions);
+    }
 
     private sealed record WireUnsegmentableAt(int CharIndex, int Offset);
 
@@ -89,7 +120,7 @@ public static class ParseMorphEvidence
             try
             {
                 if (index >= words.Count) throw new JsonException("Missing or extra batch cases.");
-                row = JsonSerializer.Deserialize<ParseWordEvidence>(raw, JsonOptions)
+                row = Deserialize(raw)
                     ?? throw new JsonException("Null case.");
                 row = ValidateAndInternRow(row, index, words[index], guidPool);
             }
