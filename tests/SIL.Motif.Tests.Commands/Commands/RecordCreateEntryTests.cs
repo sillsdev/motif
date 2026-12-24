@@ -290,6 +290,86 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         }
     }
 
+    /// <summary>A new entry with a form of the given morph type and nothing else.</summary>
+    private static Guid AddPlainEntry(Seed seed, Guid morphType)
+    {
+        Guid plain = default;
+        using var lease = ProjectApplyLease.TryAcquire(seed.Project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var entry = cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            plain = entry.Guid;
+            var form = cache.ServiceLocator.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.LexemeFormOA = form;
+            form.MorphTypeRA = cache.ServiceLocator.GetInstance<IMoMorphTypeRepository>().GetObject(morphType);
+            form.Form.set_String(cache.DefaultVernWs, "zzplain");
+        });
+        new FwDataProjectLoader().Save(cache);
+        return plain;
+    }
+
+    /// <summary>The entry's export plus a copy of the seed's complex-form link to the component.</summary>
+    private string LinkFile(Seed seed, Guid entry, Guid component, Action<RecordObject>? edit = null)
+    {
+        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
+        var (schema, document) = Exported(cache, entry);
+        var link = Ref(Exported(cache, seed.Complex).Document);
+        link.Guid = Guid.NewGuid();
+        edit?.Invoke(link);
+        var refs = document.Data["entry-refs"] as RecordList ?? new RecordList();
+        document.Data["entry-refs"] = refs.Add(link);
+        // Only the links of the added item name an object by "guid=" followed by the seed's main entry.
+        var lines = RecordFileWriter.Write(document, schema.Schema).Split('\n');
+        var from = Array.FindIndex(lines, line => line.Contains(link.Guid!.Value.ToString("D"), StringComparison.Ordinal));
+        for (var index = from + 1; index < lines.Length; index++)
+            lines[index] = lines[index].Replace("guid=" + seed.Main.ToString("D") + "}", "guid=" + component.ToString("D") + "}", StringComparison.Ordinal);
+        var file = Path.Combine(_folder, "link.md");
+        File.WriteAllText(file, string.Join('\n', lines));
+        return file;
+    }
+
+    [Fact]
+    public void AComplexFormLinkAddedToAnExistingEntryIsAppliedAndReadsBackAsTheFile()
+    {
+        var seed = Seeded();
+        var plain = AddPlainEntry(seed, MoMorphTypeTags.kguidMorphStem);
+        var file = LinkFile(seed, plain, seed.Main);
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var schema = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schema);
+        Assert.Equal(Normalized(File.ReadAllText(file), schema, exporter), Normalized(exporter.Export(plain).Text!, schema, exporter));
+    }
+
+    [Theory]
+    [InlineData("root", "not a root")]
+    [InlineData("self", "not the entry itself")]
+    [InlineData("loop", "cycle")]
+    [InlineData("no-component", "at least one component")]
+    [InlineData("there", "already has a complex-form link")]
+    public void ALinkAnExistingEntryCannotTakeIsRefused(string shape, string reason)
+    {
+        var seed = Seeded();
+        var plain = AddPlainEntry(seed, shape == "root" ? MoMorphTypeTags.kguidMorphRoot : MoMorphTypeTags.kguidMorphStem);
+        var file = shape switch
+        {
+            "self" => LinkFile(seed, plain, plain),
+            "loop" => LinkFile(seed, seed.Main, seed.Complex),
+            "there" => LinkFile(seed, seed.Complex, seed.Variant),
+            "no-component" => LinkFile(seed, plain, seed.Main, link => link["component-lexemes"] = null),
+            _ => LinkFile(seed, plain, seed.Main),
+        };
+
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, Limit: 25), TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Contains(reason, Assert.Single(outcome.Value!.Refusals).Reason, StringComparison.Ordinal);
+        Assert.Equal(0, outcome.Value.OperationCount);
+    }
+
     private static RecordObject Form(RecordDocument d) => (RecordObject)d.Data["lexeme-form"]!;
 
     private static RecordObject Sense(RecordDocument d) => (RecordObject)((RecordList)d.Data["senses"]!).Items[0];
