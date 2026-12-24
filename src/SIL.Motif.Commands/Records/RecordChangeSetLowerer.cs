@@ -140,13 +140,30 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
         internal Dictionary<int, string> RefusedCodes { get; } = [];
         internal List<RecordLoweringRefusal> Refusals { get; } = [];
 
+        private (Dictionary<int, CanonicalId> Added, Dictionary<(Guid, string), List<Guid>> Lists,
+            HashSet<Guid> Created, Dictionary<Guid, string> Classes) Snapshot() =>
+            (new(_added), _lists.ToDictionary(pair => pair.Key, pair => pair.Value.ToList()),
+                new(_created), new(_classes));
+
+        private void Restore((Dictionary<int, CanonicalId> Added, Dictionary<(Guid, string), List<Guid>> Lists,
+            HashSet<Guid> Created, Dictionary<Guid, string> Classes) saved)
+        {
+            _added.Clear();
+            foreach (var pair in saved.Added) _added[pair.Key] = pair.Value;
+            _lists.Clear();
+            foreach (var pair in saved.Lists) _lists[pair.Key] = pair.Value;
+            _created.Clear();
+            foreach (var item in saved.Created) _created.Add(item);
+            _classes.Clear();
+            foreach (var pair in saved.Classes) _classes[pair.Key] = pair.Value;
+        }
+
         internal void Lower(int index, RecordChange change)
         {
             _pending = [];
             _siblingRefusals.Clear();
             // A declined change leaves no trace in the caches, so nothing anchors on an object that never existed.
-            var added = new Dictionary<int, CanonicalId>(_added);
-            var lists = _lists.ToDictionary(pair => pair.Key, pair => pair.Value.ToList());
+            var saved = Snapshot();
             try
             {
                 LowerChange(index, change);
@@ -155,12 +172,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             }
             catch (Stop stop)
             {
-                _added.Clear();
-                foreach (var pair in added)
-                    _added[pair.Key] = pair.Value;
-                _lists.Clear();
-                foreach (var pair in lists)
-                    _lists[pair.Key] = pair.Value;
+                Restore(saved);
                 _refused.Add(index);
                 RefusedCodes[index] = stop.Refusal.Code;
                 Refusals.Add(stop.Refusal);

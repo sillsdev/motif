@@ -113,11 +113,21 @@ public sealed partial class RecordChangeSetLowerer
                 list.Insert(at, entity.ToGuid());
             }
 
+            var beforeFields = _pending.Count;
             LowerFields(change, "LexExampleSentence", subtree, entity, role,
                 (key, _) => key is "example" or "reference" or "translations");
             foreach (var (trId, trObj) in translationObjects)
                 LowerFields(change, "CmTranslation", trObj, trId, role + ":translation:" + trId.Value,
                     (key, _) => key is "type" or "translation");
+            for (var i = beforeFields; i < _pending.Count; i++)
+            {
+                var operation = _pending[i];
+                if (operation.DependsOn.Any(dep => dep.OperationId == createOpId)) continue;
+                _pending[i] = new OperationEnvelope(operation.OperationId, operation.Kind, operation.EntityId,
+                    operation.Target, operation.After, operation.Placement,
+                    operation.DependsOn.Append(new OperationDependency(createOpId)).ToArray(),
+                    rationale: operation.Rationale);
+            }
             return entity;
         }
 
@@ -146,7 +156,7 @@ public sealed partial class RecordChangeSetLowerer
             }
             if (plain.Count == 0)
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
-                    $"An example {fieldName} needs text in at least one writing system.");
+                    $"The {fieldName} needs text in at least one writing system.");
             return (plain, rich);
         }
 

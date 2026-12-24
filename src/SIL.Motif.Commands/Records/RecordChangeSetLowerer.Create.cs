@@ -408,6 +408,7 @@ public sealed partial class RecordChangeSetLowerer
             foreach (var (name, value) in subtree.Fields)
             {
                 _pending = [];
+                var saved = Snapshot();
                 var role = $"{index}:{change.Kind}:{name}";
                 try
                 {
@@ -417,6 +418,7 @@ public sealed partial class RecordChangeSetLowerer
                 }
                 catch (Stop stop)
                 {
+                    Restore(saved);
                     Refusals.Add(stop.Refusal);
                 }
             }

@@ -1468,4 +1468,156 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         Assert.Equal(Normalized(File.ReadAllText(createdFile), schemaAfter, exporter), Normalized(exporter.Export(created).Text!, schemaAfter, exporter));
         Assert.Equal(Normalized(File.ReadAllText(existingFile), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
     }
+
+    [Fact]
+    public void RichReferenceBackTranslationAndDoNotPublishInKeepDependenciesAndRoundTrip()
+    {
+        var seed = Seeded();
+        Guid donor = default;
+        Guid pub = default;
+        using (var lease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var pos = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                    .First(item => item.Name.get_String(cache.DefaultAnalWs).Text == "zznoun");
+                var pubList = cache.LangProject.LexDbOA.PublicationTypesOA
+                    ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+                var publication = services.GetInstance<ICmPossibilityFactory>().Create();
+                pubList.PossibilitiesOS.Add(publication);
+                publication.Name.set_String(cache.DefaultAnalWs, "zzpub");
+                pub = publication.Guid;
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                donor = entry.Guid;
+                var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = form;
+                form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                form.Form.set_String(cache.DefaultVernWs, "zzrichbase");
+                var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.PartOfSpeechRA = pos;
+                var sense = services.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                sense.Gloss.set_String(cache.DefaultAnalWs, "zzrichgloss");
+                var example = services.GetInstance<ILexExampleSentenceFactory>().Create();
+                sense.ExamplesOS.Add(example);
+                example.Example.set_String(cache.DefaultVernWs, "zzrichex");
+                var refBldr = TsStringUtils.MakeStrBldr();
+                refBldr.Replace(0, 0, "Ref ", StyleUtils.CharStyleTextProps(null, cache.DefaultVernWs));
+                refBldr.Replace(refBldr.Length, refBldr.Length, "1", StyleUtils.CharStyleTextProps("Emphasis", cache.DefaultVernWs));
+                example.Reference = refBldr.GetString();
+                example.DoNotPublishInRC.Add(publication);
+                var backType = services.GetInstance<ICmPossibilityRepository>().GetObject(CmPossibilityTags.kguidTranBackTranslation);
+                var tr = services.GetInstance<ICmTranslationFactory>().Create(example, backType);
+                var trBldr = TsStringUtils.MakeStrBldr();
+                trBldr.Replace(0, 0, "zzback ", StyleUtils.CharStyleTextProps(null, cache.DefaultAnalWs));
+                trBldr.Replace(trBldr.Length, trBldr.Length, "bold", StyleUtils.CharStyleTextProps("Emphasis", cache.DefaultAnalWs));
+                tr.Translation.set_String(cache.DefaultAnalWs, trBldr.GetString());
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            var donorDoc = Exported(cache, donor).Document;
+            foreach (var ws in donorDoc.WritingSystems)
+                if (document.WritingSystems.All(item => item.Key != ws.Key))
+                    document.WritingSystems.Add(ws);
+            var copy = Copy((RecordObject)((RecordList)Sense(donorDoc)["examples"]!).Items[0]);
+            var trCopy = Copy((RecordObject)((RecordList)copy["translations"]!).Items[0]);
+            copy["translations"] = new RecordList().Add(trCopy);
+            Sense(document)["examples"] = new RecordList().Add(copy);
+            file = Path.Combine(_folder, "rich-ex-dnp.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+
+            // Check the lowered addRefDoNotPublishIn explicitly depends on createExamples.
+            var plan = new ProjectRecordImporter(new ProjectRecordExporter(cache, schema))
+                .Plan(File.ReadAllText(file), new CatalogWritableFields(schema));
+            var lowered = new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
+            var createOp = Assert.Single(lowered.Operations, op => op.Kind == "lexical/lexSense/createExamples");
+            var dnpOp = Assert.Single(lowered.Operations, op => op.Kind == "lexical/lexExampleSentence/addRefDoNotPublishIn");
+            Assert.Contains(dnpOp.DependsOn, dep => dep.OperationId == createOp.OperationId);
+        }
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var ex = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main).SensesOS[0].ExamplesOS.Single();
+        Assert.Equal("Ref 1", ex.Reference.Text);
+        Assert.Contains(ex.DoNotPublishInRC, item => item.Guid == pub);
+        Assert.Equal("zzback bold", ex.TranslationsOC.Single().Translation.get_String(reopened.DefaultAnalWs).Text);
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        Assert.Equal(Normalized(File.ReadAllText(file), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
+    }
+
+    [Fact]
+    public void ATranslationWithANonTranslationPossibilityTypeIsRefused()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithExamples(seed);
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var pos = cache.ServiceLocator.GetInstance<IPartOfSpeechRepository>().AllInstances().First();
+            var (schema, document) = Exported(cache, seed.Main);
+            var donorDoc = Exported(cache, donor).Document;
+            var copy = Copy((RecordObject)((RecordList)Sense(donorDoc)["examples"]!).Items[0]);
+            var tr = Copy((RecordObject)((RecordList)copy["translations"]!).Items[0]);
+            tr["type"] = new RecordScalar($"[zznoun](/list/pos/zznoun){{.name .nostyle guid={pos.Guid:D}}}");
+            copy["translations"] = new RecordList().Add(tr);
+            Sense(document)["examples"] = new RecordList().Add(copy);
+            file = Path.Combine(_folder, "bad-tr-type.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, Limit: 25), TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var refusal = Assert.Single(outcome.Value!.Refusals!);
+        Assert.Equal(RefusalCodes.RecordImportNotExecutable, refusal.Code);
+    }
+
+    [Fact]
+    public void AFolderImportIsolatesAnIncompleteExampleFileFromAValidOne()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithExamples(seed);
+        var dir = Path.Combine(_folder, "ex-isolated");
+        Directory.CreateDirectory(dir);
+        var goodFile = NewFile(seed, donor, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzgoodex");
+        }, name: Path.Combine("ex-isolated", "a-good.fw.md"));
+        NewFile(seed, seed.Main, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzbadex");
+            AddARefusedExample(document);
+        }, name: Path.Combine("ex-isolated", "b-bad.fw.md"));
+
+        var staged = RecordImportCommand.Run(new(seed.Project, null, DraftName, DirPath: dir), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Equal(1, staged.Value!.RefusalCount);
+        Assert.Equal(1, staged.Value.Incomplete!.Count);
+        DraftRationale.Author(seed.Project, DraftName, "Import examples", "Stage one whole and one incomplete entry.");
+        var finalized = DraftRationale.Finalize(new(seed.Project, Version, DraftName));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new(seed.Project, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        var goodId = RecordFileReader.Read(File.ReadAllText(goodFile), schemaAfter.Schema, default).Document!.Data.Guid!.Value;
+        Assert.Equal(Normalized(File.ReadAllText(goodFile), schemaAfter, exporter), Normalized(exporter.Export(goodId).Text!, schemaAfter, exporter));
+    }
 }
