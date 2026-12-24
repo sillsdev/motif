@@ -17,6 +17,14 @@ public static class PanGlossInterfaceVersions
               $"Use the PanGloss release Motif pins (v{OldestBatchVersion} or later)."
             : null;
 
+    /// <summary>Why a batch that left words unparsed is refused: Motif always asks for <c>--max-words all</c>.</summary>
+    internal static string BatchNotParsedRefusal(int unparsedCount, string? parserVersion)
+    {
+        var version = string.IsNullOrWhiteSpace(parserVersion) ? "unknown" : parserVersion;
+        var words = unparsedCount == 1 ? "1 word" : $"{unparsedCount} words";
+        return $"pangloss-ignored-max-words: PanGloss {version} left {words} unparsed (NOTPARSED) even though Motif passed --max-words all.";
+    }
+
     /// <summary>The schema id of the object returned by <c>pangloss --describe</c>.</summary>
     public const string DescribeSchemaId = "pangloss.describe";
     /// <summary>The version of the object returned by <c>pangloss --describe</c>.</summary>

@@ -375,15 +375,19 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     [Fact]
-    public void AWordPastTheWordLimitCountsAsFailedNeverAsFinishedWithNoParse()
+    public void AWordPastTheWordLimitFailsTheIndexBuild()
     {
+        var path = Path.Combine(_folder, "not-parsed.jsonl");
         var rows = RecordedParse.BatchAnalyses.Split('\n').Take(1).Append(
             """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":1,"word":"itkas","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""");
-        var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: new RecordedIndex(string.Join("\n", rows)))
-            .Value!.Realizes!.Single();
+        File.WriteAllText(path, string.Join("\n", rows));
 
-        Assert.Equal((1, 1), (set.Parse!.Failed, set.Parse.WithMorpheme));
-        Assert.Contains(set.Reasons, reason => reason.Code == "parse_failed");
+        var exception = Assert.Throws<RealizesIndexException>(
+            () => RealizesParseIndex.FromBatch(path, ["tikas", "itkas"], "0.50.0"));
+
+        Assert.Contains("1 word", exception.Message);
+        Assert.Contains("--max-words all", exception.Message);
+        Assert.Contains("0.50.0", exception.Message);
     }
 
     [Fact]

@@ -106,6 +106,10 @@ public abstract record PanGlossOutcome
 
         /// <summary>Whether the parser was asked to stop and could not be shown gone.</summary>
         public bool TerminationUnconfirmed { get; init; }
+
+        /// <summary>Whether a batch returned <c>NOTPARSED</c> rows even though Motif passed <c>--max-words all</c>.</summary>
+        public bool WordsUnparsed { get; init; }
+
         public override string Message => Detail;
     }
 

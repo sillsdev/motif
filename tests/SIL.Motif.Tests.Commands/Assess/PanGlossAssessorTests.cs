@@ -864,46 +864,48 @@ public sealed class PanGlossAssessorTests : IDisposable
     }
 
     [Fact]
-    public async Task AWordPastTheWordLimitIsSkippedAndNotAdjudicated()
+    public async Task AWordPastTheWordLimitFailsTheAssessmentAndLeavesNoEvidence()
     {
-        using var real = RealFakeInvoker();
-        var assessor = new PanGlossAssessor(_paths, new NotParsedInvoker(real));
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "not-parsed-assess"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new[] { new { word = "motifb", outcome = "not-parsed" } },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
 
-        var produced = await assessor.ProduceAsync(
+        var exception = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
             new AssessmentScope.Words(["motifa", "motifb"], [AssessmentKind.Coverage],
-                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
+                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None));
 
-        var batch = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw).Analysis;
-        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.Skipped, batch.Words[1].Outcome);
-        Assert.Equal(1, batch.Adjudicated);
+        Assert.Contains("1 word", exception.Message);
+        Assert.Contains("--max-words all", exception.Message);
+        Assert.Contains("0.50.0", exception.Message);
+        var runsRoot = Path.Combine(_root, "worker", MotifDataPaths.AssessmentRunsFolder);
+        Assert.Empty(Directory.Exists(runsRoot) ? Directory.GetDirectories(runsRoot) : []);
     }
 
-    // Answers as a batch limited to its first word does.
-    private sealed class NotParsedInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
+    [Fact]
+    public async Task ARetryBatchWithNotParsedRowsFailsTheAssessmentInsteadOfRecovering()
     {
-        public async Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
-            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "not-parsed-retry"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new
         {
-            var completed = Assert.IsType<PanGlossOutcome.Completed>(
-                await inner.RunAsync(request, label, cancellationToken, wallClockCap));
-            var evidence = completed.BatchEvidence!;
-            var rows = File.ReadAllLines(evidence.TsvPath!)[0] + "\n1\tmotifb\t0\tNOTPARSED\t-\n";
-            var first = File.ReadAllLines(evidence.AnalysesPath!)[0];
-            var jsonl = first + "\n" +
-                """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":1,"word":"motifb","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""" + "\n";
-            File.WriteAllText(evidence.TsvPath!, rows);
-            File.WriteAllText(evidence.AnalysesPath!, jsonl);
-            return completed with
+            words = new[]
             {
-                Output = rows,
-                MorphologyOutput = jsonl,
-                BatchEvidence = evidence with
-                {
-                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
-                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
-                },
-            };
-        }
+                new { word = "slow", outcome = "timed-out", recoversAtTimeoutMs = 1000, recoveredOutcome = "not-parsed" },
+            },
+        });
+        using var invoker = RealFakeInvoker(parser);
+        var assessor = new PanGlossAssessor(_paths, invoker);
+
+        var exception = await Assert.ThrowsAsync<AssessorUnavailableException>(() => assessor.ProduceAsync(
+            new AssessmentScope.Words(["slow"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(500), 123), _candidate, CancellationToken.None));
+
+        Assert.Contains("1 word", exception.Message);
+        Assert.Contains("--max-words all", exception.Message);
+        Assert.Contains("0.50.0", exception.Message);
     }
 
     private sealed class RewritingInvoker(IPanGlossInvoker inner) : IPanGlossInvoker

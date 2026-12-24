@@ -1672,6 +1672,51 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
+    public async Task ABatchWithNotParsedRowsFailsLoudlyAndLeavesNoArtifacts()
+    {
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "not-parsed-batch"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new[]
+            {
+                new { word = "motifa", outcome = "not-parsed" },
+                new { word = "motifb", outcome = "not-parsed" },
+            },
+        });
+        var artifacts = Path.Combine(_root, "not-parsed-artifacts");
+        using var invoker = new PanGlossInvoker(parser, NewQueue());
+
+        var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(
+            Project("not-parsed-batch"), ["motifa", "motifb"], null, ArtifactDirectory: artifacts)
+            { CollectAnalyses = true }, "test:not-parsed-batch", CancellationToken.None);
+
+        var incomplete = Assert.IsType<PanGlossOutcome.Incomplete>(outcome);
+        Assert.True(incomplete.WordsUnparsed);
+        Assert.Contains("2 words", incomplete.Message);
+        Assert.Contains("--max-words all", incomplete.Message);
+        Assert.Contains("0.50.0", incomplete.Message);
+        Assert.False(Directory.Exists(artifacts));
+    }
+
+    [Fact]
+    public void PublishPartialDropsABatchThatContainsNotParsedRows()
+    {
+        var scratch = Path.Combine(_root, "partial-not-parsed");
+        Directory.CreateDirectory(scratch);
+        File.WriteAllText(Path.Combine(scratch, "out.tsv"), "0\tmotifa\t1\tok\t-\n1\tmotifb\t0\tNOTPARSED\t-\n");
+        File.WriteAllText(Path.Combine(scratch, "analyses.jsonl"),
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"motifa\",\"elapsedMs\":1,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}\n" +
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":1,\"word\":\"motifb\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[],\"notParsed\":true}\n");
+        var published = new List<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>();
+        var batch = new PanGlossRequest.Batch(Project("partial-not-parsed"), ["motifa", "motifb"], null)
+            { CollectAnalyses = true, OnPartial = published.Add };
+
+        PanGlossInvoker.PublishPartial(batch, scratch);
+
+        Assert.Empty(published);
+    }
+
+    [Fact]
     public async Task ABatchOnAParserOlderThanTheOldestAcceptedIsRefusedBeforeItRuns()
     {
         var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "old-batch"), "0.40.0");

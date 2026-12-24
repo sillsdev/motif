@@ -369,7 +369,7 @@ public sealed class PanGlossAssessor : IAssessor
                     retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, batch, evidence,
                         onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
                 {
                     throw new AssessorUnavailableException(AssessorName, exception.Message);
                 }
@@ -413,7 +413,7 @@ public sealed class PanGlossAssessor : IAssessor
                 {
                     var row = rows[rowIndex];
                     var item = parsedItem;
-                    var expectedOutcome = item.InvalidShape || ParseMorphEvidence.IsNotParsed(item) ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
+                    var expectedOutcome = item.InvalidShape ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
                         : item.Capped ? WordOutcome.Capped : item.Analyses.Count + item.Unavailable.Count > 0
                             ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
                     if (row.ElapsedMs != item.ElapsedMs || row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))

@@ -574,6 +574,21 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     return new PanGlossOutcome.Incomplete("The staged phonology inputs or executable changed during invocation.", standardError);
                 var outcome = request.Finish(scratch, standardOutput, standardError, clock,
                     out var batchFileDigests);
+                if (request is PanGlossRequest.Batch checkedBatch && outcome is PanGlossOutcome.Completed)
+                {
+                    var unparsedCount = BatchNotParsed.Count(
+                        Path.Combine(scratch, "out.tsv"),
+                        checkedBatch.CollectAnalyses ? Path.Combine(scratch, "analyses.jsonl") : null);
+                    if (unparsedCount > 0)
+                    {
+                        var unparsedVersion = await ParserExecutableIdentity.ReadVersionAsync(executable, containment, cancellationToken)
+                            .ConfigureAwait(false);
+                        return new PanGlossOutcome.Incomplete(
+                            PanGlossInterfaceVersions.BatchNotParsedRefusal(unparsedCount, unparsedVersion.Version),
+                            standardError)
+                        { WordsUnparsed = true };
+                    }
+                }
                 if (outcome is not PanGlossOutcome.Completed && request is PanGlossRequest.Batch incompleteBatch)
                     PublishPartial(incompleteBatch, scratch);
                 if (exited.ExitCode != 0 && outcome is not PanGlossOutcome.Completed)
@@ -723,6 +738,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         if (batch.OnPartial is null) return;
         var path = Path.Combine(scratch, "analyses.jsonl");
         if (!File.Exists(path)) return;
+        // A batch whose parser ignored --max-words all must never leak partial rows before failing.
+        if (BatchNotParsed.Count(Path.Combine(scratch, "out.tsv"), null) > 0) return;
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();
         var duplicates = new HashSet<int>();
         var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -734,6 +751,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
             try
             {
                 var line = raw.TrimStart('\uFEFF');
+                if (BatchNotParsed.TryReadNotParsedLine(line, out _)) return;
                 var row = SIL.Motif.Host.Parser.ParseMorphEvidence.Deserialize(line);
                 if (row is null || row.Index < 0 || row.Index >= batch.Words.Count || WordTypeKey.Of(row.Word) != WordTypeKey.Of(batch.Words[row.Index])) continue;
                 row = SIL.Motif.Host.Parser.ParseMorphEvidence.ValidateAndInternRow(row, row.Index, row.Word, guidPool);

@@ -58,6 +58,34 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void AWordPastTheWordLimitFailsCheckAndLeavesNothingBehind()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "check-not-parsed", "Nothing"), TestActors.Person).Succeeded);
+        var project = Snapshot(Path.GetDirectoryName(path)!);
+        var memory = Path.Combine(_root, "memory-not-parsed");
+        using var ram = RamScratch.Use(memory);
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "not-parsed-check"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = new[] { new { word = "sag", outcome = "not-parsed" } },
+        });
+        using var queue = new MachinePanGlossQueue(["MotifCheckNotParsedTest-" + Guid.NewGuid().ToString("N")]);
+        using var invoker = new PanGlossInvoker(parser, queue);
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "check-not-parsed", ["sag"]), "pangloss",
+            CancellationToken.None, invoker);
+
+        Assert.False(outcome.Succeeded);
+        Assert.Equal(RefusalCodes.CheckParserRefused, outcome.Refusal!.Code);
+        Assert.Contains("1 word", outcome.Refusal.Message);
+        Assert.Contains("--max-words all", outcome.Refusal.Message);
+        Assert.Contains("0.50.0", outcome.Refusal.Message);
+        Assert.Equal(project, Snapshot(Path.GetDirectoryName(path)!));
+        Assert.Empty(Left(memory));
+    }
+
+    [Fact]
     public void ASmallChecksParseRunsBesideAWholeCorpusJobWhileAnotherWaits()
     {
         var path = pristine.CopyProjectFile();

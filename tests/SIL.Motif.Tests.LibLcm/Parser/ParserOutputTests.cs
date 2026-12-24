@@ -42,12 +42,13 @@ public class ParserOutputTests
     }
 
     [Fact]
-    public void AWordPastTheWordLimitIsSkippedAndNeverAMiss()
+    public void AWordPastTheWordLimitIsRefusedByTheTsvParser()
     {
-        var word = Assert.Single(BatchTsvParser.Parse("1\tunparsed\t0\tNOTPARSED\t-\n"));
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => BatchTsvParser.Parse("1\tunparsed\t0\tNOTPARSED\t-\n"));
 
-        Assert.Equal(WordOutcome.Skipped, word.Outcome);
-        Assert.Equal(0, new BatchAnalysis([word], null, "project.fwdata", []).Adjudicated);
+        Assert.Contains("NOTPARSED", ex.Message);
+        Assert.Contains(nameof(BatchTsvParser), ex.Message);
     }
 
     [Fact]

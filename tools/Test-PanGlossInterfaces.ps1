@@ -286,7 +286,7 @@ try {
     [System.IO.File]::WriteAllText($words, "$word`n", [System.Text.UTF8Encoding]::new($false))
     $batch = Invoke-PanGloss @(
         'batch', $grammar, $words, '--out', $tsv,
-        '--work-cap', '10000', '--threads', '1')
+        '--work-cap', '10000', '--max-words', 'all', '--threads', '1')
     if ($batch.ExitCode -ne 0) {
         throw "PanGloss interface mismatch: batch expected exit 0, actual $($batch.ExitCode). $($batch.StandardError.Trim())"
     }

@@ -219,7 +219,7 @@ public static class BatchTsvParser
         "TIMEOUT" => WordOutcome.TimedOut,
         "CAP" => WordOutcome.Capped,
         "MEMCAP" => WordOutcome.MemoryCapped,
-        "SKIPPED" or "NOTPARSED" => WordOutcome.Skipped,
+        "SKIPPED" => WordOutcome.Skipped,
         "none" or "NONE" or "no-analysis" => WordOutcome.NoAnalysis,
         _ => throw new InvalidOperationException(
             $"Unrecognised parser status '{status}' (signature '{signature}'). Add it to " +

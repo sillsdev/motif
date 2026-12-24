@@ -464,6 +464,7 @@ internal static class Program
                 "capped" => "CAP",
                 "memory-capped" => "MEMCAP",
                 "timed-out" => "TIMEOUT",
+                "not-parsed" => "NOTPARSED",
                 _ => "ok",
             };
             var signature = known?.Signature ?? (known is { Outcome: "complete" } ? words[i] + "-sig" : "-");
@@ -1067,6 +1068,13 @@ internal static class Program
         {
             var known = behaviour.Words.FirstOrDefault(item => item.Word == word);
             var hasFindings = known?.Signature is { } signature ? signature != "-" : known?.Outcome == "complete";
+            if (known?.Outcome == "not-parsed")
+                return JsonSerializer.Serialize(new
+                {
+                    schema = "pangloss.parse-analysis", schemaVersion = 1, index, word, elapsedMs = known?.ElapsedMs ?? 0,
+                    capped = false, timedOut = false, invalidShape = false,
+                    analyses = Array.Empty<object>(), unavailable = Array.Empty<string>(), notParsed = true,
+                });
             return JsonSerializer.Serialize(new
             {
                 schema = "pangloss.parse-analysis", schemaVersion = 1, index, word, elapsedMs = known?.ElapsedMs ?? 3,
