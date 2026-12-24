@@ -50,6 +50,8 @@ public static class ParseMorphEvidence
     /// <summary>One parse row off the wire, keeping only the readings of the grammar: none on a supplied root.</summary>
     internal static ParseWordEvidence? Deserialize(string row)
     {
+        if (PanGloss.BatchNotParsed.TryReadNotParsedLine(row, out _))
+            throw new JsonException(PanGloss.PanGlossInterfaceVersions.BatchNotParsedRefusal(1, null));
         if (row.Contains('"' + SuppliedEntryMember + '"', StringComparison.Ordinal) &&
             JsonNode.Parse(row) is JsonObject parsed && parsed["analyses"] is JsonArray analyses)
         {

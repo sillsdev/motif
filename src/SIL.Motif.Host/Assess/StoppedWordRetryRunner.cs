@@ -106,7 +106,8 @@ internal static class StoppedWordRetryRunner
             lease = (outcome as PanGlossOutcome.Completed)?.ArtifactLease;
             if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
             if (outcome is PanGlossOutcome.MemoryLimit or PanGlossOutcome.Refused
-                { FailureCategory: JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory })
+                { FailureCategory: JobFailureCategory.ParserKilled or JobFailureCategory.OutOfMemory } or
+                PanGlossOutcome.Incomplete { WordsUnparsed: true })
                 throw new AssessorUnavailableException(PanGlossAssessor.AssessorName, outcome.Message)
                 {
                     ParserRefusal = outcome as PanGlossOutcome.Refused,

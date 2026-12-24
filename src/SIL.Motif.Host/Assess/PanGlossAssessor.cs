@@ -369,7 +369,7 @@ public sealed class PanGlossAssessor : IAssessor
                     retried = await StoppedWordRetryRunner.RunAsync(_invoker, _paths, batch, evidence,
                         onAdmissionWait, cancellationToken, wordsScope.SecondPass).ConfigureAwait(false);
                 }
-                catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+                catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
                 {
                     throw new AssessorUnavailableException(AssessorName, exception.Message);
                 }

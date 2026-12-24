@@ -187,7 +187,7 @@ internal static class Utf8Lines
 
 // One --analyses line without its analyses, which are left where they are to be read one at a time.
 internal readonly record struct BatchRow(string? Schema, int SchemaVersion, string? Word, bool InvalidShape, bool TimedOut, bool Capped,
-    int AnalysesAt)
+    int AnalysesAt, bool NotParsed)
 {
     public static BatchRow Read(ReadOnlySpan<byte> line)
     {
@@ -195,7 +195,7 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("it is not an object");
         string? schema = null, word = null;
         int? version = null;
-        bool invalidShape = false, timedOut = false, capped = false;
+        bool invalidShape = false, timedOut = false, capped = false, notParsed = false;
         var analysesAt = -1;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
@@ -207,12 +207,13 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
             else if (name == "invalidShape") invalidShape = reader.TokenType == JsonTokenType.True;
             else if (name == "timedOut") timedOut = reader.TokenType == JsonTokenType.True;
             else if (name == "capped") capped = reader.TokenType == JsonTokenType.True;
+            else if (name == "notParsed") notParsed = reader.TokenType == JsonTokenType.True;
             else if (name == "analyses" && reader.TokenType == JsonTokenType.StartArray) analysesAt = (int)reader.TokenStartIndex;
             reader.Skip();
         }
         // Anything after the object is refused.
         reader.Read();
-        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt);
+        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt, notParsed);
     }
 }
 
@@ -262,20 +263,23 @@ internal sealed class RealizesParseIndex
     /// <see cref="IndexedStatus.Failed"/>. A word the second pass answered (<see cref="PanGlossIndexBuilder.SecondPassAnalyses"/>) takes that
     /// answer, and its first-pass line is passed over.
     /// </summary>
-    public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words)
+    public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words, string? parserVersion = null)
     {
         var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
         foreach (var word in words) all[WordTypeKey.Of(word)] = EmptyFailed;
         var answered = new HashSet<string>(StringComparer.Ordinal);
+        var unparsed = new HashSet<string>(StringComparer.Ordinal);
         var again = PanGlossIndexBuilder.SecondPassAnalyses(analysesPath);
         var pool = new IndexPool();
-        if (File.Exists(again)) Read(again, all, pool, answered, passOver: null);
-        Read(analysesPath, all, pool, answered: null, passOver: answered);
+        if (File.Exists(again)) Read(again, all, pool, answered, passOver: null, unparsed);
+        Read(analysesPath, all, pool, answered: null, passOver: answered, unparsed);
+        if (unparsed.Count > 0)
+            throw new RealizesIndexException(PanGlossInterfaceVersions.BatchNotParsedRefusal(unparsed.Count, parserVersion));
         return new RealizesParseIndex(all);
     }
 
     private static void Read(string analysesPath, Dictionary<string, IndexedWord> all, IndexPool pool, HashSet<string>? answered,
-        HashSet<string>? passOver)
+        HashSet<string>? passOver, HashSet<string> unparsed)
     {
         var number = 0;
         foreach (var line in Utf8Lines.Of(analysesPath))
@@ -290,6 +294,12 @@ internal sealed class RealizesParseIndex
                     throw new InvalidOperationException(
                         $"its schema is not {PanGlossInterfaceVersions.ParseAnalysisSchemaId} version {PanGlossInterfaceVersions.ParseAnalysisSchemaVersion}");
                 var word = WordTypeKey.Of(row.Word ?? throw new KeyNotFoundException("word"));
+                // Motif always asks for --max-words all, so a NOTPARSED row fails the whole index build.
+                if (row.NotParsed)
+                {
+                    unparsed.Add(word);
+                    continue;
+                }
                 if (!all.ContainsKey(word) || passOver?.Contains(word) == true) continue;
                 answered?.Add(word);
                 var status = row.InvalidShape ? IndexedStatus.Unsegmentable : row.TimedOut ? IndexedStatus.TimedOut
@@ -893,6 +903,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             PanGlossOutcome.Refused refused => $"pangloss {command} exited {refused.ExitCode} and wrote no {product}. " + Tail(refused.StandardError),
             PanGlossOutcome.Incomplete { TerminationUnconfirmed: true } =>
                 $"pangloss {command} was still running after it was stopped, so the cancel is not complete.",
+            PanGlossOutcome.Incomplete { WordsUnparsed: true } incomplete => incomplete.Detail,
             PanGlossOutcome.Incomplete { Cause: PanGlossIncompleteCause.InvalidEvidence } incomplete => $"pangloss {command} exited 0 and wrote no {product}. " + Tail(incomplete.StandardError),
             PanGlossOutcome.MemoryLimit memory => $"pangloss {command} was stopped by the memory ceiling and wrote no result. " + memory.Kill.Describe(),
             // Only a batch can be stopped for silence, and that message names it; an import has only its deadline.

@@ -34,7 +34,7 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     {
         var exe = Path.Combine(_folder, name);
         File.WriteAllText(exe, "#!/bin/sh\n# " + comment + "\n" +
-            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.50.0'; exit 0; fi\n" +
             "echo \"$1\" >> \"" + _folder + "/calls.txt\"\n" +
             "if [ \"$1\" = import ]; then\n" +
             "  echo \"$*\" >> \"" + _folder + "/imports.txt\"\n" +

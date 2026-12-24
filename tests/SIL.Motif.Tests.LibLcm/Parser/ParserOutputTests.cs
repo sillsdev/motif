@@ -42,6 +42,16 @@ public class ParserOutputTests
     }
 
     [Fact]
+    public void AWordPastTheWordLimitIsRefusedByTheTsvParser()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => BatchTsvParser.Parse("1\tunparsed\t0\tNOTPARSED\t-\n"));
+
+        Assert.Contains("NOTPARSED", ex.Message);
+        Assert.Contains(nameof(BatchTsvParser), ex.Message);
+    }
+
+    [Fact]
     public void BatchOutput_SeparatesAnalysedFromTimedOutFromSkipped()
     {
         var words = BatchTsvParser.Parse(Fixture("batch-mixed-outcomes.tsv"));

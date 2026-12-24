@@ -178,6 +178,9 @@ public abstract record PanGlossRequest
             }
             startInfo.ArgumentList.Add("--work-cap");
             startInfo.ArgumentList.Add((PerWordParserWorkLimit ?? ParserWorkLimit.Default).ToWorkCapArgument());
+            // PanGloss limits a batch that names no number; Motif selects its words itself, so it asks for every one.
+            startInfo.ArgumentList.Add("--max-words");
+            startInfo.ArgumentList.Add("all");
             if (WorkColumns) startInfo.ArgumentList.Add("--work-columns");
             startInfo.ArgumentList.Add("--threads");
             startInfo.ArgumentList.Add(ThreadCount.ToString(CultureInfo.InvariantCulture));

@@ -347,6 +347,32 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.True(finished.DryRunPublished);
     }
 
+    [Fact]
+    public void AWordPastTheWordLimitFailsTheTrialAndStoresNoMeasurement()
+    {
+        var parserPath = FakeParser.CopyReportingVersion(Path.Combine(_root, "not-parsed-trial"), "0.50.0");
+        FakeParser.BehaveBesideExecutable(parserPath, new
+        {
+            words = new[] { new { word = "motifa", outcome = "not-parsed" } },
+        });
+        using var invoker = new PanGlossInvoker(parserPath,
+            new MachinePanGlossQueue(["Local\\MotifTrialNotParsed-" + Guid.NewGuid().ToString("N")]));
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var assessor = new PanGlossAssessor(
+            new AssessmentRunStore(WorkspaceOwnership.Bootstrap(Path.Combine(_root, "worker"))), invoker);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "not parsed trial");
+        SaveCommittedProposal(proposalId, proposalJson);
+
+        var finished = RunAndFinish(BuildHandler(lanes, assessor), CreateTrialJob(proposalJson, ["motifa"]));
+
+        Assert.Equal(JobStatus.CompletedWithAssessmentFailure, finished.Status);
+        Assert.Contains("1 word", finished.ResultJson);
+        Assert.Contains("--max-words all", finished.ResultJson);
+        Assert.Contains("0.50.0", finished.ResultJson);
+        Assert.Empty(_assessments.ListByProposal(proposalId));
+    }
+
     [Theory]
     [InlineData("describe", false)]
     [InlineData("version", false)]

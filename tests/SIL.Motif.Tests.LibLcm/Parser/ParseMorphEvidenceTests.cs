@@ -120,6 +120,17 @@ public sealed class ParseMorphEvidenceTests
             wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":0,\"extra\":1}"), ["word"]));
     }
 
+    [Fact]
+    public void AWordPastTheWordLimitIsRefusedByParseMorphEvidence()
+    {
+        const string wire = """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"word":"word","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""";
+
+        var exception = Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(wire, ["word"]));
+
+        Assert.Contains("--max-words all", exception.Message);
+        Assert.Contains("1 word", exception.Message);
+    }
+
     private static ParseAnalysis Analysis(string form, string msa) => new([new(form, msa, null, null)]);
     private static ApprovedMorphology Expected(ParseAnalysis analysis) => new(analysis.Morphs
         .Select(morph => new ApprovedMorph(morph.Form, morph.Msa, morph.InflType, [])).ToArray());

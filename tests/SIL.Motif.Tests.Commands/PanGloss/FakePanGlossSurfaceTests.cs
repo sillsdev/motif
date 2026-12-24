@@ -140,6 +140,21 @@ public sealed class FakePanGlossSurfaceTests
             "--summary-out", "summary.json" }, start.ArgumentList);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryBatchRequestAsksForEveryWord(bool workColumns)
+    {
+        var start = new ProcessStartInfo();
+        using var temp = TestTempDirectory.Create("motif-max-words-");
+
+        new PanGlossRequest.Batch("project.fwdata", ["motifa"], null) { WorkColumns = workColumns }
+            .AddArguments(start, temp.Combine("."));
+
+        var arguments = start.ArgumentList.ToList();
+        Assert.Equal("all", arguments[arguments.IndexOf("--max-words") + 1]);
+    }
+
     [Fact]
     public void APlainScreenRequestSendsNoQueriesFile()
     {
@@ -261,7 +276,7 @@ public sealed class FakePanGlossSurfaceTests
                 .ToDictionary(flag => flag.GetProperty("name").GetString()!, flag => flag);
             var pinnedFlags = pinnedRequests.GetProperty(request.Subcommand);
             Assert.Equal(flags.Keys.Where(name => request.Subcommand == "batch"
-                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses"
+                            ? name is "--out" or "--word-timeout-ms" or "--work-cap" or "--capture-cap-mib" or "--threads" or "--analyses" or "--max-words"
                             : request.Subcommand == "parse"
                                 ? name is "--trace" or "--json" or "--trace-details" or "--work-cap"
                                 : request.Subcommand == "import"

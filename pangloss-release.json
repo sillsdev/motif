@@ -30,7 +30,8 @@
         "--work-cap": true,
         "--threads": true,
         "--analyses": true,
-        "--capture-cap-mib": true
+        "--capture-cap-mib": true,
+        "--max-words": true
       },
       "import": {
         "--out": true,
