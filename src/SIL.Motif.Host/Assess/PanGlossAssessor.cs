@@ -413,7 +413,7 @@ public sealed class PanGlossAssessor : IAssessor
                 {
                     var row = rows[rowIndex];
                     var item = parsedItem;
-                    var expectedOutcome = item.InvalidShape ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
+                    var expectedOutcome = item.InvalidShape || ParseMorphEvidence.IsNotParsed(item) ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
                         : item.Capped ? WordOutcome.Capped : item.Analyses.Count + item.Unavailable.Count > 0
                             ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
                     if (row.ElapsedMs != item.ElapsedMs || row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))

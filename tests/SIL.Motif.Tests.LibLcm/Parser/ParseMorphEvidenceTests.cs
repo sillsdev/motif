@@ -120,6 +120,21 @@ public sealed class ParseMorphEvidenceTests
             wire.Replace("\"invalidShape\":true", "\"invalidShape\":true,\"unsegmentableAt\":{\"charIndex\":0,\"offset\":0,\"extra\":1}"), ["word"]));
     }
 
+    [Fact]
+    public void AWordPastTheWordLimitIsRefusedAndUnavailableNotAMiss()
+    {
+        const string wire = """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"word":"word","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""";
+
+        var row = Assert.Single(ParseMorphEvidence.Read(wire, ["word"]));
+
+        Assert.True(ParseMorphEvidence.IsNotParsed(row));
+        Assert.NotEmpty(row.Unavailable);
+        Assert.False(ParseEnding.Of("skipped", row).HasCompleteEvidence);
+        Assert.Equal("unavailable", MorphologyCorrectness.Compare(row, [Expected(Analysis(Form, Msa))]).Status);
+        Assert.True(ParseMorphEvidence.IsNotParsed(Assert.Single(ParseMorphEvidence.Read(
+            JsonSerializer.Serialize(row, ParseMorphEvidence.JsonOptions), ["word"]))));
+    }
+
     private static ParseAnalysis Analysis(string form, string msa) => new([new(form, msa, null, null)]);
     private static ApprovedMorphology Expected(ParseAnalysis analysis) => new(analysis.Morphs
         .Select(morph => new ApprovedMorph(morph.Form, morph.Msa, morph.InflType, [])).ToArray());

@@ -42,6 +42,15 @@ public class ParserOutputTests
     }
 
     [Fact]
+    public void AWordPastTheWordLimitIsSkippedAndNeverAMiss()
+    {
+        var word = Assert.Single(BatchTsvParser.Parse("1\tunparsed\t0\tNOTPARSED\t-\n"));
+
+        Assert.Equal(WordOutcome.Skipped, word.Outcome);
+        Assert.Equal(0, new BatchAnalysis([word], []).Adjudicated);
+    }
+
+    [Fact]
     public void BatchOutput_SeparatesAnalysedFromTimedOutFromSkipped()
     {
         var words = BatchTsvParser.Parse(Fixture("batch-mixed-outcomes.tsv"));

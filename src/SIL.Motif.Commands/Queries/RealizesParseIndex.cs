@@ -187,7 +187,7 @@ internal static class Utf8Lines
 
 // One --analyses line without its analyses, which are left where they are to be read one at a time.
 internal readonly record struct BatchRow(string? Schema, int SchemaVersion, string? Word, bool InvalidShape, bool TimedOut, bool Capped,
-    int AnalysesAt)
+    int AnalysesAt, bool NotParsed)
 {
     public static BatchRow Read(ReadOnlySpan<byte> line)
     {
@@ -195,7 +195,7 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
         if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("it is not an object");
         string? schema = null, word = null;
         int? version = null;
-        bool invalidShape = false, timedOut = false, capped = false;
+        bool invalidShape = false, timedOut = false, capped = false, notParsed = false;
         var analysesAt = -1;
         while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
         {
@@ -207,12 +207,13 @@ internal readonly record struct BatchRow(string? Schema, int SchemaVersion, stri
             else if (name == "invalidShape") invalidShape = reader.TokenType == JsonTokenType.True;
             else if (name == "timedOut") timedOut = reader.TokenType == JsonTokenType.True;
             else if (name == "capped") capped = reader.TokenType == JsonTokenType.True;
+            else if (name == "notParsed") notParsed = reader.TokenType == JsonTokenType.True;
             else if (name == "analyses" && reader.TokenType == JsonTokenType.StartArray) analysesAt = (int)reader.TokenStartIndex;
             reader.Skip();
         }
         // Anything after the object is refused.
         reader.Read();
-        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt);
+        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt, notParsed);
     }
 }
 
@@ -290,7 +291,8 @@ internal sealed class RealizesParseIndex
                     throw new InvalidOperationException(
                         $"its schema is not {PanGlossInterfaceVersions.ParseAnalysisSchemaId} version {PanGlossInterfaceVersions.ParseAnalysisSchemaVersion}");
                 var word = WordTypeKey.Of(row.Word ?? throw new KeyNotFoundException("word"));
-                if (!all.ContainsKey(word) || passOver?.Contains(word) == true) continue;
+                // A word the parser did not parse stays unanswered.
+                if (row.NotParsed || !all.ContainsKey(word) || passOver?.Contains(word) == true) continue;
                 answered?.Add(word);
                 var status = row.InvalidShape ? IndexedStatus.Unsegmentable : row.TimedOut ? IndexedStatus.TimedOut
                     : row.Capped ? IndexedStatus.Capped : IndexedStatus.Ok;

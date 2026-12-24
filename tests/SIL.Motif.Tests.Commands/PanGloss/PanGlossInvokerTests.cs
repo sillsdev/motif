@@ -1681,14 +1681,14 @@ public sealed class PanGlossInvokerTests : IDisposable
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(
             Project("old-batch"), ["motifa"], null, ArtifactDirectory: artifacts), "test:old-batch", CancellationToken.None);
 
-        Assert.StartsWith("needs-pangloss-v0.41.0", Assert.IsType<PanGlossOutcome.Unavailable>(outcome).Message);
+        Assert.StartsWith("needs-pangloss-v0.50.0", Assert.IsType<PanGlossOutcome.Unavailable>(outcome).Message);
         Assert.False(Directory.Exists(artifacts));
     }
 
     [Fact]
     public async Task CapturedBatchRecordsTheVersionAndPathOfTheParserThatRanIt()
     {
-        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "reporting"), "0.48.6");
+        var parser = FakeParser.CopyReportingVersion(Path.Combine(_root, "reporting"), "0.50.6");
         var source = Project("identity");
         var artifacts = Path.Combine(_root, Guid.NewGuid().ToString("N"));
         using var invoker = new PanGlossInvoker(parser, NewQueue());
@@ -1699,7 +1699,7 @@ public sealed class PanGlossInvokerTests : IDisposable
 
         var evidence = Assert.IsType<BatchInvocationEvidence>(
             Assert.IsType<PanGlossOutcome.Completed>(outcome).BatchEvidence);
-        Assert.Equal("0.48.6", evidence.ExecutableVersion);
+        Assert.Equal("0.50.6", evidence.ExecutableVersion);
         Assert.Equal(Path.GetFullPath(parser), evidence.ExecutablePath);
         Assert.Equal(BatchInvocationEvidence.DigestFile(parser), evidence.ExecutableBytesSha256);
     }

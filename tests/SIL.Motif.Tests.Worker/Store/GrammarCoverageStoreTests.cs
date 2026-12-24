@@ -98,6 +98,25 @@ public sealed class GrammarCoverageStoreTests : IDisposable
     }
 
     [Fact]
+    public void AWordPastTheWordLimitIsUnmeasuredNeverAMiss()
+    {
+        using var database = Open();
+        var store = Store();
+        var segmentation = store.Prepare(database, Manifest());
+        var unparsed = ParseMorphEvidence.Read(
+            """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"word":"zulu","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""",
+            ["zulu"]).Single();
+        var before = store.Build(database, "measured", Save(database, segmentation, "measured", "parsed"));
+        var basis = Save(database, segmentation, "limited", "parsed", extra:
+            [new AssessedWord("zulu", "skipped", []) { Morphology = unparsed }]);
+
+        var after = store.Build(database, "limited", basis);
+
+        Assert.True(after.ProvedOccurrences.NoAnalysis < before.ProvedOccurrences.NoAnalysis);
+        Assert.True(after.Aggregate.OccurrenceBuckets.Unmeasured > before.Aggregate.OccurrenceBuckets.Unmeasured);
+    }
+
+    [Fact]
     public void ANewAssessmentReusesTheFrequencyInventoryAndKeepsTheOldPin()
     {
         using var database = Open();

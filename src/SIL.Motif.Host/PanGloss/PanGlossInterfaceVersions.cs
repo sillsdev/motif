@@ -7,13 +7,13 @@ public static class PanGlossInterfaceVersions
 {
     /// <summary>The PanGloss source tag that defines the formats Motif reads.</summary>
     public const string SourceTag = "v0.51.0";
-    /// <summary>The oldest PanGloss Motif runs <c>batch</c> on: the first that, with two or more threads, writes each finished row as it goes, which the stall watch relies on.</summary>
-    public const string OldestBatchVersion = "0.41.0";
+    /// <summary>The oldest PanGloss Motif runs <c>batch</c> on: the first that takes <c>--max-words</c>, which every batch names.</summary>
+    public const string OldestBatchVersion = "0.50.0";
 
     /// <summary>Why <c>batch</c> is refused on a parser of <paramref name="version"/>, or null when it is new enough or the version could not be read.</summary>
     internal static string? BatchVersionRefusal(string version) =>
         Version.TryParse(version.Split('-', '+')[0], out var read) && read < Version.Parse(OldestBatchVersion)
-            ? $"needs-pangloss-v{OldestBatchVersion}: PanGloss {version} writes no batch results until a run ends. " +
+            ? $"needs-pangloss-v{OldestBatchVersion}: PanGloss {version} takes no --max-words on batch. " +
               $"Use the PanGloss release Motif pins (v{OldestBatchVersion} or later)."
             : null;
 

@@ -140,6 +140,21 @@ public sealed class FakePanGlossSurfaceTests
             "--summary-out", "summary.json" }, start.ArgumentList);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryBatchRequestAsksForEveryWord(bool workColumns)
+    {
+        var start = new ProcessStartInfo();
+        using var temp = TestTempDirectory.Create("motif-max-words-");
+
+        new PanGlossRequest.Batch("project.fwdata", ["motifa"], null) { WorkColumns = workColumns }
+            .AddArguments(start, temp.Path);
+
+        var arguments = start.ArgumentList.ToList();
+        Assert.Equal("all", arguments[arguments.IndexOf("--max-words") + 1]);
+    }
+
     [Fact]
     public void APlainScreenRequestSendsNoQueriesFile()
     {

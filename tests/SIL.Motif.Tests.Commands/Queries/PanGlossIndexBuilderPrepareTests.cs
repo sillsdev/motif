@@ -116,7 +116,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     public void AnIndexRunsOnlyImportAndBatchWithItsOwnOptionsAndSettingsAndQueuesForNoParserSlot()
     {
         var calls = Path.Combine(_folder, "calls.txt");
-        var exe = FakeParser("if [ \"$1\" = --version ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" +
+        var exe = FakeParser("if [ \"$1\" = --version ]; then echo 'pangloss 0.50.0'; exit 0; fi\n" +
             "echo \"$HC_RSL $*\" >> \"" + calls + "\"\n" +
             AnswersADigest +
             "while [ $# -gt 0 ]; do case \"$1\" in --analyses) out=\"$2\";; esac; shift; done\n: > \"$out\"\n");
@@ -224,7 +224,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
     {
         var exe = Path.Combine(_folder, "limit-aware.sh");
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" + AnswersADigest +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.50.0'; exit 0; fi\n" + AnswersADigest +
             "echo \"$@\" >> \"" + _folder + "/batch-args.txt\"\n" +
             "cap=''\ntime=''\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --work-cap) cap=\"$2\";; --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\ncapped=false\nif [ \"$cap\" != unbounded ] && [ \"$cap\" -le 1000 ]; then capped=true; fi\n" +
@@ -340,7 +340,7 @@ public sealed class PanGlossIndexBuilderPrepareTests : IDisposable
         var exe = Path.Combine(_folder, "lost-word.sh");
         var words = _folder + "/words-seen.txt";
         File.WriteAllText(exe, "#!/bin/sh\n" +
-            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.41.0'; exit 0; fi\n" + AnswersADigest +
+            "if [ \"$1\" = \"--version\" ]; then echo 'pangloss 0.50.0'; exit 0; fi\n" + AnswersADigest +
             "time=''\nwordsfile=\"$3\"\nwhile [ $# -gt 0 ]; do\n  case \"$1\" in --word-timeout-ms) time=\"$2\";; --analyses) out=\"$2\";; esac\n  shift\ndone\n" +
             "timed=false\nif [ -n \"$time\" ] && [ \"$time\" -le 1000 ]; then timed=true; fi\n: > \"$out\"\n" +
             "while read -r w; do\n  if [ \"$w\" = lostword ] && [ ! -e \"" + _folder + "/first-done\" ]; then continue; fi\n" +

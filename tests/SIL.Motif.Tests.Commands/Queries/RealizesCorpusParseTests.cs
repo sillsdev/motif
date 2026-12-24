@@ -345,14 +345,14 @@ public sealed class RealizesCorpusParseTests : IDisposable
     [Theory]
     [InlineData("0.40.0", true)]
     [InlineData("0.39.32-dev+abc", true)]
-    [InlineData("0.41.0", false)]
-    [InlineData("0.49.0", false)]
+    [InlineData("0.49.0", true)]
+    [InlineData("0.50.0", false)]
     [InlineData("unavailable", false)]
-    public void OnlyAParserOlderThanTheOneThatStreamsBatchRowsIsRefused(string version, bool refused)
+    public void OnlyAParserOlderThanTheFirstWithAWordLimitOptionIsRefused(string version, bool refused)
     {
         var refusal = PanGlossInterfaceVersions.BatchVersionRefusal(version);
         Assert.Equal(refused, refusal is not null);
-        if (refused) Assert.StartsWith("needs-pangloss-v0.41.0", refusal);
+        if (refused) Assert.StartsWith("needs-pangloss-v0.50.0", refusal);
     }
 
     [Fact]
@@ -370,6 +370,18 @@ public sealed class RealizesCorpusParseTests : IDisposable
     {
         var index = new RecordedIndex(string.Join("\n", RecordedParse.BatchAnalyses.Split('\n').Take(1)));
         var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: index).Value!.Realizes!.Single();
+        Assert.Equal((1, 1), (set.Parse!.Failed, set.Parse.WithMorpheme));
+        Assert.Contains(set.Reasons, reason => reason.Code == "parse_failed");
+    }
+
+    [Fact]
+    public void AWordPastTheWordLimitCountsAsFailedNeverAsFinishedWithNoParse()
+    {
+        var rows = RecordedParse.BatchAnalyses.Split('\n').Take(1).Append(
+            """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":1,"word":"itkas","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""");
+        var set = Run($"realizes({Suffix}, attested)", ["tikas", "itkas"], index: new RecordedIndex(string.Join("\n", rows)))
+            .Value!.Realizes!.Single();
+
         Assert.Equal((1, 1), (set.Parse!.Failed, set.Parse.WithMorpheme));
         Assert.Contains(set.Reasons, reason => reason.Code == "parse_failed");
     }

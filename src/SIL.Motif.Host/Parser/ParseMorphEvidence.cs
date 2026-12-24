@@ -32,6 +32,14 @@ public static class ParseMorphEvidence
 
     private const string SuppliedEntryMember = "suppliedEntry";
 
+    private const string NotParsedMember = "notParsed";
+
+    private static readonly ParserRefusal NotParsed = new(NotParsedMember,
+        "PanGloss did not parse this word: the batch reached its word limit, so the word is not measured.");
+
+    /// <summary>Whether the batch left this word unparsed at its word limit; it has no verdict.</summary>
+    public static bool IsNotParsed(ParseWordEvidence evidence) => evidence.Refusal?.Code == NotParsedMember;
+
     /// <summary>
     /// Whether a parser reading stands on a root that a <c>serve</c> session's lexicon supplied: a morph, or its trace
     /// identity, names a <c>suppliedEntry</c>. Its root has no form or MSA, and it is not a reading of the grammar.
@@ -47,7 +55,10 @@ public static class ParseMorphEvidence
         owner.ValueKind == JsonValueKind.Object && owner.TryGetProperty(SuppliedEntryMember, out var entry) &&
         entry.ValueKind == JsonValueKind.String;
 
-    /// <summary>One parse row off the wire, keeping only the readings of the grammar: none on a supplied root.</summary>
+    /// <summary>
+    /// One parse row off the wire, keeping only the readings of the grammar: none on a supplied root. A word the parser
+    /// did not parse reads as refused and unavailable, never as finished with no reading.
+    /// </summary>
     internal static ParseWordEvidence? Deserialize(string row)
     {
         if (row.Contains('"' + SuppliedEntryMember + '"', StringComparison.Ordinal) &&
@@ -56,6 +67,13 @@ public static class ParseMorphEvidence
             for (var at = analyses.Count - 1; at >= 0; at--)
                 if (IsOnSuppliedRoot(JsonSerializer.SerializeToElement(analyses[at]))) analyses.RemoveAt(at);
             row = parsed.ToJsonString();
+        }
+        if (row.Contains('"' + NotParsedMember + '"', StringComparison.Ordinal) && JsonNode.Parse(row) is JsonObject limited &&
+            limited.Remove(NotParsedMember, out var flag) && flag?.GetValueKind() == JsonValueKind.True)
+        {
+            limited["refusal"] = JsonSerializer.SerializeToNode(NotParsed, JsonOptions);
+            limited["unavailable"] = new JsonArray(NotParsed.Reason);
+            row = limited.ToJsonString();
         }
         return JsonSerializer.Deserialize<ParseWordEvidence>(row, JsonOptions);
     }

@@ -44,6 +44,21 @@ public sealed class ReviewCaseClassifierTests
     }
 
     [Fact]
+    public void AWordPastTheWordLimitIsNotMeasuredAndIsNoNewFailure()
+    {
+        var facts = Facts([Form1], [], [Assertion(Form1, true)]);
+        var unparsed = SIL.Motif.Host.Parser.ParseMorphEvidence.Read(
+            """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":0,"word":"word","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""",
+            ["word"]).Single();
+
+        var result = ReviewCaseClassifier.Compare(facts with { After = unparsed });
+
+        Assert.Equal(Completion.Unavailable, result.After.Completion);
+        Assert.False(result.NewNoParse);
+        Assert.False(result.NewApprovedLoss);
+    }
+
+    [Fact]
     public void MatchedCountUnchangedStillDetectsReplacedApprovedReading()
     {
         var result = ReviewCaseClassifier.Compare(Facts([Form1], [Form2], [Assertion(Form1, true), Assertion(Form2, true)]));

@@ -232,7 +232,7 @@ public static class TrialBaselines
             {
                 if (request.ReviewSnapshot is not { } snapshot) return;
                 var measuredWords = rows.Select(row => new SIL.Motif.Host.Parser.AssessedWord(row.Word,
-                    row.InvalidShape ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
+                    row.InvalidShape || ParseMorphEvidence.IsNotParsed(row) ? "skipped" : row.TimedOut ? "timed-out" : row.Capped ? "stopped" :
                     row.Analyses.Count > 0 || row.Unavailable.Count > 0 ? "analysed" : "no-analysis", []) { Morphology = row });
                 var observed = TrialReviewEvidence.Observe(snapshot, partition.CaseKeys, measuredWords)
                     .ToDictionary(item => item.CaseKey, StringComparer.Ordinal);

@@ -863,6 +863,49 @@ public sealed class PanGlossAssessorTests : IDisposable
         Assert.Null(produced[0].DiagnosticCount);
     }
 
+    [Fact]
+    public async Task AWordPastTheWordLimitIsSkippedAndNotAdjudicated()
+    {
+        using var real = RealFakeInvoker();
+        var assessor = new PanGlossAssessor(_paths, new NotParsedInvoker(real));
+
+        var produced = await assessor.ProduceAsync(
+            new AssessmentScope.Words(["motifa", "motifb"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(700), 123), _candidate, CancellationToken.None);
+
+        var batch = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw).Analysis;
+        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.Skipped, batch.Words[1].Outcome);
+        Assert.Equal(1, batch.Adjudicated);
+    }
+
+    // Answers as a batch limited to its first word does.
+    private sealed class NotParsedInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
+    {
+        public async Task<PanGlossOutcome> RunAsync(PanGlossRequest request, string label,
+            CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
+        {
+            var completed = Assert.IsType<PanGlossOutcome.Completed>(
+                await inner.RunAsync(request, label, cancellationToken, wallClockCap));
+            var evidence = completed.BatchEvidence!;
+            const string rows = "0\tmotifa\t12\tok\tcomplete-match\n1\tmotifb\t0\tNOTPARSED\t-\n";
+            var first = File.ReadAllLines(evidence.AnalysesPath!)[0];
+            var jsonl = first + "\n" +
+                """{"schema":"pangloss.parse-analysis","schemaVersion":1,"index":1,"word":"motifb","elapsedMs":0,"capped":false,"timedOut":false,"invalidShape":false,"analyses":[],"unavailable":[],"notParsed":true}""" + "\n";
+            File.WriteAllText(evidence.TsvPath!, rows);
+            File.WriteAllText(evidence.AnalysesPath!, jsonl);
+            return completed with
+            {
+                Output = rows,
+                MorphologyOutput = jsonl,
+                BatchEvidence = evidence with
+                {
+                    AnalysesSha256 = BatchInvocationEvidence.DigestFile(evidence.AnalysesPath!),
+                    TsvSha256 = BatchInvocationEvidence.DigestFile(evidence.TsvPath!),
+                },
+            };
+        }
+    }
+
     private sealed class RewritingInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
     {
         public int Calls { get; private set; }
