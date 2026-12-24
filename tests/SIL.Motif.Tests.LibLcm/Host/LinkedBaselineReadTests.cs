@@ -49,6 +49,29 @@ public sealed class LinkedBaselineReadTests : IDisposable
     }
 
     [Fact]
+    public void AFinishedCopyIsReadThroughItsOwnFileAndKeepsItsBytes()
+    {
+        var job = Path.Combine(_root, "trials", "job");
+        var copy = new ScratchCacheFactory().CopyToDirectory(_fwData, job).FwDataPath;
+        var before = ManifestOf(job);
+        var staging = BaselineScratchFactory.StagingRootFor(job);
+
+        using (var reader = BaselineReadCache.OpenFinished(copy, staging))
+        {
+            var cache = reader.Cache;
+            Assert.Equal(IdentityOf(copy), IdentityOf(cache.ProjectId.Path));
+            Assert.Throws<InvalidOperationException>(() => new FwDataProjectLoader().Save(cache));
+            // The job's folder still names one project, which is how its copy is found.
+            Assert.Single(Directory.GetFiles(job, "*.fwdata", SearchOption.AllDirectories));
+        }
+
+        Assert.Equal(before, ManifestOf(job));
+        Assert.Equal(1u, FileIdentity.Read(copy)!.Value.LinkCount);
+        Assert.False(Directory.Exists(staging));
+        Assert.Throws<BaselineStagingException>(() => BaselineReadCache.OpenFinished(copy, staging, (_, _) => 18));
+    }
+
+    [Fact]
     public void ALiveFolderNamedForNoDigestIsCopied()
     {
         var other = Path.Combine(_root, "baselines", "mine");

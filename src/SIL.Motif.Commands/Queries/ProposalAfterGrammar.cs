@@ -7,6 +7,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Worker.Baselines;
@@ -50,6 +51,12 @@ internal sealed class ProposalAfterGrammar : IDisposable
 
     /// <summary>How the grammar came to be: the Trial copy used, or the scratch build and why a Trial copy was not used.</summary>
     internal string BuiltFrom { get; }
+
+    /// <summary>
+    /// Reads this grammar through a link: neither a finished Trial's copy nor a closed scratch build is written again.
+    /// </summary>
+    internal BaselineReadCache OpenRead() => BaselineReadCache.OpenFinished(FwDataPath,
+        _copy?.LinkStagingRoot ?? BaselineScratchFactory.StagingRootFor(RootDirectory));
 
     /// <summary>Whether this is a Trial's own copy rather than a scratch build.</summary>
     internal bool IsTrialCopy => _copy is null;

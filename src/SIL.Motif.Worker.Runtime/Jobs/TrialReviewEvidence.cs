@@ -3,6 +3,7 @@ using SIL.Motif.Contract;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Worker.Runtime.Review;
@@ -362,11 +363,11 @@ public static class TrialReviewEvidence
         ledger with
         {
             Before = FreezeObservations(ledger.Before, baselinePath),
-            After = FreezeObservations(ledger.After, candidatePath),
+            After = FreezeObservations(ledger.After, candidatePath, candidate: true),
         };
 
     internal static IReadOnlyList<TrialReviewObservation> FreezeObservations(
-        IReadOnlyList<TrialReviewObservation> rows, string? path)
+        IReadOnlyList<TrialReviewObservation> rows, string? path, bool candidate = false)
     {
         static bool NeedsCapture(ParseAnalysis analysis) =>
             analysis.Morphs is { Count: > 0 } && analysis.Morphs.All(morph => morph is not null) &&
@@ -375,7 +376,11 @@ public static class TrialReviewEvidence
         if (!rows.Any(r => r.Morphology?.Analyses?.Any(NeedsCapture) == true ||
             r.ExpandedForms?.Any(e => e.Analyses?.Any(NeedsCapture) == true) == true))
             return rows;
-        using var project = path is not null && File.Exists(path) ? SIL.Motif.Host.Baselines.BaselineReadCache.Open(path) : null;
+        using var project = path is null || !File.Exists(path) ? null
+            // A saved candidate is not written again; its link is staged beside the job's folder, on its volume.
+            : candidate ? BaselineReadCache.OpenFinished(path,
+                BaselineScratchFactory.StagingRootFor(Path.GetDirectoryName(Path.GetDirectoryName(path))!))
+            : BaselineReadCache.Open(path);
         var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(project?.Cache);
         ParseWordEvidence FreezeWord(ParseWordEvidence evidence) => evidence.Analyses.Any(NeedsCapture)
             ? evidence with { Analyses = evidence.Analyses.Select(item => NeedsCapture(item) ? reader.CaptureVerified(item) : item).ToArray() }
