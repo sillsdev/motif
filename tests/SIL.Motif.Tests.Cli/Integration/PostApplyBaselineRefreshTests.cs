@@ -52,10 +52,8 @@ public sealed class PostApplyBaselineRefreshTests(PristineProjectFixture pristin
             DraftRationale.EnsureBlack(path, "1.0", draft);
             var finalized = await Run("finalize", "--project", path, "--draft", draft, "--json");
             Assert.True(finalized.ExitCode == 0, finalized.Error);
-            const string marker = "-> Proposal ";
-            var position = finalized.Output.IndexOf(marker, StringComparison.Ordinal);
-            Assert.True(position >= 0, finalized.Output);
-            return finalized.Output[(position + marker.Length)..].Split(' ', '\r', '\n')[0];
+            using var answer = System.Text.Json.JsonDocument.Parse(finalized.Output);
+            return answer.RootElement.GetProperty("proposalId").GetString()!;
         }
 
         async Task<(int ExitCode, string Output, string Error)> DryRun(string id) =>

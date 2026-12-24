@@ -19,17 +19,10 @@ namespace SIL.Motif.Cli.Rendering;
 /// </summary>
 public static class ProposalCommandRenderer
 {
-    /// <param name="successAsJson">
-    /// Whether a successful result renders as JSON. Several verbs never grew a JSON success shape
-    /// (their usage text does not advertise <c>--json</c>) and must keep printing human text on
-    /// success even when the caller passed <c>--json</c>; a refusal always follows <paramref name="asJson"/>
-    /// regardless, matching every verb's documented failure contract.
-    /// </param>
-    public static CommandResult Render<T>(CommandOutcome<T> outcome, bool asJson, bool successAsJson = true,
-        bool includeEffects = false)
+    public static CommandResult Render<T>(CommandOutcome<T> outcome, bool asJson, bool includeEffects = false)
         where T : class =>
         outcome.Succeeded
-            ? RenderSuccess(outcome.Value!, asJson && successAsJson, includeEffects)
+            ? RenderSuccess(outcome.Value!, asJson, includeEffects)
             : RenderRefusal(outcome.Refusal!, asJson);
 
     private static CommandResult RenderSuccess<T>(T value, bool asJson, bool includeEffects) where T : class
