@@ -17,12 +17,19 @@ public static class IntentDigest
     /// <summary>The RFC 8785 canonical UTF-8 bytes of the Proposal's intent projection.</summary>
     public static byte[] CanonicalBytes(Proposal proposal)
     {
-        var projectionJson = IntentProjectionWriter.WriteProjectionJson(proposal);
-        return CanonicalJson.CanonicalizeToUtf8(projectionJson);
+        using var stream = new MemoryStream();
+        IntentProjectionWriter.WriteCanonicalTo(proposal, stream);
+        return stream.ToArray();
     }
 
     /// <summary>The intent digest, as <c>sha256:</c> followed by 64 lowercase hex characters.</summary>
-    public static string Compute(Proposal proposal) => Sha256Of(CanonicalBytes(proposal));
+    public static string Compute(Proposal proposal)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var stream = new IncrementalHashStream(hasher);
+        IntentProjectionWriter.WriteCanonicalTo(proposal, stream);
+        return "sha256:" + ToLowerHex(hasher.GetHashAndReset());
+    }
 
     /// <summary>Hashes already-canonicalized UTF-8 bytes and renders as <c>sha256:&lt;hex&gt;</c>.</summary>
     public static string Sha256Of(byte[] canonicalUtf8Bytes)
@@ -30,6 +37,21 @@ public static class IntentDigest
         using var sha256 = SHA256.Create();
         var hash = sha256.ComputeHash(canonicalUtf8Bytes);
         return "sha256:" + ToLowerHex(hash);
+    }
+
+    private sealed class IncrementalHashStream(IncrementalHash hasher) : Stream
+    {
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => hasher.AppendData(buffer, offset, count);
+        public override void Write(ReadOnlySpan<byte> buffer) => hasher.AppendData(buffer);
     }
 
     private static string ToLowerHex(byte[] bytes)

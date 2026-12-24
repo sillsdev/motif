@@ -182,4 +182,107 @@ public class IntentDigestTests
 
         Assert.NotEqual(Digest(ProposalWithHeadword("run")), Digest(ProposalWithHeadword("walk")));
     }
+
+    [Fact]
+    public void StreamingCanonicalBytes_MatchLegacyJsonCanonicalizerAcrossTrickyCases()
+    {
+        // Covers key sorting, escaping, non-ASCII/surrogates, empty placement, integers, and Answer exclusion.
+        var json = $$"""
+            {
+              "contractVersions": { "sequence": "1.0", "lexical": "1.0", "analysis": "1.0" },
+              "proposalId": "{{TestIds.Proposal1}}",
+              "requires": ["{{TestIds.Right1}}", "{{TestIds.Left1}}"],
+              "operations": [
+                {
+                  "operationId": "{{TestIds.Op1}}",
+                  "kind": "lexical/entry/create",
+                  "entityId": "{{TestIds.Entity1}}",
+                  "target": "{{TestIds.Entity2}}",
+                  "storageIdOverride": "{{TestIds.Left1}}",
+                  "placement": { "before": "{{TestIds.Right1}}", "after": "{{TestIds.Left1}}" },
+                  "after": {
+                    "b": 1,
+                    "a": { "10": "ten", "2": "two", "1": "one" },
+                    "neg": -42,
+                    "zero": 0,
+                    "big": 1000000000,
+                    "escaped": "\b\f\n\r\t\"\\/<>&'+ \u0001 € ɸ 😀",
+                    "flag": true,
+                    "nil": null,
+                    "arr": [3, 1, 2]
+                  }
+                },
+                {
+                  "operationId": "op\"\\€😀/{{SIL.Motif.Contract.Ids.CanonicalId.Parse(TestIds.Op2).Suffix}}",
+                  "kind": "lexical/entry/create",
+                  "entityId": "ent\t\n/{{SIL.Motif.Contract.Ids.CanonicalId.Parse(TestIds.Entity2).Suffix}}",
+                  "placement": { "before": "{{TestIds.Entity1}}" },
+                  "dependsOn": ["{{TestIds.Op1}}"]
+                },
+                {
+                  "operationId": "{{TestIds.Op3}}",
+                  "kind": "sequence/move",
+                  "target": "{{TestIds.Right1}}",
+                  "dependsOn": ["op\"\\€😀/{{SIL.Motif.Contract.Ids.CanonicalId.Parse(TestIds.Op2).Suffix}}", "{{TestIds.Op1}}"],
+                  "placement": { "after": "{{TestIds.Entity1}}" }
+                },
+                {
+                  "operationId": "{{TestIds.Left1}}",
+                  "kind": "analysis/answer/record",
+                  "after": { "word": "cat", "decision": "approve", "by": "person", "held": false }
+                }
+              ]
+            }
+            """;
+
+        var proposal = ProposalJsonParser.Parse(json);
+        var legacyBytes = CanonicalJson.CanonicalizeToUtf8(IntentProjectionWriter.WriteProjectionJson(proposal));
+        var legacyDigest = IntentDigest.Sha256Of(legacyBytes);
+
+        Assert.Equal(legacyBytes, IntentDigest.CanonicalBytes(proposal));
+        Assert.Equal(legacyDigest, IntentDigest.Compute(proposal));
+    }
+
+    [Fact]
+    public void StreamingCanonicalBytes_MatchLegacyAcrossAllPrintableAsciiInIds()
+    {
+        var allPrintable = new string(Enumerable.Range(0x20, 0x7F - 0x20).Select(c => (char)c).ToArray());
+        var suffix1 = SIL.Motif.Contract.Ids.CanonicalId.Parse(TestIds.Op1).Suffix;
+        var suffix2 = SIL.Motif.Contract.Ids.CanonicalId.Parse(TestIds.Op2).Suffix;
+        var id1 = allPrintable + "/" + suffix1;
+        var id2 = "plain/" + suffix2;
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            contractVersions = new Dictionary<string, string> { ["lexical"] = "1.0" },
+            proposalId = TestIds.Proposal1,
+            operations = new object[]
+            {
+                new { operationId = id1, kind = "lexical/entry/create", entityId = TestIds.Entity1 },
+                new { operationId = id2, kind = "lexical/entry/create", entityId = TestIds.Entity2, dependsOn = new[] { id1 } },
+            },
+        });
+
+        var proposal = ProposalJsonParser.Parse(json);
+        var legacyBytes = CanonicalJson.CanonicalizeToUtf8(IntentProjectionWriter.WriteProjectionJson(proposal));
+
+        Assert.Equal(legacyBytes, IntentDigest.CanonicalBytes(proposal));
+        Assert.Equal(IntentDigest.Sha256Of(legacyBytes), IntentDigest.Compute(proposal));
+    }
+
+    [Fact]
+    public void Utf8Ordinal_MatchesUtf8ByteOrderAcrossAsciiBmpAndAstral()
+    {
+        // In UTF-8 byte order U+E000 precedes U+10000, opposite to UTF-16 code-unit order.
+        string[] samples = ["", "a", "ab", "b", "A", "a\u007f", "a€", "a\uE000", "a\U00010000", "a😀"];
+        foreach (var left in samples)
+        {
+            foreach (var right in samples)
+            {
+                var bytesLeft = System.Text.Encoding.UTF8.GetBytes(left);
+                var bytesRight = System.Text.Encoding.UTF8.GetBytes(right);
+                var expected = Math.Sign(bytesLeft.AsSpan().SequenceCompareTo(bytesRight));
+                Assert.Equal(expected, Math.Sign(SIL.Motif.Contract.Ids.Utf8Ordinal.Compare(left, right)));
+            }
+        }
+    }
 }

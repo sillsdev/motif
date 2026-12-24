@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using SIL.Motif.Commands.Retirement;
 using SIL.Motif.Commands.Store;
@@ -66,7 +67,7 @@ public static class ProposalReview
         {
             record = proposalId is null
                 ? repository.FindPendingChangesDraft()
-                : repository.Get(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId)));
+                : repository.GetWithoutRevisionContent(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId)));
         }
         catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException)
         {
@@ -100,7 +101,7 @@ public static class ProposalReview
         {
             record = proposalId is null
                 ? repository.FindPendingChangesDraft()
-                : repository.Get(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId)));
+                : repository.GetWithoutRevisionContent(CanonicalId.Parse(ProposalCommands.NormalizeId(proposalId)));
         }
         catch (Exception exception) when (exception is ArgumentException or KeyNotFoundException)
         {
@@ -174,22 +175,25 @@ public static class ProposalReview
         DraftDocument draft;
         string revision;
         string? label = record.Label;
-        SIL.Motif.Contract.Model.Proposal? stored = null;
+        SIL.Motif.Contract.Model.Proposal proposal;
+        string intentDigest;
         if (isDraft)
         {
             draft = ProposalCommands.DeserializeDraft(record.ProposalJson!);
             revision = DraftRevision.Compute(record.ProposalJson);
+            proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
+            intentDigest = IntentDigest.Compute(proposal);
         }
         else
         {
             var (finalized, envelope) = repository.GetFinalized(record.ProposalId);
+            record = finalized;
             draft = ProposalCommands.ToDraftDocument(id, envelope, finalized.Label);
-            stored = envelope;
+            proposal = envelope;
+            intentDigest = finalized.IntentDigest!;
             revision = finalized.IntentDigest!;
             label = finalized.Label;
         }
-        var proposal = ProposalJsonParser.Parse(ProposalCommands.BuildProposalJson(draft));
-        var intentDigest = IntentDigest.Compute(proposal);
         var trialRead = Trials.LatestStratifiedReadFor(database, project, id, parserPath);
         var trial = trialRead?.Record;
         var evidenceDigest = EvidenceDigestOf(trial);
@@ -232,17 +236,22 @@ public static class ProposalReview
             drafts.Add(new EntryDraft(operation.OperationId, ChangeVocabulary.Of(operation).Title, [operation.OperationId],
                 null, operation.Kind));
 
-        var ownerOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        var ownerOf = new Dictionary<string, string>(draft.Operations.Count, StringComparer.Ordinal);
         foreach (var entry in drafts)
             foreach (var operation in entry.OperationIds) ownerOf[operation] = entry.Key;
-        var edges = OperationDependencyGraph.AllEdges(draft.Operations);
-        var members = drafts.ToDictionary(entry => entry.Key, entry => entry.OperationIds.ToHashSet(StringComparer.Ordinal),
-            StringComparer.Ordinal);
-        var dependsOn = drafts.ToDictionary(entry => entry.Key, entry => edges
-            .Where(edge => members[entry.Key].Contains(edge.DependentOperationId))
-            .Select(edge => ownerOf.GetValueOrDefault(edge.RequiredOperationId))
-            .OfType<string>().Where(owner => owner != entry.Key).Distinct(StringComparer.Ordinal).ToArray(),
-            StringComparer.Ordinal);
+        var byEntityId = new Dictionary<string, DraftOperation>(StringComparer.Ordinal);
+        foreach (var operation in draft.Operations)
+        {
+            if (operation.EntityId is { } entityId)
+                byEntityId[entityId] = operation;
+        }
+        var dependsOn = EntryDependencies(draft.Operations, ownerOf, drafts.Select(entry => entry.Key), present, byEntityId);
+        var opsByEntry = drafts.ToDictionary(entry => entry.Key, _ => new List<DraftOperation>(), StringComparer.Ordinal);
+        foreach (var operation in draft.Operations)
+        {
+            if (ownerOf.TryGetValue(operation.OperationId, out var owner))
+                opsByEntry[owner].Add(operation);
+        }
 
         var grammar = OrderGrammar(drafts.Where(entry => entry.Change is null).ToList(), dependsOn, position);
         var words = drafts.Where(entry => entry.Change is not null)
@@ -252,16 +261,22 @@ public static class ProposalReview
         // Headwords and readiness read the saved project through one copy.
         using var saved = new SavedProjectRead(project);
         string? savedProjectNotice = null;
-        var headwords = grammar.Count == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
-            : ReviewHeadwords.Of(saved, [.. draft.Operations.Where(operation => grammar.Any(entry =>
-                entry.OperationIds.Contains(operation.OperationId)))], out savedProjectNotice);
+        var headwordOps = grammar.SelectMany(entry => opsByEntry[entry.Key])
+            .Where(operation => operation.Target is { } target &&
+                (!byEntityId.TryGetValue(target, out var creator) || ReferenceEquals(creator, operation)))
+            .ToArray();
+        var headwords = headwordOps.Length == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
+            : ReviewHeadwords.Of(saved, headwordOps, out savedProjectNotice);
         var retirement = isDraft && !isPending ? ReadRetirement(database, project, id) : null;
+        var dryRunEffects = trial?.DryRun?.Effects;
+        var members = dryRunEffects is { Count: > 0 }
+            ? drafts.ToDictionary(entry => entry.Key, entry => entry.OperationIds.ToHashSet(StringComparer.Ordinal),
+                StringComparer.Ordinal)
+            : null;
         var entries = new List<ReviewEntry>();
         foreach (var item in grammar.Concat(words))
         {
-            var itemMembers = members[item.Key];
-            var operations = draft.Operations.Where(operation => itemMembers.Contains(operation.OperationId))
-                .ToArray();
+            var operations = opsByEntry[item.Key];
             var digest = ContentDigest(operations);
             var citations = operations
                 .Select(operation => SIL.Motif.Contract.Model.OperationCitation.FromProvenance(operation.Provenance))
@@ -280,14 +295,14 @@ public static class ProposalReview
             else
                 entries.Add(new GrammarChangeEntry(item.Key, ordinal, TitleWithHeadword(item, headwords), item.OperationIds, depends, digest,
                     lookedAt, item.Composer!, ChangeVocabulary.Summary(operations),
-                    trial?.DryRun?.Effects.Where(effect => effect.OperationIds.Any(itemMembers.Contains))
-                        .ToArray() ?? [],
+                    members is null ? [] : dryRunEffects!.Where(effect => effect.OperationIds.Any(members[item.Key].Contains))
+                        .ToArray(),
                     retirement is not null && item.Composer == "RetireAllomorph" ? retirement.AffectedReadings : [],
                     retirement is not null && item.Composer == "RetireAllomorph" ? retirement.Parts : [])
                 { Citations = citations });
         }
 
-        var readiness = ReadinessOf(database, project, record, stored ?? proposal, trialRead, actor, parserPath, saved, ref savedProjectNotice);
+        var readiness = ReadinessOf(database, project, record, proposal, intentDigest, trialRead, actor, parserPath, saved, ref savedProjectNotice);
         return new ProposalReviewResponse(id, intentDigest, revision, entries, trial, readiness, fits, entries.Count(entry => entry.LookedAt))
         {
             Label = label,
@@ -311,7 +326,7 @@ public static class ProposalReview
 
     // A Draft has no bound Dry Run yet; the Trial's is what Apply binds, so Review asks as though it were bound.
     private static ReadinessProjection? ReadinessOf(MotifDatabase database, ProjectLocator project,
-        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, Trials.TrialRead? trial, Actor actor, string? parserPath,
+        ProposalRecord record, SIL.Motif.Contract.Model.Proposal content, string intentDigest, Trials.TrialRead? trial, Actor actor, string? parserPath,
         SavedProjectRead saved, ref string? notice)
     {
         if (trial is null) return null;
@@ -321,7 +336,7 @@ public static class ProposalReview
             {
                 ProposalId = record.ProposalId.Value,
                 Status = record.Status,
-                CurrentIntentDigest = IntentDigest.Compute(content),
+                CurrentIntentDigest = intentDigest,
                 Anchor = ProposalCommands.BoundDryRunOf(trial)?.Anchor,
             };
         try
@@ -349,42 +364,284 @@ public static class ProposalReview
         return response.Value?.Review;
     }
 
+    // Matches AllEdges (last creator wins, no self-edges) in one O(|ops| + |edges|) pass.
+    internal static Dictionary<string, string[]> EntryDependencies(
+        IReadOnlyList<DraftOperation> operations,
+        IReadOnlyDictionary<string, string> ownerOf,
+        IEnumerable<string> entryKeys,
+        IReadOnlySet<string>? present = null,
+        IReadOnlyDictionary<string, DraftOperation>? byEntityId = null)
+    {
+        if (present is null)
+        {
+            var set = new HashSet<string>(operations.Count, StringComparer.Ordinal);
+            foreach (var operation in operations) set.Add(operation.OperationId);
+            present = set;
+        }
+        if (byEntityId is null)
+        {
+            var map = new Dictionary<string, DraftOperation>(StringComparer.Ordinal);
+            foreach (var operation in operations)
+            {
+                if (operation.EntityId is { } entityId)
+                    map[entityId] = operation;
+            }
+            byEntityId = map;
+        }
+
+        var lists = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var seen = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var key in entryKeys)
+        {
+            lists[key] = [];
+            seen[key] = new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        foreach (var operation in operations)
+        {
+            if (!ownerOf.TryGetValue(operation.OperationId, out var dependentOwner))
+                continue;
+
+            if (operation.DependsOn.Count > 0)
+            {
+                foreach (var dependsOnId in operation.DependsOn)
+                {
+                    if (present.Contains(dependsOnId) &&
+                        ownerOf.TryGetValue(dependsOnId, out var requiredOwner) &&
+                        requiredOwner != dependentOwner &&
+                        seen[dependentOwner].Add(requiredOwner))
+                    {
+                        lists[dependentOwner].Add(requiredOwner);
+                    }
+                }
+            }
+
+            if (operation.Target is { } target &&
+                byEntityId.TryGetValue(target, out var creator) &&
+                !ReferenceEquals(creator, operation) &&
+                ownerOf.TryGetValue(creator.OperationId, out var creatorOwner) &&
+                creatorOwner != dependentOwner &&
+                seen[dependentOwner].Add(creatorOwner))
+            {
+                lists[dependentOwner].Add(creatorOwner);
+            }
+        }
+
+        return lists.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray(), StringComparer.Ordinal);
+    }
+
     // Declared dependencies decide order; first operation position keeps the rest in authored order.
-    private static List<EntryDraft> OrderGrammar(List<EntryDraft> grammar,
+    internal static List<EntryDraft> OrderGrammar(List<EntryDraft> grammar,
         Dictionary<string, string[]> dependsOn, Dictionary<string, int> position)
     {
-        var ordered = new List<EntryDraft>();
-        var remaining = grammar.OrderBy(entry => entry.OperationIds.Min(operation => position[operation])).ToList();
-        while (remaining.Count > 0)
+        var entries = grammar.OrderBy(entry => entry.OperationIds.Min(operation => position[operation])).ToArray();
+        var count = entries.Length;
+        var indexByKey = new Dictionary<string, int>(count, StringComparer.Ordinal);
+        for (var i = 0; i < count; i++) indexByKey[entries[i].Key] = i;
+
+        var inDegree = new int[count];
+        var dependents = new List<int>[count];
+        for (var i = 0; i < count; i++)
         {
-            var ready = remaining.FirstOrDefault(entry => dependsOn[entry.Key]
-                .All(required => ordered.Any(done => done.Key == required) ||
-                    remaining.All(other => other.Key != required))) ?? remaining[0];
-            ordered.Add(ready);
-            remaining.Remove(ready);
+            var seenDeps = new HashSet<int>();
+            foreach (var required in dependsOn[entries[i].Key])
+            {
+                if (!indexByKey.TryGetValue(required, out var requiredIndex) || !seenDeps.Add(requiredIndex))
+                    continue;
+                inDegree[i]++;
+                (dependents[requiredIndex] ??= []).Add(i);
+            }
         }
+
+        var ready = new PriorityQueue<int, int>();
+        for (var i = 0; i < count; i++)
+        {
+            if (inDegree[i] == 0) ready.Enqueue(i, i);
+        }
+
+        var emitted = new bool[count];
+        var nextFallback = 0;
+        var ordered = new List<EntryDraft>(count);
+        for (var step = 0; step < count; step++)
+        {
+            int picked;
+            if (ready.Count > 0)
+            {
+                picked = ready.Dequeue();
+            }
+            else
+            {
+                while (emitted[nextFallback]) nextFallback++;
+                picked = nextFallback;
+            }
+            emitted[picked] = true;
+            ordered.Add(entries[picked]);
+
+            if (dependents[picked] is { } next)
+            {
+                foreach (var dependent in next)
+                {
+                    if (emitted[dependent]) continue;
+                    inDegree[dependent]--;
+                    if (inDegree[dependent] == 0) ready.Enqueue(dependent, dependent);
+                }
+            }
+        }
+
         return ordered;
     }
 
-    private static string ContentDigest(IReadOnlyList<DraftOperation> operations)
+    internal static string ContentDigest(IReadOnlyList<DraftOperation> operations)
     {
-        var json = JsonSerializer.Serialize(operations.Select(operation =>
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        using var writer = new CanonicalDigestWriter(hasher);
+        writer.WriteByte((byte)'[');
+        for (var i = 0; i < operations.Count; i++)
         {
-            var placement = operation.Placement is { } p ? new { p.After, p.Before } : null;
-            // Provenance joins the digest only when present, so an uncited entry keeps its digest.
-            return operation.Provenance.Count == 0
-                ? (object)new
+            if (i > 0) writer.WriteByte((byte)',');
+            var operation = operations[i];
+            // RFC 8785 order: after, dependsOn, entityId, extensions, kind, operationId, placement, target.
+            writer.WriteAscii("{\"after\":"u8);
+            writer.WriteRaw(operation.After is null
+                ? "null"u8
+                : CanonicalJson.CanonicalizeToUtf8(JsonSerializer.Serialize(operation.After, OperationJson)));
+
+            writer.WriteAscii(",\"dependsOn\":"u8);
+            if (operation.DependsOn is null)
+            {
+                writer.WriteAscii("null"u8);
+            }
+            else
+            {
+                writer.WriteByte((byte)'[');
+                for (var j = 0; j < operation.DependsOn.Count; j++)
                 {
-                    operation.OperationId, operation.Kind, operation.EntityId, operation.Target, placement,
-                    operation.DependsOn, operation.After, operation.Extensions,
+                    if (j > 0) writer.WriteByte((byte)',');
+                    writer.WriteCanonicalNullableString(operation.DependsOn[j]);
                 }
-                : new
-                {
-                    operation.OperationId, operation.Kind, operation.EntityId, operation.Target, placement,
-                    operation.DependsOn, operation.After, operation.Extensions, operation.Provenance,
-                };
-        }), OperationJson);
-        return IntentDigest.Sha256Of(CanonicalJson.CanonicalizeToUtf8(json));
+                writer.WriteByte((byte)']');
+            }
+
+            writer.WriteAscii(",\"entityId\":"u8);
+            writer.WriteCanonicalNullableString(operation.EntityId);
+
+            writer.WriteAscii(",\"extensions\":"u8);
+            writer.WriteRaw(operation.Extensions is { } extensions &&
+                            extensions.ValueKind is not JsonValueKind.Undefined and not JsonValueKind.Null
+                ? CanonicalizeFragment(extensions.GetRawText())
+                : "null"u8);
+
+            writer.WriteAscii(",\"kind\":"u8);
+            writer.WriteCanonicalNullableString(operation.Kind);
+
+            writer.WriteAscii(",\"operationId\":"u8);
+            writer.WriteCanonicalNullableString(operation.OperationId);
+
+            writer.WriteAscii(",\"placement\":"u8);
+            if (operation.Placement is { } placement)
+            {
+                writer.WriteAscii("{\"after\":"u8);
+                writer.WriteCanonicalNullableString(placement.After);
+                writer.WriteAscii(",\"before\":"u8);
+                writer.WriteCanonicalNullableString(placement.Before);
+                writer.WriteByte((byte)'}');
+            }
+            else
+            {
+                writer.WriteAscii("null"u8);
+            }
+
+            // Provenance joins the digest only when present, so an uncited entry keeps its digest.
+            if (operation.Provenance.Count > 0)
+            {
+                writer.WriteAscii(",\"provenance\":"u8);
+                writer.WriteRaw(CanonicalJson.CanonicalizeToUtf8(
+                    JsonSerializer.Serialize(operation.Provenance, OperationJson)));
+            }
+
+            writer.WriteAscii(",\"target\":"u8);
+            writer.WriteCanonicalNullableString(operation.Target);
+            writer.WriteByte((byte)'}');
+        }
+        writer.WriteByte((byte)']');
+        writer.Flush();
+        return "sha256:" + Convert.ToHexStringLower(hasher.GetHashAndReset());
+    }
+
+    private sealed class CanonicalDigestWriter(IncrementalHash hasher) : IDisposable
+    {
+        private readonly byte[] _buffer = new byte[16384];
+        private int _position;
+
+        public void WriteByte(byte value)
+        {
+            if (_position == _buffer.Length) Flush();
+            _buffer[_position++] = value;
+        }
+
+        public void WriteAscii(ReadOnlySpan<byte> bytes) => WriteRaw(bytes);
+
+        public void WriteRaw(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length == 0) return;
+            if (_position + bytes.Length <= _buffer.Length)
+            {
+                bytes.CopyTo(_buffer.AsSpan(_position));
+                _position += bytes.Length;
+                return;
+            }
+            Flush();
+            if (bytes.Length >= _buffer.Length)
+            {
+                hasher.AppendData(bytes);
+                return;
+            }
+            bytes.CopyTo(_buffer);
+            _position = bytes.Length;
+        }
+
+        public void WriteCanonicalNullableString(string? value)
+        {
+            if (value is null)
+            {
+                WriteAscii("null"u8);
+                return;
+            }
+            if (!IsPlainJsonAscii(value))
+            {
+                WriteRaw(CanonicalizeFragment(JsonSerializer.Serialize(value, OperationJson)));
+                return;
+            }
+            WriteByte((byte)'"');
+            foreach (var c in value) WriteByte((byte)c);
+            WriteByte((byte)'"');
+        }
+
+        private static bool IsPlainJsonAscii(ReadOnlySpan<char> value)
+        {
+            foreach (var c in value)
+            {
+                if (c is < ' ' or > '~' or '"' or '\\')
+                    return false;
+            }
+            return true;
+        }
+
+        public void Flush()
+        {
+            if (_position == 0) return;
+            hasher.AppendData(_buffer, 0, _position);
+            _position = 0;
+        }
+
+        public void Dispose() => Flush();
+    }
+
+    // jsoncanonicalizer requires an object or array root, so wrap scalar values.
+    private static ReadOnlySpan<byte> CanonicalizeFragment(string rawJson)
+    {
+        var wrapped = CanonicalJson.CanonicalizeToUtf8("[" + rawJson + "]");
+        return wrapped.AsSpan(1, wrapped.Length - 2);
     }
 
     private static IEnumerable<string> OperationIdsOf(JsonElement provenance) =>
@@ -392,6 +649,6 @@ public static class ProposalReview
             ? ids.EnumerateArray().Where(id => id.ValueKind == JsonValueKind.String).Select(id => id.GetString()!)
             : [];
 
-    private sealed record EntryDraft(
+    internal sealed record EntryDraft(
         string Key, string Title, string[] OperationIds, PendingChange? Change, string? Composer);
 }

@@ -283,6 +283,22 @@ public sealed class ProposalRepository : IProposalRepository
         return record;
     }
 
+    /// <summary>
+    /// Gets a Proposal's current row without joining <c>ProposalRevisions</c>. A Draft keeps its editable
+    /// <c>DraftJson</c> in <see cref="ProposalRecord.ProposalJson"/>; a finalized Proposal omits its revision
+    /// bytes so a caller can load and verify them once through <see cref="GetFinalized"/>.
+    /// </summary>
+    public ProposalRecord GetWithoutRevisionContent(CanonicalId proposalId)
+    {
+        using var connection = _database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = DraftSelectSql + " WHERE ProposalId = $id;";
+        command.Parameters.AddWithValue("$id", proposalId.Value);
+        using var reader = command.ExecuteReader();
+        if (!reader.Read()) throw new KeyNotFoundException($"Proposal '{proposalId.Value}' was not found.");
+        return ReadDraftRecord(reader);
+    }
+
     /// <inheritdoc />
     public IReadOnlyList<ProposalRecord> List(ProposalListFilter filter)
     {
