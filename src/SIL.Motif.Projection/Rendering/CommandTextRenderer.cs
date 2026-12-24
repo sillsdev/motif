@@ -87,7 +87,13 @@ public static class CommandTextRenderer
                 (link.Cleared ? " (cleared)" : "") + (link.Answer is null ? "" : $" -> {link.Answer}"));
         if (projection.RecordImportIncomplete is { } incomplete)
         {
-            sb.AppendLine($"  incompleteRecords:   {incomplete.Count:N0} new record(s) will be made without part of their file");
+            var verb = projection.Status switch
+            {
+                "applied" => "were made",
+                "rejected" or "superseded" => "would have been made",
+                _ => "will be made",
+            };
+            sb.AppendLine($"  incompleteRecords:   {incomplete.Count:N0} new record(s) {verb} without part of their file");
             foreach (var item in incomplete.First)
                 sb.AppendLine($"    {item.Path}: {item.Refused:N0} change(s) refused");
         }

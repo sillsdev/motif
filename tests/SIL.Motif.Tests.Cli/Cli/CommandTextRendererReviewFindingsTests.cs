@@ -180,6 +180,43 @@ public sealed class CommandTextRendererReviewFindingsTests
         Assert.Contains("> 3", catalogText, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("draft", "will be made")]
+    [InlineData("dryRun", "would be made")]
+    public void RecordImportIncompleteLineUsesModeTenseAndListsMissingFields(string mode, string phrase)
+    {
+        var response = new RecordImportResponse(mode, "lexiconEntry", null, "new", 3, 2, 1, [], [], null, null, null, null, null, null, null,
+            Incomplete: new RecordImportIncomplete(2,
+            [
+                new RecordImportIncompleteRecord("a.md", null, 1, ["senses"]),
+                new RecordImportIncompleteRecord("b.md", null, 2),
+            ]));
+
+        var text = CommandTextRenderer.Render(CommandOutcome<RecordImportResponse>.Success(response), asJson: false).Output;
+
+        Assert.Contains($"INCOMPLETE: 2 new record(s) {phrase} without part of their file.", text, StringComparison.Ordinal);
+        Assert.Contains("a.md: 1 change(s) refused (senses)", text, StringComparison.Ordinal);
+        Assert.Contains("b.md: 2 change(s) refused", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("proposed", "will be made")]
+    [InlineData("applied", "were made")]
+    [InlineData("rejected", "would have been made")]
+    [InlineData("superseded", "would have been made")]
+    public void ProposalDetailIncompleteRecordsUsesStatusTense(string status, string phrase)
+    {
+        var projection = new ProposalDetailProjection("proposal/1", status, "label", null, "sha256:0", [], null, null)
+        {
+            RecordImportIncomplete = new RecordImportIncomplete(1, [new RecordImportIncompleteRecord("new.md", null, 2)]),
+        };
+
+        var text = SIL.Motif.Projection.Rendering.CommandTextRenderer.Render(projection);
+
+        Assert.Contains($"incompleteRecords:   1 new record(s) {phrase} without part of their file", text, StringComparison.Ordinal);
+        Assert.Contains("new.md: 2 change(s) refused", text, StringComparison.Ordinal);
+    }
+
     private static ParsimonyFinding CandidateFinding(string description, string digest, long count) =>
         new("finding/one", "measure/one", ParsimonyAxis.Parsimony, ParsimonyTier.Static,
             new ParsimonyFindingAttachment(ParsimonyAttachmentKind.AuthoredObject, "object-guid/one",

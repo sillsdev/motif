@@ -477,4 +477,22 @@ public sealed class RecordImportPreviewTests(PristineProjectFixture pristine) : 
         Assert.All(staged.Value.Changes!.Where(change => change.Status == "refused"),
             change => Assert.NotNull(change.RefusalCode));
     }
+
+    [Fact]
+    public void SingleFileSummaryWithLongIncompleteFieldsStaysWithinTwoKilobytes()
+    {
+        var longMissing = new string('é', 400);
+        var longPath = new string('語', 200) + ".md";
+        var incomplete = new RecordImportIncomplete(1,
+            [new RecordImportIncompleteRecord(longPath, "-AAAAAAAAAAAAAAAAAAAAAA", 3, [longMissing, longMissing + "2", longMissing + "3"])]);
+
+        var response = RecordImportCommand.SummaryOf(
+            "draft", "lexiconEntry", "-AAAAAAAAAAAAAAAAAAAAAA", "new",
+            [], [], [], new string('d', 120), "proposal/AAAAAAAAAAAAAAAAAAAAAA", "cDA", incomplete);
+
+        var bytes = ProjectionJson.ToUtf8Bytes(response).Length;
+        Assert.True(bytes <= RecordImportPaging.SummaryBytes, $"Summary was {bytes} bytes (limit {RecordImportPaging.SummaryBytes}).");
+        Assert.NotNull(response.Incomplete);
+        Assert.Equal(1, response.Incomplete!.Count);
+    }
 }

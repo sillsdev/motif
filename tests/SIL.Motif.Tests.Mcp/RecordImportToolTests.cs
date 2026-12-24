@@ -6,6 +6,7 @@ using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Mcp;
@@ -384,5 +385,20 @@ public sealed class RecordImportToolTests(PristineProjectFixture pristine) : IDi
             Args(("project", path), ("file", inside), ("strict", true)), CancellationToken.None);
         Assert.True(noDraft.IsError == true);
         Assert.Contains(RefusalCodes.RecordImportStrictNeedsDraft, noDraft.StructuredContent?.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnIncompleteResponseValidatesAgainstTheToolOutputSchema()
+    {
+        var response = new RecordImportResponse(
+            "draft", "lexiconEntry", "-AAAAAAAAAAAAAAAAAAAAAA", "new", 4, 2, 2,
+            [], [], "draft-1", "proposal/1", null, null, null, null, null,
+            Incomplete: new RecordImportIncomplete(1, [new RecordImportIncompleteRecord("new.md", null, 2, ["senses"])]));
+        var wrapped = JsonSerializer.SerializeToElement(new JsonObject { ["ok"] = true, ["result"] = JsonNode.Parse(ProjectionJson.Serialize(response)) });
+        var validator = JsonSchema.FromText(RecordImportToolSchema.Output.ToJsonString());
+
+        var evaluated = validator.Evaluate(wrapped, new EvaluationOptions { OutputFormat = OutputFormat.List });
+
+        Assert.True(evaluated.IsValid, JsonSerializer.Serialize(evaluated));
     }
 }
