@@ -202,7 +202,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         var unchanged = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "unchanged", Limit: 50));
         Assert.Equal(["alpha", "beta", "delta", "epsilon"], unchanged.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var review = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "review", Limit: 50));
-        // Every omitted word hydrates as not parsed, because stored words hold no parsed analyses.
+        // Wrong, issue #2194: every omitted word hydrates as not parsed, because stored words hold no parsed analyses.
         Assert.Equal(["alpha", "beta", "delta", "epsilon", "gamma", "zeta"],
             review.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
         var noParse = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "no-parse", Limit: 50));
@@ -347,7 +347,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(0L, repo.ReadWord("project", reportId, "fr-alpha").Row.Before.ObservedReadingCount);
         Assert.Equal(1L, repo.ReadWord("project", reportId, "dup-a").Row.Before.ObservedReadingCount);
         var parsedMap = assessments.ReadWordParsedMapByPartition([("en", ["a-en"]), ("fr", ["a-fr"])])!;
-        // Stored words hold no parsed analyses, so the map names each partition's word as not parsed.
+        // Wrong, issue #2194: stored words hold no parsed analyses, so the map names each word as not parsed.
         Assert.False(parsedMap[("en", "alpha")]);
         Assert.False(parsedMap[("fr", "alpha")]);
 
@@ -810,7 +810,7 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
             "parser-work", "evidence"];
         string?[] filters = [null, "changed", "unchanged", "review", "incomplete"];
         string?[] outcomes = [null, "parsed", "no-parse", "unknown", "new-no-parse", "work-unchanged"];
-        // Cuts by the parsed flag are left out: omitted words hydrate as not parsed, so sparse and full differ.
+        // Cuts by the parsed flag are left out until issue #2194: omitted words hydrate as not parsed.
         foreach (var section in sections)
             foreach (var filter in filters.Where(filter => filter != "review"))
                 foreach (var outcome in outcomes.Where(outcome => outcome is not ("parsed" or "no-parse")))

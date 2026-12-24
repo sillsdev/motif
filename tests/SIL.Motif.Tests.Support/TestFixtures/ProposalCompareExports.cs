@@ -228,8 +228,8 @@ public static class ProposalCompareExports
 
                 if (spec.Dispatched)
                 {
-                    var bOutcome = !spec.Complete ? "stopped" : bEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
-                    var aOutcome = !spec.Complete ? "stopped" : spec.AfterCapped ? "capped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
+                    var bOutcome = !spec.Complete ? "capped" : bEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
+                    var aOutcome = !spec.Complete ? "capped" : spec.AfterCapped ? "capped" : aEvidence.Analyses.Count > 0 ? "analysed" : "no-analysis";
                     beforeWords.Add(new AssessedWord(spec.Form, bOutcome, []) { Morphology = bEvidence });
                     afterWords.Add(new AssessedWord(spec.Form, aOutcome, []) { Morphology = aEvidence });
                     beforeObs.Add(new TrialReviewObservation(caseKey, spec.Form, bOutcome, bEvidence));
