@@ -351,10 +351,25 @@ public static class GdrSyncChecker
                 case ILexEntry entry: claims.Add(EntryIds(entry)); break;
                 case IMoForm form when form.Owner is ILexEntry owner: claims.Add([form.Guid, owner.Guid]); break;
                 case IMoMorphSynAnalysis msa when msa.Owner is ILexEntry owner: claims.Add([msa.Guid, owner.Guid]); break;
-                case ILexSense sense: claims.Add([sense.Guid, sense.Entry.Guid]); break;
+                case ILexSense sense: claims.Add(SenseIds(sense)); break;
             }
         }
         return claims.Count == 0 || analyses.Any(analysis => claims.All(claim => claim.Any(analysis.Contains)));
+    }
+
+    private static Guid[] SenseIds(ILexSense sense)
+    {
+        var ids = new List<Guid> { sense.Guid, sense.Entry.Guid };
+        if (sense.MorphoSyntaxAnalysisRA is { } msa)
+        {
+            ids.Add(msa.Guid);
+        }
+        else
+        {
+            if (sense.Entry.LexemeFormOA is { } lexeme) ids.Add(lexeme.Guid);
+            foreach (var alternate in sense.Entry.AlternateFormsOS) ids.Add(alternate.Guid);
+        }
+        return [.. ids];
     }
 
     private static Guid[] EntryIds(ILexEntry entry)
