@@ -27,7 +27,7 @@ public sealed partial class RecordChangeSetLowerer
     private RecordLowering LowerCreatedEntry(LcmCache cache, ProjectRecordPlan plan)
     {
         var run = new Run(schema, catalog, cache, plan.RecordGuid!.Value.ToString("D"),
-            ReadOptions(cache)) { Changes = plan.ChangeSet.Changes, BatchClasses = BatchClasses };
+            ReadOptions(cache)) { Changes = plan.ChangeSet.Changes, BatchClasses = BatchClasses, Composing = Composing };
         return run.LowerEntry(plan);
     }
 
@@ -271,9 +271,12 @@ public sealed partial class RecordChangeSetLowerer
             {
                 if (consumed.TryGetValue(index, out var skeleton))
                     LowerSkeletonContent(index, Changes[index], skeleton.Entity, skeleton.Written, index == formIndex ? formClass : null);
-                else
+                else if (!IsAlternate(Changes[index]))
                     Lower(index, Changes[index]);
             }
+            // Last, so the composer reads the entry with its grammatical info.
+            foreach (var index in All(AlternatesKey))
+                Lower(index, Changes[index]);
             Depend();
             return new(Operations, Refusals, plan.ChangeSet.Refusals, OperationChanges, RefusedCodes, null, required);
         }

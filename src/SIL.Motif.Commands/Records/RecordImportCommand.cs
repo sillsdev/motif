@@ -166,13 +166,15 @@ public static partial class RecordImportCommand
     private sealed record Planned(ProjectRecordSchemaResult Schema, ProjectRecordPlan Plan, RecordLowering Lowering, string Digest);
 
     private static Planned? Plan(LcmCache cache, string text, bool validate, SchemaSet? schemas = null, RecordBatch? batch = null,
-        IReadOnlyDictionary<Guid, string>? batchClasses = null, Parsed? parsed = null)
+        IReadOnlyDictionary<Guid, string>? batchClasses = null, Parsed? parsed = null, ComposingScratch? composing = null)
     {
         var name = KindName(text);
         if (name is null) return null;
         if ((schemas ?? new SchemaSet(cache)).For(name) is not { } resolved) return null;
         resolved.Importer.Batch = batch;
         resolved.Lowerer.BatchClasses = batchClasses;
+        using var own = composing is null ? new ComposingScratch(cache.ProjectId.Path) : null;
+        resolved.Lowerer.Composing = composing ?? own;
         var plan = resolved.Importer.Plan(parsed?.Read ?? ReadFile(resolved.Importer, text), resolved.Catalog);
         var full = resolved.Lowerer.Lower(cache, plan);
         return new(resolved.Schema, plan, validate ? ValidateOnScratch(cache, plan, full) : full, Digest(full.Operations));

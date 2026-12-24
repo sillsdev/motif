@@ -445,8 +445,10 @@ public static partial class RecordImportCommand
     }
 
     private static Planned?[] PlanFiles(LcmCache cache, IReadOnlyList<DirInput> inputs, SchemaSet schemas, RecordBatch batch,
-        IReadOnlyDictionary<Guid, string> classes, Parsed?[] parsed) =>
-        inputs.Select((input, index) =>
+        IReadOnlyDictionary<Guid, string> classes, Parsed?[] parsed)
+    {
+        using var composing = new ComposingScratch(cache.ProjectId.Path);
+        return inputs.Select((input, index) =>
         {
             if (input.Text is null) return null;
             var forFile = batch.For(input.Path);
@@ -455,8 +457,9 @@ public static partial class RecordImportCommand
                 tools.Importer.Batch = forFile;
                 parsed[index] = new Parsed(ReadFile(tools.Importer, input.Text), true);
             }
-            return Plan(cache, input.Text, validate: false, schemas, forFile, classes, parsed[index]);
+            return Plan(cache, input.Text, validate: false, schemas, forFile, classes, parsed[index], composing);
         }).ToArray();
+    }
 
     /// <summary>Each other file that names an object this file creates.</summary>
     private static IEnumerable<DirFile> DependentsOf(DirFile creator, IReadOnlyList<DirFile> files, IReadOnlyDictionary<Guid, string> creators) =>

@@ -62,6 +62,9 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
     /// <summary>The class of each object the other files of a batch create, so a reference to one lowers as a reference to an object that will exist. Null for a single file.</summary>
     public IReadOnlyDictionary<Guid, string>? BatchClasses { get; set; }
 
+    /// <summary>The copy composers read for alternate forms; without one they are refused.</summary>
+    public ComposingScratch? Composing { get; set; }
+
     /// <summary>Lowers <paramref name="plan"/> against the project in <paramref name="cache"/>, which the caller owns and serializes.</summary>
     public RecordLowering Lower(LcmCache cache, ProjectRecordPlan plan)
     {
@@ -109,7 +112,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(changes);
-        var run = new Run(schema, catalog, cache, seed, ReadOptions(cache)) { Changes = changes, BatchClasses = BatchClasses };
+        var run = new Run(schema, catalog, cache, seed, ReadOptions(cache)) { Changes = changes, BatchClasses = BatchClasses, Composing = Composing };
         for (var index = 0; index < changes.Count; index++)
             run.Lower(index, changes[index]);
         return new(run.Operations, run.Refusals, [], run.OperationChanges, run.RefusedCodes);
@@ -493,6 +496,8 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
             var subtree = change.Subtree ?? throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change, "The added object is not in the change.");
             if (type == "LexEntry" && key == "entry-refs")
                 LowerComplexFormLink(change, target, role, subtree);
+            else if (IsAlternate(change))
+                _added[index] = LowerAlternate(change, binding, target, role, subtree);
             else
                 _added[index] = CreateOwned(change, type, key, binding, target, role, subtree, change.Anchor);
         }

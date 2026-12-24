@@ -512,6 +512,323 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         Assert.Null(dry.Incomplete);
     }
 
+    /// <summary>A donor entry with two alternate forms: the first restricted, the second not.</summary>
+    private static Guid AddEntryWithAlternates(Seed seed, bool affix)
+    {
+        Guid donor = default;
+        using var lease = ProjectApplyLease.TryAcquire(seed.Project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var phonemeSet = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.FirstOrDefault();
+            if (phonemeSet is null)
+            {
+                phonemeSet = services.GetInstance<IPhPhonemeSetFactory>().Create();
+                cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(phonemeSet);
+            }
+            var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+            phonemeSet.PhonemesOC.Add(phoneme);
+            var code = services.GetInstance<IPhCodeFactory>().Create();
+            phoneme.CodesOS.Add(code);
+            code.Representation.set_String(cache.DefaultVernWs, "a");
+            var environment = services.GetInstance<IPhEnvironmentFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString("/ _ a", cache.DefaultVernWs);
+            var category = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                .First(item => item.Name.get_String(cache.DefaultAnalWs).Text == "zznoun");
+            var entry = services.GetInstance<ILexEntryFactory>().Create();
+            donor = entry.Guid;
+            var morph = services.GetInstance<IMoMorphTypeRepository>()
+                .GetObject(affix ? MoMorphTypeTags.kguidMorphSuffix : MoMorphTypeTags.kguidMorphStem);
+            IMoForm Make(string text)
+            {
+                IMoForm form = affix ? services.GetInstance<IMoAffixAllomorphFactory>().Create()
+                    : services.GetInstance<IMoStemAllomorphFactory>().Create();
+                if (entry.LexemeFormOA is null) entry.LexemeFormOA = form; else entry.AlternateFormsOS.Add(form);
+                form.MorphTypeRA = morph;
+                form.Form.set_String(cache.DefaultVernWs, text);
+                return form;
+            }
+            Make("zzbase");
+            var restricted = Make("zzfirst");
+            Make("zzlast");
+            if (affix)
+            {
+                var inflectionClass = services.GetInstance<IMoInflClassFactory>().Create();
+                category.InflectionClassesOC.Add(inflectionClass);
+                inflectionClass.Name.set_String(cache.DefaultAnalWs, "zzclass");
+                var allomorph = (IMoAffixAllomorph)restricted;
+                allomorph.PhoneEnvRC.Add(environment);
+                allomorph.InflectionClassesRC.Add(inflectionClass);
+            }
+            else
+            {
+                var stemName = services.GetInstance<IMoStemNameFactory>().Create();
+                category.StemNamesOC.Add(stemName);
+                stemName.Name.set_String(cache.DefaultAnalWs, "zzstemname");
+                var allomorph = (IMoStemAllomorph)restricted;
+                allomorph.PhoneEnvRC.Add(environment);
+                allomorph.StemNameRA = stemName;
+            }
+            IMoMorphSynAnalysis msa;
+            if (affix)
+            {
+                var inflectional = services.GetInstance<IMoInflAffMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(inflectional);
+                inflectional.PartOfSpeechRA = category;
+                msa = inflectional;
+            }
+            else
+            {
+                var stem = services.GetInstance<IMoStemMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(stem);
+                stem.PartOfSpeechRA = category;
+                msa = stem;
+            }
+            var sense = services.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = msa;
+            sense.Gloss.set_String(cache.DefaultAnalWs, "zzdonor");
+        });
+        new FwDataProjectLoader().Save(cache);
+        return donor;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheAlternateFormsOfANewEntryAreAppliedInFileOrderAndReadBackAsTheFile(bool affix)
+    {
+        var seed = Seeded();
+        var file = NewFile(seed, AddEntryWithAlternates(seed, affix), document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zznewbase");
+        });
+        Guid created;
+        using (var readCache = new FwDataProjectLoader().LoadCache(seed.Project))
+            created = RecordFileReader.Read(File.ReadAllText(file), Exported(readCache, seed.Main).Schema.Schema, default)
+                .Document!.Data.Guid!.Value;
+        var dryRun = RecordImportCommand.Run(new(seed.Project, file, Limit: 50), TestActors.Person);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        Assert.Empty(dryRun.Value!.Refusals!);
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(created);
+        Assert.Equal(["zzfirst", "zzlast"], entry.AlternateFormsOS.Select(form => form.Form.get_String(reopened.DefaultVernWs).Text));
+        if (affix)
+        {
+            var first = Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.AlternateFormsOS[0]);
+            Assert.Equal(["/ _ a"], first.PhoneEnvRC.Select(env => env.StringRepresentation.Text));
+            Assert.Equal(["zzclass"], first.InflectionClassesRC.Select(item => item.Name.get_String(reopened.DefaultAnalWs).Text));
+        }
+        else
+        {
+            var first = Assert.IsAssignableFrom<IMoStemAllomorph>(entry.AlternateFormsOS[0]);
+            Assert.Equal(["/ _ a"], first.PhoneEnvRC.Select(env => env.StringRepresentation.Text));
+            Assert.Equal("zzstemname", first.StemNameRA.Name.get_String(reopened.DefaultAnalWs).Text);
+        }
+        var schema = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schema);
+        Assert.Equal(Normalized(File.ReadAllText(file), schema, exporter), Normalized(exporter.Export(created).Text!, schema, exporter));
+    }
+
+    [Fact]
+    public void AlternateFormsAddedToAnExistingEntryAreAppliedAndReadBackAsTheFile()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithAlternates(seed, affix: false);
+        var plain = AddPlainEntry(seed, MoMorphTypeTags.kguidMorphStem);
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, plain);
+            // The stem name fits only an entry with that stem category, which the plain entry lacks.
+            var forms = new RecordList();
+            foreach (var item in ((RecordList)Exported(cache, donor).Document.Data["allomorphs"]!).Items.OfType<RecordObject>())
+            {
+                var copy = Copy(item);
+                copy["stem-name"] = null;
+                forms.Add(copy);
+            }
+            document.Data["allomorphs"] = forms;
+            file = Path.Combine(_folder, "alternates.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(plain);
+        Assert.Equal(["zzfirst", "zzlast"], entry.AlternateFormsOS.Select(form => form.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal(["/ _ a"], ((IMoStemAllomorph)entry.AlternateFormsOS[0]).PhoneEnvRC.Select(env => env.StringRepresentation.Text));
+        var regenerated = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, regenerated);
+        Assert.Equal(Normalized(File.ReadAllText(file), regenerated, exporter), Normalized(exporter.Export(plain).Text!, regenerated, exporter));
+    }
+
+    [Fact]
+    public void AlternateFormsAddedToAnExistingAffixEntryKeepOrderClassesAndEnvironments()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithAlternates(seed, affix: true);
+        Guid target;
+        string file;
+        using (var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, cacheLease))
+        {
+            target = default;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var category = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                    .First(item => item.Name.get_String(cache.DefaultAnalWs).Text == "zznoun");
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                target = entry.Guid;
+                var form = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+                entry.LexemeFormOA = form;
+                form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphSuffix);
+                form.Form.set_String(cache.DefaultVernWs, "zztarget");
+                var msa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+                entry.MorphoSyntaxAnalysesOC.Add(msa);
+                msa.PartOfSpeechRA = category;
+                var sense = services.GetInstance<ILexSenseFactory>().Create();
+                entry.SensesOS.Add(sense);
+                sense.MorphoSyntaxAnalysisRA = msa;
+                sense.Gloss.set_String(cache.DefaultAnalWs, "zztargetgloss");
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, target);
+            var forms = new RecordList();
+            foreach (var item in ((RecordList)Exported(cache, donor).Document.Data["allomorphs"]!).Items.OfType<RecordObject>())
+                forms.Add(Copy(item));
+            document.Data["allomorphs"] = forms;
+            file = Path.Combine(_folder, "affix-alternates.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(target);
+        Assert.Equal(["zzfirst", "zzlast"], entry.AlternateFormsOS.Select(form => form.Form.get_String(reopened.DefaultVernWs).Text));
+        var first = Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.AlternateFormsOS[0]);
+        Assert.Equal(["/ _ a"], first.PhoneEnvRC.Select(env => env.StringRepresentation.Text));
+        Assert.Equal(["zzclass"], first.InflectionClassesRC.Select(item => item.Name.get_String(reopened.DefaultAnalWs).Text));
+        var regenerated = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, regenerated);
+        Assert.Equal(Normalized(File.ReadAllText(file), regenerated, exporter), Normalized(exporter.Export(target).Text!, regenerated, exporter));
+    }
+
+    [Fact]
+    public void ARestrictedAlternateInsertedBeforeAnExistingUnrestrictedOneKeepsOrder()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithAlternates(seed, affix: false);
+        Guid target;
+        using (var cacheLease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, cacheLease))
+        {
+            target = default;
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var morph = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                var entry = services.GetInstance<ILexEntryFactory>().Create();
+                target = entry.Guid;
+                var lexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.LexemeFormOA = lexeme;
+                lexeme.MorphTypeRA = morph;
+                lexeme.Form.set_String(cache.DefaultVernWs, "zzstem");
+                var existing = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                entry.AlternateFormsOS.Add(existing);
+                existing.MorphTypeRA = morph;
+                existing.Form.set_String(cache.DefaultVernWs, "zzlast");
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, target);
+            var existing = ((RecordList)document.Data["allomorphs"]!).Items[0];
+            var restricted = Copy((RecordObject)((RecordList)Exported(cache, donor).Document.Data["allomorphs"]!).Items[0]);
+            restricted["stem-name"] = null;
+            var forms = new RecordList();
+            forms.Add(restricted);
+            forms.Add(existing);
+            document.Data["allomorphs"] = forms;
+            file = Path.Combine(_folder, "insert-before.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(target);
+        Assert.Equal(["zzfirst", "zzlast"], entry.AlternateFormsOS.Select(form => form.Form.get_String(reopened.DefaultVernWs).Text));
+        var regenerated = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, regenerated);
+        Assert.Equal(Normalized(File.ReadAllText(file), regenerated, exporter), Normalized(exporter.Export(target).Text!, regenerated, exporter));
+    }
+
+    [Theory]
+    [InlineData("missing-env")]
+    [InlineData("shadowed")]
+    [InlineData("wrong-kind")]
+    [InlineData("no-morph-type")]
+    public void AnInvalidAlternateFormOnAnExistingEntryIsRefused(string kind)
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithAlternates(seed, affix: kind == "wrong-kind");
+        var plain = AddPlainEntry(seed, MoMorphTypeTags.kguidMorphStem);
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, plain);
+            var donorForms = ((RecordList)Exported(cache, donor).Document.Data["allomorphs"]!).Items.OfType<RecordObject>().ToList();
+            var forms = new RecordList();
+            if (kind == "shadowed")
+            {
+                var restricted = Copy(donorForms[0]);
+                restricted["stem-name"] = null;
+                forms.Add(Copy(donorForms[1]));
+                forms.Add(restricted);
+            }
+            else
+            {
+                var copy = Copy(donorForms[0]);
+                copy["stem-name"] = null;
+                copy["inflection-classes"] = null;
+                if (kind == "missing-env")
+                    copy["phone-env"] = new RecordList().Add(new RecordScalar($"[missing](/env/missing){{.name .nostyle guid={Guid.NewGuid():D}}}"));
+                if (kind == "no-morph-type")
+                    copy["morph-type"] = null;
+                forms.Add(copy);
+            }
+            document.Data["allomorphs"] = forms;
+            file = Path.Combine(_folder, $"bad-alt-{kind}.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, Limit: 25), TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.NotEmpty(outcome.Value!.Refusals!);
+        var expected = kind == "missing-env" ? RefusalCodes.RecordImportChangeRefused : RefusalCodes.RecordImportNotExecutable;
+        Assert.All(outcome.Value.Refusals!, refusal => Assert.Equal(expected, refusal.Code));
+        if (kind == "missing-env")
+            Assert.Contains("UnknownReference", outcome.Value.Refusals![0].Reason, StringComparison.Ordinal);
+        if (kind == "shadowed")
+            Assert.Contains("never be selected", outcome.Value.Refusals![0].Reason, StringComparison.Ordinal);
+    }
+
     private static RecordObject Form(RecordDocument d) => (RecordObject)d.Data["lexeme-form"]!;
 
     private static RecordObject Sense(RecordDocument d) => (RecordObject)((RecordList)d.Data["senses"]!).Items[0];
