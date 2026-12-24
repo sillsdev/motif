@@ -60,6 +60,195 @@ public static class IntentProjectionWriter
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    /// <summary>
+    /// Streams the RFC 8785 canonical UTF-8 bytes of <paramref name="proposal"/>'s intent projection directly
+    /// to <paramref name="output"/>, avoiding full-document JCS DOM construction over large <c>dependsOn</c> arrays.
+    /// </summary>
+    internal static void WriteCanonicalTo(Proposal proposal, Stream output)
+    {
+        using var writer = new CanonicalUtf8Writer(output);
+        writer.WriteAscii("{\"contractVersions\":"u8);
+        writer.WriteRaw(CanonicalJson.CanonicalizeToUtf8(
+            JsonSerializer.Serialize(AnswerOperations.VersionsWithoutAnswers(proposal))));
+
+        writer.WriteAscii(",\"operations\":["u8);
+        var firstOp = true;
+        foreach (var operation in proposal.Operations)
+        {
+            if (AnswerOperations.IsAnswer(operation)) continue;
+            if (!firstOp) writer.WriteByte((byte)',');
+            firstOp = false;
+            WriteCanonicalOperation(writer, operation);
+        }
+        writer.WriteByte((byte)']');
+
+        if (proposal.Requires.Count > 0)
+        {
+            writer.WriteAscii(",\"requires\":"u8);
+            var ids = new string[proposal.Requires.Count];
+            for (var i = 0; i < ids.Length; i++) ids[i] = proposal.Requires[i].Value;
+            Array.Sort(ids, Utf8Ordinal.Compare);
+            writer.WriteStringArray(ids);
+        }
+
+        writer.WriteByte((byte)'}');
+    }
+
+    private static void WriteCanonicalOperation(CanonicalUtf8Writer writer, OperationEnvelope operation)
+    {
+        // RFC 8785 order: after, dependsOn, entityId, kind, operationId, placement, storageIdOverride, target.
+        writer.WriteByte((byte)'{');
+        var first = true;
+
+        if (operation.After is { } after)
+        {
+            writer.WriteAscii("\"after\":"u8);
+            writer.WriteRaw(CanonicalizeFragment(after.GetRawText()));
+            first = false;
+        }
+
+        if (operation.DependsOn.Count > 0)
+        {
+            if (!first) writer.WriteByte((byte)',');
+            writer.WriteAscii("\"dependsOn\":"u8);
+            var ids = new string[operation.DependsOn.Count];
+            for (var i = 0; i < ids.Length; i++) ids[i] = operation.DependsOn[i].OperationId.Value;
+            Array.Sort(ids, Utf8Ordinal.Compare);
+            writer.WriteStringArray(ids);
+            first = false;
+        }
+
+        if (operation.EntityId is { } entityId)
+        {
+            if (!first) writer.WriteByte((byte)',');
+            writer.WriteAscii("\"entityId\":"u8);
+            writer.WriteCanonicalString(entityId.Value);
+            first = false;
+        }
+
+        if (!first) writer.WriteByte((byte)',');
+        writer.WriteAscii("\"kind\":"u8);
+        writer.WriteCanonicalString(operation.Kind);
+
+        writer.WriteAscii(",\"operationId\":"u8);
+        writer.WriteCanonicalString(operation.OperationId.Value);
+
+        if (operation.Placement is { } placement)
+        {
+            writer.WriteAscii(",\"placement\":{"u8);
+            var hasAfter = false;
+            if (placement.After is { } placementAfter)
+            {
+                writer.WriteAscii("\"after\":"u8);
+                writer.WriteCanonicalString(placementAfter.Value);
+                hasAfter = true;
+            }
+            if (placement.Before is { } placementBefore)
+            {
+                if (hasAfter) writer.WriteByte((byte)',');
+                writer.WriteAscii("\"before\":"u8);
+                writer.WriteCanonicalString(placementBefore.Value);
+            }
+            writer.WriteByte((byte)'}');
+        }
+
+        if (operation.StorageIdOverride is { } storageIdOverride)
+        {
+            writer.WriteAscii(",\"storageIdOverride\":"u8);
+            writer.WriteCanonicalString(storageIdOverride.Value);
+        }
+
+        if (operation.Target is { } target)
+        {
+            writer.WriteAscii(",\"target\":"u8);
+            writer.WriteCanonicalString(target.Value);
+        }
+
+        writer.WriteByte((byte)'}');
+    }
+
+    private sealed class CanonicalUtf8Writer(Stream output) : IDisposable
+    {
+        private readonly byte[] _buffer = new byte[16384];
+        private int _position;
+
+        public void WriteByte(byte value)
+        {
+            if (_position == _buffer.Length) Flush();
+            _buffer[_position++] = value;
+        }
+
+        public void WriteAscii(ReadOnlySpan<byte> bytes) => WriteRaw(bytes);
+
+        public void WriteRaw(ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length == 0) return;
+            if (_position + bytes.Length <= _buffer.Length)
+            {
+                bytes.CopyTo(_buffer.AsSpan(_position));
+                _position += bytes.Length;
+                return;
+            }
+            Flush();
+            if (bytes.Length >= _buffer.Length)
+            {
+                output.Write(bytes);
+                return;
+            }
+            bytes.CopyTo(_buffer);
+            _position = bytes.Length;
+        }
+
+        public void WriteStringArray(string[] values)
+        {
+            WriteByte((byte)'[');
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (i > 0) WriteByte((byte)',');
+                WriteCanonicalString(values[i]);
+            }
+            WriteByte((byte)']');
+        }
+
+        public void WriteCanonicalString(string value)
+        {
+            if (!IsPlainJsonAscii(value))
+            {
+                WriteRaw(CanonicalizeFragment(JsonSerializer.Serialize(value)));
+                return;
+            }
+            WriteByte((byte)'"');
+            foreach (var c in value) WriteByte((byte)c);
+            WriteByte((byte)'"');
+        }
+
+        private static bool IsPlainJsonAscii(ReadOnlySpan<char> value)
+        {
+            foreach (var c in value)
+            {
+                if (c is < ' ' or > '~' or '"' or '\\')
+                    return false;
+            }
+            return true;
+        }
+
+        private void Flush()
+        {
+            if (_position == 0) return;
+            output.Write(_buffer, 0, _position);
+            _position = 0;
+        }
+
+        public void Dispose() => Flush();
+    }
+
+    // jsoncanonicalizer requires an object or array root, so wrap scalar values.
+    private static ReadOnlySpan<byte> CanonicalizeFragment(string rawJson)
+    {
+        var wrapped = CanonicalJson.CanonicalizeToUtf8("[" + rawJson + "]");
+        return wrapped.AsSpan(1, wrapped.Length - 2);
+    }
+
     private static void WriteOperation(Utf8JsonWriter writer, OperationEnvelope operation)
     {
         writer.WriteStartObject();

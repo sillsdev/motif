@@ -18,6 +18,24 @@ public static class Utf8Ordinal
         if (b is null)
             throw new ArgumentNullException(nameof(b));
 
+        var minLength = Math.Min(a.Length, b.Length);
+        for (var i = 0; i < minLength; i++)
+        {
+            var charA = a[i];
+            var charB = b[i];
+            if (charA == charB)
+                continue;
+            // ASCII code units match UTF-8 bytes directly, avoiding byte[] allocations on canonical ids.
+            if (charA < 0x80 && charB < 0x80)
+                return charA - charB;
+            return CompareUtf8Bytes(a, b);
+        }
+
+        return a.Length - b.Length;
+    }
+
+    private static int CompareUtf8Bytes(string a, string b)
+    {
         var bytesA = Encoding.UTF8.GetBytes(a);
         var bytesB = Encoding.UTF8.GetBytes(b);
 
