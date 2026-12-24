@@ -326,6 +326,45 @@ public sealed class StoppedUpgradeTests : IDisposable
         Assert.Equal(MotifStoreUpgradeFailedException.SwapStep, failed.Step);
     }
 
+    [Fact]
+    public async Task OpeningAfterARecoveredStoppedUpgradeReportsTheOldSchemaAndCounts()
+    {
+        await KillOpenAt("old-removed");
+        var backup = Assert.Single(Directory.GetDirectories(Backups));
+        var oldSchema = MotifDatabase.ReadStoreFileFacts(Path.Combine(backup, StoreBackups.StoreName)).SchemaVersion;
+
+        using var notices = StoreUpgradeNotices.Begin();
+        var opened = ProposalCommandsOpen();
+
+        Assert.True(opened.Succeeded, opened.Refusal?.Message);
+        Assert.Equal(StoreOpenState.Upgraded, opened.Value!.State);
+        Assert.Equal(oldSchema, opened.Value.FromSchema);
+        Assert.Equal(MotifSchema.CurrentSchema, opened.Value.ToSchema);
+        var notice = Assert.Single(notices.Notices);
+        Assert.Equal(oldSchema, notice.FromSchema);
+        Assert.Equal(backup, notice.BackupDirectory);
+        Assert.True(notice.Kept.GetValueOrDefault("Proposals") > 0, notice.Message);
+        Assert.Contains("kept ", notice.Message, StringComparison.Ordinal);
+        Assert.Contains(backup, notice.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AZeroLengthReceiptIsRepairedEvenWhenTheRebuildingFileIsGone()
+    {
+        await KillOpenAt("old-moved");
+        var backup = Assert.Single(Directory.GetDirectories(Backups));
+        var receiptPath = Path.Combine(backup, StoreBackups.ReceiptName);
+        File.WriteAllBytes(receiptPath, []);
+        File.Delete(Pending);
+
+        var refused = ProposalCommandsOpen();
+
+        Assert.Equal(RefusalCodes.StoreOtherVersion, refused.Refusal?.Code);
+        Assert.True(new FileInfo(receiptPath).Length > 0, "zero-length receipt was not repaired");
+        var restored = StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, backup));
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+    }
+
     private async Task KillOpenAt(string step)
     {
         var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");

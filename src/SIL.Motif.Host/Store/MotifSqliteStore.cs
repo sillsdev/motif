@@ -81,6 +81,9 @@ internal sealed class MotifSqliteStoreDescriptor
     /// <summary>Whether a moved-aside store still lacks its receipt, which <see cref="CompleteMoveAside"/> would write.</summary>
     public Func<string, bool>? MoveAsideUnfinished { get; init; }
 
+    /// <summary>Returns the newest moved-aside backup folder (with receipt) for a recovered upgrade, or null.</summary>
+    public Func<string, string?>? RecoveredBackup { get; init; }
+
     /// <summary>
     /// For a store that is not at its path: says where its data is when a stopped upgrade or restore left it elsewhere,
     /// and what to run. Null when nothing was left.
@@ -323,6 +326,7 @@ internal sealed class MotifSqliteStore : IDisposable
                 StoreFiles.DeleteWithSidecars(path);
                 MoveIntoPlace(pending, path);
                 Step("recovered");
+                RecordRecoveredNotice(path, descriptor);
                 return null;
             }
             StoreFiles.DeleteWithSidecars(pending);
@@ -439,8 +443,30 @@ internal sealed class MotifSqliteStore : IDisposable
     public static void FinishUnfinished(string path, MotifSqliteStoreDescriptor descriptor)
     {
         var fullPath = MachineScope.FullPath(path);
-        if (!HasContent(fullPath) && File.Exists(fullPath + RebuildingSuffix))
+        if (!HasContent(fullPath) && (File.Exists(fullPath + RebuildingSuffix) ||
+                descriptor.MoveAsideUnfinished?.Invoke(fullPath) == true))
             PrepareRebuild(fullPath, descriptor, DefaultOwnershipPatience);
+    }
+
+    private static void RecordRecoveredNotice(string path, MotifSqliteStoreDescriptor descriptor)
+    {
+        var backup = descriptor.RecoveredBackup?.Invoke(path);
+        var oldStore = backup is null ? null : Path.Combine(backup, StoreBackups.StoreName);
+        if (backup is null || oldStore is null || !File.Exists(oldStore)) return;
+        try
+        {
+            var fromSchema = MotifDatabase.ReadStoreFileFacts(oldStore).SchemaVersion;
+            var dropped = CountRows(oldStore).Where(pair => !descriptor.CarriedTables.Contains(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            var kept = CountRows(path).Where(pair => descriptor.CarriedTables.Contains(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value);
+            StoreUpgradeNotices.Record(new StoreUpgradeNotice(path, fromSchema, descriptor.CurrentSchema, backup,
+                Path.Combine(backup, StoreBackups.ReceiptName), dropped, descriptor.NoticeName, kept));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException or InvalidDataException)
+        {
+            // Recovery already finished moving the new store into place; a damaged old backup must not undo it.
+        }
     }
 
     private static bool HasContent(string path) => new FileInfo(path) is { Exists: true, Length: > 0 };

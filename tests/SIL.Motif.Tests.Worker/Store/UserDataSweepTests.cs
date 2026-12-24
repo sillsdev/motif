@@ -183,7 +183,12 @@ public sealed class UserDataSweepTests : IDisposable
         var store = Path.Combine(folder, "s.motif.db");
         Directory.CreateDirectory(folder);
         _registry.Record("stopped", Path.Combine(folder, "s.fwdata"), Now.AddDays(-2));
-        if (evidence == "backups") Directory.CreateDirectory(Path.Combine(folder, "s.motif-backups"));
+        if (evidence == "backups")
+        {
+            var moved = Path.Combine(folder, "s.motif-backups", "pre-upgrade-schema91-20260101T000000000Z");
+            Directory.CreateDirectory(moved);
+            File.WriteAllText(Path.Combine(moved, "store.sqlite"), "not yet in place");
+        }
         else File.WriteAllText(store + evidence, "not yet in place");
         var run = OwnedRun("run-stopped-owner-0009", 30, store);
         var digest = new string('f', 64);

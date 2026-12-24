@@ -121,6 +121,7 @@ public sealed partial class MotifDatabase : IDisposable
             MoveAside = reason => StoreBackups.MoveAsideHeldExclusively(project, path, reason, timeProvider),
             MoveAsideUnfinished = finished => StoreBackups.HasMoveAsideWithoutReceipt(project, finished, StoreBackups.PreUpgrade),
             CompleteMoveAside = finished => StoreBackups.CompleteMoveAside(project, finished, StoreBackups.PreUpgrade),
+            RecoveredBackup = finished => StoreBackups.MovedStoreFolder(project, finished, withReceipt: true),
             KeptElsewhere = missing => KeptElsewhere(missing, project),
             Retain = safety => StoreBackupRetention.Prune(Path.GetDirectoryName(safety.Directory)!, StoreBackups.PreUpgrade,
                 safety.Directory, supportedSchema, new StoreBackupRetentionPolicy(RetainedBackups(project),
@@ -163,9 +164,17 @@ public sealed partial class MotifDatabase : IDisposable
         if (File.Exists(storePath)) return false;
         const string extension = ".motif.db";
         var name = Path.GetFileName(storePath);
-        return File.Exists(storePath + ".rebuilding") || File.Exists(storePath + ".upgrading") ||
-            name.EndsWith(extension, StringComparison.OrdinalIgnoreCase) && Directory.Exists(MotifDataPaths.Backups(
-                Path.GetDirectoryName(MachineScope.FullPath(storePath))!, name[..^extension.Length]));
+        if (File.Exists(storePath + ".rebuilding") || File.Exists(storePath + ".upgrading")) return true;
+        if (!name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) return false;
+        var root = MotifDataPaths.Backups(
+            Path.GetDirectoryName(MachineScope.FullPath(storePath))!, name[..^extension.Length]);
+        return Directory.Exists(root) &&
+            (Directory.EnumerateDirectories(root, StoreBackups.PreUpgrade + "-*")
+                .Any(folder => File.Exists(Path.Combine(folder, StoreBackups.StoreName)) &&
+                    !StoreBackups.HasReceipt(folder)) ||
+             Directory.EnumerateDirectories(root, "pre-restore-*")
+                .Any(folder => File.Exists(Path.Combine(folder, StoreBackups.RestoreIncompleteMarker)) &&
+                    NewestMovedStore(Path.Combine(folder, "moved")) is not null));
     }
 
     // Where a project's store is when it is not at its path because an upgrade or restore stopped partway.

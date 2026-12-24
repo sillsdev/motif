@@ -230,7 +230,7 @@ public static partial class StoreBackupCommand
         if (File.Exists(storePath)) MotifSqliteStore.DiscardRebuild(storePath);
         Step("rebuilding-removed");
         Directory.CreateDirectory(preRestore);
-        File.WriteAllText(Path.Combine(preRestore, IncompleteMarker), directory);
+        StoreBackups.WriteDurable(Path.Combine(preRestore, IncompleteMarker), directory);
         progress.Directory = preRestore;
         var movedRoot = Path.Combine(preRestore, "moved");
         var sidecars = new[] { "-wal", "-shm", "-journal" };
