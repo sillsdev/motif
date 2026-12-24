@@ -82,6 +82,31 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
         release.SetResult(0);
     }
 
+    [Theory]
+    [InlineData(500, true)]
+    [InlineData(501, false)]
+    public void ACheckIsSmallByItsWholeWordListNotByOneBatch(int count, bool small)
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "check-size", "Nothing"), TestActors.Person).Succeeded);
+        var lanes = new List<bool>();
+        var invoker = new FakeInvoker
+        {
+            Respond = _ =>
+            {
+                // A later batch of a few words, as a second pass is, takes the lane the command's own list allows.
+                lanes.Add(PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch(path, ["sag"], TimeSpan.FromSeconds(1)))
+                    == PanGlossJobClass.Small);
+                return new PanGlossOutcome.Refused(1, "broken", "", "seen");
+            },
+        };
+
+        CheckCommand.Run(new CheckRequest(path, "check-size", [.. Enumerable.Range(0, count).Select(i => "w" + i)]),
+            "pangloss", CancellationToken.None, invoker);
+
+        Assert.Equal([small], lanes);
+    }
+
     [Fact]
     public void AProjectSavedAfterItsBaselineIsRefusedAsADryRunRefusesIt()
     {

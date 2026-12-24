@@ -173,8 +173,6 @@ public static class AssessCommand
         var started = System.Diagnostics.Stopwatch.StartNew();
         long? waitedMs = null;
 
-        // Few words queue in the small lane; a Trial already recording admissions keeps its log.
-        using var admissions = PanGlossSlotWait.CurrentLog is null ? PanGlossSlotWait.Collect() : null;
         var outcome = ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
         {
             if (cancellationToken.IsCancellationRequested)
@@ -356,6 +354,7 @@ public static class AssessCommand
                         "Parse these words again requires a complete Assessment of this Baseline containing every requested word."));
             }
 
+            var selectedWords = composition.Selection.Words.Count;
             AssessmentScope.Words scope;
             IReadOnlyList<string> parsedWords = composition.Selection.Words;
             BeforeAssessmentReuse.ReuseDecision? reuseDecision = null;
@@ -536,6 +535,8 @@ public static class AssessCommand
                     });
                 };
                 parsingStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                // By the whole Selection, so a large run's short retry batch does not enter the small lane.
+                using var admissions = PanGlossSlotWait.CollectForWords(selectedWords);
                 produced = assessor.ProduceAsync(scope, exportedCandidate, wordProgress =>
                 {
                     latestWordProgress = wordProgress;
@@ -549,6 +550,7 @@ public static class AssessCommand
                         SlowestWord = wordProgress.SlowestWord,
                     });
                 }, onAdmissionWait, cancellationToken).GetAwaiter().GetResult();
+                admissions?.TellOverlap();
             }
             catch (OperationCanceledException)
             {

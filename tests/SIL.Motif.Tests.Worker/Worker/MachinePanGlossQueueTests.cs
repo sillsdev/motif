@@ -312,6 +312,12 @@ public sealed class MachinePanGlossQueueTests
                 PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(501), limit)));
             Assert.Equal(PanGlossJobClass.Batch,
                 PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(5), null)));
+            // A second pass's raised limit: few stopped words stay small, many would hold the lane for hours.
+            var raised = TimeSpan.FromSeconds(80);
+            Assert.Equal(PanGlossJobClass.Small,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(67), raised)));
+            Assert.Equal(PanGlossJobClass.Batch,
+                PanGlossInvoker.JobClassFor(new PanGlossRequest.Batch("p.fwdata", Words(68), raised)));
         }
 
         Assert.Equal(PanGlossJobClass.Batch,

@@ -70,14 +70,18 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// <summary>The most words a Batch may name and still queue in the small lane (the small working-set size).</summary>
     internal const int SmallBatchWordLimit = 500;
 
+    /// <summary>The most a small Batch's words times its per-word limit may come to: what it could take on one thread.</summary>
+    internal static readonly TimeSpan SmallBatchTimeLimit = TimeSpan.FromMinutes(90);
+
     /// <summary>Single-word reads and word-set batches up to <see cref="SmallBatchWordLimit"/> are small; the rest are batch work.</summary>
     /// <remarks>
-    /// A word-set Batch is small only when its caller records admissions (so the overlap is never silent) and it has a
-    /// per-word limit (so the small lane is never held without bound).
+    /// A word-set Batch is small only when its caller records admissions (so the overlap is never silent) and its words
+    /// times its per-word limit stay within <see cref="SmallBatchTimeLimit"/> (so the small lane is not held for hours).
     /// </remarks>
     internal static PanGlossJobClass JobClassFor(PanGlossRequest request) => request switch
     {
-        PanGlossRequest.Batch { PerWordLimit: not null } batch when batch.Words.Count <= SmallBatchWordLimit &&
+        PanGlossRequest.Batch { PerWordLimit: { } limit } batch when batch.Words.Count <= SmallBatchWordLimit &&
+            limit.TotalMilliseconds * batch.Words.Count <= SmallBatchTimeLimit.TotalMilliseconds &&
             PanGlossSlotWait.CurrentLog is not null => PanGlossJobClass.Small,
         PanGlossRequest.Trace or PanGlossRequest.RejectionTrace or PanGlossRequest.WhyNot => PanGlossJobClass.Small,
         _ => PanGlossJobClass.Batch,
