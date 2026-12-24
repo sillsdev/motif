@@ -186,13 +186,14 @@ public static class SourceIndexRefresh
         command.ExecuteNonQuery();
     }
 
-    /// <summary>Builds from a private copy of saved project files and validates their identity before publication.</summary>
+    /// <summary>Builds from the saved project, read without writing it where the Baseline holds it, and validates their identity before publication.</summary>
     public static JobOutcome Run(MotifDatabase database, CancellationToken cancellationToken = default,
         bool foreground = false)
     {
         try { return RunCore(database, cancellationToken, foreground); }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or TimeoutException or
-                                           LcmFileLockedException or LcmInitializationException)
+                                           LcmFileLockedException or LcmInitializationException or
+                                           BaselineStagingException)
         {
             return Fail(database, ClassifyFailure(exception), exception.Message, cancellationToken, foreground: foreground);
         }
@@ -229,7 +230,7 @@ public static class SourceIndexRefresh
                 cancellationToken, foreground: foreground);
         var inputs = SourceIndexInputs.Project(project.FullFwDataPath, projectIdentity.SidecarDigest);
         if (inputs is not null && TryKeep(database, inputs, projectIdentity, cancellationToken)) return JobOutcome.Completed;
-        using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, cancellationToken);
+        using var reader = SavedProjectReader.Open(database, project, cancellationToken);
         if (ProgressSourceIdentity.Capture(reader.Cache.ProjectId.Path)?.Digest != projectIdentity.Digest ||
             !projectIdentity.MatchesMetadata(project.FullFwDataPath))
             return Fail(database, SourceIndexFailureReason.Busy, "The project changed while its Source index was being prepared.",

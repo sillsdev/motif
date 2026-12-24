@@ -7,7 +7,7 @@ using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
-using SIL.Motif.Host.Baselines;
+using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.HandAnalysis;
 using SIL.Motif.Host.Store;
@@ -61,7 +61,7 @@ internal static class TrialAlertReader
     /// </summary>
     internal static Func<string, WordOpinions> OpinionsOf(MotifDatabase database, ProjectLocator project, IReadOnlyCollection<string> wordsNfd)
     {
-        using var reader = BaselineReadCache.OpenWithCoordinatedCopy(project.FullFwDataPath, CancellationToken.None);
+        using var reader = SavedProjectReader.Open(database, project, CancellationToken.None);
         var opinions = AnalysisOpinionSet.Read(reader.Cache);
         var kept = new CorpusWordOpinionRepository(database).Standing(wordsNfd);
         return word => WithStored(opinions.For(word), kept.GetValueOrDefault(word));

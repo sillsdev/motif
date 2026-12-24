@@ -186,7 +186,7 @@ public sealed class BaselineCapturePublisher
             var source = project.FullFwDataPath;
             var stamps = ProgressSourceIdentity.Metadata(source);
             var savedUtc = new DateTimeOffset(File.GetLastWriteTimeUtc(source), TimeSpan.Zero);
-            if (Digest(SavedProjectFileCopier.CapturedFiles(source), cancellationToken) != current.Token.BundleDigest ||
+            if (!SavedProjectHas(source, current.Token.BundleDigest, cancellationToken) ||
                 !stamps.SequenceEqual(ProgressSourceIdentity.Metadata(source))) return null;
             var fwDataPath = Validate(folder, allowLiveFwDataLockMarker: true);
             if (!IsIntact(fwDataPath, current.Token.BundleDigest, cancellationToken)) return null;
@@ -201,6 +201,10 @@ public sealed class BaselineCapturePublisher
             return null;
         }
     }
+
+    /// <summary>Whether the saved project's captured files, hashed afresh, are what the digest names.</summary>
+    internal static bool SavedProjectHas(string fwDataPath, string bundleDigest, CancellationToken cancellationToken) =>
+        Digest(SavedProjectFileCopier.CapturedFiles(fwDataPath), cancellationToken) == bundleDigest;
 
     private bool MoveIntoPlace(string staged, string destination)
     {
