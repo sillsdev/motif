@@ -77,7 +77,9 @@ public sealed class CatalogWritableFields : WritableFields
     public override bool CanCreate(string ownerClassName, string ownerFieldName, string className) =>
         Allows(_creates, ownerClassName, ownerFieldName, className) ||
         // Of the entry references, only a complex-form link can be added to an existing entry.
-        (ownerClassName, ownerFieldName, className) is ("LexEntry", "EntryRefs", "LexEntryRef");
+        (ownerClassName, ownerFieldName, className) is ("LexEntry", "EntryRefs", "LexEntryRef") ||
+        // The alternate-form composer makes these.
+        (ownerClassName, ownerFieldName, className) is ("LexEntry", "AlternateForms", "MoStemAllomorph" or "MoAffixAllomorph");
 
     /// <summary>A new entry is built whole by the entry composers, so the parts they make are creatable in it: the lexeme form, the analyses, the senses and the entry references.</summary>
     public override bool CanCreateInNewRecord(string ownerClassName, string ownerFieldName, string className) =>

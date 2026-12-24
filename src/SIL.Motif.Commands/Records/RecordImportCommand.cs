@@ -173,9 +173,18 @@ public static partial class RecordImportCommand
         if ((schemas ?? new SchemaSet(cache)).For(name) is not { } resolved) return null;
         resolved.Importer.Batch = batch;
         resolved.Lowerer.BatchClasses = batchClasses;
-        var plan = resolved.Importer.Plan(parsed?.Read ?? ReadFile(resolved.Importer, text), resolved.Catalog);
-        var full = resolved.Lowerer.Lower(cache, plan);
-        return new(resolved.Schema, plan, validate ? ValidateOnScratch(cache, plan, full) : full, Digest(full.Operations));
+        using var composing = new ComposingScratch(cache.ProjectId.Path);
+        resolved.Lowerer.Composing = composing;
+        try
+        {
+            var plan = resolved.Importer.Plan(parsed?.Read ?? ReadFile(resolved.Importer, text), resolved.Catalog);
+            var full = resolved.Lowerer.Lower(cache, plan);
+            return new(resolved.Schema, plan, validate ? ValidateOnScratch(cache, plan, full) : full, Digest(full.Operations));
+        }
+        finally
+        {
+            resolved.Lowerer.Composing = null;
+        }
     }
 
     /// <summary>A test sets a one-element array here to count the record files its own call read; per call, so parallel collections do not mix counts.</summary>

@@ -79,7 +79,11 @@ public static partial class ProposalCommands
     public static CommandOutcome<RecordImportStaged> StageRecordImport(string projectPath, string draftName,
         ProjectRecordSchemaResult schema, ProjectRecordPlan plan, Actor actor) =>
         StageRecordImport(projectPath, draftName, plan.Export?.Base ?? "",
-            cache => new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan),
+            cache =>
+            {
+                using var composing = new ComposingScratch(cache.ProjectId.Path);
+                return new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)) { Composing = composing }.Lower(cache, plan);
+            },
             plan.Kind == RecordImportProvenance.LexiconKind, actor);
 
     /// <summary>
