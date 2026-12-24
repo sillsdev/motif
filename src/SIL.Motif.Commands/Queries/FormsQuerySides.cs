@@ -119,6 +119,7 @@ internal static class FormsQuerySides
         var words = read.Rows.Where(row => row.IsWord).Select(row => row.Form.Form.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal).ToList();
         ParsedReadings? parsed = null;
         double? spent = null;
+        string? unread = null;
         var catalog = MorphCatalog.Load(side.State.Kind == QueryStateKind.File ? null : request.FwDataPath, side.Path, out var catalogFailure);
         var retire = side.Retire is { Count: > 0 } ids ? Targets(ids, catalog, catalogFailure) : [];
         if (words.Count > 0)
@@ -134,11 +135,12 @@ internal static class FormsQuerySides
             catch (RealizesIndexException failed) { throw RealizesRefusals.IndexFailed(failed.Message); }
             parsed = new ParsedReadings(built.Index, catalog);
             spent = built.Built ? built.Seconds : null;
+            unread = built.Note;
         }
         var rows = read.Rows.Select(row => new QuerySideRow(row.Form, ParseOf(row, parsed, retire))).ToList();
         var note = states.Notes.First(item => item.Flag == name);
         states.TrialIds.TryGetValue(name, out var trialId);
-        var cost = "its parse columns are this grammar's own parse of the project's words" + Cost(spent);
+        var cost = "its parse columns are this grammar's own parse of the project's words" + Cost(spent) + (unread is null ? "" : "; " + unread);
         return new ReadSide(new QuerySideState(name, QuerySideNames.Ready, note.State, trialId, note.Label, note.Note is null ? cost : note.Note + "; " + cost), rows, read.Graphemes);
     }
 

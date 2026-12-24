@@ -88,7 +88,7 @@ internal static class MorphSeqRefusals
 
     public static QueryRefusalException NegationIncomplete(ReadingsReport report) => new(new Refusal(RefusalCodes.QuerySeqNegationIncomplete, FailureReason.Refused,
         $"not morph(...) and not seq(...) are refused: the corpus parse is not complete ({report.Capped} capped, {report.TimedOut} timed out, {report.Failed} unanswered words" +
-        (report.UnknownMsa > 0 ? $", {report.UnknownMsa} analyses unknown to the project" : "") + "), so a word having no such reading would be a claim the parse cannot back.",
+        (report.UnknownMsa > 0 ? $", {report.UnknownMsa} analyses unknown to the project" : "") + "), so a word having no such reading would be a claim the parse cannot back." + (report.Note is null ? "" : " " + report.Note),
         new Dictionary<string, string>(StringComparer.Ordinal) { ["capped"] = report.Capped.ToString(System.Globalization.CultureInfo.InvariantCulture), ["failed"] = report.Failed.ToString(System.Globalization.CultureInfo.InvariantCulture) }));
 }
 

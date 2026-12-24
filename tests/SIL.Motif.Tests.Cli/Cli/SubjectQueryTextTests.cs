@@ -86,4 +86,21 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
 
         Assert.Contains("# No screen: it would cost about 95 s, parsing everything about 36 s.\n", text);
     }
+
+    [Fact]
+    public void AnAnswerFromAnIncompleteOrPartlyReadParsePrintsItsNotes()
+    {
+        var answer = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"subject":"words","at":"baseline","total":0,"rows":[],
+             "readingsInfo":{"complete":false,"note":"Read without se.ldml."},
+             "vsInfo":{"complete":true,"note":"Nothing to warn of."},
+             "realizes":[{"parse":{"note":"Read without tr.ldml."}}]}
+            """)!.AsObject();
+
+        var text = SubjectQueryCli.RenderText(answer, new Dictionary<string, string>(), ["words"]);
+
+        Assert.Contains("# warning: Read without se.ldml.\n", text);
+        Assert.Contains("# warning: Read without tr.ldml.\n", text);
+        Assert.DoesNotContain("Nothing to warn of.", text);
+    }
 }

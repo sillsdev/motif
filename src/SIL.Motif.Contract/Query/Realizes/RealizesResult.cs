@@ -81,7 +81,12 @@ public sealed record RealizesPattern(string Kind, string Text, string Anchor, st
 /// <param name="IndexBuilt">Whether this query built the parse index; false when a cached one was reused.</param>
 /// <param name="IndexSeconds">Seconds to build or load the parse index.</param>
 public sealed record RealizesParseReport(int Types, int Parsed, int WithMorpheme, int NoAnalysis, int Unsegmentable, int Capped, int TimedOut,
-    int Failed, double Seconds, int Placed = 0, int WholeWord = 0, bool IndexBuilt = false, double IndexSeconds = 0);
+    int Failed, double Seconds, int Placed = 0, int WholeWord = 0, bool IndexBuilt = false, double IndexSeconds = 0)
+{
+    /// <summary>What the parse must be read with, such as a writing system file that could not be opened; null when nothing.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Note { get; init; }
+}
 
 /// <summary>A morpheme's variant set at one tier, versioned <see cref="SchemaName"/>.</summary>
 /// <param name="Schema">The schema name.</param>

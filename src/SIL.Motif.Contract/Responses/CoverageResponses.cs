@@ -181,4 +181,8 @@ public sealed record CoverageResponse(
     /// <summary>The file holding the whole answer when <c>out</c> asked for one; the rows are then left out of this reply.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public OutReceipt? Out { get; init; }
+
+    /// <summary>What the live parse must be read with, such as a writing system file that could not be opened; null when nothing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParseNote { get; init; }
 }

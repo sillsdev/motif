@@ -994,6 +994,20 @@ public sealed class RealizesCorpusParseTests : IDisposable
     }
 
     [Fact]
+    public void AWordTheSecondPassAnsweredTakesThatAnswerAndTheOthersKeepTheFirst()
+    {
+        static string Line(string word, string capped) =>
+            $$"""{"schema":"pangloss.parse-analysis","schemaVersion":1,"word":"{{word}}","capped":{{capped}},"analyses":[]}""" + "\n";
+        var path = Path.Combine(_folder, "analyses.jsonl");
+        File.WriteAllText(path, Line("tika", "true") + Line("tikas", "false") + Line("itkas", "true"));
+        Directory.CreateDirectory(Path.GetDirectoryName(PanGlossIndexBuilder.SecondPassAnalyses(path))!);
+        File.WriteAllText(PanGlossIndexBuilder.SecondPassAnalyses(path), Line("tika", "false"));
+        var index = RealizesParseIndex.FromBatch(path, ["tika", "tikas", "itkas"]);
+        Assert.Equal([IndexedStatus.Ok, IndexedStatus.Ok, IndexedStatus.Capped],
+            new[] { "tika", "tikas", "itkas" }.Select(word => index.Words[word].Status));
+    }
+
+    [Fact]
     public void AnIndexReadsBackAsItWasWritten()
     {
         var path = Path.Combine(_folder, "analyses.jsonl");

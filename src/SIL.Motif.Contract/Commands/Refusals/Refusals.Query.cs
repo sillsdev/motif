@@ -101,6 +101,8 @@ public static partial class RefusalCodes
     public const string QueryExportUnreadable = "query.export-unreadable";
     /// <summary>A <c>--vs export:</c> file is of a layout version this build does not read; the refusal names the build that wrote it.</summary>
     public const string QueryExportVersion = "query.export-version";
+    /// <summary>A words export is asked of a grammar the parser could read only in part; the refusal names what could not be read.</summary>
+    public const string QueryExportGrammarPartial = "query.export-grammar-partial";
 }
 
 public static partial class RefusalCatalog
@@ -148,6 +150,7 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.QueryApprovedInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryExportUnreadable, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryExportVersion, FailureReason.InvalidArgument),
+        Spec(RefusalCodes.QueryExportGrammarPartial, FailureReason.Refused),
         Spec(RefusalCodes.QuerySeqNegationIncomplete, FailureReason.Refused),
         Spec(RefusalCodes.QuerySeqItemUnknown, FailureReason.InvalidArgument),
         Spec(RefusalCodes.QueryRootClassUnknown, FailureReason.InvalidArgument),

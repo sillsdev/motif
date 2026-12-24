@@ -94,6 +94,13 @@ internal static class SubjectQueryCli
         text.Append(CultureInfo.InvariantCulture, $"# {answer["subject"]} at {answer["at"]}: {answer["total"]} matched\n");
         if (answer["warnings"] is JsonArray warnings)
             foreach (var warning in warnings) text.Append("# warning: ").Append(warning!.GetValue<string>()).Append('\n');
+        // What an incomplete or partly read parse must be read with.
+        foreach (var block in new[] { answer["readingsInfo"], answer["vsInfo"] }.OfType<JsonObject>())
+            if (block["complete"]?.GetValue<bool>() == false && block["note"] is { } note)
+                text.Append("# warning: ").Append(Clean(note.GetValue<string>())).Append('\n');
+        foreach (var realized in (answer["realizes"] as JsonArray ?? []).OfType<JsonObject>())
+            if ((realized["parse"] as JsonObject)?["note"] is { } note)
+                text.Append("# warning: ").Append(Clean(note.GetValue<string>())).Append('\n');
         if ((answer["affected"] as JsonObject)?["noBaselineRow"] is { } noRow)
             text.Append(CultureInfo.InvariantCulture, $"# noBaselineRow: {noRow}\n");
         if ((answer["screenCost"] as JsonObject)?["line"] is { } screenLine)

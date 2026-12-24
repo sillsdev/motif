@@ -1,4 +1,7 @@
 using SIL.Motif.Host.Platform;
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -6,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Dispositions;
+using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Query.Corpus;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Assess;
@@ -17,7 +21,11 @@ using SIL.Motif.Host.Timing;
 namespace SIL.Motif.Commands.Queries;
 
 /// <summary>The parse index could not be built: <c>pangloss batch</c> failed, or what it wrote is malformed.</summary>
-internal sealed class RealizesIndexException(string message) : Exception(message);
+internal sealed class RealizesIndexException(string message) : Exception(message)
+{
+    /// <summary>Why a parse whose files were in memory may yet finish on disk, or null when disk would not help.</summary>
+    public string? MemoryShortage { get; init; }
+}
 
 /// <summary>How the grammar answered one word of the index.</summary>
 internal enum IndexedStatus
@@ -99,6 +107,115 @@ internal sealed record IndexedAnalysis(IReadOnlyList<IndexedMorph> Morphs, strin
 /// <summary>One word's answer in the index.</summary>
 internal sealed record IndexedWord(IndexedStatus Status, IReadOnlyList<IndexedAnalysis> Analyses);
 
+// One copy of each string, run and morph, since a word's analyses repeat the same few.
+internal sealed class IndexPool
+{
+    private readonly HashSet<string> _texts = new(StringComparer.Ordinal);
+    private readonly Dictionary<IndexedRun, IndexedRun[]> _runs = [];
+    private readonly HashSet<IndexedMorph> _morphs = [];
+
+    [return: NotNullIfNotNull(nameof(text))]
+    public string? Text(string? text)
+    {
+        if (text is null) return null;
+        if (_texts.TryGetValue(text, out var held)) return held;
+        _texts.Add(text);
+        return text;
+    }
+
+    public IReadOnlyList<IndexedRun> Runs(List<IndexedRun> runs)
+    {
+        if (runs.Count != 1) return runs.ToArray();
+        if (!_runs.TryGetValue(runs[0], out var held)) _runs[runs[0]] = held = [runs[0]];
+        return held;
+    }
+
+    // Runs of one are shared above, so equal morphs compare equal by their runs' reference.
+    public IndexedMorph Morph(IndexedMorph morph)
+    {
+        if (_morphs.TryGetValue(morph, out var held)) return held;
+        _morphs.Add(morph);
+        return morph;
+    }
+}
+
+// Lines as UTF-8 bytes in one reused buffer: a word's line can be tens of megabytes, too big for a string.
+internal static class Utf8Lines
+{
+    public static IEnumerable<ReadOnlyMemory<byte>> Of(string path)
+    {
+        using var file = File.OpenRead(path);
+        var first = true;
+        foreach (var line in Of(file))
+        {
+            yield return first && line.Span.StartsWith(Encoding.UTF8.Preamble) ? line[Encoding.UTF8.Preamble.Length..] : line;
+            first = false;
+        }
+    }
+
+    // Each line is valid only until the next one is asked for.
+    public static IEnumerable<ReadOnlyMemory<byte>> Of(Stream source)
+    {
+        var buffer = new byte[1 << 16];
+        int start = 0, scanned = 0, end = 0;
+        while (true)
+        {
+            var found = Array.IndexOf(buffer, (byte)'\n', scanned, end - scanned);
+            if (found >= 0)
+            {
+                yield return new ReadOnlyMemory<byte>(buffer, start, found - start);
+                start = scanned = found + 1;
+                continue;
+            }
+            Buffer.BlockCopy(buffer, start, buffer, 0, end - start);
+            end -= start;
+            start = 0;
+            scanned = end;
+            if (end == buffer.Length) Array.Resize(ref buffer, checked(buffer.Length * 2));
+            var read = source.Read(buffer, end, buffer.Length - end);
+            if (read == 0)
+            {
+                if (end > 0) yield return new ReadOnlyMemory<byte>(buffer, 0, end);
+                yield break;
+            }
+            end += read;
+        }
+    }
+
+    public static bool IsBlank(ReadOnlySpan<byte> line) => line.Trim(" \t\r"u8).IsEmpty;
+}
+
+// One --analyses line without its analyses, which are left where they are to be read one at a time.
+internal readonly record struct BatchRow(string? Schema, int SchemaVersion, string? Word, bool InvalidShape, bool TimedOut, bool Capped,
+    int AnalysesAt)
+{
+    public static BatchRow Read(ReadOnlySpan<byte> line)
+    {
+        var reader = new Utf8JsonReader(line);
+        if (!reader.Read() || reader.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("it is not an object");
+        string? schema = null, word = null;
+        int? version = null;
+        bool invalidShape = false, timedOut = false, capped = false;
+        var analysesAt = -1;
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndObject)
+        {
+            var name = reader.GetString();
+            reader.Read();
+            if (name == "schema") schema = reader.GetString();
+            else if (name == "schemaVersion") version = reader.GetInt32();
+            else if (name == "word") word = reader.GetString();
+            else if (name == "invalidShape") invalidShape = reader.TokenType == JsonTokenType.True;
+            else if (name == "timedOut") timedOut = reader.TokenType == JsonTokenType.True;
+            else if (name == "capped") capped = reader.TokenType == JsonTokenType.True;
+            else if (name == "analyses" && reader.TokenType == JsonTokenType.StartArray) analysesAt = (int)reader.TokenStartIndex;
+            reader.Skip();
+        }
+        // Anything after the object is refused.
+        reader.Read();
+        return new(schema, version ?? throw new KeyNotFoundException("schemaVersion"), word, invalidShape, timedOut, capped, analysesAt);
+    }
+}
+
 /// <summary>
 /// Every word type of a corpus parsed once by <c>pangloss batch --analyses --morph-spans --rules-fired</c>: for each word, the morphs of each analysis
 /// with the surface text each occupies, and whether the parse finished. A morpheme's piece is read from here; nothing is traced.
@@ -140,32 +257,54 @@ internal sealed class RealizesParseIndex
         _ => EmptyFailed,
     };
 
-    /// <summary>Reads the <c>pangloss.parse-analysis</c> version 1 lines <c>pangloss batch --analyses --morph-spans</c> wrote; a word with no line is <see cref="IndexedStatus.Failed"/>.</summary>
+    /// <summary>
+    /// Reads the <c>pangloss.parse-analysis</c> version 1 lines <c>pangloss batch --analyses --morph-spans</c> wrote; a word with no line is
+    /// <see cref="IndexedStatus.Failed"/>. A word the second pass answered (<see cref="PanGlossIndexBuilder.SecondPassAnalyses"/>) takes that
+    /// answer, and its first-pass line is passed over.
+    /// </summary>
     public static RealizesParseIndex FromBatch(string analysesPath, IEnumerable<string> words)
     {
         var all = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
         foreach (var word in words) all[WordTypeKey.Of(word)] = EmptyFailed;
+        var answered = new HashSet<string>(StringComparer.Ordinal);
+        var again = PanGlossIndexBuilder.SecondPassAnalyses(analysesPath);
+        var pool = new IndexPool();
+        if (File.Exists(again)) Read(again, all, pool, answered, passOver: null);
+        Read(analysesPath, all, pool, answered: null, passOver: answered);
+        return new RealizesParseIndex(all);
+    }
+
+    private static void Read(string analysesPath, Dictionary<string, IndexedWord> all, IndexPool pool, HashSet<string>? answered,
+        HashSet<string>? passOver)
+    {
         var number = 0;
-        foreach (var line in File.ReadLines(analysesPath))
+        foreach (var line in Utf8Lines.Of(analysesPath))
         {
             number++;
-            if (string.IsNullOrWhiteSpace(line)) continue;
+            if (Utf8Lines.IsBlank(line.Span)) continue;
             try
             {
-                using var document = JsonDocument.Parse(line);
-                var row = document.RootElement;
-                if (row.GetProperty("schema").GetString() != PanGlossInterfaceVersions.ParseAnalysisSchemaId ||
-                    row.GetProperty("schemaVersion").GetInt32() != PanGlossInterfaceVersions.ParseAnalysisSchemaVersion)
+                var row = BatchRow.Read(line.Span);
+                if (row.Schema != PanGlossInterfaceVersions.ParseAnalysisSchemaId ||
+                    row.SchemaVersion != PanGlossInterfaceVersions.ParseAnalysisSchemaVersion)
                     throw new InvalidOperationException(
                         $"its schema is not {PanGlossInterfaceVersions.ParseAnalysisSchemaId} version {PanGlossInterfaceVersions.ParseAnalysisSchemaVersion}");
-                var word = WordTypeKey.Of(row.GetProperty("word").GetString() ?? throw new KeyNotFoundException("word"));
-                if (!all.ContainsKey(word)) continue;
-                var status = Flag(row, "invalidShape") ? IndexedStatus.Unsegmentable : Flag(row, "timedOut") ? IndexedStatus.TimedOut
-                    : Flag(row, "capped") ? IndexedStatus.Capped : IndexedStatus.Ok;
+                var word = WordTypeKey.Of(row.Word ?? throw new KeyNotFoundException("word"));
+                if (!all.ContainsKey(word) || passOver?.Contains(word) == true) continue;
+                answered?.Add(word);
+                var status = row.InvalidShape ? IndexedStatus.Unsegmentable : row.TimedOut ? IndexedStatus.TimedOut
+                    : row.Capped ? IndexedStatus.Capped : IndexedStatus.Ok;
                 List<IndexedAnalysis>? analyses = null;
-                if (row.TryGetProperty("analyses", out var listed) && listed.ValueKind == JsonValueKind.Array)
-                    foreach (var analysis in listed.EnumerateArray())
-                        if (!ParseMorphEvidence.IsOnSuppliedRoot(analysis)) (analyses ??= []).Add(ReadAnalysis(word, analysis));
+                if (row.AnalysesAt >= 0)
+                {
+                    var listed = new Utf8JsonReader(line.Span[row.AnalysesAt..]);
+                    listed.Read();
+                    while (listed.Read() && listed.TokenType != JsonTokenType.EndArray)
+                    {
+                        using var one = JsonDocument.ParseValue(ref listed);
+                        if (!ParseMorphEvidence.IsOnSuppliedRoot(one.RootElement)) (analyses ??= []).Add(ReadAnalysis(word, one.RootElement, pool));
+                    }
+                }
                 all[word] = analyses is null ? EmptyWord(status) : new IndexedWord(status, analyses.ToArray());
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException)
@@ -173,18 +312,18 @@ internal sealed class RealizesParseIndex
                 throw new RealizesIndexException($"line {number} of the analyses pangloss batch wrote is malformed ({exception.Message}).");
             }
         }
-        return new RealizesParseIndex(all);
     }
 
 
-    private static IndexedAnalysis ReadAnalysis(string word, JsonElement analysis)
+    private static IndexedAnalysis ReadAnalysis(string word, JsonElement analysis, IndexPool pool)
     {
         var morphs = analysis.GetProperty("morphs").EnumerateArray().ToList();
         if (!analysis.TryGetProperty("morphSpans", out var spans) || spans.ValueKind != JsonValueKind.Object)
         {
             var why = spans.ValueKind == JsonValueKind.Null ? RealizesReasons.SpansNull : RealizesReasons.SpansAbsent;
             var slotsOfMsa = SlotsOf(analysis);
-            return new IndexedAnalysis([.. morphs.Select(morph => new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), null, why, Infl(morph), Slot: slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))))]);
+            return new IndexedAnalysis([.. morphs.Select(morph => pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")),
+                null, why, pool.Text(Infl(morph)), Slot: pool.Text(slotsOfMsa.GetValueOrDefault(Text(morph, "msa"))))))]);
         }
         var slots = SlotsOf(analysis);
         var surface = spans.GetProperty("surface").GetString() ?? "";
@@ -197,7 +336,7 @@ internal sealed class RealizesParseIndex
             var text = run.GetProperty("text").GetString() ?? "";
             covered.Add((offsets[0].GetInt32(), offsets[1].GetInt32(), text));
         }
-        var runsOf = new Dictionary<int, (List<IndexedRun>? Runs, string? Reason)>();
+        var runsOf = new Dictionary<int, (IReadOnlyList<IndexedRun>? Runs, string? Reason)>();
         foreach (var morpheme in spans.GetProperty("morphemes").EnumerateArray())
         {
             var item = morpheme.GetProperty("item").GetInt32();
@@ -205,16 +344,16 @@ internal sealed class RealizesParseIndex
             if (list.ValueKind != JsonValueKind.Array)
             {
                 var reason = morpheme.TryGetProperty("reason", out var named) && named.ValueKind == JsonValueKind.String ? named.GetString()! : RealizesReasons.SpansNull;
-                runsOf[item] = (null, reason);
+                runsOf[item] = (null, pool.Text(reason));
                 continue;
             }
             var runs = new List<IndexedRun>();
             foreach (var run in list.EnumerateArray())
             {
                 Cover(run);
-                runs.Add(new IndexedRun(CharIndex(run.GetProperty("offsets")[0].GetInt32()), run.GetProperty("text").GetString() ?? ""));
+                runs.Add(new IndexedRun(CharIndex(run.GetProperty("offsets")[0].GetInt32()), pool.Text(run.GetProperty("text").GetString() ?? "")));
             }
-            runsOf[item] = (runs, null);
+            runsOf[item] = (pool.Runs(runs), null);
         }
         var unattributedNull = false;
         var unowned = new List<IndexedUnattributed>();
@@ -224,7 +363,8 @@ internal sealed class RealizesParseIndex
                 {
                     Cover(run);
                     var reason = run.TryGetProperty("reason", out var named) && named.ValueKind == JsonValueKind.String ? named.GetString()! : RealizesReasons.NoOwner;
-                    unowned.Add(new IndexedUnattributed(CharIndex(run.GetProperty("offsets")[0].GetInt32()), run.GetProperty("text").GetString() ?? "", reason));
+                    unowned.Add(new IndexedUnattributed(CharIndex(run.GetProperty("offsets")[0].GetInt32()),
+                        pool.Text(run.GetProperty("text").GetString() ?? ""), pool.Text(reason)));
                 }
                 else unattributedNull = true;
         var problem = Tiles(covered, bytes, surface, unattributedNull) ? null : RealizesReasons.TilingBroken;
@@ -233,8 +373,9 @@ internal sealed class RealizesParseIndex
         return new IndexedAnalysis([.. morphs.Select((morph, at) =>
         {
             var (runs, reason) = runsOf.GetValueOrDefault(at, (null, RealizesReasons.MorphNotInSpans));
-            return new IndexedMorph(Text(morph, "form"), Text(morph, "msa"), runs, runs is null ? reason : null, Infl(morph), Slot: slots.GetValueOrDefault(Text(morph, "msa")));
-        })], surface, problem, Unattributed: unowned.Count > 0 ? unowned : null);
+            return pool.Morph(new IndexedMorph(pool.Text(Text(morph, "form")), pool.Text(Text(morph, "msa")), runs, runs is null ? reason : null,
+                pool.Text(Infl(morph)), Slot: pool.Text(slots.GetValueOrDefault(Text(morph, "msa")))));
+        })], pool.Text(surface), problem, Unattributed: unowned.Count > 0 ? unowned : null);
     }
 
     // The slot each affix MSA filled, from rulesFired; two different slots for one MSA leave it out.
@@ -281,107 +422,142 @@ internal sealed class RealizesParseIndex
     public void Write(Stream destination)
     {
         using var zip = new GZipStream(destination, CompressionLevel.Fastest, leaveOpen: true);
-        using var writer = new StreamWriter(zip, new UTF8Encoding(false)) { NewLine = "\n" };
-        writer.WriteLine(Header);
+        zip.Write(Encoding.UTF8.GetBytes(Header + "\n"));
+        // Flushing a writer over the gzip stream would end a block at every word, so it writes to a buffer.
+        var buffer = new ArrayBufferWriter<byte>();
+        using var json = new Utf8JsonWriter(buffer);
+        void Drain()
+        {
+            json.Flush();
+            zip.Write(buffer.WrittenSpan);
+            buffer.ResetWrittenCount();
+        }
         foreach (var (word, entry) in Words)
         {
-            using var buffer = new MemoryStream();
-            using (var json = new Utf8JsonWriter(buffer))
+            json.Reset();
+            json.WriteStartObject();
+            json.WriteString("w", word);
+            json.WriteNumber("s", (int)entry.Status);
+            json.WriteStartArray("a");
+            foreach (var analysis in entry.Analyses)
             {
                 json.WriteStartObject();
-                json.WriteString("w", word);
-                json.WriteNumber("s", (int)entry.Status);
-                json.WriteStartArray("a");
-                foreach (var analysis in entry.Analyses)
+                json.WriteString("u", analysis.Surface);
+                if (analysis.Problem is not null) json.WriteString("p", analysis.Problem);
+                if (analysis.Unattributed is { Count: > 0 } unowned)
+                {
+                    json.WriteStartArray("n");
+                    foreach (var run in unowned)
+                    {
+                        json.WriteStartArray();
+                        json.WriteNumberValue(run.Start);
+                        json.WriteStringValue(run.Text);
+                        json.WriteStringValue(run.Reason);
+                        json.WriteEndArray();
+                    }
+                    json.WriteEndArray();
+                }
+                json.WriteStartArray("m");
+                foreach (var morph in analysis.Morphs)
                 {
                     json.WriteStartObject();
-                    json.WriteString("u", analysis.Surface);
-                    if (analysis.Problem is not null) json.WriteString("p", analysis.Problem);
-                    if (analysis.Unattributed is { Count: > 0 } unowned)
+                    json.WriteString("f", morph.Form);
+                    json.WriteString("i", morph.Msa);
+                    if (morph.InflType is not null) json.WriteString("t", morph.InflType);
+                    if (morph.Slot is not null) json.WriteString("l", morph.Slot);
+                    if (morph.Runs is null) json.WriteString("x", morph.Reason ?? RealizesReasons.SpansNull);
+                    else
                     {
-                        json.WriteStartArray("n");
-                        foreach (var run in unowned)
+                        json.WriteStartArray("r");
+                        foreach (var run in morph.Runs)
                         {
                             json.WriteStartArray();
                             json.WriteNumberValue(run.Start);
                             json.WriteStringValue(run.Text);
-                            json.WriteStringValue(run.Reason);
                             json.WriteEndArray();
                         }
                         json.WriteEndArray();
                     }
-                    json.WriteStartArray("m");
-                    foreach (var morph in analysis.Morphs)
-                    {
-                        json.WriteStartObject();
-                        json.WriteString("f", morph.Form);
-                        json.WriteString("i", morph.Msa);
-                        if (morph.InflType is not null) json.WriteString("t", morph.InflType);
-                        if (morph.Slot is not null) json.WriteString("l", morph.Slot);
-                        if (morph.Runs is null) json.WriteString("x", morph.Reason ?? RealizesReasons.SpansNull);
-                        else
-                        {
-                            json.WriteStartArray("r");
-                            foreach (var run in morph.Runs)
-                            {
-                                json.WriteStartArray();
-                                json.WriteNumberValue(run.Start);
-                                json.WriteStringValue(run.Text);
-                                json.WriteEndArray();
-                            }
-                            json.WriteEndArray();
-                        }
-                        json.WriteEndObject();
-                    }
-                    json.WriteEndArray();
                     json.WriteEndObject();
                 }
                 json.WriteEndArray();
                 json.WriteEndObject();
+                if (json.BytesPending > 1 << 16) Drain();
             }
-            writer.WriteLine(Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length));
+            json.WriteEndArray();
+            json.WriteEndObject();
+            json.Flush();
+            buffer.Write("\n"u8);
+            if (buffer.WrittenCount > 1 << 16) Drain();
         }
+        Drain();
+    }
+
+    private static IndexedAnalysis ReadStored(JsonElement analysis, IndexPool pool)
+    {
+            var morphs = new List<IndexedMorph>();
+            foreach (var morph in analysis.GetProperty("m").EnumerateArray())
+            {
+                IReadOnlyList<IndexedRun>? runs = null;
+                if (morph.TryGetProperty("r", out var listed))
+                    runs = pool.Runs([.. listed.EnumerateArray().Select(run => new IndexedRun(run[0].GetInt32(), pool.Text(run[1].GetString() ?? "")))]);
+                morphs.Add(pool.Morph(new IndexedMorph(pool.Text(morph.GetProperty("f").GetString() ?? ""),
+                    pool.Text(morph.GetProperty("i").GetString() ?? ""), runs,
+                    runs is null && morph.TryGetProperty("x", out var reason) ? pool.Text(reason.GetString()) : null,
+                    morph.TryGetProperty("t", out var infl) ? pool.Text(infl.GetString()) : null,
+                    Slot: morph.TryGetProperty("l", out var slot) ? pool.Text(slot.GetString()) : null)));
+            }
+            return new IndexedAnalysis(morphs.ToArray(), pool.Text(analysis.GetProperty("u").GetString() ?? ""),
+                analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null,
+                Unattributed: analysis.TryGetProperty("n", out var owned)
+                    ? [.. owned.EnumerateArray().Select(run => new IndexedUnattributed(run[0].GetInt32(), run[1].GetString() ?? "", run[2].GetString() ?? RealizesReasons.NoOwner))]
+                    : null);
     }
 
     /// <summary>Reads an index written by <see cref="Write"/>; null when the stream is not one of this format.</summary>
     public static RealizesParseIndex? Read(Stream source)
     {
         using var zip = new GZipStream(source, CompressionMode.Decompress);
-        using var reader = new StreamReader(zip, Encoding.UTF8);
-        if (reader.ReadLine() != Header) return null;
         var words = new Dictionary<string, IndexedWord>(StringComparer.Ordinal);
+        var pool = new IndexPool();
         try
         {
-            while (reader.ReadLine() is { } line)
+            var headed = false;
+            foreach (var line in Utf8Lines.Of(zip))
             {
-                using var document = JsonDocument.Parse(line);
-                var row = document.RootElement;
-                var analyses = new List<IndexedAnalysis>();
-                foreach (var analysis in row.GetProperty("a").EnumerateArray())
+                if (!headed)
                 {
-                    var morphs = new List<IndexedMorph>();
-                    foreach (var morph in analysis.GetProperty("m").EnumerateArray())
-                    {
-                        List<IndexedRun>? runs = null;
-                        if (morph.TryGetProperty("r", out var listed))
-                            runs = [.. listed.EnumerateArray().Select(run => new IndexedRun(run[0].GetInt32(), run[1].GetString() ?? ""))];
-                        morphs.Add(new IndexedMorph(morph.GetProperty("f").GetString() ?? "", morph.GetProperty("i").GetString() ?? "", runs,
-                            runs is null && morph.TryGetProperty("x", out var reason) ? reason.GetString() : null,
-                            morph.TryGetProperty("t", out var infl) ? infl.GetString() : null,
-                            Slot: morph.TryGetProperty("l", out var slot) ? slot.GetString() : null));
-                    }
-                    analyses.Add(new IndexedAnalysis(morphs, analysis.GetProperty("u").GetString() ?? "",
-                        analysis.TryGetProperty("p", out var problem) ? problem.GetString() : null,
-                        Unattributed: analysis.TryGetProperty("n", out var owned)
-                            ? [.. owned.EnumerateArray().Select(run => new IndexedUnattributed(run[0].GetInt32(), run[1].GetString() ?? "", run[2].GetString() ?? RealizesReasons.NoOwner))]
-                            : null));
+                    if (!line.Span.SequenceEqual(Encoding.UTF8.GetBytes(Header))) return null;
+                    headed = true;
+                    continue;
                 }
-                var status = row.GetProperty("s").GetInt32();
-                if (!Enum.IsDefined((IndexedStatus)status)) return null;
-                var indexedStatus = (IndexedStatus)status;
-                words[row.GetProperty("w").GetString() ?? throw new KeyNotFoundException("w")] =
-                    analyses.Count == 0 ? EmptyWord(indexedStatus) : new IndexedWord(indexedStatus, analyses.ToArray());
+                var row = new Utf8JsonReader(line.Span);
+                string? word = null;
+                int? status = null;
+                List<IndexedAnalysis>? analyses = null;
+                if (!row.Read() || row.TokenType != JsonTokenType.StartObject) throw new InvalidOperationException("not an object");
+                while (row.Read() && row.TokenType != JsonTokenType.EndObject)
+                {
+                    var name = row.GetString();
+                    row.Read();
+                    if (name == "w") word = row.GetString();
+                    else if (name == "s") status = row.GetInt32();
+                    else if (name == "a")
+                    {
+                        analyses = [];
+                        while (row.Read() && row.TokenType != JsonTokenType.EndArray)
+                        {
+                            using var document = JsonDocument.ParseValue(ref row);
+                            analyses.Add(ReadStored(document.RootElement, pool));
+                        }
+                    }
+                    else row.Skip();
+                }
+                if (status is not { } code || analyses is null || !Enum.IsDefined((IndexedStatus)code)) return null;
+                words[word ?? throw new KeyNotFoundException("w")] =
+                    analyses.Count == 0 ? EmptyWord((IndexedStatus)code) : new IndexedWord((IndexedStatus)code, analyses.ToArray());
             }
+            if (!headed) return null;
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException or FormatException)
         {
@@ -416,6 +592,9 @@ internal sealed class PreparedGrammar : IDisposable
     /// <summary>Asks, after a parse, whether an input read in place still holds what <see cref="Digest"/> stands for; null for a private one.</summary>
     public Func<bool>? Changed { get; private set; }
 
+    /// <summary>Why the input is not the whole grammar, or null. Answers from such an input carry this and are not stored.</summary>
+    public string? Note { get; set; }
+
     /// <summary>A grammar read where it is, at <paramref name="path"/>.</summary>
     public PreparedGrammar(string digest, string path, IDisposable held, Func<bool> changed) : this(digest, path, held) => Changed = changed;
 
@@ -441,7 +620,7 @@ internal sealed class PreparedGrammar : IDisposable
         if (_take is null) return;
         var taken = _take();
         _take = null;
-        (Digest, _path, _held, Changed) = (taken.Digest, taken._path, taken._held, taken.Changed);
+        (Digest, _path, _held, Changed, Note) = (taken.Digest, taken._path, taken._held, taken.Changed, taken.Note);
     }
 
     public void Dispose() => _held?.Dispose();
@@ -458,7 +637,7 @@ internal interface IRealizesIndexBuilder
 
     /// <summary>
     /// Fixes the grammar one query parses: its <see cref="PreparedGrammar.Digest"/> names what the parser reads (never the texts or anything else
-    /// in the project) and <see cref="PreparedGrammar.Path"/> holds the very bytes that digest stands for, which <see cref="Build"/> must be given.
+    /// in the project) and <see cref="PreparedGrammar.Path"/> holds the very bytes that digest stands for, which a build must be given.
     /// <paramref name="cacheRoot"/> is the index cache, where a builder may remember digests.
     /// A builder with no parser to ask (a test's recording) answers with the digest of the file's bytes and its writing system store, and the file itself.
     /// </summary>
@@ -479,6 +658,10 @@ internal interface IRealizesIndexBuilder
     /// <paramref name="progress"/> hears (words done, words total) while the parse runs, for a builder that can tell.
     /// </summary>
     string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken);
+
+    /// <summary>The same parse, telling <paramref name="notice"/> when it starts again.</summary>
+    string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, Action<string> notice,
+        CancellationToken cancellationToken) => Build(grammarPath, words, progress, cancellationToken);
 }
 
 /// <summary>The real builder: one <c>pangloss batch</c> child process with a few threads, under the given parse limits.</summary>
@@ -586,6 +769,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     {
         ScratchFolder? folder = null;
         var kept = false;
+        var unreadable = new List<string>();
         try
         {
             folder = RamScratch.LendForCopy("realizes-grammar", projectPath);
@@ -595,9 +779,13 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             if (store.Exists)
             {
                 var into = Directory.CreateDirectory(Path.Combine(folder.Path, store.Name)).FullName;
-                foreach (var file in store.GetFiles("*.ldml")) ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
+                // The parser reads past a writing system it cannot open, so the copy goes without that one.
+                foreach (var file in store.GetFiles("*.ldml"))
+                    if (CanOpen(file.FullName, cancellationToken)) ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
+                    else unreadable.Add(file.Name);
             }
-            var held = SourceIdentity(copy);
+            // A copy without a file has the identity and digest of a project that lacks it, so neither is remembered.
+            var held = unreadable.Count == 0 ? SourceIdentity(copy) : null;
             var digest = identity is not null && held == identity ? remembered : held is null ? null : GrammarDigestMemo.Read(cacheRoot, held);
             if (digest is null)
             {
@@ -605,7 +793,10 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
                 if (!whole) _readInPart.Add(copy);
                 else if (held is not null) GrammarDigestMemo.Write(cacheRoot, held, digest);
             }
-            var prepared = new PreparedGrammar(digest, copy, folder);
+            var prepared = new PreparedGrammar(digest, copy, folder)
+            {
+                Note = unreadable.Count == 0 ? null : UnreadableNote(unreadable),
+            };
             kept = true;
             return prepared;
         }
@@ -618,6 +809,34 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             if (!kept) folder?.Dispose();
         }
     }
+
+    private static readonly TimeSpan SharingRetry = TimeSpan.FromSeconds(2);
+
+    // Another program may hold a file for a moment, so a failed open is tried again before the file is left out.
+    private static bool CanOpen(string path, CancellationToken cancellationToken)
+    {
+        var waited = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                using var opened = File.OpenRead(path);
+                return true;
+            }
+            catch (UnauthorizedAccessException) { return false; }
+            catch (IOException) when (waited.Elapsed < SharingRetry)
+            {
+                cancellationToken.WaitHandle.WaitOne(TimeSpan.FromMilliseconds(100));
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (IOException) { return false; }
+        }
+    }
+
+    private static string UnreadableNote(IReadOnlyList<string> files) =>
+        $"The writing system file {string.Join(", ", files.Order(StringComparer.Ordinal).Select(file => "WritingSystemStore/" + file))} " +
+        "could not be opened, so the grammar was read without it and words may parse differently. Close any program that holds " +
+        "the file, or give yourself permission to read it, and run the query again.";
 
     private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());
 
@@ -662,7 +881,7 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         catch (FileNotFoundException missing) { throw new RealizesIndexException(missing.Message); }
         if (outcome is PanGlossOutcome.Completed completed) return completed;
         if (outcome is PanGlossOutcome.Cancelled) throw new OperationCanceledException(cancellationToken);
-        throw new RealizesIndexException(RefusalText(request, product, outcome));
+        throw new RealizesIndexException(RefusalText(request, product, outcome)) { MemoryShortage = MemoryShortage(outcome) };
     }
 
     /// <summary>What the index says about a parser run that did not complete.</summary>
@@ -684,69 +903,93 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         };
     }
 
-    public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
+    public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken) =>
+        Build(grammarPath, words, progress, _ => { }, cancellationToken);
+
+    /// <summary>
+    /// Parses in memory where there is room. A parse that memory could not hold is discarded whole and run once more on disk.
+    /// </summary>
+    public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, Action<string> notice,
+        CancellationToken cancellationToken)
     {
         RequireBatchVersion();
-        var analyses = RunBatch(grammarPath, words, limits.Work, limits.TimeoutMs, progress, cancellationToken);
-        if (limits.SecondPass is not { } second) return analyses;
-        // As a Trial does, the stopped words are parsed again under the second pass's limits.
+        if (TryMemoryFolder(words.Count) is { } memory)
+        {
+            try { return BuildIn(memory, grammarPath, words, progress, cancellationToken); }
+            catch (Exception exception) when (ShortageOf(exception) is { } why)
+            {
+                notice($"{why} while the parse files were held in memory, so the parse starts again on disk.");
+            }
+        }
+        return BuildIn(DiskFolder(), grammarPath, words, progress, cancellationToken);
+    }
+
+    // Both passes in one folder, which a failure removes with everything the parser wrote there.
+    private string BuildIn(string folder, string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress,
+        CancellationToken cancellationToken)
+    {
+        var analyses = Path.Combine(folder, "analyses.jsonl");
+        var kept = false;
         try
         {
-            var stopped = StoppedWords(analyses);
-            if (stopped.Count == 0) return analyses;
-            var again = RunBatch(grammarPath, stopped, second.Work, second.TimeoutMs, null, cancellationToken);
-            try { ReplaceAnswers(analyses, again); }
-            finally { try { Directory.Delete(Path.GetDirectoryName(again)!, true); } catch (IOException) { } }
+            RunBatch(grammarPath, words, limits.Work, limits.TimeoutMs, progress, folder, cancellationToken);
+            // As a Trial does, the stopped words are parsed again under the second pass's limits.
+            if (limits.SecondPass is { } second && StoppedWords(analyses) is { Count: > 0 } stopped)
+                RunBatch(grammarPath, stopped, second.Work, second.TimeoutMs, null,
+                    Directory.CreateDirectory(SecondPassFolder(analyses)).FullName, cancellationToken);
+            kept = true;
             return analyses;
         }
-        catch
+        finally
         {
-            try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
-            throw;
+            if (!kept) DiscardBatch(analyses);
         }
+    }
+
+    private static string? ShortageOf(Exception exception) => exception switch
+    {
+        RealizesIndexException failed => failed.MemoryShortage,
+        IOException full when NoRoom(full.Message) => MemoryFilled,
+        _ => null,
+    };
+
+    private const string MemoryFilled = "Memory ran out of room";
+
+    private static bool NoRoom(string words) =>
+        PanGlossOutcome.RanOutOfRoom(words) || words.Contains("No space left on device", StringComparison.Ordinal);
+
+    // Files in memory count against the parser's ceiling, and the system ends a process for memory by SIGKILL.
+    internal static string? MemoryShortage(PanGlossOutcome outcome)
+    {
+        const string Stopped = "The parser was stopped for memory";
+        return outcome switch
+        {
+            PanGlossOutcome.MemoryLimit => Stopped,
+            PanGlossOutcome.Refused { TerminationSignal: 9 } => Stopped,
+            PanGlossOutcome.Refused { FailureCategory: JobFailureCategory.OutOfMemory } => Stopped,
+            PanGlossOutcome.Refused refused when NoRoom(refused.StandardError) || NoRoom(refused.StandardOutput) => MemoryFilled,
+            PanGlossOutcome.Unavailable unstaged when NoRoom(unstaged.Detail) => MemoryFilled,
+            PanGlossOutcome.Incomplete unfinished when NoRoom(unfinished.Detail) => MemoryFilled,
+            _ => null,
+        };
     }
 
     /// <summary>The words an <c>--analyses</c> file answers as capped or timed out.</summary>
     internal static List<string> StoppedWords(string analysesPath)
     {
         var stopped = new List<string>();
-        foreach (var line in File.ReadLines(analysesPath))
+        foreach (var line in Utf8Lines.Of(analysesPath))
         {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            using var document = JsonDocument.Parse(line);
-            var row = document.RootElement;
-            if ((Flag(row, "capped") || Flag(row, "timedOut")) && row.GetProperty("word").GetString() is { } word) stopped.Add(word);
+            if (Utf8Lines.IsBlank(line.Span)) continue;
+            var row = BatchRow.Read(line.Span);
+            if ((row.Capped || row.TimedOut) && row.Word is { } word) stopped.Add(word);
         }
         return stopped;
     }
 
-    private static bool Flag(JsonElement row, string name) => row.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
-
-    /// <summary>Rewrites <paramref name="analysesPath"/> with the line of each word <paramref name="replacementsPath"/> answers again.</summary>
-    internal static void ReplaceAnswers(string analysesPath, string replacementsPath)
+    private void RunBatch(string grammarPath, IReadOnlyList<string> words, ParserWorkLimit work, int? wordTimeoutMs, Action<int, int>? progress,
+        string folder, CancellationToken cancellationToken)
     {
-        var replacements = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var line in File.ReadLines(replacementsPath))
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            using var document = JsonDocument.Parse(line);
-            if (document.RootElement.GetProperty("word").GetString() is { } word) replacements[word] = line;
-        }
-        var merged = new List<string>();
-        foreach (var line in File.ReadLines(analysesPath))
-        {
-            if (string.IsNullOrWhiteSpace(line)) continue;
-            using var document = JsonDocument.Parse(line);
-            merged.Add(document.RootElement.GetProperty("word").GetString() is { } word && replacements.TryGetValue(word, out var again) ? again : line);
-        }
-        File.WriteAllLines(analysesPath, merged);
-    }
-
-    private string RunBatch(string grammarPath, IReadOnlyList<string> words, ParserWorkLimit work, int? wordTimeoutMs, Action<int, int>? progress,
-        CancellationToken cancellationToken)
-    {
-        SweepAbandoned(MachineScope.TempRoot);
-        var folder = Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
         var analyses = Path.Combine(folder, "analyses.jsonl");
         using var watching = new CancellationTokenSource();
         Task? watcher = null;
@@ -763,7 +1006,6 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             OnDispatched = progress is null ? null
                 : (_, _) => watcher = ReportProgress(Path.Combine(folder, "out.tsv"), words, progress, watching.Token),
         };
-        var kept = false;
         try
         {
             var parsed = Run(batch, "realizes-batch", "analyses", Timeout.InfiniteTimeSpan, cancellationToken);
@@ -771,16 +1013,50 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             if (!Path.GetExtension(grammarPath).Equals(".json", StringComparison.OrdinalIgnoreCase) && parsed.ReadInPart &&
                 !_readInPart.Contains(grammarPath))
                 throw new RealizesIndexException("pangloss batch could not read the project's writing systems, so its answers are not kept.");
-            kept = true;
-            return analyses;
         }
         finally
         {
             watching.Cancel();
             watcher?.GetAwaiter().GetResult();
-            if (!kept) TryDelete(folder);
         }
     }
+
+    // The folders lent in memory, each held until its batch is discarded.
+    private static readonly ConcurrentDictionary<string, ScratchFolder> InMemory = new(HostPaths.Comparer);
+
+    // The least parser memory ceiling that leaves the parser room for its files beside itself.
+    private const ulong CeilingForMemoryFiles = 4UL << 30;
+
+    // In memory, as a parse's files are read once and deleted; null where they belong on disk.
+    private static string? TryMemoryFolder(int words)
+    {
+        SweepAbandoned(MachineScope.TempRoot);
+        try
+        {
+            if (PanGlossMemoryLimit.FromEnvironment() is { } ceiling && ceiling < CeilingForMemoryFiles) return null;
+        }
+        // An unreadable setting keeps the files on disk.
+        catch (PanGlossMemoryLimitSettingException) { return null; }
+        if (RamScratch.TryLendForBatch(words) is not { } lent) return null;
+        InMemory[lent.Path] = lent;
+        return lent.Path;
+    }
+
+    private static string DiskFolder() =>
+        Directory.CreateDirectory(MachineScope.Scratch($"{WorkFolderPrefix}{Environment.ProcessId}-{Guid.NewGuid():N}")).FullName;
+
+    /// <summary>Deletes the folder around an analyses file a build returned.</summary>
+    internal static void DiscardBatch(string analysesPath)
+    {
+        var folder = Path.GetDirectoryName(analysesPath)!;
+        if (InMemory.TryRemove(folder, out var lent)) lent.Dispose();
+        else TryDelete(folder);
+    }
+
+    private static string SecondPassFolder(string analysesPath) => Path.Combine(Path.GetDirectoryName(analysesPath)!, "again");
+
+    /// <summary>Where the second pass's lines are, beside the first pass's <paramref name="analysesPath"/>; the file may not exist.</summary>
+    internal static string SecondPassAnalyses(string analysesPath) => Path.Combine(SecondPassFolder(analysesPath), "analyses.jsonl");
 
     /// <summary>The start of a build's work folder name, followed by the owning process id.</summary>
     internal const string WorkFolderPrefix = "motif-realizes-index-";
@@ -831,7 +1107,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 }
 
 /// <summary>An index with how it was got, and the digest of the grammar it answers for.</summary>
-internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest);
+internal sealed record ParseIndexAt(RealizesParseIndex Index, bool Built, double Seconds, string GrammarDigest)
+{
+    /// <summary>What an answer from this index must say about how the grammar was read, or null.</summary>
+    public string? Note { get; init; }
+}
 
 /// <summary>
 /// The parse index of a corpus, kept under the user's Motif folder and keyed by what the parser reads: the grammar's content (not the
@@ -1003,7 +1283,7 @@ internal static class RealizesParseIndexCache
         {
             using var grammar = builder.Prepare(grammarPath, root, cancellationToken);
             var path = Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
-            if (!File.Exists(path)) return null;
+            if (grammar.Note is not null || !File.Exists(path)) return null;
             using var stream = File.OpenRead(path);
             return RealizesParseIndex.Read(stream);
         }
@@ -1042,6 +1322,21 @@ internal static class RealizesParseIndexCache
         string PathNow() => Path.Combine(root, KeyFor(grammar.Digest, words, builder.Identity));
         var path = PathNow();
         ParseIndexAt At(RealizesParseIndex index, bool built) => new(index, built, Math.Round(clock.Elapsed.TotalSeconds, 1), grammar.Digest);
+        // A grammar read only in part answers this query and no other: nothing is read from the cache or written to it.
+        ParseIndexAt Unkept()
+        {
+            notice(grammar.Note!);
+            if (words.Count == 0) return At(new RealizesParseIndex(new Dictionary<string, IndexedWord>()), false) with { Note = grammar.Note };
+            if (!builder.CanBuild) throw new SIL.Motif.Contract.Query.QueryRefusalException(ColdRefusal(path));
+            var parsed = builder.Build(grammar.Path, words, null, notice, cancellationToken);
+            try
+            {
+                using var memoryScope = SIL.Motif.Host.MemoryBudget.Doing($"reading the parse of {words.Count} word types");
+                return At(RealizesParseIndex.FromBatch(parsed, words), true) with { Note = grammar.Note };
+            }
+            finally { PanGlossIndexBuilder.DiscardBatch(parsed); }
+        }
+        if (grammar.Note is not null) return Unkept();
         if (covering is not null && TryRead(Path.Combine(root, KeyFor(grammar.Digest, covering, builder.Identity)), notice) is { } whole
             && words.All(word => whole.Get(word) is { Status: not (IndexedStatus.TimedOut or IndexedStatus.Failed) }))
             return At(whole, false);
@@ -1054,6 +1349,7 @@ internal static class RealizesParseIndexCache
         {
             var keyed = grammar.Digest;
             grammar.Take();
+            if (grammar.Note is not null) return Unkept();
             if (grammar.Digest != keyed)
             {
                 path = PathNow();
@@ -1079,6 +1375,7 @@ internal static class RealizesParseIndexCache
             if (buildLock is not null && TryRead(path, notice) is { } built) return At(built, false);
             var keyed = grammar.Digest;
             grammar.Take();
+            if (grammar.Note is not null) return Unkept();
             if (grammar.Digest != keyed)
             {
                 path = PathNow();
@@ -1087,7 +1384,7 @@ internal static class RealizesParseIndexCache
             notice($"building parse index for {words.Count} word types (one-off per grammar content, corpus and PanGloss build); {EstimateText(rateFile, words.Count)}");
             var buildClock = Stopwatch.StartNew();
             // Only the holder has a PanGloss child, bound to the holder's process; a waiter has none and kills nothing.
-            var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            var analyses = builder.Build(grammar.Path, words, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             RecordRate(rateFile, buildClock.Elapsed.TotalSeconds, words.Count);
             try
             {
@@ -1100,7 +1397,7 @@ internal static class RealizesParseIndexCache
             }
             finally
             {
-                try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
+                PanGlossIndexBuilder.DiscardBatch(analyses);
             }
         }
     }
@@ -1163,7 +1460,7 @@ internal static class RealizesParseIndexCache
             var again = TimedOutUnderShorterNet(path, current, builder);
             if (again.Count == 0) return current;
             notice($"parsing again the {again.Count} word types that timed out under a shorter time limit");
-            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             try
             {
                 grammar.RequireUnchanged();
@@ -1175,10 +1472,7 @@ internal static class RealizesParseIndexCache
                 WriteNet(path, builder);
                 return current;
             }
-            finally
-            {
-                try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
-            }
+            finally { PanGlossIndexBuilder.DiscardBatch(analyses); }
         }
         catch (Exception exception) when (exception is RealizesIndexException
             || exception is SIL.Motif.Contract.Query.QueryRefusalException { Refusal.Code: SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy })
@@ -1200,7 +1494,7 @@ internal static class RealizesParseIndexCache
             var again = TransientWords(current, timedOut, !Retried(path));
             if (again.Count == 0) return current;
             notice($"parsing again the {again.Count} word types of the parse index that got no answer or timed out");
-            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, cancellationToken);
+            var analyses = builder.Build(grammar.Path, again, buildLock is null ? null : buildLock.Progress, notice, cancellationToken);
             try
             {
                 grammar.RequireUnchanged();
@@ -1217,10 +1511,7 @@ internal static class RealizesParseIndexCache
                 MarkRetried(path);
                 return current;
             }
-            finally
-            {
-                try { Directory.Delete(Path.GetDirectoryName(analyses)!, true); } catch (IOException) { }
-            }
+            finally { PanGlossIndexBuilder.DiscardBatch(analyses); }
         }
         catch (Exception exception) when (exception is RealizesIndexException
             || exception is SIL.Motif.Contract.Query.QueryRefusalException { Refusal.Code: SIL.Motif.Contract.Commands.RefusalCodes.QueryParseIndexBusy })

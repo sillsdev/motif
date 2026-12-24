@@ -139,7 +139,7 @@ internal static class RealizesQuery
                     var (variants, parse) = RealizesCorpusSource.Collect(index.Index, (index.Built, index.Seconds),
                         target, corpus, cancellationToken);
                     parts.Add(variants);
-                    report = parse;
+                    report = index.Note is null ? parse : parse with { Note = index.Note };
                     finding.Add($"none of the {parse.Parsed} parsed word types has an analysis that contains it");
                 }
                 var merged = Merge(parts, resolved is not null);

@@ -17,6 +17,7 @@ internal static class CoverageRenderer
         text.AppendLine($"Measured at grammar revision {measured.GrammarRevision} from the parse index ({(measured.IndexBuilt ? "built now" : "loaded")} in " +
             $"{measured.IndexSeconds.ToString("N1", CultureInfo.InvariantCulture)} s; {N(measured.WordsInIndex)} word forms, {N(measured.WordsStopped)} stopped, " +
             $"{N(measured.WordsFailed)} failed, {N(measured.TypesNotParsed)} ledger types not in it).{(measured.ReadingTypesSetAside > 0 ? $" Readings unmeasured for {N(measured.ReadingTypesSetAside)} types: no expected Reading matched a parsed one." : "")}");
+        if (response.ParseNote is { } note) text.AppendLine(note);
         text.AppendLine($"Ledger pinned at grammar revision {response.Stamp.LedgerRevision}; tokenizer {response.Stamp.TokenizerId}.");
         text.AppendLine();
         text.AppendLine("State           current types   stale types   current tokens   stale tokens");
