@@ -365,6 +365,24 @@ public sealed class StoppedUpgradeTests : IDisposable
         Assert.True(restored.Succeeded, restored.Refusal?.Message);
     }
 
+    [Fact]
+    public async Task ARecoveredUpgradeNeverReportsAnOlderBackupWhenTheNewestReceiptFails()
+    {
+        await KillOpenAt("old-moved");
+        var newest = Assert.Single(Directory.GetDirectories(Backups));
+        var older = Path.Combine(Backups, "pre-upgrade-schema90-20200101T000000000Z");
+        Directory.CreateDirectory(older);
+        File.Copy(Path.Combine(newest, StoreBackups.StoreName), Path.Combine(older, StoreBackups.StoreName));
+        File.WriteAllText(Path.Combine(older, StoreBackups.ReceiptName), "{\"schemaVersion\":90}");
+        File.WriteAllBytes(Path.Combine(newest, StoreBackups.StoreName), System.Text.Encoding.UTF8.GetBytes("not sqlite"));
+
+        using var notices = StoreUpgradeNotices.Begin();
+        var opened = ProposalCommandsOpen();
+
+        Assert.True(opened.Succeeded, opened.Refusal?.Message);
+        Assert.Empty(notices.Notices);
+    }
+
     private async Task KillOpenAt(string step)
     {
         var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");

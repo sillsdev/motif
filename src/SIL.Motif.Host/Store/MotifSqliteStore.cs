@@ -450,6 +450,7 @@ internal sealed class MotifSqliteStore : IDisposable
 
     private static void RecordRecoveredNotice(string path, MotifSqliteStoreDescriptor descriptor)
     {
+        if (descriptor.MoveAsideUnfinished?.Invoke(path) == true) return;
         var backup = descriptor.RecoveredBackup?.Invoke(path);
         var oldStore = backup is null ? null : Path.Combine(backup, StoreBackups.StoreName);
         if (backup is null || oldStore is null || !File.Exists(oldStore)) return;

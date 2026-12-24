@@ -162,7 +162,7 @@ public static class StoreBackupRetention
         if (match.Groups["n"].Success &&
             !int.TryParse(match.Groups["n"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out n)) return null;
         var receipt = System.IO.Path.Combine(directory, StoreBackups.ReceiptName);
-        var hasReceipt = File.Exists(receipt);
+        var hasReceipt = StoreBackups.HasReceipt(directory);
         if (hasReceipt && ReceiptSchema(receipt) is { } recorded) schema = Math.Max(schema, recorded);
         long bytes = 0;
         try
