@@ -45,7 +45,8 @@ public static partial class BacklogCommands
             if (string.IsNullOrWhiteSpace(request.Title)) return Invalid<BacklogItemResponse>("An item needs a title.");
             if (request.Effect is not null && !Effects.Contains(request.Effect.Trim().ToLowerInvariant()))
                 return Invalid<BacklogItemResponse>("The effect is gain, change or lose.");
-            if (request.Rung is < 1) return Invalid<BacklogItemResponse>("The rung counts from 1.");
+            if (request.Rung is < 1 || request.RungTried?.Any(rung => rung < 1) == true)
+                return Invalid<BacklogItemResponse>("A rung counts from 1.");
             if (request.At is < 1) return Invalid<BacklogItemResponse>("The position counts from 1.");
             if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
                 return Invalid<BacklogItemResponse>("A Guide section id looks like GDR-48.");
@@ -67,7 +68,8 @@ public static partial class BacklogCommands
             var caller = actor.Identity;
             var created = repository.Add(new BacklogRepository.NewItem(request.Title.Trim(), Clean(request.Intent), Clean(request.Scope),
                 Clean(request.WordSet), Words(request.Words, request.Effect), request.Effect?.Trim().ToLowerInvariant(), request.Rung,
-                request.Question, parent, request.At, caller, Session(actor), request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList()));
+                request.Question, parent, request.At, caller, Session(actor), request.Cites?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList(),
+                request.RungTried));
             foreach (var label in labels) repository.AddLabel(created.ItemId, label);
             foreach (var blocker in blockers) repository.AddLink(created.ItemId, BacklogLinkKinds.BlockedBy, blocker, null, caller);
             if (request.Guide is not null)
@@ -88,7 +90,8 @@ public static partial class BacklogCommands
             if (NotYours(item, actor) is { } notYours) return notYours.As<BacklogItemResponse>();
             if (request.Title is not null && string.IsNullOrWhiteSpace(request.Title)) return Invalid<BacklogItemResponse>("The title cannot be empty.");
             if (request.Parent is not null && request.NoParent) return Invalid<BacklogItemResponse>("Give a parent or no-parent, not both.");
-            if (request.Rung is < 1 || request.At is < 1) return Invalid<BacklogItemResponse>("The rung and the position count from 1.");
+            if (request.Rung is < 1 || request.At is < 1 || request.RungTried?.Any(rung => rung < 1) == true)
+                return Invalid<BacklogItemResponse>("The rung and the position count from 1.");
             if (request.Guide is not null && !GuidePattern.IsMatch(request.Guide.Trim()))
                 return Invalid<BacklogItemResponse>("A Guide section id looks like GDR-48.");
             string? parent = null;
@@ -101,7 +104,7 @@ public static partial class BacklogCommands
                 parent = found.ItemId;
             }
             repository.Edit(item.ItemId, new BacklogRepository.ItemEdit(Clean(request.Title), Clean(request.Intent), Clean(request.Scope),
-                request.Rung, parent, request.NoParent, request.At), actor.Identity);
+                request.Rung, parent, request.NoParent, request.At, request.RungTried), actor.Identity);
             if (request.Guide is not null && !OpenLink(repository, item.ItemId, BacklogLinkKinds.Guide, request.Guide.Trim().ToUpperInvariant()))
                 repository.AddLink(item.ItemId, BacklogLinkKinds.Guide, request.Guide.Trim().ToUpperInvariant(), null, actor.Identity);
             return Shown(repository, item.ItemId, $"Changed {item.ItemId}.");

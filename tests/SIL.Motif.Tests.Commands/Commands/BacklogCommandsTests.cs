@@ -73,6 +73,23 @@ public sealed class BacklogCommandsTests : IDisposable
     }
 
     [Fact]
+    public void TheRungsTriedAreWrittenByAddReplacedByEditAndKeptWhenEditLeavesThemOut()
+    {
+        var project = NewProject();
+        var added = BacklogCommands.Add(new AddBacklogItemRequest(project, V, "Plural -ti", RungTried: [1, 2]), TestActors.Person);
+        Assert.True(added.Succeeded, added.Refusal?.Message);
+        Assert.Equal([1, 2], Show(project, "BI-1").RungTried);
+
+        Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", Title: "x"), TestActors.Person).Succeeded);
+        Assert.Equal([1, 2], Show(project, "BI-1").RungTried);
+
+        Assert.True(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", RungTried: [3]), TestActors.Person).Succeeded);
+        Assert.Equal([3], Show(project, "BI-1").RungTried);
+
+        Assert.False(BacklogCommands.Edit(new EditBacklogItemRequest(project, V, "BI-1", RungTried: [0]), TestActors.Person).Succeeded);
+    }
+
+    [Fact]
     public void AnAddedItemGetsTheNextPermanentIdAndIsOpen()
     {
         var project = NewProject();

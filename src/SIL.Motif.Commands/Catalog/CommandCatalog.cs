@@ -591,7 +591,7 @@ public static class CommandCatalog
         // BacklogCommands: planned changes and questions in the project's store, never the FieldWorks project.
         new CommandDescriptor("backlog add", typeof(AddBacklogItemRequest), typeof(BacklogItemResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "backlog", new[] {
-                "backlog add --project <fwdata> --title <text> [--intent <text>] [--parent <BI-n> [--at <n>]] [--scope <text>] [--word-set <id>] [--words <w,...>] [--effect gain|change|lose] [--rung <n>] [--guide <section-id>] [--label <l,...>] [--blocked-by <BI-n|ref,...>] [--cite <text>] [--question] [--json]" }) },
+                "backlog add --project <fwdata> --title <text> [--intent <text>] [--parent <BI-n> [--at <n>]] [--scope <text>] [--word-set <id>] [--words <w,...>] [--effect gain|change|lose] [--rung <n>] [--rung-tried <n>[,<n>...]] [--guide <section-id>] [--label <l,...>] [--blocked-by <BI-n|ref,...>] [--cite <text>] [--question] [--json]" }) },
         new CommandDescriptor("backlog list", typeof(ListBacklogRequest), typeof(BacklogListResponse),
             CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "backlog", new[] {
                 "backlog list --project <fwdata> [--open | --closed] [--outcome done|answered|dropped] [--question] [--needs-decision [<role>]] [--stage draft|proposed] [--label <l>] [--parent <BI-n>] [--blocked] [--blocked-by <BI-n|ref>] [--found-during <BI-n|proposal>] [--cursor <c>] [--limit <n>] [--json]" }) },
@@ -600,7 +600,7 @@ public static class CommandCatalog
                 "backlog show <BI-n> --project <fwdata> [--json]" }) },
         new CommandDescriptor("backlog edit", typeof(EditBacklogItemRequest), typeof(BacklogItemResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "backlog", new[] {
-                "backlog edit <BI-n> --project <fwdata> [--title <text>] [--intent <text>] [--scope <text>] [--parent <BI-n> | --no-parent] [--at <n>] [--rung <n>] [--guide <section-id>] [--json]" }) },
+                "backlog edit <BI-n> --project <fwdata> [--title <text>] [--intent <text>] [--scope <text>] [--parent <BI-n> | --no-parent] [--at <n>] [--rung <n>] [--rung-tried <n>[,<n>...]] [--guide <section-id>] [--json]" }) },
         new CommandDescriptor("backlog close", typeof(CloseBacklogItemRequest), typeof(BacklogItemResponse),
             CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "backlog", new[] {
                 "backlog close <BI-n> --project <fwdata> (--done | --answer <text> [--guide <section-id>] | --drop <reason> [--superseded-by <BI-n> | --merged-into <BI-n>] [--cascade]) [--json]" }) },

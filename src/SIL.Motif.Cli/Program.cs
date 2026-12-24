@@ -2834,6 +2834,10 @@ try
                 return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
             string[]? Names(string? list) => list?.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             int? Number(string name) => int.TryParse(flags.GetValueOrDefault(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+            var triedTexts = Names(flags.GetValueOrDefault("rung-tried"));
+            if (triedTexts?.Any(text => !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _)) == true)
+                return Usage("--rung-tried takes whole numbers from 1, separated by commas. " + UsageLineFor(backlogName), asJson);
+            int[]? tried = triedTexts?.Select(text => int.Parse(text, CultureInfo.InvariantCulture)).ToArray();
             bool Switch(string name) => flags.GetValueOrDefault(name) == "true";
             foreach (var numeric in new[] { "at", "rung" })
                 if (flags.ContainsKey(numeric) && Number(numeric) is null)
@@ -2847,7 +2851,7 @@ try
                         flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("parent"), Number("at"), flags.GetValueOrDefault("scope"),
                         flags.GetValueOrDefault("word-set"), Names(flags.GetValueOrDefault("words")), flags.GetValueOrDefault("effect"),
                         Number("rung"), flags.GetValueOrDefault("guide"), Names(flags.GetValueOrDefault("label")),
-                        Names(flags.GetValueOrDefault("blocked-by")), Names(flags.GetValueOrDefault("cite")), Switch("question")), actor));
+                        Names(flags.GetValueOrDefault("blocked-by")), Names(flags.GetValueOrDefault("cite")), Switch("question"), tried), actor));
                     break;
                 case "backlog list":
                     if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
@@ -2871,7 +2875,7 @@ try
                     if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
                     result = RenderCommand(BacklogCommands.Edit(new EditBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
                         flags.GetValueOrDefault("title"), flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("scope"),
-                        flags.GetValueOrDefault("parent"), Switch("no-parent"), Number("at"), Number("rung"), flags.GetValueOrDefault("guide")), actor));
+                        flags.GetValueOrDefault("parent"), Switch("no-parent"), Number("at"), Number("rung"), flags.GetValueOrDefault("guide"), tried), actor));
                     break;
                 case "backlog close":
                     if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
