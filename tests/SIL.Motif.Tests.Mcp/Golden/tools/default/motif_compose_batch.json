@@ -9633,11 +9633,11 @@
                     },
                     "inflectBeforeCompounding": {
                       "type": "boolean",
-                      "description": "true to let the rule\u0027s non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks does not use. Off by default; with it on, parsing the grammar takes longer and a screen answers undecided for it."
+                      "description": "true to let the rule\u0027s non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false to stop; stored in the parser settings, which FieldWorks does not use. Off by default; with it on, parsing the grammar can take longer and a screen answers undecided for it."
                     },
                     "deriveBeforeCompounding": {
                       "type": "boolean",
-                      "description": "true to let the rule\u0027s non-head take derivational affixes before compounding (sillsdev/machine#676), false to stop; stored as inflectBeforeCompounding is, and it costs clearly more parsing time."
+                      "description": "true to let the rule\u0027s non-head take derivational affixes before compounding (sillsdev/machine#676), false to stop; stored and costing as inflectBeforeCompounding is."
                     }
                   },
                   "additionalProperties": false,
