@@ -509,6 +509,8 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
         {
             var child = subtree.Class ?? ChildOf(type, key) ?? throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                 "The added object's class is not named.");
+            if (type == "LexSense" && key == ExamplesKey && child == "LexExampleSentence")
+                return LowerExample(change, binding, target, role, subtree, anchor);
             var owner = target.ToGuid();
             var made = _created.Contains(owner);
             var list = List(owner, key, binding) ?? (made ? _lists[(owner, key)] = [] : null);
