@@ -195,6 +195,9 @@ public sealed record NewAssessmentRecord(
     /// <summary>Stored in full instead when the base has a word these rows do not.</summary>
     public bool FullUnlessBaseCovered { get; init; }
 
+    /// <summary>Stored over the base even when a new word falls between its words; new words then read last.</summary>
+    public bool NewWordsMayReadLast { get; init; }
+
     public IReadOnlyList<AssessedWord> Words => RequireWordMaterial().Rows;
     public BatchInvocationEvidence? Invocation => RequireWordMaterial().Invocation;
     public Selection Selection => ((AssessmentSubject.Words)Subject).Selection;
@@ -584,7 +587,8 @@ public sealed class AssessmentRepository : IAssessmentRepository
         baseHeader.RequireWords();
         if (WordReader.LayerOf(connection, transaction, requested) is not { } baseLayer)
             return (WordLayers.Insert(connection, transaction, null, words), requested);
-        var (layer, coversBase) = WordLayers.Append(connection, transaction, baseLayer, words);
+        var (layer, coversBase) = WordLayers.Append(connection, transaction, baseLayer, words,
+            assessment.NewWordsMayReadLast);
         return (layer, assessment.FullUnlessBaseCovered && !coversBase ? null : requested);
     }
 

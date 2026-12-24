@@ -734,7 +734,12 @@ internal sealed class TrialJobHandler
                                 .MaxBy(h => h.Selection.Words.Count);
                         // An unparsed base word counts as unmeasured only without an Affected Set.
                         return baseRecord is not null
-                            ? updated with { BaseAssessmentId = baseRecord.AssessmentId, FullUnlessBaseCovered = input.Affected is null }
+                            ? updated with
+                            {
+                                BaseAssessmentId = baseRecord.AssessmentId,
+                                FullUnlessBaseCovered = input.Affected is null,
+                                NewWordsMayReadLast = matchingBases.Length > 1,
+                            }
                             : updated;
                     }).ToArray();
                     records.AddRange(part);

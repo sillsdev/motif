@@ -87,12 +87,13 @@ internal static class WordLayers
     /// <summary>
     /// Stores a whole word list over <paramref name="baseLayerId"/>: only the words whose result differs from the base's,
     /// when the list holds every word of the base in the base's order, and otherwise all of them as a layer with no base.
-    /// Either way <see cref="Read"/> of the new layer gives back exactly the list.
+    /// Either way <see cref="Read"/> of the new layer gives back exactly the list. With
+    /// <paramref name="newWordsMayReadLast"/> the base's order is not asked for, and the list's other words read after it.
     /// </summary>
     /// <returns>The new layer's id, and whether the list holds every word of the base.</returns>
     /// <exception cref="ArgumentException">A word is listed twice.</exception>
     public static (long LayerId, bool CoversBase) Append(SqliteConnection connection, SqliteTransaction transaction,
-        long baseLayerId, PreparedLayer prepared)
+        long baseLayerId, PreparedLayer prepared, bool newWordsMayReadLast = false)
     {
         var numbered = Numbered(connection, transaction, prepared);
         var order = WordOrder(connection, transaction, Chain(connection, transaction, baseLayerId));
@@ -101,8 +102,8 @@ internal static class WordLayers
         var held = order.ToHashSet(StringComparer.Ordinal);
         var covered = listed.Count(held.Contains);
         var covers = covered == held.Count;
-        // The base's words first and in its order, so that the layer's new words follow them.
-        if (!covers || !listed.Take(covered).SequenceEqual(order, StringComparer.Ordinal))
+        // A read gives the base's words first, in its order, and then the layer's new ones.
+        if (!covers || !newWordsMayReadLast && !listed.Take(covered).SequenceEqual(order, StringComparer.Ordinal))
             return (InsertRows(connection, transaction, null, prepared.Rows.Select(numbered), prepared), covers);
 
         return (InsertRows(connection, transaction, baseLayerId,
