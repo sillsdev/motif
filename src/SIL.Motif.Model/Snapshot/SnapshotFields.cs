@@ -134,6 +134,21 @@ public static partial class SnapshotFields
     /// <summary>The ordered alternate forms owned by a lexical entry.</summary>
     public const string LexEntryAlternateForms = "lexical/lexEntry/alternateForms";
 
+    /// <summary>The ordered etymologies owned by a lexical entry.</summary>
+    public const string LexEntryEtymology = "lexical/lexEntry/etymology";
+
+    /// <summary>The ordered pronunciations owned by a lexical entry.</summary>
+    public const string LexEntryPronunciations = "lexical/lexEntry/pronunciations";
+
+    /// <summary>The source languages referenced by an etymology.</summary>
+    public const string LexEtymologyLanguage = "lexical/lexEtymology/language";
+
+    /// <summary>The publications from which a pronunciation is excluded.</summary>
+    public const string LexPronunciationDoNotPublishIn = "lexical/lexPronunciation/doNotPublishIn";
+
+    /// <summary>The location referenced by a pronunciation.</summary>
+    public const string LexPronunciationLocation = "lexical/lexPronunciation/location";
+
     /// <summary>The ad hoc prohibitions (morpheme and allomorph co-occurrence rules) owned by the project's morphology data; only creation is staged.</summary>
     public const string MoMorphDataAdhocCoProhibitions = "grammar/moMorphData/adhocCoProhibitions";
 

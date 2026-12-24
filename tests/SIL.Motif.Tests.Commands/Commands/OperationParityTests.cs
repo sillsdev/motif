@@ -1758,8 +1758,13 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
             ("LexEntry", "DialectLabels") or ("LexSense", "DialectLabels") =>
                 cache.LangProject.LexDbOA.DialectLabelsOA ??= NewPossibilityList(cache),
             ("LexEntry", "DoNotPublishIn") or ("LexEntry", "DoNotShowMainEntryIn")
-                or ("LexExampleSentence", "DoNotPublishIn") or ("LexSense", "DoNotPublishIn") =>
+                or ("LexExampleSentence", "DoNotPublishIn") or ("LexPronunciation", "DoNotPublishIn")
+                or ("LexSense", "DoNotPublishIn") =>
                 cache.LangProject.LexDbOA.PublicationTypesOA ??= NewPossibilityList(cache),
+            ("LexEtymology", "Language") =>
+                cache.LangProject.LexDbOA.LanguagesOA ??= NewPossibilityList(cache),
+            ("LexPronunciation", "Location") =>
+                cache.LangProject.LocationsOA ??= NewPossibilityList(cache, "CmLocation"),
             ("LexSense", "AnthroCodes") =>
                 cache.LangProject.AnthroListOA ??= NewPossibilityList(cache, "CmAnthroItem"),
             ("LexSense", "DomainTypes") =>

@@ -1620,4 +1620,410 @@ public sealed class RecordCreateEntryTests(PristineProjectFixture pristine) : ID
         var goodId = RecordFileReader.Read(File.ReadAllText(goodFile), schemaAfter.Schema, default).Document!.Data.Guid!.Value;
         Assert.Equal(Normalized(File.ReadAllText(goodFile), schemaAfter, exporter), Normalized(exporter.Export(goodId).Text!, schemaAfter, exporter));
     }
+
+    private sealed record EtymPronDonor(Guid Entry, Guid Lang1, Guid Lang2, Guid Location, Guid Publication);
+
+    private static EtymPronDonor AddEntryWithEtymologiesAndPronunciations(Seed seed)
+    {
+        EtymPronDonor result = default!;
+        using var lease = ProjectApplyLease.TryAcquire(seed.Project)!;
+        using var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var pos = services.GetInstance<IPartOfSpeechRepository>().AllInstances()
+                .First(item => item.Name.get_String(cache.DefaultAnalWs).Text == "zznoun");
+
+            var langList = cache.LangProject.LexDbOA.LanguagesOA
+                ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var lang1 = services.GetInstance<ICmPossibilityFactory>().Create();
+            langList.PossibilitiesOS.Add(lang1);
+            lang1.Name.set_String(cache.DefaultAnalWs, "Latin");
+            var lang2 = services.GetInstance<ICmPossibilityFactory>().Create();
+            langList.PossibilitiesOS.Add(lang2);
+            lang2.Name.set_String(cache.DefaultAnalWs, "Greek");
+
+            var locList = cache.LangProject.LocationsOA
+                ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            locList.ItemClsid = cache.MetaDataCacheAccessor.GetClassId("CmLocation");
+            var location = services.GetInstance<ICmLocationFactory>().Create();
+            locList.PossibilitiesOS.Add(location);
+            location.Name.set_String(cache.DefaultAnalWs, "North");
+
+            var pubList = cache.LangProject.LexDbOA.PublicationTypesOA
+                ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            var pub = services.GetInstance<ICmPossibilityFactory>().Create();
+            pubList.PossibilitiesOS.Add(pub);
+            pub.Name.set_String(cache.DefaultAnalWs, "zzpub");
+
+            var entry = services.GetInstance<ILexEntryFactory>().Create();
+            var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            entry.LexemeFormOA = form;
+            form.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+            form.Form.set_String(cache.DefaultVernWs, "zzepbase");
+            var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(msa);
+            msa.PartOfSpeechRA = pos;
+            var sense = services.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = msa;
+            sense.Gloss.set_String(cache.DefaultAnalWs, "zzepgloss");
+
+            var etym1 = services.GetInstance<ILexEtymologyFactory>().Create();
+            entry.EtymologyOS.Add(etym1);
+            etym1.Form.set_String(cache.DefaultVernWs, "verbum");
+            etym1.Gloss.set_String(cache.DefaultAnalWs, "word");
+            etym1.LanguageRS.Add(lang1);
+            etym1.LanguageRS.Add(lang2);
+            etym1.LanguageNotes.set_String(cache.DefaultAnalWs, "via Romance");
+            etym1.Comment.set_String(cache.DefaultAnalWs, "following note");
+            etym1.PrecComment.set_String(cache.DefaultAnalWs, "from");
+            etym1.Note.set_String(cache.DefaultAnalWs, "etym note");
+            etym1.Bibliography.set_String(cache.DefaultAnalWs, "OED");
+
+            var etym2 = services.GetInstance<ILexEtymologyFactory>().Create();
+            entry.EtymologyOS.Add(etym2);
+            etym2.Form.set_String(cache.DefaultVernWs, "logos");
+            etym2.Gloss.set_String(cache.DefaultAnalWs, "speech");
+            etym2.LanguageRS.Add(lang2);
+
+            var pron1 = services.GetInstance<ILexPronunciationFactory>().Create();
+            entry.PronunciationsOS.Add(pron1);
+            pron1.Form.set_String(cache.DefaultVernWs, "zz.first");
+            pron1.CVPattern = TsStringUtils.MakeString("CVC", cache.DefaultAnalWs);
+            pron1.Tone = TsStringUtils.MakeString("H", cache.DefaultVernWs);
+            pron1.LocationRA = location;
+            pron1.DoNotPublishInRC.Add(pub);
+
+            var pron2 = services.GetInstance<ILexPronunciationFactory>().Create();
+            entry.PronunciationsOS.Add(pron2);
+            pron2.Form.set_String(cache.DefaultVernWs, "zz.second");
+            pron2.CVPattern = TsStringUtils.MakeString("CV", cache.DefaultAnalWs);
+
+            result = new(entry.Guid, lang1.Guid, lang2.Guid, location.Guid, pub.Guid);
+        });
+        new FwDataProjectLoader().Save(cache);
+        return result;
+    }
+
+    private static RecordList CopyObjectList(RecordList source)
+    {
+        var copy = new RecordList();
+        foreach (var item in source.Items.OfType<RecordObject>())
+            copy.Add(Copy(item));
+        return copy;
+    }
+
+    private static void MergeWritingSystems(RecordDocument target, RecordDocument donor)
+    {
+        foreach (var ws in donor.WritingSystems)
+            if (target.WritingSystems.All(item => item.Key != ws.Key))
+                target.WritingSystems.Add(ws);
+        target.WritingSystems.Sort((left, right) => StringComparer.Ordinal.Compare(left.Key, right.Key));
+    }
+
+    private static void SetRichEtymForm(RecordObject etym) =>
+        etym["form"] = new RecordAlternatives().Add("fr", new RecordScalar("ver[bum]{ws=en}"));
+
+    [Fact]
+    public void EtymologiesAndPronunciationsOnANewEntryApplyInFileOrderAndRoundTrip()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        var file = NewFile(seed, donor.Entry, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zznewep");
+        });
+        Guid created;
+        using (var readCache = new FwDataProjectLoader().LoadCache(seed.Project))
+            created = RecordFileReader.Read(File.ReadAllText(file), Exported(readCache, seed.Main).Schema.Schema, default)
+                .Document!.Data.Guid!.Value;
+        var dryRun = RecordImportCommand.Run(new(seed.Project, file, Limit: 100), TestActors.Person);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        Assert.Empty(dryRun.Value!.Refusals!);
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(created);
+        Assert.Equal(["verbum", "logos"], entry.EtymologyOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal(["word", "speech"], entry.EtymologyOS.Select(item => item.Gloss.get_String(reopened.DefaultAnalWs).Text));
+        Assert.Equal([donor.Lang1, donor.Lang2], entry.EtymologyOS[0].LanguageRS.Select(item => item.Guid));
+        Assert.Equal("via Romance", entry.EtymologyOS[0].LanguageNotes.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal("following note", entry.EtymologyOS[0].Comment.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal("from", entry.EtymologyOS[0].PrecComment.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal("etym note", entry.EtymologyOS[0].Note.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal("OED", entry.EtymologyOS[0].Bibliography.get_String(reopened.DefaultAnalWs).Text);
+        Assert.Equal(["zz.first", "zz.second"], entry.PronunciationsOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal("CVC", entry.PronunciationsOS[0].CVPattern.Text);
+        Assert.Equal("H", entry.PronunciationsOS[0].Tone.Text);
+        Assert.Equal(donor.Location, entry.PronunciationsOS[0].LocationRA.Guid);
+        Assert.Equal([donor.Publication], entry.PronunciationsOS[0].DoNotPublishInRC.Select(item => item.Guid));
+        var schema = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schema);
+        Assert.Equal(Normalized(File.ReadAllText(file), schema, exporter), Normalized(exporter.Export(created).Text!, schema, exporter));
+    }
+
+    [Fact]
+    public void EtymologiesAndPronunciationsAddedToAnExistingEntryKeepOrderDependenciesAndRoundTrip()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            var donorDoc = Exported(cache, donor.Entry).Document;
+            MergeWritingSystems(document, donorDoc);
+            document.Data["etymology"] = CopyObjectList((RecordList)donorDoc.Data["etymology"]!);
+            document.Data["pronunciations"] = CopyObjectList((RecordList)donorDoc.Data["pronunciations"]!);
+            file = Path.Combine(_folder, "etym-pron-existing.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+
+            var plan = new ProjectRecordImporter(new ProjectRecordExporter(cache, schema))
+                .Plan(File.ReadAllText(file), new CatalogWritableFields(schema));
+            var lowered = new RecordChangeSetLowerer(schema, new RecordWritableFields(schema)).Lower(cache, plan);
+            var etymCreates = lowered.Operations.Where(op => op.Kind == "lexical/lexEntry/createEtymology").ToArray();
+            var pronCreates = lowered.Operations.Where(op => op.Kind == "lexical/lexEntry/createPronunciations").ToArray();
+            Assert.Equal(2, etymCreates.Length);
+            Assert.Equal(2, pronCreates.Length);
+            var firstEtymId = etymCreates[0].EntityId!.Value;
+            foreach (var op in lowered.Operations.Where(op => op.Target == firstEtymId))
+                Assert.Contains(op.DependsOn, dep => dep.OperationId == etymCreates[0].OperationId);
+            var firstPronId = pronCreates[0].EntityId!.Value;
+            foreach (var op in lowered.Operations.Where(op => op.Target == firstPronId))
+                Assert.Contains(op.DependsOn, dep => dep.OperationId == pronCreates[0].OperationId);
+        }
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main);
+        Assert.Equal(["verbum", "logos"], entry.EtymologyOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal([donor.Lang1, donor.Lang2], entry.EtymologyOS[0].LanguageRS.Select(item => item.Guid));
+        Assert.Equal(["zz.first", "zz.second"], entry.PronunciationsOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal(donor.Location, entry.PronunciationsOS[0].LocationRA.Guid);
+        Assert.Equal([donor.Publication], entry.PronunciationsOS[0].DoNotPublishInRC.Select(item => item.Guid));
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        Assert.Equal(Normalized(File.ReadAllText(file), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
+    }
+
+    [Fact]
+    public void EtymologyAndPronunciationInsertedBeforeExistingOnesKeepOrderAndRoundTrip()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        using (var lease = ProjectApplyLease.TryAcquire(seed.Project)!)
+        using (var cache = new FwDataProjectLoader().LoadCacheForWrite(seed.Project, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main);
+                var existingEtym = cache.ServiceLocator.GetInstance<ILexEtymologyFactory>().Create();
+                entry.EtymologyOS.Add(existingEtym);
+                existingEtym.Form.set_String(cache.DefaultVernWs, "existing-etym");
+                var existingPron = cache.ServiceLocator.GetInstance<ILexPronunciationFactory>().Create();
+                entry.PronunciationsOS.Add(existingPron);
+                existingPron.Form.set_String(cache.DefaultVernWs, "existing-pron");
+            });
+            new FwDataProjectLoader().Save(cache);
+        }
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            var donorDoc = Exported(cache, donor.Entry).Document;
+            MergeWritingSystems(document, donorDoc);
+            var existingEtym = ((RecordList)document.Data["etymology"]!).Items[0];
+            var addedEtym = Copy((RecordObject)((RecordList)donorDoc.Data["etymology"]!).Items[0]);
+            document.Data["etymology"] = new RecordList().Add(addedEtym).Add(existingEtym);
+            var existingPron = ((RecordList)document.Data["pronunciations"]!).Items[0];
+            var addedPron = Copy((RecordObject)((RecordList)donorDoc.Data["pronunciations"]!).Items[0]);
+            document.Data["pronunciations"] = new RecordList().Add(addedPron).Add(existingPron);
+            file = Path.Combine(_folder, "insert-etym-pron.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entryAfter = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.Main);
+        Assert.Equal(["verbum", "existing-etym"],
+            entryAfter.EtymologyOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal(["zz.first", "existing-pron"],
+            entryAfter.PronunciationsOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        Assert.Equal(Normalized(File.ReadAllText(file), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
+    }
+
+    [Theory]
+    [InlineData("unknown-ws")]
+    [InlineData("missing-language")]
+    [InlineData("missing-location")]
+    [InlineData("wrong-location-class")]
+    [InlineData("rich-etym-form")]
+    public void AnInvalidEtymologyOrPronunciationIsRefused(string kind)
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        string file;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            var donorDoc = Exported(cache, donor.Entry).Document;
+            MergeWritingSystems(document, donorDoc);
+            var etym = Copy((RecordObject)((RecordList)donorDoc.Data["etymology"]!).Items[0]);
+            var pron = Copy((RecordObject)((RecordList)donorDoc.Data["pronunciations"]!).Items[0]);
+            switch (kind)
+            {
+                case "unknown-ws":
+                    etym["form"] = new RecordAlternatives().Add("zz-x-nope", new RecordScalar("zzbad"));
+                    document.Data["etymology"] = new RecordList().Add(etym);
+                    break;
+                case "missing-language":
+                    etym["language"] = new RecordList().Add(new RecordScalar($"[Missing](/list/lang/missing){{.name .nostyle guid={Guid.NewGuid():D}}}"));
+                    document.Data["etymology"] = new RecordList().Add(etym);
+                    break;
+                case "missing-location":
+                    pron["location"] = new RecordScalar($"[Missing](/list/loc/missing){{.name .nostyle guid={Guid.NewGuid():D}}}");
+                    document.Data["pronunciations"] = new RecordList().Add(pron);
+                    break;
+                case "wrong-location-class":
+                    pron["location"] = new RecordScalar($"[Latin](/list/lang/latin){{.name .nostyle guid={donor.Lang1:D}}}");
+                    document.Data["pronunciations"] = new RecordList().Add(pron);
+                    break;
+                case "rich-etym-form":
+                    SetRichEtymForm(etym);
+                    document.Data["etymology"] = new RecordList().Add(etym);
+                    break;
+            }
+            file = Path.Combine(_folder, $"bad-etym-pron-{kind}.md");
+            File.WriteAllText(file, RecordFileWriter.Write(document, schema.Schema));
+        }
+
+        var outcome = RecordImportCommand.Run(new(seed.Project, file, Limit: 25), TestActors.Person);
+
+        if (kind == "unknown-ws")
+        {
+            Assert.False(outcome.Succeeded);
+            Assert.Equal(RefusalCodes.RecordImportPlanRefused, outcome.Refusal!.Code);
+            Assert.Contains("UnknownWritingSystem", outcome.Refusal.Message, StringComparison.Ordinal);
+            return;
+        }
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var refusal = Assert.Single(outcome.Value!.Refusals!);
+        if (kind is "missing-language" or "missing-location" or "wrong-location-class")
+            Assert.Equal(RefusalCodes.RecordImportChangeRefused, refusal.Code);
+        else
+            Assert.Equal(RefusalCodes.RecordImportFieldUncovered, refusal.Code);
+    }
+
+    [Fact]
+    public void ANewEntryWithARefusedEtymologyIsNamedIncompleteByTheDryRunTheStageAndTheProposal()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        var file = NewFile(seed, donor.Entry, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzincetym");
+            SetRichEtymForm((RecordObject)((RecordList)document.Data["etymology"]!).Items[0]);
+            document.Data["pronunciations"] = null;
+        });
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file), TestActors.Person).Value!;
+        var staged = RecordImportCommand.Run(new(seed.Project, file, DraftName), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var shown = ProposalCommands.Show(new(seed.Project, Version, staged.Value!.ProposalId!), TestActors.Person).Value!;
+
+        var named = Assert.Single(dry.Incomplete!.First);
+        Assert.Equal((1, "new.md", 1), (dry.Incomplete.Count, named.Path, named.Refused));
+        Assert.Equal(["etymology"], named.Missing!);
+        Assert.Equal(1, staged.Value.Incomplete!.Count);
+        var reviewed = Assert.Single(shown.RecordImportIncomplete!.First);
+        Assert.Equal((1, "new.md", 1), (shown.RecordImportIncomplete.Count, reviewed.Path, reviewed.Refused));
+        Assert.Null(reviewed.Missing);
+    }
+
+    [Fact]
+    public void ARefusedFirstEtymologyLeavesNoStaleLowererStateForASecondValidOne()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        var file = NewFile(seed, donor.Entry, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzrecoveretym");
+            SetRichEtymForm((RecordObject)((RecordList)document.Data["etymology"]!).Items[0]);
+            document.Data["pronunciations"] = null;
+        });
+        Guid created;
+        using (var readCache = new FwDataProjectLoader().LoadCache(seed.Project))
+            created = RecordFileReader.Read(File.ReadAllText(file), Exported(readCache, seed.Main).Schema.Schema, default)
+                .Document!.Data.Guid!.Value;
+
+        var dry = RecordImportCommand.Run(new(seed.Project, file, Limit: 50), TestActors.Person);
+        Assert.True(dry.Succeeded, dry.Refusal?.Message);
+        Assert.Single(dry.Value!.Refusals!);
+        StageFinalizeApply(seed.Project, file);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var entry = reopened.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(created);
+        Assert.Equal(["logos"], entry.EtymologyOS.Select(item => item.Form.get_String(reopened.DefaultVernWs).Text));
+        Assert.Equal(["speech"], entry.EtymologyOS.Select(item => item.Gloss.get_String(reopened.DefaultAnalWs).Text));
+    }
+
+    [Fact]
+    public void AFolderImportWithEtymologiesAndPronunciationsAppliesRoundTripsAndIsolatesInvalidFiles()
+    {
+        var seed = Seeded();
+        var donor = AddEntryWithEtymologiesAndPronunciations(seed);
+        var dir = Path.Combine(_folder, "ep-batch");
+        Directory.CreateDirectory(dir);
+        var createdFile = NewFile(seed, donor.Entry, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzdirep");
+        }, name: Path.Combine("ep-batch", "a-new.fw.md"));
+        string existingFile;
+        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
+        {
+            var (schema, document) = Exported(cache, seed.Main);
+            var donorDoc = Exported(cache, donor.Entry).Document;
+            MergeWritingSystems(document, donorDoc);
+            document.Data["etymology"] = CopyObjectList((RecordList)donorDoc.Data["etymology"]!);
+            document.Data["pronunciations"] = CopyObjectList((RecordList)donorDoc.Data["pronunciations"]!);
+            existingFile = Path.Combine(dir, "b-existing.fw.md");
+            File.WriteAllText(existingFile, RecordFileWriter.Write(document, schema.Schema));
+        }
+        NewFile(seed, donor.Entry, document =>
+        {
+            var form = (RecordAlternatives)Form(document)["form"]!;
+            form[form.Items[0].Key] = new RecordScalar("zzbadep");
+            var etym = (RecordObject)((RecordList)document.Data["etymology"]!).Items[0];
+            etym["form"] = new RecordAlternatives().Add("zz-x-nope", new RecordScalar("zzbad"));
+        }, name: Path.Combine("ep-batch", "c-bad.fw.md"));
+
+        var staged = RecordImportCommand.Run(new(seed.Project, null, DraftName, DirPath: dir), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        Assert.Equal(1, staged.Value!.RefusalCount);
+        DraftRationale.Author(seed.Project, DraftName, "Import etymologies and pronunciations",
+            "Stage valid new and existing entries while isolating one invalid file.");
+        var finalized = DraftRationale.Finalize(new(seed.Project, Version, DraftName));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var dryRun = DryRunJobRunner.Run(seed.Project, Version, finalized.Value!.ProposalId);
+        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+        var applied = ProposalCommands.Apply(new(seed.Project, Version, finalized.Value.ProposalId, TestActors.Person, Force: true));
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+
+        using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
+        var schemaAfter = ProjectRecordSchema.Generate(reopened, ProjectRecordSchema.LexiconEntryOverlay);
+        var exporter = new ProjectRecordExporter(reopened, schemaAfter);
+        var created = RecordFileReader.Read(File.ReadAllText(createdFile), schemaAfter.Schema, default).Document!.Data.Guid!.Value;
+        Assert.Equal(Normalized(File.ReadAllText(createdFile), schemaAfter, exporter), Normalized(exporter.Export(created).Text!, schemaAfter, exporter));
+        Assert.Equal(Normalized(File.ReadAllText(existingFile), schemaAfter, exporter), Normalized(exporter.Export(seed.Main).Text!, schemaAfter, exporter));
+    }
 }

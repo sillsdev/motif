@@ -54,7 +54,7 @@ public static class MarkRules
     {
         // Lexicon. HC reads lexeme forms and grammatical info, not citation forms, glosses, notes or examples.
         ["lexical/lexEntry"] = Follow("bibliography", "citationForm", "comment", "summaryDefinition", "literalMeaning",
-            "restrictions", "dialectLabels", "doNotPublishIn", "doNotShowMainEntryIn"),
+            "restrictions", "dialectLabels", "doNotPublishIn", "doNotShowMainEntryIn", "etymology", "pronunciations"),
         // A sense reaches HC through its MSA; only glosses, notes and classifications are listed as read by no parse.
         ["lexical/lexSense"] = Follow("anthroCodes", "anthroNote", "definition", "dialectLabels", "discourseNote", "doNotPublishIn",
             "domainTypes", "examples", "generalNote", "gloss", "grammarNote", "phonologyNote", "semanticDomains",
