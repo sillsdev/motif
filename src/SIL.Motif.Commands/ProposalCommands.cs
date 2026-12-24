@@ -1651,23 +1651,26 @@ public static partial class ProposalCommands
 
     /// <summary>The gating Trial's result, which Apply records before it releases the jobs.</summary>
     private static SIL.Motif.Model.Receipts.AppliedTrial? TrialAtApply(MotifDatabase database, ProjectLocator project,
-        CanonicalId proposal)
+        CanonicalId proposal, (string JobId, string Gate)? checkedTrial)
     {
         // A Trial that cannot be read must not stop an Apply that was already admitted.
         try
         {
-            if (Trials.GateStandingFor(database, project, proposal) is not { } trial) return null;
+            if (Trials.GateStandingFor(database, project, proposal, checkedTrial?.JobId) is not { } trial) return null;
             var standing = TrialStanding.Of(trial);
-            string? gate = null;
-            try
+            var gate = checkedTrial?.Gate;
+            if (gate is null)
             {
-                var read = new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new SIL.Motif.Contract.Review.ReviewReadRequest(
-                    ProjectWorkspaceKey.Compute(project), proposal.Value, JobId: trial.JobId));
-                if (read.Value is SIL.Motif.Contract.Review.AvailableTrialResult { Gate: { } judged }) gate = SIL.Motif.Contract.Review.TrialGateStateNames.Name(judged.State);
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                System.Diagnostics.Trace.TraceWarning("The gate of Trial '{0}' could not be read: {1}", trial.JobId, exception.Message);
+                try
+                {
+                    var read = new SIL.Motif.Commands.Review.TrialReviewCommands(database).Read(new SIL.Motif.Contract.Review.ReviewReadRequest(
+                        ProjectWorkspaceKey.Compute(project), proposal.Value, JobId: trial.JobId));
+                    if (read.Value is SIL.Motif.Contract.Review.AvailableTrialResult { Gate: { } judged }) gate = SIL.Motif.Contract.Review.TrialGateStateNames.Name(judged.State);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("The gate of Trial '{0}' could not be read: {1}", trial.JobId, exception.Message);
+                }
             }
             return new SIL.Motif.Model.Receipts.AppliedTrial(trial.JobId, standing.Kind, standing.Reason, gate, trial.CompletedUtc);
         }
@@ -2275,6 +2278,7 @@ public static partial class ProposalCommands
             }
 
             SIL.Motif.Model.Receipts.TrialGateWaiver? gateWaiver = null;
+            (string JobId, string Gate)? checkedTrial = null;
             if (ApplyAdmission.Check(new ApplyAdmissionContext(database, project, record.ProposalId,
                     () => envelope.Operations, actor, record.IsPendingChanges, record.Status == ManifestStatus.Applied,
                     record, envelope, attribution), ApplyAdmissionPhase.All) is { } admissionRefusal)
@@ -2360,7 +2364,7 @@ public static partial class ProposalCommands
                 }
                 // Apply releases a Proposal's Trial evidence, so a repeat of its Apply has no gate Trial to read.
                 if (actor.IsAgent && record.Status != ManifestStatus.Applied &&
-                    AutonomousTrialGate.Check(database, project, record, out gateWaiver, cache) is { } liveGateRefusal)
+                    AutonomousTrialGate.Check(database, project, record, out gateWaiver, out checkedTrial, cache) is { } liveGateRefusal)
                     return CommandOutcome<ApplyProjection>.Refused(liveGateRefusal);
                 if (attribution.ReceiptPath is not null &&
                     SIL.Motif.Commands.Review.TrialReceiptFile.VerifyLive(database, project, record, cache) is { } liveReceiptRefusal)
@@ -2420,7 +2424,7 @@ public static partial class ProposalCommands
                 var candidateMatchedBaselineBeforeApply = LiveMatchesCandidateBaseline(cache, candidate);
                 var patternsBefore = ApplyStaleLinks.Snapshot(cache);
                 // Read before the project changes, or the Trial that admitted this Apply would read as stale.
-                var trialAtApply = TrialAtApply(database, project, canonicalId);
+                var trialAtApply = record.Status == ManifestStatus.Applied ? null : TrialAtApply(database, project, canonicalId, checkedTrial);
                 var receipt = ProposalApplier.Apply(cache, envelope, manifest.Anchor, string.Empty, description,
                     ApplyModes.Of(actor), note, authorization.BoundDryRun?.ExpectedEffects,
                     checkAfterState: after => ApplyStaleLinks.Verify(id, patternsBefore, after));

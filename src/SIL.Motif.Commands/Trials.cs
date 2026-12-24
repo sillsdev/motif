@@ -74,14 +74,17 @@ public static class Trials
     }
 
     /// <summary>
-    /// The gating Trial's record, or the newest Trial's when only word-list Trials exist, reading no Dry Run and no
-    /// Assessment words: enough for its standing.
+    /// The gating Trial's record (or the specific <paramref name="jobId"/> that admitted Apply), or the newest Trial's
+    /// when only word-list Trials exist, reading no Dry Run and no Assessment words: enough for its standing.
     /// </summary>
-    internal static TrialRecord? GateStandingFor(MotifDatabase database, ProjectLocator project, CanonicalId id)
+    internal static TrialRecord? GateStandingFor(MotifDatabase database, ProjectLocator project, CanonicalId id,
+        string? jobId = null)
     {
         var context = CreateReadContext(database, project, standingOnly: true);
         var trials = IdentifyJobs(context.Jobs, id.Value, requireIdentity: true).ToArray();
-        var selected = trials.FirstOrDefault(item => !TrialSampleKind.IsWorkingSet(item.Listing.Sample)) ?? trials.FirstOrDefault();
+        var selected = jobId is not null
+            ? trials.FirstOrDefault(item => item.Listing.JobId == jobId)
+            : trials.FirstOrDefault(item => !TrialSampleKind.IsWorkingSet(item.Listing.Sample)) ?? trials.FirstOrDefault();
         return selected is null ? null : ReadSelected(selected, context, includeWordResults: false, includeDryRun: false)?.Record;
     }
 
