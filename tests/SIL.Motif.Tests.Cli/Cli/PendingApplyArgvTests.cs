@@ -219,7 +219,9 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
     {
         var (path, wordformId) = ReleasedProjectWithWord("review-word", out var senseId);
         var root = Path.Combine(Path.GetDirectoryName(path)!, "recapture-worker");
-        var runner = IsolatedRunner.Process(root, FakeParser.Copy(root));
+        var parser = FakeParser.Copy(root);
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
+        var runner = IsolatedRunner.Process(root, parser);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         var added = PendingChanges.Put(new PutPendingChangeRequest(path, "1.0",
             PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Revision,
@@ -519,6 +521,7 @@ public sealed class PendingApplyArgvTests(PristineProjectFixture pristine)
         var (path, wordformId) = ReleasedProjectWithWord("reconciliation-word");
         var root = Path.Combine(Path.GetDirectoryName(path)!, "reconciliation-pending-worker");
         var parser = FakeParser.Copy(root);
+        FakeParser.WriteGrammarDigest(parser, new string('b', 64));
         var runner = IsolatedRunner.Process(root, parser);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root);
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
