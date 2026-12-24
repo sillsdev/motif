@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using SIL.Motif.Host.Output;
 
 namespace SIL.Motif.Host.PanGloss;
 
@@ -23,6 +25,15 @@ public sealed class PanGlossAdmissionLog : IDisposable
     public IReadOnlyList<PanGlossAdmission> Entries => _entries.ToArray();
 
     internal void Add(PanGlossAdmission admission) => _entries.Enqueue(admission);
+
+    /// <summary>Raises a notice when a run collected here shared the machine with another job.</summary>
+    internal void TellOverlap()
+    {
+        var overlapped = Entries.Sum(entry => entry.Overlapped.TotalSeconds);
+        if (overlapped < 1) return;
+        InvocationOutput.Notice(NoticeKinds.Info, string.Create(CultureInfo.InvariantCulture,
+            $"motif: the parse ran beside another parser job for {overlapped:0} s, so both may have been slower."));
+    }
 
     /// <summary>Ends collection and restores the earlier scope.</summary>
     public void Dispose() => PanGlossSlotWait.Reinstate(_previous);

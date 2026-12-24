@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using System.Threading;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
@@ -52,6 +53,36 @@ public sealed class MachinePanGlossQueueTests
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             File.Delete(path);
         }
+    }
+
+    [Fact]
+    public async Task AWaitNoticeReachesStandardErrorWhileACollectingCallIsStillWaiting()
+    {
+        var error = new FirstLine();
+        using var scope = InvocationOutput.Begin(error, NoticeMode.Collect);
+        var slot = "MotifWaitNoticeTest-" + Guid.NewGuid().ToString("N");
+        using var queue = new MachinePanGlossQueue(new[] { slot });
+        queue.NoticeDelay = TimeSpan.Zero;
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holding = queue.RunAsync("holding", (_, _) => release.Task, CancellationToken.None);
+
+        var waiting = queue.RunAsync("waiting", (_, _) => Task.FromResult(0), CancellationToken.None);
+        var line = await Wait.Bound(error.Written, "the wait was named on standard error");
+
+        Assert.StartsWith("motif: waiting for the machine's PanGloss parser slots", line);
+        Assert.False(waiting.IsCompleted);
+        release.SetResult(0);
+        await Wait.Bound(Task.WhenAll(holding, waiting), "both jobs ran");
+        Assert.Contains(scope.Notices, notice => notice.Kind == NoticeKinds.Wait);
+    }
+
+    private sealed class FirstLine : StringWriter
+    {
+        private readonly TaskCompletionSource<string> _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string> Written => _first.Task;
+
+        public override void WriteLine(string? value) => _first.TrySetResult(value ?? "");
     }
 
     [Fact]

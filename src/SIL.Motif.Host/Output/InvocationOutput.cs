@@ -31,7 +31,7 @@ public enum NoticeMode
     /// <summary>Each notice is written as a line to the scope's standard error as it is raised.</summary>
     Text,
 
-    /// <summary>Notices are held for the caller to place in the result.</summary>
+    /// <summary>Notices are held for the caller to place in the result; a wait is also written to standard error, if given.</summary>
     Collect,
 }
 
@@ -140,7 +140,8 @@ public static class InvocationOutput
             if (mode == NoticeMode.Collect)
             {
                 lock (_notices) _notices.Add(notice with { Text = StripKindPrefix(notice.Kind, notice.Text) });
-                return;
+                // A wait is only news while it lasts, so it is also written as raised where the scope has a standard error.
+                if (notice.Kind != NoticeKinds.Wait || standardError is null) return;
             }
             if (standardError is null)
             {

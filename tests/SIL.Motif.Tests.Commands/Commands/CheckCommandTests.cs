@@ -58,6 +58,31 @@ public sealed class CheckCommandTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void ASmallChecksParseRunsBesideAWholeCorpusJobWhileAnotherWaits()
+    {
+        var path = pristine.CopyProjectFile();
+        Assert.True(ProposalCommands.New(new(path, Version, "check-beside", "Nothing"), TestActors.Person).Succeeded);
+        using var queue = new MachinePanGlossQueue(["MotifCheckLaneTest-" + Guid.NewGuid().ToString("N")]);
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var running = queue.RunAsync("corpus-running", (_, _) => release.Task, CancellationToken.None);
+        var waiting = queue.RunAsync("corpus-waiting", (_, _) => release.Task, CancellationToken.None);
+        using var hang = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+        var invoker = new FakeInvoker
+        {
+            Respond = request => queue.RunAsync("check", (_, _) => Task.FromResult<PanGlossOutcome>(
+                    new PanGlossOutcome.Refused(1, "broken", "", "it was admitted")), hang.Token,
+                jobClass: PanGlossInvoker.JobClassFor(request)).GetAwaiter().GetResult(),
+        };
+
+        var outcome = CheckCommand.Run(new CheckRequest(path, "check-beside", ["sag"]), "pangloss", hang.Token, invoker);
+
+        Assert.Equal(RefusalCodes.CheckParserRefused, outcome.Refusal!.Code);
+        Assert.False(running.IsCompleted);
+        Assert.False(waiting.IsCompleted);
+        release.SetResult(0);
+    }
+
+    [Fact]
     public void AProjectSavedAfterItsBaselineIsRefusedAsADryRunRefusesIt()
     {
         var path = pristine.CopyProjectFile();

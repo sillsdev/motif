@@ -173,6 +173,8 @@ public static class AssessCommand
         var started = System.Diagnostics.Stopwatch.StartNew();
         long? waitedMs = null;
 
+        // Few words queue in the small lane; a Trial already recording admissions keeps its log.
+        using var admissions = PanGlossSlotWait.CurrentLog is null ? PanGlossSlotWait.Collect() : null;
         var outcome = ProjectStoreCommand.Run(request.ProjectPath, ResolveProductVersion(), (database, project) =>
         {
             if (cancellationToken.IsCancellationRequested)
