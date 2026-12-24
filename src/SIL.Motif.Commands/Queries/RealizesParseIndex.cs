@@ -595,7 +595,9 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
             if (store.Exists)
             {
                 var into = Directory.CreateDirectory(Path.Combine(folder.Path, store.Name)).FullName;
-                foreach (var file in store.GetFiles("*.ldml")) ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
+                // The parser reads past a writing system it cannot open, so the copy goes without that one.
+                foreach (var file in store.GetFiles("*.ldml").Where(file => CanOpen(file.FullName)))
+                    ScratchCopies.CopyFile(file.FullName, Path.Combine(into, file.Name));
             }
             var held = SourceIdentity(copy);
             var digest = identity is not null && held == identity ? remembered : held is null ? null : GrammarDigestMemo.Read(cacheRoot, held);
@@ -617,6 +619,16 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
         {
             if (!kept) folder?.Dispose();
         }
+    }
+
+    private static bool CanOpen(string path)
+    {
+        try
+        {
+            using var opened = File.OpenRead(path);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private string? SourceIdentity(string projectPath) => GrammarDigestMemo.IdentityOf(projectPath, ParserDigest, ParseSettings());

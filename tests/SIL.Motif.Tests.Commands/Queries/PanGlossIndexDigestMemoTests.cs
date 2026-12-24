@@ -327,6 +327,15 @@ public sealed class PanGlossIndexDigestMemoTests : IDisposable
     }
 
     [RequiresNonWindowsFact]
+    public void AProjectWithAWritingSystemThatCannotBeOpenedIsStillParsed()
+    {
+        Project();
+        File.SetUnixFileMode(Ldml, UnixFileMode.None);
+        Assert.True(Query().Built);
+        Assert.NotEqual(Fwdata, LastBatched);
+    }
+
+    [RequiresNonWindowsFact]
     public void ASecondWordListOfAnUnchangedProjectParsesACopyOfTheProjectAndExportsNothing()
     {
         Project();
