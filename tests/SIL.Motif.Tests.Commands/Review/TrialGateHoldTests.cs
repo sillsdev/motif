@@ -225,7 +225,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         var report = ReportOf([Word("silent", [], []), Word("kept", [1], [1])], Gold("kept"));
 
         Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
-        Assert.Null(report.Report.OpenWords);
+        Assert.Empty(report.Report.OpenWords!);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         Assert.Equal(TrialGateState.Green, report.Report.Gate!.State);
         Assert.Equal(["silent\tnot yet analysed"], report.Report.OpenWaivedWords);
         Assert.Equal(["fixed"], report.Report.DeclaredOpenButRead);
-        Assert.Null(report.Report.OpenWords);
+        Assert.Empty(report.Report.OpenWords!);
     }
 
     [Theory]

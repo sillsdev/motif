@@ -428,7 +428,8 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             limitations, DetailAvailability.Available, [], null, null, null, [])
         { Losses = losses, StoppedWords = named.StoppedWords, StoppedWordsTotal = named.StoppedTotal, HeldWords = unwaivedHeld,
             HeldWaivedWords = heldWaived.Length == 0 ? null : heldWaived,
-            OpenWords = openWords.Length == 0 ? null : openWords,
+            // Empty says there is none; only a report from a build that recorded none leaves it out.
+            OpenWords = openWords,
             OpenWaivedWords = openWaived.Length == 0 ? null : openWaived,
             DeclaredOpenButRead = openButRead.Count == 0 ? null : [.. openButRead],
             ExpectedCappedWords = named.ExpectedCappedWords is { Count: > 0 } capped ? capped : null,

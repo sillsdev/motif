@@ -48,6 +48,8 @@ public static partial class RefusalCodes
     public const string TrialNone = "trial.none";
     /// <summary>The Trial's scratch project was removed, so the trace cannot be reopened.</summary>
     public const string TrialScratchGone = "trial.scratch-gone";
+    /// <summary>The Trial's report does not record which words have no reading, so no list of them can be written.</summary>
+    public const string TrialOpenWordsNotRecorded = "trial.open-words-not-recorded";
     /// <summary>The receipt file could not be written to the requested path.</summary>
     public const string TrialReceiptUnwritable = "trial.receipt-unwritable";
 }
@@ -79,5 +81,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.TrialScopeInvalid, FailureReason.InvalidArgument),
         Spec(RefusalCodes.TrialNone, FailureReason.NotFound),
         Spec(RefusalCodes.TrialScratchGone, FailureReason.NotFound),
+        Spec(RefusalCodes.TrialOpenWordsNotRecorded, FailureReason.Refused),
     ];
 }
