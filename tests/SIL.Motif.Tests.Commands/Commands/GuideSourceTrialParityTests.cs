@@ -36,14 +36,16 @@ public sealed class GuideSourceTrialParityTests(PristineProjectFixture pristine)
             new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value, word, OriginPage: "Texts")), TestActors.Person);
         Assert.True(put.Succeeded, put.Refusal?.Message);
 
-        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path)));
+        var parserPath = FakeParser.Copy(Path.Combine(Path.GetDirectoryName(path)!, "fake-parser"));
+        FakeParser.WriteGrammarDigest(parserPath, new string('b', 64));
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(path), parserPath));
         var pending = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!;
         await DraftTrials.RunAsync(path, pending.DraftId!, [word], runner);
         await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", StepBound);
         pending = PendingChanges.Load(new PendingChangesRequest(path, ProductVersion)).Value!;
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parserPath)),
             "Apply to finish with parity receipt", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);

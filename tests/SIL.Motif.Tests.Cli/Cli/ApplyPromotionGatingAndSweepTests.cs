@@ -60,7 +60,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
     {
         var proposalId = FinalizeAndTrial("trap-purge-on", "purge-on test gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        var candidateId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
+        using var parserScope = UseFixedDigestParser(out var parserPath);
+        var (candidateId, coverageId) = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, ("alpha", true));
         var scratchId = RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
@@ -68,12 +69,13 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
 
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var assessments = new AssessmentRepository(database);
-        // Asserted after the sweep already ran: the promoted Assessment survives by identity, not by luck.
+        // Asserted after the sweep already ran: the promoted candidate and its bound Coverage survive by identity.
         Assert.Equal(candidateId, assessments.GetCurrent()!.AssessmentId);
         Assert.Equal(candidateId, assessments.Get(candidateId).AssessmentId);
         Assert.Throws<KeyNotFoundException>(() => assessments.Get(scratchId));
         var remaining = assessments.ListByProposal(CanonicalId.Parse(proposalId));
-        Assert.Equal(new[] { candidateId }, remaining.Select(record => record.AssessmentId));
+        Assert.Equal(new[] { candidateId, coverageId }.OrderBy(id => id, StringComparer.Ordinal),
+            remaining.Select(record => record.AssessmentId).OrderBy(id => id, StringComparer.Ordinal));
     }
 
     // Full 16-case gate matrix runs on SQLite in AutonomousApplyGateMatrixTests.
@@ -471,7 +473,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         WriteConfiguration(gateOnRegression: false);
         var proposalId = FinalizeAndTrial("trap-purge-off", "purge-off test gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
-        var candidateId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", true));
+        using var parserScope = UseFixedDigestParser(out var parserPath);
+        var (candidateId, coverageId) = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, ("alpha", true));
         var scratchId = RecordAssessment(proposalId, intentDigest, "Coverage", ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
@@ -482,7 +485,9 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Equal(candidateId, assessments.GetCurrent()!.AssessmentId);
         Assert.Equal(candidateId, assessments.Get(candidateId).AssessmentId);
         Assert.Throws<KeyNotFoundException>(() => assessments.Get(scratchId));
-        Assert.Single(assessments.ListByProposal(CanonicalId.Parse(proposalId)));
+        Assert.Equal(new[] { candidateId, coverageId }.OrderBy(id => id, StringComparer.Ordinal),
+            assessments.ListByProposal(CanonicalId.Parse(proposalId))
+                .Select(record => record.AssessmentId).OrderBy(id => id, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -821,8 +826,10 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("older-ready", "older ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
+        using var parserScope = UseFixedDigestParser(out var parserPath);
         var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
-        var olderReadyId = RecordAssessmentAt(proposalId, intentDigest, "Correctness", firstSavedUtc, ("alpha", true));
+        var (olderReadyId, olderCoverageId) = RecordVerifiedAssessmentPairAt(
+            proposalId, intentDigest, parserPath, firstSavedUtc, ("alpha", true));
         var newerRegressingId = RecordAssessmentAt(proposalId, intentDigest, "Correctness",
             firstSavedUtc.AddSeconds(1), ("alpha", false));
 
@@ -834,8 +841,9 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var assessments = new AssessmentRepository(database);
         Assert.Equal(olderReadyId, assessments.GetCurrent()!.AssessmentId);
         Assert.Throws<KeyNotFoundException>(() => assessments.Get(newerRegressingId));
-        Assert.Equal(new[] { olderReadyId },
-            assessments.ListByProposal(CanonicalId.Parse(proposalId)).Select(record => record.AssessmentId));
+        Assert.Equal(new[] { olderReadyId, olderCoverageId }.OrderBy(id => id, StringComparer.Ordinal),
+            assessments.ListByProposal(CanonicalId.Parse(proposalId))
+                .Select(record => record.AssessmentId).OrderBy(id => id, StringComparer.Ordinal));
     }
 
     [Fact]
@@ -845,10 +853,11 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("both-ready", "both ready gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
+        using var parserScope = UseFixedDigestParser(out var parserPath);
         var firstSavedUtc = DateTimeOffset.UtcNow.AddSeconds(-10);
-        RecordAssessmentAt(proposalId, intentDigest, "Correctness", firstSavedUtc, ("alpha", true));
-        var newerId = RecordAssessmentAt(proposalId, intentDigest, "Correctness",
-            firstSavedUtc.AddSeconds(1), ("alpha", true));
+        RecordVerifiedAssessmentPairAt(proposalId, intentDigest, parserPath, firstSavedUtc, ("alpha", true));
+        var (newerId, _) = RecordVerifiedAssessmentPairAt(
+            proposalId, intentDigest, parserPath, firstSavedUtc.AddSeconds(1), ("alpha", true));
 
         var result = ProposalCommands.Apply(new ApplyRequest(_fwDataPath, ProductVersion, proposalId, TestActors.Person));
 
@@ -886,7 +895,8 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         var proposalId = FinalizeAndTrial("regression-gated-override", "regression gated override gloss");
         var intentDigest = GetRecord(proposalId).IntentDigest!;
         PromotePrevious(("alpha", true));
-        var candidateId = RecordAssessment(proposalId, intentDigest, "Correctness", ("alpha", false));
+        using var parserScope = UseFixedDigestParser(out var parserPath);
+        var (candidateId, _) = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, ("alpha", false));
 
         var result = ProposalCommands.Apply(new ApplyRequest(
             _fwDataPath, ProductVersion, proposalId, TestActors.Person, Force: true));
@@ -1156,6 +1166,96 @@ public sealed class ApplyPromotionGatingAndSweepTests : ApplyPromotionGatingFixt
         Assert.Contains("FieldWorks data changed", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Contains("motif baseline capture --project", refused.Refusal.Message, StringComparison.Ordinal);
         Assert.Equal("proposed", GetRecord(proposalId).Status);
+    }
+
+    private IDisposable UseFixedDigestParser(out string parserPath)
+    {
+        var dir = Path.Combine(Path.GetDirectoryName(_fwDataPath)!, "verified-parser-" + Guid.NewGuid().ToString("N"));
+        parserPath = FakeParser.Copy(dir);
+        FakeParser.WriteGrammarDigest(parserPath, new string('b', 64));
+        return AmbientEnvironment.Push(new Dictionary<string, string?> { [PanGlossExecutable.PathVariable] = parserPath });
+    }
+
+    private (string CorrectnessId, string CoverageId) RecordVerifiedAssessmentPairAt(
+        string proposalId, string intentDigest, string parserPath, DateTimeOffset savedUtc,
+        params (string Word, bool Analysed)[] words)
+    {
+        var pair = RecordVerifiedAssessmentPair(proposalId, intentDigest, parserPath, words);
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Assessments SET SavedUtc = $savedUtc WHERE AssessmentId IN ($correctness, $coverage);";
+        command.Parameters.AddWithValue("$savedUtc",
+            savedUtc.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        command.Parameters.AddWithValue("$correctness", pair.CorrectnessId);
+        command.Parameters.AddWithValue("$coverage", pair.CoverageId);
+        command.ExecuteNonQuery();
+        return pair;
+    }
+
+    private (string CorrectnessId, string CoverageId) RecordVerifiedAssessmentPair(
+        string proposalId, string intentDigest, string parserPath, params (string Word, bool Analysed)[] words)
+    {
+        var wordList = words.Select(w => w.Word).ToArray();
+        var selection = Selection.Create("test", wordList);
+        var assessedWords = words.Select(w => CorrectnessFixture.Word(w.Word, w.Analysed)).ToArray();
+        string expectations;
+        using (var cache = new FwDataProjectLoader().LoadCache(_fwDataPath))
+            expectations = SIL.Motif.Host.Analysis.ApprovedExpectationsDigest.Compute(
+                SIL.Motif.Host.Analysis.ApprovedMorphologyReader.Read(cache,
+                    SIL.Motif.Host.Analysis.ApprovedMorphologyReader.FormsOf(wordList)));
+        var invocation = new BatchInvocationEvidence(
+            InvocationId: "inv-" + Guid.NewGuid().ToString("N"),
+            SourcePath: null,
+            SourceBytesSha256: GrammarSha,
+            ExecutableBytesSha256: BatchInvocationEvidence.DigestFile(parserPath),
+            WordsPath: null,
+            WordsSha256: "sha256:" + new string('1', 64),
+            TsvPath: null,
+            TsvSha256: "sha256:" + new string('2', 64),
+            StandardErrorPath: null,
+            StandardErrorSha256: "sha256:" + new string('3', 64),
+            PerWordTimeoutMs: 1000,
+            PerWordParserWorkLimit: new SIL.Motif.Contract.Assess.ParserWorkLimit(200_000),
+            Threads: 1)
+        {
+            ExecutableVersion = FakeParser.ReadVersion(parserPath),
+            ApprovedExpectationsSha256 = expectations,
+            GrammarDigest = "sha256:" + new string('b', 64),
+            GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics,
+        };
+        var coverageId = CanonicalId.Mint("assessment/").Value;
+        var correctnessId = CanonicalId.Mint("assessment/").Value;
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var project = new ProjectLocator(_fwDataPath, Path.GetFileNameWithoutExtension(_fwDataPath));
+            var baselineToken = JsonSerializer.Serialize(new BaselineRepository(database)
+                .GetCurrent(ProjectWorkspaceKey.Compute(project))!.Token, MotifJson.CreateOptions());
+            var repository = new AssessmentRepository(database);
+            foreach (var (id, kind) in new[] { (coverageId, "Coverage"), (correctnessId, "Correctness") })
+            {
+                repository.Record(new NewAssessmentRecord(
+                    AssessmentId: id,
+                    ProposalId: CanonicalId.Parse(proposalId),
+                    ProposalIntentDigest: intentDigest,
+                    Assessor: "pangloss",
+                    Kind: kind,
+                    ScopeJson: """{"perWordLimitMs":1000,"perWordParserWorkLimit":{"steps":200000,"isUnbounded":false}}""",
+                    ScopeDigest: "sha256:" + new string('a', 64),
+                    Subject: new AssessmentSubject.Words(selection, "none", "1"),
+                    BaselineToken: baselineToken,
+                    OutcomeDigest: "sha256:" + new string('b', 64),
+                    SemanticDigest: "sha256:" + new string('c', 64),
+                    GrammarSourceSha256: GrammarSha,
+                    ModelFingerprint: "model",
+                    Pipeline: "pipeline",
+                    DiagnosticCount: 0,
+                    Material: new AssessmentRecordMaterial.Words(assessedWords, invocation)
+                ));
+            }
+        }
+        StoredTrialJob.Record(_fwDataPath, proposalId, correctnessId);
+        return (correctnessId, coverageId);
     }
 
     private string RecordAssessmentAt(string proposalId, string intentDigest, string kind, DateTimeOffset savedUtc,

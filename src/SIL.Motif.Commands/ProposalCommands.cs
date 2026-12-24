@@ -2140,23 +2140,37 @@ public static partial class ProposalCommands
         }
     }
 
-    private static BeforeEvidenceReport BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+    private sealed record VerifiedBeforeBinding(
+        BaselineSemanticIdentity Identity, IReadOnlyList<string> AssessmentIds, int Words,
+        int? PerWordTimeoutMs, string CoverageAssessmentId);
+
+    private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessment(
+        AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
+        AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath)
     {
-        try { return BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current); }
+        try
+        {
+            return VerifyBeforeAssessmentCore(assessments, proposalId, expectedIntentDigest,
+                candidate, current, appliedFwDataPath, parserPath);
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             JsonException or ArgumentException or InvalidDataException or InvalidOperationException)
         {
-            return BeforeEvidenceReport.Unbound("binding failed: " + exception.Message);
+            return (null, BeforeEvidenceReport.Unbound("binding failed: " + exception.Message));
         }
     }
 
-    private static BeforeEvidenceReport BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+    private static (VerifiedBeforeBinding? Verified, BeforeEvidenceReport Failure) VerifyBeforeAssessmentCore(
+        AssessmentRepository assessments, CanonicalId proposalId, string expectedIntentDigest,
+        AssessmentRecord candidate, LcmCache current, string appliedFwDataPath, string? parserPath)
     {
+        static (VerifiedBeforeBinding?, BeforeEvidenceReport) Unbound(string reason) =>
+            (null, BeforeEvidenceReport.Unbound(reason));
         var invocation = candidate.Invocation;
         if (invocation?.ApprovedExpectationsSha256 is null)
-            return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
+            return Unbound("the Trial's after-evidence has no approved-expectations digest");
+        if (!string.Equals(candidate.ProposalIntentDigest, expectedIntentDigest, StringComparison.Ordinal))
+            return Unbound("the Trial measured a different Proposal intent than was applied");
         var unretainedTrial = candidate.ProposalId is not null &&
             invocation.SourcePath is null && invocation.WordsPath is null &&
             invocation.TsvPath is null && invocation.StandardErrorPath is null &&
@@ -2166,31 +2180,57 @@ public static partial class ProposalCommands
         {
             if (invocation.SourceBytesSha256 is null ||
                 !string.Equals(candidate.GrammarSourceSha256, invocation.SourceBytesSha256, StringComparison.Ordinal))
-                return BeforeEvidenceReport.Unbound("the Trial's after-evidence source digest does not match its Assessment");
+                return Unbound("the Trial's after-evidence source digest does not match its Assessment");
         }
         else
         {
             if (string.IsNullOrEmpty(invocation.SourcePath) || invocation.SourceBytesSha256 is null)
-                return BeforeEvidenceReport.Unbound("the Trial's after-evidence names no grammar file");
+                return Unbound("the Trial's after-evidence names no grammar file");
             if (!File.Exists(invocation.SourcePath) ||
                 BatchInvocationEvidence.DigestSource(invocation.SourcePath) != invocation.SourceBytesSha256)
-                return BeforeEvidenceReport.Unbound("the evidence's source grammar file changed since it was parsed");
+                return Unbound("the evidence's source grammar file changed since it was parsed");
         }
         var baseline = JsonSerializer.Deserialize<BaselineToken>(candidate.BaselineToken, MotifJson.CreateOptions());
         if (baseline is null || baseline.ProjectionVersion != BaselineSemanticDigest.ProjectionVersion)
-            return BeforeEvidenceReport.Unbound("the evidence's baseline projection version is not current");
+            return Unbound("the evidence's baseline projection version is not current");
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
             record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
-        if (before is null) return BeforeEvidenceReport.Unbound("the Trial's coverage assessment was not found");
-        if (ShouldFailBindForTest(current.ProjectId.Path))
-            throw new IOException("Injected before-evidence binding failure.");
+        if (before is null) return Unbound("the Trial's coverage assessment was not found");
+        if (before.Selection.Sha256 != candidate.Selection.Sha256 ||
+            !before.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+            return Unbound("the Trial's coverage and correctness assessments cover different words");
+        if (parserPath is null)
+            return Unbound("no parser is available to confirm the applied project matches the Trial");
+        if (!File.Exists(parserPath) ||
+            BatchInvocationEvidence.DigestFile(parserPath) != invocation.ExecutableBytesSha256)
+            return Unbound("the parser changed since the Trial measured it");
+        var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
+        if (version == "unavailable" || version != invocation.ExecutableVersion)
+            return Unbound("the parser version changed since the Trial measured it");
+        var expectedGrammarDigest = unretainedTrial
+            ? invocation.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics &&
+                PanGlossGrammarDigest.IsDigest(invocation.GrammarDigest)
+                ? invocation.GrammarDigest : null
+            : PanGlossGrammarDigest.Read(parserPath, invocation.SourcePath!, "apply-trial-source-digest");
+        if (expectedGrammarDigest is null)
+            return Unbound("the Trial's after-state grammar digest is unavailable or uses another rule");
+        var appliedGrammarDigest = PanGlossGrammarDigest.Read(parserPath, appliedFwDataPath, "apply-project-digest");
+        if (appliedGrammarDigest is null)
+            return Unbound("the applied project's grammar digest could not be read");
+        if (!string.Equals(appliedGrammarDigest, expectedGrammarDigest, StringComparison.Ordinal))
+            return Unbound("the applied project's grammar differs from the Trial's after-state");
+        var beforeFacts = assessments.ReadWordReuseFacts(before.AssessmentId);
+        if (beforeFacts?.Words is not { } parsedWords)
+            return Unbound("the Trial's coverage words could not be read");
+        var expectations = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(current,
+            ApprovedMorphologyReader.FormsOf(parsedWords)));
+        if (!string.Equals(expectations, invocation.ApprovedExpectationsSha256, StringComparison.Ordinal))
+            return Unbound("the applied project's approved expectations differ from the Trial's after-evidence");
         var digest = BaselineSemanticDigest.Compute(current);
-        var binding = new BeforeAssessmentBindingRepository(database);
         var identity = new BaselineSemanticIdentity(baseline.ProjectIdentity, digest, baseline.ProjectionVersion);
-        // One transaction, so a retry after a lock never repeats rows an earlier attempt wrote.
-        var ids = new List<string> { candidate.AssessmentId, before.AssessmentId };
-        binding.BindAll(ids, identity);
-        return new BeforeEvidenceReport(true, before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId);
+        return (new VerifiedBeforeBinding(identity, [candidate.AssessmentId, before.AssessmentId],
+            before.Selection.Words.Count, invocation.PerWordTimeoutMs, before.AssessmentId),
+            BeforeEvidenceReport.Unbound("binding did not complete"));
     }
 
     private static bool ShouldFailBindForTest(string fwDataPath) =>
@@ -2567,11 +2607,27 @@ public static partial class ProposalCommands
                     beforeEvidence = BeforeEvidenceReport.Unbound("the live project differed from the Trial's Baseline before Apply");
                 else
                 {
-                    TryPostApplyStep("Assessment promotion", promoteNext, () =>
-                        assessments.PromoteToCurrent(candidate.AssessmentId));
-                    beforeEvidence = BeforeEvidenceReport.Unbound("binding did not complete");
-                    TryPostApplyStep("Before Assessment binding", bindNext, () =>
-                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache));
+                    var expectedIntentDigest = IntentDigest.Compute(envelope);
+                    var bindParserPath = PanGlossExecutable.TryLocate();
+                    var (verified, failure) = VerifyBeforeAssessment(assessments, canonicalId,
+                        expectedIntentDigest, candidate, cache, project.FullFwDataPath, bindParserPath);
+                    beforeEvidence = failure;
+                    if (verified is not null)
+                        TryPostApplyStep("Before Assessment binding", bindNext, () =>
+                        {
+                            if (ShouldFailBindForTest(cache.ProjectId.Path))
+                            {
+                                beforeEvidence = BeforeEvidenceReport.Unbound("binding failed: Injected before-evidence binding failure.");
+                                return;
+                            }
+                            // One transaction, so a retry after a lock never repeats rows an earlier attempt wrote.
+                            new BeforeAssessmentBindingRepository(database).BindAll(verified.AssessmentIds, verified.Identity);
+                            beforeEvidence = new BeforeEvidenceReport(true, verified.Words,
+                                verified.PerWordTimeoutMs, verified.CoverageAssessmentId);
+                        });
+                    if (beforeEvidence.Bound)
+                        TryPostApplyStep("Assessment promotion", promoteNext, () =>
+                            assessments.PromoteToCurrent(candidate.AssessmentId));
                 }
                 TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
                     "Run `motif store prune --project " + quotedProject + "`, then repeat it with the plan id and --apply --plan, to release them.", () =>

@@ -41,6 +41,7 @@ public sealed class ApplyProposalTests(
         private bool _built;
         private PendingChangesSnapshot? _pending;
 
+        public string ParserPath { get; }
         public CommandCost? CaptureCost { get; private set; }
         public CommandCost? TrialCost { get; private set; }
 
@@ -51,6 +52,8 @@ public sealed class ApplyProposalTests(
             _snapshotDir = Path.Combine(_root, "snapshot");
             _scratchSnapshotDir = Path.Combine(_root, "scratch-snapshot");
             Directory.CreateDirectory(_root);
+            ParserPath = FakeParser.Copy(Path.Combine(_root, "parser"));
+            FakeParser.WriteGrammarDigest(ParserPath, new string('b', 64));
         }
 
         public async Task<(string Path, PendingChangesSnapshot Pending)> RestoreAsync()
@@ -90,7 +93,7 @@ public sealed class ApplyProposalTests(
                 PendingChanges.Load(new PendingChangesRequest(projectPath, ProductVersion)).Value!.Revision,
                 new ChangeIntent(CanonicalId.Mint().Value, "incorrect-spelling", CanonicalId.FromGuid(wordformId).Value,
                     TemplateWord, OriginPage: "Texts")), TestActors.Person).Value!;
-            await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root)))
+            await using (var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(root, ParserPath)))
             {
                 var (_, trialCost) = await CommandCost.OfAsync(async () =>
                 {
@@ -160,7 +163,7 @@ public sealed class ApplyProposalTests(
         {
             applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
                 new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person),
-                parserPath: FakeParser.ExecutablePath)), "Apply to finish after simulated disposal", StepBound);
+                parserPath: template.ParserPath)), "Apply to finish after simulated disposal", StepBound);
         }
         finally { ProposalCommands.DisposedInApplyForTest.Value = null; }
 
@@ -175,7 +178,7 @@ public sealed class ApplyProposalTests(
         var (path, pending) = await TriedPendingChange("finalize-then-apply");
 
         var (applied, applyCost) = await CommandCost.OfAsync(() => Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: template.ParserPath)),
             "Apply to finish", StepBound), () => [Path.GetDirectoryName(path)!]);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -196,7 +199,7 @@ public sealed class ApplyProposalTests(
             PendingChanges.DraftName, pending.Revision)).Succeeded);
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: template.ParserPath)),
             "Apply to apply the proposal", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -209,7 +212,7 @@ public sealed class ApplyProposalTests(
         const string word = TemplateWord;
         var (path, pending) = await TriedPendingChange(word);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: template.ParserPath)),
             "Apply to finish", StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
         var evidence = applied.Value!.Receipt!.BeforeEvidence;
@@ -226,11 +229,30 @@ public sealed class ApplyProposalTests(
         var record = new AssessmentRepository(database).Get(bound!);
         var scope = ScopeCodec.ReadTrial(record.ScopeJson, "test");
 
-        var before = TrialBaselines.Assess(path, [word], RootFor(path), FakeParser.ExecutablePath,
+        var before = TrialBaselines.Assess(path, [word], RootFor(path), template.ParserPath,
             CancellationToken.None, new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit));
 
         Assert.True(before.Succeeded, before.Refusal?.Message);
         Assert.Equal([bound], before.Value!.AssessmentIds);
+        Assert.True(before.Value.ReusedEvidence);
+        Assert.Equal(new ParseReuseReport(1, 0, null), before.Value.ParseReuse);
+        var fresh = SIL.Motif.Commands.Assess.AssessCommand.AssessWithLimits(
+            new AssessRequest(path, new SelectionRequest(false, [], [word], false, null)),
+            RootFor(path), template.ParserPath, null, CancellationToken.None,
+            new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit), reuseBefore: false);
+        Assert.True(fresh.Succeeded, fresh.Refusal?.Message);
+        var repo = new AssessmentRepository(database);
+        var freshCoverage = repo.Get(fresh.Value!.Measurements.Single(m => m.Kind == AssessmentKinds.Coverage).AssessmentId);
+        var reusedRow = Assert.Single(record.Words!);
+        var freshRow = Assert.Single(freshCoverage.Words!);
+        Assert.Equal(freshRow.Word, reusedRow.Word);
+        Assert.Equal(freshRow.Outcome, reusedRow.Outcome);
+        Assert.Equal(freshRow.IsIncomplete, reusedRow.IsIncomplete);
+        Assert.Equal(freshRow.LowercaseOf, reusedRow.LowercaseOf);
+        Assert.Equal(freshRow.ProjectStanding, reusedRow.ProjectStanding);
+        Assert.Equal(freshRow.ParserWork, reusedRow.ParserWork);
+        Assert.Equal(JsonSerializer.Serialize(freshRow.Correctness), JsonSerializer.Serialize(reusedRow.Correctness));
+        Assert.Equal(JsonSerializer.Serialize(freshRow.Morphology), JsonSerializer.Serialize(reusedRow.Morphology));
     }
 
     [Fact]
@@ -239,23 +261,178 @@ public sealed class ApplyProposalTests(
         const string word = TemplateWord;
         var (path, pending) = await TriedPendingChange(word);
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: template.ParserPath)),
             "Apply to finish", StepBound);
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
-        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound);
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
         var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
         Assert.True(captured.Succeeded, captured.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(path);
         var bound = new BeforeAssessmentBindingRepository(database).Find(captured.Value!.Token.SemanticIdentity, AssessmentKinds.Coverage);
         var scope = ScopeCodec.ReadTrial(new AssessmentRepository(database).Get(bound!).ScopeJson, "test");
 
-        var before = TrialBaselines.Assess(path, [word, "reuse-brand-new"], RootFor(path), FakeParser.ExecutablePath,
+        var before = TrialBaselines.Assess(path, [word, "reuse-brand-new"], RootFor(path), template.ParserPath,
             CancellationToken.None, new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit));
 
         Assert.True(before.Succeeded, before.Refusal?.Code + ": " + before.Refusal?.Message);
         Assert.Equal(1, before.Value!.ParseReuse!.ReusedWords);
         Assert.Equal(1, before.Value.ParseReuse.ParsedWords);
         Assert.Contains(bound, before.Value.AssessmentIds);
+    }
+
+    [Theory]
+    [InlineData("grammar")]
+    [InlineData("malformed-digest")]
+    [InlineData("parser")]
+    [InlineData("unretained-no-digest")]
+    [InlineData("intent")]
+    [InlineData("expectations")]
+    public async Task ApplyRefusesBindingAndPromotionWhenTrialEvidenceDoesNotMatch(string reason)
+    {
+        var (path, pending) = await TriedPendingChange("mismatch-" + reason);
+        var parserPath = template.ParserPath;
+        string? priorCurrentId;
+        using (var database = ProjectMotifDatabase.Open(path))
+        {
+            var assessments = new AssessmentRepository(database);
+            priorCurrentId = assessments.GetCurrent()?.AssessmentId;
+            var candidate = assessments.ListByProposal(CanonicalId.Parse(pending.DraftId!))
+                .Last(record => record.Invocation is not null);
+            using var conn = database.OpenConnection();
+            using var cmd = conn.CreateCommand();
+            if (reason == "grammar")
+            {
+                var altDir = Path.Combine(Path.GetDirectoryName(path)!, "alt-parser-" + Guid.NewGuid().ToString("N"));
+                parserPath = FakeParser.Copy(altDir);
+                FakeParser.WriteGrammarDigest(parserPath, new string('c', 64));
+                var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
+                {
+                    ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
+                    ExecutableVersion = FakeParser.ReadVersion(parserPath),
+                    SourcePath = null, WordsPath = null, TsvPath = null, StandardErrorPath = null,
+                    AnalysesPath = null, AnalysesSha256 = null,
+                    ImportedSnapshotPath = null, ImportedSnapshotSha256 = null,
+                    GrammarDigest = "sha256:" + new string('d', 64),
+                    GrammarDigestSemantics = SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.GrammarDigestSemantics,
+                });
+                cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+                cmd.Parameters.AddWithValue("$json", updatedEvidence);
+                cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
+                cmd.ExecuteNonQuery();
+            }
+            else if (reason == "malformed-digest")
+            {
+                var altDir = Path.Combine(Path.GetDirectoryName(path)!, "empty-digest-parser-" + Guid.NewGuid().ToString("N"));
+                parserPath = FakeParser.Copy(altDir);
+                FakeParser.WriteGrammarDigest(parserPath, "");
+                var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
+                {
+                    ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
+                    ExecutableVersion = FakeParser.ReadVersion(parserPath),
+                    SourcePath = null, WordsPath = null, TsvPath = null, StandardErrorPath = null,
+                    AnalysesPath = null, AnalysesSha256 = null,
+                    ImportedSnapshotPath = null, ImportedSnapshotSha256 = null,
+                    GrammarDigest = "",
+                    GrammarDigestSemantics = SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.GrammarDigestSemantics,
+                });
+                cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+                cmd.Parameters.AddWithValue("$json", updatedEvidence);
+                cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
+                cmd.ExecuteNonQuery();
+            }
+            else if (reason == "parser")
+            {
+                var altDir = Path.Combine(Path.GetDirectoryName(path)!, "other-parser-" + Guid.NewGuid().ToString("N"));
+                parserPath = FakeParser.Copy(altDir);
+                File.AppendAllText(parserPath, " ");
+                FakeParser.WriteGrammarDigest(parserPath, new string('b', 64));
+            }
+            else if (reason == "unretained-no-digest")
+            {
+                var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
+                {
+                    SourcePath = null, WordsPath = null, TsvPath = null, StandardErrorPath = null,
+                    AnalysesPath = null, AnalysesSha256 = null,
+                    ImportedSnapshotPath = null, ImportedSnapshotSha256 = null,
+                    GrammarDigest = null, GrammarDigestSemantics = null,
+                });
+                cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+                cmd.Parameters.AddWithValue("$json", updatedEvidence);
+                cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
+                cmd.ExecuteNonQuery();
+            }
+            else if (reason == "intent")
+            {
+                cmd.CommandText = "UPDATE Assessments SET ProposalIntentDigest = 'sha256:" + new string('0', 64) +
+                    "' WHERE ProposalId = $proposal;";
+                cmd.Parameters.AddWithValue("$proposal", pending.DraftId!);
+                cmd.ExecuteNonQuery();
+            }
+            else if (reason == "expectations")
+            {
+                var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
+                {
+                    ApprovedExpectationsSha256 = "sha256:" + new string('f', 64),
+                });
+                cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+                cmd.Parameters.AddWithValue("$json", updatedEvidence);
+                cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        if (reason is "intent" or "parser")
+        {
+            Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, ProductVersion,
+                PendingChanges.DraftName, pending.Revision)).Succeeded);
+            Assert.True(DryRunJobRunner.Run(path, ProductVersion, pending.DraftId!).Succeeded);
+        }
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, reason is "intent" or "parser" ? null : pending.Revision,
+                TestActors.Person, Force: reason is "intent" or "parser"), parserPath: parserPath)),
+            "Apply to finish without binding mismatched evidence", StepBound);
+
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.False(applied.Value!.Receipt!.BeforeEvidence!.Bound);
+        using var verifyDb = ProjectMotifDatabase.Open(path);
+        Assert.Equal(priorCurrentId, new AssessmentRepository(verifyDb).GetCurrent()?.AssessmentId);
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        Assert.Null(new BeforeAssessmentBindingRepository(verifyDb).Find(
+            captured.Value!.Token.SemanticIdentity, AssessmentKinds.Coverage));
+    }
+
+    [Fact]
+    public async Task AnOutOfBandEditAfterApplyForcesAFreshParse()
+    {
+        const string word = TemplateWord;
+        var (path, pending) = await TriedPendingChange(word);
+        var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: template.ParserPath)),
+            "Apply to finish", StepBound);
+        Assert.True(applied.Succeeded, applied.Refusal?.Message);
+        Assert.True(applied.Value!.Receipt!.BeforeEvidence?.Bound, applied.Value.Receipt.BeforeEvidence?.Reason);
+
+        var loader = new FwDataProjectLoader();
+        using (var lease = ProjectApplyLease.TryAcquire(path)!)
+        using (var cache = loader.LoadCacheForWrite(path, lease))
+        {
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                    .Create(TsStringUtils.MakeString("post-apply-edit", cache.DefaultVernWs)));
+            loader.Save(cache);
+        }
+
+        var captured = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path));
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
+        using (var database = ProjectMotifDatabase.Open(path))
+            Assert.Null(new BeforeAssessmentBindingRepository(database).Find(
+                captured.Value!.Token.SemanticIdentity, AssessmentKinds.Coverage));
+        var before = TrialBaselines.Assess(path, [word], RootFor(path), template.ParserPath, CancellationToken.None);
+        Assert.True(before.Succeeded, before.Refusal?.Message);
+        Assert.False(before.Value!.ReusedEvidence);
+        Assert.Equal(0, before.Value.ParseReuse!.ReusedWords);
+        Assert.Equal(1, before.Value.ParseReuse.ParsedWords);
     }
 
     [Fact]
@@ -319,7 +496,7 @@ public sealed class ApplyProposalTests(
         }
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: template.ParserPath)),
             "Apply to finish", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -335,7 +512,7 @@ public sealed class ApplyProposalTests(
         using (TestPoints.FailBindFor.Set(path))
         {
             var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+                new ApplyProposalRequest(path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: template.ParserPath)),
                 "Apply to finish despite injected bind failure", StepBound);
 
             Assert.True(applied.Succeeded, applied.Refusal?.Message);
@@ -356,7 +533,7 @@ public sealed class ApplyProposalTests(
         Assert.True(reopened.Succeeded, reopened.Refusal?.Message);
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person), parserPath: template.ParserPath)),
             "Apply to apply the proposal", StepBound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Message);

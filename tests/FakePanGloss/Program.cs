@@ -521,7 +521,7 @@ internal static class Program
                 {
                     // A test fixes the digest to stand for two saves whose grammar is the same.
                     var fixedDigest = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-grammar-digest");
-                    var digest = File.Exists(fixedDigest) ? File.ReadAllText(fixedDigest)
+                    var digest = File.Exists(fixedDigest) ? File.ReadAllText(fixedDigest).Trim()
                         : Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(fwDataPath)));
                     Console.WriteLine(JsonSerializer.Serialize(new { grammarDigest = "sha256:" + digest,
                         grammarDigestSemantics = "snapshot-grammar-sha256-v1", complete = true }));

@@ -759,14 +759,16 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         }
 
         var bound = TimeSpan.FromMinutes(5);
-        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(project.Path)));
+        var parserPath = FakeParser.Copy(Path.Combine(Path.GetDirectoryName(project.Path)!, "fake-parser"));
+        FakeParser.WriteGrammarDigest(parserPath, new string('b', 64));
+        await using var runner = new InProcessRunnerLauncher(IsolatedRunner.Options(RootFor(project.Path), parserPath));
         var pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
         await DraftTrials.RunAsync(project.Path, pending.DraftId!, [ParityWord], runner);
         await Wait.Bound(runner.WhenIdleAsync(), "the in-process runner to go idle after Trial", bound);
         pending = PendingChanges.Load(new PendingChangesRequest(project.Path, version)).Value!;
 
         var applied = await Wait.Bound(Task.Run(() => PendingChangesWorkflow.Apply(
-            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: FakeParser.ExecutablePath)),
+            new ApplyProposalRequest(project.Path, pending.DraftId!, pending.Revision, TestActors.Person), parserPath: parserPath)),
             "Apply to finish with parity receipt", bound);
 
         Assert.True(applied.Succeeded, applied.Refusal?.Code + ": " + applied.Refusal?.Message);

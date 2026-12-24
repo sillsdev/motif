@@ -69,6 +69,14 @@ public sealed record BatchInvocationEvidence(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SecondPassScreen? SecondPassScreen { get; init; }
 
+    /// <summary>The whole grammar digest PanGloss read from this invocation's source, when recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrammarDigest { get; init; }
+
+    /// <summary>The semantics rule under which <see cref="GrammarDigest"/> was computed.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? GrammarDigestSemantics { get; init; }
+
     /// <summary>
     /// The parser work limit a Trial's second pass ran under on this invocation: the one its re-parse recorded, else the one its
     /// screen recorded; null when the invocation had no second pass.
