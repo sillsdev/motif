@@ -472,9 +472,8 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         var reviews = new ReviewReportRepository(_database);
         var controls = reviews.ReadPage(new ReviewPageRequest("project", reportId, "controls", Filter: "review", Limit: 20));
         var wordforms = reviews.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Filter: "review", Limit: 20));
-        // Wrong, issue #2194: reg-ok is listed too, because an omitted word reads as not parsed.
-        Assert.Equal(["reg-ok", "reg-wrong"], controls.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
-        Assert.Equal(["reg-ok", "reg-wrong"], wordforms.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
+        Assert.Equal(["reg-wrong"], controls.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
+        Assert.Equal(["reg-wrong"], wordforms.Items.Select(r => Assert.IsType<SIL.Motif.Contract.Review.WordRow>(r).Word).ToArray());
         var expectations = reviews.ReadChildren(new ReviewChildPageRequest("project", reportId, "expectations", "case-wrong", Limit: 10));
         Assert.Single(expectations.Items);
     }

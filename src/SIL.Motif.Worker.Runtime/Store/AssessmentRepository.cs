@@ -1524,8 +1524,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 List<LayerFacts> words;
                 try { words = WordReader.Facts(connection, transaction, assessmentId); }
                 catch (InvalidDataException) { return null; }
-                // Stored words hold no parsed analyses, so none counts as parsed.
-                foreach (var item in words) parsed[(writingSystemId, item.Word)] = false;
+                foreach (var item in words) parsed[(writingSystemId, item.Word)] = item.StoredReadings > 0;
             }
         }
         return parsed;

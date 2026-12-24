@@ -1,5 +1,7 @@
+using SIL.Motif.Contract.Ids;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Gdr;
+using SIL.Motif.Host.Parser;
 using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.Worker.Store;
@@ -39,16 +41,52 @@ public sealed class GdrExampleEvidenceRepository(MotifDatabase database) : IGdrE
         foreach (var assessment in assessments)
         {
             if (remaining.Count == 0) break;
-            foreach (var row in WordReader.Facts(connection, null, assessment, [.. remaining]))
+            foreach (var row in WordReader.Read(connection, null, assessment, remaining,
+                AssessmentRepository.WordProjection.MorphologyOnly))
             {
                 var parsed = row.Outcome == "analysed";
                 var conclusive = parsed || row.Outcome == "no-analysis";
                 // A timed-out, capped or skipped word settles nothing, so an older Assessment may still answer it.
                 if (!conclusive) continue;
-                found[row.Word] = new GdrExampleReading(assessment, parsed, true, []);
+                found[row.Word] = new GdrExampleReading(assessment, parsed, true, ExtractAnalyses(row));
                 remaining.Remove(row.Word);
             }
         }
         return found;
+    }
+
+    private static IReadOnlyList<IReadOnlyList<Guid>> ExtractAnalyses(AssessedWord row)
+    {
+        if (row.Outcome != "analysed" || row.Morphology is not { Analyses.Count: > 0 } morphology) return [];
+        var analyses = new List<IReadOnlyList<Guid>>(morphology.Analyses.Count);
+        foreach (var analysis in morphology.Analyses)
+        {
+            var ids = new List<Guid>();
+            foreach (var morph in analysis.Morphs)
+            {
+                AddGuid(ids, morph.Form);
+                AddGuid(ids, morph.Msa);
+            }
+            if (analysis.Signature is { } signature)
+                foreach (var morpheme in signature.Morphemes)
+                {
+                    AddGuid(ids, morpheme.EntryId);
+                    AddGuid(ids, morpheme.SenseId);
+                    AddGuid(ids, morpheme.MsaId);
+                    AddGuid(ids, morpheme.AllomorphId);
+                }
+            if (ids.Count > 0) analyses.Add(ids);
+        }
+        return analyses;
+    }
+
+    private static void AddGuid(List<Guid> target, string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        Guid guid;
+        if (Guid.TryParse(value, out guid) || (CanonicalId.TryParse(value, out var canonical) && (guid = canonical.ToGuid()) != Guid.Empty))
+        {
+            if (!target.Contains(guid)) target.Add(guid);
+        }
     }
 }

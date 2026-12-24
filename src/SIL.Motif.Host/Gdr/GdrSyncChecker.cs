@@ -348,13 +348,38 @@ public static class GdrSyncChecker
             if (!repository.TryGetObject(guid, out var item)) continue;
             switch (item)
             {
-                case ILexEntry entry: claims.Add([entry.Guid]); break;
+                case ILexEntry entry: claims.Add(EntryIds(entry)); break;
                 case IMoForm form when form.Owner is ILexEntry owner: claims.Add([form.Guid, owner.Guid]); break;
                 case IMoMorphSynAnalysis msa when msa.Owner is ILexEntry owner: claims.Add([msa.Guid, owner.Guid]); break;
-                case ILexSense sense: claims.Add([sense.Guid, sense.Entry.Guid]); break;
+                case ILexSense sense: claims.Add(SenseIds(sense)); break;
             }
         }
         return claims.Count == 0 || analyses.Any(analysis => claims.All(claim => claim.Any(analysis.Contains)));
+    }
+
+    private static Guid[] SenseIds(ILexSense sense)
+    {
+        var ids = new List<Guid> { sense.Guid, sense.Entry.Guid };
+        if (sense.MorphoSyntaxAnalysisRA is { } msa)
+        {
+            ids.Add(msa.Guid);
+        }
+        else
+        {
+            if (sense.Entry.LexemeFormOA is { } lexeme) ids.Add(lexeme.Guid);
+            foreach (var alternate in sense.Entry.AlternateFormsOS) ids.Add(alternate.Guid);
+        }
+        return [.. ids];
+    }
+
+    private static Guid[] EntryIds(ILexEntry entry)
+    {
+        var ids = new List<Guid> { entry.Guid };
+        if (entry.LexemeFormOA is { } lexeme) ids.Add(lexeme.Guid);
+        foreach (var alternate in entry.AlternateFormsOS) ids.Add(alternate.Guid);
+        foreach (var msa in entry.MorphoSyntaxAnalysesOC) ids.Add(msa.Guid);
+        foreach (var sense in entry.AllSenses) ids.Add(sense.Guid);
+        return [.. ids];
     }
 
     // A link to an owner covers what it owns: an entry its processes, a category its templates.

@@ -145,4 +145,61 @@ public sealed class GdrExampleEvidenceRepositoryTests : IDisposable
         Assert.False(found["removed"].Parsed);
         Assert.Equal("full", found["removed"].AssessmentId);
     }
+
+    [Fact]
+    public void StoredReadingsSupplyMorphemeAndSignatureGuids()
+    {
+        var allomorph = Guid.NewGuid();
+        var msa = Guid.NewGuid();
+        var entry = Guid.NewGuid();
+        var sense = Guid.NewGuid();
+        var rawAllomorph = Guid.NewGuid();
+        var rawMsa = Guid.NewGuid();
+        var withSignature = new SIL.Motif.Contract.Responses.ParseAnalysis(
+            [new SIL.Motif.Contract.Responses.ParseMorph(allomorph.ToString("D"), msa.ToString("D"), null, null)])
+        {
+            Signature = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+                new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(
+                    SIL.Motif.Contract.Ids.CanonicalId.FromGuid(entry).Value,
+                    SIL.Motif.Contract.Ids.CanonicalId.FromGuid(sense).Value,
+                    [],
+                    SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved,
+                    SIL.Motif.Contract.Ids.CanonicalId.FromGuid(msa).Value,
+                    SIL.Motif.Contract.Ids.CanonicalId.FromGuid(allomorph).Value,
+                    null,
+                    true,
+                    null,
+                    []),
+            ]),
+        };
+        var withoutSignature = new SIL.Motif.Contract.Responses.ParseAnalysis(
+            [new SIL.Motif.Contract.Responses.ParseMorph(rawAllomorph.ToString("D"), rawMsa.ToString("D"), null, null)]);
+
+        var analysedWithSig = new AssessedWord("mamalit", "analysed", [])
+        {
+            Morphology = new SIL.Motif.Contract.Responses.ParseWordEvidence(
+                ParseMorphEvidence.Schema, 0, "mamalit", 0, false, false, false, [withSignature], []),
+        };
+        var analysedRaw = new AssessedWord("palit", "analysed", [])
+        {
+            Morphology = new SIL.Motif.Contract.Responses.ParseWordEvidence(
+                ParseMorphEvidence.Schema, 1, "palit", 0, false, false, false, [withoutSignature], []),
+        };
+
+        Assessment("sig", "2026-11-05T00:00:00Z", [analysedWithSig, analysedRaw]);
+
+        var found = new GdrExampleEvidenceRepository(_database).Read(["mamalit", "palit"]);
+
+        Assert.True(found["mamalit"].Parsed);
+        var sigIds = Assert.Single(found["mamalit"].Analyses);
+        Assert.Contains(allomorph, sigIds);
+        Assert.Contains(msa, sigIds);
+        Assert.Contains(entry, sigIds);
+        Assert.Contains(sense, sigIds);
+
+        Assert.True(found["palit"].Parsed);
+        var rawIds = Assert.Single(found["palit"].Analyses);
+        Assert.Contains(rawAllomorph, rawIds);
+        Assert.Contains(rawMsa, rawIds);
+    }
 }

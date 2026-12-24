@@ -340,6 +340,21 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void AnEntryLinkMatchesAStoredReadingThatCarriesOnlyItsAllomorphGuid()
+    {
+        using var cache = pristine.NewScratch();
+        var (_, entry, process) = SeedGrammar(cache);
+        AddRecord(cache, "GDR-18", "Allomorph selection", Heading("Examples"),
+            [Cite("mang-", entry.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit")]);
+        var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([process.Guid])));
+
+        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
+        Assert.Equal(["palit"], finding.Subjects);
+    }
+
+    [Fact]
     public void ASenseLinkIsAClaimOnTheSenseOrItsEntry()
     {
         using var cache = pristine.NewScratch();
@@ -354,6 +369,34 @@ public sealed class GdrSyncCheckerTests(PristineProjectFixture pristine)
             [Cite("buy", sense.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit"), Prose("\t"), Word("isda")]);
         var rows = new Rows(("palit", Parsed([Guid.NewGuid()])), ("mamalit", Parsed([sense.Guid])),
             ("isda", Parsed([entry.Guid])));
+
+        var result = GdrSyncChecker.Check(cache, rows, NoLedger);
+
+        var finding = Assert.Single(result.Findings, item => item.Code == GdrSyncCodes.ExampleAnalysisChanged);
+        Assert.Equal(["palit"], finding.Subjects);
+    }
+
+    [Fact]
+    public void ASenseLinkMatchesItsOwnMsaWithoutMatchingASiblingMsaOnRawMorphReadings()
+    {
+        using var cache = pristine.NewScratch();
+        var (_, entry, _) = SeedGrammar(cache);
+        ILexSense sense = null!;
+        IMoStemMsa ownMsa = null!;
+        IMoStemMsa siblingMsa = null!;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            ownMsa = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            siblingMsa = cache.ServiceLocator.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(ownMsa);
+            entry.MorphoSyntaxAnalysesOC.Add(siblingMsa);
+            sense = cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = ownMsa;
+        });
+        AddRecord(cache, "GDR-18", "Allomorph selection", Heading("Examples"),
+            [Cite("buy", sense.Guid), Prose(" + "), Word("palit"), Prose("\t"), Word("mamalit")]);
+        var rows = new Rows(("palit", Parsed([siblingMsa.Guid])), ("mamalit", Parsed([ownMsa.Guid])));
 
         var result = GdrSyncChecker.Check(cache, rows, NoLedger);
 
