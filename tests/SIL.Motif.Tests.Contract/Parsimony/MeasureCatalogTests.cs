@@ -124,26 +124,4 @@ public sealed class MeasureCatalogTests
         Assert.Equal(finding.EvidenceRefs.Single().View, Assert.Single(restoredFinding.EvidenceRefs).View);
         Assert.Equal(disposition, restoredDisposition);
     }
-
-    [Fact]
-    public void NamedViewRowsKeepTheirTypeDiscriminatorSeparateFromNaturalClassKind()
-    {
-        var response = new ParsimonyNamedViewResponse("bundle/one", "alternation-families", 1,
-            ParsimonyMeasureStatus.Computed, [], 2, 2, null, false,
-            [
-                new ParsimonyNaturalClassViewRow("class/one", "segments", "Labials", [], [], 0, 0, true, null),
-                new ParsimonyAlternationFamilyViewRow("family/one", "n ~ m in 2 prefixes", "feature-weighted", false,
-                    "condition:unspecified", "gate/one", "prefixes", [], [], [], [], [], []),
-            ], new string('a', 64), null);
-
-        var json = ProjectionJson.Serialize(response);
-        Assert.Contains('\n', json);
-        Assert.DoesNotContain('\r', json);
-        using var document = System.Text.Json.JsonDocument.Parse(json);
-        var rows = document.RootElement.GetProperty("rows").EnumerateArray().ToArray();
-
-        Assert.Equal("natural-class", rows[0].GetProperty("kind").GetString());
-        Assert.Equal("segments", rows[0].GetProperty("classKind").GetString());
-        Assert.Equal("alternation-family", rows[1].GetProperty("kind").GetString());
-    }
 }

@@ -246,7 +246,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests
         var afterFinding = await ReadAlternationFamilyAsync(afterCache, Token(afterCache), invoker,
             Path.Combine(_root, "apply-after-facts"));
         Assert.Empty(afterFinding.Measure.Findings);
-        Assert.Empty(afterFinding.FamilyView.Rows);
+        Assert.Empty(afterFinding.Families);
         Assert.Equal(ParsimonyMeasureStatus.Computed, afterFinding.Measure.Run.Status);
     }
 

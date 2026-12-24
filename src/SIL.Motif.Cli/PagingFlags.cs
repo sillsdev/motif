@@ -101,8 +101,7 @@ internal static class PagingFlags
         foreach (var (name, value) in flags)
         {
             if (name is "cursor" or "limit" or "json") continue;
-            parts.Add("--" + name);
-            if (value != "true") parts.Add(Quote(value));
+            AddFlag(parts, name, value);
         }
         parts.Add("--cursor");
         parts.Add(nextCursor);
@@ -114,6 +113,16 @@ internal static class PagingFlags
         return string.Join(' ', parts);
     }
 
+    // A repeated flag is held as one newline-joined value.
+    private static void AddFlag(List<string> parts, string name, string value)
+    {
+        foreach (var one in value.Split('\n'))
+        {
+            parts.Add("--" + name);
+            if (one != "true") parts.Add(Quote(one));
+        }
+    }
+
     /// <summary>The same command again, with the whole answer going to a file the caller names.</summary>
     internal static string OutCommand(string verb, IReadOnlyDictionary<string, string> flags)
     {
@@ -121,8 +130,7 @@ internal static class PagingFlags
         foreach (var (name, value) in flags)
         {
             if (name is "out" or "force" or "json" or "trend") continue;
-            parts.Add("--" + name);
-            if (value != "true") parts.Add(Quote(value));
+            AddFlag(parts, name, value);
         }
         parts.Add("--out <file>");
         return string.Join(' ', parts);

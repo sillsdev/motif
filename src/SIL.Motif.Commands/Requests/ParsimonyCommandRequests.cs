@@ -50,11 +50,6 @@ public sealed record WaitForParsimonyCandidateRequest(string FwDataPath, string 
 public sealed record WaitForParsimonyReportRequest(
     string FwDataPath, string ProductVersion, string JobId, TimeSpan Timeout, string? Out = null, bool Force = false);
 
-/// <summary>Selects the project whose newest retained Report set is wanted.</summary>
-/// <param name="FwDataPath">The recorded project path.</param>
-/// <param name="ProductVersion">The Motif product version writing the store.</param>
-public sealed record ReadLatestParsimonyReportRequest(string FwDataPath, string ProductVersion);
-
 /// <summary>Records an advisory disposition over the exact evidence of a retained finding.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>
 /// <param name="ProductVersion">The Motif product version writing the store.</param>
@@ -141,15 +136,6 @@ public sealed record RetractReviewedNegativeRequest(
 /// <param name="NextStep">Builds the command that reads the page after this one from its cursor; the page is cut to fit the budget with that command in it.</param>
 public sealed record ListParsimonyMeasuresRequest(string FwDataPath, string ProductVersion, int? Limit = null, string? Cursor = null,
     string? Out = null, bool Force = false, [property: System.Text.Json.Serialization.JsonIgnore] Func<string, string>? NextStep = null);
-
-/// <summary>Selects a declared Parsimony evidence view.</summary>
-/// <param name="FwDataPath">The recorded project path.</param>
-/// <param name="ProductVersion">The Motif product version writing the store.</param>
-/// <param name="Query">The declared named Parsimony view and its filters.</param>
-internal sealed record ReadParsimonyViewRequest(
-    string FwDataPath,
-    string ProductVersion,
-    ParsimonyNamedViewRequest Query);
 
 /// <summary>Waits for a queued all-measures Parsimony job and reads the Report it stored for each measure.</summary>
 /// <param name="FwDataPath">The recorded project path.</param>

@@ -34,8 +34,6 @@ public static partial class RefusalCodes
     public const string ProjectTagTaken = "project.tag-taken";
     public const string ProjectTagUnavailable = "project.tag-unavailable";
     public const string ProjectUnloadable = "project.unloadable";
-    /// <summary>Waiting for the window's one project gate was cancelled before the command started.</summary>
-    public const string ProjectWaitCancelled = "project.wait-cancelled";
     /// <summary>A project-level refusal with no more specific code.</summary>
     public const string ProjectRefused = "project.refused";
     /// <summary>FieldWorks is saving the project, so the command was refused as busy.</summary>
@@ -82,7 +80,6 @@ public static partial class RefusalCatalog
         Spec(RefusalCodes.ProjectTagUnavailable, FailureReason.Refused,
             Command("project tag --set", Caller("project"))),
         Spec(RefusalCodes.ProjectUnloadable, FailureReason.Refused),
-        Spec(RefusalCodes.ProjectWaitCancelled, FailureReason.Cancelled),
         Spec(RefusalCodes.ProjectRefused, FailureReason.Refused),
         Spec(RefusalCodes.ProjectSaving, FailureReason.Busy),
         Spec(RefusalCodes.ProjectUnreadable, FailureReason.Refused),

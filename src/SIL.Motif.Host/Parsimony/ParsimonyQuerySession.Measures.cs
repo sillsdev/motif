@@ -98,159 +98,6 @@ public sealed partial class ParsimonyQuerySession
         return _allomorphsByGuid.GetValueOrDefault(guid);
     }
 
-    /// <summary>Reads one allomorph and its approved analyses through the connection-local view.</summary>
-    public ParsimonyAllomorphViewRow? ReadAllomorphContext(string guid)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(guid);
-        RequireSections("allomorphs", "environments");
-        AllomorphMeasureFact? fact = FindAllomorphForMeasure(guid);
-        if (fact is null)
-        {
-            using var command = NewCommand();
-            command.CommandText = """
-                SELECT a.guid, a.entry_guid, a.ordinal, a.morph_type, a.is_abstract
-                FROM facts.allomorph AS a WHERE a.guid=$guid;
-                """;
-            command.Parameters.AddWithValue("$guid", guid);
-            using var reader = command.ExecuteReader();
-            if (!reader.Read()) return null;
-            fact = new AllomorphMeasureFact(reader.GetString(0), reader.GetString(1), reader.GetInt32(2),
-                reader.GetString(3), reader.GetInt32(4) != 0,
-                new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal), []);
-        }
-        var witnesses = ReadApprovedWitnesses("m.morph_guid", guid);
-        var environments = ReadEnvironmentUse(guid);
-        return new ParsimonyAllomorphViewRow(fact.Guid, fact.EntryGuid, fact.Ordinal, fact.MorphType,
-            fact.IsAbstract, fact.Forms, environments, witnesses);
-    }
-
-    /// <summary>Reads one complete prohibition and its grouped-source availability.</summary>
-    public ParsimonyAdhocViewRow? ReadAdhocContext(string guid)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(guid);
-        var item = ReadAdhocProhibitions().FirstOrDefault(prohibition =>
-            StringComparer.Ordinal.Equals(prohibition.Guid, guid));
-        return item is null ? null : new ParsimonyAdhocViewRow(new ParsimonyAdhocProhibition(item.Guid,
-            item.Kind, item.Disabled, item.Adjacency, item.PrimaryGuid, item.PrimaryTargetKind,
-            item.Others.Select(target => new ParsimonyAdhocTarget(target.Guid, target.Kind)).ToArray(), item.Loaded),
-            GroupedAdhocFactsAvailable);
-    }
-
-    /// <summary>Reads one MSA and its authored categories, slots, and Approved witnesses.</summary>
-    public ParsimonyAffixViewRow? ReadAffixContext(string guid)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(guid);
-        RequireSections("entries", "msas", "templates", "allomorphs");
-        string? entryGuid = null;
-        string? msaKind = null;
-        using (var command = NewCommand())
-        {
-            command.CommandText = "SELECT entry_guid, kind FROM facts.msa WHERE msa_guid=$guid;";
-            command.Parameters.AddWithValue("$guid", guid);
-            using var reader = command.ExecuteReader();
-            if (reader.Read())
-            {
-                entryGuid = reader.GetString(0);
-                msaKind = reader.GetString(1);
-            }
-        }
-        if (entryGuid is null || msaKind is null) return null;
-        var categories = ReadStringColumn("SELECT category_guid FROM facts.msa_category WHERE msa_guid=$guid " +
-            "ORDER BY role, ordinal", guid);
-        var slots = ReadStringColumn("SELECT slot_guid FROM facts.msa_slot WHERE msa_guid=$guid ORDER BY role, ordinal", guid);
-        return new ParsimonyAffixViewRow(guid, entryGuid, msaKind, categories, slots,
-            ReadApprovedWitnesses("m.msa_guid", guid));
-    }
-
-    /// <summary>Reads one natural class with the fact tables that name its use and compiler state.</summary>
-    public ParsimonyNaturalClassViewRow? ReadNaturalClassContext(string guid)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(guid);
-        RequireSections("features", "patterns", "environments", "load_accounting");
-        string? kind = null;
-        string? name = null;
-        using (var command = NewCommand())
-        {
-            command.CommandText = "SELECT kind, name FROM facts.natural_class WHERE guid=$guid;";
-            command.Parameters.AddWithValue("$guid", guid);
-            using var reader = command.ExecuteReader();
-            if (reader.Read())
-            {
-                kind = reader.GetString(0);
-                name = reader.GetString(1);
-            }
-        }
-        if (kind is null || name is null) return null;
-        var members = ReadStringColumn("SELECT phoneme_guid FROM facts.natural_class_member " +
-            "WHERE natural_class_guid=$guid ORDER BY ordinal", guid);
-        var effective = ReadStringColumn("SELECT phoneme_guid FROM facts.natural_class_effective_member " +
-            "WHERE natural_class_guid=$guid AND phoneme_guid IS NOT NULL ORDER BY table_key, member_key", guid);
-        var environmentReferences = ScalarLong("SELECT COUNT(*) FROM facts.environment_natural_class " +
-            "WHERE natural_class_guid=$guid AND result='resolved'", guid);
-        var patternReferences = ScalarLong("""
-            SELECT COUNT(*) FROM facts.pattern_node AS n
-            JOIN facts.pattern_root AS r ON r.root_id=n.root_id
-            WHERE n.natural_class_guid=$guid AND r.source_kind='authored';
-            """, guid);
-        var load = ReadLoadState(guid);
-        return new ParsimonyNaturalClassViewRow(guid, kind, name, members, effective,
-            environmentReferences, patternReferences, load.Loaded, load.Disposition);
-    }
-
-    /// <summary>Reads templates with compiled prefixes in surface order and suffixes in declared order.</summary>
-    public IReadOnlyList<ParsimonyTemplateViewRow> ReadTemplateOrder(string? templateGuid, string? categoryGuid)
-    {
-        RequireSections("categories", "templates");
-        if ((templateGuid is null) == (categoryGuid is null))
-            throw new ArgumentException("Supply exactly one template GUID or category GUID.");
-        var rows = new List<ParsimonyTemplateViewRow>();
-        using var command = NewCommand();
-        command.CommandText = """
-            SELECT t.guid, t.category_guid, t.name, t.disabled,
-                   s.slot_guid, s.side, s.ordinal, s.compiled_order, a.optional
-            FROM facts.affix_template AS t
-            LEFT JOIN facts.template_slot AS s ON s.template_guid=t.guid
-            LEFT JOIN facts.affix_slot AS a ON a.guid=s.slot_guid
-            WHERE ($template IS NOT NULL AND t.guid=$template)
-               OR ($category IS NOT NULL AND t.category_guid=$category)
-            ORDER BY t.guid, CASE s.side WHEN 'prefix' THEN 0 ELSE 1 END,
-                     CASE WHEN s.compiled_order IS NULL THEN 1 ELSE 0 END,
-                     CASE WHEN s.side='prefix' THEN -s.compiled_order ELSE s.compiled_order END, s.ordinal;
-            """;
-        command.Parameters.AddWithValue("$template", (object?)templateGuid ?? DBNull.Value);
-        command.Parameters.AddWithValue("$category", (object?)categoryGuid ?? DBNull.Value);
-        using var reader = command.ExecuteReader();
-        string? currentGuid = null;
-        string? currentCategory = null;
-        string? currentName = null;
-        bool disabled = false;
-        List<ParsimonyTemplateSlot>? slots = null;
-        void Commit()
-        {
-            if (currentGuid is not null && currentCategory is not null && currentName is not null && slots is not null)
-                rows.Add(new ParsimonyTemplateViewRow(currentGuid, currentCategory, currentName, disabled,
-                    Array.AsReadOnly(slots.ToArray())));
-        }
-        while (reader.Read())
-        {
-            var guid = reader.GetString(0);
-            if (guid != currentGuid)
-            {
-                Commit();
-                currentGuid = guid;
-                currentCategory = reader.GetString(1);
-                currentName = reader.GetString(2);
-                disabled = reader.GetInt32(3) != 0;
-                slots = [];
-            }
-            if (!reader.IsDBNull(4))
-                slots!.Add(new ParsimonyTemplateSlot(reader.GetString(4), reader.GetString(5), reader.GetInt32(6),
-                    reader.IsDBNull(7) ? null : reader.GetInt32(7), !reader.IsDBNull(8) && reader.GetInt32(8) != 0));
-        }
-        Commit();
-        return Array.AsReadOnly(rows.ToArray());
-    }
-
     public IReadOnlyList<ParsimonyApprovedWitness> ReadApprovedWitnesses(string identityColumn, string guid)
     {
         if (identityColumn is not ("m.morph_guid" or "m.msa_guid"))
@@ -421,7 +268,7 @@ public sealed partial class ParsimonyQuerySession
     /// Returns <see langword="null"/> when the attached artifacts hold no readable description.
     /// </summary>
     public string? DescribeObject(string guid) =>
-        FactsKept ? _objectDescriptions.GetOrAdd(guid, key => ReadObjectDescription(key)) : null;
+        _objectDescriptions.GetOrAdd(guid, key => ReadObjectDescription(key));
 
     private string? ReadObjectDescription(string guid)
     {
@@ -487,7 +334,7 @@ public sealed partial class ParsimonyQuerySession
     }
 
     internal string? DescribeMsa(string guid) =>
-        FactsKept ? _msaDescriptions.GetOrAdd(guid, key => ReadMsaDescription(key)) : null;
+        _msaDescriptions.GetOrAdd(guid, key => ReadMsaDescription(key));
 
     private string? ReadMsaDescription(string guid)
     {

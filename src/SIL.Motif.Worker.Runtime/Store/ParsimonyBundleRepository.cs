@@ -163,7 +163,7 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
     public void Publish(ParsimonyBundleRecord bundle, ReportRecord report,
         CancellationToken cancellationToken = default, Action? beforeCommit = null, Action? afterCommit = null,
         bool requireCurrentBaseline = true, bool setCurrentBaseline = true,
-        IReadOnlyList<ReportRecord>? moreReports = null, IReadOnlyList<FrozenParsimonyView>? frozenViews = null,
+        IReadOnlyList<ReportRecord>? moreReports = null,
         QuerySnapshotStore.Stored? querySnapshot = null)
     {
         ArgumentNullException.ThrowIfNull(bundle);
@@ -223,24 +223,6 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
                 """;
             BindBundle(command, bundle);
             command.ExecuteNonQuery();
-        }
-        foreach (var frozen in frozenViews ?? [])
-        {
-            if (!StringComparer.Ordinal.Equals(frozen.BundleId, bundle.BundleId))
-                throw new ArgumentException("Every kept view must name the bundle being published.", nameof(frozenViews));
-            using var view = connection.CreateCommand();
-            view.Transaction = transaction;
-            view.CommandText = "INSERT INTO ParsimonyFrozenViews " +
-                "(BundleId, ViewCode, FilterDigest, ViewVersion, ItemsDigest, RowCount, ResultJson) " +
-                "VALUES ($bundle, $view, $filters, $version, $digest, $rows, $json);";
-            view.Parameters.AddWithValue("$bundle", frozen.BundleId);
-            view.Parameters.AddWithValue("$view", frozen.View);
-            view.Parameters.AddWithValue("$filters", frozen.FilterDigest);
-            view.Parameters.AddWithValue("$version", frozen.Version);
-            view.Parameters.AddWithValue("$digest", frozen.ItemsDigest);
-            view.Parameters.AddWithValue("$rows", frozen.RowCount);
-            view.Parameters.AddWithValue("$json", frozen.ResultJson);
-            view.ExecuteNonQuery();
         }
         foreach (var saved in new[] { report }.Concat(moreReports ?? []))
         {
@@ -333,24 +315,6 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         using (var reader = command.ExecuteReader())
             while (reader.Read()) ids.Add(reader.GetString(0));
         return [.. ids.Select(reports.Get).OfType<ReportRecord>()];
-    }
-
-    /// <summary>Finds the view kept for a bundle under one set of filters, or null when it was not kept.</summary>
-    public FrozenParsimonyView? FindFrozenView(string bundleId, string view, string filterDigest)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(bundleId);
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ViewVersion, ItemsDigest, RowCount, ResultJson FROM ParsimonyFrozenViews " +
-            "WHERE BundleId=$bundle AND ViewCode=$view AND FilterDigest=$filters;";
-        command.Parameters.AddWithValue("$bundle", bundleId);
-        command.Parameters.AddWithValue("$view", view);
-        command.Parameters.AddWithValue("$filters", filterDigest);
-        using var reader = command.ExecuteReader();
-        return reader.Read()
-            ? new FrozenParsimonyView(bundleId, view, filterDigest, reader.GetInt32(0), reader.GetString(1),
-                reader.GetInt32(2), reader.GetString(3))
-            : null;
     }
 
     /// <summary>
@@ -566,24 +530,6 @@ public class EvidenceArtifactRepository : IBaselinePinQuery
         reference.ExecuteNonQuery();
         transaction.Commit();
         return deleted;
-    }
-
-    /// <summary>Marks an unavailable bundle while retaining its frozen Report and provenance descriptor.</summary>
-    /// <remarks>
-    /// A busy fault is refused: a bundle another process holds open is intact and must stay available.
-    /// </remarks>
-    public void MarkUnavailable(string bundleId, ParsimonyBundleFault fault, string reason)
-    {
-        if (fault == ParsimonyBundleFault.Busy)
-            throw new ArgumentException("A busy bundle is not unavailable; release it and retry.", nameof(fault));
-        using var connection = _database.OpenConnection();
-        using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE ParsimonyBundles SET State=$state, UnavailableReason=$reason " +
-            "WHERE BundleId=$bundle AND State='available';";
-        command.Parameters.AddWithValue("$state", fault == ParsimonyBundleFault.Missing ? "missing" : "corrupt");
-        command.Parameters.AddWithValue("$reason", reason);
-        command.Parameters.AddWithValue("$bundle", bundleId);
-        command.ExecuteNonQuery();
     }
 
     /// <summary>

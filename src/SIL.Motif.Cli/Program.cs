@@ -1524,6 +1524,8 @@ try
             break;
 
         case "parsimony":
+            if (flags.GetValueOrDefault("out") is "true" or "")
+                return Usage("--out needs a file path.", asJson);
             if (flags.ContainsKey("rule-attempts"))
             {
                 if (positionals.Count != 0 || !flags.TryGetValue("project", out var attemptProject) ||
@@ -1710,7 +1712,7 @@ try
                     measureLimit = measureLimitNumber;
                 }
                 var measureNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-                result = RenderCommand(ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest(
+                result = RenderCommand(ParsimonyMeasuresCommand.Measures(new ListParsimonyMeasuresRequest(
                     measureProject, CliProductVersion(), measureLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
                     flags.ContainsKey("force"),
                     next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit)), actor));

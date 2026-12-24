@@ -142,7 +142,6 @@ public sealed class StoredRecordShapeCorpusTests
         new("ParserRefusals.RefusalJson", J<Refusal>(Plain)),
         new("ParsedAnalyses.MorphemeGuidsJson", J<List<string>>(Plain)),
         new("ParsimonyBundles.BaselineTokenJson", J<BaselineToken>(Web)),
-        new("ParsimonyFrozenViews.ResultJson", Named("FrozenParsimonyView+FrozenResult", Motif)),
         new("ProgressState.ExcludedJson", J<Dictionary<string, int>>(Motif)),
         new("ProgressState.SourceIdentityJson", Named("Baselines.ProgressSourceIdentity", Plain)),
         new("ProgressState.TotalsJson", Named("Worker.Baselines.ProgressCounts", Motif)),
@@ -193,6 +192,7 @@ public sealed class StoredRecordShapeCorpusTests
     // Columns kept as JSON that no one record type reads whole; each has a reason.
     private static readonly Dictionary<string, string> NotReadWhole = new()
     {
+        ["ParsimonyFrozenViews.ResultJson"] = "Nothing writes or reads this column any more.",
         ["ReviewReportEvents.FactsJson"] = "A mix of row kinds read only through json_extract.",
         ["query_objects.RowJson"] = "Read by the query snapshot's own row parser.",
         ["query_stems.RowJson"] = "Read by the query snapshot's own row parser.",

@@ -193,48 +193,6 @@ public sealed class ParsimonyDispositionQueryTests
         Assert.Null(history.BaselineBundleDigest);
     }
 
-    [Fact]
-    public void MissingArtifactQueryReturnsSavedDecisionWithoutClaimingMembership()
-    {
-        var keep = Disposition([], ParsimonyDispositionKind.Keep, "saved reason", evidence: FindingDigest);
-        var judgments = Projection([keep]);
-        var request = new ParsimonyNamedViewRequest("missing-bundle", "parsimony-suppressed",
-            new ParsimonyViewFilters());
-
-        var response = ParsimonyViewsQuery.ExecuteUnavailableEvidence(request, judgments);
-
-        var row = Assert.IsType<ParsimonySuppressionHistoryViewRow>(Assert.Single(response.Rows));
-        Assert.Equal("evidence-unavailable", row.State);
-        Assert.Equal("saved reason", row.Reason);
-        Assert.Equal(HumanJudgmentCodec.LogicalDigest(keep), row.ContentDigest);
-        Assert.Equal(ParsimonyMeasureStatus.Inconclusive, response.Status);
-        Assert.Null(response.SuppressedCount);
-        Assert.Contains("unavailable", response.Detail);
-    }
-
-    [Fact]
-    public void SavedDecisionViewsFilterExactSubjectAndSearchCaptions()
-    {
-        var judgment = Disposition([], ParsimonyDispositionKind.Keep, "saved reason", evidence: FindingDigest);
-        var disposition = Assert.IsType<DispositionJudgment>(judgment.Body) with
-        {
-            SubjectCaption = "the exact subject caption",
-            MeasureCaption = "the exact measure caption",
-        };
-        var judgments = Projection([judgment with { Body = disposition }]);
-        var subjectKey = HumanJudgmentCodec.SubjectKey(disposition.Subject);
-        var filtered = ParsimonyViewsQuery.ExecuteUnavailableEvidence(
-            new ParsimonyNamedViewRequest("missing-bundle", "parsimony-suppressed",
-                new ParsimonyViewFilters(SubjectKey: subjectKey)), judgments);
-        var searched = ParsimonyViewsQuery.ExecuteUnavailableEvidence(
-            new ParsimonyNamedViewRequest("missing-bundle", "parsimony-suppressed",
-                new ParsimonyViewFilters(Search: "exact measure caption")), judgments);
-
-        Assert.Equal(subjectKey, Assert.IsType<ParsimonySuppressionHistoryViewRow>(Assert.Single(filtered.Rows))
-            .SubjectKey);
-        Assert.Single(searched.Rows);
-    }
-
     private static ParsimonyDispositionProjection Query(IReadOnlyList<HumanJudgment> values,
         ParsimonyFinding? finding = null, bool reportAvailable = true)
     {

@@ -49,7 +49,7 @@ internal sealed class ParsimonyStages(Action<JobStageProgress> publish, int step
     private readonly object _gate = new();
 
     /// <summary>Steps of a fresh Baseline build that runs <paramref name="measures"/> measures.</summary>
-    public static int FreshSteps(int measures) => 7 + measures;
+    public static int FreshSteps(int measures) => 6 + measures;
 
     /// <summary>Steps of a Report written onto an existing bundle that runs <paramref name="measures"/> measures.</summary>
     public static int ReuseSteps(int measures) => 2;
@@ -103,7 +103,7 @@ internal sealed record EvidenceBundleBuild(string BundleId, BaselineToken Token,
 /// <param name="MoreReports">The Reports for the measures after the first, when the build ran several.</param>
 internal sealed record PreparedEvidenceBundle(ParsimonyBundleRecord Bundle, ReportRecord Report,
     ParsimonyReportResponse Response, RenderedReport Rendered, string StagingDirectory, string FinalDirectory,
-    IReadOnlyList<ReportRecord>? MoreReports = null, IReadOnlyList<FrozenParsimonyView>? FrozenViews = null);
+    IReadOnlyList<ReportRecord>? MoreReports = null);
 
 /// <summary>The stored Reports of an existing Baseline bundle, reused instead of building a new one.</summary>
 /// <param name="ReportIds">One Report id per measure, in the order the measures were requested.</param>
@@ -239,7 +239,7 @@ internal sealed class EvidenceBundlePipeline
         stages?.Enter("validate");
         _checks.FactsIntegrity(build.FactsPath);
         var measures = Render(inputs, build.FactsPath, stagedEvidence, build.Assessments, build.MeasureIds,
-            build.AssessmentIds, build.IncludeDispositionProjection, stages, cancellation, out var frozen);
+            build.AssessmentIds, build.IncludeDispositionProjection, stages, cancellation);
         // Nothing after the render needs the facts (ADR 0022).
         _checks.BeforeFactsDiscard?.Invoke(build.FactsPath, staging);
         DiscardFacts(build.FactsPath);
@@ -251,7 +251,7 @@ internal sealed class EvidenceBundlePipeline
             build.MaterialKey, "available", null, build.BaselineRootDirectory, build.InputKind,
             build.CandidateIdentity);
         return new PreparedEvidenceBundle(bundle, first.Record, first.Response, first.Rendered, staging, final,
-            [.. measures.Skip(1).Select(item => item.Record)], frozen);
+            [.. measures.Skip(1).Select(item => item.Record)]);
     }
 
     /// <summary>
@@ -352,7 +352,7 @@ internal sealed class EvidenceBundlePipeline
     private IReadOnlyList<RenderedMeasure> Render(ParsimonyReportInputs inputs, string factsPath,
         string evidencePath, IReadOnlyList<ReportableAssessment> assessments, IReadOnlyList<string> measureIds,
         IReadOnlyList<string> assessmentIds, bool includeDispositionProjection, ParsimonyStages? stages,
-        CancellationToken cancellation, out IReadOnlyList<FrozenParsimonyView> frozen)
+        CancellationToken cancellation)
     {
         // One session verifies the files and serves the join-quality read and every measure of the render.
         var produced = new List<(string MeasureId, RenderedReport Rendered)>();
@@ -368,10 +368,6 @@ internal sealed class EvidenceBundlePipeline
                 var reportInput = ReportInput.FromParsimonyFiles(inputs, factsPath, evidencePath, assessments, measureId);
                 produced.Add((measureId, producer.Produce(reportInput, session, cancellation)));
             }
-            // Keep the views findings point to now, while the facts can still be read (ADR 0022).
-            stages?.Enter("freeze");
-            frozen = ParsimonyViewsQuery.Freeze(session, produced.SelectMany(item =>
-                item.Rendered.ParsimonyFindings ?? []));
         }
         stages?.Enter("render");
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);

@@ -31,8 +31,6 @@ public sealed class RefusalDefaultReasonTests
         ["operation.invalid-dependency"] = ("InvalidArgument+Refused", PerSite),
         ["operation.invalid-id"] = ("InvalidArgument+Refused", PerSite),
         ["parsimony.invalid-assessment"] = ("InvalidArgument+Refused", PerSite),
-        ["parsimony.report-bundle-mismatch"] = ("Refused+StoreInconsistent", PerSite),
-        ["parsimony.report-not-found"] = ("NotFound+Refused", PerSite),
         ["parsimony.result-invalid"] = ("Refused+StoreInconsistent", PerSite),
         ["project.not-found"] = ("InvalidArgument+NotFound", PerSite),
         ["project.store-io"] = ("Busy+Refused", "Busy when SQLite reports the storage unavailable, Refused when Motif cannot delete its file"),
