@@ -704,8 +704,14 @@ internal sealed class TrialJobHandler
                 cancellationToken.ThrowIfCancellationRequested();
                 var finishStarted = Stopwatch.GetTimestamp();
                 review?.FreezeReadings();
-                var afterGrammarDigest = assessor is PanGlossAssessor &&
+                var expectedParserBytes = groups.SelectMany(group => group.Records)
+                    .FirstOrDefault(record => record.Invocation is not null)?.Invocation?.ExecutableBytesSha256;
+                var parserDigestBefore = assessor is PanGlossAssessor &&
+                    expectedParserBytes is not null &&
                     File.Exists(candidate.GrammarPath) && File.Exists(_parserPath)
+                    ? BatchInvocationEvidence.DigestFile(_parserPath) : null;
+                var afterGrammarDigest = parserDigestBefore is not null &&
+                    string.Equals(parserDigestBefore, expectedParserBytes, StringComparison.Ordinal)
                     ? await PanGlossGrammarDigest.ReadAsync(_parserPath, candidate.GrammarPath,
                         "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
                     : null;
@@ -718,7 +724,8 @@ internal sealed class TrialJobHandler
                     var part = group.Records.Select(record =>
                     {
                         var updated = record;
-                        if (afterGrammarDigest is not null && updated.Invocation is { } afterInvocation)
+                        if (afterGrammarDigest is not null && updated.Invocation is { } afterInvocation &&
+                            string.Equals(parserDigestBefore, afterInvocation.ExecutableBytesSha256, StringComparison.Ordinal))
                             updated = updated with
                             {
                                 Material = updated.RequireWordMaterial() with

@@ -282,6 +282,7 @@ public sealed class ApplyProposalTests(
 
     [Theory]
     [InlineData("grammar")]
+    [InlineData("malformed-digest")]
     [InlineData("parser")]
     [InlineData("unretained-no-digest")]
     [InlineData("intent")]
@@ -312,6 +313,26 @@ public sealed class ApplyProposalTests(
                     AnalysesPath = null, AnalysesSha256 = null,
                     ImportedSnapshotPath = null, ImportedSnapshotSha256 = null,
                     GrammarDigest = "sha256:" + new string('d', 64),
+                    GrammarDigestSemantics = SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.GrammarDigestSemantics,
+                });
+                cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
+                cmd.Parameters.AddWithValue("$json", updatedEvidence);
+                cmd.Parameters.AddWithValue("$id", candidate.Invocation!.InvocationId);
+                cmd.ExecuteNonQuery();
+            }
+            else if (reason == "malformed-digest")
+            {
+                var altDir = Path.Combine(Path.GetDirectoryName(path)!, "empty-digest-parser-" + Guid.NewGuid().ToString("N"));
+                parserPath = FakeParser.Copy(altDir);
+                FakeParser.WriteGrammarDigest(parserPath, "");
+                var updatedEvidence = JsonSerializer.Serialize(candidate.Invocation! with
+                {
+                    ExecutableBytesSha256 = SIL.Motif.Host.PanGloss.BatchInvocationEvidence.DigestFile(parserPath),
+                    ExecutableVersion = FakeParser.ReadVersion(parserPath),
+                    SourcePath = null, WordsPath = null, TsvPath = null, StandardErrorPath = null,
+                    AnalysesPath = null, AnalysesSha256 = null,
+                    ImportedSnapshotPath = null, ImportedSnapshotSha256 = null,
+                    GrammarDigest = "",
                     GrammarDigestSemantics = SIL.Motif.Host.PanGloss.PanGlossInterfaceVersions.GrammarDigestSemantics,
                 });
                 cmd.CommandText = "UPDATE AssessmentInvocations SET EvidenceJson = $json WHERE InvocationId = $id;";
