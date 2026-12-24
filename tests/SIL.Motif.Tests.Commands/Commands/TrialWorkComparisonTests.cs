@@ -38,7 +38,10 @@ public sealed class TrialWorkComparisonTests
         Assert.Null(unknown.BaselineTimeMs);
         var timing = SIL.Motif.Commands.Queries.TimingAggregation.SummarizeWords(after);
         Assert.Null(timing.TotalWordTimeMs);
-        Assert.Equal("b", Assert.Single(timing.SlowestWords).Word);
+        Assert.Null(timing.SlowestWords);
+        Assert.Null(timing.MedianMs);
+        Assert.Null(timing.Percentile95Ms);
+        Assert.Null(timing.MeasuredWordCount);
     }
 
     [Fact]

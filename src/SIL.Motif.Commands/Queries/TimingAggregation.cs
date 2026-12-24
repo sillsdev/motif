@@ -7,7 +7,10 @@ namespace SIL.Motif.Commands.Queries;
 /// <summary>Pure summaries of the per-word parse time and parser work an Assessment stored.</summary>
 public static class TimingAggregation
 {
-    /// <summary>Builds median, nearest-rank 95th percentile, and the requested slowest words.</summary>
+    /// <summary>
+    /// Builds median, nearest-rank 95th percentile, and the requested slowest words. Every time figure is null when a
+    /// word's time was not kept.
+    /// </summary>
     public static OverviewTiming SummarizeWords(IEnumerable<AssessedWord> words, int top = 3)
     {
         ArgumentNullException.ThrowIfNull(words);
@@ -28,10 +31,12 @@ public static class TimingAggregation
         var slowest = SelectSlowestWords(materialized, top)
             .Select(word => new SlowWordTiming(word.Word, WordTimeMs(word)!.Value) { ParserWork = WorkOf(word) }).ToArray();
         var parserWorkLimited = materialized.Count(word => ParseEnding.Of(word.Outcome, word.Morphology).HitWorkLimit);
-        return new OverviewTiming(median, percentile95, slowest, parserWorkLimited)
+        var partial = materialized.Any(word => word.TimeNotKept);
+        return new OverviewTiming(partial ? null : median, partial ? null : percentile95, partial ? null : slowest,
+            parserWorkLimited)
         {
-            MeasuredWordCount = durations.Length,
-            TotalWordTimeMs = materialized.Any(word => word.TimeNotKept) ? null : durations.Sum(),
+            MeasuredWordCount = partial ? null : durations.Length,
+            TotalWordTimeMs = partial ? null : durations.Sum(),
             Work = SummarizeWork(materialized.Select(WorkOf)),
         };
     }
