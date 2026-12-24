@@ -19,6 +19,8 @@ public sealed class RepeatedFlagTests : IDisposable
     [InlineData("--blocked-by BI-1,BI-2", "backlog", "add", "--project", "p.fwdata", "--title", "t", "--blocked-by", "BI-1", "--blocked-by", "BI-2")]
     [InlineData("--add-words a,b", "selection", "set-default", "--project", "p.fwdata", "--name", "n", "--add-words", "a", "--add-words", "b")]
     [InlineData("--group form,readings", "query", "words", "--project", "p.fwdata", "--group", "form", "--group", "readings")]
+    [InlineData("--pick a,b", "guide", "list", "--project", "p.fwdata", "--pick", "a", "--pick", "b")]
+    [InlineData("--in corpus:a.txt,b.txt", "query", "words", "--in", "corpus:a.txt", "--in", "corpus:b.txt")]
     public void ARepeatedListFlagIsToldTheCommaForm(string commaForm, params string[] argv)
     {
         var message = Refusal(argv);
