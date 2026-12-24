@@ -24,6 +24,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="SIL.Motif.Tests.Contract" />
     <InternalsVisibleTo Include="SIL.Motif.Tests.Worker" />
+    <InternalsVisibleTo Include="SIL.Motif.Worker.Runtime" />
   </ItemGroup>
 
   <ItemGroup>

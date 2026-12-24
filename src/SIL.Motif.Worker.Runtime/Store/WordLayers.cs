@@ -592,6 +592,7 @@ internal static class WordLayers
         private readonly Dictionary<long, string> _morphJson = [];
         private readonly Dictionary<long, Morph> _morphs = [];
         private readonly Dictionary<long, Judgement> _judgements = [];
+        private readonly HashSet<long> _checked = [];
 
         private Morph MorphAt(long id)
         {
@@ -612,7 +613,7 @@ internal static class WordLayers
                 list.Select(row => row.JudgementId).Where(id => !_judgements.ContainsKey(id))))
                 _judgements[id] = Deserialize<Judgement>(json, ParseMorphEvidence.JsonOptions);
             // Kept for one batch only: most readings belong to one word.
-            var signatures = new Dictionary<string, ReadingSignature>(StringComparer.Ordinal);
+            var signatures = new Dictionary<string, Lazy<ReadingSignature>>(StringComparer.Ordinal);
 
             ParseAnalysis Analysis(Reading reading)
             {
@@ -620,20 +621,29 @@ internal static class WordLayers
                     return Deserialize<ParseAnalysis>(Stored(_morphJson, reading.MorphIds[0]),
                         ParseMorphEvidence.StoredJsonOptions);
                 var morphs = reading.MorphIds.Select(MorphAt).ToArray();
-                ReadingSignature? signature = null;
-                if ((reading.Flags & WithSignature) != 0)
+                var analysis = new ParseAnalysis([.. morphs.Select(morph => morph.Parse)])
                 {
-                    var key = string.Join(',', reading.MorphIds);
-                    if (!signatures.TryGetValue(key, out signature))
-                        signatures[key] = signature = new ReadingSignature([.. morphs.Select(morph => morph.Signature!)]);
-                }
-
-                return new ParseAnalysis([.. morphs.Select(morph => morph.Parse)])
-                {
-                    Signature = signature,
                     MorphemeAcceptance = (reading.Flags & WithAcceptance) == 0 ? null
                         : [.. morphs.Select(morph => morph.Acceptance!.Value)],
                 };
+                return (reading.Flags & WithSignature) == 0
+                    ? analysis : analysis with { SignatureOnDemand = SignatureFor(reading.MorphIds, morphs) };
+            }
+
+            // A stored morpheme the identity would refuse stops the read here, whether or not anyone asks for it.
+            Lazy<ReadingSignature> SignatureFor(long[] morphIds, Morph[] morphs)
+            {
+                var key = string.Join(',', morphIds);
+                if (signatures.TryGetValue(key, out var signature)) return signature;
+                for (var i = 0; i < morphIds.Length; i++)
+                    if (!_checked.Contains(morphIds[i]))
+                    {
+                        ReadingSignature.Check(morphs[i].Signature);
+                        _checked.Add(morphIds[i]);
+                    }
+
+                var facts = morphs.Select(morph => morph.Signature!).ToImmutableArray();
+                return signatures[key] = new Lazy<ReadingSignature>(() => new ReadingSignature(facts));
             }
 
             var words = new List<AssessedWord>(list.Count);

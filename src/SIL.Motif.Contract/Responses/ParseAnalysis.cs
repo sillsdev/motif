@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
 using SIL.Motif.Contract.HandAnalysis;
@@ -10,13 +11,36 @@ public sealed record ParseMorph(string? Form, string? Msa, string? InflType, str
 /// <summary>The ordered morph bundles of one parser reading.</summary>
 public sealed record ParseAnalysis(IReadOnlyList<ParseMorph> Morphs)
 {
+    private readonly ReadingSignature? _signature;
+    private readonly Lazy<ReadingSignature>? _onDemand;
+
     /// <summary>The canonical Reading identity frozen against the measured project, when captured.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public ReadingSignature? Signature { get; init; }
+    public ReadingSignature? Signature
+    {
+        get => _onDemand is null ? _signature : _onDemand.Value;
+        init => (_signature, _onDemand) = (value, null);
+    }
+
+    // The store reader has already checked the morphemes, so building later cannot refuse them.
+    internal Lazy<ReadingSignature> SignatureOnDemand
+    {
+        init => (_signature, _onDemand) = (null, value);
+    }
+
+    internal bool SignatureAwaitsFirstRead => _onDemand is { IsValueCreated: false };
 
     /// <summary>Lexicon evidence for each ordered morpheme, when inspected against the measured project.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ReadingAcceptance>? MorphemeAcceptance { get; init; }
+
+    /// <summary>Compares the morphs, the Signature's value and the evidence list.</summary>
+    public bool Equals(ParseAnalysis? other) => ReferenceEquals(this, other) || other is not null &&
+        object.Equals(Morphs, other.Morphs) && object.Equals(Signature, other.Signature) &&
+        object.Equals(MorphemeAcceptance, other.MorphemeAcceptance);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => HashCode.Combine(Morphs, Signature, MorphemeAcceptance);
 }
 
 /// <summary>Whether a parser observation has an identified lexicon Reading.</summary>

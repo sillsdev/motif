@@ -120,6 +120,44 @@ public sealed class WordLayersTests : IDisposable
     }
 
     [Fact]
+    public void AStoredReadingBuildsItsSignatureOnlyWhenItIsFirstRead()
+    {
+        var signature = Signed(1, 2);
+        var layer = Write(null, new AssessedWord("word", "analysed", [])
+        {
+            Morphology = Evidence("word") with { Analyses = [Reading(signature, ReadingAcceptance.LexiconBacked)] },
+        });
+
+        using var connection = Open();
+        var read = Assert.Single(Assert.Single(WordLayers.Read(connection, null, layer)).Morphology!.Analyses);
+
+        Assert.True(read.SignatureAwaitsFirstRead);
+        Assert.Equal(signature, read.Signature);
+        Assert.Equal(signature.Id, read.Signature!.Id);
+        Assert.False(read.SignatureAwaitsFirstRead);
+    }
+
+    [Fact]
+    public void AStoredMorphemeTheSignatureRefusesStopsTheReadBeforeAnyoneAsksForTheSignature()
+    {
+        var layer = Write(null, new AssessedWord("word", "analysed", [])
+        {
+            Morphology = Evidence("word") with { Analyses = [Reading(Signed(1), ReadingAcceptance.LexiconBacked)] },
+        });
+        using var connection = Open();
+        using (var damage = connection.CreateCommand())
+        {
+            damage.CommandText = "UPDATE Morphs SET MorphJson = replace(MorphJson, $stored, 'not-an-id');";
+            damage.Parameters.AddWithValue("$stored", Id(1001));
+            Assert.Equal(1, damage.ExecuteNonQuery());
+        }
+
+        var refusal = Assert.Throws<ArgumentException>(() => WordLayers.Read(connection, null, layer));
+
+        Assert.Contains("canonical ID", refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void JudgementsAreReadBackWithTheirMissedReadings()
     {
         var missed = new ParserReading([new ParserReadingMorph("-a", "PL", "v", null, false, null)])

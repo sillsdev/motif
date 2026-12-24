@@ -38,6 +38,14 @@ public sealed record ReadingSignature
         Id = IntentDigest.Sha256Of(canonicalBytes);
     }
 
+    // Every refusal of the constructor, for a reader that builds the identity only when asked.
+    internal static void Check(ReadingMorpheme? morpheme)
+    {
+        if (morpheme is null)
+            throw new ArgumentException("An initialized collection with non-null elements is required.", "morphemes");
+        _ = NormalizeMorpheme(morpheme);
+    }
+
     public ImmutableArray<ReadingMorpheme> Morphemes { get; }
 
     public string? EntryId => head?.EntryId;
