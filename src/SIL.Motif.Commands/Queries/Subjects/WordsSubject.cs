@@ -481,10 +481,9 @@ internal static class WordsSubject
         var wantsParseState = WordsAnswer.Names(text, CorpusFormsQuery.ParseStateColumn) || group.Contains(CorpusFormsQuery.ParseStateColumn);
         if (wantsParseState && !HasSourceParseState(response, group))
             missing.Add(CorpusFormsQuery.ParseStateColumn);
-        if (WordsAnswer.Names(text, "twin.parse.state"))
-            missing.Add("twin.parse.state");
-        if (WordsAnswer.Names(text, "twin.readings"))
-            missing.Add("twin.readings");
+        foreach (var column in SubjectEngine.SplitList(text).Concat(group))
+            if (TwinSet.NeedsParse(column) && !missing.Contains(column, StringComparer.Ordinal))
+                missing.Add(column);
         if (missing.Count == 0) return null;
         var verb = missing.Count == 1 ? "needs" : "need";
         return $"{string.Join(", ", missing)} {verb} a grammar state: add --at baseline or --at <proposalId> (values are null without --at).";

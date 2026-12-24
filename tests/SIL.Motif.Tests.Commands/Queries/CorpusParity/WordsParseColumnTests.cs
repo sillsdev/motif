@@ -204,4 +204,55 @@ public sealed class WordsParseColumnTests
         Assert.Contains("readings", warning, StringComparison.Ordinal);
         Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void SelectingTwinParseStateWithoutAtWarns()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,twin.parse.state") with { At = null, Where = "form ~ \"(.*)i$\"", Twin = ["$1a"] };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("twin.parse.state", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectingNumberedTwinReadingsWithoutAtWarns()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,twin1.readings,twin2.parse.state") with { At = null, Where = "form ~ \"(.*)i$\"", Twin = ["$1a", "$1u"] };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("twin1.readings", warning, StringComparison.Ordinal);
+        Assert.Contains("twin2.parse.state", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GroupingByParseStateWithoutAtDoesNotWarnWhenTheSourceCarriesParseState()
+    {
+        using var fixture = new CorpusParityFixture();
+        var list = Path.Combine(fixture.Folder, "with-state-group.tsv");
+        File.WriteAllText(list, "form\ttokens\tparse.state\nsolo\t3\tparsed\n");
+        var request = Request(fixture, "") with { At = null, Group = "parse.state", Select = null, In = "file:" + list };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(outcome.Value!["warnings"]);
+    }
+
+    [Fact]
+    public void SelectingReadingsAndParseStateWithoutAtNamesOnlyReadingsWhenSourceCarriesParseState()
+    {
+        using var fixture = new CorpusParityFixture();
+        var list = Path.Combine(fixture.Folder, "with-state-mixed.tsv");
+        File.WriteAllText(list, "form\ttokens\tparse.state\nsolo\t3\tparsed\n");
+        var request = Request(fixture, "form,readings,parse.state") with { At = null, In = "file:" + list };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("readings", warning, StringComparison.Ordinal);
+        Assert.DoesNotContain("parse.state", warning, StringComparison.Ordinal);
+    }
 }
