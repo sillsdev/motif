@@ -138,7 +138,7 @@ public static class ReadSubjects
         Text("disabled", "true when the compound rule or ad hoc prohibition is switched off, false when it is on; null for any other object."),
         Text("stratum", "A compound rule's stratum, when it names one."),
         Text("inflect-before-compounding", "true when the compound rule lets its non-head take a non-final inflectional template before compounding (FieldWorks LT-22721), false when it does not; null for any other object. Recorded in the project's parser settings and off by default; with it on, parsing the grammar takes longer and a screen answers undecided for it."),
-        Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded as inflect-before-compounding is; it costs clearly more parsing time."),
+        Text("derive-before-compounding", "true when the compound rule lets its non-head take derivational affixes before compounding (sillsdev/machine#676), false when it does not; null for any other object. Recorded and costing as inflect-before-compounding is."),
         Many("guide", "The Guide sections whose Discussion links this object or an object that owns it, each {id, number, title}; test with is a section id or section number, and exists. Read from the Guide of the state read."),
         Preset("link", "The silfw: link that opens the object in FieldWorks, at its nearest owner a tool lists; null when no tool lists it, or when the read has no project name.", SubjectColumnKind.Text),
         Preset("detail", "The full grammar item of the object, with its kind-specific fields.", SubjectColumnKind.Text),
