@@ -246,14 +246,13 @@ public sealed class ParsimonyCandidateEvidenceBuilder
                     _artifacts.Publish(before.Bundle, before.Report, cancellationToken,
                         () => _publisher.BeforeStoreCommit(before.FinalDirectory),
                         () => _publisher.AfterStoreCommit(before.FinalDirectory),
-                        requireCurrentBaseline: false, setCurrentBaseline: false, moreReports: before.MoreReports,
-                        frozenViews: before.FrozenViews);
+                        requireCurrentBaseline: false, setCurrentBaseline: false, moreReports: before.MoreReports);
                     beforeFinal = null;
                 }
                 _artifacts.Publish(after.Bundle, after.Report, cancellationToken,
                     () => _publisher.BeforeStoreCommit(after.FinalDirectory),
                     () => _publisher.AfterStoreCommit(after.FinalDirectory), moreReports: after.MoreReports,
-                    frozenViews: after.FrozenViews, querySnapshot: querySnapshot);
+                    querySnapshot: querySnapshot);
                 afterFinal = null;
             });
             _ = _retention.Clean(_projectKey);

@@ -203,15 +203,13 @@ public static class MeasureCatalog
             .ToArray());
     }
 
-    // A typo in a capability, view or query id fails the first use of the catalog instead of shipping.
+    // A typo in a capability or query id fails the first use of the catalog instead of shipping.
     private static void Validate(IReadOnlyList<MeasureDefinition> definitions)
     {
         foreach (var measure in definitions)
         {
             foreach (var capability in measure.RequiredCapabilities.Where(name => !ParsimonyCapabilities.All.Contains(name)))
                 throw new InvalidOperationException($"Measure '{measure.Id}' requires unknown capability '{capability}'.");
-            foreach (var view in measure.EvidenceViews.Where(name => ParsimonyViewCatalog.Find(name) is null))
-                throw new InvalidOperationException($"Measure '{measure.Id}' names unknown evidence view '{view}'.");
             if (measure.QueryId is { } queryId && !ParsimonyQueryIds.All.Contains(queryId))
                 throw new InvalidOperationException($"Measure '{measure.Id}' names unknown query id '{queryId}'.");
         }

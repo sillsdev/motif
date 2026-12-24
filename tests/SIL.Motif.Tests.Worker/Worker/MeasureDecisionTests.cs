@@ -564,47 +564,6 @@ public sealed class MeasureDecisionTests
     }
 
     [Fact]
-    public void AnEnvironmentRowCapsEveryListAndCountsWhatItLeftOut()
-    {
-        var row = Assert.IsType<ParsimonyEnvironmentExcessViewRow>(
-            ParsimonyViewsQuery.EnvironmentRow(WideEnvironmentSite(300), capped: true));
-
-        Assert.Equal(ParsimonyViewLimits.ListCap, row.Licensed.Count);
-        Assert.Equal(ParsimonyViewLimits.ListCap, row.LicensedExtras.Count);
-        Assert.Equal(ParsimonyViewLimits.ListCap, row.Witnesses.Count);
-        Assert.Equal("P000", row.Licensed[0]);
-        Assert.Equal(300, row.Totals["universe"]);
-        Assert.Equal(300, row.Totals["licensed"]);
-        Assert.Equal(299, row.Totals["licensedExtras"]);
-        Assert.Equal(300, row.Totals["intersectionExtension"]);
-        Assert.Single(row.Observed);
-        Assert.Equal(1, row.Totals["observed"]);
-        Assert.Equal(0, row.Totals["missingObserved"]);
-    }
-
-    [Fact]
-    public void AnEnvironmentRowReadForOneObjectListsEveryNameAndStillCountsThem()
-    {
-        var row = Assert.IsType<ParsimonyEnvironmentExcessViewRow>(
-            ParsimonyViewsQuery.EnvironmentRow(WideEnvironmentSite(300), capped: false));
-
-        Assert.Equal(299, row.LicensedExtras.Count);
-        Assert.Equal(299, row.Totals["licensedExtras"]);
-        Assert.Equal(300, row.Witnesses.Count);
-        Assert.Equal(300, row.Totals["universe"]);
-    }
-
-    [Fact]
-    public void ARowStaysSmallWhateverTheGrammarSize()
-    {
-        var small = System.Text.Json.JsonSerializer.Serialize(ParsimonyViewsQuery.EnvironmentRow(WideEnvironmentSite(80), capped: true));
-        var large = System.Text.Json.JsonSerializer.Serialize(ParsimonyViewsQuery.EnvironmentRow(WideEnvironmentSite(4000), capped: true));
-
-        Assert.True(large.Length < small.Length * 1.2, $"{small.Length} became {large.Length}");
-        JsonAssert.LacksMemberOfKind(large, "universe", System.Text.Json.JsonValueKind.Array);
-    }
-
-    [Fact]
     public void ALimitLineNamesTheFirstContextsThenCountsTheRest()
     {
         var site = WideEnvironmentSite(300);

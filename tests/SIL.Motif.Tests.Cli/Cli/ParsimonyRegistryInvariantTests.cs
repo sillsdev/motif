@@ -38,34 +38,10 @@ public sealed class ParsimonyRegistryInvariantTests
     }
 
     [Fact]
-    public void EveryEvidenceViewAMeasureNamesExistsInTheViewCatalogAndTheViewsQuery()
-    {
-        var catalogViews = ParsimonyViewCatalog.All.Select(view => view.Code).ToHashSet(StringComparer.Ordinal);
-
-        Assert.All(MeasureCatalog.All, measure => Assert.All(measure.EvidenceViews, view =>
-        {
-            Assert.True(catalogViews.Contains(view), $"{measure.Id} names view '{view}' absent from the catalog");
-            Assert.True(ParsimonyViewsQuery.ImplementedViews.Contains(view),
-                $"{measure.Id} names view '{view}' the views query cannot run");
-        }));
-    }
-
-    [Fact]
-    public void TheViewCatalogTheClosedCodesAndTheViewsQueryNameTheSameViews()
-    {
-        var catalogViews = ParsimonyViewCatalog.All.Select(view => view.Code).Order(StringComparer.Ordinal);
-
-        Assert.Equal(catalogViews, ParsimonyViews.All.Order(StringComparer.Ordinal));
-        Assert.Equal(catalogViews, ParsimonyViewsQuery.ImplementedViews.Order(StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void EveryCapabilityAMeasureOrViewRequiresIsAClosedName()
+    public void EveryCapabilityAMeasureRequiresIsAClosedName()
     {
         Assert.All(MeasureCatalog.All, measure =>
             Assert.All(measure.RequiredCapabilities, name => Assert.Contains(name, ParsimonyCapabilities.All)));
-        Assert.All(ParsimonyViewCatalog.All, view =>
-            Assert.All(view.RequiredCapabilities, name => Assert.Contains(name, ParsimonyCapabilities.All)));
     }
 
     [Fact]

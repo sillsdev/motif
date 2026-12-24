@@ -211,69 +211,7 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
         Assert.Contains("job:job/1", _artifacts.GetPinReasons(build.Bundle.BundleId));
         Assert.False(_artifacts.TryMarkDeleting(build.Bundle.BundleId, _clock.GetUtcNow()));
 
-        File.Delete(build.Bundle.EvidencePath);
-        _artifacts.MarkUnavailable(build.Bundle.BundleId, ParsimonyBundleFault.Missing, "the evidence file is missing");
-        Assert.Throws<InvalidDataException>(() => _artifacts.AcquireReaderLease(build.Bundle.BundleId, "late-reader"));
         Assert.Equal("stored report", new ReportRepository(_database).Get(build.Report.ReportId)!.RenderedText);
-    }
-
-    [Fact]
-    public void BusyFaultIsRefusedByTheRepositoryAndLeavesTheBundleAvailable()
-    {
-        var build = Publish("busy-refused");
-
-        Assert.Throws<ArgumentException>(() => _artifacts.MarkUnavailable(build.Bundle.BundleId,
-            ParsimonyBundleFault.Busy, "held open by another process"));
-        Assert.Equal("available", _artifacts.Get(build.Bundle.BundleId)!.State);
-    }
-
-    [Fact]
-    public void AnAbsentBundlePathIsMissingWhateverExceptionSurfaced()
-    {
-        var absent = new[] { Path.Combine(_root, "absent", "grammar-facts.sqlite") };
-
-        Assert.Equal(ParsimonyBundleFault.Missing, ParsimonyBundleFaults.Classify(new IOException("sharing"), absent));
-        Assert.Equal(ParsimonyBundleFault.Missing,
-            ParsimonyBundleFaults.Classify(new InvalidDataException("digest"), absent));
-        Assert.Equal(ParsimonyBundleFault.Missing,
-            ParsimonyBundleFaults.Classify(new FileNotFoundException("gone"), absent));
-    }
-
-    [Fact]
-    public void ADigestOrIdentityMismatchAndSqliteCorruptionAreCorrupt()
-    {
-        var present = PresentFile();
-
-        Assert.Equal(ParsimonyBundleFault.Corrupt, ParsimonyBundleFaults.Classify(new InvalidDataException("digest"), present));
-        Assert.Equal(ParsimonyBundleFault.Corrupt,
-            ParsimonyBundleFaults.Classify(new SqliteException("corrupt", 11), present));
-        Assert.Equal(ParsimonyBundleFault.Corrupt,
-            ParsimonyBundleFaults.Classify(new SqliteException("not a database", 26), present));
-    }
-
-    [Fact]
-    public void AnIOErrorOrASqliteLockOnAPresentFileIsBusy()
-    {
-        var present = PresentFile();
-
-        Assert.Equal(ParsimonyBundleFault.Busy, ParsimonyBundleFaults.Classify(new IOException("sharing"), present));
-        foreach (var code in new[] { 5, 6, 10, 14 })
-        {
-            Assert.Equal(ParsimonyBundleFault.Busy,
-                ParsimonyBundleFaults.Classify(new SqliteException("locked", code), present));
-        }
-        Assert.Equal(ParsimonyBundleFault.Busy,
-            ParsimonyBundleFaults.Classify(new UnauthorizedAccessException("delete pending"), present));
-    }
-
-    [Fact]
-    public void AnUnexpectedExceptionTypeIsUnclassifiedAndMarksNothing()
-    {
-        var present = PresentFile();
-
-        Assert.Null(ParsimonyBundleFaults.Classify(new NotSupportedException("unexpected"), present));
-        Assert.Null(ParsimonyBundleFaults.Classify(new InvalidOperationException("unexpected"), present));
-        Assert.Null(ParsimonyBundleFaults.Classify(new SqliteException("other", 1), present));
     }
 
     [Fact]
@@ -289,41 +227,6 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
             ParsimonyQuerySession.Sha256Hex(stream));
         Assert.True(stream.LargestRead <= 64 * 1024, $"One read asked for {stream.LargestRead} bytes.");
     }
-
-    [Fact]
-    public void AChangedEvidenceFileIsRefusedAtOpenAndClassifiedCorrupt()
-    {
-        var build = Publish("changed-evidence");
-        var inputs = InputsFor(build.Bundle);
-        File.WriteAllText(build.Bundle.EvidencePath, "evidence changed after publication");
-
-        var exception = Assert.Throws<InvalidDataException>(() => ParsimonyQuerySession.OpenWithoutFacts(
-            build.Bundle.EvidencePath, inputs));
-        Assert.Equal(ParsimonyBundleFault.Corrupt, ParsimonyBundleFaults.Classify(exception, BundlePaths(build.Bundle)));
-    }
-
-    [Fact]
-    public void AnEvidenceFileHeldExclusivelyByAnotherProcessOpensAsBusy()
-    {
-        var build = Publish("held-evidence");
-        var inputs = InputsFor(build.Bundle);
-        using var exclusive = new FileStream(build.Bundle.EvidencePath, FileMode.Open, FileAccess.ReadWrite,
-            FileShare.None);
-
-        var exception = Assert.ThrowsAny<Exception>(() => ParsimonyQuerySession.OpenWithoutFacts(
-            build.Bundle.EvidencePath, inputs));
-        Assert.Equal(ParsimonyBundleFault.Busy, ParsimonyBundleFaults.Classify(exception, BundlePaths(build.Bundle)));
-        Assert.Equal("available", _artifacts.Get(build.Bundle.BundleId)!.State);
-    }
-
-    private ParsimonyReportInputs InputsFor(ParsimonyBundleRecord bundle) => new(bundle.BundleId, _token,
-        "baseline", null, bundle.ModelFingerprint,
-        new ParsimonyArtifactDigest(bundle.GrammarFactsSchemaVersion, bundle.GrammarFactsSha256),
-        new ParsimonyArtifactDigest(bundle.EvidenceSchemaVersion, HashFile(bundle.EvidencePath)),
-        null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
-
-    private static string[] BundlePaths(ParsimonyBundleRecord bundle) =>
-        [bundle.EvidenceDirectory, bundle.EvidencePath];
 
     private sealed class ReadRecordingStream(Stream inner) : Stream
     {
@@ -356,13 +259,6 @@ public sealed class ParsimonyArtifactLifetimeTests : IDisposable
             if (disposing) inner.Dispose();
             base.Dispose(disposing);
         }
-    }
-
-    private string[] PresentFile()
-    {
-        var path = Path.Combine(_root, "present.sqlite");
-        File.WriteAllText(path, "present");
-        return [path];
     }
 
     [Fact]

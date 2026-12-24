@@ -11,9 +11,6 @@ namespace SIL.Motif.Contract.Parsimony
     {
         public const string AssessmentBaselineMismatch = "parsimony.assessment-baseline-mismatch";
         public const string AutomaticFailed = "parsimony.automatic-failed";
-        public const string BundleBusy = "parsimony.bundle-busy";
-        public const string BundleInvalid = "parsimony.bundle-invalid";
-        public const string BundleNotFound = "parsimony.bundle-not-found";
         public const string CandidateFailed = "parsimony.candidate-failed";
         public const string CandidateResultInvalid = "parsimony.candidate-result-invalid";
         public const string CandidateResultMissing = "parsimony.candidate-result-missing";
@@ -32,22 +29,18 @@ namespace SIL.Motif.Contract.Parsimony
         public const string InvalidCatalogRequest = "parsimony.invalid-catalog-request";
         public const string InvalidMeasure = "parsimony.invalid-measure";
         public const string InvalidScope = "parsimony.invalid-scope";
-        public const string InvalidViewRequest = "parsimony.invalid-view-request";
         public const string JobFailed = "parsimony.job-failed";
-        public const string LeaseLost = "parsimony.lease-lost";
         public const string MeasureUnavailable = "parsimony.measure-unavailable";
         public const string NegativeConfirmationRequired = "parsimony.negative-confirmation-required";
         public const string NegativeRequestInvalid = "parsimony.negative-request-invalid";
         public const string RecordTypeIdInvalid = "parsimony.record-type-id-invalid";
         public const string ReportBaselineMismatch = "parsimony.report-baseline-mismatch";
-        public const string ReportBundleMismatch = "parsimony.report-bundle-mismatch";
         public const string ReportDamaged = "parsimony.report-damaged";
         public const string ReportNotFound = "parsimony.report-not-found";
         public const string ResultInvalid = "parsimony.result-invalid";
         public const string ResultMissing = "parsimony.result-missing";
         public const string RetirementExpectationsUnavailable = "parsimony.retirement-expectations-unavailable";
         public const string SelectionUnavailable = "parsimony.selection-unavailable";
-        public const string ViewItemNotFound = "parsimony.view-item-not-found";
     }
 }
 
@@ -59,9 +52,6 @@ namespace SIL.Motif.Contract.Commands
         [
             Spec(ParsimonyRefusalCodes.AssessmentBaselineMismatch, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.AutomaticFailed, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.BundleBusy, FailureReason.Busy),
-            Spec(ParsimonyRefusalCodes.BundleInvalid, FailureReason.StoreInconsistent),
-            Spec(ParsimonyRefusalCodes.BundleNotFound, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.CandidateFailed, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.CandidateResultInvalid, FailureReason.StoreInconsistent),
             Spec(ParsimonyRefusalCodes.CandidateResultMissing, FailureReason.StoreInconsistent),
@@ -80,22 +70,18 @@ namespace SIL.Motif.Contract.Commands
             Spec(ParsimonyRefusalCodes.ParsimonySelectionNotConfigured, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.InvalidMeasure, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.InvalidScope, FailureReason.InvalidArgument),
-            Spec(ParsimonyRefusalCodes.InvalidViewRequest, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.JobFailed, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.LeaseLost, FailureReason.Busy),
             Spec(ParsimonyRefusalCodes.MeasureUnavailable, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.NegativeConfirmationRequired, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.NegativeRequestInvalid, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.RecordTypeIdInvalid, FailureReason.InvalidArgument),
             Spec(ParsimonyRefusalCodes.ReportBaselineMismatch, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.ReportBundleMismatch, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ReportDamaged, FailureReason.StoreInconsistent),
             Spec(ParsimonyRefusalCodes.ReportNotFound, FailureReason.NotFound),
             Spec(ParsimonyRefusalCodes.ResultInvalid, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.ResultMissing, FailureReason.StoreInconsistent),
             Spec(ParsimonyRefusalCodes.RetirementExpectationsUnavailable, FailureReason.Refused),
             Spec(ParsimonyRefusalCodes.SelectionUnavailable, FailureReason.Refused),
-            Spec(ParsimonyRefusalCodes.ViewItemNotFound, FailureReason.NotFound),
         ];
     }
 }

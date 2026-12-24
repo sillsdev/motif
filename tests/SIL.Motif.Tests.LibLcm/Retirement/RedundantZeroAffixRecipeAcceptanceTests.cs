@@ -239,9 +239,7 @@ public sealed partial class RedundantZeroAffixRecipeAcceptanceTests(PristineProj
             null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
         using var session = new ParsimonyQuerySession(factsPath, evidencePath, inputs);
         var measure = MeasureRunner.Execute("B-affix-null-vs-optional", session, inputs.BundleId);
-        var rows = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(inputs.BundleId,
-                "null-optional", new ParsimonyViewFilters()))
-            .Rows.Cast<ParsimonyNullOptionalViewRow>().ToArray();
+        var rows = session.ReadNullOptionalAffixes();
         return (measure, rows);
     }
 

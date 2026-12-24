@@ -196,7 +196,7 @@ public sealed class ParsimonyJobHandler
             staging = null;
             _artifacts.Publish(prepared.Bundle, prepared.Report, cancellationToken,
                 () => _publisher.BeforeStoreCommit(finalDirectory),
-                () => _publisher.AfterStoreCommit(finalDirectory), moreReports: prepared.MoreReports, frozenViews: prepared.FrozenViews);
+                () => _publisher.AfterStoreCommit(finalDirectory), moreReports: prepared.MoreReports);
             _ = _retention.Clean(_projectKey);
             return Completed([prepared.Report.ReportId, .. (prepared.MoreReports ?? []).Select(item => item.ReportId)],
                 bundleId, assessmentIds);

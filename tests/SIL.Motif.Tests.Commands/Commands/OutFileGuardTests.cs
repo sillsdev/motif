@@ -29,7 +29,7 @@ public sealed class OutFileGuardTests : IDisposable
     private static Actor AgentActor(string kind) => kind == "mcp" ? TestActors.Mcp : TestActors.Agent;
 
     private static CommandOutcome<SIL.Motif.Contract.Parsimony.ParsimonyMeasureCatalogResponse> Measures(string path, Actor actor, bool force = false) =>
-        ParsimonyViewsCommand.Measures(new ListParsimonyMeasuresRequest("project.fwdata", "1.0.0", Out: path, Force: force), actor);
+        ParsimonyMeasuresCommand.Measures(new ListParsimonyMeasuresRequest("project.fwdata", "1.0.0", Out: path, Force: force), actor);
 
     [Theory]
     [MemberData(nameof(Agents))]

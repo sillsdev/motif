@@ -212,7 +212,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             var one = Assert.Single(first);
             Assert.Same(first, session.ReadAllomorphsForMeasure());
             Assert.Same(session.ReadAdhocProhibitions(), session.ReadAdhocProhibitions());
-            Assert.Equal(one.Guid, session.ReadAllomorphContext(one.Guid)!.AllomorphGuid);
             Assert.Same(first, session.ReadAllomorphsForMeasure());
         }
         using var next = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs);
@@ -466,8 +465,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
 
         Assert.EndsWith("Delete this Parsimony evidence and run the measure again; Motif rebuilds it.",
             exception.Message, StringComparison.Ordinal);
-        Assert.Equal(ParsimonyBundleFault.Corrupt, ParsimonyBundleFaults.Classify(exception,
-            [bundle.EvidenceDirectory, bundle.GrammarFactsPath, bundle.EvidencePath]));
     }
 
     [Fact]
@@ -510,8 +507,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             Assert.Equal(0L, ReadScalar(otherConnection,
                 "SELECT COUNT(*) FROM sqlite_temp_schema WHERE type='view' AND name='approved_morphs';"));
         }
-        Assert.Throws<ArgumentException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId + "-other", "join-quality", new ParsimonyViewFilters())));
         Assert.Throws<ArgumentException>(() => MeasureRunner.Execute("P-allo-duplicate-form", session,
             bundleId + "-other"));
 
@@ -579,61 +574,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
 
         AssertAProvedBundleIsProvedAgainWhenAFileChanges(bundle, inputs);
 
-        var firstPage = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "statement-usage", new ParsimonyViewFilters(StatementKind: "environment"), 1));
-        Assert.Equal(2, firstPage.Total);
-        Assert.Equal(1, firstPage.Returned);
-        Assert.True(firstPage.Truncated);
-        var nextPage = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "statement-usage", new ParsimonyViewFilters(StatementKind: "environment"), 1, firstPage.NextCursor));
-        Assert.Equal(firstPage.Total, nextPage.Total);
-        Assert.Equal(firstPage.ItemsDigest, nextPage.ItemsDigest);
-        Assert.Equal(1, nextPage.Returned);
-        var otherBundleInputs = new ParsimonyReportInputs(bundleId + "-other", _token, "baseline", null,
-            bundle.ModelFingerprint, inputs.GrammarFacts, inputs.Evidence, null, null, [],
-            ParsimonyEvidenceScopeKind.ProjectApproved);
-        using var otherBundleSession = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath,
-            otherBundleInputs);
-        Assert.Throws<ArgumentException>(() => ParsimonyViewsQuery.Execute(otherBundleSession,
-            new ParsimonyNamedViewRequest(otherBundleInputs.BundleId, "statement-usage",
-                new ParsimonyViewFilters(StatementKind: "environment"), 1, firstPage.NextCursor)));
-        Assert.Throws<ArgumentException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId + "-other", "statement-usage",
-                new ParsimonyViewFilters(StatementKind: "environment"), 1, firstPage.NextCursor)));
-        var hitsBeforeSlices = ParsimonyViewResultCache.Shared.Hits;
-        var fullPage = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "statement-usage", new ParsimonyViewFilters(StatementKind: "environment"), 200));
-        Assert.Equal(firstPage.Rows.Concat(nextPage.Rows).Select(JsonRow), fullPage.Rows.Select(JsonRow));
-        Assert.Equal(firstPage.ItemsDigest, fullPage.ItemsDigest);
-        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(fullPage.Rows, MotifJson.CreateOptions())))).ToLowerInvariant(),
-            fullPage.ItemsDigest);
-        Assert.True(ParsimonyViewResultCache.Shared.Hits > hitsBeforeSlices);
-        Assert.Throws<ArgumentException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId, "unknown-view", new ParsimonyViewFilters())));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ParsimonyViewFilters>(
-            "{\"ObjectGuid\":\"10000000-0000-0000-0000-000000000001\",\"sql\":\"DROP TABLE facts.environment\"}",
-            MotifJson.CreateOptions()));
-        Assert.Throws<ArgumentException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId, "join-quality",
-                new ParsimonyViewFilters(ObjectGuid: "10000000-0000-0000-0000-000000000001"))));
-        Assert.Throws<KeyNotFoundException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId, "allomorph-context",
-                new ParsimonyViewFilters(ObjectGuid: "10000000-0000-0000-0000-000000000099"))));
-
         Assert.Empty(session.ReadApprovedWitnesses("m.morph_guid", "not-present"));
         var sidecars = new[] { bundle.GrammarFactsPath + "-wal", bundle.GrammarFactsPath + "-shm",
             bundle.GrammarFactsPath + "-journal", bundle.EvidencePath + "-wal", bundle.EvidencePath + "-shm",
             bundle.EvidencePath + "-journal" };
         Assert.All(sidecars, path => Assert.False(File.Exists(path), path));
-        Assert.Throws<KeyNotFoundException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId, "allomorph-context",
-                new ParsimonyViewFilters(ObjectGuid: "00000000-0000-0000-0000-000000000001' OR 1=1 --"))));
-        var parserCases = ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId, "parser-cases", new ParsimonyViewFilters()));
-        Assert.Equal(ParsimonyMeasureStatus.NotAvailable, parserCases.Status);
-        Assert.Null(parserCases.Total);
-        Assert.Empty(parserCases.Rows);
         var unrequestedNegativeMeasure = MeasureRunner.Execute("R-word-negative-accepted", session, bundleId).Run;
         Assert.Equal(ParsimonyMeasureStatus.NotAvailable, unrequestedNegativeMeasure.Status);
         Assert.Null(unrequestedNegativeMeasure.EligibleItems);
@@ -728,28 +673,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal("unnamed template in Ancestor category", session.DescribeObject(UnnamedTemplateGuid));
         Assert.Contains("cd: root (root) + c (C) + d (D)", session.DescribeObject(ContradictedAnalysisGuid),
             StringComparison.Ordinal);
-        var templateView = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "template-order", new ParsimonyViewFilters(ObjectGuid: PrefixTemplateGuid)));
-        var prefixTemplate = Assert.IsType<ParsimonyTemplateViewRow>(Assert.Single(templateView.Rows));
-        Assert.Equal(new[] { "20000000-0000-0000-0000-000000000221",
-                "20000000-0000-0000-0000-000000000222" },
-            prefixTemplate.Slots.Select(slot => slot.SlotGuid));
-
-        var sequenceView = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "approved-morph-sequences", new ParsimonyViewFilters(ObjectGuid: ContradictedAnalysisGuid)));
-        var sequence = Assert.IsType<ParsimonyApprovedMorphSequenceViewRow>(Assert.Single(sequenceView.Rows));
-        Assert.Equal("cd", sequence.Wordform);
-        Assert.Equal(new[] { "root", "c", "d" }, sequence.Morphs.Select(morph => morph.Forms["qaa"]));
-        Assert.Equal("C", sequence.Morphs[1].Glosses["qaa"]);
-
-        var slotView = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId, "slot-context",
-            new ParsimonyViewFilters(ObjectGuid: RequiredSlotGuid)));
-        var slot = Assert.IsType<ParsimonySlotContextViewRow>(Assert.Single(slotView.Rows));
-        Assert.False(slot.Optional);
-        Assert.Contains(slot.TemplateUses, item => item.TemplateGuid == AncestorTemplateGuid);
-        Assert.Contains(slot.TemplateUses, item => item.TemplateGuid == ChildSharedNumberTemplateGuid &&
-            item.CategoryGuid == ChildCategoryGuid);
-
         var blocking = MeasureRunner.Execute("R-slot-blocking", session, bundleId);
         Assert.Equal(ParsimonyMeasureStatus.Computed, blocking.Run.Status);
         var obligationAnswer = ParsimonyMorphFixtureBuilder.For(_pristine.Seed, "R-slot-blocking").Answer;
@@ -837,9 +760,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(unslottedAnswer.FindingTargets, unslotted.Findings.Select(finding => finding.AttachesTo.Identity));
         var aMsa = "20000000-0000-0000-0000-000000000111";
         var bMsa = "20000000-0000-0000-0000-000000000112";
-        var aRow = Assert.IsType<ParsimonyUnslottedAffixViewRow>(Assert.Single(
-            ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId, "unslotted-affixes",
-                new ParsimonyViewFilters(ObjectGuid: aMsa))).Rows));
+        var aRow = Assert.Single(session.ReadUnslottedAffixes(aMsa));
         Assert.All(aRow.Positions, position => Assert.Equal("suffix", position.Side));
         Assert.Equal(new[] { 1, 2 }, aRow.Positions.Select(position => position.SignedDistance)
             .Order().ToArray());
@@ -873,14 +794,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             Assert.Equal(2, order.StemCount);
             Assert.True(order.SuggestPartialOrder);
 
-            var omittedOptionalFiller = Assert.IsType<ParsimonyApprovedMorphSequenceViewRow>(Assert.Single(
-                ParsimonyViewsQuery.Execute(supportSession, new ParsimonyNamedViewRequest(bundleId,
-                    "approved-morph-sequences", new ParsimonyViewFilters(
-                        ObjectGuid: "30000000-0000-0000-0000-000000000417"))).Rows));
-            var includedOptionalFiller = Assert.IsType<ParsimonyApprovedMorphSequenceViewRow>(Assert.Single(
-                ParsimonyViewsQuery.Execute(supportSession, new ParsimonyNamedViewRequest(bundleId,
-                    "approved-morph-sequences", new ParsimonyViewFilters(
-                        ObjectGuid: "30000000-0000-0000-0000-000000000419"))).Rows));
+            var sequences = supportSession.ReadTemplateSequenceFacts().Analyses.Select(item => item.Evidence).ToArray();
+            var omittedOptionalFiller = Assert.Single(sequences,
+                item => item.AnalysisGuid == "30000000-0000-0000-0000-000000000417");
+            var includedOptionalFiller = Assert.Single(sequences,
+                item => item.AnalysisGuid == "30000000-0000-0000-0000-000000000419");
             Assert.Equal(new[] { "root", "a" }, omittedOptionalFiller.Morphs.Select(morph => morph.Forms["qaa"]));
             Assert.Equal(new[] { "root", "d", "a" }, includedOptionalFiller.Morphs.Select(morph => morph.Forms["qaa"]));
             Assert.Equal(new[] { 1, 2 }, supportRow.Positions.Select(position => position.SignedDistance)
@@ -895,10 +813,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var zeroAnswer = ParsimonyMorphFixtureBuilder.For(_pristine.Seed, "B-affix-null-vs-optional").Answer;
         Assert.Equal(zeroAnswer.EligibleItems, nullOptional.Run.EligibleItems);
         Assert.Equal(zeroAnswer.FindingItems, nullOptional.Run.FindingItems);
-        var nullRows = ParsimonyViewsQuery.Execute(session,
-                new ParsimonyNamedViewRequest(bundleId, "null-optional", new ParsimonyViewFilters()))
-            .Rows.Cast<ParsimonyNullOptionalViewRow>().ToArray();
-        Assert.Equal(13, nullRows.Length);
+        var nullRows = session.ReadNullOptionalAffixes();
+        Assert.Equal(13, nullRows.Count);
         var processMsa = "30000000-0000-0000-0000-000000000342";
         Assert.Equal("process-rule-excluded",
             Assert.Single(nullRows, row => row.MsaGuid == processMsa).Classification);
@@ -923,58 +839,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Contains(allZeroRows, row => row.Classification == "abstract-form-excluded");
         Assert.Contains(allZeroRows, row => row.MsaGuid == "30000000-0000-0000-0000-000000000362" &&
             row.Classification == "empty-or-dropped-form-excluded" && !row.IsLoadedZeroOnly);
-    }
-
-    [Fact]
-    public async Task AViewPageThatExceedsItsDeadlineReturnsNotComputed()
-    {
-        var (bundle, inputs) = await PublishNamedMeasureBundleAsync();
-        using var lane = new SteppedLane(DateTimeOffset.UnixEpoch);
-        using var installed = TimingLanes.Use(lane);
-        var slowRan = false;
-        using var session = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs,
-            CancellationToken.None, connection =>
-            {
-                if (slowRan) return;
-                slowRan = true;
-                RunSlowStatement(connection, row =>
-                {
-                    if (row == 1) lane.Advance(TimeSpan.FromMilliseconds(100));
-                });
-            });
-
-        var response = ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundle.BundleId, "join-quality", new ParsimonyViewFilters()),
-            pageDeadline: TimeSpan.FromMilliseconds(100));
-
-        Assert.Equal(ParsimonyMeasureStatus.Inconclusive, response.Status);
-        Assert.Null(response.Total);
-        Assert.Equal(0, response.Returned);
-        Assert.Empty(response.Rows);
-        Assert.Null(response.NextCursor);
-        Assert.False(response.Truncated);
-        Assert.Contains("did not finish within 100 milliseconds", response.Detail, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task LosingTheLeaseCancelsAnInFlightQuery()
-    {
-        var (bundle, inputs) = await PublishNamedMeasureBundleAsync();
-        using var leaseLoss = new CancellationTokenSource();
-        var slowRan = false;
-        using var session = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs,
-            leaseLoss.Token, connection =>
-            {
-                if (slowRan) return;
-                slowRan = true;
-                RunSlowStatement(connection, row =>
-                {
-                    if (row == 3) leaseLoss.Cancel();
-                });
-            });
-
-        Assert.Throws<ParsimonyLeaseLostException>(() => ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundle.BundleId, "join-quality", new ParsimonyViewFilters())));
     }
 
     [Fact]
@@ -1320,21 +1184,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
                 },
             };
         }
-    }
-
-    /// <summary>Runs a counting user-defined function over 2,000 rows.</summary>
-    private static void RunSlowStatement(SqliteConnection connection, Action<int> onRow)
-    {
-        var rows = 0;
-        connection.CreateFunction<long, long>("motif_test_slow_row", value =>
-        {
-            onRow(++rows);
-            return value;
-        });
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT SUM(motif_test_slow_row(n)) FROM (WITH RECURSIVE counter(n) AS " +
-            "(SELECT 1 UNION ALL SELECT n + 1 FROM counter WHERE n < 2000) SELECT n FROM counter);";
-        command.ExecuteScalar();
     }
 
     private static SqliteConnection SessionConnection(ParsimonyQuerySession session) =>
@@ -3155,10 +3004,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var outcome = await handler.RunAsync(claim, CancellationToken.None);
 
         Assert.Equal(JobStatus.Completed, outcome!.Status);
-        Assert.Equal(["copy", "facts", "evidence", "validate", "measure", "freeze", "render", "publish"],
+        Assert.Equal(["copy", "facts", "evidence", "validate", "measure", "render", "publish"],
             seen.Select(item => item.Stage));
-        Assert.Equal(Enumerable.Range(1, 8), seen.Select(item => item.Step));
-        Assert.All(seen, item => Assert.Equal(8, item.Steps));
+        Assert.Equal(Enumerable.Range(1, 7), seen.Select(item => item.Step));
+        Assert.All(seen, item => Assert.Equal(7, item.Steps));
         Assert.Equal("P-adhoc-duplicate", seen.Single(item => item.Stage == "measure").Detail);
         var stored = JsonSerializer.Deserialize<JobStageProgress>(_jobs.Get(job.JobId)!.ProgressJson!,
             SIL.Motif.Contract.MotifJson.CreateOptions());
@@ -3322,8 +3171,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(supported, stored.Select(report => Assert.Single(report.MeasureRuns).MeasureId));
         Assert.Single(stored.Select(report => report.Inputs.BundleId).Distinct());
         Assert.Equal(supported.Count, seen.Count(item => item.Stage == "measure"));
-        Assert.Equal(7 + supported.Count, seen.Count);
-        Assert.All(seen, item => Assert.Equal(7 + supported.Count, item.Steps));
+        Assert.Equal(6 + supported.Count, seen.Count);
+        Assert.All(seen, item => Assert.Equal(6 + supported.Count, item.Steps));
     }
 
     [Fact]
@@ -3373,114 +3222,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Equal(bundle.GrammarFactsSha256, run.Response.Inputs.GrammarFacts.Sha256);
         var total = Directory.EnumerateFiles(workerRoot, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
         Assert.True(total < 10 * 1024 * 1024, $"A bundle must stay under 10 MB, but {workerRoot} holds {total} bytes.");
-    }
-
-    [Fact]
-    public async Task AKeptViewServesTheLiveRowsAndAnotherFactsViewSaysItIsNotKept()
-    {
-        await PublishBaselineAsync(_pristine);
-        var parserPath = FactsParser(_pristine.Seed);
-        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
-        var job = CreateJob("P-allo-duplicate-form", new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "kept-worker"), ParserPath = parserPath }, invoker);
-        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
-        Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
-        AddNamedMeasureFacts(bundle.GrammarFactsPath);
-        var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null, bundle.ModelFingerprint,
-            new ParsimonyArtifactDigest(bundle.GrammarFactsSchemaVersion, Sha256Of(bundle.GrammarFactsPath)),
-            new ParsimonyArtifactDigest(bundle.EvidenceSchemaVersion, bundle.EvidenceSha256),
-            null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
-        using var session = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs);
-        var duplicate = Assert.Single(MeasureRunner.Execute("P-allo-duplicate-form", session, bundleId).Findings);
-
-        var frozen = ParsimonyViewsQuery.Freeze(session, [duplicate]);
-
-        Assert.NotEmpty(frozen);
-        using var withoutFacts = ParsimonyQuerySession.OpenWithoutFacts(bundle.EvidencePath, inputs);
-        foreach (var view in frozen)
-        {
-            var reference = duplicate.EvidenceRefs.First(item => item.View == view.View &&
-                view.FilterDigest == ParsimonyViewsQuery.FilterDigest(new ParsimonyViewFilters(
-                    ObjectGuid: item.Arguments.GetProperty("objectGuid").GetString())));
-            var request = new ParsimonyNamedViewRequest(bundleId, view.View, new ParsimonyViewFilters(
-                ObjectGuid: reference.Arguments.GetProperty("objectGuid").GetString()), 200);
-            var live = ParsimonyViewsQuery.Execute(session, request);
-            var kept = ParsimonyViewsQuery.Execute(withoutFacts, request, frozen: view);
-            Assert.Equal(JsonSerializer.Serialize(live.Rows, SIL.Motif.Contract.MotifJson.CreateOptions()),
-                JsonSerializer.Serialize(kept.Rows, SIL.Motif.Contract.MotifJson.CreateOptions()));
-            Assert.Equal(live.ItemsDigest, kept.ItemsDigest);
-            Assert.NotEmpty(kept.Rows);
-            // Without the kept rows the same request cannot be answered.
-            var notKept = ParsimonyViewsQuery.Execute(withoutFacts, request);
-            Assert.Equal(ParsimonyMeasureStatus.NotAvailable, notKept.Status);
-            Assert.Contains("not kept", notKept.Detail, StringComparison.Ordinal);
-            Assert.Empty(notKept.Rows);
-        }
-        var other = ParsimonyViewsQuery.Execute(withoutFacts, new ParsimonyNamedViewRequest(bundleId,
-            ParsimonyViews.AlternationFamilies, new ParsimonyViewFilters()));
-        Assert.Equal(ParsimonyMeasureStatus.NotAvailable, other.Status);
-        Assert.Contains("not kept", other.Detail, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task KeepingAViewIsBestEffortAndItsCapsCountUtf8BytesNotCharacters()
-    {
-        await PublishBaselineAsync(_pristine);
-        var parserPath = FactsParser(_pristine.Seed);
-        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
-        var job = CreateJob("P-allo-duplicate-form", new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null));
-        var handler = RetainedFacts.Handler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "cap-worker"), ParserPath = parserPath }, invoker);
-        var outcome = await handler.RunAsync(Claim(job.JobId), CancellationToken.None);
-        Assert.True(outcome!.Status == JobStatus.Completed, outcome.ResultJson);
-        using var result = JsonDocument.Parse(outcome.ResultJson!);
-        var bundleId = result.RootElement.GetProperty("bundleId").GetString()!;
-        var bundle = new ParsimonyBundleRepository(_database).Get(bundleId)!;
-        AddNamedMeasureFacts(bundle.GrammarFactsPath);
-        var inputs = new ParsimonyReportInputs(bundle.BundleId, _token, "baseline", null, bundle.ModelFingerprint,
-            new ParsimonyArtifactDigest(bundle.GrammarFactsSchemaVersion, Sha256Of(bundle.GrammarFactsPath)),
-            new ParsimonyArtifactDigest(bundle.EvidenceSchemaVersion, bundle.EvidenceSha256),
-            null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
-        using var session = new ParsimonyQuerySession(bundle.GrammarFactsPath, bundle.EvidencePath, inputs);
-        var duplicate = Assert.Single(MeasureRunner.Execute("P-allo-duplicate-form", session, bundleId).Findings);
-
-        // An unexpected failure in one view's reader leaves that view out and does not fail the build.
-        Assert.Empty(ParsimonyViewsQuery.Freeze(session, [duplicate],
-            (_, _) => throw new InvalidOperationException("a view reader broke")));
-
-        static ParsimonyViewResult Rows(string name) => new([new ParsimonyStatementUsageViewRow("environment",
-            "guid", name, 1, 1, true, null, "used")], "sha256:" + new string('0', 64), null, null, null);
-        // 400,000 characters: about 0.4 MiB as ASCII, but 1.2 MiB as three-byte Chinese text.
-        Assert.NotEmpty(ParsimonyViewsQuery.Freeze(session, [duplicate], (_, _) => Rows(new string('a', 400_000))));
-        Assert.Empty(ParsimonyViewsQuery.Freeze(session, [duplicate], (_, _) => Rows(new string('\u4e2d', 400_000))));
-    }
-
-    [Fact]
-    public async Task FindingSearchReadsTheDescriptionStoredInTheReport()
-    {
-        await PublishBaselineAsync(_pristine);
-        var parserPath = FactsParser(_pristine.Seed);
-        using var invoker = new SIL.Motif.Host.PanGloss.PanGlossInvoker(parserPath);
-        var handler = new ParsimonyJobHandler(_database, _baselines, _projectKey, _project,
-            new RunnerOptions { Root = Path.Combine(_root, "search-worker"), ParserPath = parserPath }, invoker);
-        var run = await RunReportAsync(handler, "P-adhoc-duplicate");
-        var bundle = new ParsimonyBundleRepository(_database).Get(run.Response.Inputs.BundleId)!;
-        var described = run.Response.Findings.Where(finding => !string.IsNullOrWhiteSpace(finding.Description)).ToArray();
-        Assert.NotEmpty(described);
-        var word = described[0].Description!.Split(' ', '"')[0];
-
-        using var withoutFacts = ParsimonyQuerySession.OpenWithoutFacts(bundle.EvidencePath, run.Response.Inputs);
-        var response = ParsimonyViewsQuery.Execute(withoutFacts, new ParsimonyNamedViewRequest(bundle.BundleId,
-            ParsimonyViews.ParsimonyActiveFindings, new ParsimonyViewFilters(ReportId: run.ReportId, Search: word)),
-            JsonSerializer.Deserialize<ParsimonyReportResponse>(
-                new ReportRepository(_database).Get(run.ReportId)!.ReportJson,
-                new JsonSerializerOptions(JsonSerializerDefaults.Web)));
-
-        Assert.NotEmpty(response.Rows);
     }
 
     private async Task<string> PublishBaselineAsync(PristineProjectFixture fixture, BaselineToken? token = null,
@@ -3581,8 +3322,6 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         File.AppendAllText(facts, "tampered after the first open");
         Assert.Throws<InvalidDataException>(() => new ParsimonyQuerySession(facts, evidence, inputs));
     }
-
-    private static string JsonRow(ParsimonyViewRow row) => JsonSerializer.Serialize(row, MotifJson.CreateOptions());
 
     private static string Sha256Of(string path) =>
         Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
@@ -3778,14 +3517,12 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Contains("3 word types across 3 stems", environmentText, StringComparison.Ordinal);
         Assert.Contains("unobserved does not mean invalid", environmentText, StringComparison.Ordinal);
         Assert.DoesNotContain("delete", environmentText, StringComparison.OrdinalIgnoreCase);
-        var environmentView = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "environment-excess", new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentTargetAllomorphGuid)));
-        var environmentRows = environmentView.Rows.Cast<ParsimonyEnvironmentExcessViewRow>().ToArray();
+        var environmentRows = EnvironmentSites(session, BroadEnvironmentTargetAllomorphGuid);
         Assert.Equal(new[] { "Morphology" }, environmentRows.Select(row => row.Bucket));
         Assert.All(environmentRows, environmentRow =>
         {
             Assert.Equal(environmentAnswer.Witnesses, environmentRow.Observed);
-            Assert.Equal(environmentAnswer.ExpectedContextUniverse.Count, environmentRow.Totals["universe"]);
+            Assert.Equal(environmentAnswer.ExpectedContextUniverse.Count, environmentRow.Universe);
             Assert.Equal(environmentAnswer.ExpectedLicensedContexts, environmentRow.Licensed);
             Assert.Equal(environmentAnswer.ExpectedObservedContexts, environmentRow.Observed);
             Assert.Equal(environmentAnswer.ExpectedExcessMembers, environmentRow.LicensedExtras);
@@ -3799,13 +3536,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         AddBroadEnvironmentGateBucket(gateFactsPath);
         using (var gateSession = OpenBroadEnvironmentSession(bundle, gateFactsPath, gateEvidencePath))
         {
-            var gateView = ParsimonyViewsQuery.Execute(gateSession, new ParsimonyNamedViewRequest(bundleId,
-                "environment-excess", new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentTargetAllomorphGuid)));
-            var gateRows = gateView.Rows.Cast<ParsimonyEnvironmentExcessViewRow>().ToArray();
+            var gateRows = EnvironmentSites(gateSession, BroadEnvironmentTargetAllomorphGuid);
             Assert.Equal(new[] { "Morphology", "Phonology" }, gateRows.Select(row => row.Bucket));
             Assert.All(gateRows, row =>
             {
-                Assert.Equal(environmentAnswer.ExpectedContextUniverse.Count, row.Totals["universe"]);
+                Assert.Equal(environmentAnswer.ExpectedContextUniverse.Count, row.Universe);
                 Assert.Equal(environmentAnswer.ExpectedLicensedContexts, row.Licensed);
                 Assert.Equal(environmentAnswer.ExpectedObservedContexts, row.Observed);
                 Assert.Equal(environmentAnswer.ExpectedExcessMembers, row.LicensedExtras);
@@ -3819,13 +3554,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         AddBroadEnvironmentOrAlternative(orFactsPath);
         using (var orSession = OpenBroadEnvironmentSession(bundle, orFactsPath, orEvidencePath))
         {
-            var orView = ParsimonyViewsQuery.Execute(orSession, new ParsimonyNamedViewRequest(bundleId,
-                "environment-excess", new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentTargetAllomorphGuid)));
-            var orRows = orView.Rows.Cast<ParsimonyEnvironmentExcessViewRow>().ToArray();
+            var orRows = EnvironmentSites(orSession, BroadEnvironmentTargetAllomorphGuid);
             Assert.Equal(2, orRows.Length);
             Assert.All(orRows, row =>
             {
-                Assert.Equal(4, row.Totals["universe"]);
+                Assert.Equal(4, row.Universe);
                 Assert.Equal(new[] { "p", "b", "t" }, row.Licensed);
                 Assert.Equal(new[] { "p" }, row.Observed);
                 Assert.Equal(new[] { "b", "t" }, row.LicensedExtras);
@@ -3847,9 +3580,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         Assert.Contains("unknown feature membership: s", classText, StringComparison.Ordinal);
         Assert.Contains("unobserved does not mean invalid", classText, StringComparison.Ordinal);
         Assert.DoesNotContain("delete", classText, StringComparison.OrdinalIgnoreCase);
-        var classView = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(bundleId,
-            "natural-class-excess", new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentNaturalClassGuid)));
-        var classRow = Assert.IsType<ParsimonyNaturalClassExcessViewRow>(Assert.Single(classView.Rows));
+        var classRow = Assert.Single(NaturalClassSites(session, BroadEnvironmentNaturalClassGuid));
         Assert.Equal(classAnswer.ExpectedExcessMembers, classRow.CurrentClassExtras);
         Assert.Equal(classAnswer.Witnesses, classRow.Observed);
         Assert.Equal(["Place=Labial"], classRow.FeatureIntersection);
@@ -3878,9 +3609,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             var untrainedFinding = Assert.Single(untrainedRun.Findings);
             Assert.Equal(untrainedAnswer.FindingTargets.Single(), untrainedFinding.AttachesTo.Identity);
             Assert.Equal(new ParsimonyMeasureNumber(3, 4, "phoneme-types"), untrainedFinding.Number);
-            var untrainedView = ParsimonyViewsQuery.Execute(untrainedSession, new ParsimonyNamedViewRequest(bundleId,
-                "natural-class-excess", new ParsimonyViewFilters(ObjectGuid: untrainedAnswer.FindingTargets.Single())));
-            var untrainedRow = Assert.IsType<ParsimonyNaturalClassExcessViewRow>(Assert.Single(untrainedView.Rows));
+            var untrainedRow = Assert.Single(NaturalClassSites(untrainedSession,
+                untrainedAnswer.FindingTargets.Single()));
             Assert.Equal(untrainedAnswer.ExpectedExcessMembers.Order(StringComparer.Ordinal),
                 untrainedRow.CurrentClassExtras.Order(StringComparer.Ordinal));
             Assert.Equal(untrainedAnswer.Witnesses, untrainedRow.Observed);
@@ -3913,9 +3643,8 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             var heldOutFinding = Assert.Single(heldOutRun.Findings);
             Assert.Equal(heldOutAnswer.FindingTargets.Single(), heldOutFinding.AttachesTo.Identity);
             Assert.Equal(new ParsimonyMeasureNumber(1, 2, "phoneme-types"), heldOutFinding.Number);
-            var heldOutView = ParsimonyViewsQuery.Execute(heldOutSession, new ParsimonyNamedViewRequest(bundleId,
-                "natural-class-excess", new ParsimonyViewFilters(ObjectGuid: heldOutAnswer.FindingTargets.Single())));
-            var heldOutRow = Assert.IsType<ParsimonyNaturalClassExcessViewRow>(Assert.Single(heldOutView.Rows));
+            var heldOutRow = Assert.Single(NaturalClassSites(heldOutSession,
+                heldOutAnswer.FindingTargets.Single()));
             Assert.Equal(heldOutAnswer.ExpectedExcessMembers, heldOutRow.CurrentClassExtras);
             Assert.Equal(heldOutAnswer.Witnesses, heldOutRow.Observed);
             Assert.Contains("t", heldOutRow.CurrentClassExtras);
@@ -3934,12 +3663,10 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             Assert.Equal(new ParsimonyMeasureNumber(1, 3, "phoneme-types"), emptyFinding.Number);
             Assert.Contains("feature intersection is empty", string.Join(" ", emptyFinding.Limitations),
                 StringComparison.Ordinal);
-            var emptyView = ParsimonyViewsQuery.Execute(emptyIntersectionSession,
-                new ParsimonyNamedViewRequest(bundleId, "natural-class-excess",
-                    new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentNaturalClassGuid)));
-            var emptyRow = Assert.IsType<ParsimonyNaturalClassExcessViewRow>(Assert.Single(emptyView.Rows));
+            var emptyRow = Assert.Single(NaturalClassSites(emptyIntersectionSession,
+                BroadEnvironmentNaturalClassGuid));
             Assert.Empty(emptyRow.FeatureIntersection);
-            Assert.Equal(emptyRow.Totals["universe"], emptyRow.Totals["intersectionExtension"]);
+            Assert.Equal(emptyRow.Universe, emptyRow.IntersectionExtension.Count);
             Assert.Empty(emptyRow.UnknownFeatureMembers);
         }
 
@@ -3957,10 +3684,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
             Assert.Equal(2, siteRun.Findings.Count);
             Assert.All(siteRun.Findings, finding =>
                 Assert.Equal(new ParsimonyMeasureNumber(1, 4, "phoneme-types"), finding.Number));
-            var siteView = ParsimonyViewsQuery.Execute(siteSession,
-                new ParsimonyNamedViewRequest(bundleId, "natural-class-excess",
-                    new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentNaturalClassGuid)));
-            var siteRows = siteView.Rows.Cast<ParsimonyNaturalClassExcessViewRow>()
+            var siteRows = NaturalClassSites(siteSession, BroadEnvironmentNaturalClassGuid)
                 .OrderBy(row => row.AllomorphGuid, StringComparer.Ordinal).ToArray();
             Assert.Equal(2, siteRows.Length);
             Assert.Equal(new[] { "p" }, siteRows[0].Observed);
@@ -4032,13 +3756,11 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         {
             var boundaryRun = MeasureRunner.Execute("R-env-broad", boundarySession, bundleId);
             Assert.True(boundaryRun.Run.Status == ParsimonyMeasureStatus.Computed, boundaryRun.Run.Detail);
-            var boundaryView = ParsimonyViewsQuery.Execute(boundarySession, new ParsimonyNamedViewRequest(bundleId,
-                "environment-excess", new ParsimonyViewFilters(ObjectGuid: BroadEnvironmentTargetAllomorphGuid)));
-            var boundaryRows = boundaryView.Rows.Cast<ParsimonyEnvironmentExcessViewRow>().ToArray();
+            var boundaryRows = EnvironmentSites(boundarySession, BroadEnvironmentTargetAllomorphGuid);
             Assert.Single(boundaryRows);
             Assert.All(boundaryRows, row =>
             {
-                Assert.True(row.Totals["universe"] >= 1);
+                Assert.True(row.Universe >= 1);
                 Assert.Equal(new[] { "word boundary" }, row.Licensed);
                 Assert.Equal(new[] { "word boundary" }, row.Observed);
                 Assert.DoesNotContain("#", row.Licensed);
@@ -4638,10 +4360,7 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         var finding = Assert.Single(discovery.Findings);
         Assert.Equal(2, finding.Number.Numerator);
         Assert.Equal(2, finding.Number.Denominator);
-        var view = ParsimonyViewsQuery.Execute(session,
-            new ParsimonyNamedViewRequest(bundleId, "alternation-families", new ParsimonyViewFilters(), 10));
-        var family = Assert.IsType<ParsimonyAlternationFamilyViewRow>(Assert.Single(view.Rows));
-        Assert.Equal(ParsimonyMeasureStatus.Computed, view.Status);
+        var family = Assert.Single(session.ReadAlternationFamilies().Families);
         Assert.Contains("~", family.Description, StringComparison.Ordinal);
         Assert.Contains("2 prefixes", family.Description, StringComparison.Ordinal);
         Assert.Equal(2, family.Members.Count);
@@ -6172,4 +5891,30 @@ public sealed class ParsimonyBaselineReportTests : IDisposable, IClassFixture<Pa
         command.ExecuteNonQuery();
         transaction.Commit();
     }
+
+    private sealed record EnvironmentExcess(string Bucket, IReadOnlyList<string> Licensed,
+        IReadOnlyList<string> Observed, IReadOnlyList<string> LicensedExtras, int Universe);
+
+    private static EnvironmentExcess[] EnvironmentSites(ParsimonyQuerySession session, string allomorphGuid) =>
+        session.ReadEnvironmentExcess().Sites.Where(site => site.AllomorphGuid == allomorphGuid)
+            .OrderBy(site => site.Bucket, StringComparer.Ordinal)
+            .Select(site => new EnvironmentExcess(site.Bucket, Named(site.Licensed, site.ContextNames),
+                Named(site.Observed, site.ContextNames), Named(site.Extras, site.ContextNames), site.Universe.Count))
+            .ToArray();
+
+    private sealed record NaturalClassExcess(string AllomorphGuid, string UsageSite, IReadOnlyList<string> Observed,
+        IReadOnlyList<string> CurrentClassExtras, IReadOnlyList<string> FeatureIntersection,
+        IReadOnlyList<string> IntersectionExtension, IReadOnlyList<string> UnknownFeatureMembers,
+        int ExcessDenominator, int Universe);
+
+    private static NaturalClassExcess[] NaturalClassSites(ParsimonyQuerySession session, string classGuid) =>
+        session.ReadNaturalClassExcess().Sites.Where(site => site.ClassGuid == classGuid)
+            .Select(site => new NaturalClassExcess(site.AllomorphGuid, site.UsageSite,
+                Named(site.Observed, site.ContextNames), Named(site.Extras, site.ContextNames),
+                site.FeatureIntersection, Named(site.IntersectionExtension, site.ContextNames),
+                Named(site.UnknownFeatureMembers, site.ContextNames), site.Denominator, site.Universe.Count))
+            .ToArray();
+
+    private static string[] Named(IEnumerable<string> identities, IReadOnlyDictionary<string, string> names) =>
+        identities.Select(identity => names.GetValueOrDefault(identity, identity)).ToArray();
 }

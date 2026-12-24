@@ -82,66 +82,6 @@ public sealed partial class ParsimonyQuerySession
             Array.AsReadOnly(cases));
     }
 
-    internal IReadOnlyList<ParsimonyApprovedMorphSequenceViewRow> ReadApprovedMorphSequences(
-        string? analysisGuid = null) => ReadTemplateSequenceFacts().Analyses
-        .Select(item => item.Evidence)
-        .Where(item => analysisGuid is null || item.AnalysisGuid == analysisGuid)
-        .ToArray();
-
-    /// <summary>Reads one slot with its inflectional MSA memberships and template positions.</summary>
-    public ParsimonySlotContextViewRow? ReadSlotContext(string guid)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(guid);
-        RequireSections("categories", "templates", "msas");
-        string? name = null;
-        string? categoryGuid = null;
-        bool optional = false;
-        using (var command = NewCommand())
-        {
-            command.CommandText = "SELECT name, category_guid, optional FROM facts.affix_slot WHERE guid=$guid;";
-            command.Parameters.AddWithValue("$guid", guid);
-            using var reader = command.ExecuteReader();
-            if (!reader.Read()) return null;
-            name = reader.GetString(0);
-            categoryGuid = reader.GetString(1);
-            optional = reader.GetInt32(2) != 0;
-        }
-        var msaGuids = new List<string>();
-        using (var command = NewCommand())
-        {
-            command.CommandText = """
-                SELECT s.msa_guid FROM facts.msa_slot AS s
-                JOIN facts.msa AS m ON m.msa_guid=s.msa_guid
-                WHERE s.slot_guid=$guid AND s.role='slot' AND m.kind='inflectional'
-                ORDER BY s.msa_guid;
-                """;
-            command.Parameters.AddWithValue("$guid", guid);
-            using var reader = command.ExecuteReader();
-            while (reader.Read()) msaGuids.Add(reader.GetString(0));
-        }
-        var templateUses = new List<ParsimonyTemplateSlotUse>();
-        using (var command = NewCommand())
-        {
-            command.CommandText = """
-                SELECT t.guid, t.name, t.category_guid, s.side, s.ordinal, s.compiled_order
-                FROM facts.template_slot AS s
-                JOIN facts.affix_template AS t ON t.guid=s.template_guid
-                WHERE s.slot_guid=$guid
-                ORDER BY t.guid, CASE s.side WHEN 'prefix' THEN 0 ELSE 1 END,
-                         CASE WHEN s.compiled_order IS NULL THEN 1 ELSE 0 END,
-                         CASE WHEN s.side='prefix' THEN -s.compiled_order ELSE s.compiled_order END, s.ordinal;
-                """;
-            command.Parameters.AddWithValue("$guid", guid);
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
-                templateUses.Add(new ParsimonyTemplateSlotUse(reader.GetString(0), reader.GetString(1),
-                    reader.GetString(2), reader.GetString(3), reader.GetInt32(4),
-                    reader.IsDBNull(5) ? null : reader.GetInt32(5)));
-        }
-        return new ParsimonySlotContextViewRow(guid, name!, categoryGuid!,
-            optional, Array.AsReadOnly(msaGuids.ToArray()), Array.AsReadOnly(templateUses.ToArray()));
-    }
-
     private Dictionary<string, string?> ReadCategoryParents()
     {
         var result = new Dictionary<string, string?>(StringComparer.Ordinal);

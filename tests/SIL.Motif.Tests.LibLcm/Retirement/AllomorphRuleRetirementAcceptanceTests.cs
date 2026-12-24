@@ -201,7 +201,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var afterFinding = await ReadAlternationFamilyAsync(rebuilt, rebuiltBaseline, invoker,
             Path.Combine(_root, "after-facts"));
         Assert.Empty(afterFinding.Measure.Findings);
-        Assert.Empty(afterFinding.FamilyView.Rows);
+        Assert.Empty(afterFinding.Families);
         Assert.Equal(ParsimonyMeasureStatus.Computed, afterFinding.Measure.Run.Status);
         Assert.DoesNotContain("outside the exact comparison", afterFinding.Measure.Run.Detail ?? string.Empty,
             StringComparison.Ordinal);
@@ -538,7 +538,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.Equal(sourceProject, File.ReadAllBytes(cache.ProjectId.Path));
         Assert.Equal(ParsimonyMeasureStatus.Inconclusive, measured.Measure.Run.Status);
         var finding = Assert.Single(measured.Measure.Findings);
-        var family = Assert.IsType<ParsimonyAlternationFamilyViewRow>(Assert.Single(measured.FamilyView.Rows));
+        var family = Assert.Single(measured.Families);
         var gold = new[]
         {
             new NasalGold(fixture.FirstRoot.Guid, fixture.FirstRoot.LexemeFormOA!.Guid,
@@ -614,7 +614,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.Contains(statedRuleId.ToGuid().ToString("D"), statedTrace, StringComparison.OrdinalIgnoreCase);
         var stated = await ReadAlternationFamilyAsync(cache, Token(cache), invoker, Path.Combine(_root, "stated-rule-facts"));
         Assert.Empty(stated.Measure.Findings);
-        Assert.Empty(stated.FamilyView.Rows);
+        Assert.Empty(stated.Families);
         Assert.Equal(ParsimonyMeasureStatus.Inconclusive, stated.Measure.Run.Status);
 
         output.WriteLine("Independent gold: suffix 1 an~am, root a, held surface aam; suffix 2 in~im, root i, held surface iim.");
@@ -715,9 +715,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
         using var session = new ParsimonyQuerySession(factsPath, evidencePath, inputs);
         var measure = MeasureRunner.Execute("P-allo-alternation-family", session, inputs.BundleId);
-        var familyView = ParsimonyViewsQuery.Execute(session, new ParsimonyNamedViewRequest(inputs.BundleId,
-            "alternation-families", new ParsimonyViewFilters()));
-        return new AlternationFamilyRead(measure, familyView);
+        return new AlternationFamilyRead(measure, session.ReadAlternationFamilies().Families);
     }
 
     private static OwnerFixture BuildOwnerFixture(LcmCache cache, SeededProject seed)
@@ -1307,7 +1305,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     private sealed record NasalGold(Guid RootEntry, Guid RootForm, Guid Entry, Guid Alternate,
         Guid Wordform, Guid Reading, string Underlying, string Listed, string Surface);
 
-    private sealed record AlternationFamilyRead(ParsimonyMeasureResult Measure, ParsimonyNamedViewResponse FamilyView);
+    private sealed record AlternationFamilyRead(ParsimonyMeasureResult Measure,
+        IReadOnlyList<AlternationFamilyFacts> Families);
 
     private sealed record FeaturePairs(PhonologicalFeatureValue FirstPositive,
         PhonologicalFeatureValue FirstNegative, PhonologicalFeatureValue SecondPositive,

@@ -337,98 +337,6 @@ public sealed record ParsimonyMeasureRun(
 /// <param name="SubjectGuid">The authored object the note names, when it names one.</param>
 public sealed record ParsimonyNote(string Kind, string MeasureId, string Text, string? SubjectGuid);
 
-/// <summary>A closed, typed selector for a fixed Parsimony view.</summary>
-/// <param name="ObjectGuid">An authored object identity required by item views.</param>
-/// <param name="CategoryGuid">A category identity used to narrow template-order.</param>
-/// <param name="StatementKind">The statement type used by statement-usage: environment or natural-class.</param>
-/// <param name="Scope">The evidence scope used by join-quality.</param>
-/// <param name="CaseKey">An optional exact parser case key.</param>
-/// <param name="ReportId">The exact stored Report used by finding and suppression views.</param>
-/// <param name="MeasureId">An optional exact measure filter.</param>
-/// <param name="Disposition">An optional keep, defer, fix, or ask filter.</param>
-/// <param name="State">An optional current or historical finding state filter.</param>
-/// <param name="Search">A bounded search over captions and reasons.</param>
-/// <param name="SubjectKey">An exact authored object or computed group identity.</param>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ParsimonyViewFilters(
-    string? ObjectGuid = null,
-    string? CategoryGuid = null,
-    string? StatementKind = null,
-    string? Scope = null,
-    string? CaseKey = null,
-    string? ReportId = null,
-    string? MeasureId = null,
-    string? Disposition = null,
-    string? State = null,
-    string? Search = null,
-    string? SubjectKey = null);
-
-/// <summary>A bounded request for a versioned fixed view over one bundle.</summary>
-/// <param name="BundleId">The opaque bundle identity.</param>
-/// <param name="View">The exact fixed view code.</param>
-/// <param name="Filters">The closed set of typed filters.</param>
-/// <param name="Limit">The page size, between 1 and 200.</param>
-/// <param name="Cursor">A cursor issued for the same bundle, view, version, and filters.</param>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ParsimonyNamedViewRequest(
-    string BundleId,
-    string View,
-    ParsimonyViewFilters Filters,
-    int Limit = 50,
-    string? Cursor = null);
-
-/// <summary>A decoded cursor bound to one exact named-view request.</summary>
-/// <param name="BundleId">The opaque bundle identity.</param>
-/// <param name="View">The exact fixed view code.</param>
-/// <param name="Version">The public view schema version.</param>
-/// <param name="FilterDigest">The digest of the canonical typed filters.</param>
-/// <param name="Offset">The next row offset in the stable result ordering.</param>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ParsimonyViewCursor(string BundleId, string View, int Version, string FilterDigest, int Offset);
-
-/// <summary>The result of one fixed named-view page.</summary>
-/// <param name="BundleId">The bundle whose artifacts were queried.</param>
-/// <param name="View">The exact fixed view code.</param>
-/// <param name="Version">The public view schema version.</param>
-/// <param name="Status">Whether the view was computed or its source capability was unavailable.</param>
-/// <param name="Capabilities">The exact fact sections this view needs.</param>
-/// <param name="Total">The full eligible row count, or null when the query was not available.</param>
-/// <param name="Returned">The number of rows in this page.</param>
-/// <param name="NextCursor">The request-bound cursor for the next page.</param>
-/// <param name="Truncated">Whether additional rows remain.</param>
-/// <param name="Rows">The typed rows returned by the named view.</param>
-/// <param name="ItemsDigest">The digest of the complete ordered result, independent of page size.</param>
-/// <param name="Detail">A reason when the required material is not available.</param>
-public sealed record ParsimonyNamedViewResponse(
-    string BundleId,
-    string View,
-    int Version,
-    ParsimonyMeasureStatus Status,
-    IReadOnlyList<string> Capabilities,
-    long? Total,
-    int Returned,
-    string? NextCursor,
-    bool Truncated,
-    IReadOnlyList<ParsimonyViewRow> Rows,
-    string? ItemsDigest,
-    string? Detail)
-{
-    /// <summary>The Active findings in the captured Report and judgment projection.</summary>
-    public int? ActiveCount { get; init; }
-
-    /// <summary>The findings whose captured evidence matches an applied keep or defer.</summary>
-    public int? SuppressedCount { get; init; }
-
-    /// <summary>The active findings whose older keep or defer names different evidence.</summary>
-    public int? ResurfacedCount { get; init; }
-
-    /// <summary>The captured judgment inputs that could not safely determine a disposition.</summary>
-    public int? UnresolvedJudgmentCount { get; init; }
-
-    /// <summary>The digest of the human-input projection joined to this view.</summary>
-    public string? JudgmentProjectionDigest { get; init; }
-}
-
 /// <summary>The registered Parsimony measures available in this build.</summary>
 public sealed record ParsimonyMeasureCatalogResponse(
     int MeasureSetVersion,
@@ -471,28 +379,6 @@ public sealed record ParsimonyMeasureCatalogResponse(
     }
 }
 
-/// <summary>A typed row returned by a fixed Parsimony view.</summary>
-[JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
-[JsonDerivedType(typeof(ParsimonyJoinQualityViewRow), "join-quality")]
-[JsonDerivedType(typeof(ParsimonyAllomorphViewRow), "allomorph")]
-[JsonDerivedType(typeof(ParsimonyAlternationFamilyViewRow), "alternation-family")]
-[JsonDerivedType(typeof(ParsimonyStatementUsageViewRow), "statement-usage")]
-[JsonDerivedType(typeof(ParsimonyAdhocViewRow), "adhoc-prohibition")]
-[JsonDerivedType(typeof(ParsimonyAffixViewRow), "affix")]
-[JsonDerivedType(typeof(ParsimonyTemplateViewRow), "template")]
-[JsonDerivedType(typeof(ParsimonyNaturalClassViewRow), "natural-class")]
-[JsonDerivedType(typeof(ParsimonyEnvironmentExcessViewRow), "environment-excess")]
-[JsonDerivedType(typeof(ParsimonyNaturalClassExcessViewRow), "natural-class-excess")]
-[JsonDerivedType(typeof(ParsimonyParserCaseViewRow), "parser-case")]
-[JsonDerivedType(typeof(ParsimonyApprovedMorphSequenceViewRow), "approved-morph-sequence")]
-[JsonDerivedType(typeof(ParsimonySlotContextViewRow), "slot-context")]
-[JsonDerivedType(typeof(ParsimonyFindingDispositionViewRow), "finding-disposition")]
-[JsonDerivedType(typeof(ParsimonySuppressionHistoryViewRow), "suppression-history")]
-[JsonDerivedType(typeof(ParsimonyUnresolvedJudgmentViewRow), "unresolved-judgment")]
-[JsonDerivedType(typeof(ParsimonyUnslottedAffixViewRow), "unslotted-affix")]
-[JsonDerivedType(typeof(ParsimonyNullOptionalViewRow), "null-optional")]
-public abstract record ParsimonyViewRow;
-
 /// <summary>A frozen detector candidate with its separately derived presentation membership.</summary>
 public sealed record ParsimonyFindingDispositionViewRow(
     string? ReportId,
@@ -507,7 +393,7 @@ public sealed record ParsimonyFindingDispositionViewRow(
     string? PreviousEvidenceDigest,
     string? JudgmentState = null,
     string? Issue = null,
-    IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null) : ParsimonyViewRow;
+    IReadOnlyList<ParsimonyDispositionHeadView>? CurrentHeads = null);
 
 /// <summary>One current disposition revision and the digest required to name it as an expected head.</summary>
 public sealed record ParsimonyDispositionHeadView(
@@ -541,7 +427,7 @@ public sealed record ParsimonySuppressionHistoryViewRow(
     string? JudgedAtUtc,
     string VisibleId,
     string RecordTitle,
-    IReadOnlyList<string> Warnings) : ParsimonyViewRow;
+    IReadOnlyList<string> Warnings);
 
 /// <summary>
 /// One judgment record a person should look at. A State of <c>unavailable</c>, <c>conflict</c> or <c>unresolved</c>
@@ -557,7 +443,7 @@ public sealed record ParsimonyUnresolvedJudgmentViewRow(
     string PhysicalDigest,
     string Check,
     string? VisibleId,
-    string RecordTitle) : ParsimonyViewRow;
+    string RecordTitle);
 
 /// <summary>The Active and Suppressed presentation derived from one frozen Report and Baseline.</summary>
 public sealed record ParsimonyDispositionProjection(
@@ -574,9 +460,6 @@ public sealed record ParsimonyDispositionProjection(
     IReadOnlyList<ParsimonySuppressionHistoryViewRow> History,
     IReadOnlyList<ParsimonyUnresolvedJudgmentViewRow> Unresolved);
 
-/// <summary>A view row carrying the distinct project and requested-scope denominators.</summary>
-public sealed record ParsimonyJoinQualityViewRow(ParsimonyJoinQuality Quality) : ParsimonyViewRow;
-
 /// <summary>An allomorph and its captured forms, environments, and approved witnesses.</summary>
 public sealed record ParsimonyAllomorphViewRow(
     string AllomorphGuid,
@@ -586,46 +469,7 @@ public sealed record ParsimonyAllomorphViewRow(
     bool IsAbstract,
     IReadOnlyDictionary<string, IReadOnlyList<string>> Forms,
     IReadOnlyList<ParsimonyEnvironmentReference> Environments,
-    IReadOnlyList<ParsimonyApprovedWitness> ApprovedWitnesses) : ParsimonyViewRow;
-
-/// <summary>A repeated single-segment change across independent morphemes.</summary>
-/// <param name="FamilyKey">The stable canonical family identity.</param>
-/// <param name="Description">A short phrase naming the change, context, and independent morpheme count.</param>
-/// <param name="Lane">Whether the finding uses feature-weighted evidence or exact segment identity.</param>
-/// <param name="Directed">Whether resolved conditions distinguish the input from the output.</param>
-/// <param name="ContextKey">The normalized context identity used to group this family.</param>
-/// <param name="GateKey">The normalized MSA gate shared by the family members.</param>
-/// <param name="Side">The shared allomorph morph type.</param>
-/// <param name="InputPhonemeGuids">The exact directed input phoneme identities, when directed.</param>
-/// <param name="OutputPhonemeGuids">The exact directed output phoneme identities, when directed.</param>
-/// <param name="ChangedFeatures">Feature assignments that differ between the changed segments.</param>
-/// <param name="SharedFeatures">Feature assignments that agree between the changed segments.</param>
-/// <param name="Members">The independent entries, forms, and alignments supporting the family.</param>
-/// <param name="Limitations">Limits that qualify this static evidence.</param>
-public sealed record ParsimonyAlternationFamilyViewRow(string FamilyKey, string Description, string Lane, bool Directed,
-    string ContextKey, string GateKey, string Side, IReadOnlyList<string> InputPhonemeGuids,
-    IReadOnlyList<string> OutputPhonemeGuids, IReadOnlyList<ParsimonyAlternationFeatureChange> ChangedFeatures,
-    IReadOnlyList<ParsimonyAlternationFeatureChange> SharedFeatures,
-    IReadOnlyList<ParsimonyAlternationMemberView> Members, IReadOnlyList<string> Limitations) : ParsimonyViewRow;
-
-/// <summary>One changed or shared phonological feature value.</summary>
-/// <param name="FeatureGuid">The exact feature identity.</param>
-/// <param name="InputValueGuid">The input segment's closed feature value.</param>
-/// <param name="OutputValueGuid">The output segment's closed feature value.</param>
-public sealed record ParsimonyAlternationFeatureChange(string FeatureGuid, string InputValueGuid,
-    string OutputValueGuid);
-
-/// <summary>One independent entry and its aligned sibling allomorph forms.</summary>
-/// <param name="EntryGuid">The exact independent morpheme identity.</param>
-/// <param name="Description">A readable entry form when the facts artifact provides one.</param>
-/// <param name="AllomorphGuids">The exact sibling allomorph identities used by the alignments.</param>
-/// <param name="WritingSystems">The vernacular writing systems with usable forms.</param>
-/// <param name="Forms">The aligned forms, retained as written in their writing systems.</param>
-/// <param name="LocalContexts">The unchanged phoneme context around each edit.</param>
-/// <param name="AlignmentEvidence">The minimum cost and feature differences for the alignments.</param>
-public sealed record ParsimonyAlternationMemberView(string EntryGuid, string Description,
-    IReadOnlyList<string> AllomorphGuids, IReadOnlyList<string> WritingSystems, IReadOnlyList<string> Forms,
-    IReadOnlyList<string> LocalContexts, string AlignmentEvidence);
+    IReadOnlyList<ParsimonyApprovedWitness> ApprovedWitnesses);
 
 /// <summary>An authored reference from an allomorph to one environment.</summary>
 public sealed record ParsimonyEnvironmentReference(string Role, int Ordinal, string EnvironmentGuid,
@@ -644,11 +488,10 @@ public sealed record ParsimonyStatementUsageViewRow(
     long? CompiledReferenceCount,
     bool? Loaded,
     string? LoadDisposition,
-    string Classification) : ParsimonyViewRow;
+    string Classification);
 
 /// <summary>A prohibition and its complete ordered target list.</summary>
-public sealed record ParsimonyAdhocViewRow(ParsimonyAdhocProhibition Prohibition, bool GroupedFactsAvailable)
-    : ParsimonyViewRow;
+public sealed record ParsimonyAdhocViewRow(ParsimonyAdhocProhibition Prohibition, bool GroupedFactsAvailable);
 
 /// <summary>One authored flat prohibition with its final known loader state.</summary>
 public sealed record ParsimonyAdhocProhibition(string Guid, string Kind, bool Disabled, string Adjacency,
@@ -660,11 +503,11 @@ public sealed record ParsimonyAdhocTarget(string Guid, string Kind);
 /// <summary>An MSA and the authored affix context reachable from it.</summary>
 public sealed record ParsimonyAffixViewRow(string MsaGuid, string EntryGuid, string MsaKind,
     IReadOnlyList<string> CategoryGuids, IReadOnlyList<string> SlotGuids,
-    IReadOnlyList<ParsimonyApprovedWitness> ApprovedWitnesses) : ParsimonyViewRow;
+    IReadOnlyList<ParsimonyApprovedWitness> ApprovedWitnesses);
 
 /// <summary>A template with its ordered slots and their optionality.</summary>
 public sealed record ParsimonyTemplateViewRow(string TemplateGuid, string CategoryGuid, string Name,
-    bool Disabled, IReadOnlyList<ParsimonyTemplateSlot> Slots) : ParsimonyViewRow;
+    bool Disabled, IReadOnlyList<ParsimonyTemplateSlot> Slots);
 
 /// <summary>A slot's exact side, declared order, and optionality within one template.</summary>
 public sealed record ParsimonyTemplateSlot(string SlotGuid, string Side, int Ordinal, int? CompiledOrder,
@@ -674,7 +517,7 @@ public sealed record ParsimonyTemplateSlot(string SlotGuid, string Side, int Ord
 public sealed record ParsimonyNaturalClassViewRow(string NaturalClassGuid,
     [property: JsonPropertyName("classKind")] string Kind, string Name,
     IReadOnlyList<string> Members, IReadOnlyList<string> EffectiveMembers,
-    long EnvironmentReferences, long PatternReferences, bool? Loaded, string? LoadDisposition) : ParsimonyViewRow;
+    long EnvironmentReferences, long PatternReferences, bool? Loaded, string? LoadDisposition);
 
 /// <summary>A parser case with its Assessment origin, ordered analyses, and supported counter availability.</summary>
 public sealed record ParsimonyParserCaseViewRow(string AssessmentId, string InvocationId, string SourceSha256,
@@ -682,8 +525,7 @@ public sealed record ParsimonyParserCaseViewRow(string AssessmentId, string Invo
     string? WordformGuid, string Status, string Completion, string IdentityStatus, string? Reason,
     IReadOnlyList<ParsimonyParserAnalysisViewRow> Analyses,
     IReadOnlyList<ParsimonyReviewedNegativeParserCase> ReviewedNegatives,
-    IReadOnlyDictionary<string, long?> Counters)
-    : ParsimonyViewRow;
+    IReadOnlyDictionary<string, long?> Counters);
 
 /// <summary>One reviewed negative whose exact Assessment case is shown in this view.</summary>
 public sealed record ParsimonyReviewedNegativeParserCase(string CaseId, string RevisionId,
@@ -697,50 +539,17 @@ public sealed record ParsimonyParserAnalysisViewRow(int Ordinal, string Signatur
 /// <summary>One ordered parser morph with exact source identities or its captured guessed string.</summary>
 public sealed record ParsimonyParserMorphViewRow(int Ordinal, string? FormGuid, string? MsaGuid,
     string? InflectionTypeGuid, string? GuessedStringNfd);
-/// <summary>Fixed bounds that keep a view row, and a Report limit line from growing with grammar size.</summary>
+
+/// <summary>Fixed bounds that keep a Report limit line from growing with grammar size.</summary>
 public static class ParsimonyViewLimits
 {
-    /// <summary>The most names a context list in an excess view row carries; the row's totals give the full count.</summary>
-    public const int ListCap = 30;
-
     /// <summary>The most names a Report limit line lists before it says how many more there are.</summary>
     public const int LimitLineNames = 12;
 }
 
-/// <summary>A bounded environment's licensed contexts beside its uniquely aligned Approved triggers.</summary>
-/// <remarks>
-/// The full size of each list that may be shortened to <see cref="ParsimonyViewLimits.ListCap"/> names, keyed by the
-/// list's JSON name, plus <c>universe</c>, the number of contexts the environment could license. A read of the whole
-/// view shortens lists, keeping the first names in canonical order; a read filtered to one object lists every name.
-/// </remarks>
-public sealed record ParsimonyEnvironmentExcessViewRow(string AllomorphGuid, string OwnerKey, string MsaGuid,
-    string Bucket, IReadOnlyList<string> EnvironmentGuids, IReadOnlyList<string> EnvironmentNames, string Side,
-    IReadOnlyList<string> Licensed, IReadOnlyList<string> Observed,
-    IReadOnlyList<string> LicensedExtras, IReadOnlyList<string> MissingObserved, int ExcessDenominator,
-    int WordTypes, int Stems,
-    IReadOnlyList<string> Witnesses, IReadOnlyList<string> ExistingClassesCoveringObserved,
-    IReadOnlyList<string> FeatureIntersection, IReadOnlyList<string> IntersectionExtension,
-    IReadOnlyList<string> UnknownFeatureMembers, string ScopePolicy,
-    IReadOnlyDictionary<string, int> Totals) : ParsimonyViewRow;
-
-/// <summary>A natural class usage site with its effective extension and attested trigger sounds.</summary>
-/// <remarks>
-/// The full size of each list that may be shortened to <see cref="ParsimonyViewLimits.ListCap"/> names, keyed by the
-/// list's JSON name, plus <c>universe</c>, the number of contexts the class could draw on. A read of the whole view
-/// shortens lists, keeping the first names in canonical order; a read filtered to one object lists every name.
-/// </remarks>
-public sealed record ParsimonyNaturalClassExcessViewRow(string ClassGuid, string ClassName, string UsageSite,
-    string EnvironmentGuid, string AllomorphGuid, string Side,
-    IReadOnlyList<string> Observed, IReadOnlyList<string> CurrentClassExtras,
-    IReadOnlyList<string> MissingObserved, int ExcessDenominator,
-    IReadOnlyList<string> FeatureIntersection, IReadOnlyList<string> IntersectionExtension,
-    IReadOnlyList<string> UnknownFeatureMembers, int WordTypes, int Stems,
-    IReadOnlyList<string> Witnesses, IReadOnlyList<string> UnknownClassMembers,
-    IReadOnlyDictionary<string, int> Totals) : ParsimonyViewRow;
-
 /// <summary>An Approved word and its ordered recorded morph sequence.</summary>
 public sealed record ParsimonyApprovedMorphSequenceViewRow(string AnalysisGuid, string WordformGuid, string Wordform,
-    IReadOnlyList<ParsimonyApprovedMorph> Morphs) : ParsimonyViewRow;
+    IReadOnlyList<ParsimonyApprovedMorph> Morphs);
 
 /// <summary>One recorded morpheme and its authored identities and available text.</summary>
 public sealed record ParsimonyApprovedMorph(int Ordinal, string? MorphGuid, string? MsaGuid, string? EntryGuid,
@@ -749,7 +558,7 @@ public sealed record ParsimonyApprovedMorph(int Ordinal, string? MorphGuid, stri
 
 /// <summary>An affix slot with its inflectional users and loaded template positions.</summary>
 public sealed record ParsimonySlotContextViewRow(string SlotGuid, string Name, string CategoryGuid, bool Optional,
-    IReadOnlyList<string> MsaGuids, IReadOnlyList<ParsimonyTemplateSlotUse> TemplateUses) : ParsimonyViewRow;
+    IReadOnlyList<string> MsaGuids, IReadOnlyList<ParsimonyTemplateSlotUse> TemplateUses);
 
 /// <summary>A template position that refers to a slot.</summary>
 public sealed record ParsimonyTemplateSlotUse(string TemplateGuid, string TemplateName, string CategoryGuid,
@@ -771,7 +580,7 @@ public sealed record ParsimonyUnslottedAffixViewRow(string MsaGuid, string Entry
     int ApprovedHitCount, IReadOnlyList<string> ApprovedAnalysisGuids,
     IReadOnlyList<ParsimonyAffixPositionCount> Positions,
     IReadOnlyList<ParsimonyAffixPrecedenceCount> Precedence,
-    IReadOnlyList<string> Exclusions) : ParsimonyViewRow;
+    IReadOnlyList<string> Exclusions);
 
 /// <summary>A loaded ordinary prefix or suffix realization of an inflectional MSA.</summary>
 /// <param name="AllomorphGuid">The exact authored allomorph identity.</param>
@@ -841,7 +650,7 @@ public sealed record ParsimonyNullOptionalViewRow(string MsaGuid, string EntryGu
     IReadOnlyList<string> AllomorphConditions, IReadOnlyList<string> SenseGuids,
     IReadOnlyList<string> AdhocProhibitionGuids, IReadOnlyList<string> ApprovedAnalysisGuids,
     int SyntheticNullCount, bool IsLoadedZeroOnly, bool IsRemovableCandidate,
-    IReadOnlyList<string> Exclusions) : ParsimonyViewRow;
+    IReadOnlyList<string> Exclusions);
 
 /// <summary>An authored affix form and its compiler disposition.</summary>
 /// <param name="AllomorphGuid">The source allomorph identity, or null for a synthetic output.</param>
