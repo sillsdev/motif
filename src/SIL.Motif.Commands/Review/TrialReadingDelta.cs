@@ -473,6 +473,27 @@ public static class TrialReadingDelta
         TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), beforeWords);
         TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), afterWords);
 
+        // A reused Assessment is read whole, so one writing system's side can hold a word only another was asked about.
+        var askedIn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        if (Math.Max(beforePartitions.Count, afterPartitions.Count) > 1 && input?.ReviewInputs is { } planned)
+        {
+            artifact ??= ReviewInputArtifacts.Read(database, planned);
+            void Ask(string? ws, string form)
+            {
+                if (!askedIn.TryGetValue(form, out var systems)) askedIn[form] = systems = new(StringComparer.Ordinal);
+                systems.Add(ws ?? "");
+            }
+            foreach (var item in artifact.Inputs.Cases)
+            {
+                Ask(item.WritingSystemId, item.Word);
+                if (artifact.BeforeExpansionForms?.TryGetValue(item.CaseKey, out var expansion) == true)
+                    Ask(item.WritingSystemId, expansion);
+            }
+            foreach (var ((ws, orig), lowers) in beforeLowercase.Concat(afterLowercase))
+                if (askedIn.TryGetValue(orig, out var systems) && systems.Contains(ws ?? ""))
+                    foreach (var lower in lowers) Ask(ws, lower);
+        }
+
         var inputsByWs = new List<List<ReadingDeltaInput>>();
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
         var unfinishedForms = new HashSet<string>(StringComparer.Ordinal);
@@ -495,6 +516,7 @@ public static class TrialReadingDelta
             var missing = new List<string>();
             foreach (var form in formsSet.Order(StringComparer.Ordinal))
             {
+                if (askedIn.TryGetValue(form, out var systems) && !systems.Contains(wsKey)) continue;
                 beforeWords.TryGetValue((ws, form), out var bWord);
                 if (caseKeysByWsWord.TryGetValue((ws, form), out var partialKey) &&
                     beforePartial.TryGetValue(partialKey, out var partialObs) &&
