@@ -1,6 +1,7 @@
 using System.Text.Json;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Model.Receipts;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands;
@@ -10,7 +11,8 @@ namespace SIL.Motif.Commands;
 /// <param name="Utc">When it was applied.</param>
 /// <param name="Mode">person, autonomous or unknown.</param>
 /// <param name="Tried">Whether a Trial had been queued before the Apply.</param>
-internal sealed record AppliedLogRead(string By, string Utc, string Mode, bool Tried);
+/// <param name="Trial">The Trial as it stood at the Apply, or null when the Receipt holds none.</param>
+internal sealed record AppliedLogRead(string By, string Utc, string Mode, bool Tried, AppliedTrial? Trial);
 
 /// <summary>
 /// Reads back what Apply saved for a Proposal: the Receipt's observed effects and the Difference summaries that were
@@ -50,8 +52,8 @@ internal static class ProposalAppliedRecord
     }
 
     /// <summary>
-    /// Who applied each named Proposal, when, in which mode and whether it was tried, from its Receipt; one with no
-    /// readable Receipt is absent.
+    /// Who applied each named Proposal, when, in which mode and on which Trial, from its Receipt; one with no readable
+    /// Receipt is absent.
     /// </summary>
     internal static IReadOnlyDictionary<string, AppliedLogRead> ReadAppliedLog(MotifDatabase database,
         Func<string, bool> wanted)
@@ -70,7 +72,8 @@ internal static class ProposalAppliedRecord
                 var entry = document.RootElement.GetProperty("AppliedLogEntry");
                 var root = document.RootElement;
                 found[reader.GetString(0)] = new AppliedLogRead(entry.GetProperty("User").GetString()!,
-                    entry.GetProperty("TimestampUtc").GetString()!, ReadMode(entry), root.TryGetProperty("firstTrialUtc", out _));
+                    entry.GetProperty("TimestampUtc").GetString()!, ReadMode(entry), root.TryGetProperty("firstTrialUtc", out _),
+                    root.TryGetProperty("trial", out var trial) ? trial.Deserialize<AppliedTrial>() : null);
             }
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
             {

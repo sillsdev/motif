@@ -31,17 +31,23 @@ public sealed record BacklogRollup(int Total, int Done, int Answered, int Droppe
 /// <param name="State"><c>draft</c>, <c>proposal</c>, <c>applied</c> or <c>discarded</c> (rejected, withdrawn or superseded).</param>
 /// <param name="Status">The stored status, such as <c>proposed</c>, <c>deferred</c> or <c>rejected</c>.</param>
 /// <param name="Trial">
-/// Where the latest Trial stands, as <c>proposals</c> shows it; null for an applied Proposal that was tried and whose
-/// result was not kept.
+/// Where the latest Trial stands, as <c>proposals</c> shows it; for an applied Proposal, where it stood when applied,
+/// and null when the Receipt did not keep it.
 /// </param>
 /// <param name="TrialJobId">The latest Trial's job id, or null when none was tried.</param>
 /// <param name="TrialCompletedUtc">When the latest Trial finished, or null.</param>
 /// <param name="AppliedBy">For an applied Proposal, who applied it, read from its Receipt; null when none was kept.</param>
 /// <param name="AppliedUtc">For an applied Proposal, when it was applied.</param>
 /// <param name="AppliedMode">For an applied Proposal, its mode: <c>person</c>, <c>autonomous</c> or <c>unknown</c>.</param>
+/// <param name="TrialGate">For an applied Proposal, its Trial report's gate at Apply, or null.</param>
 public sealed record BacklogProposalItem(
     string Id, string? Name, string? Label, string State, string Status, TrialStanding? Trial, string? TrialJobId,
-    DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode);
+    DateTimeOffset? TrialCompletedUtc, string? AppliedBy, string? AppliedUtc, string? AppliedMode, string? TrialGate)
+{
+    /// <summary>Whether the Trial fields above came from the Proposal's Receipt at Apply rather than a live Trial job.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool TrialFromReceipt { get; init; }
+}
 
 /// <summary>One Backlog item as a front end shows it, with its state read from its linked Proposals.</summary>
 /// <param name="Id">The permanent id, <c>BI-n</c>; never reused.</param>

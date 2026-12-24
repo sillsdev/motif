@@ -137,9 +137,18 @@ internal static class AutonomousTrialGate
     /// the lost words that a declared expected loss excused and the report they were judged in, for the Apply to record.
     /// </summary>
     internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
-        out TrialGateWaiver? waived, LcmCache? live = null)
+        out TrialGateWaiver? waived, LcmCache? live = null) =>
+        Check(database, project, proposal, out waived, out _, live);
+
+    /// <summary>
+    /// Same as <see cref="Check(MotifDatabase, ProjectLocator, ProposalRecord, out TrialGateWaiver?, LcmCache?)"/>, also
+    /// returning the exact Trial job id and gate verdict that admitted the Apply so the Receipt records that Trial.
+    /// </summary>
+    internal static Refusal? Check(MotifDatabase database, ProjectLocator project, ProposalRecord proposal,
+        out TrialGateWaiver? waived, out (string JobId, string Gate)? checkedTrial, LcmCache? live = null)
     {
         waived = null;
+        checkedTrial = null;
         var key = ProjectWorkspaceKey.Compute(project);
         string? jobId = null, declaredSets = null;
         Refusal Refuse(string reason) => new(RefusalCodes.ApplyTrialGate, FailureReason.Refused,
@@ -209,8 +218,10 @@ internal static class AutonomousTrialGate
                 }
                 if (gate.State == TrialGateState.Green && (gate.ExpectedLosses.Count > 0 || available.Report.HeldWaivedWords is { Count: > 0 } || available.Report.OpenWaivedWords is { Count: > 0 } || available.Report.ExpectedCappedWords is { Count: > 0 } ||
                     available.Report.LaterDeclarations is { Count: > 0 })) waived = WaiverOf(available.Report, gate);
-                return gate.State == TrialGateState.Green ? null : Refuse("The newest Trial's gate is " +
-                    gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."));
+                if (gate.State != TrialGateState.Green)
+                    return Refuse("The newest Trial's gate is " + gate.State.Name() + ": " + (gate.Reason ?? "Read the Trial report."));
+                checkedTrial = (job.JobId, gate.State.Name());
+                return null;
             }
             return Refuse("No Trial exists for this Proposal. Run: " + Queries.TrialAdvice.Command(project.FullFwDataPath, proposal.ProposalId.Value) + ".");
         }
