@@ -45,6 +45,8 @@ public static partial class RecordImportCommand
         exception is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException
             or InvalidCastException or OverflowException or System.Text.Json.JsonException or ContractParseException;
 
+    private const string DependsOnRefused = "It depends on a change the Runner refused.";
+
     /// <summary>Tests change the project between the preview and the stage by setting this for the length of one scope.</summary>
     internal static readonly TestHook<Action> BeforeStage = new();
 
@@ -87,6 +89,7 @@ public static partial class RecordImportCommand
         review?.Before(cache);
         var failed = new Dictionary<(int Unit, int Change), string>();
         var failedOperations = new HashSet<CanonicalId>();
+        var notMade = new Dictionary<(CanonicalId?, CanonicalId), Placement?>();
         var within = byId.Values.Select(operation => new OperationEnvelope(operation.OperationId, operation.Kind,
             operation.EntityId, operation.Target, operation.After, operation.Placement,
             operation.DependsOn.Where(dependency => owner.TryGetValue(dependency.OperationId, out var own) &&
@@ -115,6 +118,10 @@ public static partial class RecordImportCommand
         {
             throw new RecordImportScratchException(exception);
         }
+        void NoteUnmade(OperationEnvelope operation)
+        {
+            if (operation.EntityId is { } entity) notMade.TryAdd((operation.Target, entity), operation.Placement);
+        }
         foreach (var ordered in order)
         {
             var id = ordered.OperationId;
@@ -122,18 +129,21 @@ public static partial class RecordImportCommand
             if (failed.ContainsKey(change) || ordered.DependsOn.Any(dependency => failedOperations.Contains(dependency.OperationId)))
             {
                 failedOperations.Add(id);
-                failed.TryAdd(change, "It depends on a change the Runner refused.");
+                NoteUnmade(byId[id]);
+                failed.TryAdd(change, DependsOnRefused);
                 continue;
             }
             try
             {
                 ScratchProbe.Value?.Invoke(byId[id]);
+                // A neighbour whose create was refused is not there, so the item goes after the last one that is.
                 OperationHandlerRegistry.Resolve(byId[id].Kind, "Draft composer preparation")
-                    .ApplyAndCaptureEffect(cache, byId[id], new List<CanonicalId>());
+                    .ApplyAndCaptureEffect(cache, Reanchor(byId[id], notMade), new List<CanonicalId>());
             }
             catch (Exception exception) when (IsRefusalOfOneChange(exception))
             {
                 failedOperations.Add(id);
+                NoteUnmade(byId[id]);
                 failed[change] = exception is ProposalRefusalException refusal
                     ? refusal.Code + ": " + refusal.Message
                     : exception.Message;
@@ -159,11 +169,25 @@ public static partial class RecordImportCommand
         return results;
     }
 
+    /// <summary>Replaces each placement neighbour that will not exist with that neighbour's own.</summary>
+    private static OperationEnvelope Reanchor(OperationEnvelope operation, IReadOnlyDictionary<(CanonicalId?, CanonicalId), Placement?> absent)
+    {
+        if (operation.Placement is not { } placement) return operation;
+        var (after, before) = (placement.After, placement.Before);
+        while (after is { } left && absent.TryGetValue((operation.Target, left), out var own)) after = own?.After;
+        while (before is { } right && absent.TryGetValue((operation.Target, right), out var own)) before = own?.Before;
+        if (after == placement.After && before == placement.Before) return operation;
+        return new OperationEnvelope(operation.OperationId, operation.Kind, operation.EntityId, operation.Target, operation.After,
+            after is null && before is null ? null : new Placement(after, before), operation.DependsOn, rationale: operation.Rationale);
+    }
+
     private static RecordLowering WithoutFailed(ProjectRecordPlan plan, RecordLowering full, Dictionary<int, string> failed)
     {
         var changes = plan.ChangeSet.Changes;
         var owners = full.OperationChanges!;
-        if (full.RequiredChanges is { } required && failed.Keys.Where(required.Contains).Order().FirstOrDefault(-1) is var fatal and >= 0)
+        // The change that was itself refused is named before those that only depend on it.
+        if (full.RequiredChanges is { } required && failed.Keys.Where(required.Contains)
+                .OrderBy(index => failed[index] == DependsOnRefused).ThenBy(index => index).FirstOrDefault(-1) is var fatal and >= 0)
             return new([], full.Refusals, full.PlanRefusals, [], null, new RecordLoweringRefusal(RefusalCodes.RecordImportCreateShape,
                 changes[fatal].ObjectType ?? "", changes[fatal].Field, plan.RecordGuid,
                 "A new record needs the parts FieldWorks makes with it, and the Runner refused one: " + failed[fatal]));
@@ -171,10 +195,12 @@ public static partial class RecordImportCommand
         foreach (var index in failed.Keys) refusedCodes[index] = RefusalCodes.RecordImportChangeRefused;
         var kept = new List<OperationEnvelope>();
         var keptChanges = new List<int>();
+        var dropped = full.Operations.Where((operation, index) => operation.EntityId is not null && failed.ContainsKey(owners[index]))
+            .GroupBy(operation => (operation.Target, operation.EntityId!.Value)).ToDictionary(group => group.Key, group => group.First().Placement);
         for (var index = 0; index < full.Operations.Count; index++)
         {
             if (failed.ContainsKey(owners[index])) continue;
-            kept.Add(full.Operations[index]);
+            kept.Add(Reanchor(full.Operations[index], dropped));
             keptChanges.Add(owners[index]);
         }
         var refusals = full.Refusals.ToList();

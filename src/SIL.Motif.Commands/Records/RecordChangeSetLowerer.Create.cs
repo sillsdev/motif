@@ -319,14 +319,14 @@ public sealed partial class RecordChangeSetLowerer
                 throw Refuse(RefusalCodes.RecordImportShapeUnsupported, change,
                     "Only a complex-form link (ref-type 1) can be added here; add a variant link with compose-link-variant.");
             var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(target.ToGuid());
-            if (entry.EntryRefsOS.Any(item => item.RefType == LexEntryRefTags.krtComplexForm))
+            if (_complexLinked.Contains(target.ToGuid()) || entry.EntryRefsOS.Any(item => item.RefType == LexEntryRefTags.krtComplexForm))
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
                     "The entry already has a complex-form link; add the component to that item's component-lexemes.");
             // FieldWorks' Add Complex Form Info also changes a root to a stem, which this link alone would not do.
             if (entry.LexemeFormOA?.MorphTypeRA?.Guid is { } morph &&
                 (morph == MoMorphTypeTags.kguidMorphRoot || morph == MoMorphTypeTags.kguidMorphBoundRoot))
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
-                    "A complex form is not a root; change the entry's morph type to stem first.");
+                    "A complex form is not a root; change the entry's morph type to stem (a bound root to bound stem) first.");
             var senses = entry.AllSenses.Select(sense => sense.Guid).ToHashSet();
             if (ComplexFormRefusal(reference, entry.Guid, senses) is { } refusal)
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change,
@@ -343,6 +343,7 @@ public sealed partial class RecordChangeSetLowerer
             _created.Add(refId.ToGuid());
             _classes[refId.ToGuid()] = "LexEntryRef";
             LowerFields(change, "LexEntryRef", reference, refId, role, ComplexFormWrites);
+            _complexLinked.Add(target.ToGuid());
         }
 
         // Components an earlier file of the batch creates; the composer cannot read them from the project.

@@ -127,6 +127,7 @@ public sealed partial class RecordChangeSetLowerer(ProjectRecordSchemaResult sch
         private readonly Dictionary<int, CanonicalId> _added = [];
         private readonly HashSet<int> _refused = [];
         private readonly HashSet<Guid> _created = [];
+        private readonly HashSet<Guid> _complexLinked = [];
         private readonly Dictionary<Guid, string> _classes = [];
         private readonly Dictionary<(Guid Owner, string Field), List<Guid>> _lists = [];
         private List<OperationEnvelope> _pending = [];
