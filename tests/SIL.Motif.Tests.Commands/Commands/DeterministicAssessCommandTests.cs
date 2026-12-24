@@ -460,6 +460,113 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         Assert.Equal(new ParseReuseReport(0, 1, "no earlier before-evidence for this grammar"), second.Value.ParseReuse);
     }
 
+    private static void OneGrammarForEverySave(string parser) => File.WriteAllText(
+        Path.Combine(Path.GetDirectoryName(parser)!, "_fake-pangloss-grammar-digest"), new string('a', 64));
+
+    // A save that changes the project and none of the words measured.
+    private static void SaveAnotherEntry(SeededScratch seeded)
+    {
+        using var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+            () => cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create());
+        new FwDataProjectLoader().SavePrivate(cache);
+    }
+
+    [Fact]
+    public void ASaveThatLeavesTheGrammarAloneParsesOnlyTheNewWords()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("same-grammar", "balay", "ba");
+        OneGrammarForEverySave(parser);
+        var first = AssessWords(seeded, parser, root, limits, "balay");
+        var parsed = first.Measurements.Single(item => item.Kind == "Coverage").AssessmentId;
+
+        SaveAnotherEntry(seeded);
+        var same = AssessWords(seeded, parser, root, limits, "balay");
+
+        Assert.Equal(new ParseReuseReport(1, 0, null), same.ParseReuse);
+        Assert.Contains(parsed, same.AssessmentIds);
+        SaveAnotherEntry(seeded);
+        var grown = AssessWords(seeded, parser, root, limits, "balay", "ba");
+        Assert.Equal(new ParseReuseReport(1, 1, null), grown.ParseReuse);
+        Assert.Equal(["ba"], ParsedWordsOf(seeded, grown));
+        var repository = OpenRepository(seeded.FwDataPath);
+        using var database = OpenDatabase(seeded.FwDataPath);
+        Assert.True(new SIL.Motif.Worker.Store.BeforeAssessmentBindingRepository(database)
+            .MatchesBaseline(repository.Get(parsed), CurrentBaselineToken(seeded.FwDataPath)),
+            "a Trial accepts the carried record as its before side");
+    }
+
+    [Theory]
+    [InlineData("grammar")]
+    [InlineData("parser")]
+    [InlineData("work limit")]
+    [InlineData("time limit")]
+    public void AnotherSaveNeverCarriesAParseMadeUnderAnotherGrammarParserOrLimit(string changed)
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("other-" + changed.Replace(' ', '-'), "balay", "ba");
+        if (changed != "grammar") OneGrammarForEverySave(parser);
+        AssessWords(seeded, parser, root, limits with { PerWordLimit = TimeSpan.FromSeconds(3) }, "balay");
+        SaveAnotherEntry(seeded);
+        if (changed == "parser") File.AppendAllText(parser, " ");
+        var next = changed switch
+        {
+            "work limit" => limits with { PerWordLimit = TimeSpan.FromSeconds(3), PerWordParserWorkLimit = 123_456 },
+            "time limit" => limits,
+            _ => limits with { PerWordLimit = TimeSpan.FromSeconds(3) },
+        };
+
+        var second = AssessWords(seeded, parser, root, next, "balay", "ba");
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Equal(["ba", "balay"], ParsedWordsOf(seeded, second));
+    }
+
+    [Fact]
+    public void AWordMarkedMisspelledSinceIsParsedAgainThoughTheGrammarIsTheSame()
+    {
+        using var seeded = NewSeededScratch();
+        var word = SeededProject.AnalysedWordForm;
+        var (parser, root, limits) = PartialFixture("same-grammar-opinion", word);
+        OneGrammarForEverySave(parser);
+        AssessWords(seeded, parser, root, limits, word);
+        using (var cache = new FwDataProjectLoader().LoadScratchCopy(seeded.FwDataPath))
+        {
+            var wordform = cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Single(item => item.Form.VernacularDefaultWritingSystem.Text == word);
+            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor,
+                () => wordform.SpellingStatus = (int)SpellingStatusStates.incorrect);
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
+
+        var second = AssessWords(seeded, parser, root, limits, word);
+
+        Assert.Equal(0, second.ParseReuse!.ReusedWords);
+        Assert.Equal([word], ParsedWordsOf(seeded, second));
+    }
+
+    [Fact]
+    public void ACarriedRunCountsOnlyTheWordsAskedForAndMarksTheirCasingAgain()
+    {
+        using var seeded = NewSeededScratch();
+        var (parser, root, limits) = PartialFixture("casing-universe", "Balay", "balay", "ba");
+        var first = AssessWords(seeded, parser, root, limits, "Balay", "ba");
+        var fresh = Assert.IsType<AssessCommandResponse>(AssessCommand.AssessWithLimits(
+            new AssessRequest(seeded.FwDataPath, new SelectionRequest(false, [], ["balay"], false, null)),
+            root, parser, null, CancellationToken.None, limits, reuseBefore: false).Value);
+        var repository = OpenRepository(seeded.FwDataPath);
+        AssessmentRecord Coverage(AssessCommandResponse run) =>
+            repository.Get(run.Measurements.Single(item => item.Kind == "Coverage").AssessmentId);
+        Assert.Equal("Balay", Coverage(first).Words!.Single(row => row.Word == "balay").LowercaseOf);
+
+        var merged = SIL.Motif.Commands.Assess.BeforeEvidenceMerge.Merge([Coverage(first)], Coverage(fresh))!;
+
+        var row = Assert.Single(merged.Words!);
+        Assert.Equal("balay", row.Word);
+        Assert.Null(row.LowercaseOf);
+    }
+
     private static void ParserTakes(string parser, double elapsedMs) =>
         FakeParser.BehaveBesideExecutable(parser, new
         {
@@ -699,6 +806,10 @@ public sealed class DeterministicAssessCommandTests : IClassFixture<Deterministi
         var (parser, root, limits) = PartialFixture("partial-apply", "balay", "ba", "tao");
         var trial = AssessWords(seeded, parser, root, limits, "balay", "ba");
         // The Trial's evidence was measured on the grammar the Apply saved, not on this Baseline's earlier digest.
+        SaveAnotherEntry(seeded);
+        var captured = SIL.Motif.Commands.Baselines.BaselineCaptureCommand.Capture(
+            new SIL.Motif.Commands.Baselines.BaselineCaptureRequest(seeded.FwDataPath, NoBackground: true), root);
+        Assert.True(captured.Succeeded, captured.Refusal?.Message);
         var current = CurrentBaselineToken(seeded.FwDataPath);
         var earlier = JsonSerializer.Serialize(new SIL.Motif.Contract.Baselines.BaselineToken(current.ProjectIdentity,
             "sha256:" + new string('a', 64), current.ProjectionVersion, current.CapturedUtc, current.BundleDigest),
