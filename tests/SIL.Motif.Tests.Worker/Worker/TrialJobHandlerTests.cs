@@ -3032,6 +3032,29 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId).RemovedWords);
     }
 
+    [Fact]
+    public void ABeforeSideFromTwoRunsStoresTheNewWordsOverTheRecordHoldingMostWords()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "two earlier measurements");
+        SaveCommittedProposal(proposalId, proposalJson);
+        string[] words = ["motifa", "motifb", "motifc"];
+        var most = RecordBeforeSide("before-most", words[..2]);
+        var rest = RecordBeforeSide("before-rest", words[2..]);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness],
+            rawForScope: (scope, _, _) => new AssessmentRaw.WordMeasurements(
+                scope.WordForms.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray())));
+
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, words, baselineAssessmentIds: [most, rest]));
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        var after = _assessments.Get(Assert.Single(_assessments.ListByProposal(proposalId)).AssessmentId);
+        Assert.Equal(most, after.BaseAssessmentId);
+        Assert.Equal(words, after.Words!.Select(word => word.Word));
+        Assert.Equal(["motifc"], _assessments.ReadOwnDeltaWords(after.AssessmentId).ChangedWords);
+    }
+
     private string RecordBeforeSide(string assessmentId, params string[] words)
     {
         var scope = ScopeCodec.Write(new StoredScope.Trial(
