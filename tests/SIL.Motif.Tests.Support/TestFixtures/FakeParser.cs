@@ -77,6 +77,10 @@ internal static class FakeParser
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-candidate-facts.json"),
             JsonSerializer.Serialize(fixture));
 
+    internal static void WriteGrammarDigest(string copiedExecutable, string hexDigest) =>
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!, "_fake-pangloss-grammar-digest"),
+            hexDigest);
+
     internal static void OmitDescribeEntries(string copiedExecutable, params string[] entries) =>
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(copiedExecutable)!,
             "_fake-pangloss-describe-omissions.json"), JsonSerializer.Serialize(entries));

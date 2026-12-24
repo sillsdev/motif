@@ -2141,9 +2141,14 @@ public static partial class ProposalCommands
     }
 
     private static BeforeEvidenceReport BindBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+        CanonicalId proposalId, string expectedIntentDigest, AssessmentRecord candidate, LcmCache current,
+        string appliedFwDataPath, string? parserPath)
     {
-        try { return BindVerifiedBeforeAssessment(database, assessments, proposalId, candidate, current); }
+        try
+        {
+            return BindVerifiedBeforeAssessment(database, assessments, proposalId, expectedIntentDigest,
+                candidate, current, appliedFwDataPath, parserPath);
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             JsonException or ArgumentException or InvalidDataException or InvalidOperationException)
         {
@@ -2152,11 +2157,14 @@ public static partial class ProposalCommands
     }
 
     private static BeforeEvidenceReport BindVerifiedBeforeAssessment(MotifDatabase database, AssessmentRepository assessments,
-        CanonicalId proposalId, AssessmentRecord candidate, LcmCache current)
+        CanonicalId proposalId, string expectedIntentDigest, AssessmentRecord candidate, LcmCache current,
+        string appliedFwDataPath, string? parserPath)
     {
         var invocation = candidate.Invocation;
         if (invocation?.ApprovedExpectationsSha256 is null)
             return BeforeEvidenceReport.Unbound("the Trial's after-evidence has no approved-expectations digest");
+        if (!string.Equals(candidate.ProposalIntentDigest, expectedIntentDigest, StringComparison.Ordinal))
+            return BeforeEvidenceReport.Unbound("the Trial measured a different Proposal intent than was applied");
         var unretainedTrial = candidate.ProposalId is not null &&
             invocation.SourcePath is null && invocation.WordsPath is null &&
             invocation.TsvPath is null && invocation.StandardErrorPath is null &&
@@ -2182,6 +2190,35 @@ public static partial class ProposalCommands
         var before = assessments.ListByProposal(proposalId).LastOrDefault(record =>
             record.Kind == AssessmentKinds.Coverage && record.Invocation?.InvocationId == invocation.InvocationId);
         if (before is null) return BeforeEvidenceReport.Unbound("the Trial's coverage assessment was not found");
+        if (before.Selection.Sha256 != candidate.Selection.Sha256 ||
+            !before.Selection.Words.SequenceEqual(candidate.Selection.Words, StringComparer.Ordinal))
+            return BeforeEvidenceReport.Unbound("the Trial's coverage and correctness assessments cover different words");
+        if (parserPath is null)
+            return BeforeEvidenceReport.Unbound("no parser is available to confirm the applied project matches the Trial");
+        if (!File.Exists(parserPath) ||
+            BatchInvocationEvidence.DigestFile(parserPath) != invocation.ExecutableBytesSha256)
+            return BeforeEvidenceReport.Unbound("the parser changed since the Trial measured it");
+        var version = ParserExecutableIdentity.CheckVersion(parserPath, fresh: true).Version;
+        if (version == "unavailable" || version != invocation.ExecutableVersion)
+            return BeforeEvidenceReport.Unbound("the parser version changed since the Trial measured it");
+        var expectedGrammarDigest = unretainedTrial
+            ? invocation.GrammarDigestSemantics == PanGlossInterfaceVersions.GrammarDigestSemantics
+                ? invocation.GrammarDigest : null
+            : PanGlossGrammarDigest.Read(parserPath, invocation.SourcePath!, "apply-trial-source-digest");
+        if (expectedGrammarDigest is null)
+            return BeforeEvidenceReport.Unbound("the Trial's after-state grammar digest is unavailable or uses another rule");
+        var appliedGrammarDigest = PanGlossGrammarDigest.Read(parserPath, appliedFwDataPath, "apply-project-digest");
+        if (appliedGrammarDigest is null)
+            return BeforeEvidenceReport.Unbound("the applied project's grammar digest could not be read");
+        if (!string.Equals(appliedGrammarDigest, expectedGrammarDigest, StringComparison.Ordinal))
+            return BeforeEvidenceReport.Unbound("the applied project's grammar differs from the Trial's after-state");
+        var beforeFacts = assessments.ReadWordReuseFacts(before.AssessmentId);
+        if (beforeFacts?.Words is not { } parsedWords)
+            return BeforeEvidenceReport.Unbound("the Trial's coverage words could not be read");
+        var expectations = ApprovedExpectationsDigest.Compute(ApprovedMorphologyReader.Read(current,
+            ApprovedMorphologyReader.FormsOf(parsedWords)));
+        if (!string.Equals(expectations, invocation.ApprovedExpectationsSha256, StringComparison.Ordinal))
+            return BeforeEvidenceReport.Unbound("the applied project's approved expectations differ from the Trial's after-evidence");
         if (ShouldFailBindForTest(current.ProjectId.Path))
             throw new IOException("Injected before-evidence binding failure.");
         var digest = BaselineSemanticDigest.Compute(current);
@@ -2567,11 +2604,15 @@ public static partial class ProposalCommands
                     beforeEvidence = BeforeEvidenceReport.Unbound("the live project differed from the Trial's Baseline before Apply");
                 else
                 {
-                    TryPostApplyStep("Assessment promotion", promoteNext, () =>
-                        assessments.PromoteToCurrent(candidate.AssessmentId));
                     beforeEvidence = BeforeEvidenceReport.Unbound("binding did not complete");
+                    var expectedIntentDigest = IntentDigest.Compute(envelope);
+                    var bindParserPath = PanGlossExecutable.TryLocate();
                     TryPostApplyStep("Before Assessment binding", bindNext, () =>
-                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId, candidate, cache));
+                        beforeEvidence = BindBeforeAssessment(database, assessments, canonicalId,
+                            expectedIntentDigest, candidate, cache, project.FullFwDataPath, bindParserPath));
+                    if (beforeEvidence.Bound)
+                        TryPostApplyStep("Assessment promotion", promoteNext, () =>
+                            assessments.PromoteToCurrent(candidate.AssessmentId));
                 }
                 TryPostApplyStep("release of the Trial evidence and states this Apply superseded",
                     "Run `motif store prune --project " + quotedProject + "`, then repeat it with the plan id and --apply --plan, to release them.", () =>

@@ -704,6 +704,11 @@ internal sealed class TrialJobHandler
                 cancellationToken.ThrowIfCancellationRequested();
                 var finishStarted = Stopwatch.GetTimestamp();
                 review?.FreezeReadings();
+                var afterGrammarDigest = assessor is PanGlossAssessor &&
+                    File.Exists(candidate.GrammarPath) && File.Exists(_parserPath)
+                    ? await PanGlossGrammarDigest.ReadAsync(_parserPath, candidate.GrammarPath,
+                        "trial-after-grammar-digest", cancellationToken).ConfigureAwait(false)
+                    : null;
                 var records = new List<NewAssessmentRecord>();
                 var reviewAfter = new List<ReviewAfterPartition>();
                 var frozenAfter = review?.FrozenAfterByWord;
@@ -713,6 +718,18 @@ internal sealed class TrialJobHandler
                     var part = group.Records.Select(record =>
                     {
                         var updated = record;
+                        if (afterGrammarDigest is not null && updated.Invocation is { } afterInvocation)
+                            updated = updated with
+                            {
+                                Material = updated.RequireWordMaterial() with
+                                {
+                                    Invocation = afterInvocation with
+                                    {
+                                        GrammarDigest = afterGrammarDigest,
+                                        GrammarDigestSemantics = PanGlossInterfaceVersions.GrammarDigestSemantics,
+                                    },
+                                },
+                            };
                         if (frozenAfter is { Count: > 0 })
                         {
                             var material = updated.RequireWordMaterial();
