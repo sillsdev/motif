@@ -111,7 +111,8 @@ internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
 /// <summary>
 /// The exit code of <c>check</c>: <see cref="FailureEnvelope.TrialLossExitCode"/> for a word that stopped parsing or lost
 /// an approved reading, as a Trial's gate judges it, or a never-form that parses; else the refusal code when something
-/// holds the words or was not measured; else 0.
+/// holds the words or was not measured; else 0. Unlike a Trial's gate, a gold or approved word with no reading before
+/// or after does not count, since the Draft did not cause it.
 /// </summary>
 internal static int CheckExitCode(CheckResponse check) => check.Verdict switch
 {

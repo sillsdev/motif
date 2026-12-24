@@ -10,7 +10,9 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Config;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -67,6 +69,7 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
             Assert.NotEqual(pair.Before, pair.After);
             Assert.Equal(0, check.Lost.Total);
             Assert.Equal(which == "split" ? 1 : 0, check.Gained.Total);
+            if (which == "split") Assert.Equal((1, 2), (check.Gained.Rows[0].Before, check.Gained.Rows[0].After));
         }
         if (which == "approved replaced")
         {
@@ -87,7 +90,44 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         }
     }
 
-    private (string Path, Dictionary<string, ParseMorph[]> Readings) Project()
+    // The one difference from the Trial: a word the Draft did not leave without a reading does not fail a check.
+    [Theory]
+    [InlineData("")]
+    [InlineData(NotSegmentable)]
+    public void AGoldWordWithNoReadingBeforeOrAfterHoldsOnlyTheTrial(string answer)
+    {
+        var (project, readings) = Project();
+        string[] words = [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm];
+        string[] side = [answer, "plain"];
+
+        var check = Check(project, words, readings, side, side);
+        var trial = TrialOf(project, words, readings, side, side);
+
+        Assert.Equal(TrialGateState.Unmeasured, trial.State);
+        Assert.Equal(TrialGateEvaluation.OpenReason([SeededProject.AnalysedWordForm]), trial.Reason);
+        Assert.Equal(TrialGateState.Green, check.Verdict);
+        Assert.Equal([SeededProject.AnalysedWordForm], check.OpenWords.Rows);
+        Assert.Null(check.Hold);
+    }
+
+    [Fact]
+    public void AProjectWithoutABaselineIsStillCheckedAndNamesTheSelectionSetItCouldNotRead()
+    {
+        var (project, readings) = Project(baseline: false);
+        var located = new ProjectLocator(project, Path.GetFileNameWithoutExtension(project));
+        File.WriteAllText(ProjectConfigurationReader.PathFor(located),
+            "[gate]\nword-sets = [\"picked\"]\n[[review-word-set]]\nid = \"picked\"\nname = \"p\"\nrole = \"regression\"\nselection = \"Picked\"\n");
+        string[] words = [SeededProject.AnalysedWordForm, SeededProject.UnanalysedWordForm];
+        string[] side = ["approved", "plain"];
+
+        var check = Check(project, words, readings, side, side);
+
+        Assert.Equal("saved-project", check.ComparedWith);
+        Assert.Equal(["picked"], check.GateSetsNotRead);
+        Assert.Equal(TrialGateState.Green, check.Verdict);
+    }
+
+    private (string Path, Dictionary<string, ParseMorph[]> Readings) Project(bool baseline = true)
     {
         string path;
         var readings = new Dictionary<string, ParseMorph[]>(StringComparer.Ordinal);
@@ -117,15 +157,19 @@ public sealed class CheckTrialParityTests(PristineProjectFixture pristine) : IDi
         }
         var root = Directory.CreateTempSubdirectory("motif-check-parity-").FullName;
         _folders.Add(root);
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
+        if (baseline) Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), root).Succeeded);
         Assert.True(ProposalCommands.New(new(path, Version, "parity", "Nothing"), TestActors.Person).Succeeded);
         return (path, readings);
     }
 
     private static ParseWordEvidence Evidence(int index, string word, string named,
-        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, false, false, false,
-        named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(name => new ParseAnalysis(readings[name])).ToArray(),
+        Dictionary<string, ParseMorph[]> readings) => new("pangloss.parse-analysis", index, word, 1, false, false,
+        named == NotSegmentable,
+        named.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(name => name != NotSegmentable)
+            .Select(name => new ParseAnalysis(readings[name])).ToArray(),
         []);
+
+    private const string NotSegmentable = "not-segmentable";
 
     // The parser answers the first batch with the readings before and the second with those after.
     private static CheckResponse Check(string project, string[] words, Dictionary<string, ParseMorph[]> readings,

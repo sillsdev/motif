@@ -32,7 +32,7 @@ public sealed class CheckArgvTests
     {
         var silent = Enumerable.Range(0, 150).Select(i => "w" + i.ToString("000")).ToArray();
         var check = new CheckResponse("d", "r", "baseline", 150, 0,
-            new CheckRows<CheckReadings>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
             new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
             new CheckRows<string>(150, silent), Enumerable.Range(0, 120).Select(i => "warning " + i.ToString("000")).ToArray(),
             new CheckParserWork(0, 0, 0), 0, null);
@@ -50,6 +50,7 @@ public sealed class CheckArgvTests
     [Theory]
     [InlineData("nothing", 0)]
     [InlineData("other lost", 0)]
+    [InlineData("open", 0)]
     [InlineData("stopped", 6)]
     [InlineData("approved lost", 6)]
     [InlineData("never parses", 6)]
@@ -61,7 +62,7 @@ public sealed class CheckArgvTests
     {
         var readings = new CheckReadings("w", ["r"]);
         CheckRows<CheckReadings> Rows(bool present) => new(present ? 1 : 0, present ? [readings] : []);
-        var check = new CheckResponse("d", "r", "baseline", 1, 0, Rows(false), Rows(which == "other lost"), 0,
+        var check = new CheckResponse("d", "r", "baseline", 1, 0, new CheckRows<CheckGained>(0, []), Rows(which == "other lost"), 0,
             new CheckRows<CheckDoubled>(0, []),
             new CheckNever(1, which == "never unjudged" ? 0 : 1, which == "never parses" ? [readings] : [], []),
             new CheckRows<CheckUnknown>(which.Contains("unknown", StringComparison.Ordinal) ? 1 : 0, []),
@@ -70,6 +71,7 @@ public sealed class CheckArgvTests
             StoppedParsing = Rows(which.StartsWith("stopped", StringComparison.Ordinal)),
             LostApproved = Rows(which == "approved lost"),
             Hold = which == "held" ? "held" : null,
+            OpenWords = new(which == "open" ? 1 : 0, which == "open" ? ["w"] : []),
         };
 
         Assert.Equal(code, global::SIL.Motif.Cli.Program.CheckExitCode(check));

@@ -87,7 +87,8 @@ public sealed class CheckRealParserTests : IDisposable
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         var check = outcome.Value!;
         Assert.Equal("baseline", check.ComparedWith);
-        Assert.NotEqual(0, check.Lost.Total);
+        Assert.NotEmpty(check.StoppedParsing.Rows);
+        Assert.All(check.StoppedParsing.Rows, row => Assert.NotEmpty(row.Readings));
         Assert.Equal(1, check.Never.Judged);
         Assert.Equal(project, CheckCommandTests.Snapshot(Path.GetDirectoryName(path)!));
         Assert.Empty(CheckCommandTests.Left(memory));

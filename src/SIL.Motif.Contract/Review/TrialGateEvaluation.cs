@@ -99,22 +99,6 @@ public static class TrialGateEvaluation
         };
     }
 
-    /// <summary>
-    /// Why the words' own readings hold a result that lost nothing, or null when none does. A Trial's gate and
-    /// <c>check</c> both ask this, in this order.
-    /// </summary>
-    /// <param name="held">Approved words with a new competing reading that is not declared.</param>
-    /// <param name="identityUnavailable">The reason for words whose possible new reading cannot be identified.</param>
-    /// <param name="baselineReplaced">The reason for approved words that keep no Baseline reading and gain more.</param>
-    /// <param name="unjudgedOpen">Words with no reading whose parse did not finish.</param>
-    /// <param name="open">Words with no reading before or after that are not declared open.</param>
-    public static string? WordHoldReason(IReadOnlyList<string>? held, string? identityUnavailable, string? baselineReplaced,
-        IReadOnlyList<string> unjudgedOpen, IReadOnlyList<string>? open) =>
-        held is { Count: > 0 } ? HeldReason(held)
-        : identityUnavailable ?? baselineReplaced
-          ?? (unjudgedOpen.Count > 0 ? UnjudgedOpenReason(unjudgedOpen)
-              : open is { Count: > 0 } ? OpenReason(open) : null);
-
     /// <summary>The reason for words whose possible new second reading cannot be identified.</summary>
     public static string IdentityUnavailableReason(IReadOnlyList<string> words) =>
         "Reading identity is unavailable for a possible new second reading on " + words.Count + " approved word(s): " +
@@ -127,7 +111,6 @@ public static class TrialGateEvaluation
 
     private static TrialGate JudgeOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
-        string? Text(string code) => result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == code)?.Text;
         ArgumentNullException.ThrowIfNull(result);
         var summary = result.Report.Summary;
         long Flagged(ReviewFlagId id) => summary.Flags.Where(flag => flag.Id == id).Sum(flag => flag.WordCount ?? 0);
@@ -177,13 +160,21 @@ public static class TrialGateEvaluation
         if (words.UncomparableCanaryWords.Count > 0)
             return new TrialGate(TrialGateState.Unmeasured, CanaryReason(words.UncomparableCanaryWords, UncomparableCanary),
                 lostCount, matched, [], stopped);
-        if (WordHoldReason(result.Report.HeldWords, Text(HoldIdentityUnavailable), Text(BaselineReplaced), [], null) is { } hold)
-            return new TrialGate(TrialGateState.Unmeasured, hold, lostCount, matched, [], stopped);
+        if (result.Report.HeldWords is { Count: > 0 } held)
+            return new TrialGate(TrialGateState.Unmeasured,
+                HeldReason(held), lostCount, matched, [], stopped);
+        if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == HoldIdentityUnavailable) is { } unmeasuredHold)
+            return new TrialGate(TrialGateState.Unmeasured, unmeasuredHold.Text, lostCount, matched, [], stopped);
+        if (result.Report.Limitations.FirstOrDefault(limitation => limitation.Code == BaselineReplaced) is { } replaced)
+            return new TrialGate(TrialGateState.Unmeasured, replaced.Text, lostCount, matched, [], stopped);
         // A policy hold says why the sets cannot pass, so it comes before the words that merely have no reading.
         if (words.PolicyReason is { } policy)
             return new TrialGate(TrialGateState.Unmeasured, policy, lostCount, matched, [], stopped);
-        if (WordHoldReason(null, null, null, words.UnjudgedOpenWords, result.Report.OpenWords) is { } unread)
-            return new TrialGate(TrialGateState.Unmeasured, unread, lostCount, matched, [], stopped);
+        if (words.UnjudgedOpenWords.Count > 0)
+            return new TrialGate(TrialGateState.Unmeasured, UnjudgedOpenReason(words.UnjudgedOpenWords),
+                lostCount, matched, [], stopped);
+        if (result.Report.OpenWords is { Count: > 0 } open)
+            return new TrialGate(TrialGateState.Unmeasured, OpenReason(open), lostCount, matched, [], stopped);
         return new TrialGate(TrialGateState.Green, null, lostCount, matched, [], []);
     }
 

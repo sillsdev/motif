@@ -207,10 +207,10 @@ internal static class ReviewTrialCapture
     internal static void ReadGateSets(MotifDatabase database, ProjectLocator project, ProjectConfiguration configuration,
         ProjectSummarySnapshot? projectSummary, Expectations expectations, List<ReviewCaptureSet> sets,
         Dictionary<string, byte[]> sources, List<(ReviewWordSetManifest Manifest, string Path)> manifestChecks,
-        List<(string Name, long Revision)> selectionChecks)
+        List<(string Name, long Revision)> selectionChecks, IReadOnlyCollection<string>? only = null)
     {
         var (identities, assertions, _, _) = expectations;
-        var selected = new HashSet<string>(configuration.GateWordSets ?? [], StringComparer.Ordinal);
+        var selected = new HashSet<string>(only ?? configuration.GateWordSets ?? [], StringComparer.Ordinal);
         var configurationPath = ProjectConfigurationReader.PathFor(project);
         foreach (var set in configuration.ReviewWordSets)
         {

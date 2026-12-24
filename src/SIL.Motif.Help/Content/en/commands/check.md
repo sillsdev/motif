@@ -15,11 +15,13 @@ Give words as a comma list with `--words`, or as a file of one word per line wit
 
 ## What it compares with
 
-The current Baseline, or the saved project when it has no Baseline. As `dry-run` does, `check` refuses a project saved after its Baseline was captured: run `baseline capture` first. Against the Baseline, a word's "before" readings come from stored evidence when a run by the same parser under the same limits holds them; otherwise the word is parsed. Prerequisites of the Draft are applied with it, so their effects show as the Draft's.
+The current Baseline, or the saved project when it has no Baseline. As `dry-run` does, `check` refuses a project saved after its Baseline was captured: run `baseline capture` first. Against the Baseline, a word's "before" readings come from stored evidence when a run by the same parser under the same limits holds them; otherwise the word is parsed. Prerequisites of the Draft are applied with it, so their effects show as the Draft's. Without a Baseline, a gate set named by a Selection cannot be resolved: the answer names it, and its words are judged only by their approvals.
 
 ## Reading the answer
 
 Readings are compared by entry, sense and category: one replaced by another with all three the same is listed as "same reading, other form", whatever the morphemes are spelled like. Exit 6 follows the rule of a Trial's gate, so a word that stopped parsing or lost an approved reading is listed by itself, and every other change is reported only. A held word, such as an approved word with a new competing reading, is not a loss but is not green either.
+
+`check` answers what the Draft changes, and differs from a Trial's gate in one way. A gold or approved word with no reading before or after is listed under "no reading before or after" and does not change the exit code; a Trial holds on it unless `--expect-open` declares it. `check` takes no `--expect-*` flags. A word that loses its last reading still gives 6, and a gold word that gains a further reading still gives 2.
 
 A word is unknown, and counted in neither the gained nor the lost list, when the parser did not finish it, could not segment it, or skipped a rule it could not load; the skipped rule's warning is printed. A never-form counts as rejected only when it is judged. The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
 
@@ -27,6 +29,6 @@ A word is unknown, and counted in neither the gained nor the lost list, when the
 
 | Code | Meaning |
 |---|---|
-| 0 | Every named word and never-form was measured, no word stopped parsing or lost an approved reading, none holds, and no never-form parses. |
+| 0 | Every named word and never-form was measured, no word stopped parsing or lost an approved reading, none holds, and no never-form parses. A gold or approved word with no reading before or after does not count, though a Trial holds on it. |
 | 6 | A word stopped parsing or lost an approved reading, as for a Trial whose gate is `loss`, or a never-form parses. Other lost readings are reported and do not fail. |
 | 2 | No such loss and no never-form parses, but a word holds as in a Trial (the reason is printed) or not everything was measured, as for a Trial whose gate is `unmeasured`. A refusal prints an error instead of an answer, with its own exit code. |
