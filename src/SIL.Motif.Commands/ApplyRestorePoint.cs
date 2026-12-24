@@ -179,6 +179,8 @@ public static class ApplyRestorePoint
         if (!located.Succeeded) return CommandOutcome<StoreRestorePointResponse>.Refused(located.Refusal!);
         var project = located.Value!;
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
+        if (ProjectStoreCommand.Unfinished<StoreRestorePointResponse>(project, storePath, out _) is { } stopped)
+            return stopped;
         var points = ListPoints(project.FullFwDataPath);
         if (points.Count == 0)
             return Refuse(RefusalCodes.StoreRestorePointMissing, FailureReason.NotFound,

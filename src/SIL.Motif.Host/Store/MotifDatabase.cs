@@ -59,8 +59,22 @@ public sealed partial class MotifDatabase : IDisposable
     /// <exception cref="InvalidDataException">The file identity, metadata, or project binding is invalid.</exception>
     /// <exception cref="NotSupportedException">The store schema or worker compatibility is unsupported.</exception>
     /// <exception cref="IOException">The existing store is unavailable.</exception>
+    /// <summary>Whether the project has a store; ask this, never <see cref="File.Exists"/>.</summary>
+    /// <exception cref="MotifStoreVersionException">A stopped upgrade or restore left the store elsewhere.</exception>
+    /// <exception cref="MotifStoreLockException">Another Motif process is putting it in place now.</exception>
+    public static bool Exists(string path, ProjectLocator project) => MotifSqliteStore.Exists(path,
+        Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current));
+
+    /// <summary>Finishes an upgrade a crash stopped after the old store was moved; for verbs that may write.</summary>
+    public static void FinishUnfinishedUpgrade(string path, ProjectLocator project)
+    {
+        ReadVerbStoreAccess.ThrowIfWriteForbidden();
+        MotifSqliteStore.FinishUnfinished(path, Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current));
+    }
+
     public static MotifDatabase OpenExistingReadOnly(string path, ProjectLocator project)
     {
+        _ = Exists(path, project);
         var descriptor = Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
         RefuseOlderStoreWithoutLease(path, descriptor.Name);
         return new MotifDatabase(MotifSqliteStore.OpenExistingReadOnly(path, descriptor), project);
@@ -107,6 +121,7 @@ public sealed partial class MotifDatabase : IDisposable
             MoveAside = reason => StoreBackups.MoveAsideHeldExclusively(project, path, reason, timeProvider),
             MoveAsideUnfinished = finished => StoreBackups.HasMoveAsideWithoutReceipt(project, finished, StoreBackups.PreUpgrade),
             CompleteMoveAside = finished => StoreBackups.CompleteMoveAside(project, finished, StoreBackups.PreUpgrade),
+            KeptElsewhere = missing => KeptElsewhere(missing, project),
             Retain = safety => StoreBackupRetention.Prune(Path.GetDirectoryName(safety.Directory)!, StoreBackups.PreUpgrade,
                 safety.Directory, supportedSchema, new StoreBackupRetentionPolicy(RetainedBackups(project),
                     StoreBackupRetentionPolicy.Default.MaxBytes), path),
@@ -124,6 +139,24 @@ public sealed partial class MotifDatabase : IDisposable
                     { Newer = true };
             }
         };
+    }
+
+    // Where a project's store is when it is not at its path because an upgrade or restore stopped partway.
+    private static string? KeptElsewhere(string path, ProjectLocator project)
+    {
+        var root = StoreBackups.BackupsRoot(path, project);
+        if (Directory.Exists(root))
+            foreach (var folder in Directory.EnumerateDirectories(root, "pre-restore-*"))
+            {
+                var marker = Path.Combine(folder, StoreBackups.RestoreIncompleteMarker);
+                var moved = Path.Combine(folder, "moved", StoreBackups.StoreName);
+                if (File.Exists(marker) && File.Exists(moved))
+                    return StoreUpgradeMessages.Format("StoppedRestore", moved, File.ReadAllText(marker));
+            }
+        var rebuilding = File.Exists(path + ".rebuilding");
+        var old = StoreBackups.MovedStoreFolder(project, path, withReceipt: false) ??
+            (rebuilding ? StoreBackups.MovedStoreFolder(project, path, withReceipt: true) : null);
+        return old is null ? null : StoreUpgradeMessages.Format("MovedOldStore", old);
     }
 
     /// <summary>
@@ -162,6 +195,7 @@ public sealed partial class MotifDatabase : IDisposable
     public static T ReadExisting<T>(string path, ProjectLocator project, Func<SqliteConnection, SqliteTransaction, T> read)
     {
         ArgumentNullException.ThrowIfNull(read);
+        _ = Exists(path, project);
         var descriptor = Describe(path, project, MotifSchema.CurrentSchema, MotifProductVersion.Current);
         RefuseOlderStoreWithoutLease(path, descriptor.Name);
         using var lease = MotifSqliteStore.AcquireExistingReadLease(path);

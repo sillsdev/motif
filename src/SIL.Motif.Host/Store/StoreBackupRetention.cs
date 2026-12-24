@@ -63,9 +63,12 @@ public static class StoreBackupRetention
 
         var newestVerified = counted.LastOrDefault(candidate => candidate.HasReceipt);
         var made = justMade is null ? null : MachineScope.FullPath(justMade);
+        var storeMissing = storePath is not null && !File.Exists(storePath);
         bool Protected(Candidate candidate) =>
             ReferenceEquals(candidate, newestVerified) ||
-            made is not null && string.Equals(candidate.Path, made, StringComparison.Ordinal);
+            made is not null && string.Equals(candidate.Path, made, StringComparison.Ordinal) ||
+            // With the store missing, a folder with no receipt may hold the only copy of it.
+            storeMissing && !candidate.HasReceipt && !candidate.IsFile && File.Exists(System.IO.Path.Combine(candidate.Path, StoreBackups.StoreName));
 
         var removed = new List<string>();
         var count = counted.Count;

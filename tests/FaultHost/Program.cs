@@ -1,6 +1,7 @@
 using SIL.Motif.Host;
 using SIL.Motif.Host.Output;
 using SIL.Motif.Host.Platform;
+using SIL.Motif.Host.Store;
 
 namespace SIL.Motif.FaultHost;
 
@@ -9,7 +10,7 @@ namespace SIL.Motif.FaultHost;
 /// test reaches a fault point without the product reading a test switch from its environment.
 /// </summary>
 /// <remarks>
-/// As the CLI: <c>motif-fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] -- cli arguments</c>.
+/// As the CLI: <c>motif-fault-host [--no-runner] [--worker-exe path] [--cleanup-ms n] [--source-index-read-marker path] [--hold-apply-lease path] [--fail-live-apply-writing-system path] [--fail-receipt-write path] [--fail-after-receipt path] [--fail-writing-system name] [--hold-at-store-step name marker-path] -- cli arguments</c>.
 /// As the runner the CLI starts (its <c>--worker-exe</c> names this program): the same faults, one per line, in
 /// <see cref="WorkerFaultsVariable"/>, which only this program reads; the arguments are the runner's own.
 /// </remarks>
@@ -56,6 +57,16 @@ internal static class Program
                         break;
                     case "--fail-writing-system":
                         scopes.Add(TestPoints.FailWritingSystemFor.Set(Value(faults, ref index)));
+                        break;
+                    case "--hold-at-store-step":
+                        var step = Value(faults, ref index);
+                        var reachedMarker = Value(faults, ref index);
+                        scopes.Add(MotifSqliteStore.StepHook.Set(reached =>
+                        {
+                            if (reached != step) return;
+                            File.WriteAllText(reachedMarker, reached);
+                            Thread.Sleep(Timeout.Infinite);
+                        }));
                         break;
                     default:
                         InvocationOutput.Notice(NoticeKinds.Error, "motif-fault-host: unknown fault '" + faults[index] + "'.");

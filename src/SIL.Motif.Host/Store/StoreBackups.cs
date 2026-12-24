@@ -36,6 +36,9 @@ public static class StoreBackups
     /// <summary>The store's name inside a backup folder.</summary>
     public const string StoreName = "store.sqlite";
 
+    /// <summary>Stands in a pre-restore folder while its restore runs, and names the backup being restored.</summary>
+    public const string RestoreIncompleteMarker = "restore-incomplete";
+
     /// <summary>The project configuration's name inside a backup folder.</summary>
     public const string ConfigName = "Config.motif.toml";
 
@@ -177,6 +180,7 @@ public static class StoreBackups
             var receipt = Write(project, storePath, destination, now, file =>
             {
                 File.Move(storePath, file);
+                MotifSqliteStore.Step("old-moved");
                 return MotifDatabase.ReadStoreFileFacts(file);
             });
             Verify(receipt, schema);
@@ -191,6 +195,19 @@ public static class StoreBackups
     }
 
     /// <summary>Whether a moved-aside store of <paramref name="reason"/> lacks the receipt that makes it restorable.</summary>
+    /// <summary>The newest pre-upgrade folder holding a moved store that has no receipt yet, else with one.</summary>
+    public static string? MovedStoreFolder(ProjectLocator project, string storePath, bool withReceipt)
+    {
+        var root = BackupsRoot(storePath, project);
+        if (!Directory.Exists(root)) return null;
+        return Directory.EnumerateDirectories(root, PreUpgrade + "-schema*")
+            .Where(folder => File.Exists(Path.Combine(folder, StoreName)) &&
+                File.Exists(Path.Combine(folder, ReceiptName)) == withReceipt)
+            .OrderBy(folder => folder[(folder.IndexOf("-schema", StringComparison.Ordinal) + 1)..].Split('-').ElementAtOrDefault(1),
+                StringComparer.Ordinal)
+            .LastOrDefault();
+    }
+
     public static bool HasMoveAsideWithoutReceipt(ProjectLocator project, string storePath, string reason)
     {
         var root = BackupsRoot(storePath, project);

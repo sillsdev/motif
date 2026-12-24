@@ -44,8 +44,15 @@ public sealed class MachineDatabase : IDisposable
     {
         if (string.IsNullOrWhiteSpace(root)) throw new ArgumentException("A worker root is required.", nameof(root));
         var path = Path.Combine(root, DatabaseName);
-        if (!File.Exists(path)) throw new FileNotFoundException("The machine store does not exist.", path);
+        if (!Exists(root)) throw new FileNotFoundException("The machine store does not exist.", path);
         return new MachineDatabase(MotifSqliteStore.OpenExistingReadOnly(path, Describe(path, null)));
+    }
+
+    /// <summary>Whether the machine store is there; a refusal when its data is elsewhere.</summary>
+    public static bool Exists(string root)
+    {
+        var path = Path.Combine(root, DatabaseName);
+        return MotifSqliteStore.Exists(path, Describe(path, null));
     }
 
     private static MotifSqliteStoreDescriptor Describe(string path, TimeProvider? clock) =>

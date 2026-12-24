@@ -1,0 +1,302 @@
+using Microsoft.Data.Sqlite;
+using SIL.Motif.Commands;
+using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract.Commands;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Contract.Responses;
+using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Tests.TestFixtures;
+using Xunit;
+using static SIL.Motif.Tests.Commands.OlderStoreFixture;
+
+namespace SIL.Motif.Tests.Commands;
+
+/// <summary>
+/// A store whose upgrade or restore was killed partway never reads as a project without one, and no declaration is lost.
+/// </summary>
+public sealed class StoppedUpgradeTests : IDisposable
+{
+    private readonly string _root = MachineScope.Scratch("motif-stopped-upgrade", Guid.NewGuid().ToString("N"));
+    private string FwData => Path.Combine(_root, "project.fwdata");
+    private string Store => Path.Combine(_root, "project.motif.db");
+    private string Pending => Store + ".rebuilding";
+    private string Backups => Path.Combine(_root, "project.motif-backups");
+    private ProjectLocator Project => new(FwData, "project");
+
+    public StoppedUpgradeTests()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(FwData, "<languageproject />");
+        Seed(Store, Project);
+        StoreFiles.Quiesce(Store);
+    }
+
+    public void Dispose()
+    {
+        StoreFiles.Quiesce(Store);
+        try { Directory.Delete(_root, recursive: true); }
+        catch (IOException) { }
+    }
+
+    [Theory]
+    [InlineData("backed-up")]
+    [InlineData("building")]
+    [InlineData("carried")]
+    [InlineData("old-moved")]
+    [InlineData("main-removed")]
+    [InlineData("old-removed")]
+    [InlineData("rebuilt")]
+    [InlineData("opened")]
+    public async Task AKillAtAnyStepNeverReadsAsNoStoreAndTheNextWriteHasEveryDeclaration(string step)
+    {
+        var expected = UpgradedCounts();
+
+        await KillOpenAt(step);
+
+        AssertNeverAbsent(expected);
+        Open();
+        AssertEverything(expected);
+    }
+
+    [Theory]
+    [InlineData("old-moved")]
+    [InlineData("old-removed")]
+    public async Task AWriteWithNoReadFirstFinishesTheUpgrade(string step)
+    {
+        var expected = UpgradedCounts();
+        await KillOpenAt(step);
+
+        Open();
+
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public async Task AKillWhileRecoveringIsRecoveredToo()
+    {
+        var expected = UpgradedCounts();
+        await KillOpenAt("main-removed");
+
+        await KillOpenAt("recovered");
+
+        AssertNeverAbsent(expected);
+        Open();
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public async Task TwoOpensAtOnceDuringRecoveryBothSeeEveryDeclaration()
+    {
+        var expected = UpgradedCounts();
+        await KillOpenAt("old-moved");
+
+        await Task.WhenAll(Task.Run(Open), Task.Run(Open));
+
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public async Task AReadWhileAnotherProcessRecoversSaysBusyNotBroken()
+    {
+        await KillOpenAt("old-removed");
+        using var owner = MotifSqliteStore.AcquireOwnershipForTesting(Store, TimeSpan.FromSeconds(5));
+
+        var read = Backlog();
+
+        Assert.Equal("project.busy", read.Refusal?.Code);
+    }
+
+    [Theory]
+    [InlineData("cut short")]
+    [InlineData("empty")]
+    public async Task AnIncompleteNewStoreIsNeverTakenAndTheOldStoreStays(string damage)
+    {
+        await KillOpenAt("old-removed");
+        var bytes = damage == "empty" ? [] : File.ReadAllBytes(Pending)[..8192];
+        File.WriteAllBytes(Pending, bytes);
+        var old = Assert.Single(Directory.GetDirectories(Backups));
+
+        var read = Backlog();
+        var opened = ProposalCommandsOpen();
+
+        Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal?.Code);
+        Assert.False(read.Refusal!.Facts.ContainsKey(RefusalFactNames.StoreUpgradable));
+        Assert.Contains("motif store restore", read.Refusal.Message, StringComparison.Ordinal);
+        Assert.False(opened.Succeeded);
+        Assert.False(File.Exists(Store));
+        Assert.Equal(bytes, File.ReadAllBytes(Pending));
+        Assert.True(File.Exists(Path.Combine(old, "store.sqlite")));
+        Assert.True(File.Exists(Path.Combine(old, "motif-backup.json")), "the restore the refusal names needs the receipt");
+
+        var restored = StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, old));
+
+        Assert.True(restored.Succeeded, restored.Refusal?.Message);
+        File.Delete(Pending);
+        Open();
+        AssertEverything(UpgradedCounts());
+    }
+
+    [Theory]
+    [InlineData("old-moved")]
+    [InlineData("old-removed")]
+    public async Task BackupAndCopyNeverSayThereIsNoStore(string step)
+    {
+        await KillOpenAt(step);
+
+        var copy = ProjectCopyCommand.Copy(new ProjectCopyRequest(FwData, Path.Combine(_root, "copy", "copy.fwdata"), WithStore: true),
+            Actor.Person("test"), Path.Combine(_root, "wr"));
+        Assert.Equal(RefusalCodes.StoreOtherVersion, copy.Refusal?.Code);
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person("test"));
+
+        Assert.True(backup.Succeeded, backup.Refusal?.Message);
+        Assert.True(File.Exists(Store));
+    }
+
+    [Fact]
+    public async Task APruneNeverDeletesAMovedStoreThatHasNoReceipt()
+    {
+        await KillOpenAt("old-moved");
+        var moved = Assert.Single(Directory.GetDirectories(Backups));
+        foreach (var n in new[] { 1, 2, 3 })
+        {
+            var later = Path.Combine(Backups, $"pre-upgrade-schema91-2999010{n}T000000000Z");
+            Directory.CreateDirectory(later);
+            File.WriteAllText(Path.Combine(later, "motif-backup.json"), "{\"schemaVersion\":91}");
+        }
+
+        StoreBackupRetention.Prune(Backups, StoreBackups.PreUpgrade, null, MotifSchema.CurrentSchema,
+            new StoreBackupRetentionPolicy(1, long.MaxValue), Store);
+
+        Assert.True(File.Exists(Path.Combine(moved, "store.sqlite")));
+    }
+
+    [Fact]
+    public void AKilledRestoreNeverReadsAsNoStore()
+    {
+        Open();
+        var made = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person("test"));
+        Assert.True(made.Succeeded, made.Refusal?.Message);
+        var expected = Counts(Store);
+        StoreFiles.Quiesce(Store);
+        using (StoreBackupCommand.StepHook.Set(reached =>
+                   { if (reached == "old-store-moved") throw new InvalidOperationException("killed"); }))
+            Assert.Throws<InvalidOperationException>(() =>
+                StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value!.BackupDirectory)));
+        Assert.False(File.Exists(Store));
+
+        var read = Backlog();
+
+        Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal?.Code);
+        Assert.Contains("motif store restore '" + made.Value!.BackupDirectory, read.Refusal!.Message, StringComparison.Ordinal);
+        Assert.False(ProposalCommandsOpen().Succeeded);
+        Assert.False(File.Exists(Store));
+        var again = StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, made.Value.BackupDirectory));
+        Assert.True(again.Succeeded, again.Refusal?.Message);
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public void TheStoreAnEarlierBuildLeftMidSwapNeverReadsAsNoStore()
+    {
+        File.Move(Store, Store + ".schema91.bak");
+        File.WriteAllText(Store + ".upgrading", "built by an earlier build");
+
+        Assert.Equal(RefusalCodes.StoreOtherVersion, Backlog().Refusal?.Code);
+        Assert.False(ProposalCommandsOpen().Succeeded);
+        Assert.False(File.Exists(Store));
+    }
+
+    [Fact]
+    public void AFullDiskDuringTheReceiptPutsTheOldStoreBack()
+    {
+        using (MotifSqliteStore.StepHook.Set(reached => { if (reached == "old-moved") throw new IOException("disk full"); }))
+            Assert.False(ProposalCommandsOpen().Succeeded);
+
+        Assert.True(File.Exists(Store));
+        Assert.False(File.Exists(Pending));
+        var expected = UpgradedCounts();
+        Open();
+        AssertEverything(expected);
+    }
+
+    private async Task KillOpenAt(string step)
+    {
+        var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");
+        var reached = Path.Combine(_root, step + ".reached");
+        CliProcess.UnderFaultHost(start, "--no-runner", "--hold-at-store-step", step, reached);
+        using var child = TestChildren.Start(start);
+        await Wait.UntilAsync(() => File.Exists(reached) || child.HasExited, "the open to reach " + step,
+            timeout: TimeSpan.FromSeconds(90));
+        if (child.HasExited)
+        {
+            await Wait.Bound(child.Exited, "the exited open to finish draining");
+            Assert.Fail($"The open exited with {child.ExitCode} before {step}: {await child.Output} {await child.Error}");
+        }
+        Assert.True(child.Stop(), $"The killed open (process {child.Id}) did not stop.");
+    }
+
+    // The fixture's short Proposal ids cannot be listed, so the Backlog item loses its link to one.
+    private static void Seed(string store, ProjectLocator project)
+    {
+        Create(store, project);
+        using var db = OlderStoreFixture.Open(store);
+        Execute(db, "DELETE FROM BacklogLinks;");
+    }
+
+    private void Open() => MotifDatabase.OpenOwned(Store, Project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
+
+    private CommandOutcome<BacklogListResponse> Backlog() => BacklogCommands.List(new ListBacklogRequest(FwData, MotifProductVersion.CurrentText));
+
+    private CommandOutcome<StoreOpenState> ProposalCommandsOpen() =>
+        ProjectStoreCommand.OpenAndUpgradeStore(FwData, MotifProductVersion.CurrentText);
+
+    // Every read before the upgrade is finished either shows the declarations or says to run motif open.
+    private void AssertNeverAbsent(IReadOnlyDictionary<string, long> expected)
+    {
+        var read = Backlog();
+        if (read.Succeeded) Assert.Equal(expected["BacklogItems"], read.Value!.Items.Count);
+        else
+        {
+            Assert.Equal(RefusalCodes.StoreOtherVersion, read.Refusal!.Code);
+            Assert.Contains("motif open", read.Refusal.Message, StringComparison.Ordinal);
+        }
+    }
+
+    private void AssertEverything(IReadOnlyDictionary<string, long> expected)
+    {
+        Assert.Equal(expected, Counts(Store));
+        Assert.False(File.Exists(Pending));
+        var read = Backlog();
+        Assert.True(read.Succeeded, read.Refusal?.Message);
+        Assert.Equal(expected["BacklogItems"], read.Value!.Items.Count);
+    }
+
+    // What an upgrade nothing interrupted carries, taken on a second copy of the same old store.
+    private IReadOnlyDictionary<string, long> UpgradedCounts()
+    {
+        var folder = Path.Combine(_root, "reference");
+        Directory.CreateDirectory(folder);
+        var store = Path.Combine(folder, "project.motif.db");
+        var project = new ProjectLocator(Path.Combine(folder, "project.fwdata"), "project");
+        Seed(store, project);
+        StoreFiles.Quiesce(store);
+        MotifDatabase.OpenOwned(store, project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();
+        var counts = Counts(store);
+        Assert.True(counts["Proposals"] > 0 && counts["BacklogItems"] > 0);
+        return counts;
+    }
+
+    private static SortedDictionary<string, long> Counts(string store)
+    {
+        StoreFiles.Quiesce(store);
+        using var db = new SqliteConnection(new SqliteConnectionStringBuilder
+        { DataSource = store, Mode = SqliteOpenMode.ReadOnly, Pooling = false }.ToString());
+        db.Open();
+        var counts = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        foreach (var table in StoreCarry.KeptTables.Where(table => table != "MotifStoreIdentity"))
+            counts[table] = Scalar(db, $"SELECT COUNT(*) FROM \"{table}\";");
+        return counts;
+    }
+}

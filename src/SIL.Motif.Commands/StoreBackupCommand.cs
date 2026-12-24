@@ -49,7 +49,7 @@ public static partial class StoreBackupCommand
     /// <summary>The receipt's file name inside a backup folder.</summary>
     public const string ReceiptName = StoreBackups.ReceiptName;
 
-    private const string IncompleteMarker = "restore-incomplete";
+    private const string IncompleteMarker = StoreBackups.RestoreIncompleteMarker;
     private const string StoreName = StoreBackups.StoreName;
     private const string ConfigName = StoreBackups.ConfigName;
     private const string UpgradeReportName = StoreBackups.UpgradeReportName;
@@ -67,7 +67,9 @@ public static partial class StoreBackupCommand
         if (!located.Succeeded) return CommandOutcome<StoreBackupResponse>.Refused(located.Refusal!);
         var project = located.Value!;
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
-        if (!File.Exists(storePath))
+        if (ProjectStoreCommand.Unfinished<StoreBackupResponse>(project, storePath, out var exists) is { } stopped)
+            return stopped;
+        if (!exists)
             return Refuse<StoreBackupResponse>(RefusalCodes.StoreBackupNoStore, FailureReason.NotFound,
                 $"There is no Motif store, '{Path.GetFileName(storePath)}', beside this project to back up.", project, storePath);
 
@@ -129,6 +131,8 @@ public static partial class StoreBackupCommand
         var project = located.Value!;
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
 
+        // Finishes a stopped upgrade so the restore saves it; any other stopped state is this restore's to repair.
+        _ = ProjectStoreCommand.Unfinished<StoreRestoreResponse>(project, storePath, out _);
         var read = ReadReceipt(request.BackupPath, project, storePath);
         if (read.Refusal is { } refusal) return CommandOutcome<StoreRestoreResponse>.Refused(refusal);
         var (directory, receipt, targets) = read.Value;
@@ -223,7 +227,7 @@ public static partial class StoreBackupCommand
                 preRestore = Path.Combine(backupsRoot, "pre-restore-" + Stamp(now) + "-" + n);
         }
         Directory.CreateDirectory(preRestore);
-        File.WriteAllText(Path.Combine(preRestore, IncompleteMarker), "");
+        File.WriteAllText(Path.Combine(preRestore, IncompleteMarker), directory);
         progress.Directory = preRestore;
         var movedRoot = Path.Combine(preRestore, "moved");
         var sidecars = new[] { "-wal", "-shm", "-journal" };
