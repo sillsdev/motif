@@ -161,6 +161,37 @@ public sealed class LinkedBaselineReadTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(store));
     }
 
+    [Fact]
+    public void AnAssessScratchLinksItsSourceAndLeavesItUnchanged()
+    {
+        var kept = AssessmentSourceFolders.Publish(Path.Combine(_root, "assessment-sources"), _fwData);
+        var digest = BatchInvocationEvidence.DigestSource(kept);
+        var before = ManifestOf(_published);
+        string opened;
+
+        using (var scratch = AssessmentSourceScratch.Create(kept, digest))
+        {
+            opened = scratch.Path;
+            Assert.Equal(IdentityOf(kept), IdentityOf(opened));
+            using var cache = new FwDataProjectLoader().LoadScratchCache(scratch.Copy);
+        }
+
+        Assert.False(File.Exists(opened));
+        Assert.Equal(before, ManifestOf(_published));
+        AssessmentSourceFolders.Verify(kept, digest);
+    }
+
+    [Fact]
+    public void AnAssessScratchRefusesAChangedSourceAndARefusedLink()
+    {
+        var digest = BatchInvocationEvidence.DigestSource(_fwData);
+
+        Assert.Throws<InvalidDataException>(() => AssessmentSourceScratch.Create(_fwData, "sha256:" + new string('0', 64)));
+        Assert.Throws<BaselineStagingException>(() => AssessmentSourceScratch.Create(_fwData, digest, (_, _) => 18));
+
+        Assert.Equal(1u, FileIdentity.Read(_fwData)!.Value.LinkCount);
+    }
+
     private static (ulong, ulong, ulong) IdentityOf(string path)
     {
         var identity = FileIdentity.Read(path)!.Value;
