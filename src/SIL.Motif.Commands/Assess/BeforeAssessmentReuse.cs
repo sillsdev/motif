@@ -27,6 +27,16 @@ internal static class BeforeAssessmentReuse
         catch (Exception exception) when (exception is JsonException or ArgumentException) { return false; }
     }
 
+    /// <summary>Records that evidence of an earlier save stands for this Baseline, so a Trial can compare with it.</summary>
+    internal static void Carry(MotifDatabase database, AssessmentRepository assessments, IReadOnlyList<string> ids,
+        BaselineToken baseline)
+    {
+        var bindings = new BeforeAssessmentBindingRepository(database);
+        var carried = ids.Where(id => assessments.GetHeader(id) is { } header && !bindings.MatchesBaseline(header, baseline))
+            .ToArray();
+        if (carried.Length > 0) bindings.BindAll(carried, baseline.SemanticIdentity);
+    }
+
     /// <summary>The limits a Trial measures under, and where the time limit came from when an earlier measurement set it.</summary>
     /// <param name="Limits">The limits to measure under.</param>
     /// <param name="Detail">The earlier measurement whose time limit was kept, or null when the policy's own limit stands.</param>
@@ -104,7 +114,8 @@ internal static class BeforeAssessmentReuse
     /// and would time out now. A timed-out or capped word is never reused.
     /// </summary>
     internal static ReuseDecision Find(MotifDatabase database, AssessmentRepository assessments, BaselineToken baseline,
-        Selection selection, AssessmentScope.Words scope, LcmCache cache, string parserPath, CancellationToken cancellationToken)
+        Selection selection, AssessmentScope.Words scope, LcmCache cache, string parserPath, CancellationToken cancellationToken,
+        EarlierSave? earlierSave = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string? closest = null;
@@ -133,7 +144,8 @@ internal static class BeforeAssessmentReuse
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
                 var isBound = record.AssessmentId == bound;
-                if (!isBound && !baseline.HasSameSemanticIdentity(token)) continue;
+                var otherSave = !isBound && !baseline.HasSameSemanticIdentity(token);
+                if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
                 any = true;
                 // A stopped-word retry is a by-product of the record it retries; its refusal is not the story.
                 if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null })
@@ -187,6 +199,11 @@ internal static class BeforeAssessmentReuse
                         !correctness.Words.SetEquals(scope.ParsedWords))
                         continue;
                 }
+                if (otherSave && !earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache))
+                {
+                    closest ??= "the opinions on some of its words have changed since";
+                    continue;
+                }
                 cancellationToken.ThrowIfCancellationRequested();
                 return new(record.AssessmentId, null);
             }
@@ -217,7 +234,8 @@ internal static class BeforeAssessmentReuse
     /// are greedily combined by largest newly-covered word count so residual parsing covers only truly uncovered words.
     /// </summary>
     internal static PartialReuse? FindPartial(MotifDatabase database, AssessmentRepository assessments, BaselineToken baseline,
-        AssessmentScope.Words scope, LcmCache cache, string parserPath, CancellationToken cancellationToken)
+        AssessmentScope.Words scope, LcmCache cache, string parserPath, CancellationToken cancellationToken,
+        EarlierSave? earlierSave = null)
     {
         try
         {
@@ -240,7 +258,8 @@ internal static class BeforeAssessmentReuse
                 cancellationToken.ThrowIfCancellationRequested();
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
-                if (record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token)) continue;
+                var otherSave = record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token);
+                if (otherSave && earlierSave?.SameGrammar(record, token, baseline, cancellationToken) != true) continue;
                 if (record.Invocation?.StoppedWordRetry is { SecondPassWorkLimit: null } ||
                     !SecondPassAgrees(record.Invocation, scope.SecondPass)) continue;
                 if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
@@ -277,7 +296,8 @@ internal static class BeforeAssessmentReuse
                     }
                     ids.Add(sibling.AssessmentId);
                 }
-                if (served.Count == 0) continue;
+                if (served.Count == 0 ||
+                    otherSave && !earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache)) continue;
                 if (served.Count == wanted.Count) return new PartialReuse(ids, served);
                 qualified.Add((ids, served));
             }

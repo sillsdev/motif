@@ -408,10 +408,12 @@ public static class AssessCommand
                 { Casing = LowercasePass.ForCache(baselineReader.Cache, writingSystemId, baseline.FwDataPath), SecondPass = limits.SecondPass };
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
+                var earlierSave = reuseParserPath is null ? null : new EarlierSave(baseline.FwDataPath, project, reuseParserPath);
                 reuseDecision = reuseParserPath is null ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
-                    composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken);
+                    composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken, earlierSave);
                 if (reuseDecision?.AssessmentId is { } reused)
                 {
+                    BeforeAssessmentReuse.Carry(database, assessments, [reused], baseline.Token);
                     try
                     {
                         var pruned = StorePruneCommand.RunHeld(database, project, admission ?? parseLease!,
@@ -441,7 +443,7 @@ public static class AssessCommand
                 // No stored run served every word: serve the words a stored run holds complete and parse only the rest.
                 if (reuseParserPath is not null && reuseDecision?.AssessmentId is null &&
                     BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
-                        reuseParserPath, cancellationToken) is { } partial)
+                        reuseParserPath, cancellationToken, earlierSave) is { } partial)
                 {
                     var casing = scope.Casing!;
                     var unserved = composition.Selection.Words
@@ -450,6 +452,7 @@ public static class AssessCommand
                     {
                         servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
                         servedIds = partial.AssessmentIds;
+                        BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
                         if (unserved.Length > 0)
                         {
                             var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
@@ -666,67 +669,9 @@ public static class AssessCommand
                 {
                     var namingCache = postBaselineReader.Cache;
                     var projectName = Path.GetFileNameWithoutExtension(request.ProjectPath);
-                    var wordContext = ReadProjectWordContext(namingCache, parsedWords,
-                        composition.Descriptor.TextIds);
-                    var navigation = SavedProjectNavigation.Read(project.FullFwDataPath, baseline.Token.ProjectIdentity);
-                    var storedContext = includeWordRows
-                        ? BaselineWordContext.Read(namingCache, navigation, parsedWords,
-                            wordContext.Approved, wordContext.Rejected, wordContext.Candidates)
-                        : null;
-                    // Named once and recorded, so a later read of the stored words glosses them as this run does.
-                    var namedMissed = new Dictionary<string, ParserReading[]?>(StringComparer.Ordinal);
-                    ParserReading[]? NameMissed(string word, WordCorrectness? correctness)
-                    {
-                        if (correctness is null || correctness.Unmatched.Count == 0) return [];
-                        if (namedMissed.TryGetValue(word, out var named)) return named;
-                        return namedMissed[word] = correctness.Unmatched
-                            .Select(index => correctness.Expectations[index])
-                            .Select(missed => ReadStoredAnalysis(namingCache, projectName, missed, ReadingGrade.Approved, navigation.LinkFor))
-                            .ToArray();
-                    }
-                    IReadOnlyList<string>? GradesOf(string wordText, ParseWordEvidence? morphology)
-                    {
-                        if (morphology is null) return null;
-                        return GradeReadings(morphology.Analyses,
-                            wordContext.Approved.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>(),
-                            wordContext.Rejected.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>(),
-                            wordContext.Candidates.GetValueOrDefault(wordText) ?? Array.Empty<ApprovedMorphology>());
-                    }
-                    IReadOnlyList<ParserReading> StoredAnalysesForComparison(string wordText)
-                    {
-                        if (storedContext is not null)
-                            return storedContext.Analyses.GetValueOrDefault(wordText) ?? [];
-                        var approved = wordContext.Approved.GetValueOrDefault(wordText);
-                        var rejected = wordContext.Rejected.GetValueOrDefault(wordText);
-                        var candidates = wordContext.Candidates.GetValueOrDefault(wordText);
-                        var total = (approved?.Count ?? 0) + (rejected?.Count ?? 0) + (candidates?.Count ?? 0);
-                        if (total == 0) return [];
-                        var list = new ParserReading[total];
-                        var at = 0;
-                        if (approved is not null)
-                            foreach (var analysis in approved)
-                                list[at++] = new ParserReading([]) { StoredAnalysisId = analysis.SourceAnalysisId, StoredAnalysisOpinion = ReadingGrade.Approved, Identity = analysis };
-                        if (rejected is not null)
-                            foreach (var analysis in rejected)
-                                list[at++] = new ParserReading([]) { StoredAnalysisId = analysis.SourceAnalysisId, StoredAnalysisOpinion = ReadingGrade.Disapproved, Identity = analysis };
-                        if (candidates is not null)
-                            foreach (var analysis in candidates)
-                                list[at++] = new ParserReading([]) { StoredAnalysisId = analysis.SourceAnalysisId, StoredAnalysisOpinion = ReadingGrade.Candidate, Identity = analysis };
-                        return list;
-                    }
-                    WordAnalysisComparison? ComparisonOf(AssessedWord word)
-                    {
-                        finalizing.FirstPassWordDone();
-                        if (!includeWordRows) finalizing.SecondPassWordDone();
-                        return CompareSemantics.Capture(new CompareWordFacts(
-                            wordContext.Standings.GetValueOrDefault(word.Word), word.Outcome, word.IsIncomplete,
-                            word.Morphology, null, word.Correctness?.Unmatched.Count ?? 0)
-                        {
-                            StoredAnalyses = StoredAnalysesForComparison(word.Word),
-                            StoredAnalysesAvailable = true,
-                            MissedApproved = NameMissed(word.Word, word.Correctness),
-                        });
-                    }
+                    var judgments = WordJudgments.Read(namingCache, project, baseline.Token, parsedWords,
+                        composition.Descriptor.TextIds, includeWordRows);
+                    var (wordContext, navigation, storedContext) = (judgments.Context, judgments.Navigation, judgments.Stored);
                     try
                     {
                         var enrichedBySource = new Dictionary<IReadOnlyList<AssessedWord>, IReadOnlyList<AssessedWord>>(ReferenceEqualityComparer.Instance);
@@ -741,15 +686,12 @@ public static class AssessCommand
                                 {
                                     cancellationToken.ThrowIfCancellationRequested();
                                     var word = sourceRows[i];
-                                    built[i] = word with
+                                    finalizing.FirstPassWordDone();
+                                    if (!includeWordRows) finalizing.SecondPassWordDone();
+                                    built[i] = judgments.Judge(word) with
                                     {
-                                        ProjectStanding = wordContext.Standings.GetValueOrDefault(word.Word),
                                         OccurrenceCount = wordContext.HasTextSelection
                                             ? wordContext.OccurrencesByWord.GetValueOrDefault(word.Word) : null,
-                                        ReadingGrades = GradesOf(word.Word, word.Morphology),
-                                        AnalysisComparison = ComparisonOf(word),
-                                        MissedApprovedCount = word.Correctness?.Unmatched.Count,
-                                        MissedApproved = NameMissed(word.Word, word.Correctness),
                                     };
                                 }
                                 updatedRows = built;
@@ -992,35 +934,6 @@ public static class AssessCommand
         "The Assessment run was cancelled; no Assessments were recorded.",
         new Dictionary<string, string>(StringComparer.Ordinal) { ["projectPath"] = projectPath });
 
-    private static ProjectWordContext ReadProjectWordContext(
-        LcmCache cache, IReadOnlyList<string> words, IReadOnlyList<Guid> textIds)
-    {
-        // Only the selected words: a lexicon-wide read builds every analysis in the project.
-        var forms = ApprovedMorphologyReader.FormsOf(words);
-        var approved = ApprovedMorphologyReader.Read(cache, forms);
-        var rejected = ApprovedMorphologyReader.ReadDisapproved(cache, forms);
-        var candidates = ApprovedMorphologyReader.ReadCandidates(cache, forms);
-        var misspelled = ApprovedMorphologyReader.ReadIncorrectSpellings(cache, forms);
-        var standings = words.ToDictionary(word => word, word => ProjectStandings.Of(
-            approved.GetValueOrDefault(word)?.Count ?? 0,
-            candidates.GetValueOrDefault(word)?.Count ?? 0,
-            rejected.GetValueOrDefault(word)?.Count ?? 0,
-            misspelled.Contains(word)), StringComparer.Ordinal);
-        var occurrences = textIds.Count == 0
-            ? new Dictionary<string, int>(StringComparer.Ordinal)
-            : TextOccurrenceReader.Read(cache, textIds).OccurrencesByWord;
-        return new ProjectWordContext(standings, occurrences, textIds.Count > 0, approved, rejected, candidates);
-    }
-
-    // One grade per produced analysis, in Readings' own order, using the same match Correctness uses.
-    private static IReadOnlyList<string> GradeReadings(
-        IReadOnlyList<ParseAnalysis> analyses, IReadOnlyList<ApprovedMorphology> approved,
-        IReadOnlyList<ApprovedMorphology> disapproved, IReadOnlyList<ApprovedMorphology> candidates) =>
-        analyses.Select(analysis => approved.Any(expected => MorphologyCorrectness.Matches(analysis, expected)) ? ReadingGrade.Approved
-            : disapproved.Any(expected => MorphologyCorrectness.Matches(analysis, expected)) ? ReadingGrade.Disapproved
-            : candidates.Any(expected => MorphologyCorrectness.Matches(analysis, expected)) ? ReadingGrade.Candidate
-            : ReadingGrade.NoOpinion).ToArray();
-
     internal static ParserReading ReadStoredAnalysis(
         LcmCache cache, string projectName, ApprovedMorphology analysis, string opinion,
         Func<FieldWorksLinkTarget?, string?>? liveLink = null)
@@ -1105,13 +1018,6 @@ public static class AssessCommand
 
     private static string ResolveProductVersion() => MotifProductVersion.CurrentText;
 
-    private sealed record ProjectWordContext(
-        IReadOnlyDictionary<string, string> Standings,
-        IReadOnlyDictionary<string, int> OccurrencesByWord,
-        bool HasTextSelection,
-        IReadOnlyDictionary<string, IReadOnlyList<ApprovedMorphology>> Approved,
-        IReadOnlyDictionary<string, IReadOnlyList<ApprovedMorphology>> Rejected,
-        IReadOnlyDictionary<string, IReadOnlyList<ApprovedMorphology>> Candidates);
 }
 
 /// <summary>
