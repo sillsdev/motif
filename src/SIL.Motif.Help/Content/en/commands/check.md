@@ -23,7 +23,9 @@ Readings are compared by entry, sense and category: one replaced by another with
 
 `check` answers what the Draft changes, and differs from a Trial's gate in one way. A gold or approved word with no reading before or after is listed under "no reading before or after" and does not change the exit code; a Trial holds on it unless `--expect-open` declares it. `check` takes no `--expect-*` flags. A word that loses its last reading still gives 6, and a gold word that gains a further reading still gives 2.
 
-A word is unknown, and counted in neither the gained nor the lost list, when the parser did not finish it, could not segment it, or skipped a rule it could not load; the skipped rule's warning is printed. A never-form counts as rejected only when it is judged. The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
+A word is unknown, and counted in neither the gained nor the lost list, when the parser did not finish it, could not segment it, or skipped a rule it could not load; the skipped rule's warning is printed. A never-form counts as rejected only when it is judged. Parser work is summed over the words that have an answer on both sides from a search no limit stopped. A word the parser answered with a rule left unloaded is still summed, and the line says the grammar loaded in part. The line counts every word left out and why; `--json` gives the same as `parserWork.leftOut` and `parserWork.grammarLoadedInPart`. A word that finished before and was stopped after means the change costs more than the two sums show.
+
+The text answer shows at most 100 rows of each list and gives its whole count; `--json` carries every row.
 
 ## Exit codes
 

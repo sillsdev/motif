@@ -210,22 +210,6 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         var parsed = repo.ReadPage(new ReviewPageRequest("project", reportId, "wordforms", Outcome: "parsed", Limit: 50));
         Assert.Empty(parsed.Items);
 
-        // parser-work is hydrated from the stored words on delta-indexed reports.
-        Assert.Equal(0L, Scalar("SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId=$r AND CaseKey=$k AND Ordinal>=0;",
-            ("$r", reportId.Value), ("$k", "\u001fsection:parser-work")));
-        var allWork = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 50));
-        Assert.Equal(6L, allWork.TotalInSection);
-        Assert.Equal(6L, allWork.TotalMatching);
-        Assert.Equal(6, allWork.Items.Count);
-        var onlyUnchangedOutcome = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Outcome: "work-unchanged", Limit: 50));
-        Assert.Equal(3L, onlyUnchangedOutcome.TotalMatching);
-        Assert.Equal(["alpha", "beta", "epsilon"],
-            onlyUnchangedOutcome.Items.Cast<ReviewWordRow>().Select(r => r.Word).Order(StringComparer.Ordinal).ToArray());
-        var onlyUnchangedWork = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Filter: "unchanged", Limit: 50));
-        Assert.Equal(4L, onlyUnchangedWork.TotalMatching);
-        Assert.Equal(["alpha", "beta", "epsilon", "zeta"],
-            onlyUnchangedWork.Items.Cast<ReviewWordRow>().Select(r => r.Word).Order(StringComparer.Ordinal).ToArray());
-
         // StreamStoppedCases reads stopped cases cleanly.
         var stopped = repo.StreamStoppedCases("project", reportId).ToArray();
         var stoppedWord = Assert.Single(stopped);
@@ -337,11 +321,9 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(5, prov.FinishedCount);
         Assert.True(prov.ComparisonComplete);
 
-        // P2-1: Duplicate (WS, Word) cases are deduplicated in parser-work (4 distinct pairs).
-        var workPage = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 50));
-        var workSection = Assert.Single(manifest.Summary.Summary.SectionCounts, s => s.Section == "parser-work");
-        Assert.Equal(workSection.Total, workPage.TotalMatching);
-        Assert.Equal(4L, workPage.TotalMatching);
+        // P2-1: Duplicate (WS, Word) cases count once in the parser work (4 distinct pairs).
+        var parserWork = manifest.Summary.Summary.ParserWork;
+        Assert.Equal(4, parserWork.WordsCompared + parserWork.LeftOut.Total);
 
         // P2-2: Writing systems sharing a surface form remain isolated in hydration and parsed map.
         Assert.Equal(0L, repo.ReadWord("project", reportId, "fr-alpha").Row.Before.ObservedReadingCount);
@@ -453,197 +435,6 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         Assert.Equal(4, prov.ExpandedCount);
         Assert.Equal(2, prov.MeasuredFormsCount);
         Assert.Equal(2, prov.ParsedBeforeFormsCount);
-    }
-
-    [Fact]
-    public async Task ReadPageParserWorkSkipsMissingAndChangedCasesWithoutCursorLoopOrOvercount()
-    {
-        const string jobId = "job/p1-work-paging";
-        var baseline = new BaselineToken("project", "sha256:" + new string('f', 64), "v1", "2026-01-01T00:00:00Z", "sha256:" + new string('f', 64));
-        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
-        var words = new[] { "w0", "w1", "w2", "w3", "w4", "w5", "w6", "w7" };
-        var planned = words.Select((w, i) => new ReviewPlannedCase($"c-{i:D2}", $"wk-{i:D2}", w, "en", null, [], [])).ToArray();
-        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
-        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [], planned)
-        {
-            ParserDigest = parserSha,
-        };
-        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
-        var scope = ScopeCodec.Write(new StoredScope.Trial("all", words, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
-        var inv = new BatchInvocationEvidence("inv/w1", "source.fwdata", "sha256:source", parserSha, "w", "sha", "r", "sha", "s", "sha", 500, 5000, 1);
-
-        // Valid: w0, w2, w5, w6, w7. Excluded: w1 (missing After), w3 (incomplete), w4 (null work).
-        var beforeWords = words.Select(w => Word(w, parsed: true, work: 100)).ToArray();
-        var afterWords = words.Select(w => Word(w, parsed: true, work: 100)).ToArray();
-
-        var assessments = new AssessmentRepository(_database);
-        assessments.Record(NewAssessment("bw", null, baselineJson, scope, Selection.Create("all", words), inv, beforeWords));
-        assessments.Record(NewAssessment("aw", null, baselineJson, scope, Selection.Create("all", words),
-            inv with { InvocationId = "inv/w2" }, afterWords));
-
-        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        {
-            BaselineAssessmentIds = ["bw"],
-            ReviewCounterSemantics = 1,
-            ReviewBaselines = [new ReviewBaselinePartition("en", planned.Select(c => c.CaseKey).ToArray(), ["bw"])],
-        };
-        var resultJson = JsonSerializer.Serialize(new
-        {
-            assessmentIds = new[] { "aw" },
-            reviewCounterSemantics = 1,
-            reviewAfter = new[] { new ReviewAfterPartition("en", planned.Select(c => c.CaseKey).ToArray(), ["aw"]) },
-        }, MotifJson.CreateOptions());
-        new JobRepository(_database).Create(jobId, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
-        Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;",
-            ("$p", _proposal.Value), ("$r", resultJson), ("$j", jobId));
-
-        var beforeObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, beforeWords[i].Word, beforeWords[i].Outcome, beforeWords[i].Morphology)).ToArray();
-        var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterWords[i].Word, afterWords[i].Outcome, afterWords[i].Morphology)).ToArray();
-        var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []));
-        // Simulate missing/incomplete/null-work Assessment rows between unchanged pages.
-        Execute("DELETE FROM WordResults WHERE LayerId=(SELECT LayerId FROM Assessments WHERE AssessmentId='aw') AND Word='w1';");
-        Execute("UPDATE WordResults SET Ending = Ending | 8 WHERE LayerId=(SELECT LayerId FROM Assessments WHERE AssessmentId='aw') AND Word='w3';");
-        Execute("UPDATE WordResults SET ParserWork=NULL WHERE LayerId=(SELECT LayerId FROM Assessments WHERE AssessmentId='aw') AND Word='w4';");
-        var repo = new ReviewReportRepository(_database);
-
-        var unchangedCollected = new List<string>();
-        string? unchangedCursor = null;
-        for (var pageNum = 0; pageNum < 10; pageNum++)
-        {
-            var page = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Outcome: "work-unchanged", Limit: 2, Cursor: unchangedCursor));
-            Assert.Equal(5L, page.TotalMatching);
-            Assert.NotEmpty(page.Items);
-            unchangedCollected.AddRange(page.Items.Cast<ReviewWordRow>().Select(r => r.CaseKey));
-            unchangedCursor = page.NextCursor;
-            if (unchangedCursor is null) break;
-        }
-        Assert.Null(unchangedCursor);
-        Assert.Equal(["c-00", "c-02", "c-05", "c-06", "c-07"], unchangedCollected);
-
-        var collected = new List<string>();
-        string? cursor = null;
-        for (var pageNum = 0; pageNum < 10; pageNum++)
-        {
-            var page = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 2, Cursor: cursor));
-            Assert.Equal(8L, page.TotalMatching);
-            Assert.NotEmpty(page.Items);
-            collected.AddRange(page.Items.Cast<ReviewWordRow>().Select(r => r.CaseKey));
-            cursor = page.NextCursor;
-            if (cursor is null) break;
-        }
-        Assert.Null(cursor);
-        Assert.Equal(["c-01", "c-03", "c-04", "c-00", "c-02", "c-05", "c-06", "c-07"], collected);
-    }
-
-    [Fact]
-    public async Task HydratedParserWorkIgnoresBaselineExtraCasesExcludedAndRejectsMaxIntCursor()
-    {
-        const string jobId = "job/baseline-extra-work";
-        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
-        var baselineDigest = "sha256:" + new string('d', 64);
-        var baseline = new BaselineToken("project", baselineDigest, "v1", "2026-01-01T00:00:00Z", baselineDigest);
-        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
-        var allWords = new[] { "inc", "dec", "same", "extra-base" };
-        var scopedWords = new[] { "inc", "dec", "same" };
-        var planned = scopedWords.Select((w, i) => new ReviewPlannedCase($"c-{i}", $"wk-{i}", w, "en", null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", _proposal.Value, "scope", "manifest", null, [], [], planned)
-        {
-            ParserDigest = parserSha,
-        };
-        var reference = ReviewInputArtifacts.Store(_database, new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>())
-        {
-            Baseline = baseline,
-        });
-        var beforeWords = new[]
-        {
-            Word("inc", parsed: true, work: 100),
-            Word("dec", parsed: true, work: 100),
-            Word("same", parsed: true, work: 100),
-            Word("extra-base", parsed: true, work: 100),
-        };
-        var afterWords = new[]
-        {
-            Word("inc", parsed: true, work: 150),
-            Word("dec", parsed: true, work: 80),
-            Word("same", parsed: true, work: 100),
-        };
-        var baseScope = ScopeCodec.Write(new StoredScope.Trial("all", allWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
-        var afterScope = ScopeCodec.Write(new StoredScope.Trial("screen", scopedWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
-        var inv = new BatchInvocationEvidence("inv/be1", "source.fwdata", "sha256:source", parserSha, "w", "sha", "r", "sha", "s", "sha", 500, 5000, 1);
-
-        var assessments = new AssessmentRepository(_database);
-        assessments.Record(NewAssessment("be-before", null, baselineJson, baseScope, Selection.Create("all", allWords), inv, beforeWords));
-        assessments.Record(NewAssessment("be-after", "be-before", baselineJson, afterScope, Selection.Create("screen", scopedWords),
-            inv with { InvocationId = "inv/be2" }, afterWords) with
-        {
-            ProposalId = _proposal,
-            ProposalIntentDigest = "sha256:intent",
-        });
-
-        var proposalJson = JsonSerializer.Serialize(new { contractVersions = new Dictionary<string, string>(), proposalId = _proposal.Value, operations = Array.Empty<object>() });
-        var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference)
-        {
-            BaselineAssessmentIds = ["be-before"],
-            ReviewCounterSemantics = 1,
-            ReviewBaselines = [new ReviewBaselinePartition("en", planned.Select(c => c.CaseKey).ToArray(), ["be-before"])],
-        };
-        var resultJson = JsonSerializer.Serialize(new
-        {
-            assessmentIds = new[] { "be-after" },
-            reviewCounterSemantics = 1,
-            reviewAfter = new[] { new ReviewAfterPartition("en", planned.Select(c => c.CaseKey).ToArray(), ["be-after"]) },
-        }, MotifJson.CreateOptions());
-        new JobRepository(_database).Create(jobId, "project", "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()), "2026-01-01T00:00:00Z");
-        Execute("UPDATE Jobs SET Status='completed', ArchivedUtc='2026-01-01T00:00:00Z', TrialProposalId=$p, ResultJson=$r WHERE JobId=$j;",
-            ("$p", _proposal.Value), ("$r", resultJson), ("$j", jobId));
-
-        var beforeObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, beforeWords[i].Word, beforeWords[i].Outcome, beforeWords[i].Morphology)).ToArray();
-        var afterObs = planned.Select((c, i) => new TrialReviewObservation(c.CaseKey, afterWords[i].Word, afterWords[i].Outcome, afterWords[i].Morphology)).ToArray();
-        var reportId = await new TrialReviewPublisher(_database).PublishAsync(new ReviewPublishRequest(jobId), new TrialReviewLedger(jobId, reference, beforeObs, afterObs, []));
-        var repo = new ReviewReportRepository(_database);
-        var published = repo.ReadManifest(reportId)!.Summary;
-        var withExtraReason = published with
-        {
-            Summary = published.Summary with
-            {
-                ParserWork = published.Summary.ParserWork with
-                {
-                    Comparison = WorkComparison.Comparable,
-                    ReasonCodes = ["baseline-extra-cases-excluded"],
-                },
-            },
-        };
-        var updatedJson = JsonSerializer.Serialize(withExtraReason, ReviewJson.Options);
-        Execute("UPDATE ReviewReports SET SummaryJson=$json, SummaryDigest=$hash WHERE ReportId=$id;",
-            ("$json", updatedJson), ("$hash", ReviewReportRepository.Hash(updatedJson)), ("$id", reportId.Value));
-
-        var summaryWork = repo.ReadManifest(reportId)!.Summary.Summary.ParserWork;
-        Assert.Equal(WorkComparison.Comparable, summaryWork.Comparison);
-        Assert.Contains("baseline-extra-cases-excluded", summaryWork.ReasonCodes);
-
-        var allPage = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Limit: 10));
-        Assert.Equal(3L, allPage.TotalMatching);
-        var rows = allPage.Items.Cast<ReviewWordRow>().ToArray();
-        Assert.Equal(["inc", "dec", "same"], rows.Select(r => r.Word).ToArray());
-        Assert.Equal(WorkComparison.Comparable, rows[0].Work.Comparison);
-        Assert.Equal(50.0, rows[0].Work.PercentChange!.Value, 6);
-        Assert.Equal(WorkComparison.Comparable, rows[1].Work.Comparison);
-        Assert.Equal(-20.0, rows[1].Work.PercentChange!.Value, 6);
-        Assert.Equal(WorkComparison.Comparable, rows[2].Work.Comparison);
-        Assert.Equal(0.0, rows[2].Work.PercentChange!.Value, 6);
-
-        var reviewPage = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Filter: "review", Limit: 10));
-        Assert.Equal(2L, reviewPage.TotalMatching);
-        Assert.Equal(["inc", "dec"], reviewPage.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
-        var changedPage = repo.ReadPage(new ReviewPageRequest("project", reportId, "parser-work", Filter: "changed", Limit: 10));
-        Assert.Equal(2L, changedPage.TotalMatching);
-        Assert.Equal(["inc", "dec"], changedPage.Items.Cast<ReviewWordRow>().Select(r => r.Word).ToArray());
-
-        var maxIntRequest = new ReviewPageRequest("project", reportId, "parser-work", Limit: 10);
-        var maxIntCursor = ReviewReportCursor.Encode(new(1, "project", reportId.Value, "parser-work",
-            ReviewReportCursor.FilterDigest(maxIntRequest), 1, int.MaxValue.ToString(CultureInfo.InvariantCulture), null, null));
-        Assert.Throws<ReviewCursorInvalidException>(() => repo.ReadPage(maxIntRequest with { Cursor = maxIntCursor }));
     }
 
     [Fact]
@@ -807,9 +598,9 @@ public sealed class SparseTrialDeltaStorageTests : IDisposable
         }
 
         string[] sections = ["wordforms", "controls", "negative-controls", "incomplete", "sampled-tokens", "paradigm-cells",
-            "parser-work", "evidence"];
+            "evidence"];
         string?[] filters = [null, "changed", "unchanged", "review", "incomplete"];
-        string?[] outcomes = [null, "parsed", "no-parse", "unknown", "new-no-parse", "work-unchanged"];
+        string?[] outcomes = [null, "parsed", "no-parse", "unknown", "new-no-parse"];
         // Cuts by the parsed flag are left out until issue #2194: omitted words hydrate as not parsed.
         foreach (var section in sections)
             foreach (var filter in filters.Where(filter => filter != "review"))

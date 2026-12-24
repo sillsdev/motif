@@ -468,7 +468,7 @@ public sealed partial class ReviewReportRepository
                     SideFacts(facts.Before, link, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, link, afterReadings, facts.AfterCounts), facts.Flags,
                     CaseCauses(connection, transaction, request.ReportId.Value, nextKey, facts), [member.SetId], 1,
                     member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
-                    new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
+                    Attribution.NotAttributed,
                     link is null ? [memberLink] : [memberLink, link]);
             }
             else
@@ -591,7 +591,7 @@ public sealed partial class ReviewReportRepository
                     reader.IsDBNull(4) ? null : reader.GetString(4), before, after, facts.Flags,
                     CaseCauses(connection, transaction, request.ReportId.Value, request.CaseKey, facts), [member.SetId], 1,
                     member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
-                    new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
+                    Attribution.NotAttributed,
                     readingLink is null ? [] : [readingLink]);
             var size = JsonSerializer.SerializeToUtf8Bytes(row, ReviewJson.Options).Length;
             if (items.Count > 0 && bytes + size > PageBytes) { more = true; break; }
@@ -632,30 +632,6 @@ public sealed partial class ReviewReportRepository
         var args = new List<(string, object?)> { ("$report", request.ReportId.Value), ("$case", key) };
         const string source = " FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND Ordinal>=0";
         var storedTotal = Count(connection, transaction, "SELECT COUNT(*)" + source, args);
-        if (header.IsDeltaIndexed && request.Section == "parser-work" && storedTotal == 0)
-        {
-            var hydratedInputs = SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId)
-                ?? throw new ReviewDetailUnavailableException();
-            var startIndex = (last is null ? -1 : int.Parse(last, CultureInfo.InvariantCulture)) + 1;
-            var hydrated = SparseReportHydrator.BuildParserWorkPage(
-                _database, connection, transaction, header, hydratedInputs, request, startIndex, request.Limit);
-            var hydratedBuf = new ReviewPageBuffer(request.Limit);
-            var hydratedAnchor = startIndex - 1;
-            for (var idx = 0; idx < hydrated.PageRows.Count; idx++)
-            {
-                if (!hydratedBuf.TryAdd(hydrated.PageRows[idx])) break;
-                hydratedAnchor = startIndex + idx;
-            }
-            if (!hydratedBuf.More && hydrated.HasMore) hydratedBuf.MarkMore();
-            var hydratedNext = hydratedBuf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
-                request.Section, digest, 1, hydratedAnchor.ToString(CultureInfo.InvariantCulture), null, null)) : null;
-            return new ReviewPage(request.Section, digest, ReviewReportPages.Unit(request.Section),
-                hydrated.TotalInSection, hydrated.TotalMatching, hydratedBuf.Items.Count, request.Limit,
-                hydratedNext, hydratedBuf.Partial ? ListAvailability.Partial : ListAvailability.Complete, hydratedBuf.Items);
-        }
-        var total = header.IsDeltaIndexed && request.Section == "parser-work"
-            ? header.Summary.Summary.SectionCounts.FirstOrDefault(s => s.Section == "parser-work")?.Total ?? storedTotal
-            : storedTotal;
         var filter = "";
         if (request.Set is not null) { filter += " AND (json_extract(FactsJson,'$.set') IN (SELECT value FROM json_each($set)) OR EXISTS (SELECT 1 FROM json_each(FactsJson,'$.sets') WHERE value IN (SELECT value FROM json_each($set))))"; args.Add(("$set", SelectorValues(request.Set))); }
         if (request.Outcome is not null)
@@ -691,57 +667,13 @@ public sealed partial class ReviewReportRepository
             using var reference = JsonDocument.Parse(reader.GetString(1));
             var artifact = reference.RootElement.GetProperty("digest").GetString() ?? throw new InvalidDataException("Invalid section reference.");
             var row = ReadStoredRow(reader.IsDBNull(2) ? null : (byte[])reader.GetValue(2), artifact);
-            if (request.Section == "parser-work" && row is ReviewWordRow word)
-                row = word with { Links = word.Links.Select(link => link.Arguments is null ? link :
-                    link with { Arguments = link.Arguments with { Report = request.ReportId.Value } }).ToArray() };
             if (!ReviewReportPages.IsSectionRow(request.Section, row)) throw new InvalidDataException("A retained section row has the wrong type.");
             if (!buf.TryAdd(row)) break;
             anchor = reader.GetInt32(0);
         }
-        var canHydrateUnchangedWork = header.IsDeltaIndexed && request.Section == "parser-work" &&
-            request.Flag is null && request.Set is null &&
-            request.Filter is (null or "unchanged") &&
-            (request.Outcome is null || request.Outcome.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains("work-unchanged"));
-        if (canHydrateUnchangedWork && SparseReportHydrator.LoadInputs(_database, connection, transaction, header.TrialJobId) is { } workInputs)
-        {
-            var storedKeys = new HashSet<string>(StringComparer.Ordinal);
-            var maxStoredOrdinal = -1;
-            using (var allWork = PageCommand(connection, transaction,
-                "SELECT Ordinal, json_extract(FactsJson,'$.caseKey') FROM ReviewReportEvents WHERE ReportId=$report AND CaseKey=$case AND Ordinal>=0;",
-                ("$report", request.ReportId.Value), ("$case", key)))
-            using (var workReader = allWork.ExecuteReader())
-                while (workReader.Read())
-                {
-                    maxStoredOrdinal = Math.Max(maxStoredOrdinal, workReader.GetInt32(0));
-                    if (!workReader.IsDBNull(1) && workReader.GetString(1) is { Length: > 0 } storedCaseKey)
-                        storedKeys.Add(storedCaseKey);
-                }
-            var startIdx = Math.Max(0, lastOrdinal - maxStoredOrdinal);
-            var remainingLimit = buf.More ? 0 : Math.Max(0, request.Limit - buf.Items.Count);
-            var unchanged = SparseReportHydrator.BuildUnchangedWorkPage(
-                _database, connection, transaction, header, workInputs, storedKeys, startIdx, remainingLimit + 1);
-            matching += unchanged.TotalUnchanged;
-            if (!buf.More)
-            {
-                var added = 0;
-                for (var idx = 0; idx < unchanged.PageRows.Count; idx++)
-                {
-                    ReviewRow row = unchanged.PageRows[idx] with
-                    {
-                        Links = unchanged.PageRows[idx].Links.Select(link => link.Arguments is null ? link :
-                            link with { Arguments = link.Arguments with { Report = request.ReportId.Value } }).ToArray()
-                    };
-                    if (!buf.TryAdd(row)) break;
-                    added++;
-                    anchor = maxStoredOrdinal + 1 + startIdx + idx;
-                }
-                if (!buf.More && startIdx + added < unchanged.TotalUnchanged)
-                    buf.MarkMore();
-            }
-        }
         var next = buf.More ? ReviewReportCursor.Encode(new(1, request.ProjectKey, request.ReportId.Value,
             request.Section, digest, 1, anchor.ToString(CultureInfo.InvariantCulture), null, null)) : null;
-        return new ReviewPage(request.Section, digest, ReviewReportPages.Unit(request.Section), total, matching,
+        return new ReviewPage(request.Section, digest, ReviewReportPages.Unit(request.Section), storedTotal, matching,
             buf.Items.Count, request.Limit, next, buf.Partial ? ListAvailability.Partial : ListAvailability.Complete, buf.Items);
     }
 
@@ -952,7 +884,7 @@ public sealed partial class ReviewReportRepository
             SideFacts(facts.Before, link, beforeReadings, facts.BeforeCounts),
             SideFacts(facts.After, link, afterReadings, facts.AfterCounts),
             facts.Flags, causes, sets, memberships, expectations,
-            new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed, links);
+            Attribution.NotAttributed, links);
     }
 
     private ReviewPage ReadTokens(SqliteConnection connection, SqliteTransaction transaction,
@@ -1257,7 +1189,7 @@ public sealed partial class ReviewReportRepository
                 row = new ReviewWordRow(nextKey, reader.GetString(3), reader.GetString(4), reader.IsDBNull(5) ? null : reader.GetString(5),
                     SideFacts(facts.Before, readingLink, beforeReadings, facts.BeforeCounts), SideFacts(facts.After, readingLink, afterReadings, facts.AfterCounts),
                     facts.Flags, causes, [member.SetId], 1, member.ExpectationIds.Distinct(StringComparer.Ordinal).LongCount(),
-                    new WorkChange(null, 0, "", WorkComparison.NotComparable, ["not-measured"]), Attribution.NotAttributed,
+                    Attribution.NotAttributed,
                     readingLink is null ? [memberLink] : [memberLink, readingLink]);
             }
             else
@@ -1792,16 +1724,16 @@ public sealed partial class ReviewReportRepository
 
 internal static class ReviewReportPages
 {
-    internal static bool IsEventSection(string section) => section is "parser-work" or "warnings" or "parsimony" or "effects" or "evidence";
+    internal static bool IsEventSection(string section) => section is "warnings" or "parsimony" or "effects" or "evidence";
     internal static string SectionKey(string section) => "\u001fsection:" + section;
     internal static string Unit(string section) => section switch
     {
-        "parser-work" => "rows", "warnings" => "diagnostics", "parsimony" => "findings",
+        "warnings" => "diagnostics", "parsimony" => "findings",
         "effects" => "operations", "evidence" => "bindings", _ => throw new ArgumentException("Unknown section.")
     };
     internal static bool IsSectionRow(string section, ReviewRow row) => section switch
     {
-        "parser-work" => row is ReviewWordRow, "warnings" => row is DiagnosticRow,
+        "warnings" => row is DiagnosticRow,
         "parsimony" => row is FindingRow, "effects" => row is EffectRow,
         "evidence" => row is EvidenceRow or SetRow, _ => false
     };

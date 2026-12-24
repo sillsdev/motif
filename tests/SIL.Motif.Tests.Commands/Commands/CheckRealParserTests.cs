@@ -144,6 +144,9 @@ public sealed class CheckRealParserTests : IDisposable
         // A form that found nothing is not rejected: the skipped rule might have parsed it.
         Assert.Equal(0, check.Never.Judged);
         Assert.Equal("rule-not-loaded", Assert.Single(check.Never.Unknown).Why);
+        // The searches still finished, so their work is compared.
+        Assert.True(check.ParserWork.Words > 0);
+        Assert.True(check.ParserWork.Before > 0 && check.ParserWork.After > 0);
     }
 
     [RealParserFact]

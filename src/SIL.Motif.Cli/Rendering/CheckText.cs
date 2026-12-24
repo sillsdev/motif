@@ -50,7 +50,16 @@ internal static class CheckText
         foreach (var warning in check.ParserWarnings.Take(CheckResponse.RowsShown)) text.AppendLine(warning);
         if (check.ParserWarnings.Count > CheckResponse.RowsShown)
             Line($"and {check.ParserWarnings.Count - CheckResponse.RowsShown} more parser warnings; --json lists every one");
-        Line($"Parser work over {check.ParserWork.Words} rows: {check.ParserWork.Before} -> {check.ParserWork.After}.");
+        var work = check.ParserWork;
+        var reasons = new (int Count, string Why)[]
+        {
+            (work.LeftOut.StoppedOnlyAfter, "finished before and stopped after"), (work.LeftOut.Stopped, "stopped by a limit"),
+            (work.LeftOut.NoAnswer, "without an answer"), (work.LeftOut.NoBaseline, "not parsed before"),
+            (work.LeftOut.NotMeasured, "not parsed after"), (work.LeftOut.NoCount, "without a work count"),
+        }.Where(item => item.Count > 0).Select(item => $"{item.Count} {item.Why}").ToArray();
+        var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
+        var inPart = work.GrammarLoadedInPart ? "; the grammar loaded in part" : "";
+        Line($"Parser work over {work.Words} rows: {work.Before} -> {work.After}{leftOut}{inPart}.");
         text.AppendLine(check.Authorizes);
         var written = check.MegabytesWritten is { } megabytes
             ? megabytes.ToString("0.##", CultureInfo.InvariantCulture) + " MB written" : "MB written not measured here";

@@ -124,7 +124,7 @@ public sealed class TrialReviewResourceTests
         if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IReadOnlyList<>)) return Array.CreateInstance(type.GetGenericArguments()[0], 0);
         if (type == typeof(ReadTarget)) return new ReadTarget(TargetKind.Resource, "test", "motif://test", null, null);
         if (type == typeof(EvidencePin)) return Create(typeof(SetEvidencePin));
-        if (type == typeof(FlagFacts) || type == typeof(WorkChange)) return new WorkChange(null, 0, "test", WorkComparison.NotComparable, []);
+        if (type == typeof(FlagFacts) || type == typeof(ParserWorkChange)) return new ParserWorkChange();
         return type.GetConstructors().Single().Invoke(type.GetConstructors().Single().GetParameters().Select(parameter =>
             Nullable.GetUnderlyingType(parameter.ParameterType) is not null || new NullabilityInfoContext().Create(parameter).ReadState == NullabilityState.Nullable
                 ? null : Create(parameter.ParameterType)).ToArray());

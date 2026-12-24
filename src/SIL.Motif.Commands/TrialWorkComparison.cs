@@ -85,6 +85,10 @@ public static class TrialWorkComparison
                     pair.Before.ParserWork.Value)))
             .OrderByDescending(word => word.PercentMore).ThenBy(word => word.Word, StringComparer.Ordinal).Take(5).ToArray();
         return WithStops(new TrialWork(trial.Count, (long)oldTotal, (long)newTotal,
-            ReviewWorkComparison.PercentChange(oldTotal, newTotal), increased, workStops, timeStops));
+            PercentChange(oldTotal, newTotal), increased, workStops, timeStops));
     }
+
+    /// <summary>The percent change from <paramref name="before"/> to <paramref name="after"/>, or null when it has none.</summary>
+    internal static double? PercentChange(decimal before, decimal after) =>
+        before > 0 ? (double)(100m * (after - before) / before) : null;
 }

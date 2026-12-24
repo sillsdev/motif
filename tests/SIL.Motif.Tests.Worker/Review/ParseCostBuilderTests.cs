@@ -1,6 +1,6 @@
 using SIL.Motif.Contract.Review;
-using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Runtime.Review;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.Worker.Review;
@@ -9,39 +9,30 @@ public sealed class ParseCostBuilderTests
 {
     private const long Cap = 20_000_000;
 
-    private static (FrozenReviewInputs Inputs, ReviewWorkInputs Work) Scenario(
-        (string Word, long? Before, long? After)[] words, long? cap = Cap)
+    private static ParseCostSummary Build((string Word, long? Before, long? After)[] words, long? cap = Cap,
+        long? beforeCap = null, string? stoppedAtLimit = null)
     {
-        var cases = words.Select(item => new ReviewPlannedCase("k-" + item.Word, "native-" + item.Word, item.Word, "ws", null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", "proposal", "scope", "manifest", null, [], [], cases);
-        var scope = new ReviewWorkScope("scope", "baseline", "assessor", "parser", "counter", "settings", "tokeniser") { WorkCap = cap };
-        var work = new ReviewWorkInputs(scope, scope, cases.Select(item => item.CaseKey).ToArray(),
-            words.Select(item => new ReviewWorkCase("k-" + item.Word, true, item.Before)).ToArray(),
-            words.Select(item => new ReviewWorkCase("k-" + item.Word, true, item.After)).ToArray());
-        return (inputs, work);
+        var sides = words.ToDictionary(item => ((string?)"ws", item.Word), item =>
+            ((ParserWorkSum.Side?)new ParserWorkSum.Side(item.Before, false),
+                (ParserWorkSum.Side?)new ParserWorkSum.Side(item.After, item.Word == stoppedAtLimit, item.Word == stoppedAtLimit)));
+        return Build(sides, beforeCap ?? cap, cap);
     }
 
-    private static ParseCostSummary Build((string, long?, long?)[] words, long? cap = Cap,
-        IReadOnlyDictionary<string, TrialReviewObservation>? after = null)
-    {
-        var (inputs, work) = Scenario(words, cap);
-        return ParseCostBuilder.Build(inputs, new Dictionary<string, TrialReviewObservation>(),
-            after ?? new Dictionary<string, TrialReviewObservation>(), work);
-    }
+    private static ParseCostSummary Build(
+        Dictionary<(string? WritingSystemId, string Word), (ParserWorkSum.Side? Before, ParserWorkSum.Side? After)> sides,
+        long? beforeCap, long? cap) => ParseCostBuilder.Build(
+            ParserWorkSum.Of(sides.Select(pair => (pair.Key.Word, pair.Value.Before, pair.Value.After))), sides, beforeCap, cap);
 
     [Fact]
-    public void AWordHeldByTwoCasesIsCountedOnceAtItsHeaviest()
+    public void AWordInTwoWritingSystemsIsListedOnceAtItsHeaviest()
     {
-        var cases = new[] { "k-1", "k-2" }.Select(key => new ReviewPlannedCase(key, key, "cat", "ws", null, [], [])).ToArray();
-        var inputs = new FrozenReviewInputs("project", "proposal", "scope", "manifest", null, [], [], cases);
-        var scope = new ReviewWorkScope("scope", "baseline", "assessor", "parser", "counter", "settings", "tokeniser") { WorkCap = Cap };
-        var work = new ReviewWorkInputs(scope, scope, ["k-1", "k-2"],
-            [new("k-1", true, 100), new("k-2", true, 100)], [new("k-1", true, 100), new("k-2", true, Cap)]);
+        var cost = Build(new()
+        {
+            [("a", "cat")] = (new(100, false), new(100, false)),
+            [("b", "cat")] = (new(100, false), new(Cap, false)),
+        }, Cap, Cap);
 
-        var cost = ParseCostBuilder.Build(inputs, new Dictionary<string, TrialReviewObservation>(),
-            new Dictionary<string, TrialReviewObservation>(), work);
-
-        Assert.Equal((1, 1, 1, 1), (cost.PairedWords, cost.WordsWithIncrease, cost.WordsOver50Percent, cost.WordsAtLimit));
+        Assert.Equal((2, 1, 1, 1), (cost.PairedWords, cost.WordsWithIncrease, cost.WordsOver50Percent, cost.WordsAtLimit));
         Assert.Equal((long)Cap, Assert.Single(cost.Rows).AfterWork);
     }
 
@@ -70,14 +61,12 @@ public sealed class ParseCostBuilderTests
     [Fact]
     public void AWordThatStoppedAtTheWorkLimitIsMarkedAtLimit()
     {
-        var after = new Dictionary<string, TrialReviewObservation>
-        {
-            ["k-stuck"] = new("k-stuck", "stuck", "capped", null),
-        };
-        var cost = Build([("stuck", 8_520_000, 20_220_000)], after: after);
+        var cost = Build([("stuck", 8_520_000, 20_220_000)], stoppedAtLimit: "stuck");
         var row = Assert.Single(cost.Rows);
         Assert.True(row.AtLimit);
         Assert.True(row.OverHalfCap);
+        Assert.Null(row.Increase);
+        Assert.Equal(0, cost.PairedWords);
         Assert.Equal(101.1, Math.Round(row.AfterPercentOfCap!.Value, 1));
         Assert.Equal(1, cost.WordsAtLimit);
     }
@@ -126,10 +115,7 @@ public sealed class ParseCostBuilderTests
     [Fact]
     public void DifferentCapsKeepTheHalfLimitGuardAndPercentOfEachOwnCap()
     {
-        var (inputs, work) = Scenario([("w", 5_000_000, 15_000_000)]);
-        work = work with { BeforeScope = work.BeforeScope with { WorkCap = 10_000_000 } };
-        var cost = ParseCostBuilder.Build(inputs, new Dictionary<string, TrialReviewObservation>(),
-            new Dictionary<string, TrialReviewObservation>(), work);
+        var cost = Build([("w", 5_000_000, 15_000_000)], beforeCap: 10_000_000);
         var row = Assert.Single(cost.Rows);
         Assert.Equal((10_000_000L, Cap), (cost.BeforeWorkCap, cost.AfterWorkCap));
         Assert.Equal(50, row.BeforePercentOfCap);

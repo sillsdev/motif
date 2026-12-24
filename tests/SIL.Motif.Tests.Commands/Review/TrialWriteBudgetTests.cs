@@ -190,10 +190,6 @@ public sealed class TrialWriteBudgetTests : IDisposable
                 checkCmd.CommandText = "SELECT COUNT(*) FROM WordResults w JOIN Assessments a ON a.LayerId = w.LayerId WHERE a.AssessmentId = 'wc-after';";
                 // Every word's work changed, so the Trial's layer lists every word once.
                 Assert.Equal((long)wordCount, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
-                checkCmd.CommandText = "SELECT COUNT(*) FROM ReviewReportEvents WHERE ReportId = $r AND CaseKey = $k AND Ordinal >= 0;";
-                checkCmd.Parameters.AddWithValue("$r", reportId.Value);
-                checkCmd.Parameters.AddWithValue("$k", "\u001fsection:parser-work");
-                Assert.Equal(0L, Convert.ToInt64(checkCmd.ExecuteScalar(), CultureInfo.InvariantCulture));
             }
             Assert.True(dbDelta < dbGrowthBudgetBytes,
                 $"Expected 10k whole-corpus work+attempts drift DB+WAL growth < {dbGrowthBudgetBytes:N0} B, got {dbDelta:N0} B.");
@@ -201,23 +197,6 @@ public sealed class TrialWriteBudgetTests : IDisposable
             var reportRepo = new ReviewReportRepository(database);
             var manifest = reportRepo.ReadManifest(reportId)!;
             Assert.DoesNotContain(manifest.Summary.Limitations, item => item.Code == ReviewReportRetention.OverBudgetCode);
-
-            // Verify parser-work pages match sort order, counts, and work percentages.
-            var firstPage = reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Limit: 5));
-            Assert.Equal(wordCount, firstPage.TotalInSection);
-            Assert.Equal(wordCount, firstPage.TotalMatching);
-            Assert.Equal(5, firstPage.Items.Count);
-            var percents = firstPage.Items.Cast<SIL.Motif.Contract.Review.WordRow>().Select(r => r.Work.PercentChange!.Value).ToArray();
-            Assert.True(percents.Zip(percents.Skip(1)).All(pair => pair.First >= pair.Second));
-            Assert.Equal(100.0 * 5 / 100, percents[0], 6);
-            Assert.NotNull(firstPage.NextCursor);
-            var secondPage = reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Cursor: firstPage.NextCursor, Limit: 5));
-            Assert.Equal(5, secondPage.Items.Count);
-            Assert.Empty(firstPage.Items.Cast<SIL.Motif.Contract.Review.WordRow>().Select(r => r.CaseKey)
-                .Intersect(secondPage.Items.Cast<SIL.Motif.Contract.Review.WordRow>().Select(r => r.CaseKey)));
-            Assert.Equal(wordCount, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Outcome: "work-increase", Limit: 5)).TotalMatching);
-            Assert.Equal(0L, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Outcome: "work-decrease", Limit: 5)).TotalMatching);
-            Assert.Equal(wordCount, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId, "parser-work", Filter: "changed", Limit: 5)).TotalMatching);
 
             // Verify Attempts and Morphology.Attempts round-trip identically from delta overlay.
             var readBack = assessments.Get("wc-after").Words!;
@@ -414,7 +393,7 @@ public sealed class TrialWriteBudgetTests : IDisposable
             var reportRepo = new ReviewReportRepository(database);
             var manifest = reportRepo.ReadManifest(reportId!.Value)!;
             Assert.DoesNotContain(manifest.Summary.Limitations, item => item.Code == "store-over-budget");
-            foreach (var section in new[] { "parser-work", "wordforms", "controls" })
+            foreach (var section in new[] { "wordforms", "controls" })
             {
                 using var counterScope = RepositoryReadCounters.BeginScope();
                 Assert.Equal(5, reportRepo.ReadPage(new ReviewPageRequest(projectKey, reportId!.Value, section, Limit: 5)).Items.Count);

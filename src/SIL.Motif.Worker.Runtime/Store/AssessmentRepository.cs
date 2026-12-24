@@ -1538,10 +1538,10 @@ public sealed class AssessmentRepository : IAssessmentRepository
             item.Outcome != "memory-capped" && item.IsIncomplete && item.TimedOut);
     }
 
-    internal Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)> ReadWordWorkByPartition(
+    internal Dictionary<(string? WritingSystemId, string Word), ParserWorkSum.Side> ReadWordWorkByPartition(
         IReadOnlyList<(string? WritingSystemId, IReadOnlyList<string> AssessmentIds)> partitions)
     {
-        var result = new Dictionary<(string? WritingSystemId, string Word), (bool IsIncomplete, long? ParserWork)>();
+        var result = new Dictionary<(string? WritingSystemId, string Word), ParserWorkSum.Side>();
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
         foreach (var (ws, assessmentIds) in partitions)
@@ -1551,11 +1551,26 @@ public sealed class AssessmentRepository : IAssessmentRepository
                 List<LayerFacts> words;
                 try { words = WordReader.Facts(connection, transaction, assessmentId); }
                 catch (InvalidDataException) { continue; }
+                static bool Stopped(LayerFacts item) => item.IsIncomplete || item.Capped || item.TimedOut ||
+                    item.Outcome is "capped" or "timed-out" or "memory-capped";
+                // Only a row without a full answer needs its evidence read, to see whether the grammar is why.
+                var open = words.Where(item => item.Unfinished && !Stopped(item)).Select(item => item.Word)
+                    .ToHashSet(StringComparer.Ordinal);
+                var answered = open.Count == 0 ? [] : WordReader.Read(connection, transaction, assessmentId, open)
+                    .Where(word => word.Outcome is "analysed" or "no-analysis" &&
+                        word.Morphology is { InvalidShape: false, Refusal: null, Unavailable.Count: > 0 } evidence &&
+                        evidence.Unavailable.All(BatchInvocationEvidence.IsUnsupportedGrammarWarning))
+                    .Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
                 foreach (var item in words)
                 {
-                    var (word, incomplete, work) = (item.Word, item.IsIncomplete, item.ParserWork);
-                    if (!result.TryGetValue((ws, word), out var held) || (!incomplete && (held.IsIncomplete || work is not null)))
-                        result[(ws, word)] = (incomplete, work);
+                    var stopped = Stopped(item);
+                    var inPart = answered.Contains(item.Word);
+                    // Only the work limit counts here: a word stopped for memory did not reach it.
+                    var side = new ParserWorkSum.Side(item.ParserWork, stopped,
+                        item.Capped && item.Outcome != "memory-capped", !stopped && item.Unfinished && !inPart, inPart);
+                    if (!result.TryGetValue((ws, item.Word), out var held) ||
+                        (side.Finished && (!held.Finished || side.Work is not null)))
+                        result[(ws, item.Word)] = side;
                 }
             }
         }

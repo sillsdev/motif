@@ -29,7 +29,6 @@ public sealed record WordRow(
     [property: JsonRequired] IReadOnlyList<string> SetIds,
     [property: JsonRequired] long MembershipsTotal,
     [property: JsonRequired] long ExpectationsTotal,
-    [property: JsonRequired] WorkChange Work,
     [property: JsonRequired] Attribution Attribution,
     [property: JsonRequired] IReadOnlyList<ReadTarget> Links) : ReviewRow, IJsonOnDeserialized, IJsonOnSerializing
 {
@@ -72,7 +71,6 @@ public sealed record WordRow(
                 SamplePositions.Count > SamplePositionsTotal) ||
             MembershipsTotal is < 0 or > 9007199254740991L ||
             ExpectationsTotal is < 0 or > 9007199254740991L ||
-            Work is null ||
             Links is null ||
             Links.Any(item => item is null) ||
             RowKind != "word")

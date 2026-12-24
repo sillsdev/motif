@@ -65,32 +65,24 @@ public class ReviewReportContractTests
     public void NumericEnumValuesAreRejected()
     {
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReviewFlagId>("0", ReviewJson.Options));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkComparison>("0", ReviewJson.Options));
     }
 
     [Fact]
     public void UnknownValuesRemainNull()
     {
-        var work = new WorkChange(null, 0, "scope", WorkComparison.NotComparable, ["missing"]);
-        var json = JsonSerializer.Serialize(work, ReviewJson.Options);
-        JsonAssert.HasMember(json, "percentChange", null);
-        Assert.Null(JsonSerializer.Deserialize<WorkChange>(json, ReviewJson.Options)!.PercentChange);
+        var json = JsonSerializer.Serialize(new ParserWorkChange(), ReviewJson.Options);
+        JsonAssert.HasMember(json, "ratio", null);
+        Assert.Null(JsonSerializer.Deserialize<ParserWorkChange>(json, ReviewJson.Options)!.Ratio);
     }
 
     [Fact]
-    public void WireNumbersAndMemberNamesAreStrict()
-    {
-        const string valid = "{\"kind\":\"parser-work\",\"percentChange\":null,\"wordCount\":0,\"scopeDigest\":\"x\",\"comparison\":\"not-comparable\",\"reasonCodes\":[]}";
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkChange>(valid.Replace("\"wordCount\":0", "\"wordCount\":\"0\""), ReviewJson.Options));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkChange>(valid.Replace("wordCount", "WordCount"), ReviewJson.Options));
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkChange>(valid.Replace("\"wordCount\":0", "\"wordCount\":9007199254740992"), ReviewJson.Options));
-    }
+    public void WireNumbersAreStrict() =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ParserWorkChange>(
+            "{\"kind\":\"parser-work\",\"wordsCompared\":\"0\"}", ReviewJson.Options));
 
     [Fact]
     public void InvalidRuntimeCountsAreRejectedBeforeSerialization()
     {
-        var work = new WorkChange(null, -1, "scope", WorkComparison.NotComparable, []);
-        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(work, ReviewJson.Options));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadArguments>("{\"limit\":0}", ReviewJson.Options));
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<ReadArguments>("{\"limit\":201}", ReviewJson.Options));
     }
@@ -102,8 +94,18 @@ public class ReviewReportContractTests
         {
             DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
         };
-        var json = JsonSerializer.Serialize(new WorkChange(null, 0, "scope", WorkComparison.NotComparable, []), options);
-        JsonAssert.HasMember(json, "percentChange", null);
+        var summary = JsonSerializer.Serialize(new WordSide(Completion.Complete, [], null, null, null, null, null, null,
+            null, null, null), options);
+        JsonAssert.HasMember(summary, "observedReadingCount", null);
+    }
+
+    [Fact]
+    public void ParserWorkSavedInTheEarlierShapeReadsAsNothingCompared()
+    {
+        const string saved = "{\"kind\":\"parser-work\",\"percentChange\":null,\"wordCount\":3,\"scopeDigest\":\"x\"," +
+            "\"comparison\":\"not-comparable\",\"reasonCodes\":[]}";
+        var work = JsonSerializer.Deserialize<ParserWorkChange>(saved, ReviewJson.Options)!;
+        Assert.Equal((0, (double?)null), (work.WordsCompared, work.Ratio));
     }
 
     [Fact]
@@ -116,12 +118,5 @@ public class ReviewReportContractTests
             "{\"proposal\":\"p\",\"sql\":\"select\"}", ReviewJson.Options));
     }
 
-    [Fact]
-    public void UnknownFieldsAndNonfinitePercentAreRejected()
-    {
-        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<WorkChange>(
-            "{\"kind\":\"parser-work\",\"percentChange\":null,\"wordCount\":0,\"scopeDigest\":\"x\",\"comparison\":\"not-comparable\",\"reasonCodes\":[],\"extra\":0}", ReviewJson.Options));
-        Assert.ThrowsAny<Exception>(() => JsonSerializer.Serialize(
-            new WorkChange(double.NaN, 0, "x", WorkComparison.Comparable, []), ReviewJson.Options));
-    }
+
 }

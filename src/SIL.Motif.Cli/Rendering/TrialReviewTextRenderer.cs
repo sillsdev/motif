@@ -109,8 +109,7 @@ public static class TrialReviewTextRenderer
         if (report.Summary.RuleAttempts is { Groups.Count: > 0 } attempts) AppendRuleAttempts(text, attempts);
         if (report.Summary.ShadowedAlternates is { } shadowed) AppendShadowedAlternates(text, shadowed);
         if (report.Summary.GdrSync is { } gdr && (!gdr.InSync || gdr.ClaimsTouched is not null)) AppendGdrSync(text, gdr);
-        text.AppendLine("Parser work: " + (report.Summary.ParserWork.PercentChange is { } change
-            ? change.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture) + "%" : "not comparable"));
+        AppendParserWork(text, report.Summary.ParserWork);
         AppendParseCost(text, report.Summary.ParseCost);
         text.AppendLine($"Trial {report.Pins.TrialJobId}; report {report.ReportId}; {report.Freshness.Relation}");
         text.AppendLine("Made by: " + (report.Build?.Describe() ?? "no build recorded; Apply refuses it, so run the Trial again") + ".");
@@ -195,6 +194,35 @@ public static class TrialReviewTextRenderer
 
     private static string Analyses(IReadOnlyList<string> analyses) =>
         analyses.Count == 0 ? "not retained" : string.Join(" | ", analyses);
+
+    private static void AppendParserWork(StringBuilder text, ParserWorkChange work)
+    {
+        var left = work.LeftOut;
+        var reasons = new (int Count, string Why)[]
+        {
+            (left.Stopped, "stopped by a limit"), (left.NoAnswer, "without an answer"), (left.NoBaseline, "not parsed before"),
+            (left.NotMeasured, "not parsed after"), (left.NoCount, "without a work count"),
+        }.Where(item => item.Count > 0).Select(item => $"{item.Count:N0} {item.Why}").ToArray();
+        var leftOut = reasons.Length == 0 ? "" : "; left out: " + string.Join(", ", reasons);
+        if (left.StoppedOnlyAfter > 0)
+            leftOut += $"; {left.StoppedOnlyAfter:N0} finished before and stopped after, so the change costs more than this shows";
+        if (work.GrammarLoadedInPart) leftOut += "; the grammar loaded in part";
+        if (work.WordsCompared == 0)
+        {
+            text.AppendLine("Parser work: not compared" + leftOut + ".");
+            return;
+        }
+        var ratio = work.Ratio is { } value ? value.ToString("0.00", CultureInfo.InvariantCulture) + "x" : "no ratio";
+        var limitRatio = work.LimitRatio.ToString("0.0#", CultureInfo.InvariantCulture);
+        var limit = work.OverLimit is { } over
+            ? $"; a limit of {limitRatio} would " + (over ? "have held this" : "not have held this")
+            : left.StoppedOnlyAfter > 0 ? $"; whether a limit of {limitRatio} would have held this is not known" : "";
+        text.AppendLine($"Parser work: {ratio} ({work.WorkBefore:N0} before, {work.WorkAfter:N0} after over " +
+            $"{work.WordsCompared:N0} words){leftOut}{limit}.");
+        if (work.LargestIncreases.Count > 0)
+            text.AppendLine("Largest increases: " + string.Join("; ", work.LargestIncreases.Select(word =>
+                $"{word.Word} {word.Before:N0} -> {word.After:N0}")));
+    }
 
     private static void AppendParseCost(StringBuilder text, ParseCostSummary? cost)
     {
@@ -293,7 +321,8 @@ public static class TrialReviewTextRenderer
         NewWordFacts f => $"{Count(flag.WordCount)} wordforms ({f.NoParseWords} no parse; {f.LostApprovedWords} Approved lost)",
         ReadingLossFacts f => $"{f.UniqueReadings} readings",
         NegativeFacts f => $"{f.Words} wordforms; {f.Memberships} memberships",
-        WorkChange f => f.PercentChange is { } percent ? $"{percent.ToString("0.#", CultureInfo.InvariantCulture)}%" : "not comparable",
+        ParserWorkChange f => f.Ratio is { } ratio
+            ? ratio.ToString("0.00", CultureInfo.InvariantCulture) + "x over " + f.WordsCompared + " words" : "not compared",
         NewFindingFacts f => $"{Count(f.Warnings)} warnings; " + string.Join(", ", f.Parsimony.Select(p => $"{p.MeasureId}: {p.Findings} {p.Unit}")),
         _ => "observed"
     };
@@ -330,7 +359,6 @@ public static class TrialReviewTextRenderer
     private static string Row(ReviewRow row) => row switch
     {
         WordRow word => word.Word + " (" + word.CaseKey + ")" + OtherCases(word) +
-            (word.Work.PercentChange is { } change ? " " + change.ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture) + "%" : "") +
             (word.SamplePositions is { } positions ? $"; {Count(word.SamplePositionsTotal)} positions: " +
                 string.Join(", ", positions.Select(position => position.OccurrenceId + " " + position.SourceLocator)) : ""),
         ReadingRow reading => $"{reading.Side} reading" + (reading.IdentityDigest is { } id ? " " + id : "") +

@@ -104,9 +104,13 @@ public sealed class StoredShapeHygieneTests
 
     private static string Normalise(string value) => value.Replace("-", "").Replace("_", "").ToLowerInvariant();
 
+    // Values a removed type defined, which samples of older stored rows still hold.
+    private static readonly string[] RetiredValues = ["comparable", "not-comparable"];
+
     private static readonly Lazy<HashSet<string>> AllowedValues = new(() =>
         DerivedValues().Split('\n').Where(l => l.Length > 0 && l[0] != '#')
-            .Select(l => l.Split((char)9)[0]).Select(w => Token.IsMatch(w) ? Normalise(w) : w).ToHashSet(StringComparer.Ordinal));
+            .Select(l => l.Split((char)9)[0]).Concat(RetiredValues)
+            .Select(w => Token.IsMatch(w) ? Normalise(w) : w).ToHashSet(StringComparer.Ordinal));
 
     private static readonly Lazy<HashSet<string>> AllowedKeys = new(() =>
         DerivedKeys().Split('\n').Where(l => l.Length > 0 && l[0] != '#').ToHashSet(StringComparer.Ordinal));

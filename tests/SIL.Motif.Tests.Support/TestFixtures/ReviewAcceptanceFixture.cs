@@ -153,7 +153,8 @@ public sealed class ReviewAcceptanceFixture : IDisposable
         Report = outcome.Value!;
     }
 
-    public string CreateWorkOnlyReport(long afterWork)
+    /// <summary>A one-word report; <paramref name="unavailable"/> is what both sides say was unavailable to the word.</summary>
+    public string CreateWorkOnlyReport(long afterWork, string? unavailable = null, bool afterCapped = false)
     {
         var result = ProjectStoreCommand.Run<string>(Project, MotifProductVersion.CurrentText, (database, locator) =>
         {
@@ -170,19 +171,22 @@ public sealed class ReviewAcceptanceFixture : IDisposable
             var invocation = new SIL.Motif.Host.PanGloss.BatchInvocationEvidence("parser", "source", "source-hash", "parser-hash", "words", "words-hash",
                 "tsv", "tsv-hash", "stderr", "stderr-hash", null, new SIL.Motif.Contract.Assess.ParserWorkLimit(200), 1);
             var repository = new AssessmentRepository(database);
-            var evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "work", 0, false, false, false, [], []);
-            void Assessment(string id, long work) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage", "{}", "scope",
+            var evidence = new ParseWordEvidence("pangloss.parse-analysis", 0, "work", 0, false, false, false, [],
+                unavailable is null ? [] : [unavailable]);
+            var after = afterCapped ? evidence with { Capped = true } : evidence;
+            void Assessment(string id, long work, string outcome, ParseWordEvidence answer) => repository.Record(new NewAssessmentRecord(id, null, null, "pangloss", "Coverage", "{}", "scope",
                 new AssessmentSubject.Words(selection, "none", "1"), JsonSerializer.Serialize(baseline, MotifJson.CreateOptions()), null, null,
-                "grammar", null, null, null, new AssessmentRecordMaterial.Words([new AssessedWord("work", "analysed", []) { ParserWork = work, Morphology = evidence }], invocation)));
-            Assessment("assessment/work-before", 100);
-            Assessment("assessment/work-after", afterWork);
+                "grammar", null, null, null, new AssessmentRecordMaterial.Words([new AssessedWord("work", outcome, []) { ParserWork = work, Morphology = answer }], invocation)));
+            Assessment("assessment/work-before", 100, "analysed", evidence);
+            Assessment("assessment/work-after", afterWork, afterCapped ? "capped" : "analysed", after);
             var resultJson = JsonSerializer.Serialize(new { reviewCounterSemantics = 1, reviewAfter = new[] {
                 new ReviewAfterPartition("ws", ["work"], ["assessment/work-after"]) } }, MotifJson.CreateOptions());
             var job = "job/work-" + afterWork;
             new JobRepository(database).RecordInterrupted(job, key, "trial", JsonSerializer.Serialize(input, MotifJson.CreateOptions()),
                 resultJson, "2026-01-01T00:00:00Z", JobStatus.Failed);
             var observation = new TrialReviewObservation("work", "work", "complete", evidence);
-            var ledger = new TrialReviewLedger(job, reference, [observation], [observation], []) { BeforeWarnings = [], AfterWarnings = [] };
+            var observedAfter = new TrialReviewObservation("work", "work", afterCapped ? "capped" : "complete", after);
+            var ledger = new TrialReviewLedger(job, reference, [observation], [observedAfter], []) { BeforeWarnings = [], AfterWarnings = [] };
             return CommandOutcome<string>.Success(new TrialReviewPublisher(database).PublishAsync(new ReviewPublishRequest(job), ledger).GetAwaiter().GetResult().Value);
         });
         if (!result.Succeeded) throw new InvalidOperationException(result.Refusal?.Message);

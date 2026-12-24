@@ -193,7 +193,7 @@ public sealed class TrialReviewRenderingTests
             return Array.CreateInstance(type.GetGenericArguments()[0], 0);
         if (type == typeof(ReadTarget)) return new ReadTarget(TargetKind.Resource, "test", "motif://test", null, null);
         if (type == typeof(EvidencePin)) return Create(typeof(SetEvidencePin));
-        if (type == typeof(FlagFacts) || type == typeof(WorkChange)) return new WorkChange(null, 0, "test", WorkComparison.NotComparable, []);
+        if (type == typeof(FlagFacts) || type == typeof(ParserWorkChange)) return new ParserWorkChange();
         var constructor = type.GetConstructors().Single();
         return constructor.Invoke(constructor.GetParameters().Select(parameter =>
             Nullable.GetUnderlyingType(parameter.ParameterType) is not null ||

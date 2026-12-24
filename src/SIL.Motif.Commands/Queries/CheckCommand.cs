@@ -486,21 +486,26 @@ public static class CheckCommand
             else neverUnknown.Add(new CheckUnknown(form, "after", now.Unknown));
         }
 
-        long workBefore = 0, workAfter = 0;
-        var compared = 0;
-        foreach (var form in casing.Expand(words).Words)
-            if (before.GetValueOrDefault(form)?.Work is { } first && after.GetValueOrDefault(form)?.Work is { } second)
-            {
-                workBefore += first;
-                workAfter += second;
-                compared++;
-            }
+        // A Trial's sum, so the two never differ for the same words.
+        static ParserWorkSum.Side? SideOf(IReadOnlyDictionary<string, Answer> side, string form)
+        {
+            if (side.GetValueOrDefault(form) is not { } answer) return null;
+            var evidence = answer.Evidence;
+            // A rule that did not load is named ahead of a limit, so the limit is read from the evidence too.
+            var stopped = answer.Unknown is "capped" or "timed-out" || evidence is { Capped: true } or { TimedOut: true };
+            var noAnswer = !stopped && (evidence is null || !ReviewCaseClassifier.InventoryRejected(evidence, form) &&
+                (evidence.InvalidShape || evidence.Refusal is not null ||
+                 !evidence.Unavailable.All(BatchInvocationEvidence.IsUnsupportedGrammarWarning)));
+            return new ParserWorkSum.Side(answer.Work, stopped, NoAnswer: noAnswer, InPart: answer.Warnings.Count > 0);
+        }
+        var sum = ParserWorkSum.Of(casing.Expand(words).Words
+            .Select(form => (form, SideOf(before, form), SideOf(after, form))));
 
         return new CheckResponse("", "", "", words.Count, 0, Rows(gained), Rows(lost), sameText, Rows(doubled),
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
                 .ToArray(),
-            new CheckParserWork(workBefore, workAfter, compared), 0, null)
+            new CheckParserWork(sum.WorkBefore, sum.WorkAfter, sum.WordsCompared, sum.LeftOut, sum.GrammarLoadedInPart), 0, null)
         {
             StoppedParsing = Rows(stoppedRows),
             LostApproved = Rows(lostApproved),

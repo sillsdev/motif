@@ -35,7 +35,7 @@ public sealed class CheckArgvTests
             new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
             new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
             new CheckRows<string>(150, silent), Enumerable.Range(0, 120).Select(i => "warning " + i.ToString("000")).ToArray(),
-            new CheckParserWork(0, 0, 0), 0, null);
+            new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null);
 
         var text = global::SIL.Motif.Cli.Rendering.CheckText.Render(check);
 
@@ -66,7 +66,7 @@ public sealed class CheckArgvTests
             new CheckRows<CheckDoubled>(0, []),
             new CheckNever(1, which == "never unjudged" ? 0 : 1, which == "never parses" ? [readings] : [], []),
             new CheckRows<CheckUnknown>(which.Contains("unknown", StringComparison.Ordinal) ? 1 : 0, []),
-            new CheckRows<string>(0, []), [], new CheckParserWork(0, 0, 0), 0, null)
+            new CheckRows<string>(0, []), [], new CheckParserWork(0, 0, 0, new(0, 0, 0, 0, 0, 0), false), 0, null)
         {
             StoppedParsing = Rows(which.StartsWith("stopped", StringComparison.Ordinal)),
             LostApproved = Rows(which == "approved lost"),

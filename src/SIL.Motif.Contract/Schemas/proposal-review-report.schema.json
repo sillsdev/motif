@@ -22,13 +22,6 @@
         "not-configured"
       ]
     },
-    "WorkComparison": {
-      "type": "string",
-      "enum": [
-        "comparable",
-        "not-comparable"
-      ]
-    },
     "DetailLevel": {
       "type": "string",
       "enum": [
@@ -199,7 +192,7 @@
           "$ref": "#/$defs/NegativeFacts"
         },
         {
-          "$ref": "#/$defs/WorkChange"
+          "$ref": "#/$defs/ParserWorkChange"
         },
         {
           "$ref": "#/$defs/NewFindingFacts"
@@ -954,7 +947,7 @@
           "$ref": "#/$defs/NegativeSummary"
         },
         "parserWork": {
-          "$ref": "#/$defs/WorkChange"
+          "$ref": "#/$defs/ParserWorkChange"
         },
         "warnings": {
           "$ref": "#/$defs/WarningSummary"
@@ -979,6 +972,9 @@
         },
         "ruleAttempts": {
           "$ref": "#/$defs/RuleAttemptSummary"
+        },
+        "parseCost": {
+          "$ref": "#/$defs/ParseCostSummary"
         }
       },
       "required": [
@@ -1612,7 +1608,7 @@
           "then": {
             "properties": {
               "facts": {
-                "$ref": "#/$defs/WorkChange"
+                "$ref": "#/$defs/ParserWorkChange"
               }
             }
           }
@@ -1741,74 +1737,266 @@
       ],
       "additionalProperties": false
     },
-    "WorkChange": {
+    "ParserWorkChange": {
       "type": "object",
       "properties": {
         "kind": {
           "const": "parser-work"
         },
-        "percentChange": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "wordCount": {
+        "wordsCompared": {
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "scopeDigest": {
-          "type": "string"
+        "wordsWithIncrease": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
-        "comparison": {
-          "$ref": "#/$defs/WorkComparison"
+        "workBefore": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         },
-        "reasonCodes": {
+        "workAfter": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ratio": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "limitRatio": {
+          "type": "number"
+        },
+        "overLimit": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "leftOut": {
+          "type": "object",
+          "properties": {
+            "stopped": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "stoppedOnlyAfter": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "noAnswer": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "noBaseline": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "notMeasured": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "noCount": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "stopped",
+            "stoppedOnlyAfter",
+            "noAnswer",
+            "noBaseline",
+            "notMeasured",
+            "noCount"
+          ],
+          "additionalProperties": false
+        },
+        "grammarLoadedInPart": {
+          "type": "boolean"
+        },
+        "largestIncreases": {
           "type": "array",
+          "maxItems": 5,
           "items": {
-            "type": "string"
+            "type": "object",
+            "properties": {
+              "word": {
+                "type": "string"
+              },
+              "before": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "after": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "word",
+              "before",
+              "after"
+            ],
+            "additionalProperties": false
           }
         }
       },
       "required": [
         "kind",
-        "percentChange",
-        "wordCount",
-        "scopeDigest",
-        "comparison",
-        "reasonCodes"
+        "wordsCompared",
+        "wordsWithIncrease",
+        "workBefore",
+        "workAfter",
+        "ratio",
+        "limitRatio",
+        "overLimit",
+        "leftOut",
+        "largestIncreases"
       ],
-      "additionalProperties": false,
-      "allOf": [
-        {
-          "if": {
+      "additionalProperties": false
+    },
+    "ParseCostSummary": {
+      "type": "object",
+      "properties": {
+        "beforeWorkCap": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "afterWorkCap": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
             "properties": {
-              "comparison": {
-                "const": "comparable"
+              "word": {
+                "type": "string"
+              },
+              "beforeWork": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "afterWork": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "increase": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "beforePercentOfCap": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "afterPercentOfCap": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "atLimit": {
+                "type": "boolean"
+              },
+              "beforeAtLimit": {
+                "type": "boolean"
+              },
+              "overHalfCap": {
+                "type": "boolean"
               }
-            }
-          },
-          "then": {
-            "properties": {
-              "percentChange": {
-                "type": "number"
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "percentChange": {
-                "type": "null"
-              }
-            }
+            },
+            "required": [
+              "word",
+              "atLimit",
+              "overHalfCap"
+            ],
+            "additionalProperties": false
           }
+        },
+        "sumBefore": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sumAfter": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pairedWords": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "wordsWithIncrease": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "wordsOver50Percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "wordsAtLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "wordsBeforeCostNotRecorded": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "truncatedAtLimit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "truncatedOverHalf": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "truncatedIncreases": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
-      ]
+      },
+      "required": [
+        "rows",
+        "sumBefore",
+        "sumAfter",
+        "pairedWords"
+      ],
+      "additionalProperties": false
     },
     "NewFindingFacts": {
       "type": "object",
@@ -2546,9 +2734,6 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "work": {
-          "$ref": "#/$defs/WorkChange"
-        },
         "attribution": {
           "$ref": "#/$defs/Attribution"
         },
@@ -2589,7 +2774,6 @@
         "setIds",
         "membershipsTotal",
         "expectationsTotal",
-        "work",
         "attribution",
         "links"
       ],
