@@ -519,6 +519,12 @@ internal static class Program
             default:
                 if (digestOnly)
                 {
+                    var rawDigest = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-grammar-digest-json");
+                    if (File.Exists(rawDigest))
+                    {
+                        Console.WriteLine(File.ReadAllText(rawDigest));
+                        return behaviour.ExitCode;
+                    }
                     // A test fixes the digest to stand for two saves whose grammar is the same.
                     var fixedDigest = Path.Combine(AppContext.BaseDirectory, "_fake-pangloss-grammar-digest");
                     var digest = File.Exists(fixedDigest) ? File.ReadAllText(fixedDigest)

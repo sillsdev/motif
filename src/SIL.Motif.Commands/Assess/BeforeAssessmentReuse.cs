@@ -187,6 +187,7 @@ internal static class BeforeAssessmentReuse
                     if (isBound || closest is null) closest = "a stored word timed out, was capped or is missing";
                     continue;
                 }
+                string? separateCorrectness = null;
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
                     var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
@@ -198,8 +199,11 @@ internal static class BeforeAssessmentReuse
                         correctness.AnyMissingCorrectness || correctness.AnyIncomplete ||
                         !correctness.Words.SetEquals(scope.ParsedWords))
                         continue;
+                    if (assessments.WordSetOwnerOf(sibling.AssessmentId) != assessments.WordSetOwnerOf(record.AssessmentId))
+                        separateCorrectness = sibling.AssessmentId;
                 }
-                if (otherSave && !earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache))
+                if (otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
+                    separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache)))
                 {
                     closest ??= "the opinions on some of its words have changed since";
                     continue;
@@ -279,6 +283,7 @@ internal static class BeforeAssessmentReuse
                     continue;
                 var served = detail.CompleteWords!;
                 var ids = new List<string> { record.AssessmentId };
+                string? separateCorrectness = null;
                 if (scope.Collect.Contains(AssessmentKind.Correctness))
                 {
                     var sibling = assessments.ListByInvocationAndKind(invocation.InvocationId, AssessmentKinds.Correctness)
@@ -293,11 +298,13 @@ internal static class BeforeAssessmentReuse
                         var correct = assessments.ReadWordReuseFacts(sibling.AssessmentId, wanted);
                         if (correct is null) continue;
                         served.IntersectWith(correct.CompleteWithCorrectnessWords!);
+                        separateCorrectness = sibling.AssessmentId;
                     }
                     ids.Add(sibling.AssessmentId);
                 }
                 if (served.Count == 0 ||
-                    otherSave && !earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache)) continue;
+                    otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
+                        separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
                 if (served.Count == wanted.Count) return new PartialReuse(ids, served);
                 qualified.Add((ids, served));
             }
