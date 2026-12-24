@@ -79,9 +79,11 @@ internal sealed class TrialGateEvidence
         NoteGainTarget(item);
         var declared = _declaredCapped.Contains(Key(item.Word));
         if (declared) _declaredSeen.Add(Key(item.Word));
+        var finishedBefore = item.Before.Parsed == true || item.Before.Completion == Completion.Complete;
+        // Inventory rejection sets Parsed == false with Stopped or Unavailable, not an unfinished search.
+        var stoppedAfter = item.After.Completion is Completion.Stopped or Completion.Unavailable && item.After.Parsed != false;
         if (declared && CappedOnly(item.After)) NoteExpectedCapped(item);
-        else if (item.Before.Parsed == true && !item.NewNoParse &&
-            item.After.Completion is Completion.Stopped or Completion.Unavailable)
+        else if (finishedBefore && !item.NewNoParse && !item.NewlyRejectedNegative && stoppedAfter)
             _blockingStopped.Add(item.Word);
     }
 

@@ -65,7 +65,7 @@ public sealed class TrialRuleCasesTests
         new("second-reading-waived-at-start", One("1", "12", true), "green | mismatch/green | ready", AtStart: Doubled),
         new("second-reading-waived-later", One("1", "12", true), "green | mismatch/gate-failed | ready", "D3", Later: Doubled),
         new("capped-after-parsed-before", One("1", "c", true), "unmeasured | unmeasured/unmeasured | stopped"),
-        new("capped-after-no-parse-before", One("n", "c"), "green | unmeasured/unmeasured | stopped", "D4"),
+        new("capped-after-no-parse-before", One("n", "c"), "unmeasured | unmeasured/unmeasured | stopped"),
         new("capped-before-only", One("c", "1"), "green | unmeasured/unmeasured | ready", "D4"),
         new("capped-both", One("c", "c"), "green | unmeasured/unmeasured | stopped", "D4"),
         new("timed-out-after", One("1", "t"), "unmeasured | unmeasured/unmeasured | stopped"),

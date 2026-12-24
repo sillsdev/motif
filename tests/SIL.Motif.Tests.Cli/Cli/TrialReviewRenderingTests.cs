@@ -179,6 +179,40 @@ public sealed class TrialReviewRenderingTests
         Assert.Contains("reading-id", System.Text.Json.JsonSerializer.Serialize<ReviewRow>(reading, ReviewJson.Options), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void NegativeCountsRenderRejectedAndStillAcceptedWordsOnlyWhenPositive()
+    {
+        var report = (ReportView)Create(typeof(ReportView));
+        var populated = report with
+        {
+            Summary = report.Summary with
+            {
+                Flags = [],
+                Negatives = new NegativeSummary(1, 0, 1, 0)
+                {
+                    NewlyRejectedWords = 2,
+                    NewlyRejected = ["bad1", "bad2"],
+                    AlreadyAccepted = ["still1"],
+                },
+            },
+        };
+        var text = TrialReviewTextRenderer.Render(new AvailableTrialResult(populated));
+        Assert.Contains("Newly rejected negatives (stopped parsing): 2 (bad1, bad2)", text, StringComparison.Ordinal);
+        Assert.Contains("Still-accepted negatives (parsed before and after): 1 (still1)", text, StringComparison.Ordinal);
+
+        var quiet = report with
+        {
+            Summary = report.Summary with
+            {
+                Flags = [],
+                Negatives = new NegativeSummary(1, 0, 0, 0) { NewlyRejectedWords = 0 },
+            },
+        };
+        var quietText = TrialReviewTextRenderer.Render(new AvailableTrialResult(quiet));
+        Assert.DoesNotContain("Newly rejected negatives", quietText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Still-accepted negatives", quietText, StringComparison.Ordinal);
+    }
+
     private static object Create(Type type)
     {
         if (type == typeof(BaselineToken)) return new BaselineToken("project", "sha256:" + new string('a', 64), "v1",

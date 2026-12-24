@@ -2086,12 +2086,40 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Fact]
-    public void AWordStoppedWithNoBaselineAnalysisDoesNotChangeTheGate()
+    public void AWordStoppedAfterFinishingWithNoBaselineAnalysisIsUnmeasuredAndNamed()
     {
         var gate = Gate(["slow"], [NoAnalysis("slow")], [TimedOut("slow")]);
 
+        Assert.Equal(TrialGateState.Unmeasured, gate.State);
+        Assert.Equal(["slow"], gate.StoppedWords);
+        Assert.Contains("finished in the Baseline", gate.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWordStoppedOnBothSidesDoesNotHoldTheGate()
+    {
+        var gate = Gate(["slow"], [TimedOut("slow")], [TimedOut("slow")]);
+
         Assert.Equal(TrialGateState.Green, gate.State);
         Assert.Empty(gate.StoppedWords);
+    }
+
+    [Fact]
+    public void AnUnparsedWordRejectedByTheInventoryAfterDoesNotHoldTheGate()
+    {
+        var gate = Gate(["unseg"], [NoAnalysis("unseg")], [Rejected("unseg")]);
+
+        Assert.Equal(TrialGateState.Green, gate.State);
+        Assert.Empty(gate.StoppedWords);
+    }
+
+    [Fact]
+    public void ADeclaredWordCappedAfterFinishingWithNoBaselineAnalysisIsExpectedCappedAndDoesNotHold()
+    {
+        var result = ReadCapped(_ => ([Case("no-analysis", NoAnalysis("word"))], [Case("capped", CappedEvidence)]), ["word"]);
+        Assert.Equal(TrialGateState.Green, result.Gate!.State);
+        Assert.Empty(result.Gate.StoppedWords);
+        Assert.Equal(["word\twork-limit; no parse before"], result.Report.ExpectedCappedWords);
     }
 
     [Fact]

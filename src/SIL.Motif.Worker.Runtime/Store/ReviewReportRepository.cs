@@ -381,6 +381,7 @@ public sealed partial class ReviewReportRepository(MotifDatabase database, long 
         || item.NewNoParse
         || item.NewApprovedLoss
         || item.NewlyAcceptedNegative
+        || item.NewlyRejectedNegative
         || item.Limitations.Count > 0 && !HasOnlyMissingWritingSystem(item)
         || (explicitCaseKeys is not null && explicitCaseKeys.Contains(item.CaseKey));
 

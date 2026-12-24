@@ -199,11 +199,46 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         {
             if (!item.Memberships.Any(member => member.Role == "negative")) return item;
             var twins = Twins(item.CaseKey, item.WritingSystemId, item.Word);
+            var negativeOnly = ReviewCaseClassifier.IsNegativeOnly(item);
+            var beforeAny = item.Before.Parsed == true || twins.Any(twin => twin.ParsedBefore);
+            var afterAny = item.After.Parsed == true || twins.Any(twin => twin.ParsedAfter);
+            var afterMeasured = item.After.Parsed is not null && twins.All(twin => twin.AfterMeasured);
             // A never-form any spelling already parsed gains nothing when another spelling starts to.
-            if (item.Before.Parsed == true || twins.Any(twin => twin.ParsedBefore))
-                return item with { NewlyAcceptedNegative = false,
+            if (beforeAny)
+            {
+                if (!afterAny && afterMeasured)
+                {
+                    if (!negativeOnly)
+                        return item with
+                        {
+                            NewlyAcceptedNegative = false,
+                            NewlyRejectedNegative = false,
+                            Flags = item.Flags.Where(flag => flag != ReviewFlagId.KnownNonwordsNowAccepted).ToArray(),
+                        };
+                    return item with
+                    {
+                        NewNoParse = false,
+                        NewlyAcceptedNegative = false,
+                        NewlyRejectedNegative = true,
+                        Flags = item.Flags.Where(flag => flag is not (ReviewFlagId.KnownNonwordsNowAccepted or ReviewFlagId.NewWordFailures)).ToArray(),
+                    };
+                }
+                if (afterAny)
+                    return item with
+                    {
+                        NewlyAcceptedNegative = false,
+                        NewlyRejectedNegative = false,
+                        Flags = item.Flags.Where(flag => flag != ReviewFlagId.KnownNonwordsNowAccepted).ToArray(),
+                        Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseAcceptedBefore],
+                    };
+                return item with
+                {
+                    NewlyAcceptedNegative = false,
+                    NewlyRejectedNegative = false,
                     Flags = item.Flags.Where(flag => flag != ReviewFlagId.KnownNonwordsNowAccepted).ToArray(),
-                    Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseAcceptedBefore] };
+                    Limitations = [.. item.Limitations, ReviewCaseClassifier.LowercaseUnmeasured],
+                };
+            }
             if (twins.Any(twin => twin.Accepted))
                 return item with { NewlyAcceptedNegative = true,
                     Flags = item.Flags.Append(ReviewFlagId.KnownNonwordsNowAccepted).Distinct().ToArray() };
@@ -283,25 +318,28 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
             retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
             var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
-            var rejectedBoth = beforeRejected && Rejected(after.GetValueOrDefault(item.CaseKey));
-            // A rejected Baseline side is a measured "no Reading"; a rejection by the Proposal alone can hide a loss.
-            var measured = (item.Before.Completion == Completion.Complete || beforeRejected) &&
-                (item.After.Completion == Completion.Complete || rejectedBoth);
+            var afterRejected = Rejected(after.GetValueOrDefault(item.CaseKey));
+            var rejectedBoth = beforeRejected && afterRejected;
             var negative = item.Memberships.Any(member => member.Role == "negative");
-            var negativeOnly = item.Memberships.All(member => member.Role == "negative");
+            var negativeOnly = ReviewCaseClassifier.IsNegativeOnly(item);
+            // A rejected after side hides a loss, except on a negative-only word where losing a reading is the goal.
+            var measured = (item.Before.Completion == Completion.Complete || beforeRejected) &&
+                (item.After.Completion == Completion.Complete || rejectedBoth || negativeOnly && afterRejected);
             var twins = beforeRejected || negative ? Twins(item.CaseKey, item.WritingSystemId, item.Word) : [];
             // Rejected as written, a word's parse is its twin's, so a twin that stopped parsing is a lost word.
             if (beforeRejected && !negativeOnly)
                 foreach (var twin in twins.Where(twin => twin.Measured && twin.Lost))
                     named.AddLostForm(startKeys.Contains(item.Word.Normalize(System.Text.NormalizationForm.FormC)) &&
                         !startKeys.Contains(twin.Form.Normalize(System.Text.NormalizationForm.FormC)) ? item.Word : twin.Form);
-            var formUnmeasured = twins.Any(twin => !twin.Measured) ||
+            bool TwinMeasured(TrialReviewEvidence.LowercaseTwin twin) =>
+                twin.Measured || negativeOnly && twin.BeforeMeasured && twin.AfterRejected;
+            var formUnmeasured = twins.Any(twin => !TwinMeasured(twin)) ||
                 beforeRejected && twins.Length == 0 && HasLowercaseForm(item.WritingSystemId, item.Word);
             unmeasuredCases |= !measured || formUnmeasured;
             if (required is not null)
             {
                 var declared = item.Memberships.Where(member => required.Contains(member.SetId)).Select(member => member.SetId).ToArray();
-                if (!rejectedBoth || twins.Any(twin => twin.Measured && !twin.RejectedBoth)) provingSets.UnionWith(declared);
+                if (!rejectedBoth || twins.Any(twin => TwinMeasured(twin) && !twin.RejectedBoth)) provingSets.UnionWith(declared);
                 if (declared.Length > 0 && !measured && !named.ExcusesIncomplete(item, beforeRejected))
                     requiredIncomplete = true;
                 if (declared.Length > 0 && formUnmeasured) unmeasuredForms.Add(item.Word);
@@ -360,7 +398,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var limitations = facts.Limitations.Select(code => new Limitation(code,
             code == "negative-context-unavailable" ? ["negative-controls"] :
             code == "expectation-identity-unavailable" ? ["wordforms", "controls"] :
-            code == ReviewCaseClassifier.ReadingIdentityUnavailable ? ["wordforms"] : [], code, [])).ToList();
+            code == ReviewCaseClassifier.ReadingIdentityUnavailable ? ["wordforms"] :
+            code == ReviewCaseClassifier.NegativePositiveConflict ? ["wordforms", "negative-controls"] : [],
+            code == ReviewCaseClassifier.NegativePositiveConflict
+                ? "A word belongs to both a negative set and a positive or approved expectation; if it stops parsing, it is held as a loss instead of counted as a rejected negative."
+                : code,
+            code == ReviewCaseClassifier.NegativePositiveConflict ? facts.NegativePositiveConflictWords : [])).ToList();
         // An undecided hold is not waivable; the limitation names its words and what clears it.
         var undecided = named.HoldUndecidedWords;
         if (undecided.Count > 0)

@@ -212,14 +212,21 @@ public sealed class ReviewCoverageTests
         var confirmed = new ReviewAssertion("negative", "", null, ReferenceAuthority.Human,
             "actor", "revision", false, true, true, []);
         var accepted = new ReviewMembership("neg", "accepted", "negative", 1, null, null, ["negative"]);
+        var rejected = new ReviewMembership("neg", "rejected", "negative", 1, null, null, ["negative"]);
         var unresolved = new ReviewMembership("neg", "unresolved", "negative", 1, null, null, []);
+        var afterUnknown = new ReviewMembership("neg", "after-unknown", "negative", 1, null, null, ["negative"]);
         var accumulator = new ReviewSummaryAccumulator();
-        accumulator.Add(Case("accepted", true, false, [accepted]) with { Assertions = [confirmed] });
+        accumulator.Add(Case("accepted", true, true, [accepted]) with { Assertions = [confirmed] });
+        accumulator.Add(Case("rejected", true, false, [rejected]) with { Assertions = [confirmed] });
         accumulator.Add(Case("unresolved", null, true, [unresolved]));
+        accumulator.Add(Case("after-unknown", true, null, [afterUnknown]) with { Assertions = [confirmed] });
         var result = accumulator.Snapshot().Negatives;
         Assert.Equal(1, result.SetCount);
         Assert.Equal(1, result.AlreadyAcceptedWords);
-        Assert.Equal(1, result.UnknownWords);
+        Assert.Equal(["accepted"], result.AlreadyAccepted);
+        Assert.Equal(1, result.NewlyRejectedWords);
+        Assert.Equal(["rejected"], result.NewlyRejected);
+        Assert.Equal(2, result.UnknownWords);
         Assert.Equal(0, result.NewlyAcceptedWords);
     }
 

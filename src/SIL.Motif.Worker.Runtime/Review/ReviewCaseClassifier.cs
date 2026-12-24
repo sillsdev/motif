@@ -13,6 +13,18 @@ public static class ReviewCaseClassifier
     internal const string AssertionIdentityUnavailable = "assertion-identity-unavailable";
     internal const string LowercaseUnmeasured = "lowercase-unmeasured";
     internal const string LowercaseAcceptedBefore = "lowercase-accepted-before";
+    internal const string NegativePositiveConflict = "negative-positive-conflict";
+
+    /// <summary>Whether memberships or assertions declare that the word should parse or keep a reading.</summary>
+    internal static bool HasPositiveExpectation(IReadOnlyList<ReviewMembership> memberships,
+        IReadOnlyList<ReviewAssertion> assertions) =>
+        assertions.Any(assertion => !assertion.WholeWordNegative && (assertion.Approved || assertion.Eligible)) ||
+        memberships.Any(member => CompetingParse.IsGoldRole(member.Role) || member.Role == "control");
+
+    /// <summary>Whether a case belongs to a negative set with no contradicting positive or approved expectation.</summary>
+    internal static bool IsNegativeOnly(ReviewCaseDelta item) =>
+        item.Memberships.Any(member => member.Role == "negative") &&
+        !HasPositiveExpectation(item.Memberships, item.Assertions);
 
     /// <summary>Returns only observed losses; an unfinished search cannot prove an absence.</summary>
     public static ReviewCaseDelta Compare(ReviewCaseFacts facts)
@@ -69,10 +81,16 @@ public static class ReviewCaseClassifier
         var lost = losses.OrderBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => new ReviewReadingLoss(pair.Key, pair.Value.Approved, pair.Value.Reference,
                 pair.Value.Ids.Order(StringComparer.Ordinal).ToArray())).ToArray();
-        var noParse = before.Readings.Count > 0 && absenceKnown && after.Readings.Count == 0;
+        var stoppedParsing = before.Readings.Count > 0 && absenceKnown && after.Readings.Count == 0;
         var approvedLoss = lost.Any(item => item.Approved);
         // A negative word set comes from a list, so membership alone says the word should not parse.
         var negativeMembership = facts.Memberships.Any(item => item.Role == "negative");
+        var hasPositiveExpectation = HasPositiveExpectation(facts.Memberships, facts.Assertions);
+        if (negativeMembership && hasPositiveExpectation) limitations.Add(NegativePositiveConflict);
+        var negativeOnly = negativeMembership && !hasPositiveExpectation;
+        // A negative-only word that stops parsing is what the set asks for; a conflict stays a loss.
+        var noParse = stoppedParsing && !negativeOnly;
+        var newlyRejectedNegative = negativeOnly && stoppedParsing;
         var negative = negativeMembership && (before.Complete || beforeRejected) && before.Readings.Count == 0 && after.Readings.Count > 0;
         var flags = new List<ReviewFlagId>();
         if (noParse || approvedLoss) flags.Add(ReviewFlagId.NewWordFailures);
@@ -82,6 +100,7 @@ public static class ReviewCaseClassifier
             noParse, approvedLoss, negative, lost, flags, facts.Memberships,
             limitations.Distinct(StringComparer.Ordinal).ToArray())
         {
+            NewlyRejectedNegative = newlyRejectedNegative,
             Before = SideFacts(facts.Before, before, facts.Assertions, beforeRejected),
             After = SideFacts(facts.After, after, facts.Assertions, inventoryRejected, facts.Retargeted),
             Assertions = facts.Assertions,

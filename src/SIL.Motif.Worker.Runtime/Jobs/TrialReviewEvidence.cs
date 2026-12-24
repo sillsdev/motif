@@ -231,7 +231,7 @@ public static class TrialReviewEvidence
 
     /// <summary>What both sides show of one lowercase form of a case's word.</summary>
     internal readonly record struct LowercaseTwin(string Form, bool Measured, bool RejectedBoth, bool Lost, bool ParsedBefore,
-        bool Accepted)
+        bool Accepted, bool ParsedAfter = false, bool AfterMeasured = false, bool BeforeMeasured = false, bool AfterRejected = false)
     {
         internal static LowercaseTwin Of(string form, AssessedWord? before, AssessedWord? after)
         {
@@ -239,9 +239,12 @@ public static class TrialReviewEvidence
             var newRejected = after is not null && ReviewCaseClassifier.InventoryRejected(after.Morphology, after.Word);
             var oldCount = before?.Morphology?.Analyses?.Count ?? 0;
             var newCount = after?.Morphology?.Analyses?.Count ?? 0;
-            return new LowercaseTwin(form, IsWordComplete(before) && IsWordComplete(after) && (!newRejected || oldRejected),
+            var beforeComplete = IsWordComplete(before);
+            return new LowercaseTwin(form, beforeComplete && IsWordComplete(after) && (!newRejected || oldRejected),
                 oldRejected && newRejected, oldCount > 0 && newCount == 0, oldCount > 0,
-                IsWordComplete(before) && oldCount == 0 && newCount > 0);
+                beforeComplete && oldCount == 0 && newCount > 0,
+                newCount > 0, IsWordComplete(after) || newRejected,
+                beforeComplete, newRejected);
         }
     }
 

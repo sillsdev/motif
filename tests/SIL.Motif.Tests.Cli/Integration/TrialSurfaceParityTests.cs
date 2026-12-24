@@ -67,6 +67,9 @@ public sealed class TrialSurfaceParityPart3Tests : TrialSurfaceParityBase
         var reportLine = lines[0]["row"]!.DeepClone();
         Assert.Empty(reportLine["report"]!["openWords"]!.AsArray());
         reportLine["report"]!.AsObject().Remove("openWords");
+        // The report now also reports newlyRejectedWords under summary.negatives.
+        Assert.Equal(0L, reportLine["report"]!["summary"]!["negatives"]!["newlyRejectedWords"]!.GetValue<long>());
+        reportLine["report"]!["summary"]!["negatives"]!.AsObject().Remove("newlyRejectedWords");
         foreach (var (now, before) in new[] { (reportLine["report"]!["gate"]!, oldReport["report"]!["gate"]!), (reportLine["gate"]!, oldReport["gate"]!) })
         {
             var reason = now["reason"]!.GetValue<string>();
