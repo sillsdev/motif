@@ -14,7 +14,7 @@ public static class TrialGateEvaluation
     /// <summary>Identifies reports where an approved word keeps no Baseline Reading and gains more; every Reading has an exact identity.</summary>
     public const string BaselineReplaced = "reading-baseline-replaced";
 
-    /// <summary>Named losses and Baseline-parsed words whose candidate search stopped.</summary>
+    /// <summary>Named losses and words that finished in the Baseline whose candidate search stopped.</summary>
     public sealed record GateWords(IReadOnlyList<string>? LostWords, IReadOnlyList<string>? StoppedWords)
     {
         /// <summary>Canary words that had an analysis in the Baseline and changed it.</summary>
@@ -144,8 +144,8 @@ public static class TrialGateEvaluation
     /// <summary>
     /// The gate of a report. <c>loss</c> when a measured word lost its analysis or a confirmed reading and is not in
     /// <paramref name="expectedLosses"/>; otherwise <c>unmeasured</c> when evidence is incomplete, no words were
-    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that had a Baseline
-    /// analysis stopped before it finished, an approved word has a confirmed or unresolved hold for an unapproved second Reading,
+    /// measured, the Texts and corpus hold no words, a canary word changed or could not be compared, a word that finished in the Baseline
+    /// stopped before it finished, an approved word has a confirmed or unresolved hold for an unapproved second Reading,
     /// the declared gate sets or policy hold it, or an approved or gold word has no reading and is not declared open.
     /// Otherwise the gate is <c>green</c>.
     /// </summary>
@@ -222,7 +222,7 @@ public static class TrialGateEvaluation
         if (stopped.Length > 0 || stoppedUnknown)
             return new TrialGate(TrialGateState.Unmeasured,
                 (stopped.Length > 0 ? stopped.Length + " word(s)" : "Some words") +
-                " that had an analysis in the Baseline were stopped before they finished, so their loss is not measured." +
+                " that finished in the Baseline were stopped before they finished, so their outcome is not measured." +
                 (result.Report.StoppedWords?.Any(word => word.Reasons.Count > 0 &&
                     word.Reasons.All(reason => reason is "work-limit" or "memory-limit")) == true
                     ? " Declare an intended stop on a parser budget with " +
