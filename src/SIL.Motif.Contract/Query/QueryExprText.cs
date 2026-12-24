@@ -19,6 +19,7 @@ public static class QueryExprText
         ("is", QueryOps.Eq), ("not in", QueryOps.Nin), ("not", QueryOps.Ne), ("in", QueryOps.In), ("has", QueryOps.Has),
         ("matches", QueryOps.Regex), ("~", QueryOps.Contains), ("<", QueryOps.Lt), (">", QueryOps.Gt), ("exists", QueryOps.Exists),
         ("missing", QueryOps.Exists), ("=", QueryOps.Eq), ("contains", QueryOps.Contains),
+        ("before", QueryOps.Lt), ("after", QueryOps.Gt),
     ];
 
     /// <summary>Whether a text starts a boolean expression rather than a single v1 selector.</summary>
@@ -302,7 +303,7 @@ public static class QueryExprText
             return new QueryPhon(inner.Trim());
         }
 
-        // <= n and >= n lower to the whole-number bounds < n+1 and > n-1, the only comparisons the AST has.
+        // <= and >= lower to strict < / > bounds (n+/-1 or +/-1 tick), the only comparisons the AST has.
         private QueryExpr ReadInclusiveBound(string field)
         {
             var below = text[_at] == '<';
@@ -310,11 +311,21 @@ public static class QueryExprText
             _at += 2;
             SkipSpace();
             var value = ReadOne(forList: false);
-            if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
-                throw Error("Expected a whole number.");
-            if (below ? number == long.MaxValue : number == long.MinValue)
-                throw Error($"{symbol} {value} is outside the whole numbers a comparison can use.");
-            return new QueryField(field, below ? QueryOps.Lt : QueryOps.Gt, below ? number + 1 : number - 1);
+            if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number))
+            {
+                if (below ? number == long.MaxValue : number == long.MinValue)
+                    throw Error($"{symbol} {value} is outside the whole numbers a comparison can use.");
+                return new QueryField(field, below ? QueryOps.Lt : QueryOps.Gt, below ? number + 1 : number - 1);
+            }
+            if (QueryTimestamp.TryParse(value, out var date))
+            {
+                if (below ? date == DateTimeOffset.MaxValue : date == DateTimeOffset.MinValue)
+                    throw Error($"{symbol} {value} is outside the dates a comparison can use.");
+                var shifted = (below ? date.AddTicks(1) : date.AddTicks(-1))
+                    .ToString("yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'", CultureInfo.InvariantCulture);
+                return new QueryField(field, below ? QueryOps.Lt : QueryOps.Gt, shifted);
+            }
+            throw Error("Expected a whole number or an ISO 8601 date.");
         }
 
         private (string Text, string Op) ReadOp()
@@ -329,7 +340,7 @@ public static class QueryExprText
                 _at = end;
                 return entry;
             }
-            throw Error("Expected an operator: is, not, in, not in, has, matches, ~, <, >, exists or missing; for a whole number also <= and >=.");
+            throw Error("Expected an operator: is, not, in, not in, has, matches, ~, <, >, before, after, exists or missing; for a whole number or date also <= and >=.");
         }
 
         private object ReadValue(string op)
@@ -351,8 +362,11 @@ public static class QueryExprText
             }
             var value = ReadOne(forList: false);
             if (op is QueryOps.Lt or QueryOps.Gt)
-                return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
-                    ? number : throw Error("Expected a whole number.");
+            {
+                if (long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)) return number;
+                if (QueryTimestamp.TryParse(value, out _)) return value;
+                throw Error("Expected a whole number or an ISO 8601 date.");
+            }
             return value;
         }
 

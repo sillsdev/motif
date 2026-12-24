@@ -14,6 +14,9 @@ public enum SubjectColumnKind
 
     /// <summary>Several text values; <c>has</c> and <c>in</c> match any of them and a group explodes them.</summary>
     Multi,
+
+    /// <summary>A UTC ISO 8601 timestamp ending in <c>Z</c>; ordered chronologically and compared with <c>before</c>, <c>after</c>, <c>&lt;</c>, <c>&gt;</c>, <c>&lt;=</c> and <c>&gt;=</c>.</summary>
+    Date,
 }
 
 /// <summary>One column of a subject.</summary>

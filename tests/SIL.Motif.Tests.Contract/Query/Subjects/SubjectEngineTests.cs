@@ -146,4 +146,41 @@ public sealed class SubjectEngineTests
         Assert.False(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Where: "placeholder:n is x")).Succeeded);
         Assert.True(SubjectEngine.Plan(subject, new SubjectQuery("flagged", Where: "filter-only is x", Group: ["filter-only"], Select: "id,row-only")).Succeeded);
     }
+
+    [Fact]
+    public void DateColumnsFilterWithBeforeAfterAndComparisonsAndRejectTextColumns()
+    {
+        var subject = new SubjectDescriptor("dated", "Item", "Dated test.",
+        [
+            new("id", SubjectColumnKind.Text, "Id."),
+            new("created", SubjectColumnKind.Date, "Created UTC."),
+        ], ["id", "created"], "created", "motif query dated");
+        SubjectRow DatedRow(string id, string created) => new(id, new Dictionary<string, JsonNode?> { ["id"] = id, ["created"] = created });
+        var rows = new[]
+        {
+            DatedRow("a", "2026-01-10T08:00:00Z"),
+            DatedRow("b", "2026-02-15T12:00:00Z"),
+            DatedRow("c", "2026-03-20T18:30:00Z"),
+        };
+
+        string[] Match(string where, string? sort = null)
+        {
+            var plan = SubjectEngine.Plan(subject, new SubjectQuery("dated", Where: where, Sort: sort));
+            Assert.True(plan.Succeeded, plan.Refusal?.Message);
+            var run = SubjectEngine.Run(plan.Value!, rows);
+            Assert.True(run.Succeeded, run.Refusal?.Message);
+            return [.. run.Value!.Rows.Select(row => row.Id)];
+        }
+
+        Assert.Equal(["b", "c"], Match("created after 2026-01-10T08:00:00Z"));
+        Assert.Equal(["a", "b"], Match("created before 2026-03-20"));
+        Assert.Equal(["b", "c"], Match("created >= 2026-02-15T12:00:00Z"));
+        Assert.Equal(["a", "b"], Match("created <= 2026-02-15T12:00:00Z"));
+        Assert.Equal(["c", "b", "a"], Match("created > 2025-12-31", "created:desc"));
+        Assert.Equal(["a"], Match("created < \"2026-02-15T12:00:00Z\""));
+
+        var wrongType = SubjectEngine.Run(SubjectEngine.Plan(subject, new SubjectQuery("dated", Where: "id after 2026-01-01")).Value!, rows);
+        Assert.False(wrongType.Succeeded);
+        Assert.Equal("query.op-type-mismatch", wrongType.Refusal!.Code);
+    }
 }
