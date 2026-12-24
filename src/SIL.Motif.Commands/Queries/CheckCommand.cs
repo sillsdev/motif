@@ -4,6 +4,11 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using SIL.LCModel;
+using SIL.Motif.Commands.Review;
+using SIL.Motif.Contract.Review;
+using SIL.Motif.Host.Analysis;
+using SIL.Motif.Host.Config;
+using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Canonicalization;
@@ -11,6 +16,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Texts;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Assess;
@@ -92,6 +98,12 @@ public static class CheckCommand
         if (JobCommands.StaleBaselineRefusal(project, baseline, "check") is { } stale)
             return CommandOutcome<CheckResponse>.Refused(stale);
         var limits = JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits ?? DefaultLimits();
+        ProjectConfiguration configuration;
+        try { configuration = new ProjectConfigurationReader().Read(project); }
+        catch (ProjectConfigurationException exception)
+        {
+            return CommandOutcome<CheckResponse>.Refused(ProjectWorkLimit.InvalidConfiguration(project, exception));
+        }
 
         using var owned = given is null ? new PanGlossInvoker(parserPath) : null;
         var invoker = given ?? owned!;
@@ -112,6 +124,11 @@ public static class CheckCommand
             var before = Parse(invoker, proposed, missing, limits, names, cancellationToken);
             foreach (var (form, answer) in stored) before[form] = answer;
 
+            // A Trial judges against the Baseline's approvals and gold sets, so they are read before the Draft goes in.
+            var (cases, unreadSets) = Cases(database, project, configuration, proposed.Cache, proposal, words,
+                baseline is not null);
+            var retargets = ProposalRetargets.Read(proposed.Cache, proposal);
+
             try { proposed.Apply(proposal, prerequisites, cancellationToken); }
             catch (ProposalRefusalException exception)
             {
@@ -121,9 +138,11 @@ public static class CheckCommand
 
             var after = Parse(invoker, proposed, forms.Union(casing.Expand(never).Words, StringComparer.Ordinal).ToArray(),
                 limits, new ReadingNames(proposed.Cache, project), cancellationToken);
-            var response = Compare(words, never, casing, before, after) with
+            var declaredSets = (configuration.GateWordSets ?? []).ToHashSet(StringComparer.Ordinal);
+            var response = Compare(words, never, casing, before, after, cases, declaredSets, retargets) with
             {
                 Draft = draft,
+                GateSetsNotRead = unreadSets,
                 Revision = IntentDigest.Compute(proposal),
                 ComparedWith = baseline is null ? "saved-project" : "baseline",
                 BeforeFromStore = words.Count(word => casing.Expand([word]).Words.All(stored.ContainsKey)),
@@ -153,10 +172,45 @@ public static class CheckCommand
         }
     }
 
-    internal sealed record Reading(string Key, string Text);
+    // The frozen cases a Trial of these words would judge: identities, approvals and gold-set memberships.
+    private static (IReadOnlyList<ReviewPlannedCase> Cases, string[] UnreadSets) Cases(MotifDatabase database,
+        ProjectLocator project, ProjectConfiguration configuration, LcmCache cache, Contract.Model.Proposal proposal,
+        IReadOnlyList<string> words, bool published)
+    {
+        var expectations = ReviewTrialCapture.ReadExpectations(database, cache, proposal.ProposalId.Value);
+        var sets = new List<ReviewCaptureSet>();
+        var declared = (configuration.GateWordSets ?? []).Order(StringComparer.Ordinal).ToArray();
+        // A Selection is resolved against the Baseline's words, so without one only the manifest sets can be read.
+        var unread = published ? [] : declared.Where(id => configuration.ReviewWordSets
+            .Any(set => set.Id == id && set.Manifest is null)).ToArray();
+        declared = declared.Except(unread).ToArray();
+        if (declared.Length > 0)
+        {
+            ProjectSummarySnapshot? summary = null;
+            if (published)
+            {
+                var evidence = CurrentEvidenceQuery.ReadCurrentEvidence(database, project,
+                    includeResolvedReadings: false, includeWordContext: false);
+                if (!evidence.Succeeded) throw new InvalidOperationException(evidence.Refusal!.Message);
+                summary = evidence.Value!.ProjectSummary;
+            }
+            ReviewTrialCapture.ReadGateSets(database, project, configuration, summary, expectations, sets, [], [], [],
+                declared);
+        }
+        var named = words.ToHashSet(StringComparer.Ordinal);
+        var inputs = ReviewInputCapture.CaptureAsync(ProjectWorkspaceKey.Compute(project), proposal.ProposalId.Value,
+            null, sets, declared, words, expectations.Identities, expectations.Assertions, expectations.Negatives)
+            .GetAwaiter().GetResult();
+        return (inputs.Cases.Where(item => named.Contains(item.Word)).ToArray(), unread);
+    }
+
+    // Shape names what a reading is made of (entry, sense and category), whatever its morphemes are spelled like.
+    internal sealed record Reading(string Key, string Text, string Shape = "", ParseAnalysis? Analysis = null);
 
     internal sealed record Answer(IReadOnlyList<Reading> Readings, string? Unknown, long? Work)
     {
+        public ParseWordEvidence? Evidence { get; init; }
+
         public IReadOnlyList<string> Warnings { get; init; } = [];
     }
 
@@ -169,6 +223,7 @@ public static class CheckCommand
     private sealed class ReadingNames(LcmCache cache, ProjectLocator project)
     {
         private readonly string _project = Path.GetFileNameWithoutExtension(project.FullFwDataPath);
+        private readonly ReadingSignatureReader _signatures = new(cache);
 
         public Answer Read(ParseWordEvidence? evidence, long? work)
         {
@@ -178,13 +233,44 @@ public static class CheckCommand
                     string.Join('|', analysis.Morphs.Select(morph =>
                         $"{morph.Form},{morph.Msa},{morph.InflType},{morph.GuessedString}")),
                     string.Join(" + ", ParserReadingReader.ReadMorphs(cache, _project, analysis.Morphs)
-                        .Select(morph => morph.Form + ":" + morph.Gloss))))
+                        .Select(morph => morph.Form + ":" + morph.Gloss)),
+                    string.Join('|', analysis.Morphs.Select(Shape)), analysis))
                 .DistinctBy(reading => reading.Key).ToArray();
             var warnings = BatchInvocationEvidence.UnsupportedGrammarWarnings(evidence.Unavailable);
             var unknown = evidence.InvalidShape ? "not-segmentable" : warnings.Length > 0 ? "rule-not-loaded"
                 : evidence.Capped ? "capped" : evidence.TimedOut ? "timed-out"
                 : evidence.Unavailable.Count > 0 ? "no-answer" : null;
-            return new Answer(readings, unknown, work) { Warnings = warnings };
+            // Each side's readings are identified against the project that produced them, as a Trial freezes them.
+            var identified = evidence with
+            {
+                Analyses = evidence.Analyses.Select(analysis => analysis.MorphemeAcceptance is null
+                    ? _signatures.CaptureVerified(analysis) : analysis).ToArray(),
+            };
+            return new Answer(readings, unknown, work) { Warnings = warnings, Evidence = identified };
+        }
+
+        private string Shape(ParseMorph morph)
+        {
+            var objects = cache.ServiceLocator.ObjectRepository;
+            T? Find<T>(string? id) where T : class, ICmObject =>
+                Guid.TryParse(id, out var guid) && objects.TryGetObject(guid, out var found) ? found as T : null;
+            var msa = Find<IMoMorphSynAnalysis>(morph.Msa);
+            var entry = Find<IMoForm>(morph.Form)?.Owner as ILexEntry ?? msa?.Owner as ILexEntry;
+            // Without both objects nothing is known to be the same, so only the identical morpheme matches.
+            if (msa is null || entry is null) return $"{morph.Form},{morph.Msa},{morph.GuessedString}";
+            var senses = entry.AllSenses.Where(sense => sense.MorphoSyntaxAnalysisRA == msa)
+                .Select(sense => sense.Guid).Order();
+            ICmPossibility?[] categories = msa switch
+            {
+                IMoStemMsa stem => [stem.PartOfSpeechRA],
+                IMoInflAffMsa inflection => [inflection.PartOfSpeechRA],
+                IMoDerivAffMsa derivation => [derivation.FromPartOfSpeechRA, derivation.ToPartOfSpeechRA],
+                IMoDerivStepMsa step => [step.PartOfSpeechRA],
+                IMoUnclassifiedAffixMsa affix => [affix.PartOfSpeechRA],
+                _ => [],
+            };
+            return $"{entry.Guid},{string.Join('+', senses)},{string.Join('+', categories.Select(item => item?.Guid))}," +
+                morph.GuessedString;
         }
     }
 
@@ -272,7 +358,9 @@ public static class CheckCommand
         new(new Refusal(code, FailureReason.Refused, message));
 
     internal static CheckResponse Compare(IReadOnlyList<string> words, IReadOnlyList<string> never, LowercasePass casing,
-        IReadOnlyDictionary<string, Answer> before, IReadOnlyDictionary<string, Answer> after)
+        IReadOnlyDictionary<string, Answer> before, IReadOnlyDictionary<string, Answer> after,
+        IReadOnlyList<ReviewPlannedCase>? cases = null, IReadOnlySet<string>? declaredSets = null,
+        DeclaredRetargets? retargets = null)
     {
         // A word FieldWorks cannot parse as written is tried lowercased, and takes that row's answer.
         Answer Of(IReadOnlyDictionary<string, Answer> side, string word)
@@ -288,15 +376,67 @@ public static class CheckCommand
                 : own with { Unknown = own.Unknown ?? lowered.Unknown };
         }
 
-        var gained = new List<CheckReadings>();
+        // The Trial's own classifier and gate facts decide what was lost and what holds.
+        var gate = new TrialGateEvidence();
+        var unread = new SortedSet<string>(StringComparer.Ordinal);
+        var lostExpected = new Dictionary<string, List<ApprovedMorphology>>(StringComparer.Ordinal);
+        foreach (var item in cases ?? [])
+        {
+            var (old, now) = (Of(before, item.Word), Of(after, item.Word));
+            var first = new TrialReviewObservation(item.CaseKey, item.Word, "", old.Evidence is { } x
+                ? x with { Word = item.Word } : null);
+            var second = new TrialReviewObservation(item.CaseKey, item.Word, "", now.Evidence is { } y
+                ? y with { Word = item.Word } : null);
+            var delta = ReviewCaseClassifier.Compare(new ReviewCaseFacts(item.CaseKey, item.WordKey, item.Word,
+                item.WritingSystemId, first.Morphology, second.Morphology, item.Assertions, item.Memberships)
+            {
+                IdentityAvailable = !string.IsNullOrWhiteSpace(item.WritingSystemId),
+                Retargeted = TrialReviewPublisher.Retargeted(retargets, item.Assertions),
+            });
+            delta = delta with
+            {
+                Readings = TrialReviewPublisher.Readings(item.Assertions, first, Side.Before)
+                    .Concat(TrialReviewPublisher.Readings(item.Assertions, second, Side.After)).ToArray(),
+            };
+            gate.Add(delta, declaredSets);
+            if (TrialGateEvidence.MeantToParse(delta) && delta.Before.Parsed == false && delta.After.Parsed == false)
+                unread.Add(item.Word);
+            var ids = delta.ReadingLosses.SelectMany(loss => loss.AssertionIds).ToHashSet(StringComparer.Ordinal);
+            if (ids.Count == 0) continue;
+            if (!lostExpected.TryGetValue(item.Word, out var expected)) lostExpected[item.Word] = expected = [];
+            expected.AddRange(item.Assertions.Where(assertion => ids.Contains(assertion.Id))
+                .Select(assertion => assertion.Morphology).OfType<ApprovedMorphology>());
+        }
+        var losses = gate.Losses;
+        var held = gate.HeldWords.ToHashSet(StringComparer.Ordinal);
+        var stoppedParsing = losses.NewNoParseWords.ToHashSet(StringComparer.Ordinal);
+        var lostApproved = new List<CheckReadings>();
+        var stoppedRows = new List<CheckReadings>();
+        var same = new List<CheckReplaced>();
+        var gained = new List<CheckGained>();
         var lost = new List<CheckReadings>();
         var doubled = new List<CheckDoubled>();
         var unknown = new List<CheckUnknown>();
         var sameText = 0;
         var silent = new List<string>();
+        var open = new List<string>();
         foreach (var word in words)
         {
             var (old, now) = (Of(before, word), Of(after, word));
+            var goneReadings = old.Readings.ExceptBy(now.Readings.Select(r => r.Key), r => r.Key).ToList();
+            var approved = !lostExpected.TryGetValue(word, out var morphologies) ? [] : goneReadings
+                .Where(reading => morphologies.Any(expected => AnalysisMorphologyMatcher.Matches(reading.Analysis!, expected)))
+                .ToList();
+            if (lostExpected.ContainsKey(word))
+                lostApproved.Add(new CheckReadings(word, approved.Select(reading => reading.Text).ToArray()));
+            if (stoppedParsing.Contains(word))
+                stoppedRows.Add(new CheckReadings(word, old.Readings.Select(reading => reading.Text).ToArray()));
+            // A gold or approved word that never had a reading is not the Draft's doing.
+            if (unread.Contains(word) && old.Unknown is null or "not-segmentable" && now.Unknown is null or "not-segmentable")
+            {
+                open.Add(word);
+                if (old.Unknown is not null || now.Unknown is not null) continue;
+            }
             if (old.Unknown is not null || now.Unknown is not null)
             {
                 unknown.Add(new CheckUnknown(word,
@@ -304,8 +444,19 @@ public static class CheckCommand
                 continue;
             }
             if (old.Readings.Count == 0 && now.Readings.Count == 0) silent.Add(word);
-            var added = now.Readings.ExceptBy(old.Readings.Select(r => r.Key), r => r.Key).Select(r => r.Text).ToList();
-            var removed = old.Readings.ExceptBy(now.Readings.Select(r => r.Key), r => r.Key).Select(r => r.Text).ToList();
+            var newReadings = now.Readings.ExceptBy(old.Readings.Select(r => r.Key), r => r.Key).ToList();
+            // One gone reading pairs with one new one, so a reading split in two still counts one gained.
+            foreach (var gone in goneReadings.ToArray())
+            {
+                if (newReadings.FindIndex(reading => reading.Shape == gone.Shape) is not (>= 0 and var at)) continue;
+                same.Add(new CheckReplaced(word, gone.Text, newReadings[at].Text));
+                newReadings.RemoveAt(at);
+                goneReadings.Remove(gone);
+                approved.Remove(gone);
+            }
+            var added = newReadings.Select(r => r.Text).ToList();
+            var removed = stoppedParsing.Contains(word) ? []
+                : goneReadings.Except(approved).Select(r => r.Text).ToList();
             var renamed = 0;
             foreach (var text in removed.ToArray())
                 if (added.Remove(text))
@@ -314,9 +465,9 @@ public static class CheckCommand
                     renamed++;
                 }
             if (renamed > 0) sameText++;
-            if (added.Count > 0) gained.Add(new CheckReadings(word, added));
+            if (added.Count > 0) gained.Add(new CheckGained(word, added, old.Readings.Count, now.Readings.Count));
             if (removed.Count > 0) lost.Add(new CheckReadings(word, removed));
-            if (old.Readings.Count <= 1 && now.Readings.Count > 1)
+            if (held.Contains(word))
                 doubled.Add(new CheckDoubled(word, old.Readings.Count, now.Readings.Count));
         }
 
@@ -345,7 +496,35 @@ public static class CheckCommand
             new CheckNever(never.Count, judged, parsing, neverUnknown), Rows(unknown), Rows(silent),
             before.Values.Concat(after.Values).SelectMany(answer => answer.Warnings).Distinct(StringComparer.Ordinal)
                 .ToArray(),
-            new CheckParserWork(workBefore, workAfter, compared), 0, null);
+            new CheckParserWork(workBefore, workAfter, compared), 0, null)
+        {
+            StoppedParsing = Rows(stoppedRows),
+            LostApproved = Rows(lostApproved),
+            SameReading = Rows(same),
+            OpenWords = Rows(open),
+            Hold = HoldsOf(gate),
+        };
+    }
+
+    // Each kind of hold, with its count: declaring one leaves the others.
+    private static string? HoldsOf(TrialGateEvidence gate)
+    {
+        var holds = new List<string>();
+        void Add(IReadOnlyList<string> words, string what, string remedy)
+        {
+            if (words.Count == 0) return;
+            var named = string.Join(", ", words.Take(TrialGateEvaluation.MaxNamedHeldWords));
+            var more = words.Count - TrialGateEvaluation.MaxNamedHeldWords;
+            holds.Add($"{words.Count} word(s) {what}: {named}{(more > 0 ? $" and {more} more" : "")}. {remedy}");
+        }
+
+        Add(gate.HeldWords, "have a new competing reading",
+            "A Trial holds on each unless its --expect-gold-doubled file declares it.");
+        Add(gate.HoldUndecidedWords, "may have a new second reading, but a reading has no exact identity",
+            "Approve the added reading to settle it.");
+        Add(gate.BaselineReplacedWords, "keep none of their readings and gain more",
+            "Keep a reading, drop the word from its gold set, or approve the replacing reading.");
+        return holds.Count == 0 ? null : string.Join(" ", holds);
     }
 
     private static CheckRows<T> Rows<T>(IReadOnlyList<T> rows) =>

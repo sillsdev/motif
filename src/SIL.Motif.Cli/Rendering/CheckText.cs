@@ -23,11 +23,20 @@ internal static class CheckText
 
         Line($"Check of {check.Draft} ({check.Revision}) against the {(check.ComparedWith == "baseline" ? "Baseline" : "saved project")}.");
         Line($"{check.Words} words; before readings from stored evidence: {check.BeforeFromStore}.");
-        Rows("Words that gained readings", check.Gained, Readings);
-        Rows("Words that lost readings", check.Lost, Readings);
+        if (check.GateSetsNotRead.Count > 0)
+            Line($"Gate sets not read without a Baseline: {string.Join(", ", check.GateSetsNotRead)}.");
+        Rows("Words that stopped parsing", check.StoppedParsing, Readings);
+        Rows("Words that lost an approved reading", check.LostApproved, Readings);
+        if (check.Hold is { } hold) text.AppendLine("Held: " + hold);
+        Rows("No reading before or after; a Trial holds on these unless --expect-open declares them", check.OpenWords,
+            word => word);
+        Rows("Same reading, other form", check.SameReading, row => $"{row.Word}: {row.Before} -> {row.After}");
+        Rows("Words that gained other readings", check.Gained,
+            row => $"{row.Word} ({row.Before} -> {row.After}): " + string.Join(" | ", row.Readings));
+        Rows("Words that lost other readings", check.Lost, Readings);
         if (check.SameTextOtherObjects > 0)
             Line($"Words with readings that read the same but name other objects: {check.SameTextOtherObjects}");
-        Rows("New double readings", check.Doubled, row => $"{row.Word}: {row.Before} -> {row.After}");
+        Rows("Words with a further reading a Trial would hold", check.Doubled, row => $"{row.Word}: {row.Before} -> {row.After}");
         if (check.Never.Named == 0)
             Line($"Never-forms: 0 judged, none named.");
         else

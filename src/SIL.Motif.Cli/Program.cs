@@ -109,14 +109,17 @@ internal static int TrialGateExitCode(TrialGate gate) => gate.State switch
 };
 
 /// <summary>
-/// The exit code of <c>check</c>: 0 only when every named word and never-form was measured and nothing was lost or
-/// wrongly parsed, <see cref="FailureEnvelope.TrialLossExitCode"/> for a loss or a never-form that parses, and the
-/// refusal code when neither was found but something was not measured.
+/// The exit code of <c>check</c>: <see cref="FailureEnvelope.TrialLossExitCode"/> for a word that stopped parsing or lost
+/// an approved reading, as a Trial's gate judges it, or a never-form that parses; else the refusal code when something
+/// holds the words or was not measured; else 0. Unlike a Trial's gate, a gold or approved word with no reading before
+/// or after does not count, since the Draft did not cause it.
 /// </summary>
-internal static int CheckExitCode(CheckResponse check) =>
-    check.Lost.Total > 0 || check.Never.Parsing.Count > 0 ? FailureEnvelope.TrialLossExitCode
-    : check.Unknown.Total > 0 || check.Never.Judged < check.Never.Named ? FailureEnvelope.ExitCodeFor(FailureReason.Refused)
-    : 0;
+internal static int CheckExitCode(CheckResponse check) => check.Verdict switch
+{
+    TrialGateState.Green => 0,
+    TrialGateState.Loss => FailureEnvelope.TrialLossExitCode,
+    _ => FailureEnvelope.ExitCodeFor(FailureReason.Refused),
+};
 
 /// <summary>The read-only store scope a catalog verb runs in, or <see langword="null"/> for a verb that may write.</summary>
 internal static IDisposable? ReadVerbScope(CommandDescriptor? command) =>

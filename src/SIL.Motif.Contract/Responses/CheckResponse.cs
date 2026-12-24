@@ -1,11 +1,18 @@
 using System.Collections.Generic;
+using SIL.Motif.Contract.Review;
 
 namespace SIL.Motif.Contract.Responses;
 
 /// <summary>What one word's readings did; each reading is written as <c>form:gloss + form:gloss</c>.</summary>
 public sealed record CheckReadings(string Word, IReadOnlyList<string> Readings);
 
-/// <summary>A word that now has two or more readings and had at most one before.</summary>
+/// <summary>A reading that gave way to another of the same entries, senses and categories.</summary>
+public sealed record CheckReplaced(string Word, string Before, string After);
+
+/// <summary>The readings a word gained, with how many it had before and has with the Draft.</summary>
+public sealed record CheckGained(string Word, IReadOnlyList<string> Readings, int Before, int After);
+
+/// <summary>A word a Trial would hold for <c>--expect-gold-doubled</c>, with its reading counts.</summary>
 public sealed record CheckDoubled(string Word, int Before, int After);
 
 /// <summary>A word whose answer is not known on one side.</summary>
@@ -37,10 +44,13 @@ public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 /// <param name="ComparedWith"><c>baseline</c>, or <c>saved-project</c> when the project has no Baseline.</param>
 /// <param name="Words">How many distinct words were named.</param>
 /// <param name="BeforeFromStore">How many words took their before readings from stored evidence.</param>
-/// <param name="Gained">Readings a word has with the Draft and had not before.</param>
-/// <param name="Lost">Readings a word had before and has not with the Draft.</param>
+/// <param name="Gained">Readings a word has with the Draft and had not before, outside <see cref="SameReading"/>.</param>
+/// <param name="Lost">
+/// Other readings a word had before and has not with the Draft: not in <see cref="SameReading"/>, not approved, and on
+/// a word that still parses. Reported only.
+/// </param>
 /// <param name="SameTextOtherObjects">Words whose readings read the same but now name other project objects, as after a merge.</param>
-/// <param name="Doubled">Words that newly have more than one reading.</param>
+/// <param name="Doubled">Words a Trial would hold for an undeclared further reading, by the Trial's own rule.</param>
 /// <param name="Never">The forms that must not parse.</param>
 /// <param name="Unknown">Named words with no complete answer on some side; they are in neither Gained nor Lost.</param>
 /// <param name="ParserWork">Parser work before and after.</param>
@@ -49,12 +59,47 @@ public sealed record CheckRows<T>(int Total, IReadOnlyList<T> Rows);
 /// <param name="Seconds">How long the check took.</param>
 /// <param name="MegabytesWritten">What this process and the parsers it ran wrote to disk; null where the system does not say.</param>
 public sealed record CheckResponse(string Draft, string Revision, string ComparedWith, int Words, int BeforeFromStore,
-    CheckRows<CheckReadings> Gained, CheckRows<CheckReadings> Lost, int SameTextOtherObjects,
+    CheckRows<CheckGained> Gained, CheckRows<CheckReadings> Lost, int SameTextOtherObjects,
     CheckRows<CheckDoubled> Doubled, CheckNever Never, CheckRows<CheckUnknown> Unknown,
     CheckRows<string> NoReading, IReadOnlyList<string> ParserWarnings, CheckParserWork ParserWork, double Seconds, double? MegabytesWritten)
 {
     /// <summary>The most rows any list shows in the text answer; the JSON answer carries every row.</summary>
     public const int RowsShown = 100;
+
+    /// <summary>Words that had a reading before and have none with the Draft; a Trial of it would be a loss.</summary>
+    public CheckRows<CheckReadings> StoppedParsing { get; init; } = new(0, []);
+
+    /// <summary>Words that lost an approved or reference reading, as a Trial's gate judges it, with those readings.</summary>
+    public CheckRows<CheckReadings> LostApproved { get; init; } = new(0, []);
+
+    /// <summary>Readings replaced one for one by a reading of the same entries, senses and categories.</summary>
+    public CheckRows<CheckReplaced> SameReading { get; init; } = new(0, []);
+
+    /// <summary>
+    /// Gold or approved words with no reading before or after. A Trial holds on them unless <c>--expect-open</c>
+    /// declares them; <c>check</c> only lists them, because the Draft did not cause it.
+    /// </summary>
+    public CheckRows<string> OpenWords { get; init; } = new(0, []);
+
+    /// <summary>
+    /// Gate sets named by a Selection that were not read, because the project has no Baseline: their words are judged
+    /// only by their approvals.
+    /// </summary>
+    public IReadOnlyList<string> GateSetsNotRead { get; init; } = [];
+
+    /// <summary>Why a Trial of the Draft on these words would not be green although nothing is lost, or null.</summary>
+    public string? Hold { get; init; }
+
+    /// <summary>
+    /// The verdict a Trial's gate would reach on what the Draft changes: a loss, unmeasured when a word holds or
+    /// something was not measured, else green. A never-form that parses counts as a loss. Unlike the gate,
+    /// <see cref="OpenWords"/> do not count.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public TrialGateState Verdict =>
+        StoppedParsing.Total > 0 || LostApproved.Total > 0 || Never.Parsing.Count > 0 ? TrialGateState.Loss
+        : Hold is not null || Unknown.Total > 0 || Never.Judged < Never.Named ? TrialGateState.Unmeasured
+        : TrialGateState.Green;
 
     /// <summary>The line every check ends on.</summary>
     public string Authorizes { get; init; } = "Nothing was stored; this check authorizes nothing.";

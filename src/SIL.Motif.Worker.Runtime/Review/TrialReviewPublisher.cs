@@ -257,9 +257,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
             }
             named.Add(item, required);
             // A word meant to parse that has no reading in either spelling; a lost reading is judged as a loss.
-            var meantToParse = item.Memberships.All(member => member.Role != "negative") &&
-                (item.Assertions.Any(a => a.Approved && !a.WholeWordNegative) ||
-                 item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role)));
+            var meantToParse = TrialGateEvidence.MeantToParse(item);
             var declaredAsOpen = declaredOpen.ContainsKey(item.Word.Normalize(System.Text.NormalizationForm.FormC));
             if (meantToParse || declaredAsOpen)
             {
@@ -367,14 +365,12 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var undecided = named.HoldUndecidedWords;
         if (undecided.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.HoldIdentityUnavailable, ["wordforms"],
-                "Reading identity is unavailable for a possible new second reading on " + undecided.Count + " approved word(s): " +
-                string.Join(", ", undecided) + ". Approve the added reading, then run a fresh Trial.", undecided));
+                TrialGateEvaluation.IdentityUnavailableReason(undecided), undecided));
         // Replaced Baseline Readings are not waivable; the limitation names the words.
         var replaced = named.BaselineReplacedWords;
         if (replaced.Count > 0)
             limitations.Add(new Limitation(TrialGateEvaluation.BaselineReplaced, ["wordforms"],
-                "Approved word(s) keep no Baseline reading and gain more: " + replaced.Count + " (" + string.Join(", ", replaced) +
-                "). Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.", replaced));
+                TrialGateEvaluation.BaselineReplacedReason(replaced), replaced));
         foreach (var code in facts.Findings?.Limitations.Where(code => code is not ("warnings-unavailable" or "parsimony-unavailable")) ?? [])
             limitations.Add(new Limitation(code, ["warnings", "parsimony"], code, []));
         if (inputs.OmittedSetIds.Count > 0)
@@ -705,7 +701,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
     }
 
     // A project assertion's id is its analysis's id, which is what a declared retarget names.
-    private static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets,
+    internal static Dictionary<string, ApprovedMorphology>? Retargeted(DeclaredRetargets? retargets,
         IReadOnlyList<ReviewAssertion> assertions) => retargets is null ? null
         : assertions.Where(item => item.Approved && item.Morphology is not null)
             .Select(item => (item.Id, Morphology: retargets.Retargeted(item.Id, item.Morphology!)))

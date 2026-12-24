@@ -54,6 +54,11 @@ internal sealed class TrialGateEvidence
 
     private static bool Finished(ReviewCaseSideFacts side) => side.Completion == Completion.Complete || CappedOnly(side);
 
+    /// <summary>Whether an approval or a gold set says the word should parse.</summary>
+    internal static bool MeantToParse(ReviewCaseDelta item) => item.Memberships.All(member => member.Role != "negative") &&
+        (item.Assertions.Any(assertion => assertion.Approved && !assertion.WholeWordNegative) ||
+         item.Memberships.Any(member => CompetingParse.IsGoldRole(member.Role)));
+
     /// <summary>Adds a lowercase form to the words that lost their parse.</summary>
     internal void AddLostForm(string form) => _noParse.Add(form);
 

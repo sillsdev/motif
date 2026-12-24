@@ -99,6 +99,16 @@ public static class TrialGateEvaluation
         };
     }
 
+    /// <summary>The reason for words whose possible new second reading cannot be identified.</summary>
+    public static string IdentityUnavailableReason(IReadOnlyList<string> words) =>
+        "Reading identity is unavailable for a possible new second reading on " + words.Count + " approved word(s): " +
+        string.Join(", ", words) + ". Approve the added reading, then run a fresh Trial.";
+
+    /// <summary>The reason for approved words that keep no Baseline reading and gain more.</summary>
+    public static string BaselineReplacedReason(IReadOnlyList<string> words) =>
+        "Approved word(s) keep no Baseline reading and gain more: " + words.Count + " (" + string.Join(", ", words) +
+        "). Keep a Baseline reading, drop the word from its gold set, or approve the replacing reading and run a fresh Trial.";
+
     private static TrialGate JudgeOf(AvailableTrialResult result, IReadOnlyCollection<string> expectedLosses, GateWords words)
     {
         ArgumentNullException.ThrowIfNull(result);

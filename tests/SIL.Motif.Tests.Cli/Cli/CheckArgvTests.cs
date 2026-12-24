@@ -32,7 +32,7 @@ public sealed class CheckArgvTests
     {
         var silent = Enumerable.Range(0, 150).Select(i => "w" + i.ToString("000")).ToArray();
         var check = new CheckResponse("d", "r", "baseline", 150, 0,
-            new CheckRows<CheckReadings>(0, []), new CheckRows<CheckReadings>(0, []), 0,
+            new CheckRows<CheckGained>(0, []), new CheckRows<CheckReadings>(0, []), 0,
             new CheckRows<CheckDoubled>(0, []), new CheckNever(0, 0, [], []), new CheckRows<CheckUnknown>(0, []),
             new CheckRows<string>(150, silent), Enumerable.Range(0, 120).Select(i => "warning " + i.ToString("000")).ToArray(),
             new CheckParserWork(0, 0, 0), 0, null);
@@ -48,21 +48,31 @@ public sealed class CheckArgvTests
     }
 
     [Theory]
-    [InlineData(0, 0, 0, 1, 0)]
-    [InlineData(1, 0, 0, 1, 6)]
-    [InlineData(0, 1, 0, 1, 6)]
-    [InlineData(0, 0, 1, 1, 2)]
-    [InlineData(0, 0, 0, 0, 2)]
-    [InlineData(1, 0, 1, 1, 6)]
-    public void TheExitCodeSaysCleanFoundOrNotAllMeasured(int lost, int parsing, int unknown, int judged, int code)
+    [InlineData("nothing", 0)]
+    [InlineData("other lost", 0)]
+    [InlineData("open", 0)]
+    [InlineData("stopped", 6)]
+    [InlineData("approved lost", 6)]
+    [InlineData("never parses", 6)]
+    [InlineData("held", 2)]
+    [InlineData("unknown", 2)]
+    [InlineData("never unjudged", 2)]
+    [InlineData("stopped and unknown", 6)]
+    public void TheExitCodeSaysCleanFoundOrNotGreen(string which, int code)
     {
         var readings = new CheckReadings("w", ["r"]);
-        var check = new CheckResponse("d", "r", "baseline", 1, 0,
-            new CheckRows<CheckReadings>(0, []), new CheckRows<CheckReadings>(lost, []), 0,
+        CheckRows<CheckReadings> Rows(bool present) => new(present ? 1 : 0, present ? [readings] : []);
+        var check = new CheckResponse("d", "r", "baseline", 1, 0, new CheckRows<CheckGained>(0, []), Rows(which == "other lost"), 0,
             new CheckRows<CheckDoubled>(0, []),
-            new CheckNever(1, judged, parsing == 0 ? [] : [readings], []),
-            new CheckRows<CheckUnknown>(unknown, []), new CheckRows<string>(0, []), [],
-            new CheckParserWork(0, 0, 0), 0, null);
+            new CheckNever(1, which == "never unjudged" ? 0 : 1, which == "never parses" ? [readings] : [], []),
+            new CheckRows<CheckUnknown>(which.Contains("unknown", StringComparison.Ordinal) ? 1 : 0, []),
+            new CheckRows<string>(0, []), [], new CheckParserWork(0, 0, 0), 0, null)
+        {
+            StoppedParsing = Rows(which.StartsWith("stopped", StringComparison.Ordinal)),
+            LostApproved = Rows(which == "approved lost"),
+            Hold = which == "held" ? "held" : null,
+            OpenWords = new(which == "open" ? 1 : 0, which == "open" ? ["w"] : []),
+        };
 
         Assert.Equal(code, global::SIL.Motif.Cli.Program.CheckExitCode(check));
     }
