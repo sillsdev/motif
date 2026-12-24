@@ -527,7 +527,8 @@ internal sealed class TrialJobHandler
         }
 
         // Parser rows, case variants included: the unit progress counts done words in.
-        progress.Total = candidate.Partitions.Sum(partition => partition.Scope.ParsedWords.Count);
+        progress.Total = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
+            .Distinct(StringComparer.Ordinal).Count();
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
@@ -617,8 +618,7 @@ internal sealed class TrialJobHandler
                 phases.Add(TrialPhaseNames.Parsimony, TrialPhaseLog.Since(parsimonyStarted));
             }
             var limitMs = candidate.Scope.PerWordLimit is { } limit ? (int?)limit.TotalMilliseconds : null;
-            var totalWords = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
-                .Distinct(StringComparer.Ordinal).Count();
+            var totalWords = progress.Total;
             var initialProgress = new TrialWordProgress(0, totalWords, null)
                 { PerWordLimitMs = limitMs };
             claim.PublishTrialProgress(initialProgress);
@@ -642,7 +642,7 @@ internal sealed class TrialJobHandler
                         var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
                         void WordProgress(TrialWordProgress wordProgress)
                         {
-                            var completed = Math.Min(completedEarlier + wordProgress.Completed, totalWords);
+                            var completed = completedEarlier + wordProgress.Completed;
                             progress.ParserStarted();
                             Interlocked.Exchange(ref progress.Done, completed);
                             // The second pass reports no words, so a finished partition is the last sign of where the run is.
