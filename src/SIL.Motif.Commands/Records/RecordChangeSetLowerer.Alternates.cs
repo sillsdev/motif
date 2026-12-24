@@ -20,6 +20,17 @@ public sealed partial class RecordChangeSetLowerer
         private static bool IsAlternate(RecordChange change) =>
             change is { Kind: RecordChangeKind.AddObject, ObjectType: "LexEntry", Field: AlternatesKey };
 
+        /// <summary>The first non-empty vernacular form, or the default vernacular ws with empty text.</summary>
+        private (string Ws, string Text) VernacularFormText(RecordObject owner)
+        {
+            var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(item => item.Id).ToList();
+            if (owner["form"] is RecordAlternatives alternatives)
+                foreach (var item in alternatives.Items)
+                    if (!item.Value.IsEmpty && vernacular.Contains(item.Key))
+                        return (item.Key, item.Value.Text);
+            return (cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id, "");
+        }
+
         /// <summary>An alternate form, made by the composer <c>compose-batch</c> uses.</summary>
         private CanonicalId LowerAlternate(RecordChange change, (string DeclaringClass, string Field, bool IsCustom) binding,
             CanonicalId target, string role, RecordObject subtree)
@@ -29,16 +40,13 @@ public sealed partial class RecordChangeSetLowerer
             var list = List(owner, AlternatesKey, binding) ?? (_lists[(owner, AlternatesKey)] = []);
             var placement = !made ? Place(change, list, change.Anchor, null)
                 : list.Count > 0 ? new Placement(CanonicalId.FromGuid(list[^1]), null) : null;
-            var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(item => item.Id).ToList();
-            var chosen = (subtree["form"] as RecordAlternatives)?.Items
-                .FirstOrDefault(item => !item.Value.IsEmpty && vernacular.Contains(item.Key));
-            var ws = chosen?.Key ?? cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var (ws, formText) = VernacularFormText(subtree);
             if (Target(subtree, "morph-type") is not { } morph)
                 throw Refuse(RefusalCodes.RecordImportNotExecutable, change, "An alternate form needs a morph type.");
             var environments = Targets(subtree, "phone-env").Select(item => CanonicalId.FromGuid(item)).ToList();
             var classes = Targets(subtree, "inflection-classes").Select(item => CanonicalId.FromGuid(item)).ToList();
             var stemName = Target(subtree, "stem-name") is { } name ? CanonicalId.FromGuid(name) : (CanonicalId?)null;
-            var intent = new AuthorAlternateFormIntent(target, chosen?.Value.Text ?? "", ws, CanonicalId.FromGuid(morph),
+            var intent = new AuthorAlternateFormIntent(target, formText, ws, CanonicalId.FromGuid(morph),
                 environments.Count == 0 ? null : environments, classes.Count == 0 ? null : classes, placement, stemName);
             var entity = subtree.Guid is { } given ? CanonicalId.FromGuid(given) : Id(role + ":entity");
             var minted = 0;
@@ -67,7 +75,11 @@ public sealed partial class RecordChangeSetLowerer
             var form = entity.ToGuid();
             _created.Add(form);
             _classes[form] = formClass;
-            list.Insert(placement?.After is { } after ? list.IndexOf(after.ToGuid()) + 1 : made ? list.Count : 0, form);
+            var effective = composed[0].Placement;
+            var at = effective?.After is { } after ? list.IndexOf(after.ToGuid()) + 1
+                : effective?.Before is { } before ? Math.Max(0, list.IndexOf(before.ToGuid()))
+                : list.Count;
+            list.Insert(at, form);
             LowerFields(change, formClass, subtree, entity, role,
                 (key, item) => key is "morph-type" or "phone-env" or "inflection-classes" or "stem-name" || key == "form" && item == ws);
             return entity;

@@ -145,11 +145,7 @@ public sealed partial class RecordChangeSetLowerer
                 return Whole(plan, "a sense with a gloss and grammatical info, or a variant link to its main entry or sense", MainEntryPath);
 
             var form = Changes[formIndex].Subtree!;
-            var vernacular = cache.ServiceLocator.WritingSystems.VernacularWritingSystems.Select(item => item.Id).ToList();
-            var alternatives = form["form"] as RecordAlternatives;
-            var chosen = alternatives?.Items.FirstOrDefault(item => !item.Value.IsEmpty && vernacular.Contains(item.Key));
-            var formWs = chosen?.Key is { } given ? given : cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
-            var formText = chosen?.Value.Text ?? "";
+            var (formWs, formText) = VernacularFormText(form);
             var morph = Target(form, "morph-type")!.Value;
             string formClass;
             try
@@ -267,15 +263,18 @@ public sealed partial class RecordChangeSetLowerer
                 Operations.Add(operation);
                 OperationChanges.Add(formIndex);
             }
+            var alternates = new List<int>();
             for (var index = 0; index < Changes.Count; index++)
             {
                 if (consumed.TryGetValue(index, out var skeleton))
                     LowerSkeletonContent(index, Changes[index], skeleton.Entity, skeleton.Written, index == formIndex ? formClass : null);
-                else if (!IsAlternate(Changes[index]))
+                else if (Changes[index].ObjectGuid == record && Changes[index].Subtree is not null && IsAlternate(Changes[index]))
+                    alternates.Add(index);
+                else
                     Lower(index, Changes[index]);
             }
             // Last, so the composer reads the entry with its grammatical info.
-            foreach (var index in All(AlternatesKey))
+            foreach (var index in alternates)
                 Lower(index, Changes[index]);
             Depend();
             return new(Operations, Refusals, plan.ChangeSet.Refusals, OperationChanges, RefusedCodes, null, required);

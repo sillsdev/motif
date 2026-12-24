@@ -33,13 +33,13 @@ public sealed class ComposingScratch(string fwDataPath) : IDisposable
     private static void Run(LcmCache cache, OperationEnvelope operation)
     {
         using var unit = new NonUndoableUnitOfWorkHelper(cache.ServiceLocator.GetInstance<IActionHandler>());
-        unit.RollBack = false;
         using var writes = DeferredWrites.Begin(cache);
         try
         {
             OperationHandlerRegistry.Resolve(operation.Kind, "Draft composer preparation")
                 .ApplyAndCaptureEffect(cache, operation, new List<CanonicalId>());
             writes.Complete();
+            unit.RollBack = false;
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or KeyNotFoundException
             or FormatException or InvalidCastException or OverflowException or System.Text.Json.JsonException
