@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
@@ -208,6 +209,8 @@ public static class TrialBaselines
         IReadOnlyList<ReviewParsePartition> partitions = PartitionsForTests.Value ?? (request.ReviewSnapshot is { } review
             ? ReviewInputPartitions.Create(review) : [new ReviewParsePartition(null, words ?? [], [])]);
         if (partitions.Count == 0) partitions = [new ReviewParsePartition(null, words ?? [], [])];
+        // Declared sets repeat the text's spellings; the parser is asked each once for the whole side.
+        using var sharedParses = SharedParses.Begin();
         var assessmentIds = new List<string>();
         var baselines = new List<ReviewBaselinePartition>();
         var partialRows = new List<TrialReviewObservation>();
@@ -289,6 +292,8 @@ public static class TrialBaselines
             assessmentIds.AddRange(before.Value!.AssessmentIds);
             baselines.Add(new(partition.WritingSystemId, [], before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
         }
+        // An Assessment counts every spelling it did not reuse, including one an earlier list on this side parsed.
+        parsedWords -= Math.Min(parsedWords, sharedParses.SharedWords);
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))
