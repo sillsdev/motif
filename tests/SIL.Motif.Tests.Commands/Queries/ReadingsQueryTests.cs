@@ -140,6 +140,18 @@ public sealed class ReadingsQueryTests(PristineProjectFixture pristine) : IDispo
             new ReadWithout(Recording, "A writing system file was left out."), Path.Combine(_folder, "cache"));
         Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
         Assert.Contains("A writing system file was left out.", outcome.Value!.ReadingsInfo!.Note);
+        Assert.False(outcome.Value.ReadingsInfo.Complete);
+    }
+
+    [Fact]
+    public void AWordsExportOfAGrammarReadOnlyInPartIsRefusedWithTheReason()
+    {
+        var grammar = Path.Combine(_folder, "grammar.json");
+        File.WriteAllText(grammar, "grammar");
+        var outcome = CorpusQueryCommand.Forms(new CorpusFormsRequest(Corpus(), "readings > 0", GrammarPath: grammar) { WithExport = true }, TestActors.Person, null, default,
+            new ReadWithout(Recording, "A writing system file was left out."), Path.Combine(_folder, "cache"));
+        Assert.Equal("query.export-grammar-partial", outcome.Refusal?.Code);
+        Assert.Contains("A writing system file was left out.", outcome.Refusal!.Message);
     }
 
     [Fact]
