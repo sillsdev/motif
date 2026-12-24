@@ -55,13 +55,13 @@ internal static class TrialAffectedFreeze
         if (!corpus.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(corpus.Refusal!);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
         {
+            // SourcesOf needs no Baseline; only exempt or unreadable Proposals skip the corpus check.
+            if (!corpus.Value!.Any(source => source.Kind == AffectedSet.Corpus) && NeedsATrial(database, project, request.ProposalId))
+                return CommandOutcome<EnqueueTrialRequest>.Refused(NoCorpus());
             var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(project));
             // No Baseline to read the Texts from: the Trial measures the Default Selection and freezes no Affected Set.
             if (baseline is null || !File.Exists(baseline.FwDataPath))
                 return CommandOutcome<EnqueueTrialRequest>.Success(request with { Scope = null });
-            // A project with no Baseline has no readable Source list, so this stands after that answer.
-            if (!corpus.Value!.Any(source => source.Kind == AffectedSet.Corpus) && NeedsATrial(database, project, request.ProposalId))
-                return CommandOutcome<EnqueueTrialRequest>.Refused(NoCorpus());
             // The limits the Trial runs under, frozen once: the budget rule and the parse read the same ones.
             var limits = request.Limits ?? JobCommands.ResolveTrialLimits(database, project, null, parserPath)?.Limits;
             string intent;

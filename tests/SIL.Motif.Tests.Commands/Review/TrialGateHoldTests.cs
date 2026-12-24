@@ -185,6 +185,63 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ATrialWithNoBaselineAndNoRegisteredCorpusIsRefusedAndNamesTheStep()
+    {
+        var project = TextsOnlyProjectWithoutBaseline();
+        var version = MotifProductVersion.CurrentText;
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project, version, "drop", "drop"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(project, version, "drop",
+            CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
+        DraftRationale.Author(project, "drop", "drop", "Why drop is right.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, version, "drop"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+
+        var refused = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(project, version, finalized.Value!.ProposalId),
+            null, null, CancellationToken.None);
+
+        Assert.Equal(RefusalCodes.CorpusNoSource, refused.Refusal?.Code);
+        Assert.Contains("motif source add", refused.Refusal!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProposalThatOnlyRegistersASourceNeedsNoBaselineOrCorpus()
+    {
+        var project = TextsOnlyProjectWithoutBaseline();
+        var version = MotifProductVersion.CurrentText;
+        var staged = ProposalCommands.StageSourceAdd(
+            new SourceAddRequest(project, "STORIES", "Stories", Kind: "corpus", Path: "doc.txt"), TestActors.Person);
+        Assert.True(staged.Succeeded, staged.Refusal?.Message);
+        var draft = PendingChanges.Load(new PendingChangesRequest(project, version)).Value!.DraftId!;
+
+        var frozen = TrialAffectedFreeze.Freeze(new EnqueueTrialRequest(project, version, draft), null, null,
+            CancellationToken.None);
+
+        Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExplicitWordsOrAllWordsStayUnblockedWithNoBaselineAndNoCorpus(bool allWords)
+    {
+        var project = TextsOnlyProjectWithoutBaseline();
+        var version = MotifProductVersion.CurrentText;
+        Assert.True(ProposalCommands.New(new NewDraftRequest(project, version, "drop", "drop"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddDeleteLexemeForm(new AddDeleteLexemeFormRequest(project, version, "drop",
+            CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value), TestActors.Person).Succeeded);
+        DraftRationale.Author(project, "drop", "drop", "Why drop is right.");
+        var finalized = DraftRationale.Finalize(new FinalizeRequest(project, version, "drop"));
+        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+        var request = allWords
+            ? new EnqueueTrialRequest(project, version, finalized.Value!.ProposalId) { AllWords = true }
+            : new EnqueueTrialRequest(project, version, finalized.Value!.ProposalId) { Words = [SeededProject.FirstForm] };
+
+        var frozen = TrialAffectedFreeze.Freeze(request, null, null, CancellationToken.None);
+
+        Assert.True(frozen.Succeeded, frozen.Refusal?.Message);
+    }
+
+    [Fact]
     public void AProposalThatOnlyRegistersASourceNeedsNoCorpus()
     {
         var project = TextsOnlyProject(out var root);
@@ -482,6 +539,15 @@ public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
         var declared = JsonNode.Parse(stream)!["$defs"]![definition]!["properties"]!.AsObject();
         Assert.True(declared.ContainsKey(property), property);
         Assert.All(JsonNode.Parse(json)!.AsObject(), item => Assert.True(declared.ContainsKey(item.Key), item.Key));
+    }
+
+    // A project with analysed Texts, no Baseline and no Source.
+    private string TextsOnlyProjectWithoutBaseline()
+    {
+        using var cache = pristine.NewScratch();
+        SeededProject.SeedText(cache, pristine.Seed);
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+        return cache.ProjectId.Path;
     }
 
     // A project with analysed Texts, a current Baseline and no Source.
