@@ -25,7 +25,11 @@ public sealed class TrialBeforeReadTests : IDisposable
             MotifSchema.CurrentSchema, new Version(1, 0));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose()
+    {
+        _database.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
 
     [Fact]
     public void OnlyCoverageWordsAreReadAndAMissingAssessmentStillReachesTheRead()
