@@ -6,9 +6,12 @@ namespace SIL.Motif.Tests.Samples;
 
 internal static class SampleParserWorkPins
 {
+    // The parser the numbers below were measured on; a new pin fails here until they are measured again.
+    private const string MeasuredOn = "v0.50.0";
+
     internal static void ApplyBantu(JsonNode pinned)
     {
-        Assert.Equal("v0.49.0", PanGlossInterfaceVersions.SourceTag);
+        Assert.Equal(MeasuredOn, PanGlossInterfaceVersions.SourceTag);
         Set(pinned["fixed"]!, "work", 477, 288);
         Set(pinned["variants"]!["fixed"]!, "work", 477, 288);
         Set(pinned["variants"]!["duplicated-object-marker-slots"]!, "work", 30301, 29408);
@@ -17,7 +20,7 @@ internal static class SampleParserWorkPins
 
     internal static void ApplyTurkic(JsonNode pinned)
     {
-        Assert.Equal("v0.49.0", PanGlossInterfaceVersions.SourceTag);
+        Assert.Equal(MeasuredOn, PanGlossInterfaceVersions.SourceTag);
         Set(pinned["fixed"]!, "work", 3414, 775);
         Set(pinned["variants"]!["fixed"]!, "work", 3414, 775);
         Set(pinned["variants"]!["duplicated-active-noun-templates"]!, "work", 46734, 8815);
