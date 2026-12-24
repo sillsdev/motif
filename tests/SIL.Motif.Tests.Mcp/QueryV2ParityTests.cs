@@ -116,4 +116,17 @@ public sealed class QueryV2ParityTests : IDisposable
         await Assert.ThrowsAsync<ToolArgumentException>(() =>
             Mcp(new JsonObject { ["query"] = JsonNode.Parse(Document), ["from"] = "forms" }));
     }
+
+    [Fact]
+    public async Task WordsQuerySelectingReadingsWithoutAtWarnsOverMcp()
+    {
+        var words = Path.Combine(_root, "words.tsv");
+        File.WriteAllText(words, "kaon\t3\n");
+        var result = await Mcp(new JsonObject { ["from"] = "words", ["in"] = "file:" + words, ["select"] = "form,readings" });
+        Assert.Null(result.Refusal);
+        var warnings = result.Value!["warnings"]!.AsArray();
+        var warning = Assert.Single(warnings)!.GetValue<string>();
+        Assert.Contains("readings", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+    }
 }

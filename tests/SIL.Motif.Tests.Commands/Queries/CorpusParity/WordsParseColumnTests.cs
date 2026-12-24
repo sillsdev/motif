@@ -80,4 +80,128 @@ public sealed class WordsParseColumnTests
         Assert.Equal("parsed", rows.Single(row => (string?)row!["form"] == "solo")!["parseState"]!.GetValue<string>());
         Assert.Equal("failed", rows.Single(row => (string?)row!["form"] == "missing")!["parseState"]!.GetValue<string>());
     }
+
+    [Fact]
+    public void SelectingReadingsWithoutAtWarnsThatAGrammarStateIsNeeded()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,readings") with { At = null };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warnings = outcome.Value!["warnings"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray();
+        var warning = Assert.Single(warnings);
+        Assert.Contains("readings", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+        Assert.Contains("--at <proposalId>", warning, StringComparison.Ordinal);
+        Assert.All(outcome.Value["rows"]!.AsArray(), row => Assert.Null(row!["readings"]));
+    }
+
+    [Fact]
+    public void SelectingParseStateWithoutAtWarnsWhenTheSourceHasNoParseState()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,parse.state") with { At = null };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("parse.state", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectingReadingsAndParseStateWithoutAtEmitsOneWarningNamingBoth()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,readings,parse.state") with { At = null };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("readings", warning, StringComparison.Ordinal);
+        Assert.Contains("parse.state", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectingParseStateWithoutAtDoesNotWarnWhenTheSourceCarriesParseState()
+    {
+        using var fixture = new CorpusParityFixture();
+        var list = Path.Combine(fixture.Folder, "with-state.tsv");
+        File.WriteAllText(list, "form\ttokens\tparse.state\nsolo\t3\tparsed\n");
+        var request = Request(fixture, "form,parse.state") with { At = null, In = "file:" + list };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(outcome.Value!["warnings"]);
+    }
+
+    [Theory]
+    [InlineData("baseline")]
+    [InlineData("file")]
+    public void SelectingReadingsWithAtEmitsNoMissingAtWarning(string at)
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,readings") with { At = at == "file" ? "file:" + fixture.Grammar("now") : at };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default,
+            forms => fixture.Forms(forms with { At = null, GrammarPath = at == "file" ? QueryState.FilePathOf(forms.At) : fixture.Grammar("now") }));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(outcome.Value!["warnings"]);
+    }
+
+    [Fact]
+    public void SelectingOnlyFormWithoutAtEmitsNoWarning()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form") with { At = null };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Null(outcome.Value!["warnings"]);
+    }
+
+    [Fact]
+    public void SelectingShapeAndReadingsWithoutAtKeepsBothWarnings()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,shape,readings") with { At = null };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warnings = outcome.Value!["warnings"]!.AsArray().Select(item => item!.GetValue<string>()).ToArray();
+        Assert.Equal(2, warnings.Length);
+        Assert.Contains(warnings, warning => warning.Contains("single code points", StringComparison.Ordinal));
+        Assert.Contains(warnings, warning => warning.Contains("readings", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GroupingByParseStateWithoutAtWarnsWhenTheSourceHasNoParseState()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "") with { At = null, Group = "parse.state", Select = null };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("parse.state", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SortingByReadingsWithoutAtWarns()
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form") with { At = null, Sort = "readings:desc" };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("readings", warning, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WritingReadingsToOutWithoutAtWarnsInTheReceipt()
+    {
+        using var fixture = new CorpusParityFixture();
+        var outPath = Path.Combine(fixture.Folder, "out.tsv");
+        var request = Request(fixture, "form,readings") with { At = null, Out = outPath, Format = "tsv" };
+        var output = new SubjectOut(outPath, "tsv", Force: true, Limit: null);
+        var outcome = WordsSubject.Run(request, output, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var warning = Assert.Single(outcome.Value!["warnings"]!.AsArray())!.GetValue<string>();
+        Assert.Contains("readings", warning, StringComparison.Ordinal);
+        Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+    }
 }

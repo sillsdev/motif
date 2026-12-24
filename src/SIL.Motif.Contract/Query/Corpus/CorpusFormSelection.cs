@@ -41,6 +41,9 @@ public sealed class CorpusFormSelection : IReadOnlyList<CorpusFormRow>
     /// <summary>The sum of the matched types' token counts, without building rows.</summary>
     public long TokenSum() => _entries.Sum(entry => entry.Tokens);
 
+    /// <summary>Whether any matched entry carries a <c>parse.state</c> from the source word list.</summary>
+    public bool HasAnyParseState => _entries.Any(entry => entry.ParseState is not null);
+
     /// <summary>Each matched word's form and token count as a view over the entries; no row and no tuple list is built.</summary>
     public IReadOnlyList<(string Form, long Tokens)> FormsAndTokens => new TokenView(_entries);
 
