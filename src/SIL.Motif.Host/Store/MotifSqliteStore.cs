@@ -427,11 +427,15 @@ internal sealed class MotifSqliteStore : IDisposable
         return kept is null ? null : new(path, StoreUpgradeMessages.Format("StoreKeptElsewhere", descriptor.Name, file, kept));
     }
 
-    private static bool IsOwned(string path)
+    // An upgrade holds the owner lock and the use lease; an earlier build's held only the lease.
+    private static bool IsOwned(string path) =>
+        IsHeld(path + ".owner.lock", FileShare.None) || IsHeld(path + ".use.lock", FileShare.ReadWrite | FileShare.Delete);
+
+    private static bool IsHeld(string lockPath, FileShare share)
     {
         try
         {
-            using var probe = new FileStream(path + ".owner.lock", FileMode.Open, FileAccess.Read, FileShare.None);
+            using var probe = new FileStream(lockPath, FileMode.Open, FileAccess.Read, share);
             return false;
         }
         catch (IOException exception) { return IsOwnershipLockContention(exception); }
