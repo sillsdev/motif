@@ -683,6 +683,7 @@ internal sealed class TrialJobHandler
                             var measuredWords = DistinctWords(measured);
                             review.Add(partition.CaseKeys, measuredWords);
                         }
+                        sharedParses.Commit();
                         completedEarlier += freshWords;
                         parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));

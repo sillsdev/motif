@@ -1,3 +1,5 @@
+using System.Text;
+using System.Security.Cryptography;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -189,6 +191,7 @@ public sealed class PanGlossAssessor : IAssessor
                 shared?.Keep(evidence, wordsScope, parsed.Rows.Select(row => new SharedParses.Parsed(row, evidence)));
             try
             {
+                if (held.Count > 0) evidence = WithOwnWords(evidence, requestedWords);
                 var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
                 if (collectCorrectness || rows.Any(row => row.Morphology!.Analyses.Count > 0))
                 {
@@ -259,6 +262,24 @@ public sealed class PanGlossAssessor : IAssessor
             else if (directory is not null) DiscardBestEffort(publishedSource, directory);
             throw;
         }
+    }
+
+    // The words evidence names this list, not the batch: grammar coverage reads it as the Selection.
+    private BatchInvocationEvidence WithOwnWords(BatchInvocationEvidence evidence, IReadOnlyList<string> words)
+    {
+        var encoding = new UTF8Encoding(false);
+        var bytes = encoding.GetBytes(string.Concat(words.Select(word => word + Environment.NewLine)));
+        var path = evidence.WordsPath;
+        if (_retainArtifacts && path is not null)
+        {
+            path = Path.Combine(Path.GetDirectoryName(path)!, "words-" + evidence.InvocationId + ".txt");
+            File.WriteAllBytes(path, bytes);
+        }
+        return evidence with
+        {
+            WordsPath = path,
+            WordsSha256 = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+        };
     }
 
     private sealed record ParsedBatch(BatchInvocationEvidence Evidence, WordAnalysis[] Rows,

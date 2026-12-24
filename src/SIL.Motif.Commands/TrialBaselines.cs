@@ -244,7 +244,10 @@ public static class TrialBaselines
                     {
                         if (!keys.Contains(item.CaseKey) || !expansions.TryGetValue(item.CaseKey, out var form) ||
                             !byForm.TryGetValue(form, out var reading)) continue;
-                        var original = observed.GetValueOrDefault(item.CaseKey) ?? new(item.CaseKey, item.Word, "not-measured", null);
+                        // A word shared from an earlier list arrives before its expansion does.
+                        var original = observed.GetValueOrDefault(item.CaseKey) ??
+                            partialRows.LastOrDefault(row => row.CaseKey == item.CaseKey) ??
+                            new(item.CaseKey, item.Word, "not-measured", null);
                         observed[item.CaseKey] = original with { ExpandedForms = [reading] };
                     }
                 }
@@ -254,6 +257,7 @@ public static class TrialBaselines
                 , () =>
                 {
                     // Only this partition's failed attempt is dropped; earlier partitions' results and protected ids stay.
+                    sharedParses.Discard();
                     partialRows.RemoveRange(rowsBefore, partialRows.Count - rowsBefore);
                     dispatched.RemoveRange(dispatchedBefore, dispatched.Count - dispatchedBefore);
                 }, cancellationToken); }
@@ -280,6 +284,7 @@ public static class TrialBaselines
                 onBaselineUnavailable(before.Refusal!.Message);
                 return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(before.Refusal.Code)), expectedParserPath, admission);
             }
+            sharedParses.Commit();
             beforeSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds;
             allReused &= before.Value!.ReusedEvidence;
             if (before.Value!.ParseReuse is { } reuse)

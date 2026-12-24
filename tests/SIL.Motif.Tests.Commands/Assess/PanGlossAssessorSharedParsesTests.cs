@@ -55,6 +55,7 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
         var coverage = produced.Single(item => item.Kind == AssessmentKind.Coverage);
         var rows = Assert.IsType<AssessmentRaw.Batch>(coverage.Raw).Analysis.Words.ToArray();
         coverage.ArtifactLease?.Retain();
+        SharedParses.Current?.Commit();
         return (rows, coverage.Invocation!);
     }
 
@@ -70,7 +71,8 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
 
         var second = await RunAsync(123, "Balay", "dula", "kaon");
 
-        Assert.Equal(["Balay", "kaon"], BatchInvocationEvidence.ReadVerifiedWords(second.Evidence));
+        // Its words evidence names its whole list, as grammar coverage requires; only the new spellings were sent.
+        Assert.Equal(["Balay", "dula", "kaon", "balay"], BatchInvocationEvidence.ReadVerifiedWords(second.Evidence));
         Assert.Equal(Judged(alone.Rows), Judged(second.Rows));
         Assert.Equal(2, shared.SharedWords);
     }
@@ -89,6 +91,20 @@ public sealed class PanGlossAssessorSharedParsesTests : IDisposable
         Assert.Equal(["balay", "dula"], second.Rows.Select(row => row.Word));
         Assert.All(second.Rows, row => Assert.Null(row.LowercaseOf));
         Assert.All(second.Rows, row => Assert.Equal(WordOutcome.Analysed, row.Outcome));
+    }
+
+    [Fact]
+    public async Task AParseIsNotOfferedBeforeItsCallerCommitsIt()
+    {
+        using var shared = SharedParses.Begin();
+        var assessor = new PanGlossAssessor(_paths, _invoker, BatchInvocationEvidence.DigestFile, (_, _) => _casing);
+        var scope = new AssessmentScope.Words(["balay"], [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(700), 123);
+        (await assessor.ProduceAsync(scope, _candidate, CancellationToken.None))[0].ArtifactLease!.Dispose();
+
+        await RunAsync(123, "balay");
+
+        Assert.Equal(2, Batches);
+        Assert.Equal(0, shared.SharedWords);
     }
 
     [Fact]
