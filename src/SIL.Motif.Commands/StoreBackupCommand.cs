@@ -226,6 +226,9 @@ public static partial class StoreBackupCommand
             for (var n = 2; Directory.Exists(preRestore) || File.Exists(preRestore); n++)
                 preRestore = Path.Combine(backupsRoot, "pre-restore-" + Stamp(now) + "-" + n);
         }
+        // Beside a store that is in place, a new store is a stopped upgrade's: gone first, or an open could install it.
+        if (File.Exists(storePath)) MotifSqliteStore.DiscardRebuild(storePath);
+        Step("rebuilding-removed");
         Directory.CreateDirectory(preRestore);
         File.WriteAllText(Path.Combine(preRestore, IncompleteMarker), directory);
         progress.Directory = preRestore;
@@ -268,6 +271,8 @@ public static partial class StoreBackupCommand
             stagedStore.SwapIn();
             swapped.Add(stagedStore);
             Step("store-swapped");
+            // With no store before, the new one stayed until now, so that the project never read as having none.
+            MotifSqliteStore.DiscardRebuild(storePath);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

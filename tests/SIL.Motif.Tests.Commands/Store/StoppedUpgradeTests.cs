@@ -221,6 +221,111 @@ public sealed class StoppedUpgradeTests : IDisposable
         AssertEverything(expected);
     }
 
+    [Fact]
+    public async Task ARestoreAfterAStoppedUpgradeRemovesTheNewStoreSoNoLaterOpenInstallsIt()
+    {
+        var backup = BackupThenOlderStore();
+        await KillOpenAt("carried");
+        Assert.True(File.Exists(Pending));
+        using (StoreBackupCommand.StepHook.Set(reached =>
+                   { if (reached == "old-store-moved") throw new InvalidOperationException("killed"); }))
+            Assert.Throws<InvalidOperationException>(() =>
+                StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, backup)));
+
+        var opened = ProposalCommandsOpen();
+
+        Assert.False(File.Exists(Pending));
+        Assert.False(opened.Succeeded);
+        Assert.Contains("motif store restore '" + backup, opened.Refusal!.Message, StringComparison.Ordinal);
+        Assert.False(File.Exists(Store));
+    }
+
+    [Fact]
+    public async Task AKillBetweenRemovingTheNewStoreAndMovingTheOldOneLeavesTheOldStore()
+    {
+        var backup = BackupThenOlderStore();
+        var expected = UpgradedCounts();
+        await KillOpenAt("carried");
+        using (StoreBackupCommand.StepHook.Set(reached =>
+                   { if (reached == "rebuilding-removed") throw new InvalidOperationException("killed"); }))
+            Assert.Throws<InvalidOperationException>(() =>
+                StoreBackupCommand.Restore(new StoreRestoreRequest(FwData, backup)));
+        Assert.False(File.Exists(Pending));
+        Assert.True(File.Exists(Store));
+
+        Open();
+
+        AssertEverything(expected);
+    }
+
+    [Theory]
+    [InlineData("cut short")]
+    [InlineData("missing receipt, newer build")]
+    public async Task TheRestoreCommandTheRefusalPrintsWorksWhenTheNewStoreIsUnusable(string damage)
+    {
+        var expected = UpgradedCounts();
+        await KillOpenAt("old-moved");
+        if (damage == "cut short") File.WriteAllBytes(Pending, File.ReadAllBytes(Pending)[..8192]);
+        else
+        {
+            using var db = OlderStoreFixture.Open(Pending);
+            Execute(db, $"PRAGMA user_version = {MotifSchema.CurrentSchema - 1};");
+        }
+
+        var refused = ProposalCommandsOpen();
+        var printed = System.Text.RegularExpressions.Regex.Match(refused.Refusal!.Message, "motif store restore '([^']+)'");
+        Assert.True(printed.Success, refused.Refusal.Message);
+        var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "store", "restore",
+            printed.Groups[1].Value, "--project", FwData);
+        using var child = TestChildren.Start(start);
+        await Wait.Bound(child.Exited, "the printed restore to exit");
+
+        Assert.True(child.ExitCode == 0, await child.Output + await child.Error);
+        Assert.False(File.Exists(Pending));
+        Open();
+        AssertEverything(expected);
+    }
+
+    [Fact]
+    public void ARestoreKilledByABuildThatRecordedNoBackupNamesTheMovedStore()
+    {
+        var moved = Path.Combine(Backups, "pre-restore-20260101T000000000Z", "moved");
+        Directory.CreateDirectory(moved);
+        File.WriteAllText(Path.Combine(moved, "..", "restore-incomplete"), "");
+        File.Move(Store, Path.Combine(moved, "store.sqlite"));
+        File.WriteAllText(Path.Combine(moved, "store.sqlite.again-2"), "later");
+
+        var message = Backlog().Refusal!.Message;
+
+        Assert.DoesNotContain("restore ''", message, StringComparison.Ordinal);
+        Assert.Contains("store.sqlite.again-2' to '" + Store, message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEarlierBuildsSwapNamesTheNewestCopyOfTheHighestSchemaAndItsSidecars()
+    {
+        File.Move(Store, Store + ".schema91.bak");
+        File.Copy(Store + ".schema91.bak", Store + ".schema9.bak");
+        File.Copy(Store + ".schema91.bak", Store + ".schema91.bak2");
+        File.WriteAllText(Store + ".schema91.bak2-wal", "rows");
+        File.WriteAllText(Store + ".upgrading", "built by an earlier build");
+
+        var message = Backlog().Refusal!.Message;
+
+        Assert.Contains($"rename '{Store}.schema91.bak2' to '{Store}', '{Store}.schema91.bak2-wal' to '{Store}-wal'.",
+            message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailureAfterTheOldStoreMovedSaysTheNextOpenFinishes()
+    {
+        MotifStoreUpgradeFailedException failed;
+        using (MotifSqliteStore.StepHook.Set(reached => { if (reached == "old-removed") throw new IOException("in use"); }))
+            failed = Assert.Throws<MotifStoreUpgradeFailedException>(Open);
+
+        Assert.Equal(MotifStoreUpgradeFailedException.SwapStep, failed.Step);
+    }
+
     private async Task KillOpenAt(string step)
     {
         var start = CliProcess.Start(IsolatedRunner.Options(Path.Combine(_root, "wr")), "open", FwData, "--json");
@@ -243,6 +348,19 @@ public sealed class StoppedUpgradeTests : IDisposable
         Create(store, project);
         using var db = OlderStoreFixture.Open(store);
         Execute(db, "DELETE FROM BacklogLinks;");
+    }
+
+    // Only a current store can be backed up, so the older one is made again after the backup.
+    private string BackupThenOlderStore()
+    {
+        Open();
+        var backup = StoreBackupCommand.Backup(new StoreBackupRequest(FwData), Actor.Person("test"));
+        Assert.True(backup.Succeeded, backup.Refusal?.Message);
+        StoreFiles.Quiesce(Store);
+        StoreFiles.DeleteWithSidecars(Store);
+        Seed(Store, Project);
+        StoreFiles.Quiesce(Store);
+        return backup.Value!.BackupDirectory;
     }
 
     private void Open() => MotifDatabase.OpenOwned(Store, Project, MotifSchema.CurrentSchema, new Version(1, 0)).Dispose();

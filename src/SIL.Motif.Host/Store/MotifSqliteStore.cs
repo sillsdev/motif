@@ -321,7 +321,7 @@ internal sealed class MotifSqliteStore : IDisposable
                 if (!left.Upgradable) throw left;
                 // A crash after the old store was removed: the finished new store is the one to keep.
                 StoreFiles.DeleteWithSidecars(path);
-                File.Move(pending, path);
+                MoveIntoPlace(pending, path);
                 Step("recovered");
                 return null;
             }
@@ -357,13 +357,16 @@ internal sealed class MotifSqliteStore : IDisposable
                 Step("main-removed");
                 StoreFiles.DeleteOrphanSidecars(path);
                 Step("old-removed");
-                File.Move(pending, path);
+                MoveIntoPlace(pending, path);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SqliteException or InvalidDataException)
             {
                 StoreFiles.Quiesce(path);
                 if (File.Exists(path)) StoreFiles.DeleteWithSidecars(pending);
-                throw new MotifStoreUpgradeFailedException(path, MotifStoreUpgradeFailedException.BuildStep, schema, next, safety, exception);
+                // With the old store moved away, the next open finishes the swap.
+                var step = File.Exists(path)
+                    ? MotifStoreUpgradeFailedException.BuildStep : MotifStoreUpgradeFailedException.SwapStep;
+                throw new MotifStoreUpgradeFailedException(path, step, schema, next, safety, exception);
             }
             catch when (File.Exists(path))
             {
@@ -392,20 +395,51 @@ internal sealed class MotifSqliteStore : IDisposable
     public static bool Exists(string path, MotifSqliteStoreDescriptor descriptor)
     {
         var fullPath = MachineScope.FullPath(path);
-        if (HasContent(fullPath) || LeftElsewhere(fullPath, descriptor) is not { } left) return File.Exists(fullPath);
         if (HasContent(fullPath)) return true;
-        if (IsOwned(fullPath))
-            throw new MotifStoreLockException("Another Motif process is working on this database.",
-                new IOException("The store's owner lock is held."));
+        // A running upgrade renames the new store into place, so nothing may open that file while it holds its locks.
+        if (HasEvidence(fullPath, descriptor) && IsOwned(fullPath)) throw Busy();
+        if (LeftElsewhere(fullPath, descriptor) is not { } left) return File.Exists(fullPath);
+        if (HasContent(fullPath)) return true;
+        if (IsOwned(fullPath)) throw Busy();
         throw left;
+
+        static MotifStoreLockException Busy() => new("Another Motif process is working on this database.",
+            new IOException("The store's owner lock is held."));
+    }
+
+    private static bool HasEvidence(string path, MotifSqliteStoreDescriptor descriptor) =>
+        File.Exists(path + RebuildingSuffix) || File.Exists(path + EarlierRebuildingSuffix) ||
+        descriptor.KeptElsewhere?.Invoke(path) is not null;
+
+    /// <summary>Removes a new store an upgrade left behind, once another store has taken its place.</summary>
+    public static void DiscardRebuild(string path) =>
+        StoreFiles.DeleteWithSidecars(MachineScope.FullPath(path) + RebuildingSuffix);
+
+    // Retried for a few seconds: on Windows the rename fails with a reader's handle open.
+    private static void MoveIntoPlace(string pending, string path)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (true)
+        {
+            try
+            {
+                File.Move(pending, path);
+                return;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException &&
+                DateTime.UtcNow < deadline && !File.Exists(path))
+            {
+                using var pause = new ManualResetEventSlim();
+                pause.Wait(100);
+            }
+        }
     }
 
     /// <summary>Puts a finished rebuilt store in place when a crash left it beside a missing one; else does nothing.</summary>
     public static void FinishUnfinished(string path, MotifSqliteStoreDescriptor descriptor)
     {
         var fullPath = MachineScope.FullPath(path);
-        if (!HasContent(fullPath) && File.Exists(fullPath + RebuildingSuffix) &&
-            LeftElsewhere(fullPath, descriptor) is { Upgradable: true })
+        if (!HasContent(fullPath) && File.Exists(fullPath + RebuildingSuffix))
             PrepareRebuild(fullPath, descriptor, DefaultOwnershipPatience);
     }
 
@@ -422,9 +456,28 @@ internal sealed class MotifSqliteStore : IDisposable
                 ? new(path, StoreUpgradeMessages.Format("UnfinishedUpgrade", descriptor.Name, file)) { Upgradable = true }
                 : new(path, StoreUpgradeMessages.Format("IncompleteUpgrade", descriptor.Name, file, pending, kept ?? ""));
         if (File.Exists(path + EarlierRebuildingSuffix))
-            return new(path, StoreUpgradeMessages.Format("EarlierUpgrade", descriptor.Name, file,
-                Path.GetDirectoryName(path)!));
+            return new(path, EarlierUpgradeMessage(path, descriptor.Name));
         return kept is null ? null : new(path, StoreUpgradeMessages.Format("StoreKeptElsewhere", descriptor.Name, file, kept));
+    }
+
+    // The highest schema, then the newest copy of it, is the store the earlier build was upgrading.
+    private static string EarlierUpgradeMessage(string path, string name)
+    {
+        var file = Path.GetFileName(path);
+        var pattern = new System.Text.RegularExpressions.Regex(
+            "^" + System.Text.RegularExpressions.Regex.Escape(file) + @"\.schema([0-9]{1,9})\.bak([0-9]{0,9})\z");
+        var newest = Directory.EnumerateFiles(Path.GetDirectoryName(path)!)
+            .Select(candidate => (candidate, match: pattern.Match(Path.GetFileName(candidate))))
+            .Where(item => item.match.Success)
+            .OrderBy(item => int.Parse(item.match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture))
+            .ThenBy(item => item.match.Groups[2].Value.Length == 0 ? 1
+                : int.Parse(item.match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))
+            .Select(item => item.candidate).LastOrDefault();
+        if (newest is null)
+            return StoreUpgradeMessages.Format("EarlierUpgradeNoBackup", name, file, path + EarlierRebuildingSuffix);
+        var sidecars = string.Concat(new[] { "-wal", "-shm" }.Where(suffix => File.Exists(newest + suffix))
+            .Select(suffix => $", '{newest + suffix}' to '{path + suffix}'"));
+        return StoreUpgradeMessages.Format("EarlierUpgrade", name, file, newest, path, sidecars);
     }
 
     // An upgrade holds the owner lock and the use lease; an earlier build's held only the lease.
