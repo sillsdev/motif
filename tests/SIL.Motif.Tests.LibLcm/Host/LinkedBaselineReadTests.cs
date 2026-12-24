@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
@@ -136,6 +137,28 @@ public sealed class LinkedBaselineReadTests : IDisposable
         using (BaselineReadCache.Open(_fwData)) { }
 
         Assert.Equal(12, waits);
+    }
+
+    [Fact]
+    public void ASourceKeptFromABaselineIsItsFileAndOutlivesIt()
+    {
+        var digest = BatchInvocationEvidence.DigestSource(_fwData);
+
+        var kept = AssessmentSourceFolders.Publish(Path.Combine(_root, "assessment-sources"), _fwData);
+
+        Assert.Equal(IdentityOf(_fwData), IdentityOf(kept));
+        Directory.Delete(_published, recursive: true);
+        AssessmentSourceFolders.Verify(kept, digest);
+    }
+
+    [Fact]
+    public void ARefusedHardLinkRefusesTheKeptSourceAndLeavesNoFolder()
+    {
+        var store = Path.Combine(_root, "assessment-sources");
+
+        Assert.Throws<BaselineStagingException>(() => AssessmentSourceFolders.Publish(store, _fwData, (_, _) => 18));
+
+        Assert.Empty(Directory.GetFileSystemEntries(store));
     }
 
     private static (ulong, ulong, ulong) IdentityOf(string path)
