@@ -374,7 +374,7 @@ public static class ProjectCopyCommand
             .ToHashSet(StringComparer.Ordinal);
 
     private static IEnumerable<string> StoreNames(string storePath) =>
-        new[] { "", "-wal", "-shm", "-journal", ".owner.lock", ".use.lock" }.Select(suffix => storePath + suffix);
+        new[] { "", "-wal", "-shm", "-journal", ".owner.lock", ".use.lock", ".rebuilding", ".upgrading" }.Select(suffix => storePath + suffix);
 
     // Records the tag, choosing again when another copy took it first.
     private static string RegisterTag(string root, SIL.Motif.Contract.Projects.ProjectLocator copy, string? chosen, string destination)
@@ -489,7 +489,14 @@ public static class ProjectCopyCommand
     private static CommandOutcome<ProjectCopiedResponse>? RefuseSourceStore(
         SIL.Motif.Contract.Projects.ProjectLocator source, string storePath, string destinationFolder)
     {
-        if (!File.Exists(storePath))
+        var exists = false;
+        var stopped = ProjectStoreCommand.RunOperation<object>(source.FullFwDataPath, () =>
+        {
+            exists = MotifDatabase.Exists(storePath, source);
+            return CommandOutcome<object>.Success(new object());
+        });
+        if (!stopped.Succeeded) return CommandOutcome<ProjectCopiedResponse>.Refused(stopped.Refusal!);
+        if (!exists)
             return Refused(RefusalCodes.StoreBackupNoStore, FailureReason.NotFound,
                 $"There is no Motif store, '{Path.GetFileName(storePath)}', beside this project to copy. Copy without --with-store.",
                 ("projectPath", source.FullFwDataPath), (RefusalFactNames.StorePath, storePath));

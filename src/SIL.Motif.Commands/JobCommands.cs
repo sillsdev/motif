@@ -1295,7 +1295,7 @@ public static class JobCommands
             try
             {
                 var path = ProjectDatabaseCatalog.DatabasePathFor(locator);
-                if (!File.Exists(path)) continue;
+                if (!MotifDatabase.Exists(path, locator)) continue;
                 var found = new List<GlobalQueueEntry>();
                 Contention.RunStore(Contention.Budgets.StoreRetry, () =>
                 {

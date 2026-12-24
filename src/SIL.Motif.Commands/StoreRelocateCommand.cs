@@ -81,7 +81,9 @@ public static partial class StoreRelocateCommand
         var project = located.Value!;
 
         var storePath = ProjectDatabaseCatalog.DatabasePathFor(project);
-        if (!File.Exists(storePath))
+        if (ProjectStoreCommand.Unfinished<StoreRelocateResponse>(project, storePath, out var exists) is { } stopped)
+            return stopped;
+        if (!exists)
             return Refused(RefusalCodes.StoreRelocateNoStore, FailureReason.NotFound,
                 $"There is no Motif store, '{Path.GetFileName(storePath)}', beside this project to relocate.",
                 project.FullFwDataPath, storePath);

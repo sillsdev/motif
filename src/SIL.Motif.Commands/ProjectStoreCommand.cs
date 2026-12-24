@@ -143,7 +143,7 @@ public static class ProjectStoreCommand
         var path = ProjectDatabaseCatalog.DatabasePathFor(project);
         return RunOperation(fwDataPath, () =>
         {
-            if (!File.Exists(path)) return absent;
+            if (!MotifDatabase.Exists(path, project)) return absent;
             var database = MotifDatabase.OpenExistingReadOnly(path, project);
             var transferred = false;
             try
@@ -157,6 +157,24 @@ public static class ProjectStoreCommand
                 if (!transferred) database.Dispose();
             }
         });
+    }
+
+    /// <summary>
+    /// For a verb that may write and works on the store's files: finishes an upgrade left beside a missing store, and
+    /// returns the refusal for one that cannot be finished.
+    /// </summary>
+    internal static CommandOutcome<T>? Unfinished<T>(ProjectLocator project, string storePath, out bool exists)
+        where T : class?
+    {
+        var found = false;
+        var outcome = RunOperation<object>(project.FullFwDataPath, () =>
+        {
+            MotifDatabase.FinishUnfinishedUpgrade(storePath, project);
+            found = MotifDatabase.Exists(storePath, project);
+            return CommandOutcome<object>.Success(new object());
+        });
+        exists = found;
+        return outcome.Succeeded ? null : CommandOutcome<T>.Refused(outcome.Refusal!);
     }
 
     private static readonly object CurrentStoreAbsent = new();
@@ -233,7 +251,7 @@ public static class ProjectStoreCommand
         var path = ProjectDatabaseCatalog.DatabasePathFor(project);
         return RunOperation(fwDataPath, () =>
         {
-            if (!File.Exists(path)) return absent;
+            if (!MotifDatabase.Exists(path, project)) return absent;
             try
             {
                 return MotifDatabase.ReadExisting(path, project, (connection, transaction) => read(connection, transaction, project));
@@ -415,6 +433,11 @@ public static class ProjectStoreCommand
         catch (MotifStoreUpgradeFailedException exception)
         {
             return CommandOutcome<T>.Refused(UpgradeFailedRefusal(exception, fwDataPath));
+        }
+        catch (MotifStoreLockException exception)
+        {
+            return CommandOutcome<T>.Refused(new Refusal("project.busy", FailureReason.Busy, "The project store is in use.",
+                OperationFacts(fwDataPath, exception)));
         }
         catch (IOException exception)
         {

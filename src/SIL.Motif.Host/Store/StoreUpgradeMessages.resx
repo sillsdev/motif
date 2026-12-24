@@ -23,6 +23,12 @@
   <data name="MissingMetadata" xml:space="preserve"><value>The source store is missing its project identity.</value></data>
   <data name="UnsupportedSchema" xml:space="preserve"><value>The {0} at '{1}' is schema {2}, but this build requires exactly schema {3}. This store cannot be upgraded by this build. Restore a backup made before the change with `motif store restore &lt;backup-dir&gt; --project &lt;fwdata&gt;`.</value></data>
   <data name="OlderStore" xml:space="preserve"><value>The {0} at '{1}' is schema {2} and this Motif reads schema {3}, so it needs an upgrade before it can be read. Run `motif open &lt;fwdata&gt;` to upgrade it; the old store is kept.</value></data>
+  <data name="UnfinishedUpgrade" xml:space="preserve"><value>An upgrade of the {0} '{1}' stopped before it finished, so the store is not in place. Nothing is lost. Run `motif open &lt;fwdata&gt;` to finish it.</value></data>
+  <data name="IncompleteUpgrade" xml:space="preserve"><value>The {0} '{1}' is not in place, and the new store beside it at '{2}' is not complete, so Motif will not use it. {3}</value></data>
+  <data name="EarlierUpgrade" xml:space="preserve"><value>The {0} '{1}' is not in place: an earlier Motif stopped while upgrading it. Its files, '{1}.upgrading' and '{1}.schema*.bak', are in '{2}'. Keep them, and rename the '.bak' file to '{1}' to upgrade it again.</value></data>
+  <data name="StoreKeptElsewhere" xml:space="preserve"><value>The {0} '{1}' is not in place, but its data is kept. {2}</value></data>
+  <data name="MovedOldStore" xml:space="preserve"><value>The old store is kept in '{0}'. Run `motif open &lt;fwdata&gt;` once, then `motif store restore '{0}' --project &lt;fwdata&gt;`.</value></data>
+  <data name="StoppedRestore" xml:space="preserve"><value>A store restore stopped partway. The store that was in place is kept at '{0}'. Run `motif store restore '{1}' --project &lt;fwdata&gt;` again.</value></data>
   <data name="NoSpace" xml:space="preserve"><value>It needs {0} MB free on that disk and {1} MB is free.</value></data>
   <data name="UpgradeFailedSpace" xml:space="preserve"><value>Motif did not upgrade the project store '{0}' from schema {1} to {2}, and changed nothing. {3} Free some space, then run `motif open &lt;fwdata&gt;`.</value></data>
   <data name="UpgradeFailedNoBackup" xml:space="preserve"><value>Motif could not back up the project store '{0}' before upgrading it from schema {1} to {2}, so it did not upgrade it and changed nothing. {3}</value></data>

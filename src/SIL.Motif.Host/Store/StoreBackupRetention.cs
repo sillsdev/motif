@@ -65,7 +65,9 @@ public static class StoreBackupRetention
         var made = justMade is null ? null : MachineScope.FullPath(justMade);
         bool Protected(Candidate candidate) =>
             ReferenceEquals(candidate, newestVerified) ||
-            made is not null && string.Equals(candidate.Path, made, StringComparison.Ordinal);
+            made is not null && string.Equals(candidate.Path, made, StringComparison.Ordinal) ||
+            // A moved store with no receipt may be the only copy: its upgrade is not known to be complete.
+            !candidate.HasReceipt && !candidate.IsFile && File.Exists(System.IO.Path.Combine(candidate.Path, StoreBackups.StoreName));
 
         var removed = new List<string>();
         var count = counted.Count;

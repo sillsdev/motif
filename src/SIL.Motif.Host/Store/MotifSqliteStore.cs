@@ -82,6 +82,12 @@ internal sealed class MotifSqliteStoreDescriptor
     public Func<string, bool>? MoveAsideUnfinished { get; init; }
 
     /// <summary>
+    /// For a store that is not at its path: says where its data is when a stopped upgrade or restore left it elsewhere,
+    /// and what to run. Null when nothing was left.
+    /// </summary>
+    public Func<string, string?>? KeptElsewhere { get; init; }
+
+    /// <summary>
     /// When true, an existing store of an older schema is replaced by a fresh one that <see cref="CarryAfterRebuild"/>
     /// fills from the old one. A newer store is still refused.
     /// </summary>
@@ -176,6 +182,8 @@ internal sealed class MotifSqliteStore : IDisposable
             if (descriptor.RebuildOlder)
                 keptBackup = PrepareRebuild(fullPath, descriptor, ownershipPatience ?? DefaultOwnershipPatience);
             useLease = AcquireUseLease(fullPath, ownershipPatience ?? DefaultOwnershipPatience);
+            // Never create an empty store over data a stopped upgrade or restore left elsewhere.
+            if (!HasContent(fullPath) && LeftElsewhere(fullPath, descriptor) is { } unfinished) throw unfinished;
             // This orders first creation without excluding other readers.
             if (NeedsCreation(fullPath))
                 ownership = AcquireOwnership(fullPath, ownershipPatience ?? DefaultOwnershipPatience);
@@ -293,7 +301,8 @@ internal sealed class MotifSqliteStore : IDisposable
     private static StoreSafetyBackup? PrepareRebuild(string path, MotifSqliteStoreDescriptor descriptor, TimeSpan patience)
     {
         if (!NeedsRebuild(path, descriptor, out _) && !File.Exists(path + RebuildingSuffix) &&
-            descriptor.MoveAsideUnfinished?.Invoke(path) != true) return null;
+            descriptor.MoveAsideUnfinished?.Invoke(path) != true &&
+            (HasContent(path) || LeftElsewhere(path, descriptor) is null)) return null;
         using var ownership = AcquireOwnership(path, patience);
         var deadline = DateTime.UtcNow.Add(patience);
         FileStream lease;
@@ -305,12 +314,15 @@ internal sealed class MotifSqliteStore : IDisposable
         using (lease)
         {
             var pending = path + RebuildingSuffix;
-            if (!File.Exists(path) && File.Exists(pending) && IsFinished(pending, descriptor))
+            if (!HasContent(path) && LeftElsewhere(path, descriptor) is { } left)
             {
-                // A crash after the old store was removed: the finished new store is the one to keep.
-                StoreFiles.DeleteOrphanSidecars(path);
-                File.Move(pending, path);
+                // The old store's receipt is owed either way: a restore of it needs one.
                 descriptor.CompleteMoveAside?.Invoke(path);
+                if (!left.Upgradable) throw left;
+                // A crash after the old store was removed: the finished new store is the one to keep.
+                StoreFiles.DeleteWithSidecars(path);
+                File.Move(pending, path);
+                Step("recovered");
                 return null;
             }
             StoreFiles.DeleteWithSidecars(pending);
@@ -368,6 +380,63 @@ internal sealed class MotifSqliteStore : IDisposable
 
     private const string RebuildingSuffix = ".rebuilding";
 
+    // What an upgrade of an earlier build built beside the store; that build's swap could stop with no store in place.
+    private const string EarlierRebuildingSuffix = ".upgrading";
+
+    /// <summary>
+    /// The one question to ask before treating a store as absent. True when the file is there, false when this project
+    /// has no store, and a refusal when a stopped upgrade or restore left its data elsewhere.
+    /// </summary>
+    /// <exception cref="MotifStoreVersionException">The store is not at its path but its data is beside it.</exception>
+    /// <exception cref="MotifStoreLockException">Another Motif process is putting it in place now.</exception>
+    public static bool Exists(string path, MotifSqliteStoreDescriptor descriptor)
+    {
+        var fullPath = MachineScope.FullPath(path);
+        if (HasContent(fullPath) || LeftElsewhere(fullPath, descriptor) is not { } left) return File.Exists(fullPath);
+        if (HasContent(fullPath)) return true;
+        if (IsOwned(fullPath))
+            throw new MotifStoreLockException("Another Motif process is working on this database.",
+                new IOException("The store's owner lock is held."));
+        throw left;
+    }
+
+    /// <summary>Puts a finished rebuilt store in place when a crash left it beside a missing one; else does nothing.</summary>
+    public static void FinishUnfinished(string path, MotifSqliteStoreDescriptor descriptor)
+    {
+        var fullPath = MachineScope.FullPath(path);
+        if (!HasContent(fullPath) && File.Exists(fullPath + RebuildingSuffix) &&
+            LeftElsewhere(fullPath, descriptor) is { Upgradable: true })
+            PrepareRebuild(fullPath, descriptor, DefaultOwnershipPatience);
+    }
+
+    private static bool HasContent(string path) => new FileInfo(path) is { Exists: true, Length: > 0 };
+
+    // Upgradable says an open can finish it; otherwise a person has to act on what the message names.
+    private static MotifStoreVersionException? LeftElsewhere(string path, MotifSqliteStoreDescriptor descriptor)
+    {
+        var file = Path.GetFileName(path);
+        var pending = path + RebuildingSuffix;
+        var kept = descriptor.KeptElsewhere?.Invoke(path);
+        if (File.Exists(pending))
+            return IsFinished(pending, descriptor)
+                ? new(path, StoreUpgradeMessages.Format("UnfinishedUpgrade", descriptor.Name, file)) { Upgradable = true }
+                : new(path, StoreUpgradeMessages.Format("IncompleteUpgrade", descriptor.Name, file, pending, kept ?? ""));
+        if (File.Exists(path + EarlierRebuildingSuffix))
+            return new(path, StoreUpgradeMessages.Format("EarlierUpgrade", descriptor.Name, file,
+                Path.GetDirectoryName(path)!));
+        return kept is null ? null : new(path, StoreUpgradeMessages.Format("StoreKeptElsewhere", descriptor.Name, file, kept));
+    }
+
+    private static bool IsOwned(string path)
+    {
+        try
+        {
+            using var probe = new FileStream(path + ".owner.lock", FileMode.Open, FileAccess.Read, FileShare.None);
+            return false;
+        }
+        catch (IOException exception) { return IsOwnershipLockContention(exception); }
+    }
+
     // The old store is moved rather than copied, and the new one is built from part of it, so it is no larger.
     private static void RefuseWithoutRoom(string path, int schema, int next)
     {
@@ -410,6 +479,7 @@ internal sealed class MotifSqliteStore : IDisposable
             SetApplicationId(connection, descriptor.ApplicationId);
             descriptor.Create(connection, null);
             var carried = descriptor.CarryAfterRebuild?.Invoke(connection, backupStore);
+            Step("building");
             descriptor.ValidateSchema(connection, null);
             SetUserVersion(connection, null, descriptor.CurrentSchema);
             Execute(connection, "COMMIT;");
@@ -429,8 +499,12 @@ internal sealed class MotifSqliteStore : IDisposable
         try
         {
             using var connection = OpenReadOnly(pending);
-            return PragmaInt(connection, "user_version") == descriptor.CurrentSchema &&
-                PragmaInt(connection, "application_id") == descriptor.ApplicationId;
+            if (PragmaInt(connection, "user_version") != descriptor.CurrentSchema ||
+                PragmaInt(connection, "application_id") != descriptor.ApplicationId) return false;
+            // The header alone would pass a file cut short.
+            using var check = connection.CreateCommand();
+            check.CommandText = "PRAGMA quick_check(1);";
+            return check.ExecuteScalar() as string == "ok";
         }
         catch (SqliteException) { return false; }
     }
@@ -478,7 +552,7 @@ internal sealed class MotifSqliteStore : IDisposable
         return counts;
     }
 
-    private static void Step(string name) => StepHook.Value?.Invoke(name);
+    internal static void Step(string name) => StepHook.Value?.Invoke(name);
 
     // A held lock, a project mismatch and a too-old worker are their own refusals, not a failed upgrade.
     /// <summary>Marks an InvalidDataException that says the source itself is unusable, not that the upgrade failed.</summary>
