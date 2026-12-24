@@ -1,3 +1,4 @@
+using SIL.Motif.Host.Assess;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Review;
@@ -208,6 +209,8 @@ public static class TrialBaselines
         IReadOnlyList<ReviewParsePartition> partitions = PartitionsForTests.Value ?? (request.ReviewSnapshot is { } review
             ? ReviewInputPartitions.Create(review) : [new ReviewParsePartition(null, words ?? [], [])]);
         if (partitions.Count == 0) partitions = [new ReviewParsePartition(null, words ?? [], [])];
+        // Declared sets repeat the text's spellings; the parser is asked each once for the whole side.
+        using var sharedParses = SharedParses.Begin();
         var assessmentIds = new List<string>();
         var baselines = new List<ReviewBaselinePartition>();
         var partialRows = new List<TrialReviewObservation>();
@@ -241,7 +244,10 @@ public static class TrialBaselines
                     {
                         if (!keys.Contains(item.CaseKey) || !expansions.TryGetValue(item.CaseKey, out var form) ||
                             !byForm.TryGetValue(form, out var reading)) continue;
-                        var original = observed.GetValueOrDefault(item.CaseKey) ?? new(item.CaseKey, item.Word, "not-measured", null);
+                        // A word shared from an earlier list arrives before its expansion does.
+                        var original = observed.GetValueOrDefault(item.CaseKey) ??
+                            partialRows.LastOrDefault(row => row.CaseKey == item.CaseKey) ??
+                            new(item.CaseKey, item.Word, "not-measured", null);
                         observed[item.CaseKey] = original with { ExpandedForms = [reading] };
                     }
                 }
@@ -251,6 +257,7 @@ public static class TrialBaselines
                 , () =>
                 {
                     // Only this partition's failed attempt is dropped; earlier partitions' results and protected ids stay.
+                    sharedParses.Discard();
                     partialRows.RemoveRange(rowsBefore, partialRows.Count - rowsBefore);
                     dispatched.RemoveRange(dispatchedBefore, dispatched.Count - dispatchedBefore);
                 }, cancellationToken); }
@@ -277,6 +284,7 @@ public static class TrialBaselines
                 onBaselineUnavailable(before.Refusal!.Message);
                 return JobCommands.EnqueueTrialAdmitted(ReleasedRead(RetainBefore(before.Refusal.Code)), expectedParserPath, admission);
             }
+            sharedParses.Commit();
             beforeSeconds += System.Diagnostics.Stopwatch.GetElapsedTime(beforeStarted).TotalSeconds;
             allReused &= before.Value!.ReusedEvidence;
             if (before.Value!.ParseReuse is { } reuse)
@@ -289,6 +297,8 @@ public static class TrialBaselines
             assessmentIds.AddRange(before.Value!.AssessmentIds);
             baselines.Add(new(partition.WritingSystemId, [], before.Value.AssessmentIds, before.Value.ServedAssessmentIds));
         }
+        // An Assessment counts every spelling it did not reuse, including one an earlier list on this side parsed.
+        parsedWords -= Math.Min(parsedWords, sharedParses.SharedWords);
         return JobCommands.EnqueueTrialAdmitted(ReleasedRead(request with
         {
             BeforeParsePhase = new TrialPhase(TrialPhaseNames.ParseBefore, Math.Round(beforeSeconds, 3))

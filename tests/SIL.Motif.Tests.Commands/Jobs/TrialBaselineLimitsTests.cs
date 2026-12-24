@@ -6,6 +6,9 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
+using SIL.Motif.Host.PanGloss;
+using SIL.Motif.Host.Parser;
+using SIL.Motif.Worker.Assess;
 using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Timing;
@@ -362,6 +365,46 @@ public sealed class TrialBaselineLimitsTests : IClassFixture<TrialBaselineLimits
             holder?.Dispose();
             database?.Dispose();
         }
+    }
+
+    [Fact]
+    public void ARetriedBeforeSideParsesAgainBecauseTheFailedAttemptsFilesAreGone()
+    {
+        using var backoff = Contention.OverrideBackoff(Contention.Budgets.TrialBeforeAssessName,
+            TimeSpan.FromMilliseconds(10), TimeSpan.FromMilliseconds(10));
+        var candidate = Path.Combine(_managedRoot, "retried-candidate");
+        Directory.CreateDirectory(candidate);
+        File.WriteAllText(Path.Combine(candidate, "project.fwdata"), "fake grammar bytes");
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_managedRoot, "retried-parser"));
+        using var invoker = new PanGlossInvoker(parser,
+            new MachinePanGlossQueue(["Local\\MotifRetriedBefore-" + Guid.NewGuid().ToString("N")]));
+        var assessor = new PanGlossAssessor(new AssessmentRunStore(
+                WorkspaceOwnership.Bootstrap(Path.Combine(_managedRoot, "retried-worker"))), invoker,
+            BatchInvocationEvidence.DigestFile,
+            (_, _) => LowercasePass.For(new SIL.LCModel.Core.WritingSystems.CoreWritingSystemDefinition("ceb")));
+        var attempts = 0;
+        BatchInvocationEvidence? kept = null;
+
+        TrialWorkflow.Enqueue(WithReview(NewRequest("busy-after-parse")), _ =>
+        {
+            var produced = assessor.ProduceAsync(new AssessmentScope.Words(["balay"], [AssessmentKind.Coverage],
+                TimeSpan.FromMilliseconds(700), 123), candidate, CancellationToken.None).GetAwaiter().GetResult();
+            var lease = produced[0].ArtifactLease!;
+            if (++attempts == 1)
+            {
+                // What a refused record does with the attempt's run files.
+                lease.Dispose();
+                throw new Microsoft.Data.Sqlite.SqliteException("database is locked", 5);
+            }
+            lease.Retain();
+            kept = produced[0].Invocation;
+            return CommandOutcome<AssessCommandResponse>.Success(new AssessCommandResponse(null!, null!, ["before"], ""));
+        }, BaselineMode.BestEffort, _parser);
+
+        Assert.Equal(2, attempts);
+        Assert.Equal(2, FakeParser.Invocations(parser).Count(command => command == "batch"));
+        Assert.True(File.Exists(kept!.TsvPath), "the retried attempt stands on files that are gone");
+        Assert.True(File.Exists(kept.WordsPath));
     }
 
     [Fact]

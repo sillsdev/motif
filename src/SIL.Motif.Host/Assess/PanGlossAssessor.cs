@@ -1,3 +1,5 @@
+using System.Text;
+using System.Security.Cryptography;
 using SIL.Motif.Host;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
@@ -149,6 +151,146 @@ public sealed class PanGlossAssessor : IAssessor
             : null;
         var (parsedWords, lowercaseOrigin) = casing.Expand(requestedWords);
         requestedWords = parsedWords.ToArray();
+        var shared = SharedParses.Current;
+        var held = shared?.Find(requestedWords, _sourceDigest(sources[0]), wordsScope) ??
+            new Dictionary<string, SharedParses.Parsed>();
+        if (held.Count > 0)
+        {
+            onPartial?.Invoke(requestedWords.Where(held.ContainsKey).Select(word => held[word].Row.Morphology!).ToArray());
+            foreach (var group in held.Values.GroupBy(item => item.Evidence.ExecutableBytesSha256))
+                onDispatched?.Invoke(group.Select(item => item.Row.Word).ToArray(), group.Key);
+        }
+        var toParse = requestedWords.Where(word => !held.ContainsKey(word)).ToArray();
+        // An empty list still runs its own batch; only a list wholly answered earlier runs none.
+        var parsed = toParse.Length == 0 && held.Count > 0 ? null : await ParseAsync(wordsScope, toParse, sources[0], onProgress,
+            onAdmissionWait, importedSnapshot, onPartial, onDispatched, cancellationToken).ConfigureAwait(false);
+        var artifactLease = parsed?.ArtifactLease;
+        var publishedSource = parsed?.PublishedSource;
+        var directory = parsed?.Directory;
+        try
+        {
+            // With nothing left to parse, this list stands on the earlier batch under an invocation of its own.
+            var evidence = parsed?.Evidence ?? shared!.Evidence! with { InvocationId = Guid.NewGuid().ToString("N") };
+            var fresh = 0;
+            var rows = new WordAnalysis[requestedWords.Length];
+            for (var i = 0; i < rows.Length; i++)
+            {
+                var word = requestedWords[i];
+                var earlier = held.GetValueOrDefault(word);
+                var row = earlier?.Row ?? parsed!.Rows[fresh++];
+                rows[i] = row with { Index = i, LowercaseOf = lowercaseOrigin.GetValueOrDefault(word) };
+                // A word tried again keeps the record of it, which reuse reads to leave retried evidence alone.
+                if (earlier is { Row.WasRetried: true })
+                    evidence = evidence with
+                    {
+                        StoppedWordRetry = evidence.StoppedWordRetry ?? earlier.Evidence.StoppedWordRetry,
+                        SecondPassScreen = evidence.SecondPassScreen ?? earlier.Evidence.SecondPassScreen,
+                    };
+            }
+            if (parsed is not null)
+                shared?.Keep(evidence, wordsScope, parsed.Rows.Select(row => new SharedParses.Parsed(row, evidence)));
+            try
+            {
+                if (held.Count > 0) evidence = WithOwnWords(evidence, requestedWords);
+                var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
+                if (collectCorrectness || rows.Any(row => row.Morphology!.Analyses.Count > 0))
+                {
+                    using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath!, evidence.SourceBytesSha256);
+                    using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Copy);
+                    var signatures = new ReadingSignatureReader(cache);
+                    var expected = collectCorrectness
+                        ? ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(rows.Select(row => row.Word)))
+                        : null;
+                    if (expected is not null)
+                        evidence = evidence with { ApprovedExpectationsSha256 = ApprovedExpectationsDigest.Compute(expected) };
+                    for (var i = 0; i < rows.Length; i++)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var row = rows[i];
+                        var item = row.Morphology!;
+                        if (item.Analyses.Count > 0)
+                        {
+                            var signed = new ParseAnalysis[item.Analyses.Count];
+                            for (var a = 0; a < signed.Length; a++)
+                                signed[a] = signatures.CaptureVerified(item.Analyses[a]);
+                            item = item with { Analyses = signed };
+                        }
+                        rows[i] = row with
+                        {
+                            Morphology = item,
+                            Correctness = expected is null ? null : MorphologyCorrectness.Compare(item,
+                                expected.TryGetValue(row.Word, out var approved) ? approved : []),
+                        };
+                    }
+                    if (_sourceDigest(evidence.SourcePath!) != evidence.SourceBytesSha256)
+                        throw new InvalidDataException("The source changed while reading Assessment identity.");
+                }
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                throw new AssessorUnavailableException(AssessorName, exception.Message);
+            }
+            var analysis = new BatchAnalysis(rows, evidence.PerWordTimeoutMs, evidence.SourcePath!, evidence.GrammarWarningLines)
+            {
+                PerWordParserWorkLimit = evidence.PerWordParserWorkLimit,
+            };
+            var recorded = _retainArtifacts
+                ? evidence with { InputProfile = profile }
+                : evidence with
+                {
+                    InputProfile = profile,
+                    SourcePath = null,
+                    WordsPath = null,
+                    TsvPath = null,
+                    StandardErrorPath = null,
+                    AnalysesPath = null,
+                    AnalysesSha256 = null,
+                    ImportedSnapshotPath = null,
+                    ImportedSnapshotSha256 = null,
+                };
+            var results = new List<ProducedAssessment>();
+            if (wanted.Contains(AssessmentKind.Coverage))
+                results.Add(Produced(AssessmentKind.Coverage, new AssessmentRaw.Batch(analysis), recorded));
+            if (wanted.Contains(AssessmentKind.Correctness))
+                results.Add(Produced(AssessmentKind.Correctness, new AssessmentRaw.Batch(analysis), recorded));
+            cancellationToken.ThrowIfCancellationRequested();
+            return results.Select(result => result with { ArtifactLease = artifactLease }).ToArray();
+        }
+        catch
+        {
+            if (artifactLease is not null) artifactLease.Dispose();
+            else if (directory is not null) DiscardBestEffort(publishedSource, directory);
+            throw;
+        }
+    }
+
+    // The words evidence names this list, not the batch: grammar coverage reads it as the Selection.
+    private BatchInvocationEvidence WithOwnWords(BatchInvocationEvidence evidence, IReadOnlyList<string> words)
+    {
+        var encoding = new UTF8Encoding(false);
+        var bytes = encoding.GetBytes(string.Concat(words.Select(word => word + Environment.NewLine)));
+        var path = evidence.WordsPath;
+        if (_retainArtifacts && path is not null)
+        {
+            path = Path.Combine(Path.GetDirectoryName(path)!, "words-" + evidence.InvocationId + ".txt");
+            File.WriteAllBytes(path, bytes);
+        }
+        return evidence with
+        {
+            WordsPath = path,
+            WordsSha256 = "sha256:" + Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
+        };
+    }
+
+    private sealed record ParsedBatch(BatchInvocationEvidence Evidence, WordAnalysis[] Rows,
+        AssessmentArtifactLease? ArtifactLease, string? PublishedSource, string Directory);
+
+    // One batch over these words: its evidence, and one row for each with the parser's morphology.
+    private async Task<ParsedBatch> ParseAsync(AssessmentScope.Words wordsScope, string[] requestedWords, string source,
+        Action<TrialWordProgress>? onProgress, Action<bool>? onAdmissionWait, PanGlossImportedSnapshot? importedSnapshot,
+        Action<IReadOnlyList<SIL.Motif.Contract.Responses.ParseWordEvidence>>? onPartial,
+        Action<IReadOnlyList<string>, string?>? onDispatched, CancellationToken cancellationToken)
+    {
         var invocationId = Guid.NewGuid().ToString("N");
         var directory = _paths.DirectoryFor(invocationId);
         AssessmentArtifactLease? artifactLease = null;
@@ -159,7 +301,7 @@ public sealed class PanGlossAssessor : IAssessor
             while (!cacheLock.TryAcquire())
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
             var batch = new PanGlossRequest.Batch(
-                sources[0], requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
+                source, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
                 { CollectAnalyses = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = onProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot,
@@ -195,7 +337,7 @@ public sealed class PanGlossAssessor : IAssessor
             var matchingArtifacts = evidence.InvocationId == invocationId &&
                 (string.Equals(actualSource, expectedSource, comparison) ||
                  string.Equals(actualSource, Path.Combine(MachineScope.FullPath(directory), "source.fwdata"), comparison) ||
-                 batch.Discarded && string.Equals(actualSource, MachineScope.FullPath(sources[0]), comparison));
+                 batch.Discarded && string.Equals(actualSource, MachineScope.FullPath(source), comparison));
             if (!matchingArtifacts || evidence.PerWordParserWorkLimit != wordsScope.PerWordParserWorkLimit ||
                 evidence.PerWordTimeoutMs != (wordsScope.PerWordLimit is { } timeLimit
                     ? (int)timeLimit.TotalMilliseconds : null) ||
@@ -266,7 +408,6 @@ public sealed class PanGlossAssessor : IAssessor
             {
                 if (BatchInvocationEvidence.DigestFile(evidence.AnalysesPath) != evidence.AnalysesSha256)
                     throw new InvalidDataException("The retained morphology artifact changed.");
-                var anyAnalyses = false;
                 var rowIndex = 0;
                 foreach (var parsedItem in ParseMorphEvidence.ReadFile(evidence.AnalysesPath, requestedWords))
                 {
@@ -277,79 +418,20 @@ public sealed class PanGlossAssessor : IAssessor
                             ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
                     if (row.ElapsedMs != item.ElapsedMs || row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))
                         throw new InvalidDataException("TSV and morphology evidence describe different search outcomes.");
-                    var origin = lowercaseOrigin.GetValueOrDefault(row.Word);
                     var retry = retried?.RetriedIndices.Contains(row.Index) == true ? retried : null;
                     item = BatchInvocationEvidence.WithUnsupportedGrammar(item,
                         retry is not null ? retriedWarnings : unavailableWarnings);
-                    if (item.Analyses.Count > 0) anyAnalyses = true;
                     rows[rowIndex] = retry is null
-                        ? row with { Morphology = item, LowercaseOf = origin }
-                        : row with { Morphology = item, LowercaseOf = origin, WasRetried = true };
+                        ? row with { Morphology = item }
+                        : row with { Morphology = item, WasRetried = true };
                     rowIndex++;
-                }
-                var collectCorrectness = wanted.Contains(AssessmentKind.Correctness);
-                if (collectCorrectness || anyAnalyses)
-                {
-                    using var sourceScratch = AssessmentSourceScratch.Create(evidence.SourcePath!, evidence.SourceBytesSha256);
-                    using var cache = new FwDataProjectLoader().LoadScratchCache(sourceScratch.Copy);
-                    var signatures = new ReadingSignatureReader(cache);
-                    var expected = collectCorrectness
-                        ? ApprovedMorphologyReader.Read(cache, ApprovedMorphologyReader.FormsOf(rows.Select(row => row.Word)))
-                        : null;
-                    if (expected is not null)
-                        evidence = evidence with { ApprovedExpectationsSha256 = ApprovedExpectationsDigest.Compute(expected) };
-                    for (var i = 0; i < rows.Length; i++)
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        var row = rows[i];
-                        var item = row.Morphology!;
-                        if (item.Analyses.Count > 0)
-                        {
-                            var signed = new ParseAnalysis[item.Analyses.Count];
-                            for (var a = 0; a < signed.Length; a++)
-                                signed[a] = signatures.CaptureVerified(item.Analyses[a]);
-                            item = item with { Analyses = signed };
-                        }
-                        rows[i] = row with
-                        {
-                            Morphology = item,
-                            Correctness = expected is null ? null : MorphologyCorrectness.Compare(item,
-                                expected.TryGetValue(row.Word, out var approved) ? approved : []),
-                        };
-                    }
-                    if (_sourceDigest(evidence.SourcePath!) != evidence.SourceBytesSha256)
-                        throw new InvalidDataException("The source changed while reading Assessment identity.");
                 }
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 throw new AssessorUnavailableException(AssessorName, exception.Message);
             }
-            var analysis = new BatchAnalysis(rows, evidence.PerWordTimeoutMs, evidence.SourcePath!, evidence.GrammarWarningLines)
-            {
-                PerWordParserWorkLimit = evidence.PerWordParserWorkLimit,
-            };
-            var recorded = _retainArtifacts
-                ? evidence with { InputProfile = profile }
-                : evidence with
-                {
-                    InputProfile = profile,
-                    SourcePath = null,
-                    WordsPath = null,
-                    TsvPath = null,
-                    StandardErrorPath = null,
-                    AnalysesPath = null,
-                    AnalysesSha256 = null,
-                    ImportedSnapshotPath = null,
-                    ImportedSnapshotSha256 = null,
-                };
-            var results = new List<ProducedAssessment>();
-            if (wanted.Contains(AssessmentKind.Coverage))
-                results.Add(Produced(AssessmentKind.Coverage, new AssessmentRaw.Batch(analysis), recorded));
-            if (wanted.Contains(AssessmentKind.Correctness))
-                results.Add(Produced(AssessmentKind.Correctness, new AssessmentRaw.Batch(analysis), recorded));
-            cancellationToken.ThrowIfCancellationRequested();
-            return results.Select(result => result with { ArtifactLease = artifactLease }).ToArray();
+            return new ParsedBatch(evidence, rows, artifactLease, publishedSource, directory);
         }
         catch
         {

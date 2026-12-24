@@ -527,7 +527,8 @@ internal sealed class TrialJobHandler
         }
 
         // Parser rows, case variants included: the unit progress counts done words in.
-        progress.Total = candidate.Partitions.Sum(partition => partition.Scope.ParsedWords.Count);
+        progress.Total = candidate.Partitions.SelectMany(partition => partition.Scope.ParsedWords)
+            .Distinct(StringComparer.Ordinal).Count();
         var committed = false;
         long cleanupStarted = 0;
         var cleanupExcluded = 0.0;
@@ -617,7 +618,7 @@ internal sealed class TrialJobHandler
                 phases.Add(TrialPhaseNames.Parsimony, TrialPhaseLog.Since(parsimonyStarted));
             }
             var limitMs = candidate.Scope.PerWordLimit is { } limit ? (int?)limit.TotalMilliseconds : null;
-            var totalWords = candidate.Partitions.Sum(partition => partition.Scope.ParsedWords.Count);
+            var totalWords = progress.Total;
             var initialProgress = new TrialWordProgress(0, totalWords, null)
                 { PerWordLimitMs = limitMs };
             claim.PublishTrialProgress(initialProgress);
@@ -634,8 +635,11 @@ internal sealed class TrialJobHandler
                 var completedEarlier = 0;
                 try
                 {
+                    using var sharedParses = SharedParses.Begin();
+                    var parsedEarlier = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var partition in candidate.Partitions)
                     {
+                        var freshWords = partition.Scope.ParsedWords.Count(word => !parsedEarlier.Contains(word));
                         void WordProgress(TrialWordProgress wordProgress)
                         {
                             var completed = completedEarlier + wordProgress.Completed;
@@ -643,7 +647,7 @@ internal sealed class TrialJobHandler
                             Interlocked.Exchange(ref progress.Done, completed);
                             // The second pass reports no words, so a finished partition is the last sign of where the run is.
                             Volatile.Write(ref progress.PastFirstPass, input.Limits?.SecondPass is not null &&
-                                wordProgress.Completed >= partition.Scope.ParsedWords.Count);
+                                wordProgress.Completed >= freshWords);
                             claim.PublishTrialProgress(wordProgress with { Completed = completed, Total = totalWords, PerWordLimitMs = limitMs });
                         }
                         var produceStarted = Stopwatch.GetTimestamp();
@@ -679,7 +683,9 @@ internal sealed class TrialJobHandler
                             var measuredWords = DistinctWords(measured);
                             review.Add(partition.CaseKeys, measuredWords);
                         }
-                        completedEarlier += partition.Scope.ParsedWords.Count;
+                        sharedParses.Commit();
+                        completedEarlier += freshWords;
+                        parsedEarlier.UnionWith(partition.Scope.ParsedWords);
                         phases.Add(TrialPhaseNames.Report, TrialPhaseLog.Since(reportStarted));
                     }
                 }
