@@ -388,8 +388,10 @@ internal static class WordsSubject
                 var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
                 WordsAnswer.AddShape(reshaped, graphemes);
                 if (graphemes.Count == 0)
-                    reshaped["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
+                    AddWarning(reshaped, FormSegmentation.CodePointWarning(["the words"]));
             }
+            if (MissingAtWarning(request, selected, group, outcome.Value!) is { } missingAt)
+                AddWarning(reshaped, missingAt);
             if (declaredChanges is not null) reshaped["expectations"] = declaredChanges.Judge(ChangedRows(reshaped));
             var arranged = WordsAnswer.Arrange(reshaped, group, selected, request.Sort, request.Having, withParse);
             if (!arranged.Succeeded) return arranged;
@@ -457,6 +459,49 @@ internal static class WordsSubject
         if (value.Source is { } source) answer["baseline"] = source.DeepClone();
         if (value.IsStale is { } stale) answer["isStale"] = stale;
         return CommandOutcome<JsonObject>.Success(answer);
+    }
+
+    /// <summary>Appends a warning line to <paramref name="answer"/> without overwriting earlier warnings.</summary>
+    internal static void AddWarning(JsonObject answer, string warning)
+    {
+        if (answer["warnings"] is JsonArray existing) existing.Add(warning);
+        else answer["warnings"] = new JsonArray(warning);
+    }
+
+    /// <summary>Warns when parse columns are requested without <c>--at</c> (skipping <c>parse.state</c> when the source list already carries it).</summary>
+    internal static string? MissingAtWarning(SubjectQueryRequest request, string? selected, IReadOnlyList<string> group, CorpusFormsResponse response)
+    {
+        if (request.At is not null) return null;
+        var sort = request.Sort is null ? null : string.Join(',', SubjectEngine.SplitList(request.Sort)
+            .Select(item => item.Replace(":desc", "", StringComparison.Ordinal).Replace(":asc", "", StringComparison.Ordinal)));
+        var text = string.Join(',', new[] { selected, sort }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        var missing = new List<string>();
+        if (WordsAnswer.Names(text, CorpusFormsQuery.ReadingsColumn))
+            missing.Add(CorpusFormsQuery.ReadingsColumn);
+        var wantsParseState = WordsAnswer.Names(text, CorpusFormsQuery.ParseStateColumn) || group.Contains(CorpusFormsQuery.ParseStateColumn);
+        if (wantsParseState && !HasSourceParseState(response, group))
+            missing.Add(CorpusFormsQuery.ParseStateColumn);
+        if (WordsAnswer.Names(text, "twin.parse.state"))
+            missing.Add("twin.parse.state");
+        if (WordsAnswer.Names(text, "twin.readings"))
+            missing.Add("twin.readings");
+        if (missing.Count == 0) return null;
+        var verb = missing.Count == 1 ? "needs" : "need";
+        return $"{string.Join(", ", missing)} {verb} a grammar state: add --at baseline or --at <proposalId> (values are null without --at).";
+    }
+
+    private static bool HasSourceParseState(CorpusFormsResponse response, IReadOnlyList<string> group)
+    {
+        if (group.Count > 0)
+        {
+            var index = -1;
+            for (var i = 0; i < group.Count; i++)
+                if (group[i] == CorpusFormsQuery.ParseStateColumn) { index = i; break; }
+            return index >= 0 && (response.Groups?.Groups.Any(item => item.Values[index] != CorpusFormsQuery.NoValue) ?? false);
+        }
+        return response.Rows is CorpusFormSelection selection
+            ? selection.HasAnyParseState
+            : response.Rows.Any(row => row.ParseState is not null);
     }
 
     // True when a parse column is selected or sorted on.

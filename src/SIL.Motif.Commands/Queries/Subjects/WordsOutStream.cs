@@ -68,8 +68,10 @@ internal static class WordsOutStream
         {
             var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
             shapeIndex = FormShape.Index(graphemes);
-            if (graphemes.Count == 0) answer["warnings"] = new JsonArray(FormSegmentation.CodePointWarning(["the words"]));
+            if (graphemes.Count == 0) WordsSubject.AddWarning(answer, FormSegmentation.CodePointWarning(["the words"]));
         }
+        if (WordsSubject.MissingAtWarning(request, selected, group, outcome) is { } missingAt)
+            WordsSubject.AddWarning(answer, missingAt);
 
         if (outcome.WhatIfDraft is not null || outcome.Approved is not null)
         {

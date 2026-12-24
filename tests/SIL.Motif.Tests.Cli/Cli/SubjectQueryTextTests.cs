@@ -103,4 +103,32 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
         Assert.Contains("# warning: Read without tr.ldml.\n", text);
         Assert.DoesNotContain("Nothing to warn of.", text);
     }
+
+    [Fact]
+    public void WordsQueryWithoutAtPrintsMissingAtWarningInTextAndJson()
+    {
+        var folder = Directory.CreateTempSubdirectory("motif-words-at-warn");
+        try
+        {
+            var words = Path.Combine(folder.FullName, "words.tsv");
+            File.WriteAllText(words, "kaon\t3\n");
+            var flags = new Dictionary<string, string> { ["in"] = "file:" + words, ["select"] = "form,readings" };
+
+            var text = SubjectQueryCli.Run(["words"], flags, asJson: false, TestActors.Person)!;
+            Assert.Equal(0, text.ExitCode);
+            Assert.Contains("# warning: readings needs a grammar state", text.Output, StringComparison.Ordinal);
+            Assert.Contains("--at baseline", text.Output, StringComparison.Ordinal);
+
+            var json = SubjectQueryCli.Run(["words"], flags, asJson: true, TestActors.Person)!;
+            Assert.Equal(0, json.ExitCode);
+            var parsed = System.Text.Json.Nodes.JsonNode.Parse(json.Output)!.AsObject();
+            var warning = Assert.Single(parsed["warnings"]!.AsArray())!.GetValue<string>();
+            Assert.Contains("readings needs a grammar state", warning, StringComparison.Ordinal);
+            Assert.Contains("--at baseline", warning, StringComparison.Ordinal);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
 }
