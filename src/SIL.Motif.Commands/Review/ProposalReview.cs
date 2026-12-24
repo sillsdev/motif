@@ -263,7 +263,8 @@ public static class ProposalReview
         string? savedProjectNotice = null;
         var headwordOps = grammar.SelectMany(entry => opsByEntry[entry.Key])
             .Where(operation => operation.Target is { } target &&
-                (!byEntityId.TryGetValue(target, out var creator) || ReferenceEquals(creator, operation)))
+                (record.Status == ManifestStatus.Applied ||
+                    !byEntityId.TryGetValue(target, out var creator) || ReferenceEquals(creator, operation)))
             .ToArray();
         var headwords = headwordOps.Length == 0 ? new Dictionary<string, string>(StringComparer.Ordinal)
             : ReviewHeadwords.Of(saved, headwordOps, out savedProjectNotice);
