@@ -3032,7 +3032,30 @@ public sealed class TrialJobHandlerTests : IDisposable
         Assert.Empty(_assessments.ReadOwnDeltaWords(after.AssessmentId).RemovedWords);
     }
 
-    private string RecordBeforeSide(string assessmentId, params string[] words)
+    [Fact]
+    public void ABeforeSideFromTwoRunsStoresTheNewWordsOverTheRecordHoldingMostWords()
+    {
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "two earlier measurements");
+        SaveCommittedProposal(proposalId, proposalJson);
+        string[] words = ["motifa", "motifb", "motifc"];
+        var most = RecordBeforeSide("before-most", ["motifa", "motifc"], ProjectStanding.NotPresent);
+        var rest = RecordBeforeSide("before-rest", ["motifb"], ProjectStanding.NotPresent);
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var handler = BuildHandler(lanes, new FakeAssessor("pangloss", [AssessmentKind.Correctness],
+            rawForScope: (scope, _, _) => new AssessmentRaw.WordMeasurements(
+                scope.WordForms.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray())));
+
+        var finished = RunAndFinish(handler, CreateTrialJob(proposalJson, words, baselineAssessmentIds: [most, rest]));
+
+        Assert.Equal(JobStatus.Completed, finished.Status);
+        var after = _assessments.Get(Assert.Single(_assessments.ListByProposal(proposalId)).AssessmentId);
+        Assert.Equal(most, after.BaseAssessmentId);
+        Assert.Equal(["motifa", "motifc", "motifb"], after.Words!.Select(word => word.Word));
+        Assert.Equal(["motifb"], _assessments.ReadOwnDeltaWords(after.AssessmentId).ChangedWords);
+    }
+
+    private string RecordBeforeSide(string assessmentId, string[] words, string? projectStanding = null)
     {
         var scope = ScopeCodec.Write(new StoredScope.Trial(
             "assess", words, [AssessmentKind.Correctness], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000)));
@@ -3041,7 +3064,7 @@ public sealed class TrialJobHandlerTests : IDisposable
         _assessments.Record(ProposalCompareExports.NewTestAssessment(assessmentId, null,
             JsonSerializer.Serialize(_token, SIL.Motif.Contract.MotifJson.CreateOptions()), scope,
             SIL.Motif.Host.Corpus.Selection.Create("all", words), invocation,
-            words.Select(word => new AssessedWord(word, "no-analysis", [])).ToArray(),
+            words.Select(word => new AssessedWord(word, "no-analysis", []) { ProjectStanding = projectStanding }).ToArray(),
             kind: AssessmentKind.Correctness.ToStoredKind()));
         return assessmentId;
     }

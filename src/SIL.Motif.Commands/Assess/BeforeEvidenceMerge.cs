@@ -22,7 +22,10 @@ internal static class BeforeEvidenceMerge
         var first = parts[0];
         // A run over exactly the Trial's list is read as stored; any other run holds words the Trial never measured.
         var afterSelection = after.Selection.Words.ToHashSet(StringComparer.Ordinal);
-        if (parts.Count == 1 && afterSelection.SetEquals(first.Selection.Words)) return first;
+        if (parts.Count == 1 && afterSelection.SetEquals(first.Selection.Words) && SameMarks(first, after)) return first;
+        // Which form is another word's lowercase, and how often a word occurs, depend on the words asked for now.
+        var marks = (after.Words ?? []).GroupBy(word => word.Word, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var wanted = (after.Words ?? []).Select(word => word.Word).ToHashSet(StringComparer.Ordinal);
         var byWord = new Dictionary<string, (int Part, List<AssessedWord> Rows)>(StringComparer.Ordinal);
         for (var index = 0; index < parts.Count; index++)
@@ -37,10 +40,23 @@ internal static class BeforeEvidenceMerge
                 else if (held.Rows.Any(row => row.IsIncomplete) && !word.IsIncomplete) byWord[word.Word] = (index, [word]);
             }
         }
-        var rows = byWord.Values.SelectMany(entry => entry.Rows).ToArray();
+        var rows = byWord.Values.SelectMany(entry => entry.Rows)
+            .Select(row => row with
+            {
+                LowercaseOf = marks[row.Word].LowercaseOf,
+                OccurrenceCount = marks[row.Word].OccurrenceCount,
+            }).ToArray();
         return first.Details is AssessmentRecordDetails.Words details
             ? first with { Details = details with { Rows = rows } }
             : first;
+    }
+
+    private static bool SameMarks(AssessmentRecord before, AssessmentRecord after)
+    {
+        var marks = (after.Words ?? []).ToLookup(word => word.Word, word => (word.LowercaseOf, word.OccurrenceCount),
+            StringComparer.Ordinal);
+        return (before.Words ?? []).All(word => !marks.Contains(word.Word) ||
+            marks[word.Word].Contains((word.LowercaseOf, word.OccurrenceCount)));
     }
 
     /// <summary>

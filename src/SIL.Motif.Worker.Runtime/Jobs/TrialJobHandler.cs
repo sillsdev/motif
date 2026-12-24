@@ -727,9 +727,19 @@ internal sealed class TrialJobHandler
                             };
                         }
                         var matchingBases = baseHeaders.Where(h => string.Equals(h.Kind, updated.Kind, StringComparison.Ordinal)).ToArray();
+                        // A before side from several runs has one record holding most words; a base must hold no other word.
+                        var measured = updated.RequireWordMaterial().Rows.Select(row => row.Word).ToHashSet(StringComparer.Ordinal);
+                        var baseRecord = matchingBases.Length == 1 ? matchingBases[0]
+                            : matchingBases.Where(h => h.Selection.Words.All(measured.Contains))
+                                .MaxBy(h => h.Selection.Words.Count);
                         // An unparsed base word counts as unmeasured only without an Affected Set.
-                        return matchingBases.Length == 1
-                            ? updated with { BaseAssessmentId = matchingBases[0].AssessmentId, FullUnlessBaseCovered = input.Affected is null }
+                        return baseRecord is not null
+                            ? updated with
+                            {
+                                BaseAssessmentId = baseRecord.AssessmentId,
+                                FullUnlessBaseCovered = input.Affected is null,
+                                NewWordsMayReadLast = matchingBases.Length > 1,
+                            }
                             : updated;
                     }).ToArray();
                     records.AddRange(part);

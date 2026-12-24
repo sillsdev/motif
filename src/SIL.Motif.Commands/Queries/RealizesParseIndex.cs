@@ -856,10 +856,20 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
     }
 
     // The grammar's digest, and whether the parser read the whole of it; one that cannot say is taken for a part.
-    private (string Digest, bool Whole) DigestOf(string grammarPath, CancellationToken cancellationToken)
+    private (string Digest, bool Whole) DigestOf(string grammarPath, CancellationToken cancellationToken) =>
+        ReadGrammarDigest(executable, grammarPath, "realizes-digest", cancellationToken, ParseSettings());
+
+    /// <summary>The grammar's digest as <c>pangloss import --digest</c> prints it, and whether it read the whole grammar.</summary>
+    /// <param name="executable">The parser executable to run without a machine slot.</param>
+    /// <param name="grammarPath">The project or snapshot file whose grammar is digested.</param>
+    /// <param name="label">The parser invocation label.</param>
+    /// <param name="cancellationToken">Cancels the parser run.</param>
+    /// <param name="environmentSet">Optional environment overrides for the parser process.</param>
+    internal static (string Digest, bool Whole) ReadGrammarDigest(string executable, string grammarPath, string label,
+        CancellationToken cancellationToken, IReadOnlyDictionary<string, string>? environmentSet = null)
     {
-        var answered = Run(new PanGlossRequest.ImportDigest(grammarPath) { EnvironmentSet = ParseSettings() },
-            "realizes-digest", "grammar digest", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
+        var answered = Run(executable, new PanGlossRequest.ImportDigest(grammarPath) { EnvironmentSet = environmentSet },
+            label, "grammar digest", ParseRunLimits.SecondPassFallbackNet, cancellationToken);
         try
         {
             using var document = JsonDocument.Parse(answered.Output);
@@ -881,7 +891,11 @@ internal sealed class PanGlossIndexBuilder(string executable, ParseLimitsUsed li
 
     // Takes no machine slot, so a query does not wait behind a running Trial or Assess.
     private PanGlossOutcome.Completed Run(PanGlossRequest request, string label, string product, TimeSpan cap,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        Run(executable, request, label, product, cap, cancellationToken);
+
+    private static PanGlossOutcome.Completed Run(string executable, PanGlossRequest request, string label, string product,
+        TimeSpan cap, CancellationToken cancellationToken)
     {
         PanGlossOutcome outcome;
         try
