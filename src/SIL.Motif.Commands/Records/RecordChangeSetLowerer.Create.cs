@@ -234,6 +234,7 @@ public sealed partial class RecordChangeSetLowerer
                     consumed[msaIndex] = (ids.Msa!.Value, writtenByMsa!);
                     skeletonClasses[ids.Sense!.Value.ToGuid()] = "LexSense";
                     skeletonClasses[ids.Msa!.Value.ToGuid()] = msa.Class ?? "";
+                    _lists[(record, "senses")] = [ids.Sense!.Value.ToGuid()];
                     var entryCreate = created.First(operation => operation.Kind == LexDbEntriesOperationKinds.Create).OperationId;
                     var senseGuids = All("senses").Select(index => Changes[index].Subtree!.Guid).OfType<Guid>().ToHashSet();
                     foreach (var refIndex in complexRefs)

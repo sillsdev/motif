@@ -108,6 +108,15 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         return (schema, new ProjectRecordExporter(cache, schema));
     }
 
+    [Fact]
+    public void AFolderEntryWithThreeSensesAndTwoAnalysesReadsBackAsItsFile()
+    {
+        var seed = Seeded();
+        var entry = Write(seed, "a-senses.fw.md", seed.Main, edit: RecordCreateEntryTests.AddSensesAndAnalysis);
+
+        RoundTrips(seed, ("a-senses.fw.md", entry));
+    }
+
     private static RecordObject Ref(RecordDocument d) => (RecordObject)((RecordList)d.Data["entry-refs"]!).Items[0];
 
     private static RecordObject Sense(RecordDocument d) => (RecordObject)((RecordList)d.Data["senses"]!).Items[0];
@@ -172,6 +181,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         read.Document!.Base = null;
         read.Document.Data["head-word"] = null;
         read.Document.Data["homograph-number"] = null;
+        RecordCreateEntryTests.SortAnalyses(read.Document);
         // A link's label and path are computed display text; its guid is the link.
         return Regex.Replace(RecordFileWriter.Write(read.Document, schema.Schema), @"\[[^\]]*\]\([^{]*?\)(?=\{[^}]*guid=)", "[](/)");
     }
