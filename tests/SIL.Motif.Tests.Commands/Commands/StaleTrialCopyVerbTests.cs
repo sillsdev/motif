@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.DomainServices;
@@ -19,6 +20,7 @@ using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Baselines;
 using SIL.Motif.Host;
@@ -43,15 +45,432 @@ namespace SIL.Motif.Tests.Commands;
 /// Proposal is not read, a scratch build of the Proposal is, and the response says which.
 /// </summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : IDisposable
+public sealed class StaleTrialCopyVerbTests(
+    PristineProjectFixture pristine,
+    StaleTrialCopyVerbTests.SharedStaleTrialFixture shared)
+    : IClassFixture<StaleTrialCopyVerbTests.SharedStaleTrialFixture>, IDisposable
 {
+    public sealed class SharedStaleTrialFixture : IDisposable
+    {
+        private readonly string? _snapshotRoot;
+        private readonly string _plainWorkDir;
+        private readonly string _plainManagedRoot;
+        private readonly string _plainPreTrialWorkSnapshot;
+        private readonly string _plainPreTrialManagedSnapshot;
+        private readonly string _plainStaleWorkSnapshot;
+        private readonly string _plainStaleManagedSnapshot;
+        private string? _plainProjectPath;
+        private string? _plainProposalId;
+        private string? _plainStaleDecoy;
+        private RemoveOnDispose? _plainStaleScratch;
+        private bool _plainPreTrialBuilt;
+        private bool _plainStaleBuilt;
+        private bool _plainShowingStale;
+        private bool _plainDirty;
+
+        private readonly string _seededWorkDir;
+        private readonly string _seededManagedRoot;
+        private readonly string _seededStaleWorkSnapshot;
+        private readonly string _seededStaleManagedSnapshot;
+        private string? _seededProjectPath;
+        private string? _seededProposalId;
+        private string? _seededStaleDecoy;
+        private RemoveOnDispose? _seededStaleScratch;
+        private readonly Dictionary<string, string> _seededLexemeOf = [];
+        private bool _seededStaleBuilt;
+
+        public SharedStaleTrialFixture()
+        {
+            try
+            {
+                _snapshotRoot = MachineScope.UniqueScratch("motif-stale-trial-snapshots-");
+                _plainWorkDir = Path.Combine(_snapshotRoot, "plain-work");
+                _plainManagedRoot = Path.Combine(_snapshotRoot, "plain-managed");
+                _plainPreTrialWorkSnapshot = Path.Combine(_snapshotRoot, "plain-pre-work-snap");
+                _plainPreTrialManagedSnapshot = Path.Combine(_snapshotRoot, "plain-pre-managed-snap");
+                _plainStaleWorkSnapshot = Path.Combine(_snapshotRoot, "plain-stale-work-snap");
+                _plainStaleManagedSnapshot = Path.Combine(_snapshotRoot, "plain-stale-managed-snap");
+
+                _seededWorkDir = Path.Combine(_snapshotRoot, "seeded-work");
+                _seededManagedRoot = Path.Combine(_snapshotRoot, "seeded-managed");
+                _seededStaleWorkSnapshot = Path.Combine(_snapshotRoot, "seeded-stale-work-snap");
+                _seededStaleManagedSnapshot = Path.Combine(_snapshotRoot, "seeded-stale-managed-snap");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (string Path, string ProposalId, string DecoyPath) GetPlainStaleReadOnly(PristineProjectFixture pristine)
+        {
+            EnsurePlainStaleBuilt(pristine);
+            if (!_plainShowingStale || _plainDirty)
+            {
+                RestorePair(_plainStaleWorkSnapshot, _plainWorkDir, _plainProjectPath!,
+                    _plainStaleManagedSnapshot, _plainManagedRoot);
+                _plainShowingStale = true;
+                _plainDirty = false;
+            }
+            return (_plainProjectPath!, _plainProposalId!, _plainStaleDecoy!);
+        }
+
+        internal (string Path, string ProposalId) RestorePlainPreTrialMutable(PristineProjectFixture pristine)
+        {
+            EnsurePlainPreTrialBuilt(pristine);
+            RestorePair(_plainPreTrialWorkSnapshot, _plainWorkDir, _plainProjectPath!,
+                _plainPreTrialManagedSnapshot, _plainManagedRoot);
+            _plainShowingStale = false;
+            _plainDirty = true;
+            return (_plainProjectPath!, _plainProposalId!);
+        }
+
+        internal (string Path, string ProposalId, string DecoyPath, IReadOnlyDictionary<string, string> LexemeOf) GetSeededStaleReadOnly(
+            PristineProjectFixture pristine)
+        {
+            EnsureSeededStaleBuilt(pristine);
+            return (_seededProjectPath!, _seededProposalId!, _seededStaleDecoy!, _seededLexemeOf);
+        }
+
+        private void EnsurePlainPreTrialBuilt(PristineProjectFixture pristine)
+        {
+            if (_plainPreTrialBuilt) return;
+            try
+            {
+                var (projectPath, proposalId) = BuildPreTrialProject(pristine, _plainWorkDir, _plainManagedRoot, null);
+                SnapshotDirectoryAtomic(_plainWorkDir, projectPath, _plainPreTrialWorkSnapshot);
+                SnapshotDirectoryAtomic(_plainManagedRoot, null, _plainPreTrialManagedSnapshot);
+                _plainProjectPath = projectPath;
+                _plainProposalId = proposalId;
+                _plainPreTrialBuilt = true;
+                _plainShowingStale = false;
+                _plainDirty = false;
+            }
+            catch
+            {
+                QuiesceDatabasesUnder(_plainWorkDir);
+                QuiesceDatabasesUnder(_plainManagedRoot);
+                TryDeleteDirectory(_plainWorkDir);
+                TryDeleteDirectory(_plainManagedRoot);
+                TryDeleteDirectory(_plainPreTrialWorkSnapshot);
+                TryDeleteDirectory(_plainPreTrialManagedSnapshot);
+                _plainProjectPath = null;
+                _plainProposalId = null;
+                _plainPreTrialBuilt = false;
+                _plainShowingStale = false;
+                _plainDirty = false;
+                throw;
+            }
+        }
+
+        private void EnsurePlainStaleBuilt(PristineProjectFixture pristine)
+        {
+            if (_plainStaleBuilt) return;
+            EnsurePlainPreTrialBuilt(pristine);
+            try
+            {
+                if (_plainDirty)
+                    RestorePair(_plainPreTrialWorkSnapshot, _plainWorkDir, _plainProjectPath!,
+                        _plainPreTrialManagedSnapshot, _plainManagedRoot);
+                var (scratch, decoy) = AddFailedStaleTrial(_plainProjectPath!, _plainProposalId!, limits: null, createDecoy: true);
+                _plainStaleScratch = scratch;
+                _plainStaleDecoy = decoy;
+                SnapshotDirectoryAtomic(_plainWorkDir, _plainProjectPath!, _plainStaleWorkSnapshot);
+                SnapshotDirectoryAtomic(_plainManagedRoot, null, _plainStaleManagedSnapshot);
+                _plainStaleBuilt = true;
+                _plainShowingStale = true;
+                _plainDirty = false;
+            }
+            catch
+            {
+                _plainStaleScratch?.Dispose();
+                _plainStaleScratch = null;
+                _plainStaleDecoy = null;
+                TryDeleteDirectory(_plainStaleWorkSnapshot);
+                TryDeleteDirectory(_plainStaleManagedSnapshot);
+                _plainStaleBuilt = false;
+                _plainShowingStale = false;
+                _plainDirty = true;
+                throw;
+            }
+        }
+
+        private void EnsureSeededStaleBuilt(PristineProjectFixture pristine)
+        {
+            if (_seededStaleBuilt) return;
+            try
+            {
+                _seededLexemeOf.Clear();
+                var (projectPath, proposalId) = BuildPreTrialProject(pristine, _seededWorkDir, _seededManagedRoot, _seededLexemeOf);
+                var (scratch, decoy) = AddFailedStaleTrial(projectPath, proposalId, limits: null, createDecoy: true);
+                _seededStaleScratch = scratch;
+                _seededStaleDecoy = decoy;
+                SnapshotDirectoryAtomic(_seededWorkDir, projectPath, _seededStaleWorkSnapshot);
+                SnapshotDirectoryAtomic(_seededManagedRoot, null, _seededStaleManagedSnapshot);
+                _seededProjectPath = projectPath;
+                _seededProposalId = proposalId;
+                _seededStaleBuilt = true;
+            }
+            catch
+            {
+                _seededStaleScratch?.Dispose();
+                _seededStaleScratch = null;
+                _seededStaleDecoy = null;
+                _seededLexemeOf.Clear();
+                QuiesceDatabasesUnder(_seededWorkDir);
+                QuiesceDatabasesUnder(_seededManagedRoot);
+                TryDeleteDirectory(_seededWorkDir);
+                TryDeleteDirectory(_seededManagedRoot);
+                TryDeleteDirectory(_seededStaleWorkSnapshot);
+                TryDeleteDirectory(_seededStaleManagedSnapshot);
+                _seededProjectPath = null;
+                _seededProposalId = null;
+                _seededStaleBuilt = false;
+                throw;
+            }
+        }
+
+        private static (string ProjectPath, string ProposalId) BuildPreTrialProject(
+            PristineProjectFixture pristine, string workDir, string managedRoot, Dictionary<string, string>? lexemeOf)
+        {
+            var copied = pristine.CopyProjectFile();
+            var sourceDir = Path.GetDirectoryName(copied)!;
+            var fwDataName = Path.GetFileName(copied);
+            QuiesceDatabasesUnder(workDir);
+            QuiesceDatabasesUnder(managedRoot);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            if (Directory.Exists(managedRoot))
+                Directory.Delete(managedRoot, recursive: true);
+            CopyDirectory(sourceDir, workDir);
+            Directory.CreateDirectory(managedRoot);
+            var path = Path.Combine(workDir, fwDataName);
+            string ws;
+            using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+            {
+                ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+                if (lexemeOf is not null)
+                {
+                    var services = cache.ServiceLocator;
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        var noun = services.GetInstance<IPartOfSpeechFactory>().Create();
+                        cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(noun);
+                        noun.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Noun", cache.DefaultAnalWs));
+                        var nineClass = services.GetInstance<IMoInflClassFactory>().Create();
+                        noun.InflectionClassesOC.Add(nineClass);
+                        nineClass.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Class9", cache.DefaultAnalWs));
+                        // Two homograph stems: the same form, told apart only by entry.
+                        foreach (var gloss in new[] { "book", "ban" })
+                        {
+                            var entry = services.GetInstance<ILexEntryFactory>().Create();
+                            var lexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                            entry.LexemeFormOA = lexeme;
+                            lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
+                            lexeme.Form.set_String(cache.DefaultVernWs, "tabu");
+                            lexemeOf[gloss] = lexeme.Guid.ToString();
+                            var msa = services.GetInstance<IMoStemMsaFactory>().Create();
+                            entry.MorphoSyntaxAnalysesOC.Add(msa);
+                            msa.PartOfSpeechRA = noun;
+                            msa.InflectionClassRA = nineClass;
+                            var sense = services.GetInstance<ILexSenseFactory>().Create();
+                            entry.SensesOS.Add(sense);
+                            sense.MorphoSyntaxAnalysisRA = msa;
+                            sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(gloss, cache.DefaultAnalWs));
+                        }
+                    });
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+            }
+            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), managedRoot).Succeeded);
+            const string draft = "after-word";
+            Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word"), TestActors.Person).Succeeded);
+            var input = JsonSerializer.Serialize(new
+            {
+                title = "After", ws,
+                paragraphs = new[] { new { segments = new[] { new { text = Marker + ".", freeTranslation = "t", notes = Array.Empty<string>() } } } },
+            });
+            Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
+            Assert.True(DraftRationale.Write(path, Version, draft, "A text that adds a wordform.").Succeeded);
+            var finalized = DraftRationale.Finalize(new(path, Version, draft));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
+            return (path, finalized.Value!.ProposalId);
+        }
+
+        private static void RestorePair(string workSnap, string workDir, string projectPath, string managedSnap, string managedRoot)
+        {
+            var storePath = StorePathFor(projectPath);
+            var machineDbPath = MotifDataPaths.MachineDatabase(MachineScope.FullPath(managedRoot));
+            RestoreDirectory(workSnap, workDir, storePath);
+            RestoreDirectory(managedSnap, managedRoot, machineDbPath);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string? fwDataPath, string targetDir)
+        {
+            var extraDb = fwDataPath is null ? null : StorePathFor(fwDataPath);
+            CheckpointDatabasesUnder(sourceDir, extraDb);
+            var stagingDir = targetDir + ".staging";
+            QuiesceDatabasesUnder(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceDatabasesUnder(targetDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string extraDbPath)
+        {
+            var databases = CollectDatabasesUnder(workDir, extraDbPath);
+            QuiesceDatabasesUnder(workDir);
+            TryQuiesceStore(extraDbPath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var db in databases)
+                StoreFiles.DeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static HashSet<string> CollectDatabasesUnder(string root, string? extraDbPath = null)
+        {
+            var dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (extraDbPath is not null) dbs.Add(extraDbPath);
+            if (!Directory.Exists(root)) return dbs;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                    dbs.Add(db);
+            return dbs;
+        }
+
+        private static void CheckpointDatabasesUnder(string root, string? extraDbPath = null)
+        {
+            foreach (var db in CollectDatabasesUnder(root, extraDbPath))
+            {
+                if (!File.Exists(db)) continue;
+                if (Path.GetFileName(db).Equals("motif.db", StringComparison.OrdinalIgnoreCase))
+                {
+                    CheckpointMachineDatabase(db);
+                }
+                else
+                {
+                    StoreFiles.Quiesce(db);
+                    MotifDatabase.CheckpointHeldExclusively(db);
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string dbPath)
+        {
+            StoreFiles.Quiesce(dbPath);
+            var cs = new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = 30,
+            }.ToString();
+            using (var connection = new SqliteConnection(cs))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"The machine store WAL could not be checkpointed: {dbPath}");
+            }
+            StoreFiles.Quiesce(dbPath);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var dir in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, dir)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (ShouldSkipCopyFile(file)) continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target, overwrite: true);
+                File.SetLastWriteTimeUtc(target, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool ShouldSkipCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void TryQuiesceStore(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceDatabasesUnder(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            try
+            {
+                foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                    foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                        TryQuiesceStore(db);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            QuiesceDatabasesUnder(path);
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            _plainStaleScratch?.Dispose();
+            _seededStaleScratch?.Dispose();
+            if (_snapshotRoot is not null)
+                TryDeleteDirectory(_snapshotRoot);
+        }
+    }
+
     private const string Marker = "zyxqword";
     private const string Version = "0.1.0";
     private const string Word = "sagd";
     private readonly string _root = MachineScope.Scratch("SIL.Motif.StaleTrialCopyVerbTests", Guid.NewGuid().ToString("N"));
+    private readonly List<TestTempDirectory> _tempDirs = [];
 
     public void Dispose()
     {
+        foreach (var temp in _tempDirs)
+            temp.Dispose();
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -59,67 +478,50 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
 
     private readonly Dictionary<string, string> _lexemeOf = [];
 
+    private sealed class NoOpDisposable : IDisposable
+    {
+        public static readonly NoOpDisposable Instance = new();
+        public void Dispose() { }
+    }
+
     // A Proposal that adds a word, and a failed Trial of it whose copy lacks the word.
     private (string Path, string ProposalId, IDisposable Scratch, string DecoyPath) ProjectWithAStaleTrialCopy(TrialLimits? limits = null, bool seedLexicon = false)
     {
-        Directory.CreateDirectory(_root);
-        var path = pristine.CopyProjectFile();
-        string ws;
-        using (var cache = new FwDataProjectLoader().LoadScratchCopy(path))
+        if (seedLexicon)
         {
-            ws = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-            if (seedLexicon)
-            {
-                var services = cache.ServiceLocator;
-                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-                {
-                    var noun = services.GetInstance<IPartOfSpeechFactory>().Create();
-                    cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(noun);
-                    noun.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Noun", cache.DefaultAnalWs));
-                    var nineClass = services.GetInstance<IMoInflClassFactory>().Create();
-                    noun.InflectionClassesOC.Add(nineClass);
-                    nineClass.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("Class9", cache.DefaultAnalWs));
-                    // Two homograph stems: the same form, told apart only by entry.
-                    foreach (var gloss in new[] { "book", "ban" })
-                    {
-                        var entry = services.GetInstance<ILexEntryFactory>().Create();
-                        var lexeme = services.GetInstance<IMoStemAllomorphFactory>().Create();
-                        entry.LexemeFormOA = lexeme;
-                        lexeme.MorphTypeRA = services.GetInstance<IMoMorphTypeRepository>().GetObject(MoMorphTypeTags.kguidMorphStem);
-                        lexeme.Form.set_String(cache.DefaultVernWs, "tabu");
-                        _lexemeOf[gloss] = lexeme.Guid.ToString();
-                        var msa = services.GetInstance<IMoStemMsaFactory>().Create();
-                        entry.MorphoSyntaxAnalysesOC.Add(msa);
-                        msa.PartOfSpeechRA = noun;
-                        msa.InflectionClassRA = nineClass;
-                        var sense = services.GetInstance<ILexSenseFactory>().Create();
-                        entry.SensesOS.Add(sense);
-                        sense.MorphoSyntaxAnalysisRA = msa;
-                        sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString(gloss, cache.DefaultAnalWs));
-                    }
-                });
-                new FwDataProjectLoader().SavePrivate(cache);
-            }
+            var (seededPath, seededProposalId, seededDecoy, lexemeOf) = shared.GetSeededStaleReadOnly(pristine);
+            foreach (var (gloss, guid) in lexemeOf)
+                _lexemeOf[gloss] = guid;
+            return (seededPath, seededProposalId, NoOpDisposable.Instance, seededDecoy);
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
-        const string draft = "after-word";
-        Assert.True(ProposalCommands.New(new(path, Version, draft, "Adds a word"), TestActors.Person).Succeeded);
-        var input = JsonSerializer.Serialize(new
+        if (limits is null)
         {
-            title = "After", ws,
-            paragraphs = new[] { new { segments = new[] { new { text = Marker + ".", freeTranslation = "t", notes = Array.Empty<string>() } } } },
-        });
-        Assert.True(ProposalCommands.ComposeAuthorText(new(path, Version, draft, input), TestActors.Person).Succeeded);
-        Assert.True(DraftRationale.Write(path, Version, draft, "A text that adds a wordform.").Succeeded);
-        var finalized = DraftRationale.Finalize(new(path, Version, draft));
-        Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
-        var proposalId = finalized.Value!.ProposalId;
+            var (plainPath, plainProposalId, plainDecoy) = shared.GetPlainStaleReadOnly(pristine);
+            return (plainPath, plainProposalId, NoOpDisposable.Instance, plainDecoy);
+        }
+        var (path, proposalId) = shared.RestorePlainPreTrialMutable(pristine);
+        var (scratch, decoy) = AddFailedStaleTrial(path, proposalId, limits, createDecoy: true);
+        return (path, proposalId, scratch, decoy);
+    }
 
+    private (string Path, string ProposalId) MutablePlainProjectWithStaleRecord()
+    {
+        var (path, proposalId) = shared.RestorePlainPreTrialMutable(pristine);
+        var _ = AddFailedStaleTrial(path, proposalId, limits: null, createDecoy: false);
+        return (path, proposalId);
+    }
+
+    private static (RemoveOnDispose Scratch, string DecoyPath) AddFailedStaleTrial(
+        string path, string proposalId, TrialLimits? limits, bool createDecoy)
+    {
         var jobId = "stale-" + Guid.NewGuid().ToString("N");
         var scratch = new RemoveOnDispose(TrialScratchPath.ForJob(jobId));
         var decoy = Path.Combine(TrialScratchPath.ForJob(jobId), "copy.fwdata");
-        Directory.CreateDirectory(Path.GetDirectoryName(decoy)!);
-        File.Copy(path, decoy);
+        if (createDecoy)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(decoy)!);
+            File.Copy(path, decoy);
+        }
         var recorded = ProjectStoreCommand.Run<string>(path, Version, (database, project) =>
         {
             var record = new ProposalRepository(database).Get(CanonicalId.Parse(proposalId));
@@ -136,7 +538,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
             return CommandOutcome<string>.Success(job.JobId);
         });
         Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
-        return (path, proposalId, scratch, decoy);
+        return (scratch, decoy);
     }
 
     private sealed class RemoveOnDispose(string directory) : IDisposable
@@ -165,7 +567,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     }
 
     // Parses every word as one morph spelling the whole word and records the grammar it was asked to read.
-    private sealed class RecordingParse : IRealizesIndexBuilder
+    private sealed class RecordingParse(List<TestTempDirectory> tempDirs) : IRealizesIndexBuilder
     {
         public string Identity => "recording-parse-01";
 
@@ -174,7 +576,9 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         public string Build(string grammarPath, IReadOnlyList<string> words, Action<int, int>? progress, CancellationToken cancellationToken)
         {
             Grammars.Add(grammarPath);
-            var path = Path.Combine(Directory.CreateTempSubdirectory("recording-parse").FullName, "analyses.jsonl");
+            var temp = TestTempDirectory.Create("recording-parse-");
+            tempDirs.Add(temp);
+            var path = Path.Combine(temp.FullName, "analyses.jsonl");
             File.WriteAllLines(path, words.Select((word, index) =>
                 "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":" + index + ",\"word\":\"" + word + "\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false," +
                 "\"analyses\":[{\"morphs\":[{\"form\":\"573d0f58-2271-409c-ba66-dac1d356373a\",\"msa\":\"568c4482-a8ab-46c5-8434-beadf5fcd625\",\"inflType\":null,\"guessedString\":null}]," +
@@ -189,7 +593,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     {
         var (path, proposalId, scratch, decoy) = ProjectWithAStaleTrialCopy();
         using var _ = scratch;
-        var builder = new RecordingParse();
+        var builder = new RecordingParse(_tempDirs);
         var query = new QueryRecord(QuerySources.Forms, [], [], At: proposalId);
         var outcome = FormsQueryCommand.RunBuilt(new FormsQueryRequest(path, "test", query), TestActors.Person, null, null, builder,
             Path.Combine(_root, "parse-cache"));
@@ -257,6 +661,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
         var (path, proposalId, scratch, decoy) = ProjectWithAStaleTrialCopy();
         using var _ = scratch;
         var invoker = Recording();
+        Directory.CreateDirectory(_root);
         var batch = Path.Combine(_root, "batch.jsonl");
         File.WriteAllText(batch, "{\"id\":\"r1\",\"entry\":\"" + CanonicalId.FromGuid(Guid.NewGuid()).Value + "\"}\n");
 
@@ -427,8 +832,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     [Fact]
     public void ACompletedTrialThatIsCurrentIsReusedAndLabelledAsTheTrialCopy()
     {
-        var (path, proposalId, stale, _) = ProjectWithAStaleTrialCopy();
-        stale.Dispose();
+        var (path, proposalId) = MutablePlainProjectWithStaleRecord();
         var (jobId, copy, scratch) = CompletedTrial(path, proposalId, FakeParser.ExecutablePath);
         using var _ = scratch;
         var invoker = Recording();
@@ -445,8 +849,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     [Fact]
     public void ACompletedTrialWhoseOnlyReasonIsAParserChangeIsStillReused()
     {
-        var (path, proposalId, stale, _) = ProjectWithAStaleTrialCopy();
-        stale.Dispose();
+        var (path, proposalId) = MutablePlainProjectWithStaleRecord();
         var (jobId, _, scratch) = CompletedTrial(path, proposalId, OtherParser());
         using var _ = scratch;
 
@@ -461,8 +864,7 @@ public sealed class StaleTrialCopyVerbTests(PristineProjectFixture pristine) : I
     [Fact]
     public void ACompletedTrialWhosePrerequisiteWasRedraftedIsNotReusedEvenBesideAParserChange()
     {
-        var (path, proposalId, stale, _) = ProjectWithAStaleTrialCopy();
-        stale.Dispose();
+        var (path, proposalId) = MutablePlainProjectWithStaleRecord();
         var prerequisiteId = ProposalThatWillBeRedrafted(path);
         var frozen = new FrozenProposalRevision(prerequisiteId, "sha256:" + new string('f', 64), "{}", "sha256:" + new string('e', 64));
         var (jobId, copy, scratch) = CompletedTrial(path, proposalId, OtherParser(), frozen);
