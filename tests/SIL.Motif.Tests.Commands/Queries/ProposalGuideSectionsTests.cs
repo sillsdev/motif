@@ -348,4 +348,80 @@ public sealed class ProposalGuideSectionsTests(PristineProjectFixture pristine)
         Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: "p", Vs: "approved:x.jsonl", Affected: true), TestActors.Person).Succeeded);
         Assert.False(SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", Vs: "baseline"), TestActors.Person).Succeeded);
     }
+
+    [Fact]
+    public void CreatingASiblingRuleHitsASectionLinkingAnExistingRuleWithoutDoubleCounting()
+    {
+        var (_, cache) = Seeded();
+        using var owned = cache;
+        IPhRegularRule? rule = null;
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var phonData = cache.LangProject.PhonologicalDataOA;
+            rule = cache.ServiceLocator.GetInstance<IPhRegularRuleFactory>().Create();
+            phonData.PhonRulesOS.Add(rule);
+            rule.Name.set_String(cache.DefaultAnalWs, "existing rule");
+            var section = SeededGdrs.Records(cache).PossibilitiesOS
+                .First(item => item.Abbreviation.get_String(cache.DefaultAnalWs).Text == "GDR-1");
+            var para = cache.ServiceLocator.GetInstance<IStTxtParaFactory>().Create();
+            section.DiscussionOA.ParagraphsOS.Add(para);
+            var bldr = para.Contents.GetBldr();
+            bldr.Replace(0, 0, "see rule", null);
+            var link = new SIL.TextEditing.Markdown.MarkdownObject
+            {
+                Kind = SIL.TextEditing.Markdown.MarkdownObjectKind.InternalLink,
+                Guid = rule.Guid,
+                Url = SIL.Motif.Host.PanGloss.FieldWorksLinks.ForTarget("proj",
+                    new SIL.Motif.Host.PanGloss.FieldWorksLinkTarget("PhonologicalRuleEdit", rule.Guid)),
+            };
+            Assert.True(SIL.TextEditing.Markdown.DefaultObjectMapper.Instance.TryCreateObjData(link, out var objData, out _));
+            bldr.SetStrPropValue(0, 8, (int)SIL.LCModel.Core.KernelInterfaces.FwTextPropType.ktptObjData, objData);
+            para.Contents = bldr.GetString();
+        });
+        var index = GuideLinkIndex.Build(cache);
+        var phonDataId = cache.LangProject.PhonologicalDataOA.Guid;
+        var ops = new[]
+        {
+            Operation(target: phonDataId, created: Guid.NewGuid(), kind: SIL.Motif.Runner.Operations.PhPhonDataPhonRulesOperationKinds.Create),
+            Operation(target: phonDataId, created: Guid.NewGuid(), kind: SIL.Motif.Runner.Operations.PhPhonDataPhonRulesOperationKinds.Create),
+        };
+
+        var hit = Assert.Single(ProposalGuideSections.Compute(index, cache, ops));
+        Assert.Equal("GDR-1", hit.Number);
+        Assert.Equal("links-changed-object", hit.Reason);
+        Assert.Equal(2, hit.AddedCount);
+        Assert.Equal(0, hit.ChangedCount);
+        var summary = ProposalGuideSections.Summarize([hit], "P1");
+        Assert.Contains("GDR-1 (left as it is: 2 added)", summary.ToText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AffectedGuideSectionFormatsLeftAsItIsAndReaffirmedStates()
+    {
+        var id = Id(Guid.NewGuid());
+        var addedAndChanged = new GuideSectionsAffected(1, [new AffectedGuideSection(id, "GDR-2", "Rules", "links-changed-object", 3, 1)]);
+        Assert.Contains("GDR-2 (left as it is: 3 added, 1 changed)", addedAndChanged.ToText(), StringComparison.Ordinal);
+
+        var bare = new GuideSectionsAffected(1, [new AffectedGuideSection(id, "GDR-3", "Slots", "links-changed-object")]);
+        Assert.Contains("GDR-3 (left as it is)", bare.ToText(), StringComparison.Ordinal);
+
+        var reaffirmed = new GuideSectionsAffected(1, [new AffectedGuideSection(id, "GDR-4", "Classes", "reaffirmed")]);
+        Assert.Contains("GDR-4 (reaffirmed)", reaffirmed.ToText(), StringComparison.Ordinal);
+
+        var reasonColumn = ReadSubjects.Guide.Columns.Single(column => column.Name == "reason");
+        Assert.Contains("reaffirmed", reasonColumn.Values!);
+    }
+
+    [Fact]
+    public void AffectedQueryAcceptsReaffirmedInReasonWhereFilter()
+    {
+        var (project, cache) = Seeded(withBaseline: true);
+        cache.Dispose();
+        Assert.True(GdrEditCommands.Edit(new GdrEditRequest(project, "GDR-1", "body"), TestActors.Person).Succeeded);
+        var proposal = ProposalCommands.Show(new ShowProposalRequest(project, "test", PendingChanges.DraftName), TestActors.Person).Value!.ProposalId;
+
+        var filtered = SubjectQueryCommand.Run(new SubjectQueryRequest(project, "guide", At: proposal, Affected: true, Where: "reason is reaffirmed"), TestActors.Person);
+        Assert.True(filtered.Succeeded, filtered.Refusal?.Message);
+        Assert.Empty(filtered.Value!["rows"]!.AsArray());
+    }
 }

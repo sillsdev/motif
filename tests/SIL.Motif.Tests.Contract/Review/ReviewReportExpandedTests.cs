@@ -248,6 +248,8 @@ public sealed class ReviewReportExpandedTests
     {
         var report = CreateReport() with
         {
+            GuideSections = new SIL.Motif.Contract.Responses.GuideSectionsAffected(
+                1, [new SIL.Motif.Contract.Responses.AffectedGuideSection("s1", "GDR-1", "Rules", "links-changed-object", 3, 1)]),
             Reaffirmations = new SIL.Motif.Contract.Responses.GuideReaffirmations(
                 1, [new SIL.Motif.Contract.Responses.GuideReaffirmation("p1", "alice", "kept")]),
             Sample = "working-set",

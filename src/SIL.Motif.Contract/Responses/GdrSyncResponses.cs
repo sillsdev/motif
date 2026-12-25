@@ -78,6 +78,9 @@ public static class GdrSyncCodes
     /// <summary>The first top-level Guide part is not the sounds part. Advisory: it does not make the check out of sync.</summary>
     public const string SoundsPartNotFirst = "guide.sounds-part-not-first";
 
+    /// <summary>One or more applied Proposals changed objects a section describes (or added siblings of the same kind) after its last text change. Appending a decision record does not count as a text change. Advisory: it does not make the check out of sync.</summary>
+    public const string SectionStale = "guide.section-stale";
+
     /// <summary>A <c>motif-query</c> or <c>motif-show</c> block is malformed (a bad line, key, id or value).</summary>
     public const string QueryBlockInvalid = "guide.query-block-invalid";
 
@@ -308,7 +311,7 @@ public sealed record GdrWordingScan(int Scanned, int HitCount, IReadOnlyList<Gdr
 
 /// <summary>The sync check of the Grammar Guide against the grammar in the current Baseline.</summary>
 /// <param name="HasBaseline">Whether the project has a Baseline to check.</param>
-/// <param name="InSync">True when there is no finding other than the advisory-only findings (<see cref="GdrSyncCodes.FrameMissing"/>, <see cref="GdrSyncCodes.FrameSlotConflict"/>, <see cref="GdrSyncCodes.SoundRuleNoSource"/> and <see cref="GdrSyncCodes.SoundsPartNotFirst"/>); the Finalize warning and the loop's completion test read this.</param>
+/// <param name="InSync">True when there is no finding other than the advisory-only findings (<see cref="GdrSyncCodes.FrameMissing"/>, <see cref="GdrSyncCodes.FrameSlotConflict"/>, <see cref="GdrSyncCodes.SoundRuleNoSource"/>, <see cref="GdrSyncCodes.SoundsPartNotFirst"/> and <see cref="GdrSyncCodes.SectionStale"/>); the Finalize warning and the loop's completion test read this.</param>
 /// <param name="Coverage">Each kind that needs a section, with the counts.</param>
 /// <param name="Findings">The warnings.</param>
 /// <param name="Counts">What was read.</param>

@@ -162,7 +162,8 @@ public static class GdrSyncChecker
     /// <summary>Whether a finding code is advisory-only and does not mark the Guide out of sync.</summary>
     public static bool IsAdvisoryOnly(string code) =>
         code is GdrSyncCodes.FrameMissing or GdrSyncCodes.FrameSlotConflict
-            or GdrSyncCodes.SoundRuleNoSource or GdrSyncCodes.SoundsPartNotFirst;
+            or GdrSyncCodes.SoundRuleNoSource or GdrSyncCodes.SoundsPartNotFirst
+            or GdrSyncCodes.SectionStale;
 
     /// <summary>Checks the records of <paramref name="cache"/>.</summary>
     public static GdrCheckResponse Check(LcmCache cache, IGdrExampleEvidence evidence, IReadOnlyList<GdrLedgerLink> ledger)

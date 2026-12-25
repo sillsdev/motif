@@ -402,7 +402,7 @@
       "required": ["caseKey", "word", "side", "reasons", "details"],
       "additionalProperties": false
     },
-    "AffectedGuideSection": {"type": "object", "properties": {"id": {"type": "string"}, "number": {"type": "string"}, "title": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "number", "title", "reason"], "additionalProperties": false},
+    "AffectedGuideSection": {"type": "object", "properties": {"id": {"type": "string"}, "number": {"type": "string"}, "title": {"type": "string"}, "reason": {"type": "string"}, "addedCount": {"type": "integer", "minimum": 0}, "changedCount": {"type": "integer", "minimum": 0}}, "required": ["id", "number", "title", "reason"], "additionalProperties": false},
     "GuideSectionsAffected": {"type": "object", "properties": {"total": {"type": "integer", "minimum": 0}, "sections": {"type": "array", "items": {"$ref": "#/$defs/AffectedGuideSection"}}, "next": {"type": "string"}, "unavailable": {"type": "string"}, "guideState": {"type": "string"}}, "required": ["total", "sections", "guideState"], "additionalProperties": false},
     "GuideReaffirmation": {
       "type": "object",

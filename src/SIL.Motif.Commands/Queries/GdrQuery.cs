@@ -270,9 +270,10 @@ public static class GdrQuery
                     .Select(link => new GdrLedgerLink(link.HypothesisId, link.GdrId, link.GdrSection)).ToArray();
                 var checkedResponse = GdrSyncChecker.Check(reader.Cache, new GdrExampleEvidenceRepository(database), ledger);
                 var frame = GuideFrameCheck.Check(reader.Cache);
+                var stale = proposalId is null ? GdrStaleSectionAdvice.Findings(reader.Cache, database) : [];
                 checkedResponse = checkedResponse with
                 {
-                    Findings = [.. checkedResponse.Findings, .. frame.Findings],
+                    Findings = [.. checkedResponse.Findings, .. frame.Findings, .. stale],
                     Coverage = [.. checkedResponse.Coverage, .. frame.Coverage],
                 };
                 sources = GdrSyncChecker.ReadQueryBlocks(reader.Cache);
