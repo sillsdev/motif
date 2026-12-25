@@ -10,7 +10,11 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Canonicalization;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
+using SIL.Motif.Runner.AppliedLog;
+using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
@@ -21,47 +25,205 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class RecordChangeSetLowererTests : IDisposable
+public sealed class RecordChangeSetLowererTests
+    : IClassFixture<RecordChangeSetLowererTests.CacheTemplate>
 {
-    private readonly string _root = Directory.CreateTempSubdirectory("motif-record-lowerer-").FullName;
+    private readonly CacheTemplate _template;
     private readonly LcmCache _cache;
     private readonly ProjectRecordSchemaResult _schema;
     private readonly ProjectRecordExporter _exporter;
-    private ILexEntry _entry = null!;
-    private ILexSense _sense = null!, _second = null!;
-    private ICmPossibility _publication = null!;
+    private readonly ILexEntry _entry;
+    private readonly ILexSense _sense, _second;
+    private readonly ICmPossibility _publication;
 
-    public RecordChangeSetLowererTests()
+    public RecordChangeSetLowererTests(CacheTemplate template)
     {
-        _cache = NewLangProjFixture.CreateCache(_root);
-        AddCustomFields(_cache);
-        _schema = ProjectRecordSchema.Generate(_cache, ProjectRecordSchema.LexiconEntryOverlay);
-        _exporter = new ProjectRecordExporter(_cache, _schema);
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        _template = template;
+        (_cache, _schema, _exporter, _entry, _sense, _second, _publication) = template.Acquire();
+    }
+
+    public sealed class CacheTemplate : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-record-lowerer-template-");
+        private readonly string _snapshotDir;
+        private readonly string _workDir;
+        private readonly string _fwDataName;
+        private readonly Guid _entryId;
+        private readonly Guid _senseId;
+        private readonly Guid _secondSenseId;
+        private readonly Guid _publicationId;
+        private LcmCache? _cache;
+        private ProjectRecordSchemaResult _schema = null!;
+        private ProjectRecordExporter _exporter = null!;
+        private ILexEntry _entry = null!;
+        private ILexSense _sense = null!;
+        private ILexSense _second = null!;
+        private ICmPossibility _publication = null!;
+        private bool _dirty;
+        private bool _savedDirty;
+
+        public CacheTemplate()
         {
-            var services = _cache.ServiceLocator;
-            _entry = services.GetInstance<ILexEntryFactory>().Create();
-            var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
-            _entry.LexemeFormOA = form;
-            form.Form.set_String(_cache.DefaultVernWs, TsStringUtils.MakeString("zzword", _cache.DefaultVernWs));
-            _sense = services.GetInstance<ILexSenseFactory>().Create();
-            _entry.SensesOS.Add(_sense);
-            _sense.Gloss.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("zzgloss", _cache.DefaultAnalWs));
-            _sense.Definition.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("zzdef", _cache.DefaultAnalWs));
-            var sub = services.GetInstance<ILexSenseFactory>().Create();
-            _sense.SensesOS.Add(sub);
-            sub.Gloss.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("zzsub", _cache.DefaultAnalWs));
-            _second = services.GetInstance<ILexSenseFactory>().Create();
-            _entry.SensesOS.Add(_second);
-            _second.Gloss.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("zzother", _cache.DefaultAnalWs));
-            _publication = services.GetInstance<ICmPossibilityFactory>().Create();
-            _cache.LangProject.LexDbOA.PublicationTypesOA.PossibilitiesOS.Add(_publication);
-            _publication.Name.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("zzpub", _cache.DefaultAnalWs));
-            var held = services.GetInstance<ICmPossibilityFactory>().Create();
-            _cache.LangProject.LexDbOA.PublicationTypesOA.PossibilitiesOS.Add(held);
-            held.Name.set_String(_cache.DefaultAnalWs, TsStringUtils.MakeString("zzheld", _cache.DefaultAnalWs));
-            _entry.DoNotPublishInRC.Add(held);
-        });
+            _snapshotDir = Path.Combine(_root, "snapshot");
+            _workDir = Path.Combine(_root, "work");
+            var buildRoot = Path.Combine(_root, "build");
+            try
+            {
+                Directory.CreateDirectory(buildRoot);
+                string sourceDir;
+                using (var cache = NewLangProjFixture.CreateCache(buildRoot))
+                {
+                    AddCustomFields(cache);
+                    Guid entryId = default, senseId = default, secondSenseId = default, publicationId = default;
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        var services = cache.ServiceLocator;
+                        var entry = services.GetInstance<ILexEntryFactory>().Create();
+                        var form = services.GetInstance<IMoStemAllomorphFactory>().Create();
+                        entry.LexemeFormOA = form;
+                        form.Form.set_String(cache.DefaultVernWs, TsStringUtils.MakeString("zzword", cache.DefaultVernWs));
+                        var sense = services.GetInstance<ILexSenseFactory>().Create();
+                        entry.SensesOS.Add(sense);
+                        sense.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("zzgloss", cache.DefaultAnalWs));
+                        sense.Definition.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("zzdef", cache.DefaultAnalWs));
+                        var sub = services.GetInstance<ILexSenseFactory>().Create();
+                        sense.SensesOS.Add(sub);
+                        sub.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("zzsub", cache.DefaultAnalWs));
+                        var second = services.GetInstance<ILexSenseFactory>().Create();
+                        entry.SensesOS.Add(second);
+                        second.Gloss.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("zzother", cache.DefaultAnalWs));
+                        var publication = services.GetInstance<ICmPossibilityFactory>().Create();
+                        cache.LangProject.LexDbOA.PublicationTypesOA.PossibilitiesOS.Add(publication);
+                        publication.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("zzpub", cache.DefaultAnalWs));
+                        var held = services.GetInstance<ICmPossibilityFactory>().Create();
+                        cache.LangProject.LexDbOA.PublicationTypesOA.PossibilitiesOS.Add(held);
+                        held.Name.set_String(cache.DefaultAnalWs, TsStringUtils.MakeString("zzheld", cache.DefaultAnalWs));
+                        entry.DoNotPublishInRC.Add(held);
+
+                        entryId = entry.Guid;
+                        senseId = sense.Guid;
+                        secondSenseId = second.Guid;
+                        publicationId = publication.Guid;
+                    });
+                    _entryId = entryId;
+                    _senseId = senseId;
+                    _secondSenseId = secondSenseId;
+                    _publicationId = publicationId;
+                    new FwDataProjectLoader().SavePrivate(cache);
+                    _fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                    sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                }
+                SnapshotDirectoryAtomic(sourceDir, _snapshotDir);
+                TryDeleteDirectory(buildRoot);
+                RestoreAndOpen();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, ProjectRecordSchemaResult Schema, ProjectRecordExporter Exporter,
+            ILexEntry Entry, ILexSense Sense, ILexSense Second, ICmPossibility Publication) Acquire()
+        {
+            if (_cache is null || _dirty)
+                RestoreAndOpen();
+            return (_cache!, _schema, _exporter, _entry, _sense, _second, _publication);
+        }
+
+        internal void MarkDirty()
+        {
+            _dirty = true;
+            _savedDirty = true;
+        }
+
+        internal void EnsureSaved()
+        {
+            if (!_savedDirty || _cache is null) return;
+            new FwDataProjectLoader().SavePrivate(_cache);
+            _savedDirty = false;
+        }
+
+        private void RestoreAndOpen()
+        {
+            _cache?.Dispose();
+            _cache = null;
+            TryDeleteDirectory(_workDir);
+            CopyDirectory(_snapshotDir, _workDir);
+            var fwDataPath = Path.Combine(_workDir, _fwDataName);
+            _cache = new FwDataProjectLoader().LoadPrivateCache(fwDataPath);
+            _schema = ProjectRecordSchema.Generate(_cache, ProjectRecordSchema.LexiconEntryOverlay);
+            _exporter = new ProjectRecordExporter(_cache, _schema);
+            var objects = _cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+            _entry = (ILexEntry)objects.GetObject(_entryId);
+            _sense = (ILexSense)objects.GetObject(_senseId);
+            _second = (ILexSense)objects.GetObject(_secondSenseId);
+            _publication = (ICmPossibility)objects.GetObject(_publicationId);
+            _dirty = false;
+            _savedDirty = false;
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                TryDeleteDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            if (!Directory.Exists(path)) return;
+            try
+            {
+                foreach (var db in Directory.EnumerateFiles(path, "*.motif.db", SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(db); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            _cache?.Dispose();
+            _cache = null;
+            TryDeleteDirectory(_root);
+        }
+    }
+
+    private void DoWrite(Action action)
+    {
+        _template.MarkDirty();
+        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, action);
     }
 
     /// <summary>One custom field of each type FieldWorks can create, one it can only hold, and one the record schema omits.</summary>
@@ -89,12 +251,6 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        _cache.Dispose();
-        try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
-    }
-
     private ProjectRecordPlan PlanEdit(Action<RecordDocument> edit, WritableFields? writable = null)
     {
         var export = _exporter.Export(_entry.Guid);
@@ -115,11 +271,34 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         operations.Select(op => op.Kind[..op.Kind.IndexOf('/')]).Distinct().ToDictionary(group => group, _ => "1.0"),
         CanonicalId.FromGuid(new Guid("11111111-2222-3333-4444-555555555555")), null, operations);
 
+    private SIL.Motif.Model.DryRun.DryRun DryRunOf(Proposal proposal)
+    {
+        _template.EnsureSaved();
+        var fwDataPath = _cache.ProjectId.Path;
+        var scratchRoot = MachineScope.Scratch("SIL.Motif.Tests.Scratch", Guid.NewGuid().ToString("N"));
+        using var scratch = DryRunScratch.Adopt(
+            new ScratchCacheFactory().CreateFromFileCopy(fwDataPath, scratchRoot),
+            $"test file copy of {fwDataPath}",
+            onDisposed: () =>
+            {
+                try { Directory.Delete(scratchRoot, recursive: true); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            });
+        var appliedProposalIds = ProjectAppliedLog.ReadAll(_cache)
+            .Select(entry => entry.ProposalId)
+            .ToArray();
+        var plan = PrerequisiteExecutionPlan.Create(proposal, Array.Empty<Proposal>(), appliedProposalIds);
+        var dryRun = ProposalDryRunner.Run(scratch, plan, null);
+        TrialCandidateParity.Verify(_cache, scratch.PeekCache(), proposal, dryRun, scratchRoot);
+        return dryRun;
+    }
+
     private SIL.Motif.Model.DryRun.DryRun DryRun(RecordLowering lowering)
     {
         Assert.Empty(lowering.Refusals);
         Assert.NotEmpty(lowering.Operations);
-        return ScratchDryRun.Of(_cache, Proposal(lowering.Operations));
+        return DryRunOf(Proposal(lowering.Operations));
     }
 
     /// <summary>How the Runner declares the field: a custom one by its type.</summary>
@@ -257,7 +436,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     private ICmPossibility UnheldPublication()
     {
         var fresh = default(ICmPossibility)!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             fresh = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
             _cache.LangProject.LexDbOA.PublicationTypesOA.PossibilitiesOS.Add(fresh);
@@ -303,7 +482,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         Assert.Empty(Lower(removePlan).Refusals);
 
         // The project changes after the plan was made: the added member arrives, the removed one leaves.
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             _entry.DoNotPublishInRC.Clear();
             _entry.DoNotPublishInRC.Add(target);
@@ -587,7 +766,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
             return MakeByFactory(owner, binding, className);
         try
         {
-            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            DoWrite(() =>
             {
                 foreach (var operation in lowering.Operations)
                     OperationHandlerRegistry.Resolve(operation.Kind, "fixture").ApplyAndCaptureEffect(_cache, operation, []);
@@ -634,7 +813,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
                 continue;
             try
             {
-                NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => create.Method.Invoke(factory, arguments));
+                DoWrite(() => create.Method.Invoke(factory, arguments));
                 _factoryFailures.Add(className + ": named create ok " + string.Join(",", create.Parameters.Select(p => p.ParameterType.Name)));
                 return true;
             }
@@ -647,7 +826,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         {
             try
             {
-                NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+                DoWrite(() =>
                 {
                     var made = (ICmObject)create.Method.Invoke(factory, null)!;
                     var property = owner.GetType().GetProperty(binding.Field + "OS") ?? owner.GetType().GetProperty(binding.Field + "OC")
@@ -684,7 +863,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         if (binding.IsCustom && !OwningTypes.Contains(fieldType))
         {
             var publication = UnheldPublication().Hvo;
-            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            DoWrite(() =>
             {
                 if (IsVector(fieldType))
                     _cache.DomainDataByFlid.Replace(hvo, flid, 0, 0, [publication], 1);
@@ -712,7 +891,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
                 continue;
             }
             var memberHvo = repository.GetObject(member.Value).Hvo;
-            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            DoWrite(() =>
             {
                 if (IsVector(fieldType))
                     _cache.DomainDataByFlid.Replace(hvo, flid, 0, 0, [memberHvo], 1);
@@ -795,7 +974,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     private Guid NewPartOfSpeech()
     {
         var made = default(IPartOfSpeech)!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             made = _cache.ServiceLocator.GetInstance<IPartOfSpeechFactory>().Create();
             _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS.Add(made);
@@ -817,7 +996,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         var resolver = new RecordWritableFields(_schema);
         var lowerer = new RecordChangeSetLowerer(_schema, resolver);
         var executed = new Dictionary<string, bool> { ["reference set"] = false, ["move"] = false, ["class-property create"] = false };
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             for (var i = 0; i < 2; i++)
             {
@@ -856,14 +1035,14 @@ public sealed class RecordChangeSetLowererTests : IDisposable
                 allReasons.Add(lastReason[family]);
                 continue;
             }
-            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            DoWrite(() =>
             {
                 foreach (var process in _cache.ServiceLocator.GetInstance<IMoAffixProcessRepository>().AllInstances().ToList())
                     _cache.DomainDataByFlid.DeleteObj(process.Hvo);
             });
             try
             {
-                executed[family] = ScratchDryRun.Of(_cache, Proposal(lowering.Operations)).ExpectedEffects.Count > 0;
+                executed[family] = DryRunOf(Proposal(lowering.Operations)).ExpectedEffects.Count > 0;
                 if (!executed[family]) allReasons.Add($"{typeName}.{fieldName} {verb}: no effects from {string.Join(",", lowering.Operations.Select(o => o.Kind))}");
             }
             catch (Exception e)
@@ -935,7 +1114,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     [Fact]
     public void ClearingACustomFieldLowersToItsClearKind()
     {
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             var flid = _cache.MetaDataCacheAccessor.GetFieldId("LexEntry", "ZedInteger", true);
             _cache.DomainDataByFlid.SetInt(_entry.Hvo, flid, 5);
@@ -1018,7 +1197,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     public void AnOwnedStTextCustomFieldEditsLowerToOneParagraphsOperationAndApplyReadsBackWithUnchangedParagraphsKept()
     {
         var flid = _cache.MetaDataCacheAccessor.GetFieldId("LexEntry", "ZedText", true);
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             var text = (IStText)_cache.ServiceLocator.GetObject(_cache.DomainDataByFlid.MakeNewObject(StTextTags.kClassId, _entry.Hvo, flid, -2));
             foreach (var line in new[] { "zzfirst", "zzsecond" })
@@ -1061,6 +1240,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         var operation = Assert.Single(lowering.Operations);
         var flid = _cache.MetaDataCacheAccessor.GetFieldId("LexEntry", "ZedText", true);
 
+        _template.MarkDirty();
         using (var undo = new UndoableUnitOfWorkHelper(_cache.ActionHandlerAccessor, "test", "test"))
         {
             OperationHandlerRegistry.Resolve(operation.Kind, "test").ApplyAndCaptureEffect(_cache, operation, []);
@@ -1102,7 +1282,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         Assert.Empty(lowering.Operations);
     }
 
-    private void Execute(OperationEnvelope operation) => NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+    private void Execute(OperationEnvelope operation) => DoWrite(() =>
         OperationHandlerRegistry.Resolve(operation.Kind, "fixture").ApplyAndCaptureEffect(_cache, operation, []));
 
     [Fact]
@@ -1131,7 +1311,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     public void ClearingEveryCustomFieldShapeLowersToItsKindAndReadsBack()
     {
         var held = UnheldPublication();
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             var metadata = _cache.MetaDataCacheAccessor;
             var data = _cache.DomainDataByFlid;
@@ -1159,7 +1339,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     {
         var operation = new OperationEnvelope(CanonicalId.FromGuid(Guid.NewGuid()), kind,
             target: CanonicalId.FromGuid(target ?? _entry.Guid), after: JsonSerializer.SerializeToElement(after));
-        var refusal = Assert.ThrowsAny<ProposalRefusalException>(() => ScratchDryRun.Of(_cache, Proposal([operation])));
+        var refusal = Assert.ThrowsAny<ProposalRefusalException>(() => DryRunOf(Proposal([operation])));
         Assert.Equal(code, refusal.Code);
         Assert.Contains(code, RefusalCatalog.Specs.Keys);
     }
@@ -1167,6 +1347,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     [Fact]
     public void TheRunnerRefusesACustomFieldOperationThePlanCouldNotHaveSeenWithARegisteredCode()
     {
+        var partOfSpeech = CanonicalId.FromGuid(NewPartOfSpeech()).Value;
         RefusedWith(RefusalCodes.CustomFieldMissing, "customField/setInteger", new { field = "ZedGone", value = 1 });
         RefusedWith(RefusalCodes.CustomFieldNotCustom, "customField/setInteger", new { field = "HomographNumber", value = 1 });
         RefusedWith(RefusalCodes.CustomFieldWrongType, "customField/setInteger", new { field = "ZedString", value = 1 });
@@ -1174,11 +1355,11 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         RefusedWith(RefusalCodes.CustomFieldWrongClass, "customField/setReference",
             new { field = "ZedReference", @ref = CanonicalId.FromGuid(_entry.Guid).Value });
         RefusedWith(RefusalCodes.CustomFieldWrongList, "customField/setReference",
-            new { field = "ZedReference", @ref = CanonicalId.FromGuid(NewPartOfSpeech()).Value });
+            new { field = "ZedReference", @ref = partOfSpeech });
         RefusedWith(RefusalCodes.CustomFieldWrongClass, "customField/addReference",
             new { field = "ZedReferences", member = CanonicalId.FromGuid(_entry.Guid).Value });
         RefusedWith(RefusalCodes.CustomFieldWrongList, "customField/addReference",
-            new { field = "ZedReferences", member = CanonicalId.FromGuid(NewPartOfSpeech()).Value });
+            new { field = "ZedReferences", member = partOfSpeech });
         RefusedWith(RefusalCodes.CustomFieldWritingSystem, "customField/setString", new { field = "ZedString", ws = "zz-nope", text = "zz" });
         // The field's selector is analysis, so a vernacular tag is refused.
         RefusedWith(RefusalCodes.CustomFieldWritingSystem, "customField/setString",
@@ -1188,7 +1369,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     private ICmPossibility NewListItem(Func<ICmPossibilityList> list)
     {
         var made = default(ICmPossibility)!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             made = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
             list().PossibilitiesOS.Add(made);
@@ -1225,7 +1406,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         Assert.Contains(effects, e => e.Field == "lexical/lexSense/senseType" &&
             e.After.Values.Any(v => CanonicalId.Parse(v).ToGuid() == type.Guid));
 
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             _sense.StatusRA = status;
             _sense.SenseTypeRA = type;
@@ -1258,14 +1439,14 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     {
         var parent = NewListItem(SenseTypeList);
         var child = default(ICmPossibility)!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             child = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
             parent.SubPossibilitiesOS.Add(child);
         });
         var accepted = new OperationEnvelope(CanonicalId.FromGuid(Guid.NewGuid()), "lexical/lexSense/setSenseType",
             target: CanonicalId.FromGuid(_sense.Guid), after: JsonSerializer.SerializeToElement(new { @ref = CanonicalId.FromGuid(child.Guid).Value }));
-        Assert.NotEmpty(ScratchDryRun.Of(_cache, Proposal([accepted])).ExpectedEffects);
+        Assert.NotEmpty(DryRunOf(Proposal([accepted])).ExpectedEffects);
 
         Assert.Null(_cache.LangProject.StatusOA);
         RefusedWith(RefusalCodes.ReferenceWrongList, "lexical/lexSense/setStatus",
@@ -1288,7 +1469,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     private ICmPossibility NewSetItem(string field)
     {
         ICmPossibility made = null!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             var list = EnsureList(field);
             made = field switch
@@ -1303,7 +1484,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         return made;
     }
 
-    private void AttachToSense(string field, ICmPossibility item) => NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+    private void AttachToSense(string field, ICmPossibility item) => DoWrite(() =>
     {
         switch (field)
         {
@@ -1355,7 +1536,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     {
         NewSetItem(field);
         ICmPossibility elsewhere = null!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             var other = NewList();
             _cache.LangProject.ConfidenceLevelsOA ??= other;
@@ -1376,18 +1557,18 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     {
         var parent = NewSetItem("usage-types");
         ICmPossibility child = null!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             child = _cache.ServiceLocator.GetInstance<ICmPossibilityFactory>().Create();
             parent.SubPossibilitiesOS.Add(child);
         });
         var accepted = new OperationEnvelope(CanonicalId.FromGuid(Guid.NewGuid()), "lexical/lexSense/addRefUsageTypes",
             target: CanonicalId.FromGuid(_sense.Guid), after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(child.Guid).Value }));
-        Assert.NotEmpty(ScratchDryRun.Of(_cache, Proposal([accepted])).ExpectedEffects);
+        Assert.NotEmpty(DryRunOf(Proposal([accepted])).ExpectedEffects);
 
         var wrongClass = new OperationEnvelope(CanonicalId.FromGuid(Guid.NewGuid()), "lexical/lexSense/addRefSemanticDomains",
             target: CanonicalId.FromGuid(_sense.Guid), after: JsonSerializer.SerializeToElement(new { member = CanonicalId.FromGuid(parent.Guid).Value }));
-        var failure = Assert.ThrowsAny<ProposalRefusalException>(() => ScratchDryRun.Of(_cache, Proposal([wrongClass])));
+        var failure = Assert.ThrowsAny<ProposalRefusalException>(() => DryRunOf(Proposal([wrongClass])));
         Assert.Equal(RefusalCodes.ReferenceWrongClass, failure.Code);
     }
 
@@ -1401,9 +1582,9 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         var held = NewSetItem("usage-types");
         var absent = NewSetItem("usage-types");
         AttachToSense("usage-types", held);
-        var duplicate = ScratchDryRun.Of(_cache, Proposal([SenseSetOp("lexical/lexSense/addRefUsageTypes", held)]));
+        var duplicate = DryRunOf(Proposal([SenseSetOp("lexical/lexSense/addRefUsageTypes", held)]));
         Assert.All(duplicate.ExpectedEffects, e => Assert.Equal(e.Before.Values, e.After.Values));
-        var removeAbsent = ScratchDryRun.Of(_cache, Proposal([SenseSetOp("lexical/lexSense/removeRefUsageTypes", absent)]));
+        var removeAbsent = DryRunOf(Proposal([SenseSetOp("lexical/lexSense/removeRefUsageTypes", absent)]));
         Assert.All(removeAbsent.ExpectedEffects, e => Assert.Equal(e.Before.Values, e.After.Values));
     }
 
@@ -1411,18 +1592,18 @@ public sealed class RecordChangeSetLowererTests : IDisposable
     public void AnExampleSentencePublishInAddAndRemoveReadBackAndRefuseAnotherList()
     {
         ILexExampleSentence example = null!;
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        DoWrite(() =>
         {
             example = _cache.ServiceLocator.GetInstance<ILexExampleSentenceFactory>().Create();
             _sense.ExamplesOS.Add(example);
         });
         var publication = UnheldPublication();
-        var add = ScratchDryRun.Of(_cache, Proposal([SenseSetOp("lexical/lexExampleSentence/addRefDoNotPublishIn", publication, example)]));
+        var add = DryRunOf(Proposal([SenseSetOp("lexical/lexExampleSentence/addRefDoNotPublishIn", publication, example)]));
         var addEffect = Assert.Single(add.ExpectedEffects);
         Assert.Contains(addEffect.After.Values, v => CanonicalId.Parse(v).ToGuid() == publication.Guid);
 
-        NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () => example.DoNotPublishInRC.Add(publication));
-        var remove = ScratchDryRun.Of(_cache, Proposal([SenseSetOp("lexical/lexExampleSentence/removeRefDoNotPublishIn", publication, example)]));
+        DoWrite(() => example.DoNotPublishInRC.Add(publication));
+        var remove = DryRunOf(Proposal([SenseSetOp("lexical/lexExampleSentence/removeRefDoNotPublishIn", publication, example)]));
         var removeEffect = Assert.Single(remove.ExpectedEffects);
         Assert.Contains(removeEffect.Before.Values, v => CanonicalId.Parse(v).ToGuid() == publication.Guid);
         Assert.Empty(removeEffect.After.Values);
@@ -1449,7 +1630,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
             target: CanonicalId.FromGuid(target ?? _entry.Guid), after: JsonSerializer.SerializeToElement(after));
         try
         {
-            ScratchDryRun.Of(_cache, Proposal([operation]));
+            DryRunOf(Proposal([operation]));
             return "accepted";
         }
         catch (ProposalRefusalException refusal)
@@ -1517,7 +1698,7 @@ public sealed class RecordChangeSetLowererTests : IDisposable
         {
             var operation = new OperationEnvelope(CanonicalId.FromGuid(Guid.NewGuid()), kind,
                 target: CanonicalId.FromGuid(_entry.Guid), after: JsonSerializer.SerializeToElement(after));
-            var effects = ScratchDryRun.Of(_cache, Proposal([operation])).ExpectedEffects;
+            var effects = DryRunOf(Proposal([operation])).ExpectedEffects;
             Assert.NotEmpty(effects);
             Assert.All(effects, effect => Assert.Equal(effect.Before.Values, effect.After.Values));
         }
