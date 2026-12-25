@@ -4,16 +4,22 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
+using SIL.Motif.Commands;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Commands.Catalog;
+using SIL.Motif.Commands.Requests;
 using SIL.Motif.Contract.Gdr;
 using SIL.Motif.Contract.HumanJudgments;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Contract.Query.Subjects;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Projects;
+using SIL.Motif.Worker.Store;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -32,63 +38,89 @@ public sealed class ReadOutputBudgetTests(
 {
     public sealed class PreparedProjectFixture : IDisposable
     {
-        private readonly PristineProjectFixture _pristine = new();
-        internal readonly string Root = MachineScope.UniqueScratch("motif-read-budget-shared-");
+        private readonly TestTempDirectory _root = TestTempDirectory.Create("motif-read-budget-shared-");
+        internal readonly string Root;
         internal readonly string MachineRoot;
         internal readonly string ProjectPath;
 
-        public PreparedProjectFixture()
+        public PreparedProjectFixture(PristineProjectFixture pristine)
         {
-            Directory.CreateDirectory(Root);
-            MachineRoot = Path.Combine(Root, "machine");
-            using (var cache = _pristine.NewScratch())
+            try
             {
-                AddEntryHygieneFindings(cache);
-                new FwDataProjectLoader().SavePrivate(cache);
-                ProjectPath = cache.ProjectId.Path;
-            }
-
-            Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(ProjectPath), MachineRoot).Succeeded);
-            Assert.Equal(0, Run("grammar", "check", "--project", ProjectPath).ExitCode);
-            Assert.Equal(0, Run("new", "--project", ProjectPath, "--draft", "d").ExitCode);
-            var intents = Path.Combine(Root, "intents.json");
-            File.WriteAllText(intents, JsonSerializer.Serialize(new
-            {
-                intents = Enumerable.Range(0, DraftOperations).Select(i => new
+                Root = _root.FullName;
+                MachineRoot = _root.Combine("machine");
+                var projectDir = _root.Combine("project");
+                var copiedPath = pristine.CopyProjectFile();
+                var copiedDir = Path.GetDirectoryName(copiedPath)!;
+                try
                 {
-                    verb = "compose-author-phoneme",
-                    intent = new { name = "phoneme " + i, representations = new[] { "p" + i } },
-                }),
-            }));
-            var composed = Run("compose-batch", "--project", ProjectPath, "--draft", "d", "--intents", intents);
-            Assert.True(composed.ExitCode == 0, composed.Output + composed.Error);
-            for (var proposal = 0; proposal < 12; proposal++) FinalizedProposal(ProjectPath, "p" + proposal);
-            for (var i = 0; i < 12; i++)
-                Assert.Equal(0, Run("request", "create", "--project", ProjectPath, "--kind", "word", "--target", "w" + i,
-                    "--label", "a request label long enough to take space " + i).ExitCode);
+                    PristineProjectFixture.CopyFieldWorksProjectFiles(copiedDir, projectDir);
+                }
+                finally
+                {
+                    TryDeleteDirectory(copiedDir);
+                }
+                ProjectPath = Path.Combine(projectDir, Path.GetFileName(copiedPath));
+                using (var cache = new FwDataProjectLoader().LoadPrivateCache(ProjectPath))
+                {
+                    AddEntryHygieneFindings(cache);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(ProjectPath), MachineRoot).Succeeded);
+                Assert.Equal(0, Run("grammar", "check", "--project", ProjectPath).ExitCode);
+                var version = MotifProductVersion.CurrentText;
+                var draft = ProposalCommands.New(new NewDraftRequest(ProjectPath, version, "d", null), TestActors.Person);
+                Assert.True(draft.Succeeded, draft.Refusal?.Message);
+                var intents = JsonSerializer.Serialize(new
+                {
+                    intents = Enumerable.Range(0, DraftOperations).Select(i => new
+                    {
+                        verb = "compose-author-phoneme",
+                        intent = new { name = "phoneme " + i, representations = new[] { "p" + i } },
+                    }),
+                });
+                var composed = ProposalCommands.ComposeBatch(
+                    new ComposeBatchRequest(ProjectPath, version, "d", intents), TestActors.Person);
+                Assert.True(composed.Succeeded, composed.Refusal?.Message);
+                for (var proposal = 0; proposal < 12; proposal++) FinalizedProposal(ProjectPath, version, "p" + proposal);
+                for (var i = 0; i < 12; i++)
+                {
+                    var request = RequestCommands.Create(new CreateRequestRequest(
+                        ProjectPath, version, "word", "w" + i, "a request label long enough to take space " + i));
+                    Assert.True(request.Succeeded, request.Refusal?.Message);
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
-        private void FinalizedProposal(string path, string name)
+        private static void FinalizedProposal(string path, string version, string name)
         {
-            var created = Run("new", "--project", path, "--draft", name, "--label", "Proposal " + name + " with a label of ordinary length");
-            Assert.True(created.ExitCode == 0, created.Output + created.Error);
-            const string marker = "proposalId: ";
-            var id = created.Output[(created.Output.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..].Split('\n')[0].Trim();
-            var intents = Path.Combine(Root, name + ".json");
-            File.WriteAllText(intents, JsonSerializer.Serialize(new
+            var created = ProposalCommands.New(
+                new NewDraftRequest(path, version, name, "Proposal " + name + " with a label of ordinary length"),
+                TestActors.Person);
+            Assert.True(created.Succeeded, created.Refusal?.Message);
+            var intents = JsonSerializer.Serialize(new
             {
                 intents = Enumerable.Range(0, 3).Select(i => new
                 {
                     verb = "compose-author-phoneme",
                     intent = new { name = name + " phoneme " + i, representations = new[] { name + i } },
                 }),
-            }));
-            Assert.Equal(0, Run("compose-batch", "--project", path, "--draft", name, "--intents", intents).ExitCode);
-            var rationale = Run("proposal", "rationale", id, "--project", path, "--text", "A rationale for " + name);
-            Assert.True(rationale.ExitCode == 0, rationale.Output + rationale.Error);
-            DraftRationale.EnsureBlack(path, "1.0", name);
-            var finalized = Run("finalize", "--project", path, "--draft", name);
-            Assert.True(finalized.ExitCode == 0, finalized.Output + finalized.Error);
+            });
+            var composed = ProposalCommands.ComposeBatch(
+                new ComposeBatchRequest(path, version, name, intents), TestActors.Person);
+            Assert.True(composed.Succeeded, composed.Refusal?.Message);
+            var rationale = ProposalTexts.SetRationale(
+                new SetRationaleRequest(path, version, created.Value!.ProposalId, "A rationale for " + name));
+            Assert.True(rationale.Succeeded, rationale.Refusal?.Message);
+            DraftRationale.Black(path, name);
+            var finalized = ProposalCommands.Finalize(new FinalizeRequest(path, version, name));
+            Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
         }
 
         internal CliProcessResult Run(params string[] arguments) =>
@@ -96,10 +128,8 @@ public sealed class ReadOutputBudgetTests(
 
         public void Dispose()
         {
-            try { Directory.Delete(Root, true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            _pristine.Dispose();
+            QuiesceAllDatabases(_root.FullName, ProjectPath is null ? null : [StorePathFor(ProjectPath)]);
+            _root.Dispose();
         }
     }
     private const int Budget = ReadBudget.Bytes;
@@ -107,7 +137,9 @@ public sealed class ReadOutputBudgetTests(
     private const int StubStems = 12;
     private const int DraftOperations = 40;
 
-    private readonly string _root = MachineScope.UniqueScratch("motif-read-budget-");
+    private readonly TestTempDirectory _scratch = TestTempDirectory.Create("motif-read-budget-");
+    private readonly List<string> _extraProjects = [];
+    private string _root => _scratch.FullName;
 
     // Default-flag arguments per measured verb; {p} is the project, {in} an input file.
     private static readonly (string Verb, string Arguments)[] Measured =
@@ -189,9 +221,49 @@ public sealed class ReadOutputBudgetTests(
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        QuiesceAllDatabases(_root, _extraProjects.Select(StorePathFor));
+        _scratch.Dispose();
+    }
+
+    private static string StorePathFor(string fwDataPath)
+    {
+        var full = Path.GetFullPath(fwDataPath);
+        var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+        return ProjectDatabaseCatalog.DatabasePathFor(project);
+    }
+
+    private static void QuiesceAllDatabases(string root, IEnumerable<string>? knownStores = null)
+    {
+        if (knownStores is not null)
+        {
+            foreach (var store in knownStores)
+            {
+                try { StoreFiles.Quiesce(store); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+        if (!Directory.Exists(root)) return;
+        foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+        {
+            string[] paths;
+            try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var databasePath in paths)
+            {
+                try { StoreFiles.Quiesce(databasePath); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     [Fact]
@@ -414,6 +486,7 @@ public sealed class ReadOutputBudgetTests(
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
+        _extraProjects.Add(path);
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
 
         foreach (var arguments in new[] { new[] { "guide", "list", "--project", path }, ["guide", "show", "GDR-LONG", "--project", path] })
@@ -575,6 +648,7 @@ public sealed class ReadOutputBudgetTests(
             new FwDataProjectLoader().SavePrivate(cache);
             path = cache.ProjectId.Path;
         }
+        _extraProjects.Add(path);
 
         Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), MachineRoot).Succeeded);
         return path;
