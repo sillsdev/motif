@@ -23,6 +23,7 @@ public sealed class ComposerDescriptor
         InSteps = CommandSurfacePolicy.IsAgentEligible(exposure.Surface, exposure.Agent);
         HandWrittenTool = exposure.HandWrittenTool;
         CliRoute = exposure.CliRoute;
+        CliUsage = exposure.CliUsage;
         ToolName = exposure.ToolName ?? ToolNameFor(Verb);
         FieldNames = shape.Fields.Select(field => field.Name).ToArray();
         _schema = shape.ToJsonSchema();
@@ -51,6 +52,9 @@ public sealed class ComposerDescriptor
 
     /// <summary>The CLI command that stages the composer when its verb is not a CLI command; null otherwise.</summary>
     public string? CliRoute { get; }
+
+    /// <summary>Optional CLI usage line overriding the shared synopsis; null uses the shared line.</summary>
+    public string? CliUsage { get; }
 
     /// <summary>Whether the composer's AI tool is written by hand, so none is generated from its shape.</summary>
     public bool HandWrittenTool { get; }

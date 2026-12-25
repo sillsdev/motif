@@ -277,8 +277,10 @@ public sealed class HelpCatalogTests
                 continue;
             }
             var command = Assert.Single(CommandCatalog.CliCommands, descriptor => descriptor.Name == composer.Verb);
-            Assert.StartsWith(composer.Verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'",
-                Assert.Single(command.Cli!.UsageLines), StringComparison.Ordinal);
+            var expected = composer.CliUsage is { } custom
+                ? custom
+                : composer.Verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>'";
+            Assert.StartsWith(expected, Assert.Single(command.Cli!.UsageLines), StringComparison.Ordinal);
         }
     }
 

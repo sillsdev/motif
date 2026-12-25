@@ -885,29 +885,11 @@ try
                     actor, commandCitation));
             break;
 
-        case "compose-author-lexeme-form":
-            if (!flags.TryGetValue("draft", out var composeDraftName) ||
-                !flags.TryGetValue("project", out var composeProject) ||
-                !flags.TryGetValue("intent", out var composeIntent))
-            {
-                return Usage(
-                    "Usage: motif compose-author-lexeme-form --draft <name> --project <fwdata> --intent " +
-                    "'{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}'", asJson);
-            }
-            result = RenderProposal(
-                ComposeWithCitation(composeProject, composeDraftName, composeIntent,
-                    () => ProposalCommands.ComposeAuthorLexemeForm(new ComposeAuthorLexemeFormRequest(
-                        composeProject, CliProductVersion(), composeDraftName, composeIntent), actor)));
-            break;
-
-        case "compose-author-environment":
         case "compose-author-phonological-rule":
         case "compose-author-metathesis-rule":
-        case "compose-author-inflection-feature":
         case "compose-author-stem-name":
         case "compose-author-lexical-entry":
         case "compose-author-alternate-form":
-        case "compose-relink-natural-class":
             if (!flags.TryGetValue("draft", out var soundDraft) ||
                 !flags.TryGetValue("project", out var soundProject) ||
                 !flags.TryGetValue("intent", out var soundIntent))
@@ -918,17 +900,11 @@ try
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-metathesis-rule" => ProposalCommands.ComposeAuthorMetathesisRule(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-inflection-feature" => ProposalCommands.ComposeAuthorInflectionFeature(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-stem-name" => ProposalCommands.ComposeAuthorStemName(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-lexical-entry" => ProposalCommands.ComposeAuthorLexicalEntry(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 "compose-author-alternate-form" => ProposalCommands.ComposeAuthorAlternateForm(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-relink-natural-class" => ProposalCommands.ComposeRelinkNaturalClass(
-                    new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
-                "compose-author-environment" => ProposalCommands.ComposeAuthorEnvironment(
                     new(soundProject, CliProductVersion(), soundDraft, soundIntent), actor),
                 _ => throw new InvalidOperationException($"'{verb}' has a compose case label but no composer arm."),
             });
@@ -973,20 +949,6 @@ try
                 : null;
             result = RenderProposal(ProposalCommands.Compose(new ComposeRequest(
                 callComposeProject, CliProductVersion(), callComposeProposal, callComposeSteps, callComposeRemove, commandPolicy.AutonomousEnabled), actor));
-            break;
-
-        case "compose-author-feature-structure":
-            if (!flags.TryGetValue("draft", out var composeFsDraftName) ||
-                !flags.TryGetValue("project", out var composeFsProject) ||
-                !flags.TryGetValue("intent", out var composeFsIntent))
-            {
-                return Usage(
-                    "Usage: motif compose-author-feature-structure --draft <name> --project <fwdata> " +
-                    "--intent '{\"msa\":...}'", asJson);
-            }
-            result = RenderProposal(ComposeWithCitation(composeFsProject, composeFsDraftName, composeFsIntent,
-                () => ProposalCommands.ComposeAuthorFeatureStructure(new ComposeAuthorFeatureStructureRequest(
-                    composeFsProject, CliProductVersion(), composeFsDraftName, composeFsIntent), actor)));
             break;
 
         case "compose-author-text":

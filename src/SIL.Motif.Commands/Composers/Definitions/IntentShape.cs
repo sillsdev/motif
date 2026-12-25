@@ -56,6 +56,10 @@ internal enum IntentFieldKind
 /// For an id, text or number field, whether JSON null is a meaningful value, such as "no class".
 /// </param>
 /// <param name="TrueOnly">For a flag, whether only true is meaningful.</param>
+/// <param name="InSchema">
+/// Whether the advertised JSON Schema lists the field. False preserves parser acceptance for an optional field
+/// that existing MCP tool schemas intentionally omit.
+/// </param>
 internal sealed record IntentField(
     string Name,
     IntentFieldKind Kind,
@@ -65,7 +69,12 @@ internal sealed record IntentField(
     IntentShape? Shape,
     bool Many,
     bool Nullable = false,
-    bool TrueOnly = false);
+    bool TrueOnly = false,
+    bool InSchema = true)
+{
+    /// <summary>Keeps the field accepted by <see cref="IntentShape.RequireClosed(JsonElement, string)"/> and link tracking, but omits it from JSON Schema.</summary>
+    public IntentField OmitFromSchema() => this with { InSchema = false };
+}
 
 /// <summary>Builders for the fields of an <see cref="IntentShape"/>.</summary>
 internal static class Field
@@ -232,10 +241,10 @@ internal sealed class IntentShape
     public JsonObject ToJsonSchema()
     {
         var properties = new JsonObject();
-        foreach (var field in Fields)
+        foreach (var field in Fields.Where(field => field.InSchema))
             properties[field.Name] = FieldSchema(field);
         var schema = new JsonObject { ["type"] = "object", ["properties"] = properties };
-        var required = Fields.Where(field => field.Required).Select(field => (JsonNode)field.Name).ToArray();
+        var required = Fields.Where(field => field.InSchema && field.Required).Select(field => (JsonNode)field.Name).ToArray();
         if (required.Length > 0)
             schema["required"] = new JsonArray(required);
         if (TogetherGroups.Count > 0)

@@ -487,6 +487,20 @@
     "title": "Author an environment",
     "description": "Stages an environment with explicitly declared left and right contexts in a Draft. Contexts use project phonemes, natural classes or boundaries. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "name": "Environment name.",
+      "left": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
+      "left.phoneme": "Phoneme id in the first phoneme set.",
+      "left.naturalClass": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation.",
+      "left.boundary": "Word edge or declared morpheme boundary.",
+      "left.boundaryMarker": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #.",
+      "right": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
+      "right.phoneme": "Phoneme id in the first phoneme set.",
+      "right.naturalClass": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation.",
+      "right.boundary": "Word edge or declared morpheme boundary.",
+      "right.boundaryMarker": "Stored boundary-marker id. Rule contexts preserve its literal identity, even when its code is #."
+    },
     "goals": [
       "Say that a form appears after a vowel",
       "Describe the sounds before and after where an affix changes",
@@ -523,6 +537,11 @@
     "title": "Author grammatical features",
     "description": "Stages an empty feature structure on an existing or earlier-staged stem, inflectional affix or derivational affix MSA (side from or to) in a Draft, refusing an occupied slot even when its structure has no selections. Inflectional affix features are word requirements; use the returned exact structure identity to author selections. Nothing touches the live project until Apply.",
     "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "msa": "Id of a stem, inflectional affix or derivational affix MSA with no existing feature structure in the slot.",
+      "side": "Derivational affix only: \"from\" (a requirement unified with the stem's features: a stem with another value is refused, one with none passes) or \"to\" (carried by the derived stem, replacing the stem's value of that feature)."
+    },
     "goals": [
       "Attach grammatical features to a stem",
       "Say which features an inflectional affix carries"
@@ -579,6 +598,16 @@
     "title": "Author inflection feature",
     "description": "Adds a closed morphosyntactic feature and its named values to a Draft. Use the created ids in feature-structure and stem-name authoring, and name `categories` to list it in FieldWorks' Inflectable Features. Dry Run and Trial the Draft before Finalize.",
     "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "The Draft name from motif_start_proposal.",
+      "name": "Name of the closed morphosyntactic feature.",
+      "ws": "Writing system tag for the feature and value names.",
+      "abbreviation": "Optional short feature label.",
+      "values": "Nonempty named choices for this feature.",
+      "values.name": "Value name; distinct within this feature.",
+      "values.abbreviation": "Optional short value label.",
+      "categories": "Optional canonical ids of existing parts of speech whose Inflectable Features gain this feature."
+    },
     "goals": [
       "Add a number feature with singular and plural",
       "Define a tense feature with its values",
@@ -593,6 +622,18 @@
     "title": "Author a lexeme form",
     "description": "Stages a lexeme form with explicitly authored spelling, writing system and morph type in a Draft. Dry Run and Trial the Draft before Finalize; nothing touches the live project until Apply.",
     "source": "The shared command catalog and typed request contract.",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "entry": "Id of the existing entry.",
+      "morphType": "Id of the morph type of the new form.",
+      "ws": "Writing system tag the form is written in.",
+      "text": "The form's written text.",
+      "environments": "Optional environment ids restricting the new form.",
+      "isAbstract": "True for a root-and-pattern form with no fixed segments.",
+      "sense": "Id of an existing sense of the entry to gloss. Needs gloss_ws and gloss_text.",
+      "glossWs": "Writing system tag of the gloss.",
+      "glossText": "The gloss text."
+    },
     "goals": [
       "Set the lexeme form of an entry",
       "Add the citation form of a new stem or affix",
@@ -2027,6 +2068,25 @@
     "title": "Relink natural-class users",
     "description": "Moves explicitly named environments and rewrite-rule contexts to a replacement class created earlier in the Draft. Other users remain on the source class. Nothing touches the live project until Apply.",
     "source": "Hand-written from command behavior.",
+    "fields": {
+      "draft": "Draft name from motif_start_proposal.",
+      "source": "Canonical id, exact name or abbreviation of the class users currently reference; names use NFD and ordinal case-insensitive equality, without trimming.",
+      "replacement": "Canonical id, exact name or abbreviation of the replacement class; names use NFD and ordinal case-insensitive equality, without trimming.",
+      "replacementCreationOperation": "Operation id returned by the class create earlier in this Draft.",
+      "environments": "Explicit environment users and their exact current typed contexts.",
+      "environments.target": "Environment id or unique exact name; names use NFD and ordinal case-insensitive equality, without trimming.",
+      "environments.expectedLeft": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
+      "environments.expectedLeft.phoneme": "Phoneme id in the first phoneme set.",
+      "environments.expectedLeft.naturalClass": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation.",
+      "environments.expectedLeft.boundary": "Word edge or declared morpheme boundary.",
+      "environments.expectedLeft.boundaryMarker": "Declared morpheme-boundary marker id.",
+      "environments.expectedRight": "Context items in linguistic order, from the outer left to outer right. Each names exactly one reference.",
+      "environments.expectedRight.phoneme": "Phoneme id in the first phoneme set.",
+      "environments.expectedRight.naturalClass": "Natural class id, exact name or abbreviation; names must resolve uniquely using NFD and ordinal case-insensitive equality, without trimming. The class must have a unique abbreviation.",
+      "environments.expectedRight.boundary": "Word edge or declared morpheme boundary.",
+      "environments.expectedRight.boundaryMarker": "Declared morpheme-boundary marker id.",
+      "ruleContexts": "Explicit rewrite-rule context object ids using the source class."
+    },
     "goals": [
       "Replace a class with a corrected one everywhere it is used",
       "Move environments and rules onto a new vowel class"

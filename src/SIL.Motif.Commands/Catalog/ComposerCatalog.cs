@@ -20,14 +20,9 @@ public static class ComposerCatalog
     // Verbs from ProposalCommands.LegacyComposers(), mirrored so citations avoid its static initializer.
     internal static readonly string[] LegacyComposerVerbs =
     [
-        "compose-author-lexeme-form",
-        "compose-author-feature-structure",
-        "compose-relink-natural-class",
-        "compose-author-environment",
         "compose-author-phonological-rule",
         "compose-author-metathesis-rule",
         "compose-author-lexical-entry",
-        "compose-author-inflection-feature",
         "compose-author-stem-name",
         "compose-author-alternate-form",
         "compose-author-text",

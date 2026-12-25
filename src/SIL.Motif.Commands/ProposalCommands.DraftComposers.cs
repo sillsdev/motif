@@ -60,18 +60,6 @@ public static partial class ProposalCommands
 
     private static DraftComposer[] LegacyComposers() => new DraftComposer[]
     {
-        new("compose-author-lexeme-form", "AuthorLexemeForm", ["lexical-entries-and-glosses"], (cache, input, _) =>
-            AuthorLexemeFormComposer.Build(cache, AuthorLexemeFormIntentParser.Parse(input))),
-        new("compose-author-feature-structure", "AuthorFeatureStructure", ["inflection-features"], (cache, input, _) =>
-            AuthorFeatureStructureComposer.Build(cache, AuthorFeatureStructureIntentParser.Parse(input))),
-        new("compose-relink-natural-class", "RelinkNaturalClass", ["natural-classes", "phonological-rules"], (cache, input, _) =>
-                RelinkNaturalClassComposer.Build(cache, RelinkNaturalClassIntentParser.Parse(input)),
-            ValidateAppend: (staged, input, operations) => RelinkNaturalClassComposer.RequireEarlierCreation(
-                staged, RelinkNaturalClassIntentParser.Parse(input), operations),
-            RelatedObjects: (cache, input) => EditNaturalClassComposer.ReadAffectedUsers(cache,
-                RelinkNaturalClassIntentParser.Parse(input).Source)),
-        new("compose-author-environment", "AuthorEnvironment", ["phonological-rules", "conditioned-allomorphy"], (cache, input, _) =>
-            AuthorEnvironmentComposer.Build(cache, AuthorEnvironmentIntentParser.Parse(input))),
         new("compose-author-phonological-rule", "AuthorPhonologicalRule", ["phonological-rules"], (cache, input, _) =>
                 AuthorPhonologicalRuleComposer.Build(cache, AuthorPhonologicalRuleIntentParser.Parse(input)),
             RelatedObjects: (cache, input) =>
@@ -85,8 +73,6 @@ public static partial class ProposalCommands
         new("compose-author-lexical-entry", "AuthorLexicalEntry", ["lexical-entries-and-glosses", "senses-and-definitions"], (cache, input, _) =>
                 AuthorLexicalEntryComposer.Build(cache, AuthorLexicalEntryIntentParser.Parse(input)),
             RelatedObjects: (cache, input) => DerivationDirection.Read(cache, AuthorLexicalEntryIntentParser.Parse(input).Msa)),
-        new("compose-author-inflection-feature", "AuthorInflectionFeature", ["inflection-features"], (cache, input, _) =>
-            AuthorInflectionFeatureComposer.Build(cache, AuthorInflectionFeatureIntentParser.Parse(input))),
         new("compose-author-stem-name", "AuthorStemName", ["stem-alternation"], (cache, input, _) =>
             AuthorStemNameComposer.Build(cache, AuthorStemNameIntentParser.Parse(input))),
         new("compose-author-alternate-form", "AuthorAlternateForm", ["stem-alternation", "conditioned-allomorphy", "lexical-entries-and-glosses"], (cache, input, _) =>

@@ -67,7 +67,10 @@ public static class CommandCatalog
     public static CommandDescriptor? Find(string name) => ByName.GetValueOrDefault(name);
 
     /// <summary>The usage text every typed composer verb shares, before the citation options.</summary>
-    public static string ComposerUsage(string verb) => verb == "compose-set-entry-attribution"
+    public static string ComposerUsage(string verb) =>
+        ComposerCatalog.Descriptors.FirstOrDefault(descriptor => descriptor.Verb == verb)?.CliUsage is { } usage
+        ? usage
+        : verb == "compose-set-entry-attribution"
         ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --entries-file <file> --tag '<source>@<revision> <licence>' [--analysis-ws <tag>] in place of --intent [--json]"
         : verb == "compose-edit-text-notes"
         ? verb + " --draft <name> --project <fwdata> --intent '<closed intent JSON>', or --notes-tsv <file> [--analysis-ws <tag>] in place of --intent [--json]"
@@ -146,29 +149,10 @@ public static class CommandCatalog
             }) },
         new CommandDescriptor(
             "add-delete-lexeme-form", typeof(AddDeleteLexemeFormRequest), typeof(DeleteLexemeFormAddedResponse), CommandSurface.Autonomous, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "add-delete-lexeme-form", new[] { "add-delete-lexeme-form --project <fwdata> --draft <name> --target <canonicalId> [--json]" }) },
-        new CommandDescriptor(
-            "compose-author-lexeme-form", typeof(ComposeAuthorLexemeFormRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-lexeme-form", new[]
-            {
-                "compose-author-lexeme-form --draft <name> --project <fwdata> --intent " +
-                "'{\"entry\":...,\"morphType\":...,\"ws\":...,\"text\":...}' [--json]",
-            }) },
-        new CommandDescriptor(
-            "compose-author-feature-structure", typeof(ComposeAuthorFeatureStructureRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-feature-structure", new[]
-            {
-                "compose-author-feature-structure --draft <name> --project <fwdata> --intent '{\"msa\":...}' [--json]",
-            }) },
-        new CommandDescriptor("compose-relink-natural-class", typeof(ComposeRelinkNaturalClassRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-relink-natural-class", new[] { "compose-relink-natural-class --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
-        new CommandDescriptor("compose-author-environment", typeof(ComposeAuthorEnvironmentRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-environment", new[] { "compose-author-environment --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
         new CommandDescriptor("compose-author-phonological-rule", typeof(ComposeAuthorPhonologicalRuleRequest),
             typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-phonological-rule", new[] { "compose-author-phonological-rule --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
         new CommandDescriptor("compose-author-metathesis-rule", typeof(ComposeAuthorMetathesisRuleRequest),
             typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-metathesis-rule", new[] { "compose-author-metathesis-rule --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
-        new CommandDescriptor("compose-author-inflection-feature", typeof(ComposeAuthorInflectionFeatureRequest),
-            typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-inflection-feature", new[] { "compose-author-inflection-feature --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
         new CommandDescriptor("compose-author-stem-name", typeof(ComposeAuthorStemNameRequest),
             typeof(ComposedOperationsResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "compose-author-stem-name", new[] { "compose-author-stem-name --draft <name> --project <fwdata> --intent '<closed intent JSON>' [--json]" }) },
         new CommandDescriptor("compose-author-lexical-entry", typeof(ComposeAuthorLexicalEntryRequest),
