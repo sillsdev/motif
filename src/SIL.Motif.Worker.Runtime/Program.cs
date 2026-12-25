@@ -522,6 +522,15 @@ internal static class WorkerRuntime
         /// A project that has failed this many sweeps running is reported but no longer keeps the runner alive.
         internal const int FailuresBeforeIdle = 3;
 
+        /// Starting delay before retrying a project after a transient sweep failure; doubles up to the cap.
+        internal static readonly TimeSpan BaseTransientBackoff = TimeSpan.FromSeconds(2);
+        internal static readonly TimeSpan MaxTransientBackoff = TimeSpan.FromMinutes(1);
+
+        private readonly Dictionary<string, string> _permanentFailures = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, (int Count, DateTimeOffset NextRetryUtc)> _transientBackoff =
+            new(StringComparer.Ordinal);
+        private readonly Dictionary<(string Path, string Step, string Message), int> _reportedWarnings = new();
+
         /// <summary>Records that a project failed this sweep; true while it should still keep the runner alive.</summary>
         public bool PinsRunner(string projectPath, HashSet<string> failedThisSweep)
         {
@@ -531,6 +540,81 @@ internal static class WorkerRuntime
                     _consecutiveFailures[projectPath] = _consecutiveFailures.GetValueOrDefault(projectPath) + 1;
                 return _consecutiveFailures[projectPath] < FailuresBeforeIdle;
             }
+        }
+
+        /// <summary>True when a project failed permanently with unchanged files or is backing off from a failure.</summary>
+        public bool ShouldSkipFailure(string projectPath, string storePath)
+        {
+            lock (_gate)
+            {
+                if (_permanentFailures.TryGetValue(projectPath, out var stamp))
+                {
+                    if (ProjectAndStoreStamp(projectPath, storePath) == stamp) return true;
+                    _permanentFailures.Remove(projectPath);
+                }
+                return _transientBackoff.TryGetValue(projectPath, out var backoff) &&
+                    _clock.GetUtcNow() < backoff.NextRetryUtc;
+            }
+        }
+
+        /// <summary>Records a project sweep failure, applies permanent skip or backoff, and deduplicates warnings.</summary>
+        public bool RecordProjectFailure(string projectPath, string step, string storePath, Exception exception,
+            HashSet<string> failedThisSweep, Action<string> reportWarning)
+        {
+            if (StoreProjectMismatch.TryRead(exception, out _, out var registered))
+            {
+                var stamp = ProjectAndStoreStamp(projectPath, storePath);
+                var message = exception.Message;
+                bool first;
+                lock (_gate)
+                {
+                    failedThisSweep.Add(projectPath);
+                    _transientBackoff.Remove(projectPath);
+                    _permanentFailures[projectPath] = stamp;
+                    first = RecordWarningLocked(projectPath, step, message);
+                }
+                if (first)
+                    reportWarning("warning: Known project '" + projectPath + "' could not " + step +
+                        " (" + message + ", registered to '" + registered +
+                        "'). It will not be retried until the project or store file changes.");
+                return false;
+            }
+
+            TimeSpan delay;
+            bool logWarning;
+            var text = exception.Message;
+            lock (_gate)
+            {
+                _permanentFailures.Remove(projectPath);
+                var count = _transientBackoff.TryGetValue(projectPath, out var existing) ? existing.Count + 1 : 1;
+                delay = TransientBackoffDelay(count);
+                _transientBackoff[projectPath] = (count, _clock.GetUtcNow() + delay);
+                logWarning = RecordWarningLocked(projectPath, step, text);
+            }
+            if (logWarning)
+                reportWarning("warning: Known project '" + projectPath + "' could not " + step +
+                    " for this sweep (" + text + "). It will be retried in " +
+                    Math.Round(delay.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture) + " s.");
+            return PinsRunner(projectPath, failedThisSweep);
+        }
+
+        private bool RecordWarningLocked(string path, string step, string message)
+        {
+            var key = (path, step, message);
+            if (_reportedWarnings.TryGetValue(key, out var suppressed))
+            {
+                _reportedWarnings[key] = suppressed + 1;
+                return false;
+            }
+            _reportedWarnings[key] = 0;
+            return true;
+        }
+
+        private static TimeSpan TransientBackoffDelay(int failureCount)
+        {
+            var shift = Math.Clamp(failureCount - 1, 0, 10);
+            var seconds = BaseTransientBackoff.TotalSeconds * (1 << shift);
+            return TimeSpan.FromSeconds(Math.Min(seconds, MaxTransientBackoff.TotalSeconds));
         }
 
         private readonly Dictionary<string, (string Stamp, long Tick)> _idleStores = new(StringComparer.Ordinal);
@@ -592,14 +676,43 @@ internal static class WorkerRuntime
             return string.Join("|", parts);
         }
 
-        /// <summary>Starts the count over for every project that did not fail this sweep.</summary>
-        public void ForgetRecoveredProjects(HashSet<string> failedThisSweep)
+        // Captures project file (including symlink target) and store/WAL so fixed mismatches retry automatically.
+        private static string ProjectAndStoreStamp(string projectPath, string storePath)
         {
+            var project = new FileInfo(projectPath);
+            var link = project.LinkTarget ?? "";
+            var self = project.Exists ? project.Length + "@" + project.LastWriteTimeUtc.Ticks + "->" + link : "-";
+            return self + "||" + StoreStamp(storePath);
+        }
+
+        /// <summary>Starts the count over for every project that did not fail or stay skipped this sweep.</summary>
+        public void ForgetRecoveredProjects(HashSet<string> failedThisSweep, HashSet<string>? skippedThisSweep = null,
+            Action<string>? reportWarning = null)
+        {
+            List<string>? summaries = null;
             lock (_gate)
             {
-                foreach (var path in _consecutiveFailures.Keys.Where(path => !failedThisSweep.Contains(path)).ToList())
+                bool StillFailing(string path) =>
+                    failedThisSweep.Contains(path) || (skippedThisSweep?.Contains(path) ?? false);
+                foreach (var path in _consecutiveFailures.Keys.Where(path => !StillFailing(path)).ToList())
                     _consecutiveFailures.Remove(path);
+                foreach (var path in _permanentFailures.Keys.Where(path => !StillFailing(path)).ToList())
+                    _permanentFailures.Remove(path);
+                foreach (var path in _transientBackoff.Keys.Where(path => !StillFailing(path)).ToList())
+                    _transientBackoff.Remove(path);
+                foreach (var entry in _reportedWarnings.Where(pair => !StillFailing(pair.Key.Path)).ToList())
+                {
+                    _reportedWarnings.Remove(entry.Key);
+                    if (entry.Value > 0 && reportWarning is not null)
+                    {
+                        summaries ??= [];
+                        summaries.Add("warning: Known project '" + entry.Key.Path + "' recovered after " +
+                            entry.Value + " suppressed duplicate warning(s) (" + entry.Key.Message + ").");
+                    }
+                }
             }
+            if (summaries is not null)
+                foreach (var line in summaries) reportWarning!(line);
         }
 
         public bool HasActiveWork
@@ -701,6 +814,7 @@ internal static class WorkerRuntime
         var warn = reportWarning ?? Warn;
         var touched = new List<SweptStore>();
         var failedPaths = new HashSet<string>(StringComparer.Ordinal);
+        var skippedPaths = new HashSet<string>(StringComparer.Ordinal);
         var inner = releaseStore ?? runtimes.TryReleaseIfIdle;
         // A job's follow-on work writes to its store after the row is terminal, so a running project stays open.
         Func<string, bool> release = key => !running.Contains(key) && inner(key);
@@ -708,14 +822,14 @@ internal static class WorkerRuntime
         {
             outcome = await SweepCoreAsync(knownProjects, runtimes, lanes, options, invoker, ownerId,
                 cancellationToken, activity, runClaimedAsync, scannedAsync, listActive, warn, touched,
-                failedPaths, release, running).ConfigureAwait(false);
+                failedPaths, skippedPaths, release, running).ConfigureAwait(false);
             return outcome;
         }
         finally
         {
             try
             {
-                activity.ForgetRecoveredProjects(failedPaths);
+                activity.ForgetRecoveredProjects(failedPaths, skippedPaths, warn);
                 ReleaseIdleStores(release, touched, failedPaths, activity, warn);
             }
             finally
@@ -732,8 +846,8 @@ internal static class WorkerRuntime
         IPanGlossInvoker invoker, string ownerId, CancellationToken cancellationToken, SweepActivity activity,
         Func<JobRecord, CancellationToken, Task>? runClaimedAsync, Func<Task>? scannedAsync,
         Func<Projects.ProjectRuntime, IReadOnlyList<JobRecord>>? listActive, Action<string> reportWarning,
-        List<SweptStore> touched, HashSet<string> failedPaths, Func<string, bool> releaseStore,
-        RunningJobs running)
+        List<SweptStore> touched, HashSet<string> failedPaths, HashSet<string> skippedPaths,
+        Func<string, bool> releaseStore, RunningJobs running)
     {
         var opened = new List<(Projects.ProjectRuntime Runtime, JobRunnerLoop Loop)>();
         var hasActiveWork = false;
@@ -761,6 +875,13 @@ internal static class WorkerRuntime
                 if (running.Contains(Projects.ProjectWorkspaceKey.Compute(project)))
                 {
                     hasActiveWork = true;
+                    allKnownProjectsOpened = false;
+                    continue;
+                }
+                // A project that failed permanently (unchanged) or is backing off is skipped without reopening.
+                if (activity.ShouldSkipFailure(known.FullFwDataPath, storePath))
+                {
+                    skippedPaths.Add(known.FullFwDataPath);
                     allKnownProjectsOpened = false;
                     continue;
                 }
@@ -805,8 +926,10 @@ internal static class WorkerRuntime
             catch (Exception exception)
             {
                 allKnownProjectsOpened = false;
-                hasActiveWork |= activity.PinsRunner(known.FullFwDataPath, failedPaths);
-                ReportProjectSweepFailure(known.FullFwDataPath, "be swept", exception, reportWarning);
+                var project = new ProjectLocator(known.FullFwDataPath,
+                    Path.GetFileNameWithoutExtension(known.FullFwDataPath));
+                hasActiveWork |= activity.RecordProjectFailure(known.FullFwDataPath, "be swept",
+                    ProjectDatabaseCatalog.DatabasePathFor(project), exception, failedPaths, reportWarning);
             }
         }
 
@@ -837,9 +960,9 @@ internal static class WorkerRuntime
             }
             catch (Exception exception)
             {
-                hasActiveWork |= activity.PinsRunner(candidate.Runtime.Project.FullFwDataPath, failedPaths);
-                ReportProjectSweepFailure(candidate.Runtime.Project.FullFwDataPath,
-                    "read its next job", exception, reportWarning);
+                var path = candidate.Runtime.Project.FullFwDataPath;
+                hasActiveWork |= activity.RecordProjectFailure(path, "read its next job",
+                    ProjectDatabaseCatalog.DatabasePathFor(candidate.Runtime.Project), exception, failedPaths, reportWarning);
             }
         }
         candidates.Sort((left, right) => IsEarlier(left.Head, right.Head) ? -1 :
@@ -863,9 +986,9 @@ internal static class WorkerRuntime
             try { claimed = candidate.Loop.TryClaim(); }
             catch (Exception exception)
             {
-                hasActiveWork |= activity.PinsRunner(candidate.Runtime.Project.FullFwDataPath, failedPaths);
-                ReportProjectSweepFailure(candidate.Runtime.Project.FullFwDataPath,
-                    "claim its next job", exception, reportWarning);
+                var path = candidate.Runtime.Project.FullFwDataPath;
+                hasActiveWork |= activity.RecordProjectFailure(path, "claim its next job",
+                    ProjectDatabaseCatalog.DatabasePathFor(candidate.Runtime.Project), exception, failedPaths, reportWarning);
                 continue;
             }
             if (claimed is null) continue;
@@ -931,10 +1054,6 @@ internal static class WorkerRuntime
 
     /// <summary>A project store a sweep opened: its runtime key, its file and the project it belongs to.</summary>
     internal readonly record struct SweptStore(string Key, string StorePath, string ProjectPath);
-
-    private static void ReportProjectSweepFailure(string path, string step, Exception exception,
-        Action<string> reportWarning) => reportWarning("warning: Known project '" + path + "' could not " +
-        step + " for this sweep (" + exception.Message + "). It will be retried next sweep.");
 
     /// <summary>
     /// Runs one read or write against the machine database, reporting any failure of it as the loss of that
