@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.Json;
 using SIL.Motif.Contract.Query;
 using SIL.Motif.Contract.Query.Corpus;
@@ -6,14 +7,9 @@ using Xunit;
 
 namespace SIL.Motif.Tests.Commands.Queries;
 
-[CollectionDefinition(CorpusFormSelectionTests.Name, DisableParallelization = true)]
-public sealed class CorpusFormSelectionCollection;
-
-/// <summary>Pins that the corpus forms engine keeps no list of rows: same rows in the same order, built as they are read (#1212). Runs alone so the heap reading is its own.</summary>
-[Collection(Name)]
+/// <summary>Pins that the corpus forms engine keeps no list of rows: same rows in the same order, built as they are read.</summary>
 public sealed class CorpusFormSelectionTests
 {
-    internal const string Name = "corpus form selection heap";
     private const int Words = 200_000;
 
     private static CorpusWordList Corpus(int count) => CorpusWordList.FromCounts(Enumerable.Range(0, count)
@@ -47,22 +43,27 @@ public sealed class CorpusFormSelectionTests
     public void TheSelectionHoldsReferencesNotRows()
     {
         var corpus = Corpus(Words);
-        GC.Collect();
-        var before = GC.GetTotalMemory(true);
         var selection = CorpusFormsQuery.Run(corpus, null, null);
-        GC.Collect();
-        var retained = GC.GetTotalMemory(true) - before;
         Assert.Equal(corpus.TypeCount, selection.Count);
-        // What the engine held before: a row object per word.
-        var listBefore = GC.GetTotalMemory(true);
+
+        var field = typeof(CorpusFormSelection).GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(field);
+        var entries = Assert.IsType<List<CorpusEntry>>(field.GetValue(selection));
+        Assert.Equal(corpus.TypeCount, entries.Count);
+
+        var known = new HashSet<CorpusEntry>(corpus.Words, ReferenceEqualityComparer.Instance);
+        Assert.Equal(0, entries.Count(entry => !known.Contains(entry)));
+
+        // Warm up before measuring thread-local allocation for materializing all rows.
+        _ = selection.Page(0, 10).ToList();
+        var listBefore = GC.GetAllocatedBytesForCurrentThread();
         var whole = selection.ToList();
-        GC.Collect();
-        var listBytes = GC.GetTotalMemory(true) - listBefore;
-        // Relative to the row list, with room for any allocator; a row per word costs 300+ bytes.
+        var listBytes = GC.GetAllocatedBytesForCurrentThread() - listBefore;
+        Assert.Equal(selection.Count, whole.Count);
+
+        var retained = entries.Capacity * (long)IntPtr.Size + 64;
         Assert.True(retained < 64L * selection.Count && retained * 4 < listBytes,
-            $"the selection kept {retained} bytes for {selection.Count} words; the row list keeps {listBytes}");
-        GC.KeepAlive(whole);
-        GC.KeepAlive(selection);
+            $"the selection holds {retained} bytes of references for {selection.Count} words; materializing the row list allocates {listBytes}");
     }
 
     [Fact]

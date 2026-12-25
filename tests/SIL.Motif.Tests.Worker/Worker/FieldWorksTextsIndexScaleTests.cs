@@ -44,39 +44,28 @@ public sealed class FieldWorksTextsIndexScaleTests(ITestOutputHelper output)
             var ws = cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
             foreach (var label in new[] { "full build", "second build, nothing changed" })
             {
-                GC.Collect();
-                var baseline = GC.GetTotalMemory(true);
-                long peak = baseline;
-                using var stop = new CancellationTokenSource();
-                var sampler = Task.Run(() =>
-                {
-                    while (!stop.IsCancellationRequested)
-                    {
-                        peak = Math.Max(peak, GC.GetTotalMemory(false));
-                        Thread.Sleep(10);
-                    }
-                });
                 var read = 0;
-                long live = 0;
                 var reused = 0;
+                long maxTextAllocated = 0;
+                var lastAllocated = GC.GetAllocatedBytesForCurrentThread();
+                var startAllocated = lastAllocated;
                 FieldWorksTextsIndex.TextReused.Value = _ => reused++;
                 var watch = new Stopwatch();
                 FieldWorksTextsIndex.TextRead.Value = _ =>
                 {
                     read++;
-                    watch.Stop();
-                    live = Math.Max(live, GC.GetTotalMemory(true));
-                    watch.Start();
+                    var now = GC.GetAllocatedBytesForCurrentThread();
+                    maxTextAllocated = Math.Max(maxTextAllocated, now - lastAllocated);
+                    lastAllocated = now;
                 };
                 watch.Start();
                 bool published;
                 try { published = FieldWorksTextsIndex.Build(database, cache, ws, identity); }
                 finally { FieldWorksTextsIndex.TextRead.Value = null; FieldWorksTextsIndex.TextReused.Value = null; }
                 watch.Stop();
-                stop.Cancel();
-                sampler.Wait();
+                var totalAllocated = GC.GetAllocatedBytesForCurrentThread() - startAllocated;
                 var line = $"{label}: published={published}, {watch.Elapsed.TotalSeconds:F1} s, Texts read={read}, Texts copied={reused}, " +
-                    $"live heap above baseline at the largest Text boundary={(live - baseline) / 1048576.0:F0} MB, sampled peak above baseline={(peak - baseline) / 1048576.0:F0} MB, baseline={baseline / 1048576.0:F0} MB, " +
+                    $"largest Text allocation={maxTextAllocated / 1048576.0:F1} MB, total thread allocation={totalAllocated / 1048576.0:F1} MB, " +
                     $"rows={RowsDigest(database)}";
                 output.WriteLine(line);
                 var report = Environment.GetEnvironmentVariable("MOTIF_CEB_REPORT");
