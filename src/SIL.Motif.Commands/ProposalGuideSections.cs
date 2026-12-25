@@ -117,16 +117,16 @@ internal static class ProposalGuideSections
     private static Guid? OwnerOf(OperationEnvelope operation) =>
         CanonicalId.TryParse(Text(operation, "owner"), out var id) || CanonicalId.TryParse(Text(operation, "parent"), out id) ? id.ToGuid() : null;
 
-    /// <summary>The first <see cref="GuideSectionsAffected.Shown"/> of <paramref name="hits"/>, with the command that lists the rest.</summary>
-    internal static GuideSectionsAffected Summarize(IReadOnlyList<GuideSectionHit> hits, string proposalId) => new(hits.Count,
-        [.. hits.Take(GuideSectionsAffected.Shown).Select(hit => new AffectedGuideSection(hit.Id, hit.Number, hit.Title, hit.Reason))],
-        hits.Count > GuideSectionsAffected.Shown ? $"motif query guide --project <fwdata> --at {proposalId} --affected" : null);
+    /// <summary>The first <see cref="GuideSectionsAffected.Shown"/> of <paramref name="hits"/>, or every section when <paramref name="includeAll"/> is true, with the command that lists the rest.</summary>
+    internal static GuideSectionsAffected Summarize(IReadOnlyList<GuideSectionHit> hits, string proposalId, bool includeAll = false) => new(hits.Count,
+        [.. (includeAll ? hits : hits.Take(GuideSectionsAffected.Shown)).Select(hit => new AffectedGuideSection(hit.Id, hit.Number, hit.Title, hit.Reason))],
+        !includeAll && hits.Count > GuideSectionsAffected.Shown ? $"motif query guide --project <fwdata> --at {proposalId} --affected" : null);
 
     /// <summary>
     /// The sections Proposal <paramref name="proposalId"/> affects, from the Guide of the current Baseline (the saved project when it
     /// has none). A Guide that cannot be read is said so in <see cref="GuideSectionsAffected.Unavailable"/>, never a failure of the read it joins.
     /// </summary>
-    internal static GuideSectionsAffected Read(MotifDatabase database, ProjectLocator project, string proposalId)
+    internal static GuideSectionsAffected Read(MotifDatabase database, ProjectLocator project, string proposalId, bool includeAll = false)
     {
         try
         {
@@ -135,7 +135,7 @@ internal static class ProposalGuideSections
             {
                 var operations = SIL.Motif.Commands.Affected.AffectedRunner.OperationsOf(database, proposalId, cache);
                 return operations.Succeeded
-                    ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId)
+                    ? Summarize(Compute(GuideSubject.IndexOf(cache), cache, operations.Value!), proposalId, includeAll)
                     : new GuideSectionsAffected(0, [], Unavailable: Bound(operations.Refusal!.Message));
             });
         }

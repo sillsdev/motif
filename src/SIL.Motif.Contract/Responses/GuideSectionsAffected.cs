@@ -15,7 +15,7 @@ public sealed record AffectedGuideSection(string Id, string Number, string Title
 /// means the Proposal touches nothing the Guide cites.
 /// </summary>
 /// <param name="Total">How many sections are affected; never cut.</param>
-/// <param name="Sections">The first sections in outline order, at most <see cref="Shown"/>.</param>
+/// <param name="Sections">The first sections in outline order, at most <see cref="Shown"/> when embedded; every affected section in <c>show --out</c>.</param>
 /// <param name="Next">The command that lists them all, with the objects each is affected through; null when every section is listed here.</param>
 /// <param name="GuideState">Which Guide the links were joined from, and what that leaves out; always present.</param>
 /// <param name="Unavailable">Why the Guide could not be read, such as no saved project; null otherwise, and then <paramref name="Sections"/> is the answer.</param>
