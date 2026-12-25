@@ -1,3 +1,5 @@
+using System.Text;
+using System.Text.Json;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
@@ -5,6 +7,7 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -12,23 +15,184 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 /// <summary>The Backlog (ADR 0047): what may be recorded, how state is read off linked Proposals, and what survives an export.</summary>
-public sealed class BacklogCommandsTests : IDisposable
+public sealed class BacklogCommandsTests(BacklogCommandsTests.SharedBacklogFixture shared)
+    : IClassFixture<BacklogCommandsTests.SharedBacklogFixture>, IDisposable
 {
+    public sealed class SharedBacklogFixture : IDisposable
+    {
+        private readonly TestTempDirectory _snapshotRoot = TestTempDirectory.Create("motif-backlog-snap-");
+        private readonly TestTempDirectory _workRoot = TestTempDirectory.Create("motif-backlog-work-");
+        private readonly Dictionary<string, string> _emptySnapshots = new(StringComparer.Ordinal);
+
+        public string ValidExportPath { get; }
+
+        public SharedBacklogFixture()
+        {
+            try
+            {
+                foreach (var name in new[] { "backlog", "target" })
+                    _emptySnapshots[name] = BuildEmptySnapshot(name);
+
+                var exportSource = RestoreEmpty("export-source");
+                Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(exportSource, V, "area:noun", "Nouns")).Succeeded);
+                Add(exportSource, "parent", labels: ["area:noun"]);
+                Add(exportSource, "child", parent: "BI-1", blockedBy: ["BI-1"]);
+                Add(exportSource, "dropped");
+                Assert.True(Close(exportSource, "BI-3", drop: "no", supersededBy: "BI-1").Succeeded);
+                ValidExportPath = Path.Combine(_snapshotRoot.FullName, "valid.jsonl");
+                Assert.True(BacklogCommands.Export(new ExportBacklogRequest(exportSource, V, ValidExportPath), TestActors.Person).Succeeded);
+                ResetDirectory(Path.GetDirectoryName(exportSource)!);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        public string RestoreEmpty(string name)
+        {
+            var destDir = Path.Combine(_workRoot.FullName, name);
+            ResetDirectory(destDir);
+            var fwDataPath = Path.Combine(destDir, name + ".fwdata");
+            if (_emptySnapshots.TryGetValue(name, out var snapshotDir))
+            {
+                DeleteOrphanSidecarsForSnapshot(snapshotDir, destDir);
+                CopyDirectory(snapshotDir, destDir);
+            }
+            else
+            {
+                Directory.CreateDirectory(destDir);
+                File.WriteAllText(fwDataPath, "placeholder");
+            }
+            return fwDataPath;
+        }
+
+        private string BuildEmptySnapshot(string name)
+        {
+            var buildDir = Path.Combine(_workRoot.FullName, name);
+            var snapshotDir = Path.Combine(_snapshotRoot.FullName, name + "-snapshot");
+            ResetDirectory(buildDir);
+            Directory.CreateDirectory(buildDir);
+            var fwDataPath = Path.Combine(buildDir, name + ".fwdata");
+            File.WriteAllText(fwDataPath, "placeholder");
+            using (ProjectMotifDatabase.Open(fwDataPath)) { }
+            SnapshotDirectoryAtomic(buildDir, snapshotDir);
+            ResetDirectory(buildDir);
+            return snapshotDir;
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void ResetDirectory(string path)
+        {
+            QuiesceAllDatabases(path);
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+
+        private static void DeleteOrphanSidecarsForSnapshot(string snapshotDir, string destDir)
+        {
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var sourceDb in Directory.EnumerateFiles(snapshotDir, pattern, SearchOption.AllDirectories))
+                {
+                    var relative = Path.GetRelativePath(snapshotDir, sourceDb);
+                    StoreFiles.DeleteOrphanSidecars(Path.Combine(destDir, relative));
+                }
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var databasePath in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
+            {
+                StoreFiles.Quiesce(databasePath);
+                if (!File.Exists(databasePath)) continue;
+                MotifDatabase.CheckpointHeldExclusively(databasePath);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_workRoot.FullName);
+            QuiesceAllDatabases(_snapshotRoot.FullName);
+            _workRoot.Dispose();
+            _snapshotRoot.Dispose();
+        }
+    }
+
     private const string V = "1.0";
-    private readonly string _root = MachineScope.Scratch("motif-backlog", Guid.NewGuid().ToString("N"));
+    private readonly TestTempDirectory _temp = TestTempDirectory.Create("motif-backlog-files-");
+    private string _root => _temp.FullName;
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_root, true); } catch (IOException) { }
-    }
+    public void Dispose() => _temp.Dispose();
 
-    private string NewProject(string name = "backlog")
-    {
-        Directory.CreateDirectory(_root);
-        var path = Path.Combine(_root, name + ".fwdata");
-        File.WriteAllText(path, "placeholder");
-        return path;
-    }
+    private string NewProject(string name = "backlog") => shared.RestoreEmpty(name);
 
     private static BacklogItemView Add(string project, string title, string? parent = null, bool question = false,
         IReadOnlyList<string>? labels = null, IReadOnlyList<string>? blockedBy = null, Actor? actor = null)
@@ -142,7 +306,22 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.True(small.Succeeded, small.Refusal?.Message);
         Assert.Equal(1, small.Value!.Items);
 
-        for (var item = 0; item < 40; item++) Add(project, "item " + item + " " + new string('x', 300));
+        var seed = new StringBuilder();
+        seed.Append(JsonSerializer.Serialize(new { kind = "header", schema = 1 })).Append('\n');
+        for (var item = 0; item < 40; item++)
+        {
+            var seq = item + 2;
+            seed.Append(JsonSerializer.Serialize(new
+            {
+                kind = "item",
+                id = $"BI-{seq}",
+                title = "item " + item + " " + new string('x', 300),
+                position = seq,
+            })).Append('\n');
+        }
+        var seedFile = Path.Combine(_root, "budget-seed.jsonl");
+        File.WriteAllText(seedFile, seed.ToString());
+        Assert.True(BacklogCommands.Import(new ImportBacklogRequest(project, V, seedFile)).Succeeded);
         var refused = BacklogCommands.Export(new ExportBacklogRequest(project, V), TestActors.Person);
         Assert.False(refused.Succeeded);
         Assert.Equal("backlog.export-over-budget", refused.Refusal!.Code);
@@ -194,18 +373,7 @@ public sealed class BacklogCommandsTests : IDisposable
     }
 
     // An export with a label, a parent, a child blocked by it and a dropped item, to be damaged one way at a time.
-    private string ValidExport()
-    {
-        var source = NewProject("export-source");
-        Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(source, V, "area:noun", "Nouns")).Succeeded);
-        Add(source, "parent", labels: ["area:noun"]);
-        Add(source, "child", parent: "BI-1", blockedBy: ["BI-1"]);
-        Add(source, "dropped");
-        Assert.True(Close(source, "BI-3", drop: "no", supersededBy: "BI-1").Succeeded);
-        var file = Path.Combine(_root, "valid.jsonl");
-        Assert.True(BacklogCommands.Export(new ExportBacklogRequest(source, V, file), TestActors.Person).Succeeded);
-        return file;
-    }
+    private string ValidExport() => shared.ValidExportPath;
 
     private string Damaged(string valid, string from, string to)
     {
@@ -703,12 +871,28 @@ public sealed class BacklogCommandsTests : IDisposable
         Assert.Equal(1, closed.Groups!.Single(group => group.Group == "layer:phonology").Closed);
 
         var manyProject = NewProject("many-groups");
+        var seed = new StringBuilder();
+        seed.Append(JsonSerializer.Serialize(new { kind = "header", schema = 1 })).Append('\n');
         for (var i = 0; i < 120; i++)
         {
             var label = $"area:group-{i:D3}-with-a-descriptive-suffix";
-            Assert.True(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(manyProject, V, label, label)).Succeeded);
-            Add(manyProject, $"item-{i:D3}", labels: [label]);
+            seed.Append(JsonSerializer.Serialize(new { kind = "label", name = label, description = label })).Append('\n');
         }
+        for (var i = 0; i < 120; i++)
+        {
+            var label = $"area:group-{i:D3}-with-a-descriptive-suffix";
+            seed.Append(JsonSerializer.Serialize(new
+            {
+                kind = "item",
+                id = $"BI-{i + 1}",
+                title = $"item-{i:D3}",
+                position = i + 1,
+                labels = new[] { label },
+            })).Append('\n');
+        }
+        var seedFile = Path.Combine(_root, "many-groups.jsonl");
+        File.WriteAllText(seedFile, seed.ToString());
+        Assert.True(BacklogCommands.Import(new ImportBacklogRequest(manyProject, V, seedFile)).Succeeded);
 
         var bounded = BacklogCommands.List(new ListBacklogRequest(manyProject, V, Limit: 1, GroupBy: "area:")).Value!;
         Assert.True(SIL.Motif.Contract.Query.Subjects.ReadBudget.EmittedBytes(bounded) <= SIL.Motif.Contract.Query.Subjects.ReadBudget.Bytes);
