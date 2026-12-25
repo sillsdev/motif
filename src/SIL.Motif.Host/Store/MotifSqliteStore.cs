@@ -402,7 +402,9 @@ internal sealed class MotifSqliteStore : IDisposable
         if (HasContent(fullPath)) return true;
         // A running upgrade renames the new store into place, so nothing may open that file while it holds its locks.
         if (HasEvidence(fullPath, descriptor) && IsOwned(fullPath)) throw Busy();
-        if (LeftElsewhere(fullPath, descriptor) is not { } left) return File.Exists(fullPath);
+        // A zero-length file with no lease holds no store yet; non-empty files still need their lease.
+        if (LeftElsewhere(fullPath, descriptor) is not { } left)
+            return File.Exists(fullPath) && File.Exists(fullPath + ".use.lock");
         if (HasContent(fullPath)) return true;
         if (IsOwned(fullPath)) throw Busy();
         throw left;

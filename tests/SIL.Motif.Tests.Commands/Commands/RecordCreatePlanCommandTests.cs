@@ -250,6 +250,19 @@ public sealed class RecordCreatePlanCommandTests(PristineProjectFixture pristine
     }
 
     [Fact]
+    public void AZeroLengthStoreWithoutItsUseLockDoesNotBlockCreateStage()
+    {
+        var (project, file, _) = Fixture();
+        var locator = new ProjectLocator(Path.GetFullPath(project), Path.GetFileNameWithoutExtension(project));
+        var storePath = ProjectDatabaseCatalog.DatabasePathFor(locator);
+        File.WriteAllBytes(storePath, []);
+
+        var outcome = RecordImportCommand.Run(new(project, file, "later"), TestActors.Person);
+
+        Assert.NotEqual(RefusalCodes.RecordImportGuidPendingUnchecked, outcome.Refusal?.Code);
+    }
+
+    [Fact]
     public void AGuidThatIsNotVersionFourFiveOrSevenIsRefusedWholeWithItsOwnCode()
     {
         var (project, file, _) = Fixture(Guid.Parse("0a1b2c3d-4e5f-1a7b-8c9d-0e1f2a3b4c5d"));

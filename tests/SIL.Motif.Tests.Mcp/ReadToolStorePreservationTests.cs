@@ -74,7 +74,7 @@ public sealed class ReadToolStorePreservationTests(PristineProjectFixture pristi
             Assert.Null(exception);
             Assert.Equal(state switch
             {
-                "missing" or "current" => RefusalCodes.SourceIndexMissing,
+                "missing" or "empty-without-lease" or "current" => RefusalCodes.SourceIndexMissing,
                 "older" => RefusalCodes.StoreOtherVersion,
                 "empty" => RefusalCodes.StoreInconsistent,
                 _ => "project.operation-io",
