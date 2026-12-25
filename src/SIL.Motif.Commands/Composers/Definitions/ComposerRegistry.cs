@@ -6,6 +6,8 @@ internal static class ComposerDefinitions
     /// <summary>One instance of every typed definition.</summary>
     public static IReadOnlyList<IComposerDefinition> All { get; } = 
     [
+        new AuthorTextDefinition(),
+        new EditAnalysisDecisionDefinition(),
         new AuthorPartOfSpeechDefinition(),
         new AuthorInflectionClassDefinition(),
         new AuthorAffixSlotDefinition(),
@@ -142,15 +144,14 @@ internal static class ComposerDefinitions
     ];
 }
 
-/// <summary>Joins typed definitions and legacy composers into the one verb-keyed table the engine reads.</summary>
+/// <summary>Builds the verb-keyed table of typed composer definitions the engine reads.</summary>
 internal static class ComposerRegistry
 {
     /// <summary>Builds the table; a verb declared twice throws, so two composers cannot share a command.</summary>
-    public static IReadOnlyDictionary<string, IComposerDefinition> Build(
-        IEnumerable<IComposerDefinition> typed, IEnumerable<DraftComposer> legacy)
+    public static IReadOnlyDictionary<string, IComposerDefinition> Build(IEnumerable<IComposerDefinition> typed)
     {
         var table = new Dictionary<string, IComposerDefinition>(StringComparer.Ordinal);
-        foreach (var definition in typed.Concat(legacy.Select(composer => (IComposerDefinition)new LegacyComposerAdapter(composer))))
+        foreach (var definition in typed)
             if (!table.TryAdd(definition.Verb, definition))
                 throw new InvalidOperationException($"The composing verb '{definition.Verb}' is declared twice.");
         return table;

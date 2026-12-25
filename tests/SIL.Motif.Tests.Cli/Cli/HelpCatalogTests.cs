@@ -266,6 +266,16 @@ public sealed class HelpCatalogTests
                         paths.Add($"{path}.items");
                         paths.UnionWith(NestedSchemaPaths(inner, path));
                     }
+                    else if (items["oneOf"] is System.Text.Json.Nodes.JsonArray oneOf)
+                    {
+                        foreach (var branch in oneOf.OfType<System.Text.Json.Nodes.JsonObject>())
+                        {
+                            if (branch["properties"] is System.Text.Json.Nodes.JsonObject)
+                                paths.UnionWith(NestedSchemaPaths(branch, path));
+                            else if (branch["type"]?.GetValue<string>() == "array")
+                                paths.Add($"{path}.items");
+                        }
+                    }
                     else if (items["type"]?.GetValue<string>() == "string")
                         paths.Add($"{path}.items");
                 }
@@ -823,20 +833,16 @@ public sealed class HelpCatalogTests
     }
 
     [Fact]
-    public void LegacyComposerVerbsMatchProposalCommandsDraftComposers()
+    public void EveryComposerInProposalCommandsDraftComposersIsATypedDescriptor()
     {
-        var typed = new HashSet<string>(ComposerCatalog.Descriptors.Select(d => d.Verb), StringComparer.Ordinal);
-        var actualLegacy = SIL.Motif.Commands.ProposalCommands.DraftComposers.Keys
-            .Where(verb => !typed.Contains(verb))
-            .Order(StringComparer.Ordinal)
-            .ToArray();
-        var declaredLegacy = ComposerCatalog.LegacyComposerVerbs
+        var typed = ComposerCatalog.Descriptors.Select(d => d.Verb).Order(StringComparer.Ordinal).ToArray();
+        var actual = SIL.Motif.Commands.ProposalCommands.DraftComposers.Keys
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(actualLegacy, declaredLegacy);
+        Assert.Equal(actual, typed);
         Assert.Same(ComposerCatalog.Descriptors, SIL.Motif.Commands.ProposalCommands.ComposerDescriptors);
-        foreach (var verb in new[] { "compose", "compose-author-text", "compose-author-phoneme", "compose-author-affix-process", "open" })
+        foreach (var verb in new[] { "compose", "compose-author-text", "compose-author-phoneme", "compose-author-affix-process", "compose-edit-analysis-decision", "open" })
             Assert.Equal(SIL.Motif.Commands.ProposalCommands.CitesGuideSections(verb), ComposerCatalog.CitesGuideSections(verb));
     }
 

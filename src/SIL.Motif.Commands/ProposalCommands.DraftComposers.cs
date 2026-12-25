@@ -1,69 +1,16 @@
-using SIL.Motif.Host.LcmUtils;
-using System.Text.Json;
-using SIL.LCModel;
 using SIL.Motif.Commands.Catalog;
-using SIL.Motif.Commands.Retirement;
-using SIL.Motif.Host.Analysis;
-using SIL.Motif.Contract.Ids;
-using SIL.Motif.Contract.Model;
-using SIL.Motif.Contract.Responses;
-using SIL.Motif.Contract.Retirement;
-using SIL.Motif.Projection.Retirement;
-using SIL.Motif.Runner.Composers;
-using SIL.Motif.Runner.Operations;
 
 namespace SIL.Motif.Commands;
-
-/// <summary>
-/// One composer a Draft is authored through, named by the CLI verb that runs it alone. The single verb and
-/// <c>compose-batch</c> both run it from this description, so a batch has no path a single call lacks.
-/// </summary>
-/// <param name="Verb">The CLI verb, and the <c>verb</c> a batch entry names.</param>
-/// <param name="Composer">The composer name recorded in the Draft's composer provenance.</param>
-/// <param name="Subjects">
-/// The Subjects this composer serves, each an id in <see cref="ComposerSubjects"/>, so an agent can find it by topic.
-/// </param>
-/// <param name="Build">Resolves the authored intent against the project to the operations it lowers to.</param>
-/// <param name="ValidateAppend">
-/// Checks the additions against the operations already staged: the Draft's own, then those added earlier in the
-/// same batch.
-/// </param>
-/// <param name="ReplacePrevious">
-/// Whether an operation already in the Draft is an earlier edit this intent replaces in place.
-/// </param>
-/// <param name="RelatedObjects">Existing objects the change affects, reported for review.</param>
-/// <param name="BuildReplacing">
-/// Lowers a replacement edit against the retained state after <paramref name="Build"/> verified expectations
-/// against the full Draft.
-/// </param>
-internal sealed record DraftComposer(
-    string Verb,
-    string Composer,
-    IReadOnlyList<string> Subjects,
-    Func<LcmCache, JsonElement, CanonicalId, IReadOnlyList<OperationEnvelope>> Build,
-    Action<IReadOnlyList<OperationEnvelope>, JsonElement, IReadOnlyList<OperationEnvelope>>? ValidateAppend = null,
-    Func<JsonElement, OperationEnvelope, bool>? ReplacePrevious = null,
-    Func<LcmCache, JsonElement, IReadOnlyList<ComposedRelatedObject>>? RelatedObjects = null,
-    Func<LcmCache, JsonElement, CanonicalId, IReadOnlyList<OperationEnvelope>>? BuildReplacing = null);
 
 public static partial class ProposalCommands
 {
     /// <summary>Every composer a Draft can be authored through by intent, keyed by its CLI verb.</summary>
     internal static IReadOnlyDictionary<string, IComposerDefinition> DraftComposers { get; } =
-        ComposerRegistry.Build(ComposerDefinitions.All, LegacyComposers());
+        ComposerRegistry.Build(ComposerDefinitions.All);
 
-    /// <summary>Every verb a Draft can be composed through, whether declared as a typed definition or not.</summary>
+    /// <summary>Every verb a Draft can be composed through.</summary>
     public static IReadOnlyList<string> ComposerVerbs { get; } = DraftComposers.Keys.ToArray();
 
     /// <summary>What front ends need to offer each typed composer definition, in definition order.</summary>
     public static IReadOnlyList<ComposerDescriptor> ComposerDescriptors => ComposerCatalog.Descriptors;
-
-    private static DraftComposer[] LegacyComposers() => new DraftComposer[]
-    {
-        new("compose-author-text", "AuthorText", ["texts-and-analyses"], (cache, input, _) =>
-            AuthorTextDraftBuilder.Build(cache, AuthorTextIntentParser.Parse(input)),
-            RelatedObjects: (cache, input) => AuthorTextExisting.Check(cache, AuthorTextIntentParser.Parse(input)) is { } held ? [held] : []),
-        new("compose-edit-analysis-decision", "EditAnalysisDecision", ["texts-and-analyses"], (cache, input, _) =>
-            EditAnalysisDecisionComposer.Build(cache, EditAnalysisDecisionIntentParser.Parse(input))),
-    };
 }

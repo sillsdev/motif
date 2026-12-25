@@ -173,13 +173,13 @@
                   "properties": {
                     "decision": {
                       "type": "string",
-                      "description": "The decision to record.",
                       "enum": [
                         "approve",
                         "disapprove",
                         "misspelled",
                         "add-reading"
-                      ]
+                      ],
+                      "description": "The decision to record."
                     },
                     "change": {
                       "type": "string",

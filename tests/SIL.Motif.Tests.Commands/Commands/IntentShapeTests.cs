@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
@@ -226,6 +227,25 @@ public sealed class IntentShapeTests
         var withoutOverride = ProposalCommands.ComposerDescriptors.Single(d => d.Verb == "compose-author-alternate-form");
         Assert.Null(withoutOverride.CliUsage);
     }
+
+    [Fact]
+    public void StringArrayOrNestedEmitsOneOfSchemaAndValidatesObjectItems()
+    {
+        var itemShape = IntentShape.Of(Field.Text("text", required: true), Field.Ids("notes", IdRole.Opaque));
+        var shape = IntentShape.Of(Field.StringArrayOrNested("segments", itemShape, required: true));
+
+        var schema = shape.ToJsonSchema();
+        var oneOf = Assert.IsType<JsonArray>(schema["properties"]!["segments"]!["items"]!["oneOf"]);
+        Assert.Equal(2, oneOf.Count);
+        Assert.Equal("array", oneOf[0]!["type"]!.GetValue<string>());
+        Assert.Equal("string", oneOf[0]!["items"]!["type"]!.GetValue<string>());
+        Assert.Equal("object", oneOf[1]!["type"]!.GetValue<string>());
+        Assert.False(oneOf[1]!["additionalProperties"]!.GetValue<bool>());
+
+        shape.RequireClosed(JsonDocument.Parse("""{"segments":[["a","b"],{"text":"c","notes":["n"]}]}""").RootElement, "T");
+        Assert.Throws<ContractParseException>(() =>
+            shape.RequireClosed(JsonDocument.Parse("""{"segments":[{"text":"c","extra":1}]}""").RootElement, "T"));
+    }
 }
 
 [Trait("MotifTestLevel", "Unit")]
@@ -256,53 +276,4 @@ public sealed class ReplacementRuleTests
         Assert.False(ReplacementRule.SameTarget(MoInflAffMsaSlotsOperationKinds.AddRefSlots).Matches(
             JsonDocument.Parse(json).RootElement,
             Op(CanonicalId.Mint(), MoInflAffMsaSlotsOperationKinds.AddRefSlots)));
-}
-
-[Trait("MotifTestLevel", "Unit")]
-public sealed class LegacyComposerAdapterTests
-{
-    [Fact]
-    public void TheAdapterDelegatesToTheRecordAndDeclaresNoShape()
-    {
-        var calls = new List<string>();
-        var legacy = new DraftComposer("verb", "Name", ["sound-inventory"],
-            (_, _, _) => { calls.Add("build"); return []; },
-            ValidateAppend: (_, _, _) => calls.Add("validate"),
-            ReplacePrevious: (_, _) => true,
-            RelatedObjects: (_, _) => [new("Kind", "id", "Name")]);
-        IComposerDefinition adapter = new LegacyComposerAdapter(legacy);
-        var authored = JsonDocument.Parse("{}").RootElement;
-        Assert.Equal("verb", adapter.Verb);
-        Assert.Equal("Name", adapter.Composer);
-        Assert.Null(adapter.Shape);
-        Assert.Null(adapter.Exposure);
-        Assert.True(adapter.CanReplacePrevious);
-        Assert.Empty(adapter.Compose(null!, authored, CanonicalId.Mint(), () => CanonicalId.Mint()));
-        adapter.ValidateAppend([], authored, []);
-        Assert.Equal(new[] { "build", "validate" }, calls);
-        Assert.True(adapter.ReplacePrevious(authored, new OperationEnvelope(CanonicalId.Mint(), "group/x")));
-        Assert.Single(adapter.RelatedObjects(null!, authored)!);
-    }
-
-    [Fact]
-    public void ARecordWithoutOptionalDelegatesReplacesNothingAndReportsNothing()
-    {
-        IComposerDefinition adapter = new LegacyComposerAdapter(new DraftComposer("v", "N", ["sound-inventory"], (_, _, _) => []));
-        var authored = JsonDocument.Parse("{}").RootElement;
-        Assert.False(adapter.CanReplacePrevious);
-        Assert.False(adapter.ReplacePrevious(authored, new OperationEnvelope(CanonicalId.Mint(), "group/x")));
-        Assert.Null(adapter.RelatedObjects(null!, authored));
-        adapter.ValidateAppend([], authored, []);
-    }
-
-    [Fact]
-    public void TheRegistryHoldsEveryVerbAsATypedDefinitionOrThroughTheAdapter()
-    {
-        Assert.Equal(135, ProposalCommands.DraftComposers.Count);
-        Assert.All(ProposalCommands.DraftComposers, pair =>
-        {
-            Assert.Equal(pair.Key, pair.Value.Verb);
-            Assert.Equal(ComposerDefinitions.All.Contains(pair.Value), pair.Value is not LegacyComposerAdapter);
-        });
-    }
 }

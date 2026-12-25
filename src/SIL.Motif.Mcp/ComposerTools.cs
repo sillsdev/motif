@@ -55,7 +55,7 @@ internal static class ComposerTools
         return (composer.Verb, intent);
     }
 
-    private static AgentTool Create(ComposerDescriptor composer)
+    internal static AgentTool Create(ComposerDescriptor composer)
     {
         var entry = Help.Find(HelpEntryKind.Command, composer.Verb)
             ?? throw new InvalidOperationException($"Composer '{composer.Verb}' needs shared Help text.");
@@ -71,6 +71,7 @@ internal static class ComposerTools
         var inputSchema = new JsonObject { ["type"] = "object", ["properties"] = properties, ["required"] = required,
             ["additionalProperties"] = false };
         if (shape["allOf"] is JsonArray constraints) inputSchema["allOf"] = constraints.DeepClone();
+        if (shape["oneOf"] is JsonArray oneOf) inputSchema["oneOf"] = oneOf.DeepClone();
         var description = Describe(composer.Verb);
         var verb = composer.Verb;
         var names = composer.FieldNames;
@@ -86,7 +87,7 @@ internal static class ComposerTools
     }
 
     /// <summary>The intent shape with top-level names in snake_case; nested names stay camelCase.</summary>
-    private static JsonObject SnakeCaseNames(JsonObject shape)
+    internal static JsonObject SnakeCaseNames(JsonObject shape)
     {
         var result = shape.DeepClone().AsObject();
         var properties = new JsonObject();
@@ -104,13 +105,24 @@ internal static class ComposerTools
         }
         if (shape["allOf"] is JsonArray exclusions)
             result["allOf"] = new JsonArray(exclusions.Select(exclusion =>
-            {
-                var copy = exclusion!.DeepClone().AsObject();
-                if (copy["not"]?["required"] is JsonArray pair)
-                    copy["not"]!["required"] = new JsonArray(pair.Select(name => (JsonNode)Schema.Snake(name!.GetValue<string>())).ToArray());
-                return (JsonNode)copy;
-            }).ToArray());
+                (JsonNode)SnakeCaseBranch(exclusion!.AsObject())).ToArray());
+        if (shape["oneOf"] is JsonArray oneOf)
+            result["oneOf"] = new JsonArray(oneOf.Select(branch =>
+                (JsonNode)SnakeCaseBranch(branch!.AsObject())).ToArray());
         return result;
+    }
+
+    private static JsonObject SnakeCaseBranch(JsonObject node)
+    {
+        var copy = node.DeepClone().AsObject();
+        if (copy["required"] is JsonArray required)
+            copy["required"] = new JsonArray(required.Select(name => (JsonNode)Schema.Snake(name!.GetValue<string>())).ToArray());
+        if (copy["not"] is JsonObject not)
+            copy["not"] = SnakeCaseBranch(not);
+        foreach (var combinator in new[] { "anyOf", "allOf", "oneOf" })
+            if (copy[combinator] is JsonArray branches)
+                copy[combinator] = new JsonArray(branches.Select(item => (JsonNode)SnakeCaseBranch(item!.AsObject())).ToArray());
+        return copy;
     }
 
     private static JsonObject Described(ComposerDescriptor composer, JsonObject shape, bool snake = false, string prefix = "")
@@ -148,6 +160,22 @@ internal static class ComposerTools
                     var innerCopy = inner.DeepClone().AsObject();
                     innerCopy["properties"] = Described(composer, innerCopy, prefix: key + ".");
                     copy["items"] = innerCopy;
+                    described["items"] = copy;
+                }
+                else if (copy["oneOf"] is JsonArray itemOneOf)
+                {
+                    var updated = new JsonArray();
+                    foreach (var branch in itemOneOf)
+                    {
+                        var branchCopy = branch!.DeepClone().AsObject();
+                        if (branchCopy["properties"] is JsonObject)
+                            branchCopy["properties"] = Described(composer, branchCopy, prefix: key + ".");
+                        else if (branchCopy["type"]?.GetValue<string>() == "array" &&
+                                 entry.Fields is { } oneOfFields && oneOfFields.ContainsKey(key + ".items"))
+                            branchCopy["description"] = FieldText(composer, entry, key + ".items");
+                        updated.Add(branchCopy);
+                    }
+                    copy["oneOf"] = updated;
                     described["items"] = copy;
                 }
                 else if (entry.Fields is { } itemFields && itemFields.ContainsKey(key + ".items"))
