@@ -128,7 +128,7 @@ public static class GdrMarkdownImport
             new GdrMarkdownIdentity(shown.Record.Abbreviation, shown.Record.ParentId, shown.Position));
     }
 
-    // Derived from the Baseline: it keeps a Baseline paragraph and none the Draft added.
+    // Derived from the Baseline: it keeps a Baseline paragraph and drops every Draft-only paragraph.
     private static bool DerivedFromBaseline(string baseline, string held, string value)
     {
         static HashSet<string> Split(string text) => text.Split("\n\n", StringSplitOptions.RemoveEmptyEntries)
@@ -136,7 +136,27 @@ public static class GdrMarkdownImport
         HashSet<string> original = Split(baseline), staged = Split(held), given = Split(value);
         var stagedOnly = staged.Where(paragraph => !original.Contains(paragraph)).ToArray();
         if (stagedOnly.Length == 0 || stagedOnly.Any(given.Contains)) return false;
-        return original.Count == 0 || original.Any(given.Contains);
+        if (original.Count > 0 && !original.Any(given.Contains)) return false;
+        if (original.Any(paragraph => !staged.Contains(paragraph) && given.Contains(paragraph))) return true;
+        var givenOnly = given.Where(paragraph => !original.Contains(paragraph)).ToArray();
+        return !givenOnly.Any(edited => stagedOnly.Any(prior => IsEditedParagraph(prior, edited)));
+    }
+
+    private static readonly Regex SilfwLink = new(@"silfw://[^\s)""'>]+", RegexOptions.CultureInvariant);
+    private static readonly Regex WordToken = new(@"[\p{L}\p{N}]+", RegexOptions.CultureInvariant);
+
+    // An in-place edit of a Draft paragraph keeps one of its project links or at least half its words.
+    private static bool IsEditedParagraph(string prior, string edited)
+    {
+        var priorLinks = SilfwLink.Matches(prior).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
+        if (priorLinks.Count > 0 && SilfwLink.Matches(edited).Any(match => priorLinks.Contains(match.Value)))
+            return true;
+        var priorText = SilfwLink.Replace(prior, " ");
+        var editedText = SilfwLink.Replace(edited, " ");
+        HashSet<string> priorWords = WordToken.Matches(priorText.ToLowerInvariant()).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> editedWords = WordToken.Matches(editedText.ToLowerInvariant()).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
+        var largest = Math.Max(priorWords.Count, editedWords.Count);
+        return largest > 0 && priorWords.Count(editedWords.Contains) * 2 >= largest;
     }
 
     private static bool TryFields(string body, GdrMarkdownView view, Dictionary<(string, string?), string> values, List<string> errors)
