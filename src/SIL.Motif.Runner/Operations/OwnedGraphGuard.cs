@@ -60,8 +60,10 @@ public static class OwnedGraphGuard
     internal static ReferenceRow[] References(LcmCache cache, ICmObject root) => References(cache, [root])[0];
 
     /// <summary>The incoming references of each root, from outside that root's own graph, in one pass over the project.</summary>
-    internal static ReferenceRow[][] References(LcmCache cache, IReadOnlyList<ICmObject> roots)
+    internal static ReferenceRow[][] References(LcmCache cache, IReadOnlyList<ICmObject> roots,
+        IReadOnlyDictionary<Guid, HashSet<int>>? mergeSurvivors = null)
     {
+        if (roots.Count == 0) return [];
         var targets = new Dictionary<int, (ICmObject Item, List<int> Roots)>();
         for (var at = 0; at < roots.Count; at++)
         foreach (var item in Members(roots[at]))
@@ -88,7 +90,15 @@ public static class OwnedGraphGuard
                     CanonicalId.FromGuid(value.Item.Guid).Value);
                 var own = targets.TryGetValue(source.Hvo, out var member) ? member.Roots : null;
                 foreach (var at in value.Roots)
-                    if (own?.Contains(at) != true) results[at].Add(row);
+                {
+                    if (own?.Contains(at) == true) continue;
+                    // For a merge, bind only links from inside the survivor or a lexical relation sharing it.
+                    if (mergeSurvivors is not null && mergeSurvivors.TryGetValue(roots[at].Guid, out var survivor) &&
+                        !survivor.Contains(source.Hvo) &&
+                        !(source is ILexReference relation && relation.TargetsRS.Any(item => survivor.Contains(item.Hvo))))
+                        continue;
+                    results[at].Add(row);
+                }
             }
         }
         return results.Select(result => result.OrderBy(row => row.Source, StringComparer.Ordinal).ThenBy(row => row.Field, StringComparer.Ordinal)

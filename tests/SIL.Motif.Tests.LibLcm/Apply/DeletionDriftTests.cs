@@ -217,6 +217,505 @@ public sealed class DeletionDriftTests(PristineProjectFixture pristine) : IDispo
         Assert.NotEqual(before, OwnedGraphGuard.Digest(_cache, contents));
     }
 
+    [Fact]
+    public void ReplacingALexemeFormRefusesWhenTheOldFormChangedAfterTheDryRun()
+    {
+        var probe = Seed();
+        var oldForm = probe.Entry.LexemeFormOA;
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("old", ws)));
+        var operation = new OperationEnvelope(CanonicalId.Mint(), LexEntryLexemeFormOperationKinds.CreateLexemeForm,
+            CanonicalId.Mint(), CanonicalId.FromGuid(probe.Entry.Guid),
+            Json(new { morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, ws = tag, text = "new" }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("corrected", ws)));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(oldForm.IsValidObject);
+        Assert.Equal("corrected", oldForm.Form.get_String(ws).Text);
+    }
+
+    [Fact]
+    public void ReplacingALexemeFormRefusesWhenAReferenceToTheOldFormWasAddedAfterTheDryRun()
+    {
+        var probe = Seed();
+        var oldForm = probe.Entry.LexemeFormOA;
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() => oldForm.Form.set_String(ws, TsStringUtils.MakeString("old", ws)));
+        var operation = new OperationEnvelope(CanonicalId.Mint(), LexEntryLexemeFormOperationKinds.CreateLexemeForm,
+            CanonicalId.Mint(), CanonicalId.FromGuid(probe.Entry.Guid),
+            Json(new { morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, ws = tag, text = "new" }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            var bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.MorphRA = oldForm;
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(oldForm.IsValidObject);
+    }
+
+    [Fact]
+    public void ReplacingStemFeaturesRefusesWhenTheOldFeaturesChangedAfterTheDryRun()
+    {
+        var probe = Seed();
+        var oldFeatures = probe.Features;
+        var operation = new OperationEnvelope(CanonicalId.Mint(), MoStemMsaMsFeaturesOperationKinds.CreateMsFeatures,
+            CanonicalId.Mint(), CanonicalId.FromGuid(probe.Msa.Guid), Json(new { }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldFeatures));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(oldFeatures.IsValidObject);
+    }
+
+    [Fact]
+    public void ReplacingALexemeFormAllowsAnUnrelatedEditAfterTheDryRun()
+    {
+        var probe = Seed();
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        var newFormId = CanonicalId.Mint();
+        var operation = new OperationEnvelope(CanonicalId.Mint(), LexEntryLexemeFormOperationKinds.CreateLexemeForm,
+            newFormId, CanonicalId.FromGuid(probe.Entry.Guid),
+            Json(new { morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value, ws = tag, text = "new" }));
+        var proposal = Proposal(operation);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(probe.Other));
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.Equal(newFormId.ToGuid(), probe.Entry.LexemeFormOA.Guid);
+    }
+
+    [Fact]
+    public void RemovingAParagraphRefusesWhenABackTranslationWasAddedAfterTheDryRun()
+    {
+        ICmPossibility item = null!;
+        IStTxtPara removed = null!, kept = null!;
+        var ws = _cache.DefaultAnalWs;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var list = _cache.LangProject.LexDbOA.DomainTypesOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+            item = services.GetInstance<ICmPossibilityFactory>().Create();
+            list.PossibilitiesOS.Add(item);
+            var text = services.GetInstance<IStTextFactory>().Create();
+            item.DiscussionOA = text;
+            removed = services.GetInstance<IStTxtParaFactory>().Create();
+            kept = services.GetInstance<IStTxtParaFactory>().Create();
+            text.ParagraphsOS.Add(removed);
+            text.ParagraphsOS.Add(kept);
+            removed.Contents = TsStringUtils.MakeString("first", ws);
+            kept.Contents = TsStringUtils.MakeString("second", ws);
+        });
+        var payload = new TextParagraphsPayload(
+            "CmPossibility.Discussion",
+            [Id(kept)],
+            [],
+            [Id(removed)],
+            new Dictionary<string, TextParagraphExpected>
+            {
+                [Id(removed)] = new("first", removed.StyleName ?? "", TextParagraphsHandler.Digest(removed)),
+            });
+        var proposal = Proposal(new OperationEnvelope(CanonicalId.Mint(), TextParagraphsOperationKinds.Set, null,
+            CanonicalId.FromGuid(item.Guid), payload.ToJson()));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var backType = _cache.ServiceLocator.GetInstance<ICmPossibilityRepository>().GetObject(CmPossibilityTags.kguidTranBackTranslation);
+            var translation = _cache.ServiceLocator.GetInstance<ICmTranslationFactory>().Create(removed, backType);
+            translation.Translation.set_String(ws, TsStringUtils.MakeString("translated later", ws));
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(removed.IsValidObject);
+    }
+
+    [Theory]
+    [InlineData("translation")]
+    [InlineData("note")]
+    [InlineData("wordAnalysis")]
+    public void SettingParagraphContentsRefusesWhenOwnedWorkChangedAfterTheDryRun(string what)
+    {
+        IStTxtPara paragraph = null!;
+        var ws = _cache.DefaultVernWs;
+        var analWs = _cache.DefaultAnalWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var text = services.GetInstance<ITextFactory>().Create();
+            var contents = services.GetInstance<IStTextFactory>().Create();
+            text.ContentsOA = contents;
+            paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("hello", ws);
+        });
+        var proposal = Proposal(Operation(StTxtParaContentsOperationKinds.Set, paragraph, new { ws = tag, text = "changed" }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var segment = services.GetInstance<ISegmentFactory>().Create(paragraph, 0, _cache, Guid.NewGuid());
+            if (what == "translation")
+            {
+                segment.FreeTranslation.set_String(analWs, TsStringUtils.MakeString("glossed later", analWs));
+            }
+            else if (what == "note")
+            {
+                var note = services.GetInstance<INoteFactory>().Create();
+                segment.NotesOS.Add(note);
+                note.Content.set_String(analWs, TsStringUtils.MakeString("check this", analWs));
+            }
+            else
+            {
+                var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+                var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+                wordform.AnalysesOC.Add(analysis);
+                segment.AnalysesRS.Add(analysis);
+            }
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+    }
+
+    [Fact]
+    public void SettingParagraphContentsAllowsAnUnrelatedEditAfterTheDryRun()
+    {
+        var probe = Seed();
+        IStTxtPara paragraph = null!;
+        var ws = _cache.DefaultVernWs;
+        var tag = _cache.WritingSystemFactory.GetStrFromWs(ws);
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var text = services.GetInstance<ITextFactory>().Create();
+            var contents = services.GetInstance<IStTextFactory>().Create();
+            text.ContentsOA = contents;
+            paragraph = services.GetInstance<IStTxtParaFactory>().Create();
+            contents.ParagraphsOS.Add(paragraph);
+            paragraph.Contents = TsStringUtils.MakeString("hello", ws);
+        });
+        var proposal = Proposal(Operation(StTxtParaContentsOperationKinds.Set, paragraph, new { ws = tag, text = "changed" }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(probe.Other));
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.Equal("changed", paragraph.Contents.Text);
+    }
+
+    [Theory]
+    [InlineData("set")]
+    [InlineData("clear")]
+    public void ChangingASensesAnalysisRefusesWhenTheOldAnalysisChangedAfterTheDryRun(string mode)
+    {
+        var (entry, sense, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        var proposal = Proposal(mode == "set"
+            ? Operation(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, sense, new { @ref = Id(newMsa) })
+            : Operation(LexSenseMorphoSyntaxAnalysisOperationKinds.ClearMorphoSyntaxAnalysis, sense, new { }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.Equal(oldMsa, sense.MorphoSyntaxAnalysisRA);
+        Assert.True(oldMsa.IsValidObject);
+        Assert.NotNull(entry);
+    }
+
+    [Fact]
+    public void ChangingASensesAnalysisAllowsANewReferenceToTheOldAnalysisAfterTheDryRun()
+    {
+        var (entry, sense, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        var proposal = Proposal(Operation(LexSenseMorphoSyntaxAnalysisOperationKinds.SetMorphoSyntaxAnalysis, sense,
+            new { @ref = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var otherSense = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(otherSense);
+            otherSense.MorphoSyntaxAnalysisRA = oldMsa;
+        });
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.Equal(newMsa, sense.MorphoSyntaxAnalysisRA);
+    }
+
+    [Fact]
+    public void ChangingABundlesAnalysisRefusesWhenTheOldAnalysisChangedAfterTheDryRun()
+    {
+        ILexEntry entry = null!;
+        IMoInflAffMsa oldMsa = null!, newMsa = null!;
+        IWfiMorphBundle bundle = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            entry.LexemeFormOA = services.GetInstance<IMoAffixAllomorphFactory>().Create();
+            oldMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(oldMsa);
+            oldMsa.InflFeatsOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            newMsa = services.GetInstance<IMoInflAffMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(newMsa);
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.MorphRA = entry.LexemeFormOA;
+            bundle.MsaRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(MsaReferenceRetargetOperationKinds.SetBundleMsa, bundle,
+            new { from = Id(oldMsa), to = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.InflFeatsOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.Equal(oldMsa, bundle.MsaRA);
+    }
+
+    [Fact]
+    public void RetargetingAProhibitionRefusesWhenTheOldAnalysisChangedAfterTheDryRun()
+    {
+        var (_, _, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        IMoMorphAdhocProhib rule = null!;
+        NonUndo(() =>
+        {
+            rule = _cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(rule);
+            rule.FirstMorphemeRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes, rule,
+            new { from = Id(oldMsa), to = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.Equal(oldMsa, rule.FirstMorphemeRA);
+    }
+
+    [Fact]
+    public void RetargetingAProhibitionRefusesWhenAComponentAnalysisChangedAfterTheDryRun()
+    {
+        var (entry, _, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        IMoStemMsa component = null!;
+        IMoMorphAdhocProhib rule = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            component = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(component);
+            component.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            oldMsa.ComponentsRS.Add(component);
+            rule = services.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+            _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(rule);
+            rule.FirstMorphemeRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(MsaReferenceRetargetOperationKinds.RetargetProhibitionMorphemes, rule,
+            new { from = Id(oldMsa), to = Id(newMsa) }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(component.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(component.IsValidObject);
+    }
+
+    [Fact]
+    public void ForcedSenseMergeRefusesWhenTheMergedSensesAnalysisChangedAfterTheDryRun()
+    {
+        var (entry, merged, oldMsa, newMsa) = SenseWithTwoAnalyses();
+        ILexSense survivor = null!;
+        NonUndo(() =>
+        {
+            survivor = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(survivor);
+            survivor.MorphoSyntaxAnalysisRA = newMsa;
+        });
+        var proposal = Proposal(Operation(LexSenseMergeOperationKinds.Merge, merged,
+            new { owner = Id(entry), topLevel = true, into = Id(survivor), force = true }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => Edit(oldMsa.MsFeaturesOA));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
+    }
+
+    [Theory]
+    [InlineData(LexEntryRefTags.krtVariant)]
+    [InlineData(LexEntryRefTags.krtComplexForm)]
+    public void MergingEntriesRefusesWhenSurvivorBecomesLinkedToMergedAfterTheDryRun(int refType)
+    {
+        var (proposal, merged, survivor) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() =>
+        {
+            var link = _cache.ServiceLocator.GetInstance<ILexEntryRefFactory>().Create();
+            survivor.EntryRefsOS.Add(link);
+            link.RefType = refType;
+            link.ComponentLexemesRS.Add(merged);
+        });
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
+    }
+
+    [Fact]
+    public void MergingEntriesRefusesWhenALexicalRelationBetweenThemIsAddedAfterTheDryRun()
+    {
+        var (proposal, merged, survivor) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        NonUndo(() => AddLexRelation(survivor, merged));
+
+        var refusal = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person));
+
+        Assert.Equal(PreconditionKind.FootprintDrift, refusal.Kind);
+        Assert.True(merged.IsValidObject);
+    }
+
+    [Fact]
+    public void MergingEntriesAllowsAnUnrelatedLexicalRelationAfterTheDryRun()
+    {
+        var (proposal, merged, _) = Merge();
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ILexEntry third = null!;
+        NonUndo(() =>
+        {
+            third = _cache.ServiceLocator.GetInstance<ILexEntryFactory>().Create();
+            AddLexRelation(merged, third);
+        });
+        var id = merged.Guid;
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+    }
+
+    [Fact]
+    public void MergingSensesAllowsAWordAnalysisAddedAfterTheDryRun()
+    {
+        var (entry, merged, oldMsa, _) = SenseWithTwoAnalyses();
+        ILexSense survivor = null!;
+        NonUndo(() =>
+        {
+            survivor = _cache.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(survivor);
+            survivor.MorphoSyntaxAnalysisRA = oldMsa;
+        });
+        var proposal = Proposal(Operation(LexSenseMergeOperationKinds.Merge, merged,
+            new { owner = Id(entry), topLevel = true, into = Id(survivor), force = false }));
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        IWfiMorphBundle bundle = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            var wordform = services.GetInstance<IWfiWordformFactory>().Create();
+            var analysis = services.GetInstance<IWfiAnalysisFactory>().Create();
+            wordform.AnalysesOC.Add(analysis);
+            bundle = services.GetInstance<IWfiMorphBundleFactory>().Create();
+            analysis.MorphBundlesOS.Add(bundle);
+            bundle.SenseRA = merged;
+        });
+        var id = merged.Guid;
+
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "tester", "", ApplyModes.Person);
+
+        Assert.False(_cache.ServiceLocator.ObjectRepository.IsValidObjectId(id));
+        Assert.Equal(survivor, bundle.SenseRA);
+    }
+
+    [Fact]
+    public void OwnedGraphGuardReferencesWithNoRootsReturnsEmpty()
+    {
+        Assert.Empty(OwnedGraphGuard.References(_cache, []));
+    }
+
+    private (ILexEntry Entry, ILexSense Sense, IMoStemMsa OldMsa, IMoStemMsa NewMsa) SenseWithTwoAnalyses()
+    {
+        ILexEntry entry = null!;
+        ILexSense sense = null!;
+        IMoStemMsa oldMsa = null!, newMsa = null!;
+        NonUndo(() =>
+        {
+            var services = _cache.ServiceLocator;
+            entry = services.GetInstance<ILexEntryFactory>().Create();
+            entry.LexemeFormOA = services.GetInstance<IMoStemAllomorphFactory>().Create();
+            oldMsa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(oldMsa);
+            oldMsa.MsFeaturesOA = services.GetInstance<IFsFeatStrucFactory>().Create();
+            newMsa = services.GetInstance<IMoStemMsaFactory>().Create();
+            entry.MorphoSyntaxAnalysesOC.Add(newMsa);
+            sense = services.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(sense);
+            sense.MorphoSyntaxAnalysisRA = oldMsa;
+        });
+        return (entry, sense, oldMsa, newMsa);
+    }
+
+    private void AddLexRelation(ICmObject first, ICmObject second)
+    {
+        var services = _cache.ServiceLocator;
+        var list = _cache.LangProject.LexDbOA.ReferencesOA ??= services.GetInstance<ICmPossibilityListFactory>().Create();
+        var type = services.GetInstance<ILexRefTypeFactory>().Create();
+        list.PossibilitiesOS.Add(type);
+        var relation = services.GetInstance<ILexReferenceFactory>().Create();
+        type.MembersOC.Add(relation);
+        relation.TargetsRS.Add(first);
+        relation.TargetsRS.Add(second);
+    }
+
+    private static JsonElement Json(object value)
+    {
+        using var document = JsonDocument.Parse(JsonSerializer.Serialize(value));
+        return document.RootElement.Clone();
+    }
+
     private (Proposal, ICmObject) Deletion(string what)
     {
         var probe = Seed();
