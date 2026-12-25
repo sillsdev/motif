@@ -4,6 +4,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Runner.Composers;
@@ -15,8 +16,171 @@ using static SIL.Motif.Tests.Composers.AffixTestSupport;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group0)]
-public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pristine)
+public sealed class EditUnderlyingFormsComposerTests(
+    PristineProjectFixture pristine,
+    EditUnderlyingFormsComposerTests.SharedEditUnderlyingFormsCache shared)
+    : IClassFixture<EditUnderlyingFormsComposerTests.SharedEditUnderlyingFormsCache>
 {
+    /// <summary>One initialized project cache reset between tests that do not save and reopen.</summary>
+    public sealed class SharedEditUnderlyingFormsCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly Guid _seedEntryId;
+        private readonly HashSet<Guid> _initialSeedAlternates;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialWordforms;
+        private readonly HashSet<Guid> _initialProhibitions;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialPartsOfSpeech;
+        private readonly HashSet<Guid> _initialSlots;
+        private readonly HashSet<Guid> _initialInflectionClasses;
+        private readonly HashSet<Guid> _initialResources;
+
+        public SharedEditUnderlyingFormsCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                _seedEntryId = pristine.Seed.FirstEntryId;
+                var seedEntry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seedEntryId);
+                _initialSeedAlternates = seedEntry.AlternateFormsOS.Select(item => item.Guid).ToHashSet();
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialWordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialProhibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialEnvironments = _cache.LangProject.PhonologicalDataOA.EnvironmentsOS
+                    .Select(item => item.Guid).ToHashSet();
+                var allPos = AllPartsOfSpeech(_cache).ToArray();
+                _initialPartsOfSpeech = allPos.Select(item => item.Guid).ToHashSet();
+                _initialSlots = allPos.SelectMany(pos => pos.AffixSlotsOC).Select(item => item.Guid).ToHashSet();
+                _initialInflectionClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal LcmCache AcquireClean()
+        {
+            Reset();
+            return _cache;
+        }
+
+        private static IEnumerable<IPartOfSpeech> AllPartsOfSpeech(LcmCache cache)
+        {
+            static IEnumerable<IPartOfSpeech> Walk(IEnumerable<ICmPossibility> items)
+            {
+                foreach (var pos in items.OfType<IPartOfSpeech>())
+                {
+                    foreach (var child in Walk(pos.SubPossibilitiesOS))
+                        yield return child;
+                    yield return pos;
+                }
+            }
+            return Walk(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        }
+
+        private void Reset()
+        {
+            var seedEntry = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(_seedEntryId);
+            var seedAlternates = seedEntry.AlternateFormsOS
+                .Where(item => !_initialSeedAlternates.Contains(item.Guid)).ToArray();
+            var prohibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                .Where(item => !_initialProhibitions.Contains(item.Guid)).ToArray();
+            var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+            var entries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var environments = _cache.LangProject.PhonologicalDataOA.EnvironmentsOS
+                .Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var allPos = AllPartsOfSpeech(_cache).ToArray();
+            var slots = allPos.SelectMany(pos => pos.AffixSlotsOC)
+                .Where(item => !_initialSlots.Contains(item.Guid)).ToArray();
+            var classes = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                .Where(item => !_initialInflectionClasses.Contains(item.Guid)).ToArray();
+            var partsOfSpeech = allPos.Where(item => !_initialPartsOfSpeech.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (seedAlternates.Length == 0 && prohibitions.Length == 0 && wordforms.Length == 0 &&
+                entries.Length == 0 && environments.Length == 0 && slots.Length == 0 &&
+                classes.Length == 0 && partsOfSpeech.Length == 0 && resources.Length == 0)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in prohibitions)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in wordforms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in seedAlternates)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in slots)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in classes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in partsOfSpeech)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
+
+    private static Proposal ApplyDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    {
+        var proposal = Proposal(operations);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var operation in operations)
+                OperationHandlerRegistry.Resolve(operation.Kind, "edit-underlying-tests")
+                    .ApplyAndCaptureEffect(cache, operation, []);
+        });
+        return proposal;
+    }
+
+    private static CanonicalId AddInflectionClassDirect(LcmCache cache, CanonicalId category, string name) =>
+        Created(ApplyDirect(cache, AuthorInflectionClassComposer.Build(cache, new(category, name, Anal(cache)))),
+            PartOfSpeechInflectionClassesOperationKinds.Create);
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddInflectionalPrefixDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -24,10 +188,10 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
     {
         using var cache = pristine.NewScratch();
         var category = AddCategory(cache, "Word");
-        var entryId = affix ? AddInflectionalPrefix(cache, "pa", category).Entry : AddStem(cache, "pata", category).Entry;
+        var entryId = affix ? AddInflectionalPrefixDirect(cache, "pa", category).Entry : AddStemDirect(cache, "pata", category).Entry;
         var entry = Get<ILexEntry>(cache, entryId);
         var environment = Get<IPhEnvironment>(cache, AddEnvironment(cache, "Before vowel"));
-        var inflectionClass = AddInflectionClass(cache, category, "Selected class");
+        var inflectionClass = AddInflectionClassDirect(cache, category, "Selected class");
         IMoForm target = null!;
         IMoForm sibling = null!;
         IMoAlloAdhocProhib prohibition = null!;
@@ -112,7 +276,7 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
     [Fact]
     public void StaleOwnerTargetWritingSystemAndFormRefuseWithoutMutatingAnything()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var entry = Get<ILexEntry>(cache, CanonicalId.FromGuid(pristine.Seed.FirstEntryId));
         IMoStemAllomorph form = null!;
         IMoAffixProcess process = null!;
@@ -125,7 +289,7 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
             entry.AlternateFormsOS.Add(process);
         });
         var valid = new EditAllomorphFormIntent(Id(entry), Id(form), Vern(cache), "pata", "pātaʔ");
-        var other = AddStem(cache, "other", AddCategory(cache, "Other"));
+        var other = AddStemDirect(cache, "other", AddCategory(cache, "Other"));
         foreach (var intent in new[] { valid with { Entry = other.Entry }, valid with { Entry = CanonicalId.Mint() },
                      valid with { Target = CanonicalId.Mint() }, valid with { Target = Id(entry.LexemeFormOA) },
                      valid with { Target = Id(process) }, valid with { WritingSystem = "qaa-x-missing" },
@@ -138,8 +302,8 @@ public sealed class EditUnderlyingFormsComposerTests(PristineProjectFixture pris
     [Fact]
     public void ExplicitLexemeRewriteRetainsUnderlyingDistinctionsAndItsFormIdentity()
     {
-        using var cache = pristine.NewScratch();
-        var entry = AddStem(cache, "pata", AddCategory(cache, "Word"));
+        var cache = shared.AcquireClean();
+        var entry = AddStemDirect(cache, "pata", AddCategory(cache, "Word"));
         var intent = RewriteLexemeFormIntentParser.Parse(JsonSerializer.SerializeToElement(new
         {
             foldStressMarks = false,

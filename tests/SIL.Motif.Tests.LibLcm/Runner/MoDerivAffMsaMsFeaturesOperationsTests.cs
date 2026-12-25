@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Host.LcmUtils;
@@ -22,20 +23,131 @@ namespace SIL.Motif.Tests.Runner;
 /// empty into an empty slot and never replaces an occupant.
 /// </summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
+public sealed class MoDerivAffMsaMsFeaturesOperationsTests(
+    PristineProjectFixture pristine,
+    MoDerivAffMsaMsFeaturesOperationsTests.SharedDerivFeaturesCache shared)
+    : IClassFixture<MoDerivAffMsaMsFeaturesOperationsTests.SharedDerivFeaturesCache>
 {
-    private readonly LcmCache _cache;
-    private readonly CanonicalId _category;
+    private readonly CanonicalId _category = shared.Category;
 
-    public MoDerivAffMsaMsFeaturesOperationsTests(PristineProjectFixture pristine)
+    /// <summary>One initialized project cache reset between tests so setup and refusals skip reopening.</summary>
+    public sealed class SharedDerivFeaturesCache : IDisposable
     {
-        _cache = pristine.NewScratch();
-        _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-    }
+        private readonly LcmCache _cache;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialPartsOfSpeech;
+        private readonly HashSet<Guid> _initialSlots;
+        private readonly HashSet<Guid> _initialInflectionClasses;
+        private readonly bool _initialMsFeatureSystemWasNull;
+        private readonly HashSet<Guid> _initialMsFeatures;
+        private readonly bool _initialPhFeatureSystemWasNull;
+        private readonly HashSet<Guid> _initialPhFeatures;
+        private readonly HashSet<Guid> _initialResources;
 
-    public void Dispose()
-    {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        internal CanonicalId Category { get; }
+
+        public SharedDerivFeaturesCache(PristineProjectFixture pristine)
+        {
+            Category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+            _cache = pristine.NewScratch();
+            try
+            {
+                var allPos = AllPartsOfSpeech(_cache).ToArray();
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPartsOfSpeech = allPos.Select(item => item.Guid).ToHashSet();
+                _initialSlots = allPos.SelectMany(pos => pos.AffixSlotsOC).Select(item => item.Guid).ToHashSet();
+                _initialInflectionClasses = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                var msSystem = _cache.LangProject.MsFeatureSystemOA;
+                _initialMsFeatureSystemWasNull = msSystem is null;
+                _initialMsFeatures = msSystem?.FeaturesOC.Select(item => item.Guid).ToHashSet() ?? [];
+                var phSystem = _cache.LangProject.PhFeatureSystemOA;
+                _initialPhFeatureSystemWasNull = phSystem is null;
+                _initialPhFeatures = phSystem?.FeaturesOC.Select(item => item.Guid).ToHashSet() ?? [];
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal LcmCache AcquireClean()
+        {
+            Reset();
+            return _cache;
+        }
+
+        private static IEnumerable<IPartOfSpeech> AllPartsOfSpeech(LcmCache cache)
+        {
+            static IEnumerable<IPartOfSpeech> Walk(IEnumerable<ICmPossibility> items)
+            {
+                foreach (var pos in items.OfType<IPartOfSpeech>())
+                {
+                    foreach (var child in Walk(pos.SubPossibilitiesOS))
+                        yield return child;
+                    yield return pos;
+                }
+            }
+            return Walk(cache.LangProject.PartsOfSpeechOA.PossibilitiesOS);
+        }
+
+        private void Reset()
+        {
+            var allPos = AllPartsOfSpeech(_cache).ToArray();
+            var entries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var slots = allPos.SelectMany(pos => pos.AffixSlotsOC)
+                .Where(item => !_initialSlots.Contains(item.Guid)).ToArray();
+            var classes = allPos.SelectMany(pos => pos.InflectionClassesOC)
+                .Where(item => !_initialInflectionClasses.Contains(item.Guid)).ToArray();
+            var partsOfSpeech = allPos.Where(item => !_initialPartsOfSpeech.Contains(item.Guid)).ToArray();
+            var msSystem = _cache.LangProject.MsFeatureSystemOA;
+            var msFeatures = msSystem?.FeaturesOC
+                .Where(item => !_initialMsFeatures.Contains(item.Guid)).ToArray() ?? [];
+            var dropMsSystem = _initialMsFeatureSystemWasNull && msSystem is not null;
+            var phSystem = _cache.LangProject.PhFeatureSystemOA;
+            var phFeatures = phSystem?.FeaturesOC
+                .Where(item => !_initialPhFeatures.Contains(item.Guid)).ToArray() ?? [];
+            var dropPhSystem = _initialPhFeatureSystemWasNull && phSystem is not null;
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (entries.Length == 0 && slots.Length == 0 && classes.Length == 0 &&
+                partsOfSpeech.Length == 0 && msFeatures.Length == 0 && !dropMsSystem &&
+                phFeatures.Length == 0 && !dropPhSystem && resources.Length == 0)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in slots)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in classes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in partsOfSpeech)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in msFeatures)
+                    if (item.IsValidObject) item.Delete();
+                if (dropMsSystem && _cache.LangProject.MsFeatureSystemOA is { IsValidObject: true })
+                    _cache.LangProject.MsFeatureSystemOA = null;
+                foreach (var item in phFeatures)
+                    if (item.IsValidObject) item.Delete();
+                if (dropPhSystem && _cache.LangProject.PhFeatureSystemOA is { IsValidObject: true })
+                    _cache.LangProject.PhFeatureSystemOA = null;
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
     }
 
     public static TheoryData<string> Kinds() => new()
@@ -50,12 +162,55 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     private static IFsFeatStruc? Slot(IMoDerivAffMsa msa, string kind) =>
         kind == MoDerivAffMsaMsFeaturesOperationKinds.CreateToMsFeatures ? msa.ToMsFeaturesOA : msa.FromMsFeaturesOA;
 
-    private CanonicalId Derivational() => AddDerivational();
+    private static Proposal ApplyDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    {
+        var proposal = Proposal(operations);
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            foreach (var operation in operations)
+                OperationHandlerRegistry.Resolve(operation.Kind, "deriv-features-tests")
+                    .ApplyAndCaptureEffect(cache, operation, []);
+        });
+        return proposal;
+    }
 
-    private CanonicalId AddDerivational() => Created(ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache,
-        new AuthorLexicalEntryIntent("pa", Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "pa", Anal(_cache),
+    private CanonicalId Derivational(LcmCache cache) => Created(ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache,
+        new AuthorLexicalEntryIntent("pa", Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "pa", Anal(cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _category, _category)))),
         LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddInflectionalPrefixDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Feature, CanonicalId[] Values) AddFeatureDirect(
+        LcmCache cache, string name, params string[] values)
+    {
+        var operations = AuthorInflectionFeatureComposer.Build(cache,
+            new(name, Anal(cache), values.Select(value => new InflectionFeatureOption(value)).ToArray()));
+        ApplyDirect(cache, operations);
+        return (operations.Single(operation => operation.Kind == FsFeatureSystemFeaturesOperationKinds.Create).EntityId!.Value,
+            operations.Where(operation => operation.Kind == FsClosedFeatureValuesOperationKinds.Create)
+                .Select(operation => operation.EntityId!.Value).ToArray());
+    }
 
     private static OperationEnvelope Create(string kind, CanonicalId msa, CanonicalId? featStruc = null, object? after = null) => new(
         CanonicalId.Mint(), kind, entityId: featStruc ?? CanonicalId.Mint(), target: msa,
@@ -65,24 +220,25 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void Create_IntoAnEmptySlot_KeepsTheAuthoredIdentityThroughDryRunApplyAndReload(string kind)
     {
-        var msa = Derivational();
-        var digestBefore = BaselineSemanticDigest.Compute(_cache);
+        using var cache = pristine.NewScratch();
+        var msa = Derivational(cache);
+        var digestBefore = BaselineSemanticDigest.Compute(cache);
         var create = Create(kind, msa);
         var proposal = Proposal([create]);
 
-        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        var dryRun = ScratchDryRun.Of(cache, proposal);
 
         var effect = Assert.Single(dryRun.ExpectedEffects, item => item.Field != "dryRunWarning");
         Assert.Equal(FieldOf(kind), effect.Field);
         Assert.Empty(effect.Before);
         Assert.Equal(create.EntityId!.Value.Value, Assert.Single(effect.After).Value);
-        Assert.Null(Slot(Get<IMoDerivAffMsa>(_cache, msa), kind));
+        Assert.Null(Slot(Get<IMoDerivAffMsa>(cache, msa), kind));
 
-        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+        ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "deriv-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
 
-        Assert.Equal(create.EntityId.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(_cache, msa), kind)!.Guid);
-        new FwDataProjectLoader().SavePrivate(_cache);
-        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
+        Assert.Equal(create.EntityId.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(cache, msa), kind)!.Guid);
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(cache.ProjectId.Path);
         var reloaded = Get<IMoDerivAffMsa>(reopened, msa);
         Assert.Equal(create.EntityId.Value.ToGuid(), Slot(reloaded, kind)!.Guid);
         var snapshot = MoDerivAffMsaMsFeaturesSnapshotter.Snapshot(reopened, reloaded);
@@ -94,48 +250,52 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void Create_IntoAnOccupiedSlot_IsRefusedAndTheIncumbentSurvives(string kind)
     {
-        var msa = Derivational();
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
         var first = Create(kind, msa);
-        ApplyOps(_cache, [first]);
+        ApplyDirect(cache, [first]);
 
-        var exception = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache, Proposal([Create(kind, msa)])));
+        var exception = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal([Create(kind, msa)])));
 
         Assert.Contains("occupied", exception.Message, StringComparison.Ordinal);
-        Assert.Equal(first.EntityId!.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(_cache, msa), kind)!.Guid);
+        Assert.Equal(first.EntityId!.Value.ToGuid(), Slot(Get<IMoDerivAffMsa>(cache, msa), kind)!.Guid);
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
     public void FromAndToAreIndependentSlots(string kind)
     {
-        var msa = Derivational();
-        ApplyOps(_cache, [Create(kind, msa)]);
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
+        ApplyDirect(cache, [Create(kind, msa)]);
         var other = kind == MoDerivAffMsaMsFeaturesOperationKinds.CreateToMsFeatures
             ? MoDerivAffMsaMsFeaturesOperationKinds.CreateFromMsFeatures : MoDerivAffMsaMsFeaturesOperationKinds.CreateToMsFeatures;
-        Assert.Null(Slot(Get<IMoDerivAffMsa>(_cache, msa), other));
-        ApplyOps(_cache, [Create(other, msa)]);
-        Assert.NotNull(Slot(Get<IMoDerivAffMsa>(_cache, msa), other));
-        Assert.NotNull(Slot(Get<IMoDerivAffMsa>(_cache, msa), kind));
+        Assert.Null(Slot(Get<IMoDerivAffMsa>(cache, msa), other));
+        ApplyDirect(cache, [Create(other, msa)]);
+        Assert.NotNull(Slot(Get<IMoDerivAffMsa>(cache, msa), other));
+        Assert.NotNull(Slot(Get<IMoDerivAffMsa>(cache, msa), kind));
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
     public void Create_RejectsAnyPayloadProperty(string kind)
     {
-        var msa = Derivational();
-        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal([Create(kind, msa, after: new { type = "x" })])));
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
+        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(cache, Proposal([Create(kind, msa, after: new { type = "x" })])));
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
     public void Create_OnAStemOrInflectionalMsa_NamesTheTypeMismatch(string kind)
     {
-        var (_, stemMsa, _) = AddStem(_cache, "tu", _category);
-        var (_, inflMsa, _) = AddInflectionalPrefix(_cache, "m", _category);
+        var cache = shared.AcquireClean();
+        var (_, stemMsa, _) = AddStemDirect(cache, "tu", _category);
+        var (_, inflMsa, _) = AddInflectionalPrefixDirect(cache, "m", _category);
 
         foreach (var wrong in new[] { stemMsa, inflMsa })
         {
-            var exception = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache, Proposal([Create(kind, wrong)])));
+            var exception = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal([Create(kind, wrong)])));
             Assert.Contains("not a MoDerivAffMsa", exception.Message, StringComparison.Ordinal);
         }
     }
@@ -144,39 +304,41 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void Create_RefusesTheZeroIdentityReuseAndAWrongTypeCollision(string kind)
     {
-        var msa = Derivational();
-        var other = Created(ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("qa",
-            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "qa", Anal(_cache),
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
+        var other = Created(ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("qa",
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "qa", Anal(cache),
             new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _category, _category)))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         var existing = Create(kind, other);
-        ApplyOps(_cache, [existing]);
+        ApplyDirect(cache, [existing]);
 
-        var zero = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache,
+        var zero = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache,
             Proposal([Create(kind, msa, CanonicalId.FromGuid(Guid.Empty))])));
-        var reuse = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache,
+        var reuse = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache,
             Proposal([Create(kind, msa, existing.EntityId)])));
-        var conflict = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache,
+        var conflict = Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache,
             Proposal([Create(kind, msa, other)])));
 
         Assert.Contains("zero identity", zero.Message, StringComparison.Ordinal);
         Assert.Contains("overwrite/reuse", reuse.Message, StringComparison.Ordinal);
         Assert.Contains("semantic conflict", conflict.Message, StringComparison.Ordinal);
-        Assert.Null(Slot(Get<IMoDerivAffMsa>(_cache, msa), kind));
+        Assert.Null(Slot(Get<IMoDerivAffMsa>(cache, msa), kind));
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
     public void Create_RefusesStorageOverridesAndPlacement(string kind)
     {
-        var msa = Derivational();
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
         var overridden = new OperationEnvelope(CanonicalId.Mint(), kind, entityId: CanonicalId.Mint(), target: msa,
             after: JsonSerializer.SerializeToElement(new { }), storageIdOverride: CanonicalId.Mint());
         var placed = new OperationEnvelope(CanonicalId.Mint(), kind, entityId: CanonicalId.Mint(), target: msa,
             after: JsonSerializer.SerializeToElement(new { }), placement: new Placement(CanonicalId.Mint(), null));
 
-        Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache, Proposal([overridden])));
-        Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(_cache, Proposal([placed])));
+        Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal([overridden])));
+        Assert.Throws<InvalidOperationException>(() => ScratchDryRun.Of(cache, Proposal([placed])));
     }
 
     [Theory]
@@ -192,13 +354,14 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void Create_ConflictsWhenTheSlotIsFilledBetweenDryRunAndApply(string kind)
     {
-        var msa = Derivational();
+        using var cache = pristine.NewScratch();
+        var msa = Derivational(cache);
         var proposal = Proposal([Create(kind, msa)]);
-        var dryRun = ScratchDryRun.Of(_cache, proposal);
-        ApplyOps(_cache, [Create(kind, msa)]);
+        var dryRun = ScratchDryRun.Of(cache, proposal);
+        ApplyDirect(cache, [Create(kind, msa)]);
 
-        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "deriv-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
-        Assert.Equal(1, _cache.ServiceLocator.GetInstance<IFsFeatStrucRepository>().AllInstances()
+        Assert.ThrowsAny<Exception>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "deriv-features-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
+        Assert.Equal(1, cache.ServiceLocator.GetInstance<IFsFeatStrucRepository>().AllInstances()
             .Count(structure => structure.Owner?.Guid == msa.ToGuid()));
     }
 
@@ -206,19 +369,20 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void FailureAfterTheCreate_LeavesTheProjectAsItWas(string kind)
     {
-        var msa = Derivational();
+        using var cache = pristine.NewScratch();
+        var msa = Derivational(cache);
         var create = Create(kind, msa);
         var proposal = Proposal([create]);
-        var dryRun = ScratchDryRun.Of(_cache, proposal);
-        var digest = BaselineSemanticDigest.Compute(_cache);
+        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var digest = BaselineSemanticDigest.Compute(cache);
 
-        Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(_cache, proposal, dryRun.Anchor,
+        Assert.Throws<InvalidOperationException>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor,
             "deriv-features-tests", string.Empty, SIL.Motif.Contract.Requests.ApplyModes.Person,
             afterOperation: (_, _) => throw new InvalidOperationException("injected after the create")));
 
-        Assert.Null(Slot(Get<IMoDerivAffMsa>(_cache, msa), kind));
-        Assert.False(Exists(_cache, create.EntityId!.Value));
-        Assert.Equal(digest, BaselineSemanticDigest.Compute(_cache));
+        Assert.Null(Slot(Get<IMoDerivAffMsa>(cache, msa), kind));
+        Assert.False(Exists(cache, create.EntityId!.Value));
+        Assert.Equal(digest, BaselineSemanticDigest.Compute(cache));
     }
 
     [Theory]
@@ -229,36 +393,38 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [InlineData("missing-object")]
     public void CreateRefusesIncompleteOrMalformedEnvelopes(string scenario)
     {
-        var msa = Derivational();
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
         var operation = new OperationEnvelope(CanonicalId.Mint(), MoDerivAffMsaMsFeaturesOperationKinds.CreateToMsFeatures,
             target: scenario == "missing-target" ? null : scenario == "missing-object" ? CanonicalId.Mint() : msa,
             entityId: scenario == "missing-entity" ? null : CanonicalId.Mint(),
             after: scenario == "missing-after" ? null : JsonSerializer.SerializeToElement(scenario == "scalar-after" ? (object)42 : new { }));
-        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal([operation])));
-        Assert.Null(Get<IMoDerivAffMsa>(_cache, msa).ToMsFeaturesOA);
+        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(cache, Proposal([operation])));
+        Assert.Null(Get<IMoDerivAffMsa>(cache, msa).ToMsFeaturesOA);
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
     public void ASelectionOfAFeatureOutsideTheMorphosyntacticSystemIsRefused(string kind)
     {
-        var msa = Derivational();
-        var (feature, values) = AddFeature(_cache, "case", "nominative");
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
+        var (feature, values) = AddFeatureDirect(cache, "case", "nominative");
         var structure = Create(kind, msa);
-        ApplyOps(_cache, [structure]);
-        MoveToPhonologicalSystem(feature);
+        ApplyDirect(cache, [structure]);
+        MoveToPhonologicalSystem(cache, feature);
 
         var selection = Selection(structure.EntityId!.Value, feature, values[0]);
-        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache, Proposal(selection)));
+        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(cache, Proposal(selection)));
     }
 
-    private void MoveToPhonologicalSystem(CanonicalId feature)
+    private static void MoveToPhonologicalSystem(LcmCache cache, CanonicalId feature)
     {
         // Move the feature to the phonological system so it is outside the morphosyntactic one.
-        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
-            _cache.LangProject.PhFeatureSystemOA ??= _cache.ServiceLocator.GetInstance<IFsFeatureSystemFactory>().Create();
-            _cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(Get<IFsClosedFeature>(_cache, feature));
+            cache.LangProject.PhFeatureSystemOA ??= cache.ServiceLocator.GetInstance<IFsFeatureSystemFactory>().Create();
+            cache.LangProject.PhFeatureSystemOA.FeaturesOC.Add(Get<IFsClosedFeature>(cache, feature));
         });
     }
 
@@ -266,13 +432,14 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void TwoSpecificationsOfOneFeatureAreRefused(string kind)
     {
-        var msa = Derivational();
-        var (feature, values) = AddFeature(_cache, "case", "nominative");
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
+        var (feature, values) = AddFeatureDirect(cache, "case", "nominative");
         var structure = Create(kind, msa);
-        ApplyOps(_cache, [structure]);
-        ApplyOps(_cache, Selection(structure.EntityId!.Value, feature, values[0]));
+        ApplyDirect(cache, [structure]);
+        ApplyDirect(cache, Selection(structure.EntityId!.Value, feature, values[0]));
 
-        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(_cache,
+        Assert.ThrowsAny<Exception>(() => ScratchDryRun.Of(cache,
             Proposal(Selection(structure.EntityId!.Value, feature, values[0]))));
     }
 
@@ -280,20 +447,21 @@ public sealed class MoDerivAffMsaMsFeaturesOperationsTests : IDisposable
     [MemberData(nameof(Kinds))]
     public void ADerivationalStructureAddsItsOwningLinkAndSpecificationsToMechanicalDiff(string kind)
     {
-        var msa = Derivational();
-        var (feature, values) = AddFeature(_cache, "case", "nominative");
-        var before = InflectionSnapshots.Read(_cache);
+        var cache = shared.AcquireClean();
+        var msa = Derivational(cache);
+        var (feature, values) = AddFeatureDirect(cache, "case", "nominative");
+        var before = InflectionSnapshots.Read(cache);
         var structure = Create(kind, msa);
-        ApplyOps(_cache, [structure]);
-        var created = InflectionSnapshots.Read(_cache);
+        ApplyDirect(cache, [structure]);
+        var created = InflectionSnapshots.Read(cache);
         var link = Assert.Single(SoundSystemSnapshots.Compare(before, created), effect => effect.Field == FieldOf(kind));
         Assert.Equal(msa, link.CanonicalId);
         Assert.Empty(link.Before);
         Assert.Equal(structure.EntityId!.Value.Value, link.After["ref"]);
 
         var selection = Selection(structure.EntityId!.Value, feature, values[0]);
-        ApplyOps(_cache, selection);
-        var effects = SoundSystemSnapshots.Compare(created, InflectionSnapshots.Read(_cache));
+        ApplyDirect(cache, selection);
+        var effects = SoundSystemSnapshots.Compare(created, InflectionSnapshots.Read(cache));
         Assert.Contains(effects, effect => effect.Field == SnapshotFields.FsFeatStrucFeatureSpecs &&
             effect.After.Values.Contains(selection[0].EntityId!.Value.Value));
         Assert.Contains(effects, effect => effect.CanonicalId == selection[0].EntityId &&
