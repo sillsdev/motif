@@ -333,6 +333,35 @@ public sealed class PanGlossInvokerTests : IDisposable
         Assert.Contains(seen, item => item.Completed == 2 && item.Total == 2 && item.CurrentWord is null);
     }
 
+    [Fact]
+    public async Task OnProgressReinstatesCallersInvocationOutputScopeAcrossReusedInvoker()
+    {
+        var project = Project("progress-scope-reused");
+        using var scopeA = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
+        using var invoker = Invoker();
+
+        SIL.Motif.Host.Output.IInvocationOutputScope scopeB;
+        using (scopeB = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect))
+        {
+            var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(project,
+                ["one"], TimeSpan.FromSeconds(1))
+            {
+                OnProgress = _ =>
+                {
+                    if (SIL.Motif.Host.Output.InvocationOutput.FirstInScope("progress-test"))
+                        SIL.Motif.Host.Output.InvocationOutput.Notice(
+                            SIL.Motif.Host.Output.NoticeKinds.Warning, "warning: pace check");
+                },
+            }, "test:progress-scope", CancellationToken.None);
+            Assert.IsType<PanGlossOutcome.Completed>(outcome);
+        }
+
+        Assert.Empty(scopeA.Notices);
+        var notice = Assert.Single(scopeB.Notices);
+        Assert.Equal(SIL.Motif.Host.Output.NoticeKinds.Warning, notice.Kind);
+        Assert.Equal("pace check", notice.Text);
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(3)]

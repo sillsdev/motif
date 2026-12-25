@@ -88,8 +88,10 @@ internal sealed class BatchResumeCheckpointer
 
     private void DrainTsv()
     {
-        foreach (var line in ReadNewTerminatedLines(_tsvPath, ref _tsvOffset))
+        foreach (var raw in ReadNewTerminatedLines(_tsvPath, ref _tsvOffset))
         {
+            var line = raw.TrimStart('\uFEFF');
+            if (line.Length == 0) continue;
             var columns = line.Split('\t');
             if (columns.Length >= 5 &&
                 double.TryParse(columns[2], NumberStyles.Float, CultureInfo.InvariantCulture, out _) &&
@@ -140,7 +142,7 @@ internal sealed class BatchResumeCheckpointer
                     _pendingAnalyses[index] = trimmed;
             }
             catch (Exception exception) when (exception is JsonException or KeyNotFoundException
-                or InvalidOperationException)
+                or InvalidOperationException or FormatException)
             {
             }
         }
@@ -155,7 +157,7 @@ internal sealed class BatchResumeCheckpointer
             TryPair(index, word, outcome, elapsedMs, document.RootElement);
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException
-            or InvalidOperationException)
+            or InvalidOperationException or FormatException)
         {
         }
     }
@@ -176,6 +178,7 @@ internal sealed class BatchResumeCheckpointer
         _pendingTsv.Clear();
         _pendingAnalyses.Clear();
         _ready.Clear();
+        ParseResumeStore.Remove(_folder, _key);
     }
 
     // Only advance the offset past complete newline-terminated lines so half-written lines stay buffered.

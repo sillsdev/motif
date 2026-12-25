@@ -1028,7 +1028,7 @@ public sealed class PanGlossAssessorTests : IDisposable
 
     private sealed class RecordingBatchWordsInvoker(IPanGlossInvoker inner) : IPanGlossInvoker
     {
-        public List<(string Label, string[] Words)> Batches { get; } = [];
+        public List<(string Label, string[] Words, string? KeepStoppedRowsIn)> Batches { get; } = [];
         public string? ExecutableSha256 => inner.ExecutableSha256;
         public string? ExecutablePath => inner.ExecutablePath;
         public string? ReadExecutableVersion() => inner.ReadExecutableVersion();
@@ -1037,7 +1037,7 @@ public sealed class PanGlossAssessorTests : IDisposable
             CancellationToken cancellationToken, TimeSpan? wallClockCap = null)
         {
             if (request is PanGlossRequest.Batch batch)
-                Batches.Add((label, batch.Words.ToArray()));
+                Batches.Add((label, batch.Words.ToArray(), batch.KeepStoppedRowsIn));
             return inner.RunAsync(request, label, cancellationToken, wallClockCap);
         }
     }
@@ -1496,6 +1496,7 @@ public sealed class PanGlossAssessorTests : IDisposable
         var retryCall = Assert.Single(invoker.Batches);
         Assert.Equal("assess:retry-stopped", retryCall.Label);
         Assert.Equal(["slow"], retryCall.Words);
+        Assert.Null(retryCall.KeepStoppedRowsIn);
         var raw = Assert.IsType<AssessmentRaw.Batch>(produced[0].Raw);
         Assert.True(raw.Analysis.Words[0].WasRetried);
         Assert.Equal(WordOutcome.Analysed, raw.Analysis.Words[0].Outcome);

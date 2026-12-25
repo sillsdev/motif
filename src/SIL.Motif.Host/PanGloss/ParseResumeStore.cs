@@ -221,7 +221,10 @@ internal static class ParseResumeStore
                 }
 
                 var existingHeader = ReadHeader(folder, key);
-                var mergedVersion = existingHeader?.ExecutableVersion ?? executableVersion;
+                var mergedVersion = !string.IsNullOrEmpty(existingHeader?.ExecutableVersion) &&
+                    !string.Equals(existingHeader.ExecutableVersion, "unavailable", StringComparison.OrdinalIgnoreCase)
+                        ? existingHeader.ExecutableVersion
+                        : executableVersion;
                 var mergedPath = existingHeader?.ExecutablePath ?? executablePath;
                 var header = new Header(Kind,
                     "Words kept from a parse that stopped. This is not an Assessment.", key)

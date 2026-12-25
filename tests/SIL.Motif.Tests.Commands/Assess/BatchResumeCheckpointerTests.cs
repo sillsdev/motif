@@ -247,4 +247,84 @@ public sealed class BatchResumeCheckpointerTests : IDisposable
         Assert.True(checkpointer.Check());
         Assert.Equal(["alpha", "beta"], ParseResumeStore.TryLoad(ResumeFolder, key, words).Rows.Keys.Order());
     }
+
+    [Fact]
+    public void MidRunNotParsedAfterPriorFlushDeletesCheckpointFile()
+    {
+        Directory.CreateDirectory(RunDirectory);
+        var clock = new ManualClock();
+        var key = HexKey('2');
+        string[] words = ["alpha", "left"];
+        var tsvPath = Path.Combine(RunDirectory, "out.tsv");
+        var analysesPath = Path.Combine(RunDirectory, "analyses.jsonl");
+        var checkpointer = new BatchResumeCheckpointer(
+            clock, ResumeFolder, key, RunDirectory, words,
+            minNewRows: 1, interval: TimeSpan.FromSeconds(30));
+
+        // First flush saves "alpha" to disk.
+        AppendUtf8(tsvPath, TsvLine(0, "alpha", 4));
+        AppendUtf8(analysesPath, AnalysisLine(0, "alpha", 4));
+        Assert.True(checkpointer.Check());
+        Assert.True(File.Exists(ParseResumeStore.PathFor(ResumeFolder, key)));
+
+        // Subsequent NOTPARSED row aborts and removes the earlier flushed checkpoint.
+        AppendUtf8(tsvPath, TsvLine(1, "left", 0, "NOTPARSED"));
+        AppendUtf8(analysesPath, "{\"index\":1,\"word\":\"left\",\"notParsed\":true}\n");
+        Assert.False(checkpointer.Check());
+        Assert.False(File.Exists(ParseResumeStore.PathFor(ResumeFolder, key)));
+        Assert.False(ParseResumeStore.HasFiles(ResumeFolder));
+    }
+
+    [Fact]
+    public void LeadingBomInTsvAndMalformedAnalysisIndexDoNotDropValidRowsOrThrow()
+    {
+        Directory.CreateDirectory(RunDirectory);
+        var clock = new ManualClock();
+        var key = HexKey('3');
+        string[] words = ["alpha", "beta"];
+        var tsvPath = Path.Combine(RunDirectory, "out.tsv");
+        var analysesPath = Path.Combine(RunDirectory, "analyses.jsonl");
+        var checkpointer = new BatchResumeCheckpointer(
+            clock, ResumeFolder, key, RunDirectory, words,
+            minNewRows: 1, interval: TimeSpan.FromSeconds(30));
+
+        AppendUtf8(tsvPath, "\uFEFF" + TsvLine(0, "alpha", 3) + TsvLine(1, "beta", 5));
+        AppendUtf8(analysesPath,
+            "{\"index\":99999999999999999999,\"word\":\"bad\"}\n" +
+            AnalysisLine(0, "alpha", 3) +
+            AnalysisLine(1, "beta", 5));
+
+        Assert.True(checkpointer.Check());
+        var loaded = ParseResumeStore.TryLoad(ResumeFolder, key, words);
+        Assert.Equal(["alpha", "beta"], loaded.Rows.Keys.Order());
+    }
+
+    [Fact]
+    public void AppendCheckpointReplacesUnavailableVersionWithValidVersion()
+    {
+        Directory.CreateDirectory(RunDirectory);
+        var clock = new ManualClock();
+        var key = HexKey('4');
+        string[] words = ["alpha", "beta"];
+        var firstRun = Path.Combine(_root, "run-unavail");
+        Directory.CreateDirectory(firstRun);
+        var first = new BatchResumeCheckpointer(
+            clock, ResumeFolder, key, firstRun, ["alpha"],
+            executableVersion: "unavailable", minNewRows: 1);
+        AppendUtf8(Path.Combine(firstRun, "out.tsv"), TsvLine(0, "alpha", 2));
+        AppendUtf8(Path.Combine(firstRun, "analyses.jsonl"), AnalysisLine(0, "alpha", 2));
+        Assert.True(first.Check());
+
+        var secondRun = Path.Combine(_root, "run-valid");
+        Directory.CreateDirectory(secondRun);
+        var second = new BatchResumeCheckpointer(
+            clock, ResumeFolder, key, secondRun, ["beta"],
+            executableVersion: "2.3.4", minNewRows: 1);
+        AppendUtf8(Path.Combine(secondRun, "out.tsv"), TsvLine(0, "beta", 4));
+        AppendUtf8(Path.Combine(secondRun, "analyses.jsonl"), AnalysisLine(0, "beta", 4));
+        Assert.True(second.Check());
+
+        var loaded = ParseResumeStore.TryLoad(ResumeFolder, key, words);
+        Assert.Equal("2.3.4", loaded.ExecutableVersion);
+    }
 }
