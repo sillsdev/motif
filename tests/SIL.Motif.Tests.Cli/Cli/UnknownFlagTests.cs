@@ -107,4 +107,51 @@ public sealed class UnknownFlagTests : IDisposable
     [InlineData("guide", "project", 6)]
     public void EditDistanceCountsSingleCharacterEdits(string a, string b, int expected) =>
         Assert.Equal(expected, CliFlagCheck.Distance(a, b));
+
+    [Theory]
+    [InlineData("show", "--6QnBvwSHCz9wDRM0u-gA")]
+    [InlineData("wait", "--6QnBvwSHCz9wDRM0u-gA")]
+    [InlineData("show", "-aQnBvwSHCz9wDRM0u-gAA")]
+    [InlineData("wait", "-aQnBvwSHCz9wDRM0u-gAA")]
+    public void JobsAcceptsACanonicalIdStartingWithDashesAsAPositional(string subverb, string jobId)
+    {
+        var result = CliInProcess.Run(_root, null, true, "jobs", subverb, jobId, "--project", Path.Combine(_root, "p.fwdata"), "--json");
+
+        Assert.DoesNotContain(HostRefusalCodes.CliUnknownFlag, result.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("takes at most", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARealFlagOfCanonicalIdLengthIsStillCheckedAsAFlag()
+    {
+        var onWrongVerb = CliInProcess.Run(_root, null, true, "jobs", "wait", "--include-linked-files", "--project", "x", "--json");
+        Assert.Contains(HostRefusalCodes.CliUnknownFlag, onWrongVerb.Error, StringComparison.Ordinal);
+
+        var mistyped = CliInProcess.Run(_root, null, true, "jobs", "wait", "--wait-timout-ms", "100", "--project", "x", "--json");
+        Assert.Contains(HostRefusalCodes.CliUnknownFlag, mistyped.Error, StringComparison.Ordinal);
+        Assert.Contains("Did you mean --wait-timeout-ms?", mistyped.Error, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("project", "export", "--include-linked-filez", "--include-linked-files")]
+    [InlineData("apply", "", "--lock-wait-timeuot-ms", "--lock-wait-timeout-ms")]
+    [InlineData("proposal", "trial", "--expect-declared-setz", "--expect-declared-sets")]
+    public void AMistypedTwentyTwoCharFlagIsStillRefusedAsUnknownWithSuggestion(
+        string verb, string subverb, string mistyped, string expected)
+    {
+        var argv = subverb.Length == 0
+            ? new[] { verb, mistyped, "--project", "x", "--json" }
+            : new[] { verb, subverb, mistyped, "--project", "x", "--json" };
+        var result = CliInProcess.Run(_root, null, true, argv);
+
+        Assert.Contains(HostRefusalCodes.CliUnknownFlag, result.Error, StringComparison.Ordinal);
+        Assert.Contains($"Did you mean {expected}?", result.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DirectFlagCheckAcceptsABareCanonicalIdAndStillRefusesAKnownFlagName()
+    {
+        Assert.Null(CliFlagCheck.Unknown("jobs wait", ["6QnBvwSHCz9wDRM0u-gA"]));
+        Assert.NotNull(CliFlagCheck.Unknown("jobs wait", ["include-linked-files"]));
+    }
 }
