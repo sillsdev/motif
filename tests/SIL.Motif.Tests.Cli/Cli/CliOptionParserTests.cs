@@ -385,4 +385,112 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "wordform", "dispose", "--project", "p.fwdata", "--as", "name", "--evidence", "e").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "wordform", "dispose", "--from-file", "d.tsv", "--project", "p.fwdata", "--dry-run", "false").ExitCode);
     }
+
+    [Fact]
+    public void ParserHandlesSlice4CommandsAndPreservesUsageAndEdgeCases()
+    {
+        var migrated = new[]
+        {
+            "hand-analysis check", "progress", "new", "find-composer", "label", "finalize", "discard-draft",
+            "remove-operations", "defer", "undefer", "supersede", "log", "id convert",
+            "source list", "source show", "source passage", "source where", "source set-folder", "source clear-folder", "source clear",
+            "difference produce", "group", "workset build", "warnings",
+            "delete --proposal", "reject --proposal", "reopen --proposal", "withdraw", "coverage",
+        };
+        foreach (var name in migrated)
+            Assert.NotNull(CommandCatalog.Find(name)!.Cli!.Syntax);
+
+        var removeSyntax = CommandCatalog.Find("remove-operations")!.Cli!.Syntax!;
+        var removeMany = CliOptionParser.Parse(removeSyntax,
+            ["--project", "p.fwdata", "--draft", "d", "op1", "op2", "--force", "false"]);
+        Assert.True(removeMany.Ok, removeMany.Error);
+        Assert.Equal(["op1", "op2"], removeMany.Positionals);
+        Assert.False(removeMany.GetFlag("force"));
+        Assert.False(CliOptionParser.Parse(removeSyntax, ["--project", "p.fwdata", "--draft", "d"]).Ok);
+        Assert.Equal(CliPositionalArity.Unbounded, CliPositionalArity.MaxFor("remove-operations"));
+
+        var idSyntax = CommandCatalog.Find("id convert")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(idSyntax, ["convert"], commandWordCount: 1).Ok);
+        var idParsed = CliOptionParser.Parse(idSyntax, ["convert", "a", "b"], commandWordCount: 1);
+        Assert.True(idParsed.Ok, idParsed.Error);
+        Assert.Equal(["a", "b"], idParsed.Positionals);
+        Assert.Equal(CliPositionalArity.Unbounded, CliPositionalArity.MaxFor("id convert"));
+
+        var findSyntax = CommandCatalog.Find("find-composer")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(findSyntax, []).Ok);
+        Assert.False(CliOptionParser.Parse(findSyntax, ["--goal", "g", "--subject", "s"]).Ok);
+        Assert.True(CliOptionParser.Parse(findSyntax, ["--goal", "g"]).Ok);
+
+        var progressSyntax = CommandCatalog.Find("progress")!.Cli!.Syntax!;
+        Assert.True(CliOptionParser.Parse(progressSyntax, ["--project", "p.fwdata"]).Ok);
+        Assert.False(CliOptionParser.Parse(progressSyntax, ["--project", "p.fwdata", "--texts", "t1", "--source", "s1"]).Ok);
+
+        var groupSyntax = CommandCatalog.Find("group")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(groupSyntax, ["suffix", "--project", "p.fwdata"]).Ok);
+        Assert.True(CliOptionParser.Parse(groupSyntax, ["suffix", "--project", "p.fwdata"], enforceGroups: false).Ok);
+
+        var diffSyntax = CommandCatalog.Find("difference produce")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(diffSyntax, ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "w", "--saved"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(diffSyntax, ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "w", "--saved"], commandWordCount: 1, enforceGroups: false).Ok);
+
+        foreach (var name in new[] { "log", "warnings" })
+            Assert.True(CliOptionParser.Parse(CommandCatalog.Find(name)!.Cli!.Syntax!, ["--project", "p.fwdata", "--force"], enforceGroups: false).Ok);
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("coverage")!.Cli!.Syntax!,
+            ["--project", "p.fwdata", "--ledger", "l.tsv", "--sidecar", "s.json", "--frequency", "f.tsv", "--force"], enforceGroups: false).Ok);
+        Assert.True(CliOptionParser.Parse(CommandCatalog.Find("source clear")!.Cli!.Syntax!,
+            ["clear", "src", "anc", "--project", "p.fwdata", "--note"], commandWordCount: 1, enforceGroups: false).Ok);
+
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "new").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "label").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "finalize").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "discard-draft").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "remove-operations").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "defer").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "undefer").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "supersede").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "delete").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "reject", "--proposal", "p1").ExitCode);
+        Assert.Equal(2, CliInProcess.Run(_root, null, true, "reopen").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "reopen", "--autonomous").ExitCode);
+        Assert.Null(CliOptionParser.Parse(CommandCatalog.Find("reopen --proposal")!.Cli!.Syntax!,
+            ["--proposal", "p1", "--project", "p.fwdata"]).GetValue("draft"));
+        Assert.Null(CliOptionParser.Parse(CommandCatalog.Find("warnings")!.Cli!.Syntax!,
+            ["--project", "p.fwdata"]).GetValue("kind"));
+        Assert.Null(CliOptionParser.Parse(CommandCatalog.Find("difference produce")!.Cli!.Syntax!,
+            ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1"], commandWordCount: 1).GetValue("cursor"));
+
+        // Match ParseArgs: word/morpheme/with/expect/filter values are normalized to NFD (ADR 0037).
+        var diffWord = CliOptionParser.Parse(diffSyntax,
+            ["produce", "--project", "p.fwdata", "--proposal", "p1", "--text", "t1", "--word", "\u00e9"], commandWordCount: 1);
+        Assert.True(diffWord.Ok, diffWord.Error);
+        Assert.Equal("e\u0301", diffWord.GetValue("word"));
+        var nfdSyntax = new CliCommandSyntax("nfd-test",
+        [
+            CliCommandSyntax.Opt("morpheme", "<m>"),
+            CliCommandSyntax.Opt("with", "<w>"),
+            CliCommandSyntax.Opt("expect", "<e>"),
+            CliCommandSyntax.Opt("filter", "<f>"),
+            CliCommandSyntax.Opt("other", "<o>"),
+        ]);
+        var nfdParsed = CliOptionParser.Parse(nfdSyntax,
+            ["--morpheme", "\u00e9", "--with", "\u00e9", "--expect", "\u00e9", "--filter", "\u00e9", "--other", "\u00e9"]);
+        Assert.True(nfdParsed.Ok, nfdParsed.Error);
+        Assert.Equal("e\u0301", nfdParsed.GetValue("morpheme"));
+        Assert.Equal("e\u0301", nfdParsed.GetValue("with"));
+        Assert.Equal("e\u0301", nfdParsed.GetValue("expect"));
+        Assert.Equal("e\u0301", nfdParsed.GetValue("filter"));
+        Assert.Equal("\u00e9", nfdParsed.GetValue("other"));
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "withdraw").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "find-composer").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "log").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "id", "convert").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "hand-analysis", "check").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "progress").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "warnings").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "coverage").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "difference", "produce").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "group").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "workset", "build").ExitCode);
+        Assert.Equal(1, CliInProcess.Run(_root, null, true, "source", "passage", "--project", "p.fwdata", "--source", "s", "--ref", "1", "--all").ExitCode);
+    }
 }
