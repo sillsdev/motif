@@ -16,6 +16,14 @@ path is to write the rule, test the hypothesis, check parsimony, and only then e
 
 ## The default path
 
+0. **Parallel corpus.** Before mining or proposing lexicon entries, run the three early parallel-corpus stages in
+   `grammar-discovery-loop`:
+   - **Collect parallel sources** ("setup corpus"): check OPUS, BibleNLP/ebible, and other open online sources;
+     verify licences before keeping files (no NC/ND; check outgoing compatibility).
+   - **Review sources**: sample dialect, spelling/normalization, versification/line-alignment offsets,
+     translation style, and UI/MT noise; mark each source `use`, `reference-only`, or `reject`.
+   - **Use parallel sources**: put aligned translations on every reader/audit sheet and run parallel
+     gloss/sense/transliteration checks before lexical Proposals (statistics suggest, never decide).
 1. **Discover.** Load `grammar-discovery-loop`. You should mine patterns, check for a neighbouring rule, and
    state a hypothesis (a rule plus the forms it predicts) before you touch the grammar.
 2. **Test.** Load `rule-hypothesis-test`. You should get PASS, FAIL or UNDECIDED, with numbers, before you encode

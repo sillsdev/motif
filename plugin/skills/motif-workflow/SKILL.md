@@ -35,6 +35,7 @@ Every command takes `--project <p>.fwdata`; there is no current project.
 - Check `motif proposals` before drafting; do not add the same slot to two operations in one Proposal.
 - State the linguistic change and the evidence it should satisfy before creating a Draft.
 - For a new grammar, use the `motif:linguistic-consultant` skill for its starter morphology interview.
+- Before lexical Proposals, run the three parallel-corpus stages in `grammar-discovery-loop` (collect with licence checks, review and mark `use` / `reference-only` / `reject`, and use aligned translations on reader/audit sheets; statistics suggest, never decide).
 - The same change in two projects is two Proposals: draft, Dry Run, Trial and Finalize each on its own, and
   name the related project in each Rationale.
 - A refusal ends with the next call. Run it; do not stage a nearby composer.

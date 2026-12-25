@@ -34,12 +34,28 @@ Every Proposal is tracked by a Backlog item, and `finalize` refuses a Proposal w
    slot, allomorph, alternate form, prohibition, inflection class, stem name or exception feature; cleanup may only remove or merge.
    Finalize files a tracking item when none is linked, and copies the record onto the item.
 
+## Parallel corpus stages
+
+Before mining or drafting lexical Proposals, run three early parallel-corpus stages:
+
+1. **Collect parallel sources** ("setup corpus"): check OPUS, BibleNLP/ebible, and other open online sources.
+   Verify each licence before keeping any file: no NC/ND terms, and check outgoing licence compatibility.
+2. **Review sources**: sample each source and assess dialect, spelling and normalization (apostrophe codepoints,
+   extended-Latin diacritics, combining marks), versification or line-alignment offsets (for example Psalm
+   superscriptions), translation style, and UI/MT noise. Mark each source `use`, `reference-only`, or `reject`.
+3. **Use parallel sources**: include aligned translations on every reader/audit sheet, and run parallel gloss,
+   sense, and transliteration checks before lexical Proposals. Statistics suggest; they never decide.
+
 ## Steps
 
 Each step names its MCP tool; the tool's description gives the arguments. Project tools take `project: "<p>.fwdata"`.
 Tools marked **full** are reached only with `--profile full`; the rest are in the default profile.
-0. **Orthography and segments** (scripts with combining signs). One segment inventory and one normal form before
-   any import; queries compose to NFC, so one pattern gives one count. Done when each vowel sign is a named segment.
+0. **Orthography and phonetics first** (segments, IPA symbols, features). For scripts with combining signs,
+   settle one segment inventory and one normal form before any import; queries compose to NFC, so one pattern
+   gives one count. Done when each vowel sign is a named segment. Before morphology, record each phoneme's
+   IPA symbol (`BasicIPASymbol`) and phonological features where known. The parser ignores `BasicIPASymbol`
+   (so filling it in changes no parse), while PanGloss's speller uses IPA symbols for sound-neighbour
+   suggestions.
    [references/mine-and-neighbour.md](references/mine-and-neighbour.md)
 1. **Mine** the discovery set: `motif_query(from: "words", in: "file:<words.tsv>", pair: "suffix", examples: 5)`, and cluster the unparsed
    words. Output: a pattern ledger ranked by token mass. No grammar edit. Never open held-out books.
