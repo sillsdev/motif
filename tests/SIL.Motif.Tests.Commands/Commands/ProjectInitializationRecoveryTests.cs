@@ -712,29 +712,9 @@ public sealed class ProjectInitializationRecoveryTests : IClassFixture<ProjectIn
 
     private TestChild StartChild(string mode, string project, string? readyPath = null, string? releasePath = null)
     {
-        var testAssembly = Path.Combine(AppContext.BaseDirectory, "SIL.Motif.Tests.Commands.dll");
-        var childStart = new ProcessStartInfo("dotnet")
-        {
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-        };
-        childStart.ArgumentList.Add("vstest");
-        childStart.ArgumentList.Add(testAssembly);
-        childStart.ArgumentList.Add("/TestCaseFilter:FullyQualifiedName=SIL.Motif.Tests.Commands.ProjectInitializationRecoveryTests.InitializationCrashAfterSaveRetriesAsNoOp");
-        foreach (var name in new[] { "DOTNET_ROOT", "DOTNET_ROOT_X64", "DOTNET_ROOT_ARM64" })
-        {
-            var value = Environment.GetEnvironmentVariable(name);
-            if (value is not null) childStart.Environment[name] = value;
-        }
-        childStart.Environment.Remove("ICU_DATA");
-        // Child redirects its own temp root, so start from the real temp directory.
-        foreach (var name in new[] { "TMPDIR", "TMP", "TEMP" })
-            childStart.Environment[name] = TestTempDirectory.OriginalTempPath;
-        childStart.Environment.Remove(SIL.Motif.Contract.Settings.MotifSettings.TempRoot);
-        childStart.Environment.Remove(ShardedTestFramework.ShardVariable);
-        childStart.Environment.Remove(TestClassSelection.Variable);
+        var childStart = TestChildren.DotnetVsTestStartInfo(
+            typeof(ProjectInitializationRecoveryTests).Assembly.Location,
+            "FullyQualifiedName=SIL.Motif.Tests.Commands.ProjectInitializationRecoveryTests.InitializationCrashAfterSaveRetriesAsNoOp");
         childStart.Environment.Remove(ShardedTestFramework.WeightsVariable);
         childStart.Environment[CrashChildVariable] = mode;
         childStart.Environment[CrashProjectVariable] = project;

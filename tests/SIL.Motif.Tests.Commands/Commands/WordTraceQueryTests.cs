@@ -162,7 +162,7 @@ public sealed class WordTraceQueryTests : IClassFixture<WordTraceQueryTests.Shar
             if (Directory.Exists(workDir))
                 Directory.Delete(workDir, recursive: true);
             foreach (var db in databases)
-                TryDeleteOrphanSidecars(db);
+                StoreFiles.DeleteOrphanSidecars(db);
             CopyDirectory(snapshotDir, workDir);
         }
 
@@ -241,13 +241,6 @@ public sealed class WordTraceQueryTests : IClassFixture<WordTraceQueryTests.Shar
         private static void TryQuiesceStore(string storePath)
         {
             try { StoreFiles.Quiesce(storePath); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-        }
-
-        private static void TryDeleteOrphanSidecars(string storePath)
-        {
-            try { StoreFiles.DeleteOrphanSidecars(storePath); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
