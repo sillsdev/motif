@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Data.Sqlite;
@@ -9,9 +10,11 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
+using SIL.Motif.Contract.Settings;
 using SIL.Motif.Host;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker;
 using SIL.Motif.Worker.Projects;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -295,7 +298,7 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
             file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
             file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
 
-        private static void QuiesceAllDatabases(string root, IEnumerable<string>? knownStores = null)
+        internal static void QuiesceAllDatabases(string root, IEnumerable<string>? knownStores = null)
         {
             if (knownStores is not null)
             {
@@ -337,7 +340,20 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
     }
 
     private readonly TestTempDirectory _scratch = TestTempDirectory.Create("motif-source-stage-argv-");
+    private readonly List<string> _drainingWorkerRoots = [];
     private string _root => shared.WorkerRoot;
+
+    // Run Apply in a child process so the detached runner inherits its own root, namespace, and 1s idle timeout.
+    private ProcessStartInfo CreateIsolatedRunnerStart(params string[] arguments)
+    {
+        var workerRoot = _scratch.Combine("worker-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(workerRoot);
+        _drainingWorkerRoots.Add(workerRoot);
+        var start = CliProcess.CreateStartInfo(workerRoot, null, true, arguments);
+        start.Environment[RunnerOptions.NamespaceVariable] = "motif-test-" + Guid.NewGuid().ToString("N");
+        start.Environment[RunnerOptions.IdleVariable] = "1";
+        return start;
+    }
 
     private string ProjectWithBaseline() => shared.RestoreBaseForMutation();
     private string ReadOnlyProjectWithBaseline() => shared.BaseForRead();
@@ -398,8 +414,8 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
     {
         var path = ProjectWithBaseline();
 
-        var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "remove", "--project", path, "--apply", "WEB",
-            "--autonomous", "--json"));
+        var run = await CliInProcess.RunAsync(_root, null, true, "source", "remove", "--project", path, "--apply", "WEB",
+            "--autonomous", "--json");
 
         Assert.Equal(RefusalCodes.ApplyMessageRequired, ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!.Code);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
@@ -451,16 +467,19 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
         StageGatedChangeInPendingChanges(path);
         var before = PendingChanges.MarkPending(path)!;
         Assert.NotNull(before.Json);
-
-        var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "add", "--project", path, "LIST",
+        var start = CreateIsolatedRunnerStart("source", "add", "--project", path, "LIST",
             "--name", "Words", "--kind", "word-list", "--path", WordList(path, "list"), "--apply", "--autonomous",
-            "--message", "Register the word list", "--json"));
+            "--message", "Register the word list", "--json");
+        var workerRoot = start.Environment[MotifSettings.WorkerRoot]!;
+
+        var run = await CliProcess.RunAsync(start);
 
         var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
         Assert.NotEqual(0, run.ExitCode);
         Assert.StartsWith("apply.", refusal.Code);
         Assert.True(refusal.Message.Contains("Nothing was staged", StringComparison.Ordinal), refusal.Message);
         Assert.Equal(before.Json, PendingChanges.MarkPending(path)!.Json);
+        IsolatedRunner.WaitUntilExited(workerRoot);
     }
 
     private static string[] StageOwnSource(string path, string root)
@@ -956,14 +975,25 @@ public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shar
     public async Task AnAutonomousSourceRegistrationAppliesWithoutATrial()
     {
         var path = ProjectWithBaseline();
-
-        var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "add", "--project", path, "LIST",
+        var start = CreateIsolatedRunnerStart("source", "add", "--project", path, "LIST",
             "--name", "Words", "--kind", "word-list", "--path", WordList(path, "list"), "--apply", "--autonomous",
-            "--message", "Register the word list", "--json"));
+            "--message", "Register the word list", "--json");
+        var workerRoot = start.Environment[MotifSettings.WorkerRoot]!;
+
+        var run = await CliProcess.RunAsync(start);
 
         Assert.True(run.ExitCode == 0, run.Error);
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
+        IsolatedRunner.WaitUntilExited(workerRoot);
     }
 
-    public void Dispose() => _scratch.Dispose();
+    public void Dispose()
+    {
+        foreach (var workerRoot in _drainingWorkerRoots)
+        {
+            IsolatedRunner.TryWaitUntilExited(workerRoot);
+            SharedFixture.QuiesceAllDatabases(workerRoot);
+        }
+        _scratch.Dispose();
+    }
 }
