@@ -45,7 +45,34 @@ internal static class GrammarAdvisorySweep
         foreach (var hit in CompoundStemNameAdvisories.Find(cache))
             advisories.Add(new GrammarCheckAdvisory(ComposeAdvisoryCodes.CompoundNonHeadStemName,
                 CompoundStemNameAdvisories.Message(hit)) { Objects = CompoundStemNameAdvisories.Objects(hit) });
+        if (HomographWritingSystemAdvisory(cache) is { } homographWs)
+            advisories.Add(homographWs);
         return advisories;
+    }
+
+    /// <summary>
+    /// Warns when <c>LanguageProject.HomographWs</c> is empty or does not match any of the project's current vernacular
+    /// writing systems, naming the current value, the default vernacular writing system, and the repair composer.
+    /// </summary>
+    internal static GrammarCheckAdvisory? HomographWritingSystemAdvisory(LcmCache cache)
+    {
+        var currentVernacular = cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems;
+        if (currentVernacular.Count == 0) return null;
+        var configured = cache.LangProject.HomographWs?.Trim() ?? string.Empty;
+        if (configured.Length > 0 &&
+            currentVernacular.Any(system => string.Equals(system.Id, configured, StringComparison.Ordinal)))
+            return null;
+        var defaultVernacular = currentVernacular[0].Id;
+        var currentLabel = configured.Length == 0 ? "(unset)" : $"'{configured}'";
+        var vernList = string.Join(", ", currentVernacular.Select(system => $"'{system.Id}'"));
+        return new GrammarCheckAdvisory(GrammarCheckAdvisoryCodes.HomographWritingSystemMismatch,
+            $"LanguageProject.HomographWs is {currentLabel}, which is not one of the project's current vernacular " +
+            $"writing systems ({vernList}; default '{defaultVernacular}'). Setting citation forms in a different " +
+            $"writing system makes FieldWorks assign spurious homograph numbers to unrelated entries. Repair with: " +
+            $"compose-set-homograph-ws --intent '{{\"ws\":\"{defaultVernacular}\"}}'.")
+        {
+            Objects = [new GrammarCheckAdvisoryObject(CanonicalId.FromGuid(cache.LangProject.Guid).Value, configured)],
+        };
     }
 
     // "/ left _ right" as compose-batch's intent: # is a word boundary, letters are sounds.
