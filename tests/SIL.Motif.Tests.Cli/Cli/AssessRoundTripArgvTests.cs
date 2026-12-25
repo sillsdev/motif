@@ -24,15 +24,246 @@ using SIL.Motif.Contract.Settings;
 namespace SIL.Motif.Tests.Cli;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group0)]
-public sealed class AssessRoundTripArgvTests : IDisposable
+public sealed class AssessRoundTripArgvTests : IClassFixture<AssessRoundTripArgvTests.SharedFixture>, IDisposable
 {
+    public sealed class SharedFixture : IDisposable
+    {
+        private static readonly string[] ParserSidecars =
+        [
+            "_fake-pangloss.json",
+            "_pangloss-invocations.log",
+            "_pangloss-serve-trace-requests.log",
+            "_pangloss-stored-analyses.log",
+            "_pangloss-argv.json",
+            "_pangloss-environment.json",
+        ];
+
+        private readonly PristineProjectFixture _pristine;
+        private readonly string _root;
+        private readonly string _parserDir;
+        private readonly string _parserPath;
+        private readonly string _workDir;
+        private readonly string _workerRoot;
+        private readonly string _baselineSnapshotDir;
+        private readonly string _baselineWorkerSnapshotDir;
+        private string? _baselineFwDataName;
+        private bool _baselineBuilt;
+
+        public SharedFixture(PristineProjectFixture pristine)
+        {
+            _pristine = pristine;
+            _root = MachineScope.UniqueScratch("motif-cli-assess-roundtrip-fixture-");
+            try
+            {
+                Directory.CreateDirectory(_root);
+                _parserDir = Path.Combine(_root, "parser");
+                _parserPath = FakeParser.Copy(_parserDir);
+                _workDir = Path.Combine(_root, "work");
+                _workerRoot = Path.Combine(_root, "worker");
+                _baselineSnapshotDir = Path.Combine(_root, "baseline-snapshot");
+                _baselineWorkerSnapshotDir = Path.Combine(_root, "baseline-worker-snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal string PrepareFakeParser(object behavior)
+        {
+            foreach (var name in ParserSidecars)
+            {
+                var path = Path.Combine(_parserDir, name);
+                if (File.Exists(path)) File.Delete(path);
+            }
+            FakeParser.BehaveBesideExecutable(_parserPath, behavior);
+            return _parserPath;
+        }
+
+        internal (string Project, string WorkerRoot) RestoreBaselineProject()
+        {
+            if (!_baselineBuilt)
+            {
+                BuildBaselineSnapshot();
+                _baselineBuilt = true;
+            }
+            RestoreDirectory(_baselineSnapshotDir, _workDir);
+            RestoreDirectory(_baselineWorkerSnapshotDir, _workerRoot);
+            return (Path.Combine(_workDir, _baselineFwDataName!), _workerRoot);
+        }
+
+        private void BuildBaselineSnapshot()
+        {
+            ResetTargetDirectory(_workDir);
+            ResetTargetDirectory(_workerRoot);
+            var copiedPath = _pristine.CopyProjectFile();
+            var copiedDir = Path.GetDirectoryName(copiedPath)!;
+            try
+            {
+                PristineProjectFixture.CopyFieldWorksProjectFiles(copiedDir, _workDir);
+            }
+            finally
+            {
+                TryDeleteDirectory(copiedDir);
+            }
+            _baselineFwDataName = Path.GetFileName(copiedPath);
+            var workProject = Path.Combine(_workDir, _baselineFwDataName);
+            Directory.CreateDirectory(_workerRoot);
+            var result = CliInProcess.Run(_workerRoot, null, false,
+                "baseline", "capture", "--project", workProject, "--json");
+            Assert.True(result.ExitCode == 0, result.FailureDetails);
+            SnapshotDirectoryAtomic(_workDir, _baselineSnapshotDir);
+            SnapshotDirectoryAtomic(_workerRoot, _baselineWorkerSnapshotDir);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            ResetTargetDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                ResetTargetDirectory(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string targetDir)
+        {
+            ResetTargetDirectory(targetDir);
+            CopyDirectory(snapshotDir, targetDir);
+        }
+
+        private static void ResetTargetDirectory(string targetDir)
+        {
+            var stores = CollectMotifStores(targetDir);
+            QuiesceAllDatabases(targetDir);
+            if (Directory.Exists(targetDir))
+                Directory.Delete(targetDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectMotifStores(string root)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (!Directory.Exists(root)) return stores;
+            foreach (var fwData in Directory.EnumerateFiles(root, "*.fwdata", SearchOption.AllDirectories))
+                stores.Add(StorePathFor(fwData));
+            foreach (var db in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
+                stores.Add(db);
+            foreach (var db in Directory.EnumerateFiles(root, "motif.db", SearchOption.AllDirectories))
+                stores.Add(db);
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var db in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
+            {
+                StoreFiles.Quiesce(db);
+                if (File.Exists(db)) MotifDatabase.CheckpointHeldExclusively(db);
+                StoreFiles.Quiesce(db);
+            }
+            foreach (var db in Directory.EnumerateFiles(root, "motif.db", SearchOption.AllDirectories))
+            {
+                StoreFiles.Quiesce(db);
+                if (File.Exists(db)) CheckpointMachineDb(db);
+                StoreFiles.Quiesce(db);
+            }
+        }
+
+        private static void CheckpointMachineDb(string path)
+        {
+            var fullPath = MachineScope.FullPath(path);
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = fullPath,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false,
+                DefaultTimeout = 30,
+            }.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            using var reader = command.ExecuteReader();
+            if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+                throw new IOException("The machine store's write-ahead log could not be fully checkpointed.");
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        internal static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var db in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(db); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_root is not null)
+            {
+                QuiesceAllDatabases(_root);
+                TryDeleteDirectory(_root);
+            }
+        }
+    }
+
     private readonly string _root = MachineScope.UniqueScratch("motif-assess-roundtrip-");
     private readonly string _workerRoot;
     private readonly PristineProjectFixture _pristine;
+    private readonly SharedFixture _shared;
 
-    public AssessRoundTripArgvTests(PristineProjectFixture pristine)
+    public AssessRoundTripArgvTests(PristineProjectFixture pristine, SharedFixture shared)
     {
         _pristine = pristine;
+        _shared = shared;
         _workerRoot = Path.Combine(_root, "worker");
         Directory.CreateDirectory(_workerRoot);
     }
@@ -181,8 +412,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             ("fail", "memory allocation of 4096 bytes failed", "assess.out-of-memory"),
         })
         {
-            var project = _pristine.CopyProjectFile();
-            await CaptureBaseline(project);
+            var (project, workerRoot) = _shared.RestoreBaselineProject();
             var scenario = $"{mode} '{standardError}': ";
             var memory = expectedCode == "assess.out-of-memory";
             var exitCode = memory ? 1 : HostPlatform.IsWindows ? -1 : 137;
@@ -191,7 +421,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
                 mode = !memory && mode == "fail" ? "killed" : mode,
                 killOnExit = !memory && mode == "success", exitCode = memory ? 1 : 0, standardError,
             });
-            var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
+            var start = CliProcess.CreateStartInfo(workerRoot, parser, false,
                 "assess", project, "--words", words, "--json");
             start.Environment[MotifSettings.MachineScope] = Guid.NewGuid().ToString("N");
             var result = await CliInProcess.RunAsync(start);
@@ -287,21 +517,20 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     [Fact]
     public async Task AssessAsJsonStoresARunThatOverviewReads()
     {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
-        var setup = CliInProcess.Run(_workerRoot, null, false, "selection", "set-default", "--project", project,
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
+        var setup = CliInProcess.Run(workerRoot, null, false, "selection", "set-default", "--project", project,
             "--name", "Default", "--add-words", "motifa", "--json");
         Assert.True(setup.ExitCode == 0, setup.FailureDetails);
 
         var parser = CopyFakeParser(new { words = new[] { new { word = "motifa", outcome = "complete" } } });
-        var assessed = await CliInProcess.RunAsync(_workerRoot, parser, false, "assess", project, "--json");
+        var assessed = await CliInProcess.RunAsync(workerRoot, parser, false, "assess", project, "--json");
 
         Assert.True(assessed.ExitCode == 0, assessed.FailureDetails);
         var response = ProjectionJson.Deserialize<AssessCommandResponse>(assessed.Output)!;
         Assert.Contains("motifa", response.Selection.Words);
         Assert.NotEmpty(response.AssessmentIds);
 
-        var overviewResult = await CliInProcess.RunAsync(_workerRoot, null, false,
+        var overviewResult = await CliInProcess.RunAsync(workerRoot, null, false,
             "overview", "--project", project, "--json");
         Assert.True(overviewResult.ExitCode == 0, overviewResult.FailureDetails);
         var overview = ProjectionJson.Deserialize<OverviewResponse>(overviewResult.Output)!;
@@ -311,9 +540,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     [Fact]
     public async Task AssessWithAWordsFileMeasuresOnlyThoseWords()
     {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
-        var selection = CliInProcess.Run(_workerRoot, null, false, "selection", "set-default",
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
+        var selection = CliInProcess.Run(workerRoot, null, false, "selection", "set-default",
             "--project", project, "--name", "Default", "--add-words", "motifanalysed", "--json");
         Assert.True(selection.ExitCode == 0, selection.FailureDetails);
         var wordsPath = Path.Combine(_root, "words.txt");
@@ -327,7 +555,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             },
         });
 
-        var assessed = await CliInProcess.RunAsync(_workerRoot, parser, false,
+        var assessed = await CliInProcess.RunAsync(workerRoot, parser, false,
             "assess", project, "--words", wordsPath, "--json");
 
         Assert.True(assessed.ExitCode == 0, assessed.FailureDetails);
@@ -340,9 +568,8 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     [Fact]
     public async Task AssessReplacesUpdatesOnlyTheExplicitlyNamedRunsWords()
     {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
-        var setup = CliInProcess.Run(_workerRoot, null, false, "selection", "set-default", "--project", project,
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
+        var setup = CliInProcess.Run(workerRoot, null, false, "selection", "set-default", "--project", project,
             "--name", "Default", "--add-words", "motifa,motifb", "--json");
         Assert.True(setup.ExitCode == 0, setup.FailureDetails);
         var parser = CopyFakeParser(new
@@ -353,14 +580,14 @@ public sealed class AssessRoundTripArgvTests : IDisposable
                 new { word = "motifb", outcome = "complete" },
             },
         });
-        var first = await CliInProcess.RunAsync(_workerRoot, parser, false, "assess", project, "--json");
+        var first = await CliInProcess.RunAsync(workerRoot, parser, false, "assess", project, "--json");
         Assert.True(first.ExitCode == 0, first.FailureDetails);
         var firstResponse = ProjectionJson.Deserialize<AssessCommandResponse>(first.Output)!;
         var baseId = firstResponse.Words.First().Origin!.AssessmentId;
         var wordsPath = Path.Combine(_root, "reparse.txt");
         File.WriteAllLines(wordsPath, ["motifa"]);
 
-        var replacement = await CliInProcess.RunAsync(_workerRoot, parser, false,
+        var replacement = await CliInProcess.RunAsync(workerRoot, parser, false,
             "assess", project, "--words", wordsPath, "--replaces", baseId, "--json");
 
         Assert.True(replacement.ExitCode == 0, replacement.FailureDetails);
@@ -372,8 +599,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     [Fact]
     public async Task WholeRunLimitExitsFiveAndDoesNotStorePartialResults()
     {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
         var wordsPath = Path.Combine(_root, "budget-words.txt");
         File.WriteAllText(wordsPath, "motifa" + Environment.NewLine);
         var heartbeat = Path.Combine(_root, "budget-heartbeat.txt");
@@ -385,7 +611,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         Task<CliProcessResult>? pending = null;
         try
         {
-            pending = Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
+            pending = Task.Run(() => CliInProcess.Run(workerRoot, parser, false,
                 "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json"));
             var ready = await Wait.ForAsync(() => (File.Exists(heartbeat) && TryReadProcessId(parserIdPath) is not null) || pending.IsCompleted,
                 TimeSpan.FromSeconds(30));
@@ -422,14 +648,13 @@ public sealed class AssessRoundTripArgvTests : IDisposable
     [Fact]
     public async Task InterruptingAssessStopsTheParserAndStoresNothing()
     {
-        var project = _pristine.CopyProjectFile();
-        await CaptureBaseline(project);
+        var (project, workerRoot) = _shared.RestoreBaselineProject();
         var wordsPath = Path.Combine(_root, "words.txt");
         File.WriteAllText(wordsPath, "motifa" + Environment.NewLine);
         var heartbeat = Path.Combine(_root, "parser-heartbeat.txt");
         var parserIdPath = Path.Combine(_root, "parser-process-id.txt");
         var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath = parserIdPath });
-        var start = CliProcess.CreateStartInfo(_workerRoot, parser, false,
+        var start = CliProcess.CreateStartInfo(workerRoot, parser, false,
             "assess", project, "--words", wordsPath, "--json");
         using var launched = InterruptibleCli.Start(start);
 
@@ -460,7 +685,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         await AssertProcessStopped(parserId.Value);
         Assert.Equal(0L, ReadAssessmentCount(project));
         Assert.Equal(0L, ReadInvocationCount(project));
-        var statsCacheRoot = Path.Combine(_workerRoot, "assessment-runs");
+        var statsCacheRoot = Path.Combine(workerRoot, "assessment-runs");
         if (Directory.Exists(statsCacheRoot))
         {
             Assert.Empty(Directory.EnumerateDirectories(statsCacheRoot));
@@ -470,6 +695,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
 
     public void Dispose()
     {
+        SharedFixture.QuiesceAllDatabases(_root);
         try { Directory.Delete(_root, recursive: true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
@@ -483,13 +709,7 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         return Task.CompletedTask;
     }
 
-    private string CopyFakeParser(object behavior)
-    {
-        var directory = Path.Combine(_root, "fake-pangloss-" + Guid.NewGuid().ToString("N"));
-        var parser = FakeParser.Copy(directory);
-        FakeParser.BehaveBesideExecutable(parser, behavior);
-        return parser;
-    }
+    private string CopyFakeParser(object behavior) => _shared.PrepareFakeParser(behavior);
 
     private static long ReadAssessmentCount(string projectPath) => ReadCount(projectPath, "Assessments");
 
