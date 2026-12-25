@@ -57,6 +57,13 @@ internal sealed class FwdataLexicon
         public int Homograph;
         public string? Lexeme;
         public readonly List<string> Alternates = [];
+        public readonly List<string> EntryRefs = [];
+    }
+
+    private sealed class RawEntryRef
+    {
+        public int RefType;
+        public readonly List<string> Components = [];
     }
 
     private sealed class RawCategory
@@ -163,6 +170,7 @@ internal sealed class FwdataLexicon
     private static FwdataLexicon ReadOnce(string path, bool withForms)
     {
         var entries = new List<RawEntry>();
+        var entryRefs = new Dictionary<string, RawEntryRef>(StringComparer.OrdinalIgnoreCase);
         var msaClass = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var senses = new Dictionary<string, RawSense>(StringComparer.OrdinalIgnoreCase);
         var forms = new Dictionary<string, RawForm>(StringComparer.OrdinalIgnoreCase);
@@ -208,9 +216,22 @@ internal sealed class FwdataLexicon
                         else if (name == "HomographNumber") { _ = int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out entry.Homograph); r.Skip(); }
                         else if (name == "LexemeForm") { var list = new List<string>(); Objsurs(r, list); entry.Lexeme = list.FirstOrDefault(); }
                         else if (name == "AlternateForms") Objsurs(r, entry.Alternates);
+                        else if (name == "EntryRefs") Objsurs(r, entry.EntryRefs);
                         else r.Skip();
                     });
                     entries.Add(entry);
+                    break;
+                }
+                case "LexEntryRef":
+                {
+                    var entryRef = new RawEntryRef();
+                    Children(reader, (name, r) =>
+                    {
+                        if (name == "RefType") { _ = int.TryParse(r.GetAttribute("val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out entryRef.RefType); r.Skip(); }
+                        else if (name == "ComponentLexemes") Objsurs(r, entryRef.Components);
+                        else r.Skip();
+                    });
+                    entryRefs[guid] = entryRef;
                     break;
                 }
                 case "LexSense":
@@ -403,7 +424,11 @@ internal sealed class FwdataLexicon
         var known = entries.Select(entry => new LexiconEntry(entry.Guid, headwords[entry.Guid],
             FormsOf(entry, forms), [.. entry.Msas.Select(msa => (msa, msaClass.GetValueOrDefault(msa) ?? ""))],
             [.. entry.Senses.Select(id => (id, senses.GetValueOrDefault(id)?.Msa))],
-            [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)])).ToList();
+            [.. (entry.Lexeme is null ? [] : new[] { entry.Lexeme }).Concat(entry.Alternates)],
+            [.. entry.EntryRefs.Select(id => entryRefs.GetValueOrDefault(id))
+                .Where(entryRef => entryRef is { RefType: SIL.LCModel.LexEntryRefTags.krtVariant })
+                .SelectMany(entryRef => entryRef!.Components)
+                .Distinct(StringComparer.OrdinalIgnoreCase)])).ToList();
         return new FwdataLexicon
         {
             Analyses = rows, Allomorphs = allomorphs, Categories = allCategories, Forms = new LexiconForms(known, KnownIds(objectIds!)),
@@ -602,8 +627,10 @@ internal sealed class UnsupportedModelVersionException(string? version) : Except
 /// <param name="Msas">Each analysis id with its LibLCM class.</param>
 /// <param name="Senses">Each sense id with the analysis it names, when it names one; empty when the reader did not collect them.</param>
 /// <param name="AllomorphIds">The ids of the entry's lexeme form and alternate forms; empty when the reader did not collect them.</param>
+/// <param name="VariantTargets">The main entries or senses named by the entry's variant references; null or empty when it is not a variant.</param>
 internal sealed record LexiconEntry(string Guid, string HeadWord, IReadOnlyList<string> Forms, IReadOnlyList<(string Msa, string Class)> Msas,
-    IReadOnlyList<(string Sense, string? Msa)>? Senses = null, IReadOnlyList<string>? AllomorphIds = null);
+    IReadOnlyList<(string Sense, string? Msa)>? Senses = null, IReadOnlyList<string>? AllomorphIds = null,
+    IReadOnlyList<string>? VariantTargets = null);
 
 /// <summary>
 /// Names a morpheme of the project by what a person types, as <see cref="FormsMorphemeResolver"/> does through LibLCM:
@@ -613,6 +640,7 @@ internal sealed class LexiconForms
 {
     private readonly Dictionary<string, LexiconEntry> _entries;
     private readonly Dictionary<string, (LexiconEntry Owner, string Class)> _msas = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (LexiconEntry Owner, string Msa)> _senseTargets = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Func<string, bool> _exists;
 
@@ -621,7 +649,12 @@ internal sealed class LexiconForms
         _exists = exists;
         _entries = entries.ToDictionary(entry => entry.Guid, StringComparer.OrdinalIgnoreCase);
         foreach (var entry in entries)
+        {
             foreach (var (msa, cls) in entry.Msas) _msas[msa] = (entry, cls);
+            if (entry.Senses is not null)
+                foreach (var (sense, msa) in entry.Senses)
+                    if (msa is not null) _senseTargets[sense] = (entry, msa);
+        }
     }
 
     /// <summary>The entries, for a test that compares them with LibLCM's.</summary>
@@ -632,6 +665,10 @@ internal sealed class LexiconForms
 
     /// <summary>The entry that owns the analysis with this id, or null.</summary>
     internal LexiconEntry? OwnerOfMsa(string msa) => _msas.TryGetValue(msa, out var owned) ? owned.Owner : null;
+
+    /// <summary>The owning entry and analysis of the sense with this id, or null.</summary>
+    internal (LexiconEntry Owner, string Msa)? SenseTarget(string sense) =>
+        _senseTargets.TryGetValue(sense, out var target) ? target : null;
 
     /// <summary>Names the morpheme <paramref name="spec"/>; a root must be a stem, any other morpheme an affix.</summary>
     public MorphemeLookup Resolve(string spec, bool asRoot)

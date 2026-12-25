@@ -764,6 +764,41 @@ public sealed class RejectionTraceTests
         Assert.Contains("cut_unattributed on 1 path(s) (BUG INDICATOR", candidate.StopNote, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void LookupFeaturesProjectsOperandsAndIsSurfacedByWhyNotTraceStops()
+    {
+        var featureOperands = new JsonObject
+        {
+            ["features"] = new JsonArray(new JsonObject
+            {
+                ["path"] = new JsonArray(new JsonObject { ["kind"] = "feature", ["key"] = G(70) }),
+                ["values"] = new JsonArray(new JsonObject { ["kind"] = "value", ["key"] = G(71) }),
+            }),
+        };
+        var trace = new Trace()
+            .Authored("feature", 70)
+            .Authored("value", 71)
+            .Allomorph("sal", 0x111, 0x100, 0x201)
+            .Path(0, "intermediate", parent: null)
+            .Path(1, "rejected", firstReject: 0)
+            .Event(0, 1, "reject", "lookup", "lookup_features", featureOperands, ("subject", "allomorph", Key("allomorph", "sal")));
+        var projected = Project(trace.Completed());
+        var ev = projected.Paths.Single().EarliestRejection!;
+        Assert.Equal("lookup_features", ev.Reason);
+        Assert.Contains(Canon(70) + "=" + Canon(71), ev.Operands["features"], StringComparison.Ordinal);
+        Assert.Contains(Canon(70) + "=" + Canon(71), ev.Sentence, StringComparison.Ordinal);
+
+        var parser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatchWithGuids));
+        var tied = WhyNotTraceStops.Apply(parser, projected).Candidates[0].Rejection!;
+        Assert.Equal("no_morph_match", tied.Kind);
+        Assert.Contains(Canon(70) + "=" + Canon(71), tied.Plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("(not tied to sal)", tied.Plain, StringComparison.Ordinal);
+
+        var untiedParser = Expected(WhyNotFixtures.Report(WhyNotFixtures.NoMorphMatch));
+        var untied = WhyNotTraceStops.Apply(untiedParser, projected).Candidates[0].Rejection!;
+        Assert.Contains("(not tied to sal)", untied.Plain, StringComparison.Ordinal);
+    }
+
     private sealed class CapturingInvoker(Func<PanGlossRequest, PanGlossOutcome> respond) : IPanGlossInvoker
     {
         public PanGlossRequest? Last { get; private set; }

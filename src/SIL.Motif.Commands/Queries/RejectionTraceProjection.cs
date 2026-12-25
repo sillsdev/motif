@@ -140,13 +140,26 @@ public static class RejectionTraceProjection
         var unmet = reason == "environment_unmet" ? UnmetOf(operands, mappings, out omitted) : new List<RejectionTraceUnmetEnvironment>();
         var sentence = unmet.Count > 0
             ? UnmetSentence(subject, unmet, omitted)
-            : reason == RejectionTraceSentences.CompoundNonheadNotRoot
-                ? CompoundNonheadSentence(subject, related, operands)
-                : CompoundMemberSentence(reason, kind, subject, related, operands, mappings)
-                    ?? RejectionTraceSentences.For(reason, kind);
+            : reason == "lookup_features"
+                ? LookupFeaturesSentence(subject, operands, mappings)
+                : reason == RejectionTraceSentences.CompoundNonheadNotRoot
+                    ? CompoundNonheadSentence(subject, related, operands)
+                    : CompoundMemberSentence(reason, kind, subject, related, operands, mappings)
+                        ?? RejectionTraceSentences.For(reason, kind);
         return new RejectionTraceEvent(e.GetProperty("eventId").GetInt32(), Str(e, "direction")!, Str(e, "stage")!, reason,
             subject, related, Operands(reason, operands, mappings), sentence)
         { Unmet = unmet.Count > 0 ? unmet : null, UnmetOmitted = omitted };
+    }
+
+    /// <summary>Names the root and any features PanGloss reported on a <c>lookup_features</c> stop.</summary>
+    private static string LookupFeaturesSentence(
+        RejectionTraceObject subject, JsonElement operands, Dictionary<(string, string), JsonElement> mappings)
+    {
+        var baseText = $"Allomorph {Label(subject)}: {RejectionTraceSentences.For("lookup_features", "reject")}";
+        var clause = FeatureClause(operands, mappings, "requires", "has");
+        if (clause.Length > 0) return baseText[..^1] + clause + ".";
+        var features = FeatureList(operands, "features", mappings, RejectionTraceLimits.SentenceFeatureCap);
+        return features is null ? baseText : baseText[..^1] + $" (features {features}).";
     }
 
     /// <summary>Names the compounding rule, its subrule and the dropped first-member shapes.</summary>
@@ -327,9 +340,14 @@ public static class RejectionTraceProjection
             result.Count < RejectionTraceLimits.OperandEntryCap)
             result["examples"] = string.Join(", ", examples.EnumerateArray()
                 .Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!));
-        // The features a compounding gate required and the member had are arrays of references, so they are named here.
-        foreach (var name in reason.EndsWith("_syntactic_features", StringComparison.Ordinal) ||
-                reason.EndsWith("_productivity_features", StringComparison.Ordinal) ? new[] { "required", "actual" } : [])
+        // The features a compounding gate or lookup_features stop named are reference arrays, named here.
+        var featureKeys = reason.EndsWith("_syntactic_features", StringComparison.Ordinal) ||
+            reason.EndsWith("_productivity_features", StringComparison.Ordinal)
+            ? new[] { "required", "actual" }
+            : reason == "lookup_features"
+                ? new[] { "features", "required", "actual" }
+                : [];
+        foreach (var name in featureKeys)
             if (FeatureList(operands, name, mappings) is { } features && result.Count < RejectionTraceLimits.OperandEntryCap)
                 result[name] = features.Length > RejectionTraceLimits.OperandValueCap
                     ? features[..RejectionTraceLimits.OperandValueCap] + "…" : features;

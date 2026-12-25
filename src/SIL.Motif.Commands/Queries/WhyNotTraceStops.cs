@@ -35,7 +35,7 @@ internal static class WhyNotTraceStops
         WhyNotCandidateResult candidate, List<RejectionTraceEvent> events, IReadOnlyList<WhyNotCandidateResult> all)
     {
         var matched = candidate.Rejection is null ? null : Tied(candidate, events, all);
-        var rest = RestOf(events, matched, candidate.Candidate);
+        var rest = RestOf(events, matched, candidate);
         if (matched is not null && candidate.Rejection is { } rejection)
         {
             var body = RejectionTraceProjection.UnmetBody(matched.Subject, matched.Unmet!, matched.UnmetOmitted);
@@ -58,7 +58,7 @@ internal static class WhyNotTraceStops
     }
 
     /// <summary>The word's other recorded stops, as one sentence.</summary>
-    private static string RestOf(List<RejectionTraceEvent> events, RejectionTraceEvent? matched, string candidate)
+    private static string RestOf(List<RejectionTraceEvent> events, RejectionTraceEvent? matched, WhyNotCandidateResult candidate)
     {
         var parts = new List<string>();
         var others = events.Where(e => e is { Reason: "environment_unmet", Unmet: { Count: > 0 } } && !ReferenceEquals(e, matched))
@@ -67,10 +67,21 @@ internal static class WhyNotTraceStops
         {
             var first = group.First();
             parts.Add(RejectionTraceProjection.UnmetBody(first.Subject, first.Unmet!, first.UnmetOmitted)
-                + (matched is null ? " (not tied to " + candidate + ")" : string.Empty));
+                + (matched is null ? " (not tied to " + candidate.Candidate + ")" : string.Empty));
         }
         if (others.Count > MaxUnmatchedAllomorphs)
             parts.Add((others.Count - MaxUnmatchedAllomorphs).ToString(CultureInfo.InvariantCulture) + " more allomorph(s) with an unmet environment");
+        var featureStops = events.Where(e => e.Reason == "lookup_features")
+            .GroupBy(e => RejectionTraceProjection.Label(e.Subject)).ToList();
+        foreach (var group in featureStops.Take(MaxUnmatchedAllomorphs))
+        {
+            var first = group.First();
+            var tied = Level(first.Subject, candidate) > 0;
+            var sentence = first.Sentence.TrimEnd('.');
+            parts.Add(tied ? sentence : sentence + " (not tied to " + candidate.Candidate + ")");
+        }
+        if (featureStops.Count > MaxUnmatchedAllomorphs)
+            parts.Add((featureStops.Count - MaxUnmatchedAllomorphs).ToString(CultureInfo.InvariantCulture) + " more root(s) rejected for features");
         foreach (var reason in WordStops)
         {
             var count = events.Count(e => e.Reason == reason);
