@@ -258,6 +258,40 @@ public sealed class GuideFrameCheckTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void APhonemeNamedWithADashIsMatchedWhenBulletedAndUnnamedWhenBulletIsBare()
+    {
+        using var cache = pristine.NewScratch();
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+        {
+            var services = cache.ServiceLocator;
+            var ws = cache.DefaultAnalWs;
+            var set = services.GetInstance<IPhPhonemeSetFactory>().Create();
+            cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(set);
+            var phoneme = services.GetInstance<IPhPhonemeFactory>().Create();
+            set.PhonemesOC.Add(phoneme);
+            phoneme.Name.set_String(ws, "-");
+            var code = services.GetInstance<IPhCodeFactory>().Create();
+            phoneme.CodesOS.Add(code);
+            code.Representation.set_String(ws, "-");
+            AddFrame(cache, "Frame", "- - (phoneme)");
+        });
+
+        var (matchedFindings, matchedCoverage) = GuideFrameCheck.Check(cache);
+        Assert.DoesNotContain(matchedFindings, item => item.Kind == "phoneme");
+        Assert.Contains(matchedCoverage, item => item is { Kind: "Frame phoneme", Objects: 1, Covered: 1 });
+
+        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            cache.ServiceLocator.GetInstance<ICmPossibilityListRepository>().AllInstances().Single(item => item.Name.get_String(cache.DefaultAnalWs).Text == GdrReader.ListName)
+                .PossibilitiesOS[0].DiscussionOA.ParagraphsOS.OfType<IStTxtPara>().Single().Contents =
+                TsStringUtils.MakeString("- (phoneme)", cache.DefaultAnalWs));
+
+        var (unnamedFindings, unnamedCoverage) = GuideFrameCheck.Check(cache);
+        var unnamed = Assert.Single(unnamedFindings, item => item.Kind == "phoneme");
+        Assert.Equal((GdrSyncCodes.FrameObjectUnnamed, "-"), (unnamed.Code, Assert.Single(unnamed.Subjects)));
+        Assert.Contains(unnamedCoverage, item => item is { Kind: "Frame phoneme", Objects: 1, Covered: 0 });
+    }
+
+    [Fact]
     public void ASectionUnderTheFrameCountsAsTheFrame()
     {
         using var cache = pristine.NewScratch();

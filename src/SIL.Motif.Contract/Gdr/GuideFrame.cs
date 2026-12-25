@@ -30,7 +30,10 @@ public sealed partial class GuideFrame
         var entries = new List<GuideFrameEntry>();
         foreach (var paragraph in paragraphs)
         {
-            var line = paragraph.Trim().TrimStart('-', '*', '•', ' ').Trim();
+            // Strip at most one bullet marker followed by whitespace so names like '-' or '-a' survive.
+            var line = paragraph.Trim();
+            if (line.Length >= 2 && line[0] is '-' or '*' or '•' && char.IsWhiteSpace(line[1]))
+                line = line[1..].TrimStart();
             var match = EntryPattern().Match(line);
             if (!match.Success) continue;
             var name = match.Groups["name"].Value.Trim().Normalize(NormalizationForm.FormC);
