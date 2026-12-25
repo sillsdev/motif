@@ -553,7 +553,8 @@ public sealed class CommandsRefusalsTests : IDisposable
         Assert.Equal("apply.dry-run-missing", refusal.Code);
         Assert.Equal(FailureReason.Refused, refusal.Reason);
         Assert.Contains("has no bound DryRun recorded", refusal.Message);
-        Assert.Contains($"dry-run {proposalId} --project <fwdata>", refusal.Message);
+        Assert.Contains($"dry-run {proposalId} --project <fwdata> --wait", refusal.Message);
+        Assert.DoesNotContain("--force", refusal.Message, StringComparison.Ordinal);
         Assert.Equal(proposalId, refusal.Facts["proposalId"]);
     }
 

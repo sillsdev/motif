@@ -150,6 +150,13 @@ public sealed class BaselineRepository
         RequireProjectKey(projectKey);
         using var connection = _database.OpenConnection();
         using var transaction = connection.BeginTransaction(deferred: true);
+        return IsCurrentEvidence(connection, transaction, projectKey, token);
+    }
+
+    internal bool IsCurrentEvidence(SqliteConnection connection, SqliteTransaction transaction,
+        string projectKey, BaselineToken token)
+    {
+        RequireProjectKey(projectKey);
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = SelectSql + " WHERE ProjectKey = $project;";

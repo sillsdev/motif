@@ -2,7 +2,9 @@ using SIL.Motif.Contract;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Contract.Baselines;
+using SIL.Motif.Host.Output;
 using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
@@ -27,6 +29,7 @@ namespace SIL.Motif.Worker.Jobs;
 internal sealed class DryRunJobHandler
 {
     private readonly BaselineRepository _baselines;
+    private readonly ProposalRepository _proposals;
     private readonly ProjectLaneRegistry _lanes;
     private readonly Func<string, ProjectFreshnessTracker?> _freshnessTrackers;
     private readonly Func<string, CancellationToken, Task<(IReadOnlyCollection<Guid> AppliedProposalIds, DryRunScratch? Scratch)>> _openScratch;
@@ -37,9 +40,9 @@ internal sealed class DryRunJobHandler
 
     /// <param name="baselines">This project's published-Baseline store.</param>
     /// <param name="proposals">
-    /// This project's Proposal store, used only to resolve the requested Proposal's prerequisite
-    /// closure (<see cref="ProposalRepository.PlanPrerequisites"/>) — never to read or write the
-    /// requested Proposal itself, which the job's own <c>InputJson</c> already carries.
+    /// This project's Proposal store, used to resolve the requested Proposal's prerequisite
+    /// closure (<see cref="ProposalRepository.PlanPrerequisites"/>) and to bind the completed
+    /// Dry Run anchor when the Proposal and Baseline are still current.
     /// </param>
     /// <param name="lanes">Serializes Baseline-dependent work per project.</param>
     /// <param name="freshnessTrackers">Looks up a live observation to compare the Baseline against, if any.</param>
@@ -59,7 +62,7 @@ internal sealed class DryRunJobHandler
         Func<DryRunScratch?, PrerequisiteExecutionPlan, CancellationToken, Task<DryRunModel>> runDryRun)
     {
         _baselines = baselines ?? throw new ArgumentNullException(nameof(baselines));
-        ArgumentNullException.ThrowIfNull(proposals);
+        _proposals = proposals ?? throw new ArgumentNullException(nameof(proposals));
         _lanes = lanes ?? throw new ArgumentNullException(nameof(lanes));
         _freshnessTrackers = freshnessTrackers ?? throw new ArgumentNullException(nameof(freshnessTrackers));
         _openScratch = openScratch ?? throw new ArgumentNullException(nameof(openScratch));
@@ -154,10 +157,31 @@ internal sealed class DryRunJobHandler
         var freshness = _freshnessTrackers(workspaceKey)?.Check(token) ?? BaselineFreshness.CurrentnessNotChecked;
         var publishedJson = BuildPublishedDryRunJson(dryRun!);
         claim.PublishDryRun(publishedJson);
+        BindAnchorIfCurrent(claim.JobId, workspaceKey, proposal.ProposalId, dryRun!, token);
         var completionJson = JsonSerializer.Serialize(
             new DryRunJobCompletion(token, token.CapturedUtc, ToWire(freshness), source, dryRun!.IntentDigest),
             MotifJson.CreateOptions());
         return new JobOutcome(JobStatus.CompletedDryRunOnly, JobFailureCategory.None, completionJson);
+    }
+
+    // Bind the anchor on completion so apply skips --wait; leave edited, closed, or stale Proposals alone.
+    private void BindAnchorIfCurrent(string jobId, string workspaceKey, SIL.Motif.Contract.Ids.CanonicalId proposalId,
+        DryRunModel dryRun, BaselineToken token)
+    {
+        try
+        {
+            _proposals.SetAnchorIfCurrent(proposalId, dryRun.IntentDigest, JsonSerializer.Serialize(dryRun.Anchor),
+                (connection, transaction) => _baselines.IsCurrentEvidence(connection, transaction, workspaceKey, token));
+        }
+        catch (Exception exception) when (exception is SqliteException or IOException)
+        {
+            try
+            {
+                InvocationOutput.Notice(NoticeKinds.Warning,
+                    "warning: could not bind Dry Run anchor for job '" + jobId + "': " + exception.Message);
+            }
+            catch (IOException) { }
+        }
     }
 
     /// <summary>The canonical published-Dry-Run wire shape, shared with <see cref="TrialJobHandler"/>.</summary>

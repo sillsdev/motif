@@ -130,6 +130,116 @@ public sealed class BaselineDryRunIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task AFinishedDryRunBindsItsProposalAnchorWithoutWaiting()
+    {
+        var proposals = new ProposalRepository(_database);
+        var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(_proposalJson);
+        proposals.SaveRevision(new ProposalRevisionRecord(proposal.ProposalId,
+            SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), _proposalJson,
+            "pending", null, null, null), "test");
+        Assert.Null(proposals.Get(proposal.ProposalId).AnchorJson);
+
+        var lanes = new ProjectLaneRegistry(_ => _token);
+        var factory = new BaselineScratchFactory(_loader);
+        var handler = new DryRunJobHandler(_baselines, proposals, lanes, _ => null,
+            (fwDataPath, _) =>
+            {
+                var scratch = factory.OpenSingleUse(fwDataPath);
+                var appliedProposalIds = ProjectAppliedLog.ReadAll(scratch.PeekCache())
+                    .Select(entry => entry.ProposalId).ToArray();
+                return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
+            },
+            (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
+
+        var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
+            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "2026-08-24T00:00:00Z");
+        var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
+
+        var completed = await DryRunJobTestHarness.RunAndFinishAsync(_jobs, handler, claim, _project);
+
+        Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);
+        var bound = proposals.Get(proposal.ProposalId).AnchorJson;
+        Assert.NotNull(bound);
+        using var published = JsonDocument.Parse(completed.DryRunJson!);
+        using var anchor = JsonDocument.Parse(bound!);
+        Assert.Equal(
+            published.RootElement.GetProperty("anchor").GetProperty("FootprintDigest").GetString(),
+            anchor.RootElement.GetProperty("FootprintDigest").GetString());
+    }
+
+    [Fact]
+    public async Task AFinishedDryRunDoesNotBindWhenTheProposalChangedSinceQueuing()
+    {
+        var proposals = new ProposalRepository(_database);
+        var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(_proposalJson);
+        proposals.SaveRevision(new ProposalRevisionRecord(proposal.ProposalId,
+            "sha256:" + new string('9', 64), _proposalJson, "pending", null, null, null), "test");
+
+        var lanes = new ProjectLaneRegistry(_ => _token);
+        var factory = new BaselineScratchFactory(_loader);
+        var handler = new DryRunJobHandler(_baselines, proposals, lanes, _ => null,
+            (fwDataPath, _) =>
+            {
+                var scratch = factory.OpenSingleUse(fwDataPath);
+                var appliedProposalIds = ProjectAppliedLog.ReadAll(scratch.PeekCache())
+                    .Select(entry => entry.ProposalId).ToArray();
+                return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
+            },
+            (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
+
+        var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
+            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "2026-08-24T00:00:00Z");
+        var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
+
+        var completed = await DryRunJobTestHarness.RunAndFinishAsync(_jobs, handler, claim, _project);
+
+        Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);
+        Assert.Null(proposals.Get(proposal.ProposalId).AnchorJson);
+    }
+
+    [Theory]
+    [InlineData("applied")]
+    [InlineData("rejected")]
+    [InlineData("withdrawn")]
+    [InlineData("superseded")]
+    [InlineData("draft")]
+    public async Task AFinishedDryRunDoesNotBindADraftOrClosedProposal(string state)
+    {
+        var proposals = new ProposalRepository(_database);
+        var proposal = SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(_proposalJson);
+        if (state == "draft")
+            proposals.CreateDraft("open-draft", proposal.ProposalId, _proposalJson, "test");
+        else
+            proposals.SaveRevision(new ProposalRevisionRecord(proposal.ProposalId,
+                SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(proposal), _proposalJson,
+                state, null, null, state == "superseded" ? CanonicalId.Mint().Value : null), "test");
+
+        var lanes = new ProjectLaneRegistry(_ => _token);
+        var factory = new BaselineScratchFactory(_loader);
+        var handler = new DryRunJobHandler(_baselines, proposals, lanes, _ => null,
+            (fwDataPath, _) =>
+            {
+                var scratch = factory.OpenSingleUse(fwDataPath);
+                var appliedProposalIds = ProjectAppliedLog.ReadAll(scratch.PeekCache())
+                    .Select(entry => entry.ProposalId).ToArray();
+                return Task.FromResult<(IReadOnlyCollection<Guid>, DryRunScratch?)>((appliedProposalIds, scratch));
+            },
+            (scratch, plan, _) => Task.FromResult(ProposalDryRunner.Run(scratch!, plan)));
+
+        var job = _jobs.Create(Guid.NewGuid().ToString("N"), ProjectWorkspaceKey.Compute(_project),
+            "dry-run", DryRunTestSupport.CreateDryRunInput(_baselines, ProjectWorkspaceKey.Compute(_project), _proposalJson),
+            "2026-08-24T00:00:00Z");
+        var claim = DryRunJobTestHarness.Claim(_jobs, job.JobId);
+
+        var completed = await DryRunJobTestHarness.RunAndFinishAsync(_jobs, handler, claim, _project);
+
+        Assert.Equal(JobStatus.CompletedDryRunOnly, completed.Status);
+        Assert.Null(proposals.Get(proposal.ProposalId).AnchorJson);
+    }
+
+    [Fact]
     public async Task ADryRunJobOpensThePublishedBaselineExactlyOnce()
     {
         var proposals = new ProposalRepository(_database);
