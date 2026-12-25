@@ -288,6 +288,81 @@ public sealed class AffectedMarksUnderMarkingTests(PristineProjectFixture pristi
         Assert.Equal(OperationDisposition.Inert, marks.Disposition);
     }
 
+    [Fact]
+    public void ANewGuideSectionWithNewParagraphsIsInertAndNeverTriggersWholeCorpus()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        var (section, _) = GuideSection(after);
+        var create = Op("guide/section/create", after.LangProject.Guid,
+            after: new { id = "GDR-1", title = "Word order", ws = "en" });
+        var write = Op("text/setParagraphs", section.Guid,
+            after: new
+            {
+                field = "CmPossibility.Discussion",
+                order = new string?[] { null },
+                changed = new[] { new { index = 0, key = (string?)null, runs = new[] { new { text = "Example kuku mbwa.", ws = "en" } } } },
+                removed = Array.Empty<string>(),
+                expected = new { },
+            });
+
+        var marks = AffectedMarks.Compute([create, write], before, after);
+        var set = AffectedSet.Compute(AffectedSet.Universe(["kuku", "mbwa"], []), marks, null);
+
+        Assert.All(marks.Operations, op => Assert.Equal(OperationDisposition.Inert, op.Disposition));
+        Assert.Empty(marks.Unmarkable);
+        Assert.Empty(marks.DirectWords);
+        Assert.Empty(set.Rows);
+        Assert.Null(set.WholeCorpusReason);
+    }
+
+    [Fact]
+    public void AGuideDecisionEditWithAGrammarChangeNeverPullsProseWordsIntoTheAffectedSet()
+    {
+        using var cache = pristine.NewScratch();
+        var (section, _) = GuideSection(cache);
+        var grammarEdit = Op("grammar/moForm/setForm", pristine.Seed.FirstLexemeFormId, after: new { ws = "x", text = "y" });
+        var decide = Op("text/setParagraphs", section.Guid,
+            after: new
+            {
+                field = "CmPossibility.Discussion",
+                order = new string?[] { null },
+                changed = new[] { new { index = 0, key = (string?)null, runs = new[] { new { text = "Chose A over B because kuku parses cleanly.", ws = "en" } } } },
+                removed = Array.Empty<string>(),
+                expected = new { },
+            });
+
+        var marks = AffectedMarks.Compute([grammarEdit, decide], cache, cache);
+        var screen = new MarkedScreenRun([new MarkedWord("kuku", "no", [], null), new MarkedWord("sita", "no", [], null)], [], null, "canned", 0);
+        var set = AffectedSet.Compute(AffectedSet.Universe(["kuku", "sita"], []), marks, screen);
+
+        Assert.Equal(OperationDisposition.Marked, marks.Operations[0].Disposition);
+        Assert.Equal(OperationDisposition.Inert, marks.Operations[1].Disposition);
+        Assert.Empty(marks.DirectWords);
+        Assert.Empty(set.Rows);
+        Assert.Null(set.WholeCorpusReason);
+    }
+
+    [Fact]
+    public void AGuideSectionRichStringEditIsInertAndNeverTriggersWholeCorpus()
+    {
+        using var cache = pristine.NewScratch();
+        var (section, _) = GuideSection(cache);
+        var edit = Op("text/setRichString", section.Guid,
+            after: new
+            {
+                field = "CmPossibility.Description",
+                ws = "en",
+                runs = new[] { new { text = "Notes citing kuku.", ws = "en" } },
+                expected = new { text = "", runs = "" },
+            });
+
+        var marks = Single(AffectedMarks.Compute([edit], cache, cache));
+
+        Assert.Equal(OperationDisposition.Inert, marks.Disposition);
+        Assert.Empty(marks.Words);
+    }
+
     private (ICmPossibility Section, IStTxtPara Prose) GuideSection(LcmCache cache, Guid? paragraphGuid = null)
     {
         ICmPossibility section = null!;
