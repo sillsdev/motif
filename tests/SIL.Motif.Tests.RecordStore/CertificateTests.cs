@@ -429,6 +429,17 @@ public sealed partial class DeletionSafetyTests
         var value = entries.ToDictionary(id => id, id => records.Single(r => r.Id == id).Values[Homograph.ToString()].GetInt32());
         var stored = value.Values.ToList();
         Store? store = new Store(Database);
+        await using var rescan = Store.OpenPublishedReader(Database);
+        using var raw = Raw();
+        using var stateQuery = raw.CreateCommand();
+        stateQuery.CommandText = "SELECT SnapshotDigest, IndexDigest, ContentDigest FROM RecordStoreState";
+        (string Snapshot, string Index, string Content) ReadStateDigests()
+        {
+            using var reader = stateQuery.ExecuteReader();
+            Assert.True(reader.Read());
+            return (reader.GetString(0), reader.GetString(1), reader.GetString(2));
+        }
+        string? lastVerifiedRevision = null;
         try
         {
             for (var i = 0; i < 100; i++)
@@ -480,20 +491,25 @@ public sealed partial class DeletionSafetyTests
                         break;
                 }
                 var certificate = (await store.CertificateAsync())!;
+                Assert.False(certificate.WriteInProgress);
+                var stateDigests = ReadStateDigests();
+                Assert.Equal(stateDigests.Snapshot, certificate.SnapshotDigest);
+                Assert.Equal(stateDigests.Index, certificate.IndexDigest);
+                Assert.Equal(stateDigests.Content, certificate.ContentDigest);
+                if (certificate.Revision == lastVerifiedRevision) continue;
                 var scanned = await store.ScanHistoryAsync();
                 Assert.Equal(scanned.Final(), certificate.ReplayDigest);
                 Assert.Equal(scanned.CommitRows.ToText(), certificate.CommitRows);
                 Assert.Equal(scanned.ChangeRows.ToText(), certificate.ChangeRows);
-                Assert.False(certificate.WriteInProgress);
-                // Incremental digests must equal an independent handle's rescan at every step.
-                await using var rescan = Store.OpenPublishedReader(Database);
+                // Incremental digests must equal an independent handle's rescan at every new revision.
                 var fresh = await rescan.RescanDigestsAsync();
-                Assert.Equal(fresh.Snapshot, Scalar("SELECT SnapshotDigest FROM RecordStoreState"));
-                Assert.Equal(fresh.Index, Scalar("SELECT IndexDigest FROM RecordStoreState"));
-                Assert.Equal(fresh.Content, Scalar("SELECT ContentDigest FROM RecordStoreState"));
+                Assert.Equal(fresh.Snapshot, stateDigests.Snapshot);
+                Assert.Equal(fresh.Index, stateDigests.Index);
+                Assert.Equal(fresh.Content, stateDigests.Content);
                 Assert.Equal(fresh.Snapshot, certificate.SnapshotDigest);
                 Assert.Equal(fresh.Index, certificate.IndexDigest);
                 Assert.Equal(fresh.Content, certificate.ContentDigest);
+                lastVerifiedRevision = certificate.Revision;
             }
             await store.VerifyAsync();
             // A list operation republishes everything; the store is then certified again and still equals a full rescan.

@@ -5,6 +5,7 @@ using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.RecordStore;
 using SIL.Motif.RecordStore.Lcm;
 using SIL.Motif.Tests.TestFixtures;
@@ -20,35 +21,112 @@ public sealed partial class DeletionSafetyTests(DeletionSafetyTests.SeededStoreF
     public sealed class SeededStoreFixture : IDisposable
     {
         private readonly string _root = MachineScope.UniqueScratch("motif-deletion-safety-template-");
+        private IReadOnlyList<GenericRecord>? _seededRecords;
+        private string? _legacyFailingDir;
         public string DatabasePath => Path.Combine(_root, "records.sqlite");
         public SeededProject Seed { get; }
 
         public SeededStoreFixture()
         {
-            using var cache = NewLangProjFixture.CreateCache(_root);
-            var seed = SeededProject.Seed(cache);
-            var text = SeededProject.SeedText(cache, seed);
-            NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            using (var cache = NewLangProjFixture.CreateCache(_root))
             {
-                var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
-                var existing = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
-                AddBundle(existing);
-                var second = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-                ((IWfiWordform)existing.Owner).AnalysesOC.Add(second);
-                AddBundle(second);
-                void AddBundle(IWfiAnalysis analysis)
+                var seed = SeededProject.Seed(cache);
+                var text = SeededProject.SeedText(cache, seed);
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 {
-                    var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                    analysis.MorphBundlesOS.Add(bundle);
-                    bundle.MorphRA = entry.LexemeFormOA;
-                    bundle.SenseRA = entry.SensesOS[0];
-                    bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
-                }
-            });
-            new FwDataProjectLoader().SavePrivate(cache);
-            LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(_root), DatabasePath)
-                .GetAwaiter().GetResult();
-            Seed = seed;
+                    var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(seed.FirstEntryId);
+                    var existing = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>().GetObject(text.ApprovedAnalysisId);
+                    AddBundle(existing);
+                    var second = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                    ((IWfiWordform)existing.Owner).AnalysesOC.Add(second);
+                    AddBundle(second);
+                    void AddBundle(IWfiAnalysis analysis)
+                    {
+                        var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                        analysis.MorphBundlesOS.Add(bundle);
+                        bundle.MorphRA = entry.LexemeFormOA;
+                        bundle.SenseRA = entry.SensesOS[0];
+                        bundle.MsaRA = entry.MorphoSyntaxAnalysesOC.First();
+                    }
+                });
+                new FwDataProjectLoader().SavePrivate(cache);
+                LcmRecordBridge.ImportAsync(cache, NewLangProjFixture.FwDataPath(_root), DatabasePath)
+                    .GetAwaiter().GetResult();
+                Seed = seed;
+            }
+            QuiesceAndCheckpoint(DatabasePath);
+        }
+
+        public async Task<IReadOnlyList<GenericRecord>> ReadSeededRecordsAsync()
+        {
+            if (_seededRecords is null)
+            {
+                await using var store = Store.OpenPublishedReader(DatabasePath);
+                _seededRecords = (await store.ReadAsync()).ToArray();
+            }
+            return _seededRecords.Select(r => (GenericRecord)r.Copy()).ToList();
+        }
+
+        public async Task<string> EnsureLegacyFailingStoreAsync()
+        {
+            if (_legacyFailingDir is not null) return Path.Combine(_legacyFailingDir, "records.sqlite");
+            var finalDir = Path.Combine(_root, "legacy-failing");
+            var stagingDir = finalDir + ".staging";
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, true);
+            Directory.CreateDirectory(stagingDir);
+            var stagedDb = Path.Combine(stagingDir, "records.sqlite");
+            var records = await ReadSeededRecordsAsync();
+            var coverage = records.Single(r => r.Kind == "native-coverage").Values["basis"].Deserialize<NativeImportCoverage>()!;
+            var native = records.Where(r => r.Kind == "lcm").OrderBy(r => r.Id).ToList();
+            var changed = native[native.Count / 2];
+            var imports = records.Where(r => r.Kind != "native-coverage").Select(r => new RecordImport(
+                r.Id == changed.Id ? WithProvenance(r, null) : r,
+                r.Kind == "lcm" ? coverage.Layouts[r.ClassId] : new Dictionary<int, int>())).ToArray();
+            await using (var target = new Store(stagedDb) { LegacyProvenanceForTests = true })
+                await target.ImportNativeAsync(imports, Guid.NewGuid(), coverage);
+            QuiesceAndCheckpoint(stagedDb);
+            CopyResources(DatabasePath, stagedDb);
+            if (Directory.Exists(finalDir)) Directory.Delete(finalDir, true);
+            Directory.Move(stagingDir, finalDir);
+            _legacyFailingDir = finalDir;
+            return Path.Combine(_legacyFailingDir, "records.sqlite");
+        }
+
+        internal static void QuiesceAndCheckpoint(string dbPath)
+        {
+            StoreFiles.Quiesce(dbPath);
+            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = dbPath, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+            }.ToString());
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+            using var reader = command.ExecuteReader();
+            if (reader.Read() && (reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0))
+                throw new IOException($"Could not checkpoint record store WAL for {dbPath}.");
+        }
+
+        internal static void CopyStore(string sourceDb, string destinationDb)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destinationDb)!);
+            StoreFiles.Quiesce(destinationDb);
+            StoreFiles.DeleteOrphanSidecars(destinationDb);
+            File.Copy(sourceDb, destinationDb, overwrite: true);
+            CopyResources(sourceDb, destinationDb);
+        }
+
+        private static void CopyResources(string sourceDb, string destinationDb)
+        {
+            var sourceResources = sourceDb + ".resources";
+            if (!Directory.Exists(sourceResources)) return;
+            var targetResources = destinationDb + ".resources";
+            foreach (var file in Directory.GetFiles(sourceResources, "*", SearchOption.AllDirectories))
+            {
+                var copy = Path.Combine(targetResources, Path.GetRelativePath(sourceResources, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                File.Copy(file, copy, overwrite: true);
+            }
         }
 
         public void Dispose()
@@ -268,19 +346,7 @@ public sealed partial class DeletionSafetyTests(DeletionSafetyTests.SeededStoreF
 
     private Task<SeededProject> Import()
     {
-        Directory.CreateDirectory(root);
-        File.Copy(seeded.DatabasePath, Database, overwrite: true);
-        var sourceResources = seeded.DatabasePath + ".resources";
-        if (Directory.Exists(sourceResources))
-        {
-            var targetResources = Database + ".resources";
-            foreach (var file in Directory.GetFiles(sourceResources, "*", SearchOption.AllDirectories))
-            {
-                var copy = Path.Combine(targetResources, Path.GetRelativePath(sourceResources, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
-                File.Copy(file, copy, overwrite: true);
-            }
-        }
+        SeededStoreFixture.CopyStore(seeded.DatabasePath, Database);
         return Task.FromResult(seeded.Seed);
     }
 
