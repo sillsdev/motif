@@ -47,7 +47,7 @@ public sealed class TextParagraphsApplyTests(PristineProjectFixture pristine)
         StagedFirst(path, shown, runs);
         var core = ProposalCommands.Apply(new ApplyRequest(path, "1.0", proposalId, TestActors.Person, Force: true));
         var workflow = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, proposalId, null, TestActors.Person));
-        var cli = await CliProcess.RunAsync(CliProcess.Start(IsolatedRunner.Options(RootFor(path)),
+        var cli = await CliInProcess.RunAsync(CliProcess.Start(IsolatedRunner.Options(RootFor(path)),
             "apply", "--proposal", proposalId, "--project", path, "--json"));
         var refusal = Assert.IsType<Refusal>(core.Refusal);
         Assert.Equal(RefusalCodes.ApplyPendingChanges, refusal.Code);
