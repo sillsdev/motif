@@ -16,6 +16,7 @@ using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Parsimony;
+using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Contract.Retirement;
 using SIL.Motif.Host;
@@ -24,6 +25,8 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Contract.Projects;
+using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Model.Snapshot;
@@ -46,7 +49,8 @@ namespace SIL.Motif.Tests.Parsimony;
 [Collection(LcmCacheParallelCollections.Group3)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class MorphotacticRecipeAcceptanceTests(
-    PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
+    PristineProjectFixture pristine, MorphotacticRecipeAcceptanceTests.SharedFixture shared,
+    ITestOutputHelper output) : IDisposable, IClassFixture<MorphotacticRecipeAcceptanceTests.SharedFixture>
 {
     private const string ProductVersion = "0.1.0";
     private const int Anywhere = 0;
@@ -55,25 +59,192 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     private readonly string _root = MachineScope.UniqueScratch("motif-morphotactic-acceptance-");
     internal string TemporaryRoot => _root;
 
+    public sealed class SharedFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-morphotactic-shared-");
+        private readonly Dictionary<string, SnapshotEntry> _snapshots = new(StringComparer.Ordinal);
+        private PanGlossInvoker? _invoker;
+
+        internal PanGlossInvoker GetInvoker() => _invoker ??= new PanGlossInvoker(PanGlossExecutable.TryLocate());
+
+        internal RestoredSnapshot<AdhocDuplicateFixture> RestoreAdhocDuplicate(PristineProjectFixture pristine) =>
+            RestoreOrCreate("adhoc-duplicate", pristine, cache =>
+            {
+                var fixture = MakeAdhocSlotOrder(cache);
+                var original = Resolve<IMoMorphAdhocProhib>(cache, fixture.FirstProhibition);
+                IMoMorphAdhocProhib duplicate = null!;
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    duplicate = cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
+                    cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(duplicate);
+                    duplicate.FirstMorphemeRA = original.FirstMorphemeRA;
+                    duplicate.Adjacency = original.Adjacency;
+                    foreach (var target in original.RestOfMorphsRS) duplicate.RestOfMorphsRS.Add(target);
+                });
+                return new AdhocDuplicateFixture(fixture, CanonicalId.FromGuid(duplicate.Guid).Value);
+            });
+
+        internal RestoredSnapshot<ReviewedNegativeOrderFixture> RestoreReviewedNegativeOrder(
+            PristineProjectFixture pristine) =>
+            RestoreOrCreate("reviewed-negative-order", pristine, cache =>
+            {
+                var fixture = MakeReviewedNegativeOrder(cache);
+                var recordType = AddNotebookRecordType(cache, "ReviewedNegativeOrder reviewed negative");
+                ConfirmSurfaceNegative(cache, recordType, "katn");
+                return fixture;
+            });
+
+        internal RestoredSnapshot<RequiredSlotFixture> RestoreRequiredSlot(PristineProjectFixture pristine) =>
+            RestoreOrCreate("required-slot", pristine, MakeRequiredSlot);
+
+        internal RestoredSnapshot<TemplatePrecedenceFixture> RestoreTemplatePrecedenceAlternative(
+            PristineProjectFixture pristine) =>
+            RestoreOrCreate("template-precedence-alt", pristine,
+                cache => MakeTemplatePrecedence(cache, includeAlternative: true));
+
+        internal RestoredSnapshot<AffixPositionFixture> RestoreAffixPosition(PristineProjectFixture pristine) =>
+            RestoreOrCreate("affix-position", pristine, MakeAffixPosition);
+
+        private RestoredSnapshot<TFixture> RestoreOrCreate<TFixture>(string key, PristineProjectFixture pristine,
+            Func<LcmCache, TFixture> build)
+        {
+            if (!_snapshots.TryGetValue(key, out var entry))
+            {
+                var keyRoot = Path.Combine(_root, key);
+                var workRoot = Path.Combine(keyRoot, "work");
+                var projectDir = Path.Combine(workRoot, "project");
+                var projectPath = Path.Combine(projectDir, "project.fwdata");
+                var workerRoot = Path.Combine(workRoot, "worker");
+                var initializedDir = Path.Combine(keyRoot, "initialized");
+                var dbPath = ProjectDatabaseCatalog.DatabasePathFor(
+                    new ProjectLocator(Path.GetFullPath(projectPath), Path.GetFileNameWithoutExtension(projectPath)));
+
+                CleanWorkRoot(keyRoot, dbPath);
+                try
+                {
+                    TFixture fixture;
+                    string sourceDir;
+                    using (var cache = pristine.NewScratch())
+                    {
+                        fixture = build(cache);
+                        EnsureReservedField(cache);
+                        AddNotebookRecordType(cache, "Motif human judgment");
+                        new FwDataProjectLoader().SavePrivate(cache);
+                        sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                    }
+
+                    CopyDirectory(sourceDir, projectDir);
+                    var fwdata = Directory.GetFiles(projectDir, "*.fwdata").Single();
+                    if (!string.Equals(Path.GetFileName(fwdata), "project.fwdata", StringComparison.Ordinal))
+                        File.Move(fwdata, projectPath, overwrite: true);
+
+                    Directory.CreateDirectory(workerRoot);
+                    var initialized = ProjectInitializationCommand.Initialize(
+                        new ProjectInitializationRequest(projectPath, ProjectInitializationCommand.ConfirmationPhrase),
+                        workerRoot);
+                    Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+
+                    CheckpointDatabase(dbPath);
+                    RestoreDirectoryAtomic(workRoot, initializedDir);
+                    entry = new SnapshotEntry(fixture!, projectPath, workerRoot, workRoot, initializedDir, dbPath);
+                    _snapshots[key] = entry;
+                    return new RestoredSnapshot<TFixture>(fixture, projectPath, workerRoot);
+                }
+                catch
+                {
+                    CleanWorkRoot(keyRoot, dbPath);
+                    throw;
+                }
+            }
+
+            RestoreSnapshot(entry.InitializedDir, entry.WorkRoot, entry.DatabasePath);
+            return new RestoredSnapshot<TFixture>((TFixture)entry.Fixture, entry.ProjectPath, entry.WorkerRoot);
+        }
+
+        private static void CheckpointDatabase(string dbPath)
+        {
+            if (!File.Exists(dbPath) && !File.Exists(dbPath + "-wal") && !File.Exists(dbPath + "-shm")) return;
+            StoreFiles.Quiesce(dbPath);
+            if (File.Exists(dbPath)) MotifDatabase.CheckpointHeldExclusively(dbPath);
+        }
+
+        private static void CleanWorkRoot(string root, string dbPath)
+        {
+            if (File.Exists(dbPath) || File.Exists(dbPath + "-wal") || File.Exists(dbPath + "-shm"))
+            {
+                StoreFiles.Quiesce(dbPath);
+                StoreFiles.DeleteWithSidecars(dbPath);
+            }
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+
+        private static void RestoreSnapshot(string source, string destination, string dbPath)
+        {
+            if (File.Exists(dbPath) || File.Exists(dbPath + "-wal") || File.Exists(dbPath + "-shm"))
+            {
+                StoreFiles.Quiesce(dbPath);
+                StoreFiles.DeleteOrphanSidecars(dbPath);
+            }
+            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+            CopyDirectory(source, destination);
+        }
+
+        private static void RestoreDirectoryAtomic(string source, string destination)
+        {
+            var staging = destination + ".staging";
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+            CopyDirectory(source, staging);
+            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+            Directory.Move(staging, destination);
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (var directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+            foreach (var file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                File.Copy(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var entry in _snapshots.Values)
+            {
+                if (File.Exists(entry.DatabasePath) || File.Exists(entry.DatabasePath + "-wal") ||
+                    File.Exists(entry.DatabasePath + "-shm"))
+                    StoreFiles.Quiesce(entry.DatabasePath);
+            }
+            _invoker?.Dispose();
+            try
+            {
+                if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        private sealed record SnapshotEntry(object Fixture, string ProjectPath, string WorkerRoot, string WorkRoot,
+            string InitializedDir, string DatabasePath);
+    }
+
+    internal sealed record RestoredSnapshot<TFixture>(TFixture Fixture, string ProjectPath, string WorkerRoot);
+
+    internal sealed record AdhocDuplicateFixture(AdhocSlotOrderFixture SlotOrder, string DuplicateId);
+
     [RealParserFact]
     public async Task AdhocDuplicateDisablingOneExactDuplicateKeepsCompletedParseSetsUnchanged()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeAdhocSlotOrder(cache);
-        var original = Resolve<IMoMorphAdhocProhib>(cache, fixture.FirstProhibition);
-        IMoMorphAdhocProhib duplicate = null!;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            duplicate = cache.ServiceLocator.GetInstance<IMoMorphAdhocProhibFactory>().Create();
-            cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC.Add(duplicate);
-            duplicate.FirstMorphemeRA = original.FirstMorphemeRA;
-            duplicate.Adjacency = original.Adjacency;
-            foreach (var target in original.RestOfMorphsRS) duplicate.RestOfMorphsRS.Add(target);
-        });
-        var duplicateId = CanonicalId.FromGuid(duplicate.Guid).Value;
+        var restored = shared.RestoreAdhocDuplicate(pristine);
+        var fixture = restored.Fixture.SlotOrder;
+        var duplicateId = restored.Fixture.DuplicateId;
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(restored.ProjectPath);
 
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "adhoc-duplicate-disable",
-            (path, draft) => ComposeDisableProhibition(path, draft, duplicateId));
+            (path, draft) => ComposeDisableProhibition(path, draft, duplicateId), alreadyInitialized: true);
 
         Assert.Single(result.Proposal.Operations);
         Assert.Equal(MoAdhocProhibDisabledOperationKinds.SetDisabled, result.Proposal.Operations[0].Kind);
@@ -93,14 +264,13 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     [RealParserFact]
     public async Task ReviewedNegativeOrderEditingTheWrongOrderRejectsAReviewedNegativeAndPreservesApprovedForms()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeReviewedNegativeOrder(cache);
-        var recordType = AddNotebookRecordType(cache, "ReviewedNegativeOrder reviewed negative");
-        ConfirmSurfaceNegative(cache, recordType, "katn");
+        var restored = shared.RestoreReviewedNegativeOrder(pristine);
+        var fixture = restored.Fixture;
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(restored.ProjectPath);
 
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "reviewed-negative-order-reject",
             (path, draft) => ComposeEditTemplate(path, draft, fixture.Template,
-                fixture.SecondSlot, fixture.FirstSlot, reverse: true));
+                fixture.SecondSlot, fixture.FirstSlot, reverse: true), alreadyInitialized: true);
 
         Assert.Equal(RecipeVerificationStatus.Pass, result.Verification.Status);
         Assert.Equal(0, result.Verification.LostApprovedReadings);
@@ -123,10 +293,11 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     [RealParserFact]
     public async Task RequiredSlotOptionalSlotProposalRecoversExactReadingWithoutLossesOrNewNegativeAcceptances()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeRequiredSlot(cache);
+        var restored = shared.RestoreRequiredSlot(pristine);
+        var fixture = restored.Fixture;
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(restored.ProjectPath);
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "required-slot-optional",
-            (path, draft) => ComposeEditSlot(path, draft, fixture.RequiredSlot));
+            (path, draft) => ComposeEditSlot(path, draft, fixture.RequiredSlot), alreadyInitialized: true);
 
         Assert.Single(result.Proposal.Operations);
         Assert.Contains(result.Proposal.Operations,
@@ -184,11 +355,12 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     [RealParserFact]
     public async Task TemplatePrecedenceAlternativeTemplateKeepsBothApprovedOrders()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeTemplatePrecedence(cache, includeAlternative: true);
+        var restored = shared.RestoreTemplatePrecedenceAlternative(pristine);
+        var fixture = restored.Fixture;
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(restored.ProjectPath);
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "template-precedence-alternative",
             (path, draft) => ComposeAlternativeTemplate(path, draft, fixture.Category,
-                fixture.FirstSlot, fixture.SecondSlot));
+                fixture.FirstSlot, fixture.SecondSlot), alreadyInitialized: true);
 
         Assert.Contains(result.Proposal.Operations,
             operation => operation.Kind.EndsWith("/createAffixTemplates", StringComparison.Ordinal));
@@ -212,11 +384,13 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
     [RealParserFact]
     public async Task AffixPositionExistingSlotAssignmentPreservesTheTargetAndLeavesNoCandidateUnslotted()
     {
-        using var cache = pristine.NewScratch();
-        var fixture = MakeAffixPosition(cache);
+        var restored = shared.RestoreAffixPosition(pristine);
+        var fixture = restored.Fixture;
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(restored.ProjectPath);
         Assert.Empty(Resolve<IMoInflAffMsa>(cache, fixture.Msa).SlotsRC);
         var result = await RunProposalAsync(cache, fixture.Wordforms, fixture.Words, "affix-position-assign-existing-slot",
-            (path, draft) => ComposeAffixAssignment(path, draft, fixture.Msa, fixture.Slot));
+            (path, draft) => ComposeAffixAssignment(path, draft, fixture.Msa, fixture.Slot),
+            alreadyInitialized: true);
 
         Assert.Single(result.Proposal.Operations);
         Assert.Single(result.DryRun.ExpectedEffects);
@@ -410,12 +584,16 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
 
     private async Task<Acceptance> RunProposalAsync(LcmCache cache, IReadOnlyList<Guid> wordforms,
         IReadOnlyList<string> words, string draftName,
-        Func<string, string, CommandOutcome<ComposedOperationsResponse>> compose)
+        Func<string, string, CommandOutcome<ComposedOperationsResponse>> compose,
+        bool alreadyInitialized = false)
     {
         Directory.CreateDirectory(_root);
         var projectPath = cache.ProjectId.Path;
-        EnsureReservedField(cache);
-        new FwDataProjectLoader().SavePrivate(cache);
+        if (!alreadyInitialized)
+        {
+            EnsureReservedField(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
+        }
         var baseline = Token(cache);
         var frozen = FrozenExpectationCapture.Capture(cache, baseline, wordforms, new HashSet<string>(),
             new HashSet<string>());
@@ -424,7 +602,7 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
             .Any(item => item.Opinion == "disapproved"));
         cache.Dispose();
 
-        using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
+        var invoker = shared.GetInvoker();
         var before = await AssessAsync(projectPath, invoker, words, Path.Combine(_root, draftName + "-before"),
             baseline);
         Assert.True(ProposalCommands.New(new(projectPath, ProductVersion, draftName,
@@ -1119,16 +1297,16 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
 
     private sealed record Morph(IMoForm Form, IMoMorphSynAnalysis Msa, ILexEntry Entry);
 
-    private sealed record RequiredSlotFixture(string RequiredSlot, string TargetReading, Guid[] Wordforms,
+    internal sealed record RequiredSlotFixture(string RequiredSlot, string TargetReading, Guid[] Wordforms,
         string[] Words);
 
-    private sealed record ReviewedNegativeOrderFixture(string Template, string FirstSlot, string SecondSlot,
+    internal sealed record ReviewedNegativeOrderFixture(string Template, string FirstSlot, string SecondSlot,
         Guid[] Wordforms, string[] Words);
 
-    private sealed record TemplatePrecedenceFixture(string Category, string Template, string FirstSlot, string SecondSlot,
+    internal sealed record TemplatePrecedenceFixture(string Category, string Template, string FirstSlot, string SecondSlot,
         string TargetReading, string ControlReading, Guid[] Wordforms, string[] Words);
 
-    private sealed record AffixPositionFixture(string Msa, string Slot, string TargetReading, string ControlReading,
+    internal sealed record AffixPositionFixture(string Msa, string Slot, string TargetReading, string ControlReading,
         Guid[] Wordforms, string[] Words);
 
     private sealed record NaturalClassFixture(CanonicalId SourceClass, IReadOnlyList<CanonicalId> InitialMembers,
@@ -1137,14 +1315,14 @@ public sealed partial class MorphotacticRecipeAcceptanceTests(
         CanonicalId SharedEnvironment, CanonicalId RecordType, Guid[] Wordforms, string[] Words,
         string[] ProductiveReadings, string[] HeldOutReadings, string? RetainedTReading);
 
-    private sealed record AdhocSlotOrderFixture(string ReverseTemplate, string FirstSlot, string SecondSlot,
+    internal sealed record AdhocSlotOrderFixture(string ReverseTemplate, string FirstSlot, string SecondSlot,
         string FirstProhibition, string SecondProhibition, string[] ApprovedReadings,
         string[] ForbiddenSwaps, Guid[] Wordforms, string[] Words, KeptProhibition[] KeptControls)
     {
         public string[] ReplacementProhibitions => [FirstProhibition, SecondProhibition];
     }
 
-    private sealed record KeptProhibition(string Guid, string Primary, int Adjacency, string[] Targets);
+    internal sealed record KeptProhibition(string Guid, string Primary, int Adjacency, string[] Targets);
 
     private sealed record Acceptance(Proposal Proposal, DryRun DryRun, RecipeVerificationResult Verification,
         string AfterProjectPath, FrozenExpectationSet Frozen, ComposedOperationsResponse Composed,
