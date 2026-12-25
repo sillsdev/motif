@@ -1,6 +1,37 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace SIL.Motif.Contract.Query;
+
+/// <summary>Parses and formats ISO 8601 dates and timestamps used by date columns in query filters.</summary>
+public static class QueryTimestamp
+{
+    private static readonly string[] Formats =
+    [
+        "yyyy-MM-dd",
+        "yyyy-MM-dd'T'HH:mm",
+        "yyyy-MM-dd'T'HH:mm'Z'",
+        "yyyy-MM-dd'T'HH:mmK",
+        "yyyy-MM-dd'T'HH:mm:ss",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+        "yyyy-MM-dd'T'HH:mm:ssK",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK",
+    ];
+
+    /// <summary>Parses an ISO 8601 date or timestamp into UTC.</summary>
+    public static bool TryParse(string text, out DateTimeOffset utc) =>
+        DateTimeOffset.TryParseExact(text, Formats, CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out utc);
+
+    /// <summary>Formats a stored <see cref="DateTime"/> as UTC ISO 8601 ending in <c>Z</c>; null for zero ticks.</summary>
+    public static string? Format(DateTime value) =>
+        value.Ticks == 0
+            ? null
+            : (value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc))
+                .ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+}
 
 /// <summary>The ops of a field predicate and the kinds of a v2 query expression.</summary>
 public static class QueryOps

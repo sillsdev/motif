@@ -308,6 +308,48 @@ public sealed class BaselineCaptureCommandTests : IDisposable
     }
 
     [Fact]
+    public void ANewerBaselineLayoutRefusesCleanlyWithoutCallingItDamagedOrChangingAnything()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var copy = Assert.Single(Directory.GetFiles(managedRoot, "*.fwdata", SearchOption.AllDirectories));
+        var folder = Path.GetDirectoryName(copy)!;
+        var layoutPath = Path.Combine(folder, BaselineCapturePublisher.LayoutFileName);
+        var futureFile = Path.Combine(folder, "future-file.json");
+        File.WriteAllText(layoutPath, "{\"layoutVersion\":2}");
+        File.WriteAllText(futureFile, "{}");
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.False(second.Succeeded);
+        Assert.Equal("baseline.newer-layout", second.Refusal!.Code);
+        Assert.Contains("made by a newer Motif; use that version or later", second.Refusal.Message);
+        Assert.DoesNotContain("damaged", second.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.True(second.Refusal.Facts.ContainsKey("next"));
+        Assert.Equal("{\"layoutVersion\":2}", File.ReadAllText(layoutPath));
+        Assert.True(File.Exists(futureFile));
+    }
+
+    [Fact]
+    public void AnUnexplainedFileAtTheCurrentLayoutVersionStillRefusesWithOwnedRootViolation()
+    {
+        var fwDataPath = _pristine.CopyProjectFile();
+        var managedRoot = NewManagedRoot();
+        var first = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+        Assert.True(first.Succeeded, first.Refusal?.Message);
+        var copy = Assert.Single(Directory.GetFiles(managedRoot, "*.fwdata", SearchOption.AllDirectories));
+        var folder = Path.GetDirectoryName(copy)!;
+        File.WriteAllText(Path.Combine(folder, "stray.txt"), "stray");
+
+        var second = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(fwDataPath), managedRoot);
+
+        Assert.False(second.Succeeded);
+        Assert.Equal("baseline.owned-root-violation", second.Refusal!.Code);
+    }
+
+    [Fact]
     public void TheSameBytesSavedAgainReuseTheBaselineAndRecordTheNewSaveTime()
     {
         var fwDataPath = _pristine.CopyProjectFile();

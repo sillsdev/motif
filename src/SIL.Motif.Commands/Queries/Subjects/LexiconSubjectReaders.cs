@@ -56,6 +56,8 @@ public sealed class LexiconSubjectReaders(LcmCache cache, AllomorphAttestation? 
         if (needed.Contains("lexeme-form")) values["lexeme-form"] = entry.LexemeFormOA is { } lexemeForm ? LexiconReader.FormText(cache, lexemeForm) : null;
         if (needed.Contains("citation-form")) values["citation-form"] = WritingSystemTextReader.First(cache, entry.CitationForm).Text is { Length: > 0 } citation ? citation : null;
         if (needed.Contains("bibliography")) values["bibliography"] = Best(entry.Bibliography);
+        if (needed.Contains("created")) values["created"] = QueryTimestamp.Format(entry.DateCreated);
+        if (needed.Contains("modified")) values["modified"] = QueryTimestamp.Format(entry.DateModified);
         if (needed.Contains("shape") || needed.Contains("syllables"))
         {
             var lexeme = entry.LexemeFormOA is { } form ? WritingSystemTextReader.First(cache, form.Form) : null;

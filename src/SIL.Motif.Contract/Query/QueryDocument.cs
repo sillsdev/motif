@@ -429,7 +429,9 @@ internal static class QueryDocumentJson
         if (op is QueryOps.Lt or QueryOps.Gt)
         {
             if (node.GetValueKind() == JsonValueKind.Number && node.AsValue().TryGetValue<long>(out var number)) return number;
-            throw QueryRefusalException.DocumentInvalid($"The {op} op takes a whole number.", path);
+            if (node.GetValueKind() == JsonValueKind.String && QueryTimestamp.TryParse(node.GetValue<string>(), out _))
+                return node.GetValue<string>();
+            throw QueryRefusalException.DocumentInvalid($"The {op} op takes a whole number or an ISO 8601 date.", path);
         }
         return node.GetValueKind() == JsonValueKind.String ? node.GetValue<string>()
             : throw QueryRefusalException.DocumentInvalid($"The {op} op takes a string.", path);

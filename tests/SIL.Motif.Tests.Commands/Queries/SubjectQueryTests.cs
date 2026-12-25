@@ -66,6 +66,55 @@ public sealed class SubjectQueryTests(PristineProjectFixture pristine) : IDispos
     }
 
     [Fact]
+    public void CreatedAndModifiedColumnsSelectFilterAndSortEntries()
+    {
+        var earlierCreated = new DateTime(2026, 1, 10, 8, 0, 0, DateTimeKind.Utc);
+        var laterCreated = new DateTime(2026, 3, 20, 12, 30, 0, DateTimeKind.Utc);
+        var earlierModified = new DateTime(2026, 2, 1, 9, 0, 0, DateTimeKind.Utc);
+        var laterModified = new DateTime(2026, 4, 5, 16, 45, 0, DateTimeKind.Utc);
+        var firstId = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+        var secondId = CanonicalId.FromGuid(pristine.Seed.SecondEntryId).Value;
+        string file;
+        using (var cache = pristine.NewScratch())
+        {
+            SIL.LCModel.Infrastructure.UndoableUnitOfWorkHelper.Do("set dates", "unset dates", cache.ActionHandlerAccessor, () =>
+            {
+                var first = (SIL.LCModel.ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(pristine.Seed.FirstEntryId);
+                var second = (SIL.LCModel.ILexEntry)cache.ServiceLocator.ObjectRepository.GetObject(pristine.Seed.SecondEntryId);
+                first.DateCreated = earlierCreated;
+                first.DateModified = laterModified;
+                second.DateCreated = laterCreated;
+                second.DateModified = earlierModified;
+            });
+            new FwDataProjectLoader().SavePrivate(cache);
+            file = cache.ProjectId.Path;
+        }
+
+        JsonArray Rows(string? where = null, string? sort = null)
+        {
+            var outcome = SubjectQueryCommand.Run(new SubjectQueryRequest(null, "entries", "file:" + file, where, "id,created,modified", null, null, Sort: sort, Limit: 25), TestActors.Person);
+            Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+            return outcome.Value!["rows"]!.AsArray();
+        }
+
+        var afterCreated = Rows(where: "created after 2026-02-01");
+        Assert.Equal(secondId, Assert.Single(afterCreated)!["id"]!.GetValue<string>());
+        Assert.Equal("2026-03-20T12:30:00Z", afterCreated[0]!["created"]!.GetValue<string>());
+        Assert.Equal("2026-02-01T09:00:00Z", afterCreated[0]!["modified"]!.GetValue<string>());
+
+        var beforeCreated = Rows(where: "created before 2026-02-01");
+        Assert.Equal(firstId, Assert.Single(beforeCreated)!["id"]!.GetValue<string>());
+        Assert.Equal("2026-01-10T08:00:00Z", beforeCreated[0]!["created"]!.GetValue<string>());
+        Assert.Equal("2026-04-05T16:45:00Z", beforeCreated[0]!["modified"]!.GetValue<string>());
+
+        var bothIds = $"id in {firstId},{secondId}";
+        Assert.Equal([firstId, secondId], Rows(where: bothIds, sort: "created").Select(row => row!["id"]!.GetValue<string>()));
+        Assert.Equal([secondId, firstId], Rows(where: bothIds, sort: "created:desc").Select(row => row!["id"]!.GetValue<string>()));
+        Assert.Equal([firstId, secondId], Rows(where: bothIds, sort: "modified:desc").Select(row => row!["id"]!.GetValue<string>()));
+        Assert.Equal(firstId, Assert.Single(Rows(where: $"{bothIds} and modified after 2026-03-01"))!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
     public void AnIdListKeepsTheNamedEntriesWithTheirMorphType()
     {
         var all = Read("entries")["rows"]!.AsArray().Select(row => row!.AsObject()).ToArray();

@@ -218,7 +218,8 @@ public static class SubjectEngine
     {
         var subject = plan.Subject;
         var spec = new QuerySpec(name => subject.FindConcrete(name) is { CanFilter: true }, name => subject.FindConcrete(name)?.Kind == SubjectColumnKind.Multi,
-            name => subject.FindConcrete(name)?.Kind == SubjectColumnKind.Number, Normalize: SubjectFilterRules.Normalizer(plan.Query.FoldCase));
+            name => subject.FindConcrete(name)?.Kind == SubjectColumnKind.Number, Normalize: SubjectFilterRules.Normalizer(plan.Query.FoldCase),
+            IsDate: name => subject.FindConcrete(name)?.Kind == SubjectColumnKind.Date);
         try
         {
             var record = new QueryRecord("forms", [], plan.Group, 1, plan.Query.Examples, Filter: plan.Filter);

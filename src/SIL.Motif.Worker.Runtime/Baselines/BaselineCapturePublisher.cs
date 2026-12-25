@@ -26,6 +26,25 @@ namespace SIL.Motif.Worker.Baselines;
 /// <summary>What publishing one captured project produced.</summary>
 public sealed record BaselineCapturePublication(BaselineToken Token, string FwDataPath, bool ReusedExistingBytes);
 
+/// <summary>Raised when a Baseline folder records a layout version newer than this Motif build reads.</summary>
+public sealed class NewerBaselineLayoutException : Exception
+{
+    /// <summary>Creates the exception naming the folder's layout version and the highest version this build reads.</summary>
+    public NewerBaselineLayoutException(int layoutVersion, int supportedVersion)
+        : base($"This Baseline folder uses layout version {layoutVersion} and was made by a newer Motif; " +
+               $"use that version or later (this build reads layout version {supportedVersion}).")
+    {
+        LayoutVersion = layoutVersion;
+        SupportedVersion = supportedVersion;
+    }
+
+    /// <summary>The layout version recorded by the Baseline folder.</summary>
+    public int LayoutVersion { get; }
+
+    /// <summary>The highest layout version this Motif build understands.</summary>
+    public int SupportedVersion { get; }
+}
+
 internal sealed record BaselinePublication(string RootDirectory, string FwDataPath, BaselineToken Token);
 
 /// <summary>
@@ -47,6 +66,12 @@ internal sealed record BaselinePublication(string RootDirectory, string FwDataPa
 /// </remarks>
 public sealed class BaselineCapturePublisher
 {
+    /// <summary>The metadata file recording a Baseline folder's layout version.</summary>
+    public const string LayoutFileName = "baseline-layout.json";
+
+    /// <summary>The layout version this Motif build writes and understands.</summary>
+    public const int CurrentLayoutVersion = 1;
+
     private const string WritingSystemStore = "WritingSystemStore";
     private const string SharedSettings = "SharedSettings";
     // A ".tmp-" name is what the sweeps of the Baseline root leave alone.
@@ -121,6 +146,7 @@ public sealed class BaselineCapturePublisher
             _ = Validate(staged);
             var token = new BaselineToken(projectIdentity, semanticSnapshotDigest,
                 BaselineSemanticDigest.ProjectionVersion, capturedUtc, Digest(staged, cancellationToken));
+            WriteLayout(staged);
             var destination = Path.Combine(root, token.BundleDigest["sha256:".Length..]);
 
             // No release can pass this lease, so a folder found or moved here is still there when its row commits.
@@ -249,11 +275,12 @@ public sealed class BaselineCapturePublisher
         Digest(Path.GetDirectoryName(fwDataPath)!, cancellationToken, Path.GetFileName(fwDataPath) + ".lock") ==
             bundleDigest;
 
-    // The Parsimony summary is derived from the Baseline and kept beside it, so it is no part of what was captured.
+    // Derived and layout metadata sit beside the captured project files and stay out of the source digest.
     private static string Digest(string folder, CancellationToken cancellationToken, string? ignored = null) =>
         Digest(Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
             .Select(path => (Path.GetRelativePath(folder, path).Replace('\\', '/'), path))
-            .Where(file => file.Item1 != ignored && file.Item1 != BaselineParsimonyFile.FileName), cancellationToken);
+            .Where(file => file.Item1 != ignored && file.Item1 != BaselineParsimonyFile.FileName &&
+                file.Item1 != LayoutFileName), cancellationToken);
 
     private static string Digest(IEnumerable<(string Relative, string Path)> files, CancellationToken cancellationToken)
     {
@@ -281,11 +308,44 @@ public sealed class BaselineCapturePublisher
 
     private static bool IsLink(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
 
+    private static void WriteLayout(string folder)
+    {
+        var json = JsonSerializer.Serialize(new Dictionary<string, int> { ["layoutVersion"] = CurrentLayoutVersion });
+        File.WriteAllText(Path.Combine(folder, LayoutFileName), json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    // Read before the allowlist so a future layout fails cleanly instead of reading as damaged.
+    private static int? ReadLayoutVersion(string root)
+    {
+        var path = Path.Combine(root, LayoutFileName);
+        if (!File.Exists(path) && !Directory.Exists(path)) return null;
+        if (!File.Exists(path) || IsLink(path))
+            throw Invalid("baseline-layout.json must be a regular file", LayoutFileName);
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllBytes(path));
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("layoutVersion", out var versionElement) ||
+                versionElement.ValueKind != JsonValueKind.Number ||
+                !versionElement.TryGetInt32(out var version) ||
+                version < 1)
+                throw Invalid("baseline-layout.json must record a positive integer layoutVersion", LayoutFileName);
+            return version;
+        }
+        catch (JsonException)
+        {
+            throw Invalid("baseline-layout.json must be valid JSON", LayoutFileName);
+        }
+    }
+
     // Returns the .fwdata of a folder that holds nothing but a Baseline's files.
     private static string Validate(string root, bool allowLiveFwDataLockMarker = false)
     {
         if (IsLink(root))
             throw Invalid("publication root must not be a reparse point", Path.GetFileName(root));
+        var layoutVersion = ReadLayoutVersion(root);
+        if (layoutVersion is > CurrentLayoutVersion)
+            throw new NewerBaselineLayoutException(layoutVersion.Value, CurrentLayoutVersion);
         var entries = Directory.GetFileSystemEntries(root, "*", SearchOption.TopDirectoryOnly);
         var fwData = entries.Where(File.Exists)
             .Where(path => path.EndsWith(".fwdata", StringComparison.OrdinalIgnoreCase)).ToArray();
@@ -330,6 +390,7 @@ public sealed class BaselineCapturePublisher
         }
 
         var allowed = new[] { fwData[0], writingSystemRoot, sharedSettingsRoot }.ToList();
+        if (layoutVersion is not null) allowed.Add(Path.Combine(root, LayoutFileName));
         var summary = Path.Combine(root, BaselineParsimonyFile.FileName);
         if (File.Exists(summary) && !IsLink(summary)) allowed.Add(summary);
         var lockPath = fwData[0] + ".lock";

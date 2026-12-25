@@ -393,11 +393,123 @@
     },
     "AffectedGuideSection": {"type": "object", "properties": {"id": {"type": "string"}, "number": {"type": "string"}, "title": {"type": "string"}, "reason": {"type": "string"}}, "required": ["id", "number", "title", "reason"], "additionalProperties": false},
     "GuideSectionsAffected": {"type": "object", "properties": {"total": {"type": "integer", "minimum": 0}, "sections": {"type": "array", "items": {"$ref": "#/$defs/AffectedGuideSection"}}, "next": {"type": "string"}, "unavailable": {"type": "string"}, "guideState": {"type": "string"}}, "required": ["total", "sections", "guideState"], "additionalProperties": false},
+    "GuideReaffirmation": {
+      "type": "object",
+      "properties": {
+        "pattern": { "type": "string" },
+        "by": { "type": "string" },
+        "reason": { "type": "string" }
+      },
+      "required": ["pattern", "by", "reason"],
+      "additionalProperties": false
+    },
+    "GuideReaffirmations": {
+      "type": "object",
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "items": { "type": "array", "items": { "$ref": "#/$defs/GuideReaffirmation" } },
+        "next": { "type": "string" }
+      },
+      "required": ["total", "items"],
+      "additionalProperties": false
+    },
+    "TrialScreenCost": {
+      "type": "object",
+      "properties": {
+        "decision": { "type": "string" },
+        "line": { "type": "string" },
+        "parseSeconds": { "type": ["number", "null"] },
+        "screenSeconds": { "type": ["number", "null"] }
+      },
+      "required": ["decision", "line", "parseSeconds", "screenSeconds"],
+      "additionalProperties": false
+    },
+    "TrialAffectedFallback": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string" },
+        "side": { "type": "string" },
+        "code": { "type": "string" }
+      },
+      "required": ["query", "side", "code"],
+      "additionalProperties": false
+    },
+    "TrialAffectedMarks": {
+      "type": "object",
+      "properties": {
+        "sent": { "type": "integer", "minimum": 0 },
+        "followed": { "type": "integer", "minimum": 0 },
+        "refused": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["sent", "followed", "refused"],
+      "additionalProperties": false
+    },
+    "TrialAffectedScreen": {
+      "type": "object",
+      "properties": {
+        "backend": { "type": "string" },
+        "seconds": { "type": "number" }
+      },
+      "required": ["backend", "seconds"],
+      "additionalProperties": false
+    },
+    "TrialAffected": {
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string" },
+        "universe": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0 },
+        "universeWords": { "type": "integer", "minimum": 0 },
+        "digest": { "type": "string" },
+        "wholeCorpusReason": { "type": ["string", "null"] },
+        "fallbacks": { "type": "array", "items": { "$ref": "#/$defs/TrialAffectedFallback" } },
+        "marks": { "$ref": "#/$defs/TrialAffectedMarks" },
+        "screen": { "$ref": "#/$defs/TrialAffectedScreen" },
+        "budgetWords": { "type": "integer", "minimum": 0 },
+        "noBaselineRow": { "type": "integer", "minimum": 0 },
+        "repairedBaselineRows": { "type": "integer", "minimum": 0 },
+        "unmeasuredReason": { "type": "string" },
+        "gateWords": { "type": "integer", "minimum": 0 },
+        "screenCost": { "$ref": "#/$defs/TrialScreenCost" },
+        "screenDetail": { "type": "string" }
+      },
+      "required": ["scope", "universe", "count", "universeWords", "digest", "wholeCorpusReason", "fallbacks", "marks", "screen"],
+      "additionalProperties": false
+    },
+    "TrialCanary": {
+      "type": "object",
+      "properties": {
+        "size": { "type": "integer", "minimum": 0 },
+        "seed": { "type": "integer" },
+        "digest": { "type": "string" },
+        "method": { "type": "string" },
+        "requested": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["size", "seed", "digest"],
+      "additionalProperties": false
+    },
+    "GainTarget": {
+      "type": "object",
+      "properties": {
+        "word": { "type": "string" },
+        "status": { "type": "string", "enum": ["gained", "not gained", "already parsed"] }
+      },
+      "required": ["word", "status"],
+      "additionalProperties": false
+    },
     "TrialBuild": {"type": "object", "properties": {"motifSourceSha": {"type": ["string", "null"]}, "motifVersion": {"type": "string"}, "panglossVersion": {"type": ["string", "null"]}, "unstampedBuildId": {"type": "string"}}, "required": ["motifSourceSha", "motifVersion", "panglossVersion"], "additionalProperties": false},
     "ReportView": {
       "type": "object",
       "properties": {
         "guideSections": { "$ref": "#/$defs/GuideSectionsAffected" },
+        "reaffirmations": { "$ref": "#/$defs/GuideReaffirmations" },
+        "sample": { "type": "string" },
+        "sampleWords": { "type": "integer", "minimum": 0 },
+        "wordListDigest": { "type": "string" },
+        "affected": { "$ref": "#/$defs/TrialAffected" },
+        "canary": { "$ref": "#/$defs/TrialCanary" },
+        "declaredCappedButParsed": { "type": "array", "items": { "type": "string" } },
+        "gainTargets": { "type": "array", "items": { "$ref": "#/$defs/GainTarget" } },
         "build": { "$ref": "#/$defs/TrialBuild" },
         "stoppedWords": { "type": "array", "items": { "$ref": "#/$defs/TrialStoppedWord" } },
         "stoppedWordsTotal": { "type": "integer", "minimum": 0 },

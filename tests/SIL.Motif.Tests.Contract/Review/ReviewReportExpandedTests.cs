@@ -179,11 +179,71 @@ public sealed class ReviewReportExpandedTests
     }
 
     [Fact]
+    public void EveryJsonSerializedReportViewPropertyIsDeclaredInTheSchema()
+    {
+        var options = new JsonSerializerOptions(ReviewJson.Options)
+        {
+            TypeInfoResolver = new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver(),
+        };
+        var typeInfo = options.GetTypeInfo(typeof(ReportView));
+        var expected = typeInfo.Properties
+            .Where(property => !property.IsExtensionData)
+            .Select(property => property.Name)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var actual = ReadSchema()["$defs"]!["ReportView"]!["properties"]!.AsObject()
+            .Select(item => item.Key)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        var missing = expected.Except(actual, StringComparer.Ordinal).ToArray();
+        var extra = actual.Except(expected, StringComparer.Ordinal).ToArray();
+        Assert.True(missing.Length == 0 && extra.Length == 0,
+            $"ReportView schema mismatch. Missing: [{string.Join(", ", missing)}]. Extra: [{string.Join(", ", extra)}].");
+    }
+
+    [Fact]
+    public void ReportViewWithAllOptionalMetadataFieldsValidatesAgainstSchema()
+    {
+        var report = CreateReport() with
+        {
+            Reaffirmations = new SIL.Motif.Contract.Responses.GuideReaffirmations(
+                1, [new SIL.Motif.Contract.Responses.GuideReaffirmation("p1", "alice", "kept")]),
+            Sample = "working-set",
+            SampleWords = 42,
+            WordListDigest = "sha256:" + new string('c', 64),
+            Affected = new SIL.Motif.Contract.Responses.TrialAffected(
+                "auto", "affected", 10, 100, "sha256:" + new string('d', 64), null,
+                [new SIL.Motif.Contract.Responses.TrialAffectedFallback("q1", "before", "code")],
+                new SIL.Motif.Contract.Responses.TrialAffectedMarks(1, 1, 0),
+                new SIL.Motif.Contract.Responses.TrialAffectedScreen("pangloss", 0.5))
+            {
+                BudgetWords = 1,
+                NoBaselineRow = 0,
+                RepairedBaselineRows = 0,
+                GateWords = 2,
+                ScreenCost = new SIL.Motif.Contract.Responses.TrialScreenCost("screened", "ok", 10.0, 1.0),
+            },
+            Canary = new SIL.Motif.Contract.Responses.TrialCanary(5, 12345L, "sha256:" + new string('e', 64))
+            {
+                Requested = 5,
+            },
+            DeclaredCappedButParsed = ["word"],
+            GainTargets = [new GainTarget("word", GainTargets.Gained)],
+        };
+        var json = JsonSerializer.Serialize(report, ReviewJson.Options);
+        AssertSchema(json, "ReportView");
+        var back = JsonSerializer.Deserialize<ReportView>(json, ReviewJson.Options)!;
+        Assert.Equal("working-set", back.Sample);
+        Assert.Equal(42, back.SampleWords);
+        Assert.Equal(GainTargets.Gained, Assert.Single(back.GainTargets!).Status);
+    }
+
+    [Fact]
     public void SchemaKeepsTheSpecifiedSummaryAndRowFields()
     {
         var expected = new Dictionary<string, string>
         {
-            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections build heldWaivedWords doubledWords openWords openWaivedWords declaredOpenButRead expectedCappedWords",
+            ["ReportView"] = "schema schemaVersion reportId reportDigest detail pins freshness summary flagEvidence limitations detailAvailability sections page word trace links stoppedWords stoppedWordsTotal gate losses regressions heldWords declaredGate lossDeclarations laterDeclarations judgedUtc droppedGrammar guideSections reaffirmations sample sampleWords wordListDigest affected canary build heldWaivedWords doubledWords openWords openWaivedWords declaredOpenButRead expectedCappedWords declaredCappedButParsed gainTargets",
             ["ReviewSummary"] = "notice flags incomplete wordforms approved sampledTokens paradigmCells controls negatives parserWork parseCost warnings parsimony effects sectionCounts gains ruleAttempts",
             ["FlagFact"] = "id text wordCount readingCount evidenceState sectionIds sampleEventIds facts",
             ["ParserWorkChange"] = "kind wordsCompared wordsWithIncrease workBefore workAfter ratio limitRatio overLimit leftOut grammarLoadedInPart largestIncreases",

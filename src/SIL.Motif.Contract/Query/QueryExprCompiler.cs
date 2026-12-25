@@ -103,11 +103,12 @@ internal static class QueryExprCompiler
         var column = field.Field;
         if (!spec.IsColumn(column)) throw new ArgumentException("Unknown query column.");
         var numeric = spec.IsNumeric(column);
+        var isDate = spec.IsDate?.Invoke(column) == true;
         var set = spec.IsSet(column);
-        var type = numeric ? "numeric" : set ? "set" : "text";
+        var type = numeric ? "numeric" : isDate ? "date" : set ? "set" : "text";
         switch (field.Op)
         {
-            case QueryOps.Lt or QueryOps.Gt when !numeric:
+            case QueryOps.Lt or QueryOps.Gt when !numeric && !isDate:
             case QueryOps.Has when !set:
             case QueryOps.Regex or QueryOps.Contains when numeric:
                 throw QueryRefusalException.OpTypeMismatch(column, field.Op, type);
@@ -126,6 +127,13 @@ internal static class QueryExprCompiler
             case QueryOps.Nin:
                 var unwanted = List(field).Select(x => Composed(x, numeric, spec)).ToHashSet(StringComparer.Ordinal);
                 return row => !row.Get(column).Any(item => unwanted.Contains(Composed(item, numeric, spec)));
+            case QueryOps.Lt or QueryOps.Gt when isDate:
+                if (!QueryTimestamp.TryParse(Scalar(field), out var dateLimit))
+                    throw new ArgumentException("Expected an ISO 8601 date or timestamp.");
+                var earlier = field.Op == QueryOps.Lt;
+                return row => row.Get(column) is { Count: > 0 } items &&
+                    QueryTimestamp.TryParse(items[0], out var dateValue) &&
+                    (earlier ? dateValue < dateLimit : dateValue > dateLimit);
             case QueryOps.Lt or QueryOps.Gt:
                 if (!long.TryParse(Scalar(field), NumberStyles.Integer, CultureInfo.InvariantCulture, out var limit))
                     throw new ArgumentException("Expected an integer.");

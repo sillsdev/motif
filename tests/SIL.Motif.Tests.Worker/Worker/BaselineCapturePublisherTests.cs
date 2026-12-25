@@ -43,10 +43,12 @@ public sealed class BaselineCapturePublisherTests : IDisposable
         Assert.False(Directory.Exists(staging.Path));
         var folder = Path.GetDirectoryName(publication.FwDataPath)!;
         Assert.Equal(publication.Token.BundleDigest["sha256:".Length..], Path.GetFileName(folder));
-        Assert.Equal(["SharedSettings", "WritingSystemStore", "WritingSystemStore/en.ldml", "sample.fwdata"],
+        Assert.Equal(["SharedSettings", "WritingSystemStore", "WritingSystemStore/en.ldml", "baseline-layout.json", "sample.fwdata"],
             Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories)
                 .Select(path => Path.GetRelativePath(folder, path).Replace('\\', '/'))
                 .Order(StringComparer.Ordinal));
+        using var layout = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, BaselineCapturePublisher.LayoutFileName)));
+        Assert.Equal(BaselineCapturePublisher.CurrentLayoutVersion, layout.RootElement.GetProperty("layoutVersion").GetInt32());
     }
 
     [Fact]
@@ -132,6 +134,37 @@ public sealed class BaselineCapturePublisherTests : IDisposable
         Assert.True(PublishStaged("model", "<ldml/>").ReusedExistingBytes);
 
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(first.FwDataPath)!, "stray.txt"), "stray");
+        Assert.Throws<InvalidDataException>(() => PublishStaged("model", "<ldml/>"));
+    }
+
+    [Fact]
+    public void ANewerLayoutVersionIsRefusedWithoutCallingItDamaged()
+    {
+        var first = PublishStaged("model", "<ldml/>");
+        var folder = Path.GetDirectoryName(first.FwDataPath)!;
+        File.WriteAllText(Path.Combine(folder, BaselineCapturePublisher.LayoutFileName), "{\"layoutVersion\":2}");
+        var futureFile = Path.Combine(folder, "future-file.json");
+        File.WriteAllText(futureFile, "{}");
+
+        var error = Assert.Throws<NewerBaselineLayoutException>(() => PublishStaged("model", "<ldml/>"));
+        Assert.Contains("made by a newer Motif; use that version or later", error.Message);
+        Assert.DoesNotContain("damaged", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, error.LayoutVersion);
+        Assert.Equal(BaselineCapturePublisher.CurrentLayoutVersion, error.SupportedVersion);
+        Assert.True(File.Exists(futureFile));
+    }
+
+    [Theory]
+    [InlineData("not-json")]
+    [InlineData("{}")]
+    [InlineData("{\"layoutVersion\":0}")]
+    [InlineData("{\"layoutVersion\":\"1\"}")]
+    public void AnInvalidLayoutFileIsRefusedAsInvalid(string contents)
+    {
+        var first = PublishStaged("model", "<ldml/>");
+        var folder = Path.GetDirectoryName(first.FwDataPath)!;
+        File.WriteAllText(Path.Combine(folder, BaselineCapturePublisher.LayoutFileName), contents);
+
         Assert.Throws<InvalidDataException>(() => PublishStaged("model", "<ldml/>"));
     }
 

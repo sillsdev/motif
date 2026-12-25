@@ -9,6 +9,8 @@ public static class ReadSubjects
 
     private static SubjectColumn Count(string name, string doc) => new(name, SubjectColumnKind.Number, doc);
 
+    private static SubjectColumn Date(string name, string doc) => new(name, SubjectColumnKind.Date, doc);
+
     private static SubjectColumn Preset(string name, string doc, SubjectColumnKind kind = SubjectColumnKind.Multi) => new(name, kind, doc, Preset: true);
 
     private static SubjectColumn WordColumn(string name, SubjectColumnKind kind, string doc, bool selectable = true, bool filterable = true,
@@ -55,6 +57,8 @@ public static class ReadSubjects
         Many("origin", "The applied Proposal that created or last changed the entry or an object it owns, as {id, proposal, composer, applied}: composer is the catalog verb that made the change (unknown for a Proposal applied before composers were kept) and applied is when its Receipt was recorded. Joined from the project's Receipts, so it needs --project; empty when no applied Proposal touched the entry, and test with is a Proposal id or composer, and exists."),
         Preset("bases", "Each candidate as {base, baseForm, affix, affixForm, direction, categoryCheck, glossMatch}, strongest first; direction is suffix or prefix by the affix's morph type, categoryCheck is match, open, from-only, to-only or mismatch. Allomorph environments are not checked.", SubjectColumnKind.Multi),
         Text("bibliography", "ILexEntry.Bibliography in the best analysis writing system; test with ~, such as --where 'bibliography ~ \"kaikki@\"'."),
+        Date("created", "ILexEntry.DateCreated as UTC ISO 8601 ending in Z; filter with before, after, <, >, <= or >=, and order with --sort created[:desc]."),
+        Date("modified", "ILexEntry.DateModified as UTC ISO 8601 ending in Z; filter with before, after, <, >, <= or >=, and order with --sort modified[:desc]."),
         Preset("senses", "Each sense as a senses row without entry."),
         Preset("forms", "Each lexeme, alternate and variant form with its environments, classes and stem name; with --in a word source, also attested {types, tokens, onlyViaTypes, onlyViaTokens}, the words whose parse uses the form."),
         Preset("msas", "Each analysis as an msas row without entry."),
