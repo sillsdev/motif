@@ -163,7 +163,7 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
         private Seeded SeedInto(string dir)
         {
             var msas = new List<string>();
-            string pos = "", wrong = "";
+            string pos = "", wrong = "", sourceDir;
             var wordform = Guid.Empty;
             using (var cache = _pristine.NewScratch())
             {
@@ -188,8 +188,9 @@ public sealed class GuidePatternStorageTests(GuidePatternStorageTests.GuidePatte
                     wordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(TsStringUtils.MakeString(ParityWord, cache.DefaultVernWs)).Guid;
                 });
                 new FwDataProjectLoader().SavePrivate(cache);
-                PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, dir);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, dir);
             var path = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
             Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), RootFor(path)).Succeeded);
             return new Seeded(path, [.. msas], pos, wrong, wordform);

@@ -54,13 +54,15 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
         public Template(PristineProjectFixture pristine)
         {
             _templateDir = Path.Combine(_root, "template");
+            string templateSourceDir;
             using (var cache = pristine.NewScratch())
             {
                 Build(cache);
                 new FwDataProjectLoader().SavePrivate(cache);
                 _fwDataName = Path.GetFileName(cache.ProjectId.Path);
-                SnapshotDirectoryAtomic(Path.GetDirectoryName(cache.ProjectId.Path)!, fwDataPath: null, _templateDir);
+                templateSourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            SnapshotDirectoryAtomic(templateSourceDir, fwDataPath: null, _templateDir);
             ReadOnlyCache = OpenCopy(_templateDir);
             ReadOnlySchema = ProjectRecordSchema.Generate(ReadOnlyCache, ProjectRecordSchema.LexiconEntryOverlay);
             ReadOnlyExporter = new ProjectRecordExporter(ReadOnlyCache, ReadOnlySchema);
@@ -69,12 +71,14 @@ public sealed class RuleFormulaImportTests(PristineProjectFixture pristine, Rule
             ReadOnlyWritable = new RecordWritableFields(ReadOnlySchema);
 
             _unrenderableDir = Path.Combine(_root, "unrenderable");
+            string unrenderableSourceDir;
             using (var cache = OpenCopy(_templateDir))
             {
                 BuildUnrenderable(cache);
                 new FwDataProjectLoader().SavePrivate(cache);
-                SnapshotDirectoryAtomic(Path.GetDirectoryName(cache.ProjectId.Path)!, fwDataPath: null, _unrenderableDir);
+                unrenderableSourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
             }
+            SnapshotDirectoryAtomic(unrenderableSourceDir, fwDataPath: null, _unrenderableDir);
             ReadOnlyUnrenderableCache = OpenCopy(_unrenderableDir);
             ReadOnlyUnrenderableSchema = ProjectRecordSchema.Generate(ReadOnlyUnrenderableCache, ProjectRecordSchema.LexiconEntryOverlay);
             ReadOnlyUnrenderableExporter = new ProjectRecordExporter(ReadOnlyUnrenderableCache, ReadOnlyUnrenderableSchema);
