@@ -1603,18 +1603,26 @@ public sealed class McpRoundTripTests(
     [Fact]
     public async Task ExplainLoadReadsASavedTraceEvenThoughTheSessionHasAProject()
     {
-        var (project, session) = await seeded.GetReadOnlyNoBaselineAsync();
-        var saved = Path.Combine(project.ManagedRoot, "saved-trace-" + Guid.NewGuid().ToString("N") + ".json");
-        File.WriteAllText(saved, """
-            {"schema":"pangloss.trace-details","schemaVersion":7,"word":"word",
-             "search":{"completed":true,"capped":false,"timedOut":false,"invalidShape":false,"elapsedNs":2},
-             "result":{"signature":"","guessed":false,"analyses":[]},"categories":{},
-             "trace":{"type":"WordAnalysis","children":[{"type":"Failed","failureReason":"PartialParse","children":[]}]}}
-            """);
+        var (_, session) = await seeded.GetReadOnlyNoBaselineAsync();
+        var saved = MachineScope.Scratch("motif-out", "saved-trace-" + Guid.NewGuid().ToString("N") + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(saved)!);
+        try
+        {
+            File.WriteAllText(saved, """
+                {"schema":"pangloss.trace-details","schemaVersion":7,"word":"word",
+                 "search":{"completed":true,"capped":false,"timedOut":false,"invalidShape":false,"elapsedNs":2},
+                 "result":{"signature":"","guessed":false,"analyses":[]},"categories":{},
+                 "trace":{"type":"WordAnalysis","children":[{"type":"Failed","failureReason":"PartialParse","children":[]}]}}
+                """);
 
-        var loaded = (await session.CallAsync("motif_explain", ("load", saved))).GetProperty("result");
+            var loaded = (await session.CallAsync("motif_explain", ("load", saved))).GetProperty("result");
 
-        Assert.Equal("word", loaded.GetProperty("word").GetString());
+            Assert.Equal("word", loaded.GetProperty("word").GetString());
+        }
+        finally
+        {
+            if (File.Exists(saved)) File.Delete(saved);
+        }
     }
 
     [Fact]

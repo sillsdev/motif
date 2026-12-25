@@ -38,6 +38,8 @@ public static class LexiconDocumentImport
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.Check(request.FilePath, request.ProjectPath, actor, argument: "file_path") is { } confined)
+            return CommandOutcome<LexiconDocumentImportResponse>.Refused(confined);
         LexiconDocument document;
         try
         {

@@ -529,9 +529,11 @@ public static partial class BacklogCommands
     }
 
     /// <summary>Reads an export back and stores it whole or not at all; held ids with the same content are skipped, others refused.</summary>
-    public static CommandOutcome<BacklogImportResponse> Import(ImportBacklogRequest request)
+    public static CommandOutcome<BacklogImportResponse> Import(ImportBacklogRequest request, Actor? actor = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        if (actor is not null && ReadFileGuard.Check(request.File, request.FwDataPath, actor, argument: "file") is { } confined)
+            return CommandOutcome<BacklogImportResponse>.Refused(confined);
         if (!File.Exists(request.File)) return Invalid<BacklogImportResponse>($"The file '{request.File}' does not exist.");
         var labels = new List<(int Line, string Name, string Description)>();
         var items = new List<(int Line, JsonObject Node, BacklogItemRow Row)>();

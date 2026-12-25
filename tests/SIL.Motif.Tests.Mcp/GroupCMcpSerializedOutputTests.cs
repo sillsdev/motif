@@ -101,6 +101,7 @@ public sealed class GroupCMcpSerializedOutputTests(PristineProjectFixture pristi
     {
         var log = GroupCReadSeeds.ActivityLog(_root);
         var path = GroupCReadSeeds.PlaceholderProject(_root);
+        using var allow = SIL.Motif.Contract.Settings.MotifSettings.Push((SIL.Motif.Contract.Settings.MotifSettings.AllowedReadRoots, log));
         var seen = new List<string>();
         int? total = null;
         string? cursor = null;

@@ -69,6 +69,7 @@ internal static class SubjectQueryTool
         if (args.Has("batch"))
         {
             var input = args.Copy();
+            input.Remove("project");
             if (input.Select(pair => pair.Key).Except(["from", "at", "in", "batch"]).FirstOrDefault() is { } other)
                 throw new ToolArgumentException("tool.invalid-argument", $"batch goes with from, at and in only; '{Schema.Snake(other)}' belongs inside each item.");
             if (input["batch"] is not JsonArray items)

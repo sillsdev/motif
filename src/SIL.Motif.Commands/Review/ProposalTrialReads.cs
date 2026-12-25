@@ -83,6 +83,16 @@ public static class ProposalTrialReads
             return receiptConfined;
         if (request.Out is not null && OutFileGuard.Check(request.Out, request.Force, request.ProjectPath, actor) is { } outConfined)
             return outConfined;
+        foreach (var (argument, inputPath) in new[]
+        {
+            ("expect_loss", request.ExpectLoss), ("expect_capped", request.ExpectCapped),
+            ("expect_retired", request.ExpectRetired), ("expect_added", request.ExpectAdded),
+            ("expect_gold_doubled", request.ExpectGoldDoubled), ("expect_open", request.ExpectOpen),
+        })
+        {
+            if (ReadFileGuard.Check(inputPath, request.ProjectPath, actor, argument: argument) is { } readConfined)
+                return readConfined;
+        }
         if (request.Limit is not null && (request.Out is not null || request.AsksForCheck() || request.RefreshReport))
             return Bad("--limit is for reads only; --out, a check and --refresh-report are whole.", "limit");
         if (request.Limit is < 1 or > 200) return Bad("--limit is from 1 to 200.");

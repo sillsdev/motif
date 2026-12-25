@@ -273,4 +273,55 @@ public sealed class OutFileGuardTests : IDisposable
         Assert.Null(OutFileGuard.WriteFile(outsideFile, [1], false, null, TestActors.Person));
         Assert.True(File.Exists(outsideFile));
     }
+
+    [Fact]
+    public void SplitRootedHandlesBareUncRepeatedSeparatorsAndForwardSlashes()
+    {
+        var (bareUncRoot, bareUncSegs) = OutFileGuard.SplitRooted(@"\\server\share", '\\');
+        Assert.Equal(@"\\server\share\", bareUncRoot);
+        Assert.Empty(bareUncSegs);
+
+        var (bareExtUncRoot, bareExtUncSegs) = OutFileGuard.SplitRooted(@"\\?\UNC\server\share", '\\');
+        Assert.Equal(@"\\?\UNC\server\share\", bareExtUncRoot);
+        Assert.Empty(bareExtUncSegs);
+
+        var (repUncRoot, repUncSegs) = OutFileGuard.SplitRooted(@"\\server\\\share\dir\link", '\\');
+        Assert.Equal(@"\\server\share\", repUncRoot);
+        Assert.Equal(["dir", "link"], repUncSegs);
+
+        var (extDriveRoot, extDriveSegs) = OutFileGuard.SplitRooted(@"\\?\C:\dir\file.txt", '\\');
+        Assert.Equal(@"\\?\C:\", extDriveRoot);
+        Assert.Equal(["dir", "file.txt"], extDriveSegs);
+
+        var (fwdDriveRoot, fwdDriveSegs) = OutFileGuard.SplitRooted(@"C:/dir/link", '\\');
+        Assert.Equal(@"C:\", fwdDriveRoot);
+        Assert.Equal(["dir", "link"], fwdDriveSegs);
+
+        var (driveOnlyRoot, driveOnlySegs) = OutFileGuard.SplitRooted(@"C:\", '\\');
+        Assert.Equal(@"C:\", driveOnlyRoot);
+        Assert.Empty(driveOnlySegs);
+
+        var (unixRoot, unixSegs) = OutFileGuard.SplitRooted("/a/b/c", '/');
+        Assert.Equal("/", unixRoot);
+        Assert.Equal(["a", "b", "c"], unixSegs);
+    }
+
+    [Fact]
+    public void ResolveSymlinkTargetAnchorsWindowsRootRelativeTargetsToTheLinksVolume()
+    {
+        Assert.Equal(@"D:\allowed\secret.txt",
+            OutFileGuard.ResolveSymlinkTarget(@"D:\proj", @"\allowed\secret.txt", '\\'));
+        Assert.Equal(@"D:\allowed\secret.txt",
+            OutFileGuard.ResolveSymlinkTarget(@"D:\proj", "/allowed/secret.txt", '\\'));
+        Assert.Equal(@"\\srv\shr\other\file.txt",
+            OutFileGuard.ResolveSymlinkTarget(@"\\srv\shr\proj", @"\other\file.txt", '\\'));
+        Assert.Equal(@"C:\other\x.txt",
+            OutFileGuard.ResolveSymlinkTarget(@"D:\proj", @"C:\other\x.txt", '\\'));
+        Assert.Equal(@"D:\proj\..\secret.txt",
+            OutFileGuard.ResolveSymlinkTarget(@"D:\proj", @"..\secret.txt", '\\'));
+        Assert.Equal("/other/x.txt",
+            OutFileGuard.ResolveSymlinkTarget("/a/b", "/other/x.txt", '/'));
+        Assert.Equal("/a/b/../c",
+            OutFileGuard.ResolveSymlinkTarget("/a/b", "../c", '/'));
+    }
 }

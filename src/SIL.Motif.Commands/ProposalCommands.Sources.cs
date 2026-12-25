@@ -22,6 +22,25 @@ public static partial class ProposalCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.CheckDirectory(request.Folder, request.ProjectPath, actor, argument: "folder") is { } folderRefused)
+            return CommandOutcome<SourceStageResponse>.Refused(folderRefused);
+        if (ReadFileGuard.Check(request.Bundle, request.ProjectPath, actor, argument: "bundle") is { } bundleRefused)
+            return CommandOutcome<SourceStageResponse>.Refused(bundleRefused);
+        if (!string.IsNullOrWhiteSpace(request.Path))
+        {
+            var cwd = MachineScope.CurrentDirectory;
+            string candidate;
+            try
+            {
+                candidate = Path.IsPathRooted(request.Path) || string.IsNullOrWhiteSpace(request.ProjectPath)
+                    ? request.Path
+                    : Path.GetFullPath(request.Path, Path.Combine(Path.GetDirectoryName(MachineScope.FullPath(request.ProjectPath, cwd))!, "corpora"));
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            { candidate = request.Path; }
+            if (ReadFileGuard.CheckDirectory(candidate, request.ProjectPath, actor, cwd, argument: "path") is { } pathRefused)
+                return CommandOutcome<SourceStageResponse>.Refused(pathRefused);
+        }
         if (request.Folder is not null && !Directory.Exists(request.Folder))
             return CommandOutcome<SourceStageResponse>.Refused(new Refusal(RefusalCodes.SourceFolderMissing,
                 FailureReason.NotFound, $"The folder '{request.Folder}' does not exist on this machine.",
@@ -36,7 +55,7 @@ public static partial class ProposalCommands
                 FailureReason.InvalidArgument, "--bundle takes in the Documents of a corpus Source; pass --kind corpus."));
         if (request.Bundle is not null)
         {
-            var problem = CheckBundle(request.Bundle, id) ?? BundleOnExisting(request.ProjectPath, id);
+            var problem = CheckBundle(request.Bundle, id, actor, request.ProjectPath) ?? BundleOnExisting(request.ProjectPath, id);
             if (problem is not null) return CommandOutcome<SourceStageResponse>.Refused(problem);
         }
         var folder = request.Folder is null ? null : MachineScope.FullPath(request.Folder);
@@ -56,7 +75,7 @@ public static partial class ProposalCommands
         if (existing.Succeeded) return staged;
         if (request.Bundle is not null)
         {
-            var taken = CorpusCommands.AddBundle(new AddCorpusBundleRequest(request.ProjectPath, MotifProductVersion.CurrentText, request.Bundle));
+            var taken = CorpusCommands.AddBundle(new AddCorpusBundleRequest(request.ProjectPath, MotifProductVersion.CurrentText, request.Bundle), actor);
             return taken.Succeeded ? staged : CommandOutcome<SourceStageResponse>.Refused(taken.Refusal!);
         }
         var recorded = CorpusCommands.AddCorpus(CorpusRequest(request, id));
@@ -72,11 +91,13 @@ public static partial class ProposalCommands
             : null;
 
     // A bundle names its own corpus; the Source of that corpus has the same id, so the sidecar and the item agree.
-    private static Refusal? CheckBundle(string bundlePath, string id)
+    private static Refusal? CheckBundle(string bundlePath, string id, Actor actor, string projectPath)
     {
         try
         {
             var bundle = SIL.Motif.Host.Corpus.CorpusBundle.ReadFile(bundlePath);
+            if (ReadFileGuard.CheckBundleSources(bundle, projectPath, actor) is { } sourceRefused)
+                return sourceRefused;
             return string.Equals(bundle.CorpusId, id, StringComparison.OrdinalIgnoreCase) ? null
                 : new Refusal("corpus.bundle-invalid", FailureReason.InvalidArgument,
                     $"The bundle is the corpus '{bundle.CorpusId}', so its Source id is '{bundle.CorpusId}', not '{id}'.",
@@ -85,8 +106,9 @@ public static partial class ProposalCommands
         catch (Exception exception) when (exception is InvalidOperationException or InvalidDataException or ArgumentException or IOException
                                               or System.Text.Json.JsonException)
         {
-            return new Refusal("corpus.bundle-invalid", FailureReason.InvalidArgument, exception.Message,
-                new Dictionary<string, string> { ["bundlePath"] = bundlePath });
+            var message = actor.IsAgent ? "The corpus bundle could not be read or is invalid." : exception.Message;
+            return new Refusal("corpus.bundle-invalid", FailureReason.InvalidArgument, message,
+                new Dictionary<string, string> { ["bundlePath"] = actor.IsAgent ? Path.GetFileName(bundlePath) : bundlePath });
         }
     }
 

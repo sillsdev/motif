@@ -46,6 +46,9 @@ public static class MotifSettings
     public static readonly Setting WorkerRoot = Operator("MOTIF_WORKER_ROOT",
         "Moves everything the runner owns (jobs, invocation records, scratch); an operator running two installations sets it.");
 
+    public static readonly Setting AllowedReadRoots = Operator("MOTIF_ALLOWED_READ_ROOTS",
+        "Extra folders an agent may read files from (separated by the platform path separator, ';' on Windows and ':' on Unix), in addition to the project folder, the working directory and the allowed --out folders.");
+
     public static readonly Setting UserDataHome = Operator("MOTIF_USER_DATA_HOME",
         "Moves Motif's per-user data folder (preferences, local Scripture state, caches and the default worker root); the installed assistant package stays fixed.");
 

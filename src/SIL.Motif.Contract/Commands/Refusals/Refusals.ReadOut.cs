@@ -7,6 +7,9 @@ public static partial class RefusalCodes
     /// <summary>An agent's <c>--out</c> resolves, after symlinks, outside the roots Motif lets an agent write to.</summary>
     public const string ReadOutOutsideAllowedRoots = "read.out-outside-allowed-roots";
 
+    /// <summary>An agent's input file path resolves, after symlinks, outside the roots Motif lets an agent read from.</summary>
+    public const string ReadInputOutsideAllowedRoots = "read.input-outside-allowed-roots";
+
     /// <summary><c>--force</c> would replace a file Motif did not write, or one it wrote and that has changed since.</summary>
     public const string ReadOutNotMotifFile = "read.out-not-motif-file";
 
@@ -25,6 +28,7 @@ public static partial class RefusalCatalog
     private static IEnumerable<RefusalSpec> SpecsReadOut() =>
     [
         Spec(RefusalCodes.ReadOutOutsideAllowedRoots, FailureReason.Refused, NextStep.Repeat()),
+        Spec(RefusalCodes.ReadInputOutsideAllowedRoots, FailureReason.Refused, NextStep.Repeat()),
         Spec(RefusalCodes.ReadOutNotMotifFile, FailureReason.Refused, NextStep.Repeat()),
         Spec(RefusalCodes.ReadOutIsDirectory, FailureReason.InvalidArgument, NextStep.Repeat()),
         Spec(RefusalCodes.ReadOutReservedName, FailureReason.InvalidArgument, NextStep.Repeat()),

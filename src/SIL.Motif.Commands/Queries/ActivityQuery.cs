@@ -217,8 +217,11 @@ public static class ActivityQuery
     /// Reads a call-log day file, or every <c>calls-*.jsonl</c> in a folder; a line that is not a JSON object with a
     /// tool is skipped. The summary also lists the verbs and <paramref name="defaultProfileTools"/> the log never calls.
     /// </summary>
-    public static CommandOutcome<ActivitySummary> Read(ActivityRequest request, IEnumerable<string>? defaultProfileTools = null)
+    public static CommandOutcome<ActivitySummary> Read(ActivityRequest request, IEnumerable<string>? defaultProfileTools = null,
+        SIL.Motif.Contract.Requests.Actor? actor = null, string? projectPath = null)
     {
+        if (actor is not null && ReadFileGuard.CheckDirectory(request.LogPath, projectPath, actor, argument: "log", searchPattern: "calls-*.jsonl") is { } confined)
+            return CommandOutcome<ActivitySummary>.Refused(confined);
         var isFolder = Directory.Exists(request.LogPath);
         if (!isFolder && !File.Exists(request.LogPath))
             return CommandOutcome<ActivitySummary>.Refused(new Refusal("activity.log-unreadable", FailureReason.NotFound,

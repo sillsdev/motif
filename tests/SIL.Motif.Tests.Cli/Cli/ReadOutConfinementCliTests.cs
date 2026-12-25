@@ -95,4 +95,67 @@ public sealed class ReadOutConfinementCliTests : IDisposable
         Assert.Equal(0, Run("parsimony", "measures", "--project", "p.fwdata", "--out", own, "--autonomous").ExitCode);
         Assert.Equal(0, Run("parsimony", "measures", "--project", "p.fwdata", "--out", own, "--force", "--autonomous").ExitCode);
     }
+
+    [Fact]
+    public void AnAutonomousOutsideInputReadIsRefusedWhileAPersonIsNotConfined()
+    {
+        Directory.CreateDirectory(_outside);
+        var secret = Path.Combine(_outside, "secret.txt");
+        File.WriteAllText(secret, "SECRET_CLI_CANARY");
+
+        var refusedExplain = Run("explain", "--load", secret, "--autonomous");
+        Assert.NotEqual(0, refusedExplain.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedExplain.Output + refusedExplain.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedExplain.Output + refusedExplain.Error, StringComparison.Ordinal);
+
+        var refusedActivity = Run("activity", "--log", secret, "--autonomous");
+        Assert.NotEqual(0, refusedActivity.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedActivity.Output + refusedActivity.Error, StringComparison.Ordinal);
+
+        var refusedCoverage = Run("coverage", "--project", "absent.fwdata", "--ledger", secret, "--sidecar", secret, "--frequency", secret, "--autonomous");
+        Assert.NotEqual(0, refusedCoverage.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedCoverage.Output + refusedCoverage.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedCoverage.Output + refusedCoverage.Error, StringComparison.Ordinal);
+
+        var personExplain = Run("explain", "--load", secret);
+        Assert.DoesNotContain("read.input-outside-allowed-roots", personExplain.Output + personExplain.Error, StringComparison.Ordinal);
+
+        var refusedProposalTrial = Run("proposal", "trial", "p1", "--project", "absent.fwdata", "--refresh-report", "--expect-loss", secret, "--autonomous");
+        Assert.NotEqual(0, refusedProposalTrial.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedProposalTrial.Output + refusedProposalTrial.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedProposalTrial.Output + refusedProposalTrial.Error, StringComparison.Ordinal);
+
+        var refusedAssess = Run("assess", "absent.fwdata", "--words", secret, "--autonomous");
+        Assert.NotEqual(0, refusedAssess.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedAssess.Output + refusedAssess.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedAssess.Output + refusedAssess.Error, StringComparison.Ordinal);
+
+        var refusedBatch = Run("compose-batch", "--draft", "d1", "--project", "absent.fwdata", "--intents", secret, "--autonomous");
+        Assert.NotEqual(0, refusedBatch.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedBatch.Output + refusedBatch.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("SECRET_CLI_CANARY", refusedBatch.Output + refusedBatch.Error, StringComparison.Ordinal);
+
+        var missingOutside = Path.Combine(_outside, "does-not-exist.png");
+        var refusedPicture = Run("proposal", "picture", "add", "p1", "--project", "absent.fwdata", "--file", missingOutside, "--autonomous");
+        Assert.NotEqual(0, refusedPicture.ExitCode);
+        Assert.Contains("read.input-outside-allowed-roots", refusedPicture.Output + refusedPicture.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain(_outside, refusedPicture.Output + refusedPicture.Error, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not exist", refusedPicture.Output + refusedPicture.Error, StringComparison.Ordinal);
+
+        var dashLink = Path.Combine(_root, "-");
+        if (TryCreateFileSymlink(dashLink, secret))
+        {
+            var refusedDash = Run("compose-batch", "--draft", "d1", "--project", "absent.fwdata", "--intents", dashLink, "--autonomous");
+            Assert.NotEqual(0, refusedDash.ExitCode);
+            Assert.Contains("read.input-outside-allowed-roots", refusedDash.Output + refusedDash.Error, StringComparison.Ordinal);
+            Assert.DoesNotContain("SECRET_CLI_CANARY", refusedDash.Output + refusedDash.Error, StringComparison.Ordinal);
+        }
+    }
+
+    private static bool TryCreateFileSymlink(string link, string target)
+    {
+        try { File.CreateSymbolicLink(link, target); return true; }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        { return false; }
+    }
 }

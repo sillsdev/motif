@@ -187,6 +187,74 @@ public sealed class ComposeBatchForEachTests(PristineProjectFixture pristine)
     }
 
     [Fact]
+    public void ATargetFileOutsideAllowedRootsIsRefusedForAnAgentWithoutReadingIt()
+    {
+        const string canary = "TARGETS_SECRET_CANARY_8C1D";
+        var (path, _, _) = NewProject("confined-targets");
+        var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "motif-targets-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            var targets = Path.Combine(outside, "targets.txt");
+            File.WriteAllText(targets, canary + "\n");
+            var batchJson = "{\"intents\":[{\"verb\":\"compose-author-phoneme\",\"forEach\":{\"targetsFile\":" +
+                System.Text.Json.JsonSerializer.Serialize(targets) + "},\"intent\":{\"name\":\"{target}\",\"representations\":[\"a\"]}}]}";
+            var refused = ProposalCommands.ComposeBatch(
+                new(path, Version, "confined-targets", batchJson, Path.GetDirectoryName(path)!), TestActors.Mcp);
+
+            Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, refused.Refusal?.Code);
+            Assert.DoesNotContain(canary, refused.Refusal!.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(outside, refused.Refusal.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(outside, true); }
+    }
+
+    [Fact]
+    public void CorpusAddBundleRefusesOutsideOrRemoteDocumentSourcesForAnAgent()
+    {
+        const string canary = "BUNDLE_SECRET_CANARY_3F7A";
+        var (path, _, _) = NewProject("confined-bundle");
+        var projectDir = Path.GetDirectoryName(path)!;
+        var outside = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            "motif-bundle-outside-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(outside);
+        try
+        {
+            var secret = Path.Combine(outside, "secret.txt");
+            File.WriteAllText(secret, canary);
+            string WriteBundle(string name, string source)
+            {
+                var file = Path.Combine(projectDir, name);
+                File.WriteAllText(file, $$"""
+                    {
+                      "corpusId": "c-agent",
+                      "origin": { "description": "test", "retrievedUtc": "2026-01-01T00:00:00Z" },
+                      "tokenisation": { "method": "motif-basic", "version": "1" },
+                      "documents": [{ "documentId": "d1", "source": {{System.Text.Json.JsonSerializer.Serialize(source)}} }]
+                    }
+                    """);
+                return file;
+            }
+
+            var outsideRefused = CorpusCommands.AddBundle(new(path, Version, WriteBundle("out.bundle.json", secret)), TestActors.Mcp);
+            Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, outsideRefused.Refusal?.Code);
+            Assert.DoesNotContain(canary, outsideRefused.Refusal!.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(outside, outsideRefused.Refusal.Message, StringComparison.Ordinal);
+
+            var url = "http://127.0.0.1:9/secret-endpoint";
+            var urlRefused = CorpusCommands.AddBundle(new(path, Version, WriteBundle("url.bundle.json", url)), TestActors.Mcp);
+            Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, urlRefused.Refusal?.Code);
+            Assert.DoesNotContain(url, urlRefused.Refusal!.Message, StringComparison.Ordinal);
+
+            var fileUriRefused = CorpusCommands.AddBundle(new(path, Version, WriteBundle("file.bundle.json", "file://" + secret)), TestActors.Mcp);
+            Assert.Equal(RefusalCodes.ReadInputOutsideAllowedRoots, fileUriRefused.Refusal?.Code);
+            Assert.DoesNotContain(outside, fileUriRefused.Refusal!.Message, StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(outside, true); }
+    }
+
+    [Fact]
     public void SubstitutedTextIsNeverExpandedAgain()
     {
         var (path, _, _) = NewProject("literal");

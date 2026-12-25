@@ -151,6 +151,10 @@ public static class ExplainQuery
         Action<string>? notice = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
+        if (ReadFileGuard.Check(request.Load, request.ProjectPath, actor, argument: "load") is { } loadRefused)
+            return CommandOutcome<object>.Refused(loadRefused);
+        if (ReadFileGuard.Check(request.Batch, request.ProjectPath, actor, argument: "batch") is { } batchRefused)
+            return CommandOutcome<object>.Refused(batchRefused);
         var (kind, refusal) = Classify(request);
         if (kind is null) return CommandOutcome<object>.Refused(refusal!);
         if (kind.Value != ExplainKind.Load)

@@ -1060,7 +1060,7 @@ internal static class AgentTools
             false,
             false,
             (c, a, ct) => Task.FromResult(a.Optional("log") is { } log
-                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log, a.OptionalInt("limit"), a.Optional("cursor")), ToolProfile.Builtin.Tools.Select(selection => selection.Tool)))
+                ? ToolOutcome.From(ActivityQuery.Read(new ActivityRequest(log, a.OptionalInt("limit"), a.Optional("cursor")), ToolProfile.Builtin.Tools.Select(selection => selection.Tool), c.Actor, c.ProjectPath))
                 : Activity(c)))
             { Requests = [typeof(ActivityRequest)], FieldNames = new Dictionary<string, string?> { ["LogPath"] = "log", ["Limit"] = "limit", ["Cursor"] = "cursor" } },
         new("motif_open", string.Empty, AgentClass.Draft,
@@ -1749,7 +1749,10 @@ internal static class AgentTools
         var offset = args.Offset();
         var limit = args.OptionalInt("limit");
         var stored = args.Optional("assessment");
-        var named = WordListFile.Resolve(args.List("words"), args.Optional("words_file"));
+        var wordsFile = args.Optional("words_file");
+        if (wordsFile is not null && ReadFileGuard.Check(wordsFile, context.ProjectPath, context.Actor, argument: "words_file") is { } wordsRefused)
+            return ToolOutcome.Refused(wordsRefused);
+        var named = WordListFile.Resolve(args.List("words"), wordsFile);
         if (!named.Succeeded) return ToolOutcome.Refused(named.Refusal!);
         if (stored is not null)
         {

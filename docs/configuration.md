@@ -39,6 +39,7 @@ Every `MOTIF_*` variable that Motif reads through its settings registry. The tab
 | Variable | For | What it does |
 | --- | --- | --- |
 | `MOTIF_AGENT` | operators | Names the agent a call is logged under and a Draft or Proposal is created by; it wins over the lane. |
+| `MOTIF_ALLOWED_READ_ROOTS` | operators | Extra folders an agent may read files from (separated by the platform path separator, ';' on Windows and ':' on Unix), in addition to the project folder, the working directory and the allowed --out folders. |
 | `MOTIF_CALL_LOG` | operators | Where the call log goes: off, a folder, full (adds argument values) or full:<folder>; by default under the runner root. |
 | `MOTIF_DEVELOPER_COMMANDS` | operators | Set to 1 to enable developer-only commands. |
 | `MOTIF_KEEP_AFFECTED_SCREEN` | operators | Set to 1 or true to keep each affected screen's scratch folder instead of deleting it. |

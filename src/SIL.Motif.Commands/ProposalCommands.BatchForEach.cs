@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using SIL.LCModel;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Requests;
 
 namespace SIL.Motif.Commands;
 
@@ -18,7 +19,7 @@ public static partial class ProposalCommands
 
     // Rewrites each forEach entry as one entry per target; a refused one becomes a placeholder row.
     private static string ExpandForEach(string json, string? baseDirectory, LcmCache cache,
-        out List<ExpandedEntry> expanded)
+        out List<ExpandedEntry> expanded, string? projectPath = null, Actor? actor = null)
     {
         var rows = new List<ExpandedEntry>();
         expanded = rows;
@@ -103,7 +104,7 @@ public static partial class ProposalCommands
             List<string> targets;
             try
             {
-                targets = ReadForEachTargets(forEach, baseDirectory, from, verb);
+                targets = ReadForEachTargets(forEach, baseDirectory, from, verb, projectPath, actor);
             }
             catch (InvalidOperationException exception)
             {
@@ -202,8 +203,13 @@ public static partial class ProposalCommands
     };
 
     private sealed class ForEachTargetsFileUnavailableException(string message) : InvalidOperationException(message);
+    private sealed class ForEachTargetsFileRefusedException(Refusal refusal) : Exception(refusal.Message)
+    {
+        public Refusal Refusal { get; } = refusal;
+    }
 
-    private static List<string> ReadForEachTargets(JsonObject forEach, string? baseDirectory, int from, string verb)
+    private static List<string> ReadForEachTargets(JsonObject forEach, string? baseDirectory, int from, string verb,
+        string? projectPath, Actor? actor)
     {
         if (forEach["targets"] is { } list)
         {
@@ -220,6 +226,8 @@ public static partial class ProposalCommands
                 $"Intent {from} ({verb}): forEach 'targetsFile' is read from the batch file's folder and is not available " +
                 "here; pass the targets inline as 'targets'.");
         var path = Path.GetFullPath(relative, baseDirectory);
+        if (actor is not null && ReadFileGuard.Check(path, projectPath, actor, argument: "targetsFile") is { } confined)
+            throw new ForEachTargetsFileRefusedException(confined);
         if (!File.Exists(path))
             throw new InvalidOperationException(
                 $"Intent {from} ({verb}): forEach targetsFile '{relative}' does not exist (looked for {path}); a relative path " +
