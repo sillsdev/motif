@@ -144,6 +144,24 @@ public sealed class ReportCommandsTests : IDisposable
         Assert.False(ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "coverage", null, null, file), TestActors.Person).Succeeded);
     }
 
+    [Fact]
+    public void ACorrectnessReportNarrowedWithWordFitsTheReadBudgetAndFiltersSelectionWords()
+    {
+        var words = Enumerable.Range(0, 500).Select(i => ($"motif{i}", i == 42)).ToArray();
+        var assessmentId = RecordAssessment("Correctness", words);
+
+        var whole = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", null, null), TestActors.Person);
+        Assert.False(whole.Succeeded);
+        Assert.Equal("report.over-budget", whole.Refusal!.Code);
+
+        var narrowed = ReportCommands.Produce(new ProduceReportRequest(_project, ProductVersion, assessmentId, "correctness", "motif42", null), TestActors.Person);
+        Assert.True(narrowed.Succeeded, narrowed.Refusal?.Message);
+        Assert.Equal(["motif42"], narrowed.Value!.SelectionWords);
+        Assert.Contains("motif42:", narrowed.Value.Text, StringComparison.Ordinal);
+        Assert.Contains("Readings (1):", narrowed.Value.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("motif41:", narrowed.Value.Text, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("missing")]
     [InlineData("older")]
@@ -182,8 +200,9 @@ public sealed class ReportCommandsTests : IDisposable
         var selection = Selection.Create("test", words.Select(w => w.Word));
         var assessmentId = CanonicalId.Mint("assessment/").Value;
         var assessedWords = words
-            .Select(w => new AssessedWord(
-                w.Word, w.Analysed ? "analysed" : "no-analysis", []))
+            .Select(w => kind == "Correctness"
+                ? SIL.Motif.Tests.TestFixtures.CorrectnessFixture.Word(w.Word, w.Analysed)
+                : new AssessedWord(w.Word, w.Analysed ? "analysed" : "no-analysis", []))
             .ToArray();
 
         var result = ProjectStoreCommand.Run<string>(_project, ProductVersion, (database, _) =>

@@ -37,6 +37,9 @@ public sealed class CoverageReportProducer : IReportProducer
     public RenderedReport Produce(ReportInput input, ReportQuery query, IAssessorCatalog assessors)
     {
         var assessment = input.RequireAssessment(KindName);
+        if (!string.IsNullOrWhiteSpace(query.Word))
+            throw new ReportRefusalException(KindName,
+                "--word narrows a correctness report; a coverage report covers the whole selection.");
         if (!assessment.Kind.IsStoredKind(AssessmentKind.Coverage))
         {
             throw new ReportRefusalException(KindName,
@@ -101,14 +104,24 @@ public sealed class CorrectnessReportProducer : IReportProducer
             throw new ReportRefusalException(KindName,
                 $"This Assessment is '{assessment.Kind}'; a correctness report requires 'Correctness'.");
         var rows = assessment.Words.Select(word => (word, result: CorrectnessCoverage.Require(word, KindName))).ToArray();
+        var wordFilter = string.IsNullOrWhiteSpace(query.Word) ? null : query.Word.Normalize(System.Text.NormalizationForm.FormC);
         // A row the person never asked about (the Trial adds lowercase forms) in an unreadable shape is not counted.
         var typed = Readiness.TypedWords(assessment.SelectionWords);
-        var skipped = rows.Where(row => Readiness.IsUnaskedInvalidShape(row.word, typed))
-            .Select(row => row.word.Word).ToHashSet();
+        var skipped = wordFilter is not null
+            ? new HashSet<string>()
+            : rows.Where(row => Readiness.IsUnaskedInvalidShape(row.word, typed))
+                .Select(row => row.word.Word).ToHashSet();
         if (skipped.Count > 0) rows = rows.Where(row => !skipped.Contains(row.word.Word)).ToArray();
+        if (wordFilter is not null)
+            rows = rows.Where(row => row.word.Word.Normalize(System.Text.NormalizationForm.FormC) == wordFilter).ToArray();
         var complete = rows.Count(row => !row.word.Morphology!.Capped && !row.word.Morphology.TimedOut && !row.word.Morphology.InvalidShape);
         var incomplete = rows.Count(row => row.word.Morphology!.Capped || row.word.Morphology.TimedOut);
         var text = new System.Text.StringBuilder();
+        if (wordFilter is not null && rows.Length == 0)
+        {
+            text.AppendLine($"No row for word '{wordFilter}' in this Assessment.");
+            return new RenderedReport(KindName, text.ToString()) { TotalSearches = 0, CompletedSearches = 0 };
+        }
         text.AppendLine($"{complete} searches completed; {incomplete} incomplete.");
         text.AppendLine($"{rows.Sum(row => row.result.Matched)}/{rows.Sum(row => row.result.Expected)} approved readings matched.");
         text.AppendLine($"{rows.Count(row => row.result.Status == "covered")} words covered; " +
@@ -128,6 +141,20 @@ public sealed class CorrectnessReportProducer : IReportProducer
                 : word.Morphology.InvalidShape ? "Not attempted" : "Search completed";
             text.AppendLine($"{word.Word}: {completion}; {result.Matched}/{result.Expected} approved readings matched; {result.Status}");
             foreach (var reason in result.Unavailable) text.AppendLine($"  Unavailable: {reason}");
+            if (wordFilter is not null)
+            {
+                var analyses = word.Morphology.Analyses;
+                text.AppendLine($"  Readings ({analyses.Count}):");
+                const int shown = 25;
+                foreach (var analysis in analyses.Take(shown))
+                {
+                    var morphs = string.Join(" + ", analysis.Morphs.Select(morph =>
+                        $"{morph.Form ?? morph.GuessedString ?? "?"}/{morph.Msa ?? "?"}"));
+                    text.AppendLine($"    {morphs}");
+                }
+                if (analyses.Count > shown)
+                    text.AppendLine($"    ... and {analyses.Count - shown} more reading(s)");
+            }
         }
         return new RenderedReport(KindName, text.ToString())
         {

@@ -830,6 +830,84 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     [Fact]
+    public void AWordThatLosesAReadingWhileKeepingOthersIsReportedWithoutHoldingTheGate()
+    {
+        const string wrong1 = "22222222-2222-2222-2222-222222222222";
+        const string wrong2 = "33333333-3333-3333-3333-333333333333";
+        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
+        ParseAnalysis Backed(string form) => reader.Capture(new ParseAnalysis([new ParseMorph(form, Msa, null, null)]))
+            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
+        var right = Backed(Form);
+        var alt1 = Backed(wrong1);
+        var alt2 = Backed(wrong2);
+        var senseEntry = CanonicalId.FromGuid(Guid.Parse("44444444-4444-4444-4444-444444444444")).Value;
+        var sense1 = CanonicalId.FromGuid(Guid.Parse("55555555-5555-5555-5555-555555555555")).Value;
+        var sense2 = CanonicalId.FromGuid(Guid.Parse("66666666-6666-6666-6666-666666666666")).Value;
+        var msaCanonical = CanonicalId.FromGuid(Guid.Parse(Msa)).Value;
+        var formCanonical = CanonicalId.FromGuid(Guid.Parse(Form)).Value;
+        var senseResolved = right with
+        {
+            Signature = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+                new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(
+                    senseEntry, sense1, [], SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Resolved, msaCanonical, formCanonical, null, true, null, [])
+            ])
+        };
+        var senseBroadened = right with
+        {
+            Signature = new SIL.Motif.Contract.HandAnalysis.ReadingSignature([
+                new SIL.Motif.Contract.HandAnalysis.ReadingMorpheme(
+                    senseEntry, null, [sense1, sense2], SIL.Motif.Contract.HandAnalysis.ReadingSenseStatus.Ambiguous, msaCanonical, formCanonical, null, true, null, [])
+            ])
+        };
+        var seed = SeedTrial(_ => (
+            [
+                new("case-keep", "keep", "analysed", Parsed("keep", right, alt1, alt2)),
+                new("case-decl", "decl", "analysed", Parsed("decl", right, alt1)),
+                new("case-drop", "drop", "analysed", Parsed("drop", right)),
+                new("case-same", "same", "analysed", Parsed("same", right, alt1)),
+                new("case-sensed", "sensed", "analysed", Parsed("sensed", senseResolved)),
+            ],
+            [
+                new("case-keep", "keep", "analysed", Parsed("keep", alt1, alt2)),
+                new("case-decl", "decl", "analysed", Parsed("decl", alt1)),
+                new("case-drop", "drop", "no-analysis", Parsed("drop")),
+                new("case-same", "same", "analysed", Parsed("same", right, alt1)),
+                new("case-sensed", "sensed", "analysed", Parsed("sensed", senseBroadened)),
+            ]), ["keep", "decl", "drop", "same", "sensed"],
+            expectedLosses: ["decl", "drop"]);
+        try
+        {
+            var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
+            Assert.True(read.Succeeded, read.Refusal?.Message);
+            var report = SavedReport(seed.Project, seed.Proposal).GetProperty("report");
+            Assert.Equal("green", report.GetProperty("gate").GetProperty("state").GetString());
+            var losses = report.GetProperty("losses");
+            Assert.Equal(["drop"], losses.GetProperty("newNoParseWords").EnumerateArray().Select(item => item.GetString()));
+            var partial = losses.GetProperty("partialLosses");
+            Assert.Equal(2, partial.GetProperty("wordCount").GetInt64());
+            Assert.Equal(1, partial.GetProperty("undeclaredWordCount").GetInt64());
+
+            var summary = RunTrialJson(seed.Project, seed.Proposal);
+            var counts = summary.GetProperty("counts");
+            Assert.Equal(2, counts.GetProperty("partialLosses").GetInt64());
+            Assert.Equal(1, counts.GetProperty("undeclaredPartialLosses").GetInt64());
+            Assert.Equal("green", summary.GetProperty("gate").GetProperty("state").GetString());
+
+            var saved = Assert.IsType<AvailableTrialResult>(
+                TrialReviewReads.ReadStored(seed.Project, new ReviewReadRequest("project", seed.Proposal)).Value);
+            var rendered = SIL.Motif.Cli.Rendering.TrialReviewTextRenderer.Render(saved);
+            Assert.Contains("2 words lost a reading and still have others, 1 of them not declared", rendered);
+            Assert.Contains("losses.retirementAttestation", rendered);
+            Assert.Contains("proposal trial --project <fwdata>", rendered);
+            Assert.Contains("--out <file.jsonl>", rendered);
+            Assert.Contains("still reads", rendered);
+        }
+        finally { Directory.Delete(seed.Root, recursive: true); }
+    }
+
+    [Fact]
     public void OutWritesEveryWitnessAndLossRowOfATrialLargerThanOnePageAndTheSummaryCountsMatchTheLines()
     {
         var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);

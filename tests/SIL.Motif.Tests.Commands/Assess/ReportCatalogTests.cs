@@ -245,6 +245,27 @@ public sealed class ReportProducerTests
         Assert.Contains("not computable", rendered.Text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void CorrectnessReportWithWordNarrowsRowsAndShowsStoredReadings()
+    {
+        var assessment = Build("Correctness", ("motifa", true), ("motifb", false), ("motifc", false));
+        var producer = new CorrectnessReportProducer();
+
+        var narrowed = producer.Produce(assessment, new ReportQuery(Word: "motifa"), NoAssessorRegistered);
+        Assert.Equal(1, narrowed.TotalSearches);
+        Assert.Equal(1, narrowed.CompletedSearches);
+        Assert.Contains("motifa:", narrowed.Text, StringComparison.Ordinal);
+        Assert.Contains("Readings (1):", narrowed.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("motifb:", narrowed.Text, StringComparison.Ordinal);
+
+        var absent = producer.Produce(assessment, new ReportQuery(Word: "missing"), NoAssessorRegistered);
+        Assert.Equal(0, absent.TotalSearches);
+        Assert.Contains("No row for word 'missing'", absent.Text, StringComparison.Ordinal);
+
+        Assert.Throws<ReportRefusalException>(() =>
+            new CoverageReportProducer().Produce(Build("Coverage", ("motifa", true)), new ReportQuery(Word: "motifa"), NoAssessorRegistered));
+    }
+
     private static ReportableAssessment Build(string kind, params (string Word, bool Analysed)[] words)
     {
         var assessedWords = words

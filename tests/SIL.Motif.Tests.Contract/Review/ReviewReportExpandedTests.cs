@@ -33,7 +33,23 @@ public sealed class ReviewReportExpandedTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TrialLosses>(extra.ToJsonString(), ReviewJson.Options));
         var bare = JsonSerializer.Serialize(new TrialLosses([], [], []), ReviewJson.Options);
         Assert.DoesNotContain("retirementAttestation", bare);
+        Assert.DoesNotContain("partialLosses", bare);
         AssertSchema(bare, "TrialLosses");
+    }
+
+    [Fact]
+    public void PartialLossesRoundTripStrictlyAndMatchTheSchema()
+    {
+        var losses = new TrialLosses([], [], []) { PartialLosses = new TrialPartialLosses(25, 23) };
+        var json = JsonSerializer.Serialize(losses, ReviewJson.Options);
+        AssertSchema(json, "TrialLosses");
+        var back = JsonSerializer.Deserialize<TrialLosses>(json, ReviewJson.Options)!;
+        Assert.Equal(new TrialPartialLosses(25, 23), back.PartialLosses);
+        var extra = JsonNode.Parse(json)!.AsObject();
+        extra["partialLosses"]!["extra"] = 1;
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<TrialLosses>(extra.ToJsonString(), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new TrialPartialLosses(-1, 0), ReviewJson.Options));
+        Assert.Throws<JsonException>(() => JsonSerializer.Serialize(new TrialPartialLosses(1, 2), ReviewJson.Options));
     }
 
     [Fact]

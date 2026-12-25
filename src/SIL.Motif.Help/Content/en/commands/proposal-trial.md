@@ -10,7 +10,7 @@ With no selector the command reads the gate Trial for this Proposal: the newest 
 
 ## Read
 
-The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relation`, `gate` (`state`, `reason`), `declaredGate`, `retirementAttestation`, `lossDeclarations` and the counts. `counts.stopped` is the exact stopped count, and `top.stopped` names at most 25 of them whatever `--limit` is. Each `top.*` list (`unexpectedLosses`, `stopped`, `lost`, `held`, `open`, `noLongerOpen`) shows its first `--limit` words (1 to 200, default 5) and `omitted`, the count left out. A header that alone passes 8 KB is refused as `trial.summary-over-budget`; write the whole report instead.
+The answer is `motif.trial.summary.v1`: the identity and pins, `freshness.relation`, `gate` (`state`, `reason`), `declaredGate`, `retirementAttestation`, `lossDeclarations` and the counts. `counts.partialLosses` and `counts.undeclaredPartialLosses` count words that lost at least one reading (excluding pure sense-only widenings) and still have others; this is advisory and never a hold (`proposal trial --out <file.jsonl>` lists the rows and what each word still reads). `counts.stopped` is the exact stopped count, and `top.stopped` names at most 25 of them whatever `--limit` is. Each `top.*` list (`unexpectedLosses`, `stopped`, `lost`, `held`, `open`, `noLongerOpen`) shows its first `--limit` words (1 to 200, default 5) and `omitted`, the count left out. A header that alone passes 8 KB is refused as `trial.summary-over-budget`; write the whole report instead.
 
 ## Write the whole report
 

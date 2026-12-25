@@ -148,7 +148,8 @@ public static class ProposalTrialReads
         return summary.Refusal is not null ? Refuse(summary.Refusal) : Answer(summary.Json!);
     }
 
-    private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete);
+    private sealed record DeltaFacts(ReadingDeltaCounts Counts, IReadOnlyList<string> Changed, IReadOnlyList<string> Gained, bool? ComparisonComplete,
+        TrialPartialLosses? PartialLosses);
 
     private sealed record ExportFlag(bool? Complete);
 
@@ -161,6 +162,12 @@ public static class ProposalTrialReads
         if (!delta.Succeeded) return null;
         IReadOnlyList<string> Rows(string name) => delta.Value!.Classes.Where(item => item.Class == name)
             .SelectMany(item => item.Rows.Select(row => row.Word)).ToArray();
+        TrialPartialLosses? partial = null;
+        if (report.Losses?.PartialLosses is null)
+        {
+            var measuredPartial = TrialReadingDelta.ReadPartialLosses(request.ProjectPath, jobId, report.Gate?.ExpectedLosses ?? []);
+            if (measuredPartial.Succeeded) partial = measuredPartial.Value;
+        }
         bool? complete = null;
         try
         {
@@ -172,7 +179,7 @@ public static class ProposalTrialReads
             if (flag.Succeeded) complete = flag.Value!.Complete;
         }
         catch (Exception exception) when (exception is InvalidDataException or JsonException) { }
-        return new DeltaFacts(delta.Value!.Counts, Rows(ReadingDeltaClasses.Changed), Rows(ReadingDeltaClasses.Gained), complete);
+        return new DeltaFacts(delta.Value!.Counts, Rows(ReadingDeltaClasses.Changed), Rows(ReadingDeltaClasses.Gained), complete, partial);
     }
 
     // A missing block would read as no Alerts, so every failure becomes an unavailable one.
@@ -460,6 +467,19 @@ public static class ProposalTrialReads
             counted["gained"] = facts.Counts.Gained;
             counted["newReadings"] = facts.Counts.AddedReadings;
             counted["unmeasured"] = facts.Counts.Unmeasured;
+        }
+        if (summary["counts"] is JsonObject partialCounts)
+        {
+            if (report["losses"]?["partialLosses"] is JsonObject partialLosses)
+            {
+                partialCounts["partialLosses"] = partialLosses["wordCount"]?.DeepClone();
+                partialCounts["undeclaredPartialLosses"] = partialLosses["undeclaredWordCount"]?.DeepClone();
+            }
+            else if (facts?.PartialLosses is { } fallbackPartial)
+            {
+                partialCounts["partialLosses"] = fallbackPartial.WordCount;
+                partialCounts["undeclaredPartialLosses"] = fallbackPartial.UndeclaredWordCount;
+            }
         }
         JsonArray? alertRows = null;
         summary = WithAlertsFirst(summary, AlertsOf(alerts ?? new AlertRead(null, "The Alerts are not raised for this answer; read them with proposal trial."), out alertRows));
