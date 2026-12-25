@@ -31,6 +31,45 @@ public class GuideFrameTests
         Assert.Equal([new("class", "a (high)"), new("phoneme", "é")], frame.Entries);
     }
 
+    [Fact]
+    public void OnlyOneLeadingBulletFollowedByWhitespaceIsStripped()
+    {
+        var frame = GuideFrame.Parse([
+            "- - (phoneme)",
+            "* * (phoneme)",
+            "• • (phoneme)",
+            "- -a (phoneme)",
+            "- --foo (gloss)",
+            "-foo (phoneme)",
+            "-  - (slot)",
+            "-\t* (class)",
+        ]);
+
+        Assert.Equal(
+            [
+                new("phoneme", "-"),
+                new("phoneme", "*"),
+                new("phoneme", "•"),
+                new("phoneme", "-a"),
+                new("gloss", "--foo"),
+                new("phoneme", "-foo"),
+                new("slot", "-"),
+                new("class", "*"),
+            ],
+            frame.Entries);
+    }
+
+    [Theory]
+    [InlineData("- (phoneme)")]
+    [InlineData("* (phoneme)")]
+    [InlineData("• (phoneme)")]
+    [InlineData("-   (phoneme)")]
+    [InlineData("-\t(phoneme)")]
+    [InlineData("-(phoneme)")]
+    [InlineData("-")]
+    public void ABareBulletWithNoNameProducesNoEntry(string paragraph) =>
+        Assert.Empty(GuideFrame.Parse([paragraph]).Entries);
+
     [Theory]
     [InlineData("Frame", true)]
     [InlineData("  frame ", true)]
