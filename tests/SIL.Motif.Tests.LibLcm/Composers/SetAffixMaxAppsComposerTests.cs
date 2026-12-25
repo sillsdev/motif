@@ -45,13 +45,21 @@ public sealed class SetAffixMaxAppsComposerTests : IClassFixture<SetAffixMaxApps
         public SharedAffixCache(PristineProjectFixture pristine)
         {
             _cache = pristine.NewScratch();
-            Category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-            Msa = AddInflectionalPrefixDirect(_cache, "mi", Category).Msa;
-            StemMsa = AddStemDirect(_cache, "kata", Category).Msa;
-            MsaGuid = Msa.ToGuid();
-            _initialParameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
-            _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
-                .Select(entry => entry.Guid).ToHashSet();
+            try
+            {
+                Category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                Msa = AddInflectionalPrefixDirect(_cache, "mi", Category).Msa;
+                StemMsa = AddStemDirect(_cache, "kata", Category).Msa;
+                MsaGuid = Msa.ToGuid();
+                _initialParameters = _cache.LangProject.MorphologicalDataOA.ParserParameters;
+                _initialEntries = _cache.ServiceLocator.GetInstance<ILexEntryRepository>().AllInstances()
+                    .Select(entry => entry.Guid).ToHashSet();
+            }
+            catch
+            {
+                if (!_cache.IsDisposed) _cache.Dispose();
+                throw;
+            }
         }
 
         internal void Reset()

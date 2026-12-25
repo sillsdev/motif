@@ -52,7 +52,13 @@ public sealed class PendingChangesWorkflowTests(
             {
                 var workDir = Path.Combine(_root, "work");
                 var snapshotDir = Path.Combine(_root, "snapshot");
-                if (Directory.Exists(workDir)) Directory.Delete(workDir, recursive: true);
+                if (Directory.Exists(workDir))
+                {
+                    var existingStorePath = StorePathFor(Path.Combine(workDir, NewLangProjFixture.ProjectName + ".fwdata"));
+                    StoreFiles.Quiesce(existingStorePath);
+                    StoreFiles.DeleteOrphanSidecars(existingStorePath);
+                    Directory.Delete(workDir, recursive: true);
+                }
                 string scratchDir;
                 Guid wordformId = Guid.Empty;
                 using (var scratch = pristine.NewScratch())
@@ -135,7 +141,13 @@ public sealed class PendingChangesWorkflowTests(
 
         public void Dispose()
         {
-            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
+            try
+            {
+                var workDir = _workDir ?? Path.Combine(_root, "work");
+                if (Directory.Exists(workDir))
+                    StoreFiles.Quiesce(StorePathFor(Path.Combine(workDir, NewLangProjFixture.ProjectName + ".fwdata")));
+                if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+            }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
