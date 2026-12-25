@@ -10,9 +10,12 @@ using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Generator;
+using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.DryRun;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
@@ -22,7 +25,6 @@ namespace SIL.Motif.Tests.Commands;
 
 [Collection(LcmCacheParallelCollections.Group2)]
 public sealed class PhonologicalRuleOrderConformanceTests(
-    PristineProjectFixture pristine,
     PhonologicalRuleOrderConformanceTests.RejectTemplate rejectTemplate)
     : IClassFixture<PhonologicalRuleOrderConformanceTests.RejectTemplate>
 {
@@ -33,7 +35,16 @@ public sealed class PhonologicalRuleOrderConformanceTests(
 
     public sealed class RejectTemplate : IDisposable
     {
-        private readonly string _root = SIL.Motif.Host.MachineScope.UniqueScratch("motif-rule-order-reject-");
+        private readonly string _root = MachineScope.UniqueScratch("motif-rule-order-reject-");
+        private readonly string _pristineDir;
+        private readonly string _boundWorkDir;
+        private readonly string _boundSnapshotDir;
+        private readonly string _boundaryWorkDir;
+        private readonly string _fwDataName;
+        private readonly Dictionary<string, (string SnapshotDir, Guid StrayGuid)> _boundarySnapshots =
+            new(StringComparer.Ordinal);
+        private bool _boundDirty;
+
         internal string Path { get; }
         internal string FixtureRoot { get; }
         internal IReadOnlyDictionary<string, string> Ids { get; }
@@ -44,46 +55,196 @@ public sealed class PhonologicalRuleOrderConformanceTests(
         public RejectTemplate(PristineProjectFixture pristine)
         {
             Directory.CreateDirectory(_root);
-            var projectDir = System.IO.Path.Combine(_root, "project");
-            string scratchDir, name;
-            using (var scratch = pristine.NewScratch())
-            {
-                var scratchPath = scratch.ProjectId.Path;
-                name = System.IO.Path.GetFileName(scratchPath);
-                scratchDir = System.IO.Path.GetDirectoryName(scratchPath)!;
-            }
-            PristineProjectFixture.CopyFieldWorksProjectFiles(scratchDir, projectDir);
-            Path = System.IO.Path.Combine(projectDir, name);
+            _pristineDir = System.IO.Path.Combine(_root, "pristine");
+            _boundWorkDir = System.IO.Path.Combine(_root, "bound-work");
+            _boundSnapshotDir = System.IO.Path.Combine(_root, "bound-snapshot");
+            _boundaryWorkDir = System.IO.Path.Combine(_root, "boundary-work");
+
+            var copyPath = pristine.CopyProjectFile();
+            _fwDataName = System.IO.Path.GetFileName(copyPath);
+            CopyDirectory(System.IO.Path.GetDirectoryName(copyPath)!, _pristineDir);
+            CopyDirectory(_pristineDir, _boundWorkDir);
+
+            Path = System.IO.Path.Combine(_boundWorkDir, _fwDataName);
             Assert.True(ProposalCommands.New(new(Path, Version, DraftName, "Reject invalid rule labels"), TestActors.Person).Succeeded);
             FixtureRoot = System.IO.Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
             Ids = BindSyntheticInventory(Path, FixtureRoot);
             SourceIntents = File.ReadAllLines(System.IO.Path.Combine(FixtureRoot, "intents.jsonl"));
             ProjectHash = SHA256.HashData(File.ReadAllBytes(Path));
             DraftJson = JsonSerializer.Serialize(LoadDraft(Path, DraftName));
+            SnapshotDirectoryAtomic(_boundWorkDir, Path, _boundSnapshotDir);
             using var live = new FwDataProjectLoader().LoadScratchCopy(Path);
             Assert.Empty(live.LangProject.PhonologicalDataOA.PhonRulesOS);
         }
 
+        internal string GetCleanRejectPath()
+        {
+            if (_boundDirty)
+            {
+                RestoreDirectory(_boundSnapshotDir, _boundWorkDir, Path);
+                _boundDirty = false;
+            }
+            return Path;
+        }
+
+        internal string RestoreBound()
+        {
+            RestoreDirectory(_boundSnapshotDir, _boundWorkDir, Path);
+            _boundDirty = true;
+            return Path;
+        }
+
+        internal (string Path, Guid StrayGuid) RestoreBoundary(
+            string representation, bool includeReserved, bool includeStray)
+        {
+            var token = representation == "#" ? "word" : "morph";
+            var key = $"{token}-{(includeReserved ? 1 : 0)}-{(includeStray ? 1 : 0)}";
+            var workPath = System.IO.Path.Combine(_boundaryWorkDir, _fwDataName);
+            if (!_boundarySnapshots.TryGetValue(key, out var snapshot))
+            {
+                var snapshotDir = System.IO.Path.Combine(_root, "boundary-snap-" + key);
+                var strayGuid = Guid.NewGuid();
+                RestoreDirectory(_pristineDir, _boundaryWorkDir, workPath);
+                var loader = new FwDataProjectLoader();
+                var reservedGuid = representation == "#"
+                    ? LangProjectTags.kguidPhRuleWordBdry
+                    : LangProjectTags.kguidPhRuleMorphBdry;
+                using (var liveLease = ProjectApplyLease.TryAcquire(workPath)!)
+                using (var live = loader.LoadCacheForWrite(workPath, liveLease))
+                {
+                    if (includeReserved) AddStoredBoundaryMarker(live, reservedGuid, representation);
+                    if (includeStray) AddStoredBoundaryMarker(live, strayGuid, representation);
+                    loader.Save(live);
+                }
+                SnapshotDirectoryAtomic(_boundaryWorkDir, fwDataPath: null, snapshotDir);
+                snapshot = (snapshotDir, strayGuid);
+                _boundarySnapshots[key] = snapshot;
+                return (workPath, strayGuid);
+            }
+            RestoreDirectory(snapshot.SnapshotDir, _boundaryWorkDir, workPath);
+            return (workPath, snapshot.StrayGuid);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = System.IO.Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, System.IO.Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string? fwDataPath, string targetDir)
+        {
+            if (fwDataPath is not null)
+            {
+                var storePath = StorePathFor(fwDataPath);
+                TryQuiesce(storePath);
+                if (File.Exists(storePath))
+                    MotifDatabase.CheckpointHeldExclusively(storePath);
+            }
+            QuiesceDatabasesUnder(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+            {
+                QuiesceDatabasesUnder(stagingDir);
+                Directory.Delete(stagingDir, recursive: true);
+            }
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                {
+                    QuiesceDatabasesUnder(targetDir);
+                    Directory.Delete(targetDir, recursive: true);
+                }
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectoryWithQuiesce(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string workFwDataPath)
+        {
+            var storePath = StorePathFor(workFwDataPath);
+            TryQuiesce(storePath);
+            if (Directory.Exists(workDir))
+            {
+                QuiesceDatabasesUnder(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            TryDeleteOrphanSidecars(storePath);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(System.IO.Path.Combine(destDir,
+                    System.IO.Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = System.IO.Path.Combine(destDir,
+                    System.IO.Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceDatabasesUnder(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            try
+            {
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+                foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectoryWithQuiesce(string path)
+        {
+            if (!Directory.Exists(path)) return;
+            QuiesceDatabasesUnder(path);
+            try { Directory.Delete(path, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
         public void Dispose()
         {
-            try { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
-            catch { /* best effort */ }
+            TryDeleteDirectoryWithQuiesce(_boundWorkDir);
+            TryDeleteDirectoryWithQuiesce(_boundaryWorkDir);
+            TryDeleteDirectoryWithQuiesce(_root);
         }
     }
 
     [Fact]
     public void BatchLabelsResolveRulePlacementAndDeclareDependencies()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
+        var path = rejectTemplate.RestoreBound();
         const string sequentialDraftName = "research-rule-order-sequential";
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Stage labeled sound rules"), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.New(new(path, Version, sequentialDraftName, "Stage the same sound rules singly"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var researchIds = BindSyntheticInventory(path, fixtureRoot);
+        var fixtureRoot = rejectTemplate.FixtureRoot;
+        var researchIds = rejectTemplate.Ids;
         var sequentialIds = BindSyntheticInventory(path, fixtureRoot, sequentialDraftName);
-        var sourceIntents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var sourceIntents = rejectTemplate.SourceIntents;
         Assert.Equal(6, sourceIntents.Length);
 
         var entries = new JsonArray();
@@ -154,13 +315,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void TwentyOneCharacterLabelsResolveAndPrefixedDraftAnchorsKeepTheirDependencies()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep long labels and prefixed anchors"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot);
-        var sourceIntents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        var ids = rejectTemplate.Ids;
+        var sourceIntents = rejectTemplate.SourceIntents;
         const string label = "abcdefghijklmnopqrstu";
         Assert.Equal(21, label.Length);
 
@@ -222,7 +379,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     public void BatchLabelsRejectInvalidShapesAndReferencesWithoutChangingTheDraftOrProject(
         string scenario, int failingIndex, string expectedMessage)
     {
-        var path = rejectTemplate.Path;
+        var path = rejectTemplate.GetCleanRejectPath();
         var ids = rejectTemplate.Ids;
         var intents = rejectTemplate.SourceIntents;
         var first = RuleBatchEntry(intents[0], ids, "r1");
@@ -316,13 +473,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void LabelsAreLocalToOneBatchAndCanBeReusedInAnother()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep labels file-local"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot);
-        var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        var ids = rejectTemplate.Ids;
+        var intents = rejectTemplate.SourceIntents;
 
         var first = ProposalCommands.ComposeBatch(new(path, Version, DraftName,
             BatchJson(RuleBatchEntry(intents[0], ids, "r1"))), TestActors.Person);
@@ -353,13 +506,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void InteriorRulePlacementUsesBothLabelsAndRemovalFollowsItsDeclaredDependencies()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Place a rule between two rules"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot);
-        var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        var ids = rejectTemplate.Ids;
+        var intents = rejectTemplate.SourceIntents;
         var batch = ProposalCommands.ComposeBatch(new(path, Version, DraftName, BatchJson(
             RuleBatchEntry(intents[0], ids, "left"),
             RuleBatchEntry(intents[1], ids, "right", "@left"),
@@ -407,13 +556,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void LiteralAtTextAndCitationsAreNotPlacementLabels()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep ordinary at text"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot);
-        var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        var ids = rejectTemplate.Ids;
+        var intents = rejectTemplate.SourceIntents;
         var first = RuleBatchEntry(intents[0], ids, "r1");
         first["intent"]!["name"] = "Rule named @r1";
         first["citation"] = new JsonObject { ["source"] = "Grammar @r1", ["locator"] = "@r1" };
@@ -437,13 +582,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void CanonicalWrongTypeStaleNonadjacentAndMissingAnchorsRemainRefused()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep canonical anchors strict"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot);
-        var intents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        var ids = rejectTemplate.Ids;
+        var intents = rejectTemplate.SourceIntents;
         var initial = ProposalCommands.ComposeBatch(new(path, Version, DraftName, BatchJson(
             RuleBatchEntry(intents[0], ids, "r1"),
             RuleBatchEntry(intents[1], ids, "r2", "@r1"),
@@ -466,14 +607,10 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void SavedLiveRulePlacementRejectsStaleWrongTypeNonadjacentAndRemovedAnchorsAtomically()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        const string seedDraft = "saved-live-rule-anchor-seed";
-        Assert.True(ProposalCommands.New(new(path, Version, seedDraft, "Save three ordered rules"), TestActors.Person).Succeeded);
-        var fixtureRoot = Path.Combine(RepoPaths.FindRepoRoot(), "tests", "conformance", "phonological-rule-order");
-        var ids = BindSyntheticInventory(path, fixtureRoot, seedDraft);
-        var sourceIntents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        const string seedDraft = DraftName;
+        var ids = rejectTemplate.Ids;
+        var sourceIntents = rejectTemplate.SourceIntents;
         var seedBatch = ProposalCommands.ComposeBatch(new(path, Version, seedDraft, BatchJson(
             RuleBatchEntry(sourceIntents[0], ids, "r1"),
             RuleBatchEntry(sourceIntents[1], ids, "r2", "@r1"),
@@ -546,21 +683,10 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     public void LiveRuleCompositionRejectsMisidentifiedBoundaryCodesWithoutChanges(
         string representation, bool includeReserved, bool explicitMarker)
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        var strayGuid = Guid.NewGuid();
+        var (path, strayGuid) = rejectTemplate.RestoreBoundary(representation, includeReserved, includeStray: true);
         var reservedGuid = representation == "#"
             ? LangProjectTags.kguidPhRuleWordBdry
             : LangProjectTags.kguidPhRuleMorphBdry;
-        var loader = new FwDataProjectLoader();
-        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
-        using (var live = loader.LoadCacheForWrite(path, liveLease))
-        {
-            if (includeReserved) AddStoredBoundaryMarker(live, reservedGuid, representation);
-            AddStoredBoundaryMarker(live, strayGuid, representation);
-            loader.Save(live);
-        }
 
         var liveDraft = "misidentified-boundary-refusal";
         Assert.True(ProposalCommands.New(new(path, Version, liveDraft, "Reject conflicting boundary codes"), TestActors.Person).Succeeded);
@@ -596,21 +722,10 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     public void LiveRuleCompositionIgnoresASpareDuplicateBoundaryWhenTheStandardMarkerHoldsTheCode(
         string representation, string boundary)
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        var strayGuid = Guid.NewGuid();
+        var (path, strayGuid) = rejectTemplate.RestoreBoundary(representation, includeReserved: true, includeStray: true);
         var reservedGuid = representation == "#"
             ? LangProjectTags.kguidPhRuleWordBdry
             : LangProjectTags.kguidPhRuleMorphBdry;
-        var loader = new FwDataProjectLoader();
-        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
-        using (var live = loader.LoadCacheForWrite(path, liveLease))
-        {
-            AddStoredBoundaryMarker(live, reservedGuid, representation);
-            AddStoredBoundaryMarker(live, strayGuid, representation);
-            loader.Save(live);
-        }
 
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Compose beside a spare duplicate"), TestActors.Person).Succeeded);
         var intent = new JsonObject
@@ -636,16 +751,7 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void LiveRuleCompositionAcceptsPrefixedExactBoundaryIdentity()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-        var loader = new FwDataProjectLoader();
-        using (var liveLease = ProjectApplyLease.TryAcquire(path)!)
-        using (var live = loader.LoadCacheForWrite(path, liveLease))
-        {
-            AddStoredBoundaryMarker(live, LangProjectTags.kguidPhRuleWordBdry, "#");
-            loader.Save(live);
-        }
+        var (path, _) = rejectTemplate.RestoreBoundary("#", includeReserved: true, includeStray: false);
 
         Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Keep prefixed boundary identity"), TestActors.Person).Succeeded);
         var prefixedMarker = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleWordBdry, "fieldworks/");
@@ -669,15 +775,9 @@ public sealed class PhonologicalRuleOrderConformanceTests(
     [Fact]
     public void R1ThroughR6CanBeComposedInOneDraftAndAppliedInDeclaredOrder()
     {
-        using var project = pristine.NewScratch();
-        var path = project.ProjectId.Path;
-        project.Dispose();
-
-        Assert.True(ProposalCommands.New(new(path, Version, DraftName, "Stage six ordered sound rules"), TestActors.Person).Succeeded);
-        var root = RepoPaths.FindRepoRoot();
-        var fixtureRoot = Path.Combine(root, "tests", "conformance", "phonological-rule-order");
-        var researchIds = BindSyntheticInventory(path, fixtureRoot);
-        var sourceIntents = File.ReadAllLines(Path.Combine(fixtureRoot, "intents.jsonl"));
+        var path = rejectTemplate.RestoreBound();
+        var researchIds = rejectTemplate.Ids;
+        var sourceIntents = rejectTemplate.SourceIntents;
         Assert.Equal(6, sourceIntents.Length);
 
         var ruleCreates = new List<(string EntityId, string OperationId)>();
