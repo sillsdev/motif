@@ -309,4 +309,37 @@ public sealed class ParseResumeStoreTests : IDisposable
         Assert.False(ParseResumeStore.HasFiles(Folder));
         ParseResumeStore.Remove(Folder, second); // idempotent on missing folder
     }
+
+    [Fact]
+    public void ScreenedRowIsKeptAsFinishedAndSurvivesTryLoadAndFormatTsvLine()
+    {
+        var key = HexKey('c');
+        File.WriteAllText(Path.Combine(_root, "out.tsv"),
+            "0\tkat\tSTARTED\n0\tkat\t0\tSCREENED\t-\t0\n");
+        File.WriteAllText(Path.Combine(_root, "analyses.jsonl"),
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"kat\",\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[],\"screened\":true}\n");
+
+        ParseResumeStore.Keep(Folder, key, _root, ["kat"]);
+
+        var kept = Assert.Single(ParseResumeStore.Read(Folder, key));
+        Assert.Equal("kat", kept.Word);
+        Assert.Null(kept.StoppedBy);
+        Assert.True(kept.Analysis.GetProperty("screened").GetBoolean());
+
+        var loaded = Assert.Single(ParseResumeStore.TryLoad(Folder, key, ["kat"]).Rows).Value;
+        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, loaded.Row.Outcome);
+        Assert.True(loaded.Row.Screened);
+        Assert.Equal(0L, loaded.Row.ParserWork);
+        Assert.True(loaded.Morphology.Screened);
+
+        var tsvLine = ParseResumeStore.FormatTsvLine(3, loaded.Row);
+        Assert.Equal("3\tkat\t0\tSCREENED\t-\t0", tsvLine);
+        var reparsed = Assert.Single(SIL.Motif.Host.Parser.BatchTsvParser.Parse(tsvLine + "\n"));
+        Assert.Equal(3, reparsed.Index);
+        Assert.Equal("kat", reparsed.Word);
+        Assert.Equal(0, reparsed.ElapsedMs);
+        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, reparsed.Outcome);
+        Assert.True(reparsed.Screened);
+        Assert.Equal(0L, reparsed.ParserWork);
+    }
 }

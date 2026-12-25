@@ -360,7 +360,7 @@ public sealed class PanGlossAssessor : IAssessor
                 : onProgress;
             var batch = new PanGlossRequest.Batch(
                 source, remaining, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
-                { CollectAnalyses = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = batchProgress, OnPartial = onPartial, OnDispatched = onDispatched,
+                { CollectAnalyses = true, ScreenFirst = true, StreamOutputs = true, Discarded = !_retainArtifacts, OnProgress = batchProgress, OnPartial = onPartial, OnDispatched = onDispatched,
                     OnAdmissionWait = onAdmissionWait,
                     ImportedSnapshot = importedSnapshot,
                     KeepStoppedRowsIn = resumeDir,
@@ -488,7 +488,8 @@ public sealed class PanGlossAssessor : IAssessor
         }
         var keySourceDigest = importedSnapshot?.SnapshotSha256 ?? fwDataDigest;
         var probeBatch = new PanGlossRequest.Batch(
-            source, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit);
+            source, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit)
+            { ScreenFirst = true };
         var key = ParseResumeStore.Key(keySourceDigest, executableDigest, probeBatch);
         return (key, executableDigest, fwDataDigest, ParseResumeStore.TryLoad(resumeDir, key, requestedWords));
     }
@@ -565,6 +566,7 @@ public sealed class PanGlossAssessor : IAssessor
                 sourcePath, requestedWords, wordsScope.PerWordLimit, wordsScope.PerWordParserWorkLimit, directory)
             {
                 CollectAnalyses = true,
+                ScreenFirst = true,
                 StreamOutputs = true,
                 Discarded = !_retainArtifacts,
                 ImportedSnapshot = importedSnapshot,
@@ -808,7 +810,8 @@ public sealed class PanGlossAssessor : IAssessor
                 var expectedOutcome = item.InvalidShape ? WordOutcome.Skipped : item.TimedOut ? WordOutcome.TimedOut
                     : item.Capped ? WordOutcome.Capped : item.Analyses.Count + item.Unavailable.Count > 0
                         ? WordOutcome.Analysed : WordOutcome.NoAnalysis;
-                if (row.ElapsedMs != item.ElapsedMs || row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))
+                if (row.ElapsedMs != item.ElapsedMs || row.Screened != item.Screened ||
+                    row.Outcome != expectedOutcome && !(row.Outcome == WordOutcome.MemoryCapped && expectedOutcome == WordOutcome.Capped))
                     throw new InvalidDataException("TSV and morphology evidence describe different search outcomes.");
                 var retry = retried?.RetriedIndices.Contains(row.Index) == true ? retried : null;
                 item = BatchInvocationEvidence.WithUnsupportedGrammar(item,

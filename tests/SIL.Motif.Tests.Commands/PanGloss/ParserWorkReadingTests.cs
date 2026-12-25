@@ -131,6 +131,68 @@ public sealed class ParserWorkReadingTests : IDisposable
         Assert.Equal(42L, json.RootElement.GetProperty("ParserWork").GetInt64());
     }
 
+    [Fact]
+    public void ScreenedBatchRowIsFinishedNoAnalysisWithZeroWorkAndScreenedFlag()
+    {
+        var row = Assert.Single(BatchTsvParser.Parse("0\tkat\t0\tSCREENED\t-\t0\n"));
+
+        Assert.Equal(WordOutcome.NoAnalysis, row.Outcome);
+        Assert.True(row.Screened);
+        Assert.Equal(0, row.ElapsedMs);
+        Assert.Equal(0L, row.ParserWork);
+        var batch = new BatchAnalysis([row], null, "project", []);
+        Assert.Equal(1, batch.NoAnalysis);
+        Assert.Equal(1, batch.Adjudicated);
+        Assert.Equal(0, batch.Incomplete);
+        Assert.Equal(0, batch.Skipped);
+    }
+
+    [Fact]
+    public void ProgressCountsScreenedRowAsCompletedNotStopped()
+    {
+        var path = Path.Combine(_root, "screened-progress.tsv");
+        var reader = new BatchProgressReader(["kat", "taka"]);
+        File.WriteAllText(path,
+            "0\tkat\t0\tSCREENED\t-\t0\n" +
+            "1\ttaka\t12\tok\tsig\t400\n");
+
+        var progress = reader.Read(path);
+
+        Assert.NotNull(progress);
+        Assert.Equal(2, progress.Completed);
+        Assert.Empty(progress.StoppedWords);
+        Assert.Equal(new SIL.Motif.Contract.Jobs.ParseWordTiming("taka", 12) { ParserWork = 400 }, progress.SlowestWord);
+    }
+
+    [Fact]
+    public void ParseMorphEvidenceAcceptsRoundTripsAndValidatesScreenedFlag()
+    {
+        const string screenedJson =
+            "{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"kat\"," +
+            "\"elapsedMs\":0,\"capped\":false,\"timedOut\":false,\"invalidShape\":false," +
+            "\"analyses\":[],\"unavailable\":[],\"screened\":true}";
+
+        var evidence = Assert.Single(ParseMorphEvidence.Read(screenedJson, ["kat"]));
+        Assert.True(evidence.Screened);
+        var ending = ParseEnding.Of("no-analysis", evidence);
+        Assert.False(ending.Stopped);
+        Assert.True(ending.HasCompleteEvidence);
+
+        var stored = System.Text.Json.JsonSerializer.Serialize(evidence, ParseMorphEvidence.StoredJsonOptions);
+        using (var doc = System.Text.Json.JsonDocument.Parse(stored))
+            Assert.True(doc.RootElement.GetProperty("screened").GetBoolean());
+        var roundTripped = System.Text.Json.JsonSerializer.Deserialize<ParseWordEvidence>(stored, ParseMorphEvidence.StoredJsonOptions);
+        Assert.True(roundTripped!.Screened);
+
+        var plain = evidence with { Screened = false };
+        using (var plainDoc = System.Text.Json.JsonDocument.Parse(
+            System.Text.Json.JsonSerializer.Serialize(plain, ParseMorphEvidence.StoredJsonOptions)))
+            Assert.False(plainDoc.RootElement.TryGetProperty("screened", out _));
+
+        var invalid = screenedJson.Replace("\"capped\":false", "\"capped\":true", StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => ParseMorphEvidence.Read(invalid, ["kat"]));
+    }
+
     private static string SerializeRows<T>(IReadOnlyList<string> columns, IEnumerable<T> rows,
         Func<T, IReadOnlyList<string>> values)
     {

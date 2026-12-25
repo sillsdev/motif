@@ -103,6 +103,7 @@ internal static class StoppedWordRetryRunner
                 secondPass?.PerWordParserWorkLimit ?? first.PerWordParserWorkLimit, retryDirectory)
             {
                 CollectAnalyses = true,
+                ScreenFirst = first.ScreenFirst,
                 StreamOutputs = true,
                 Discarded = first.Discarded,
                 ImportedSnapshot = first.ImportedSnapshot is { } snapshot

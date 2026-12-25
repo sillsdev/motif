@@ -238,7 +238,12 @@ internal static class ParseResumeStore
             var signature = outcome == WordOutcome.Analysed
                 ? (morph.Analyses.Count > 0 ? "analysed" : "unavailable")
                 : "-";
-            var row = new WordAnalysis(0, kept.Word, kept.ElapsedMs, outcome, signature) { Morphology = morph };
+            var row = new WordAnalysis(0, kept.Word, kept.ElapsedMs, outcome, signature)
+            {
+                Morphology = morph,
+                Screened = morph.Screened,
+                ParserWork = morph.Screened ? 0 : null,
+            };
             loaded[kept.Word] = new ResumedParse(row, morph, raw);
         }
         return new LoadedResume(loaded, header.ExecutableVersion, header.ExecutablePath,
@@ -381,6 +386,7 @@ internal static class ParseResumeStore
     {
         var status = row.Outcome switch
         {
+            WordOutcome.NoAnalysis when row.Screened => "SCREENED",
             WordOutcome.Analysed or WordOutcome.NoAnalysis => "ok",
             WordOutcome.TimedOut => "TIMEOUT",
             WordOutcome.Capped => "CAP",
@@ -389,7 +395,9 @@ internal static class ParseResumeStore
             _ => throw new ArgumentOutOfRangeException(nameof(row)),
         };
         var signature = row.Outcome == WordOutcome.Analysed && row.Signature == "-" ? "analysed" : row.Signature;
-        return string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}");
+        return row.Screened
+            ? string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}\t0")
+            : string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}");
     }
 
     /// <summary>Rewrites the row's <c>index</c> member so merged <c>analyses.jsonl</c> lines stay sequential.</summary>

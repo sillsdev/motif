@@ -324,4 +324,53 @@ public sealed class RealParserBatchTests(PristineProjectFixture pristine)
         var completed = (PanGlossOutcome.Completed)outcome;
         Assert.Equal(words, BatchTsvParser.Parse(completed.Output).Select(row => row.Word));
     }
+
+    [RealParserFact]
+    public async Task ScreenFirstSkipMatchesUnscreenedReadingsAndEmitsZeroWorkForScreenedWords()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "m", "o", "t", "i", "f", "a", "b");
+
+        string[] words = [SeededProject.FirstForm, SeededProject.SecondForm, "mofita", "bababa", "tatata", "bobo"];
+        using var invoker = new PanGlossInvoker();
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+
+        var unscreened = Assert.IsType<PanGlossOutcome.Completed>(await invoker.RunAsync(
+            new PanGlossRequest.Batch(cache.ProjectId.Path, words, TimeSpan.FromSeconds(5))
+            {
+                CollectAnalyses = true,
+                ScreenFirst = false,
+            },
+            "test:screen-first-off", cancellation.Token, wallClockCap: TimeSpan.FromSeconds(30)));
+        var screened = Assert.IsType<PanGlossOutcome.Completed>(await invoker.RunAsync(
+            new PanGlossRequest.Batch(cache.ProjectId.Path, words, TimeSpan.FromSeconds(5))
+            {
+                CollectAnalyses = true,
+                ScreenFirst = true,
+            },
+            "test:screen-first-on", cancellation.Token, wallClockCap: TimeSpan.FromSeconds(30)));
+
+        var unscreenedRows = BatchTsvParser.Parse(unscreened.Output);
+        var screenedRows = BatchTsvParser.Parse(screened.Output);
+        Assert.Equal(unscreenedRows.Select(r => (r.Index, r.Word, r.Outcome, r.Signature)),
+            screenedRows.Select(r => (r.Index, r.Word, r.Outcome, r.Signature)));
+
+        var unscreenedEvidence = ParseMorphEvidence.Read(unscreened.MorphologyOutput!, words);
+        var screenedEvidence = ParseMorphEvidence.Read(screened.MorphologyOutput!, words);
+        Assert.Equal(
+            unscreenedEvidence.Select(e => JsonSerializer.Serialize(e with { ElapsedMs = 0, Screened = false }, ParseMorphEvidence.JsonOptions)),
+            screenedEvidence.Select(e => JsonSerializer.Serialize(e with { ElapsedMs = 0, Screened = false }, ParseMorphEvidence.JsonOptions)));
+
+        var rejected = screenedRows.Where(r => r.Screened).ToArray();
+        Assert.NotEmpty(rejected);
+        Assert.All(rejected, r =>
+        {
+            Assert.Equal(WordOutcome.NoAnalysis, r.Outcome);
+            Assert.Equal(0L, r.ParserWork);
+            Assert.True(screenedEvidence[r.Index].Screened);
+        });
+        Assert.All(screenedRows.Where(r => !r.Screened), r => Assert.False(screenedEvidence[r.Index].Screened));
+        Assert.Contains("SCREENFIRST\tmode=skip", screened.StandardError, StringComparison.Ordinal);
+        Assert.True(screenedRows.Sum(r => r.ParserWork ?? 0) <= unscreenedRows.Sum(r => r.ParserWork ?? 0));
+    }
 }

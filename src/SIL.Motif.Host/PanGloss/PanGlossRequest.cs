@@ -128,6 +128,9 @@ public abstract record PanGlossRequest
 
         internal bool WorkColumns { get; init; }
 
+        /// <summary>Passes <c>--screen-first skip</c> so words rejected by the sound screen are not parsed.</summary>
+        internal bool ScreenFirst { get; init; }
+
         /// <summary>When true and <see cref="ArtifactDirectory"/> is set, hashes output files by streaming without loading whole-file strings into memory.</summary>
         internal bool StreamOutputs { get; init; }
 
@@ -188,6 +191,11 @@ public abstract record PanGlossRequest
             startInfo.ArgumentList.Add("--max-words");
             startInfo.ArgumentList.Add("all");
             if (WorkColumns) startInfo.ArgumentList.Add("--work-columns");
+            if (ScreenFirst)
+            {
+                startInfo.ArgumentList.Add("--screen-first");
+                startInfo.ArgumentList.Add("skip");
+            }
             startInfo.ArgumentList.Add("--threads");
             startInfo.ArgumentList.Add(ThreadCount.ToString(CultureInfo.InvariantCulture));
             if (CollectAnalyses)

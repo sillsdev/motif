@@ -325,6 +325,7 @@ public static class CheckCommand
             limits.PerWordParserWorkLimit)
         {
             CollectAnalyses = true,
+            ScreenFirst = true,
             WorkDirectory = folder,
             StallWindow = ParseRunLimits.BatchStallWindow((int?)limits.PerWordLimit?.TotalMilliseconds),
         };

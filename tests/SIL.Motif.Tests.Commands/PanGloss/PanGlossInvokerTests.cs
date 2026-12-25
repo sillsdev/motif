@@ -1160,6 +1160,39 @@ public sealed class PanGlossInvokerTests : IDisposable
     }
 
     [Fact]
+    public async Task Batch_PassesScreenFirstSkipWhenRequestedAndAdvertised()
+    {
+        var project = Project("batch-screen-first");
+        using var invoker = Invoker();
+
+        await invoker.RunAsync(
+            new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromMilliseconds(700)) { ScreenFirst = true },
+            "test:batch-screen-first", CancellationToken.None);
+
+        var argv = Argv(project);
+        var flag = Array.IndexOf(argv, "--screen-first");
+        Assert.True(flag >= 0, $"Expected --screen-first in [{string.Join(", ", argv)}].");
+        Assert.Equal("skip", argv[flag + 1]);
+        Assert.Contains("--work-columns", argv);
+    }
+
+    [Fact]
+    public async Task Batch_OmitsScreenFirstWhenDescribeDoesNotDeclareIt()
+    {
+        var project = Project("batch-no-screen-first");
+        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "no-screen-first"));
+        FakeParser.OmitDescribeEntries(parser, "batch --screen-first");
+        using var invoker = new PanGlossInvoker(parser, new MachinePanGlossQueue(["MotifNoScreenFirstTest-" + Guid.NewGuid().ToString("N")]));
+
+        var outcome = await invoker.RunAsync(
+            new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromMilliseconds(700)) { ScreenFirst = true },
+            "test:batch-no-screen-first", CancellationToken.None);
+
+        Assert.IsType<PanGlossOutcome.Completed>(outcome);
+        Assert.DoesNotContain("--screen-first", Argv(project));
+    }
+
+    [Fact]
     public async Task TryAWordTraceSendsNeitherPerWordLimit()
     {
         var project = Project("trace-unbounded");
