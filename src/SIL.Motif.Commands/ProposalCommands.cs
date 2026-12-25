@@ -100,41 +100,7 @@ public static partial class ProposalCommands
     };
 
     public static CommandOutcome<ProjectSummaryProjection> Open(OpenRequest request) =>
-        BuildProjectSummary(request.FwDataPath, request.ProductVersion);
-
-    private static CommandOutcome<ProjectSummaryProjection> BuildProjectSummary(string fwDataPath, string productVersion)
-    {
-        StoreOpenState? upgraded = null;
-        try
-        {
-            var fullPath = ResolveProjectPath(fwDataPath);
-            var store = ProjectStoreCommand.OpenAndUpgradeStore(fullPath, productVersion);
-            if (store.Value is { State: StoreOpenState.Upgraded } done) upgraded = done;
-            if (!store.Succeeded) return CommandOutcome<ProjectSummaryProjection>.Refused(store.Refusal!);
-            var identity = SIL.Motif.Host.Projects.FwDataIdentityReader.Read(fullPath);
-            return CommandOutcome<ProjectSummaryProjection>.Success(
-                new ProjectSummaryProjection(identity.Name, identity.LexicalEntryCount)
-                { WritingSystems = identity.WritingSystems, Store = store.Value! });
-        }
-        catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)
-        {
-            return CommandOutcome<ProjectSummaryProjection>.Refused(
-                upgraded is null ? ProjectFileRefusal(ex) : AfterUpgrade(ProjectFileRefusal(ex), upgraded));
-        }
-    }
-
-    // The project load failed after the store was upgraded, so the refusal still says what the upgrade did.
-    private static Refusal AfterUpgrade(Refusal refusal, StoreOpenState upgraded)
-    {
-        var facts = new Dictionary<string, string>(refusal.Facts, StringComparer.Ordinal)
-        {
-            [RefusalFactNames.StoreUpgraded] = "true",
-            ["fromSchema"] = upgraded.FromSchema?.ToString(CultureInfo.InvariantCulture) ?? "",
-            ["toSchema"] = upgraded.ToSchema?.ToString(CultureInfo.InvariantCulture) ?? "",
-        };
-        return new Refusal(refusal.Code, refusal.Reason,
-            $"{refusal.Message} The Motif store was already upgraded.", facts);
-    }
+        ProjectOpenCommand.Open(request);
 
     public static CommandOutcome<DraftCreatedResponse> New(NewDraftRequest request, Actor actor)
     {
@@ -2928,13 +2894,7 @@ public static partial class ProposalCommands
         };
     }
 
-    private static string ResolveProjectPath(string fwDataPath)
-    {
-        var full = MachineScope.FullPath(fwDataPath);
-        if (!File.Exists(full))
-            throw new FileNotFoundException($"Project file not found: '{full}'.", full);
-        return full;
-    }
+    private static string ResolveProjectPath(string fwDataPath) => ProjectOpenCommand.ResolveProjectPath(fwDataPath);
 
     /// <summary>Normalizes a caller-supplied Proposal id; shared with <see cref="JobCommands"/>'s enqueue path.</summary>
     internal static string NormalizeId(string proposalId)
@@ -3099,18 +3059,7 @@ public static partial class ProposalCommands
         return facts;
     }
 
-    /// A project file that will not open, keyed by the same exception shape <see cref="ReasonFor"/> reads.
-    private static Refusal ProjectFileRefusal(Exception exception) =>
-        new(ProjectFileRefusalCode(exception), ReasonFor(exception), exception.Message);
-
-    private static string ProjectFileRefusalCode(Exception exception) => exception switch
-    {
-        FileNotFoundException or DirectoryNotFoundException => "project.not-found",
-        ArgumentException => "project.invalid",
-        KeyNotFoundException => "project.not-found",
-        InvalidDataException => "store.inconsistent",
-        _ => "project.refused",
-    };
+    private static Refusal ProjectFileRefusal(Exception exception) => ProjectOpenCommand.ProjectFileRefusal(exception);
 
     /// <summary>
     /// A Proposal load failure, keyed by the same exception shape <see cref="ReasonForProposal"/> reads.
@@ -3142,14 +3091,5 @@ public static partial class ProposalCommands
         _ => ReasonFor(exception),
     };
 
-    /// A caught exception knows more than a broad catch does; anything else is refused, which does not retry.
-    private static FailureReason ReasonFor(Exception exception) => exception switch
-    {
-        NeedsReconciliationException => FailureReason.StoreInconsistent,
-        FileNotFoundException or DirectoryNotFoundException => FailureReason.InvalidArgument,
-        ArgumentException => FailureReason.InvalidArgument,
-        KeyNotFoundException => FailureReason.NotFound,
-        InvalidDataException => FailureReason.StoreInconsistent,
-        _ => FailureReason.Refused,
-    };
+    private static FailureReason ReasonFor(Exception exception) => ProjectOpenCommand.ReasonFor(exception);
 }

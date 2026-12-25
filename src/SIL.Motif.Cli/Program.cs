@@ -140,6 +140,8 @@ internal static int Run(
         MemoryBudget.ReportStartup();
         if (TryRunHelpOrUsage(args, output, error, environment, out var helpExit))
             return helpExit;
+        if (TryRunOpen(args, output, error, environment, null, out var openExit))
+            return openExit;
         return RunCore(args, output, error, environment, startRunner, assess, null);
     }
     // A --json call holds its streams until the end, for one envelope; a wait alone is also written at once.
@@ -153,6 +155,8 @@ internal static int Run(
     {
         if (TryRunHelpOrUsage(args, heldOutput, heldError, environment, out var helpExit))
             return helpExit;
+        if (TryRunOpen(args, heldOutput, heldError, environment, named, out var openExit))
+            return openExit;
         return RunCore(args, heldOutput, heldError, environment, startRunner, assess, named);
     }
     finally
@@ -206,6 +210,111 @@ private static bool TryRunHelpOrUsage(
 
     exitCode = HelpCommand.Run(args[1..], commandPolicy, output, error);
     return true;
+}
+
+// Runs valid `motif open <fwdata> [--json] [--autonomous]` without JIT-compiling RunCore or initializing ProposalCommands.
+private static bool TryRunOpen(
+    string[] args,
+    TextWriter output,
+    TextWriter error,
+    IReadOnlyDictionary<string, string?> environment,
+    NamedProject? named,
+    out int exitCode)
+{
+    exitCode = 0;
+    if (args is [CommandSurfacePolicy.AutonomousFlag, var leadingVerb, .. var afterVerb])
+        args = [leadingVerb, CommandSurfacePolicy.AutonomousFlag, .. afterVerb];
+    if (args.Length == 0 || args[0] != "open")
+        return false;
+
+    var (flags, positionals, forwarded, repeated) = ParseArgs(args[1..], isQuery: false);
+    if (repeated is not null || forwarded.Count > 0 || positionals.Count != 1 ||
+        flags.Keys.Any(key => key is not ("json" or "autonomous")))
+        return false;
+
+    var asJson = flags.ContainsKey("json");
+    var projectPath = positionals[0];
+    output = OutputText.Displaying(output);
+    error = OutputText.Displaying(error);
+    using var ambient = AmbientEnvironment.Push(environment);
+    using var storeUpgrades = StoreUpgradeNotices.Begin();
+    void NoteStoreUpgrades() => StoreUpgradeReport.Apply(storeUpgrades.Notices, new CommandResult(1, string.Empty), false);
+    CliCallNote.Current?.Name("open", flags, positionals);
+    if (named is not null) named.Path = projectPath;
+
+    try
+    {
+        var outcome = ProjectOpenCommand.Open(new OpenRequest(projectPath, MotifProductVersion.CurrentText));
+        CliCallNote.Current?.Refused(outcome.Refusal);
+        var result = StoreUpgradeReport.Apply(storeUpgrades.Notices, ProposalCommandRenderer.Render(outcome, asJson), asJson);
+        if (result.ExitCode == 0)
+            output.Write(result.Output);
+        else
+            error.Write(result.Output);
+        exitCode = result.ExitCode;
+        return true;
+    }
+    catch (ProjectWritingSystemsUnavailableException ex)
+    {
+        NoteStoreUpgrades();
+        var refusal = ProjectStoreCommand.WritingSystemRefusal(ex, projectPath);
+        if (asJson)
+            error.WriteLine(ProjectionJson.Serialize(
+                CliNext.Envelope(refusal.Reason, refusal.Message, refusal.Facts, refusal.Code,
+                    jobId: refusal.Facts.GetValueOrDefault("jobId"))));
+        else
+            error.WriteLine($"{refusal.Code}: {refusal.Message}");
+        exitCode = FailureEnvelope.ExitCodeFor(refusal.Reason);
+        return true;
+    }
+    catch (OperationCanceledException ex)
+    {
+        NoteStoreUpgrades();
+        var message = string.IsNullOrWhiteSpace(ex.Message) ? "The CLI operation was cancelled." : ex.Message;
+        if (asJson)
+            error.WriteLine(ProjectionJson.Serialize(
+                CliNext.Envelope(FailureReason.Cancelled, message, code: "cli.cancelled")));
+        else
+            error.WriteLine($"cli.cancelled: {message}");
+        exitCode = FailureEnvelope.ExitCodeFor(FailureReason.Cancelled);
+        return true;
+    }
+    catch (OutOfMemoryException ex)
+    {
+        NoteStoreUpgrades();
+        var message = MemoryBudget.Refusal(ex);
+        if (asJson)
+            error.WriteLine(ProjectionJson.Serialize(
+                CliNext.Envelope(FailureReason.Refused, message, code: HostRefusalCodes.CliOutOfMemory)));
+        else
+            error.WriteLine($"{HostRefusalCodes.CliOutOfMemory}: {message}");
+        exitCode = FailureEnvelope.ExitCodeFor(FailureReason.Refused);
+        return true;
+    }
+    catch (Exception ex) when (SqliteConnections.IsBusyInChain(ex))
+    {
+        NoteStoreUpgrades();
+        const string message = "Motif's store is locked by another process. Wait a few seconds and repeat the same call.";
+        if (asJson)
+            error.WriteLine(ProjectionJson.Serialize(
+                CliNext.Envelope(FailureReason.Busy, message, code: HostRefusalCodes.CliStoreBusy)));
+        else
+            error.WriteLine($"{HostRefusalCodes.CliStoreBusy}: {message}");
+        exitCode = FailureEnvelope.ExitCodeFor(FailureReason.Busy);
+        return true;
+    }
+    catch (Exception ex)
+    {
+        NoteStoreUpgrades();
+        var reason = SIL.Motif.Host.Store.UnexpectedFailure.ReasonFor(ex);
+        var message = SIL.Motif.Host.Store.UnexpectedFailure.MessageFor(ex);
+        if (asJson)
+            error.WriteLine(ProjectionJson.Serialize(CliNext.Envelope(reason, message, code: "cli.unexpected")));
+        else
+            error.WriteLine($"error: {message}");
+        exitCode = FailureEnvelope.ExitCodeFor(reason);
+        return true;
+    }
 }
 
 private static (Dictionary<string, string> Flags, List<string> Positionals, IReadOnlyList<string> Forwarded,

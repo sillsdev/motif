@@ -122,16 +122,22 @@ public sealed record SubjectHelp(
 }
 
 /// <summary>Loads embedded Motif Help content and resolves its stable cross-links and documentation URLs.</summary>
-public sealed class HelpCatalog
+public sealed partial class HelpCatalog
 {
     private const string EnglishLocale = "en";
     private const string SiteRootValue = "https://motif-docs.pages.dev";
-    private static readonly Regex HelpLinkPattern = new(
-        @"\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
-    private static readonly Regex MarkdownInlineLinkPattern = new(
-        @"\[(?<text>[^\]]+)\]\([^)]+\)", RegexOptions.CultureInvariant);
-    private static readonly Regex MarkdownMarksPattern = new(@"[*_`]", RegexOptions.CultureInvariant);
-    private readonly Dictionary<(HelpEntryKind Kind, string Code), HelpEntry> _byCode;
+    [GeneratedRegex(@"\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant)]
+    private static partial Regex HelpLinkPattern();
+    [GeneratedRegex(@"\[(?<text>[^\]]+)\]\([^)]+\)", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkdownInlineLinkPattern();
+    [GeneratedRegex(@"[*_`]", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkdownMarksPattern();
+    [GeneratedRegex(@"[^a-z0-9]+", RegexOptions.CultureInvariant)]
+    private static partial Regex SlugSeparatorPattern();
+    private readonly IReadOnlyList<HelpEntry> _commands;
+    private readonly Dictionary<string, HelpEntry> _commandByCode;
+    private readonly Lazy<IReadOnlyList<HelpEntry>> _terms;
+    private readonly Lazy<Dictionary<string, HelpEntry>> _termByCode;
     private readonly Lazy<IReadOnlyList<HelpEntry>> _guides;
     private readonly Lazy<IReadOnlyList<HelpEntry>> _entries;
     private readonly Lazy<Dictionary<string, HelpEntry>> _guideByCode;
@@ -140,19 +146,29 @@ public sealed class HelpCatalog
     private readonly Lazy<IReadOnlyList<SubjectHelp>> _subjects;
 
     private HelpCatalog(
-        string locale, IReadOnlyList<HelpEntry> entries, Func<IReadOnlyList<HelpEntry>> readGuides,
-        Func<IReadOnlyDictionary<string, string>> readRefusalWhy, Func<IReadOnlyList<SubjectHelp>> readSubjects)
+        string locale,
+        IReadOnlyList<HelpEntry> commands,
+        Func<IReadOnlyList<HelpEntry>> readTerms,
+        Func<IReadOnlyList<HelpEntry>> readGuides,
+        Func<IReadOnlyDictionary<string, string>> readRefusalWhy,
+        Func<IReadOnlyList<SubjectHelp>> readSubjects)
     {
         _subjects = new Lazy<IReadOnlyList<SubjectHelp>>(readSubjects);
         _refusalWhy = new Lazy<IReadOnlyDictionary<string, string>>(readRefusalWhy);
         Locale = locale;
-        _byCode = entries.ToDictionary(entry => (entry.Kind, entry.Code));
+        _commands = commands;
+        _commandByCode = commands.ToDictionary(entry => entry.Code, StringComparer.Ordinal);
+        _terms = new Lazy<IReadOnlyList<HelpEntry>>(readTerms);
+        _termByCode = new Lazy<Dictionary<string, HelpEntry>>(() =>
+            _terms.Value.ToDictionary(entry => entry.Code, StringComparer.Ordinal));
         // Guide titles come from the page text, so the Guide entries are built when first asked for.
         _guides = new Lazy<IReadOnlyList<HelpEntry>>(readGuides);
-        _guideByCode = new Lazy<Dictionary<string, HelpEntry>>(() => _guides.Value.ToDictionary(entry => entry.Code));
-        _entries = new Lazy<IReadOnlyList<HelpEntry>>(() => entries.Concat(_guides.Value).ToArray());
+        _guideByCode = new Lazy<Dictionary<string, HelpEntry>>(() =>
+            _guides.Value.ToDictionary(entry => entry.Code, StringComparer.Ordinal));
+        _entries = new Lazy<IReadOnlyList<HelpEntry>>(() => commands.Concat(_terms.Value).Concat(_guides.Value).ToArray());
     }
 
+    internal bool TermsLoaded => _terms.IsValueCreated;
     internal bool RefusalWhyLoaded => _refusalWhy.IsValueCreated;
     internal bool SubjectsLoaded => _subjects.IsValueCreated;
 
@@ -164,6 +180,12 @@ public sealed class HelpCatalog
 
     /// <summary>Every composer Subject with its title and description, in id order.</summary>
     public IReadOnlyList<SubjectHelp> Subjects => _subjects.Value;
+
+    /// <summary>All command entries in stable code order.</summary>
+    public IReadOnlyList<HelpEntry> Commands => _commands;
+
+    /// <summary>All Guide entries in stable code order.</summary>
+    public IReadOnlyList<HelpEntry> Guides => _guides.Value;
 
     /// <summary>All command, glossary, and Guide entries in stable kind and code order.</summary>
     public IReadOnlyList<HelpEntry> Entries => _entries.Value;
@@ -177,39 +199,12 @@ public sealed class HelpCatalog
         if (string.IsNullOrWhiteSpace(locale) || locale == "iv")
             locale = EnglishLocale;
 
-        var entries = new List<HelpEntry>();
-        foreach (var kind in Enum.GetValues<HelpEntryKind>())
-        {
-            if (kind == HelpEntryKind.Guide)
-                continue;
-
-            var english = ReadMetadata(EnglishLocale, kind);
-            var localized = locale == EnglishLocale ? new Dictionary<string, Metadata>() : ReadMetadata(locale, kind);
-            foreach (var code in english.Keys.Concat(localized.Keys).Distinct(StringComparer.Ordinal)
-                         .Order(StringComparer.Ordinal))
-            {
-                english.TryGetValue(code, out var englishMetadata);
-                localized.TryGetValue(code, out var localizedMetadata);
-                var title = localizedMetadata?.Title ?? englishMetadata?.Title;
-                var description = localizedMetadata?.Description ?? englishMetadata?.Description;
-                var source = localizedMetadata?.Source ?? englishMetadata?.Source;
-                description = description?.Replace("{subjects}", SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList(), StringComparison.Ordinal);
-                if (title is null || description is null || source is null)
-                    throw new InvalidDataException($"Help metadata for '{code}' is incomplete.");
-
-                var slug = CreateSlug(code);
-                var fields = MergeFields(englishMetadata?.Fields, localizedMetadata?.Fields);
-                var goals = localizedMetadata?.Goals ?? englishMetadata?.Goals;
-                entries.Add(new HelpEntry(
-                    kind, code, slug, title, description, source,
-                    () => ReadPage(locale, kind, code) ?? ReadPage(EnglishLocale, kind, code),
-                    BuildUrl(locale, kind, slug), fields, goals, localizedMetadata?.Guides ?? englishMetadata?.Guides,
-                    localizedMetadata?.Redirect ?? englishMetadata?.Redirect));
-            }
-        }
-
+        var commands = ReadEntries(locale, HelpEntryKind.Command);
         return new HelpCatalog(
-            locale, entries, () =>
+            locale,
+            commands,
+            () => ReadEntries(locale, HelpEntryKind.Term),
+            () =>
             {
                 // English has no localized pages to merge, so the index stands in for reading every page.
                 if (locale == EnglishLocale)
@@ -219,6 +214,36 @@ public sealed class HelpCatalog
                 return BuildGuideEntries(locale, ReadGuidePages(EnglishLocale), ReadGuidePages(locale));
             },
             () => ReadRefusalWhy(locale), () => ReadSubjects(locale));
+    }
+
+    private static IReadOnlyList<HelpEntry> ReadEntries(string locale, HelpEntryKind kind)
+    {
+        var entries = new List<HelpEntry>();
+        var english = ReadMetadata(EnglishLocale, kind);
+        var localized = locale == EnglishLocale ? new Dictionary<string, Metadata>() : ReadMetadata(locale, kind);
+        foreach (var code in english.Keys.Concat(localized.Keys).Distinct(StringComparer.Ordinal)
+                     .Order(StringComparer.Ordinal))
+        {
+            english.TryGetValue(code, out var englishMetadata);
+            localized.TryGetValue(code, out var localizedMetadata);
+            var title = localizedMetadata?.Title ?? englishMetadata?.Title;
+            var description = localizedMetadata?.Description ?? englishMetadata?.Description;
+            var source = localizedMetadata?.Source ?? englishMetadata?.Source;
+            description = description?.Replace("{subjects}", SIL.Motif.Contract.Query.Subjects.ReadSubjects.NameList(), StringComparison.Ordinal);
+            if (title is null || description is null || source is null)
+                throw new InvalidDataException($"Help metadata for '{code}' is incomplete.");
+
+            var slug = CreateSlug(code);
+            var fields = MergeFields(englishMetadata?.Fields, localizedMetadata?.Fields);
+            var goals = localizedMetadata?.Goals ?? englishMetadata?.Goals;
+            entries.Add(new HelpEntry(
+                kind, code, slug, title, description, source,
+                () => ReadPage(locale, kind, code) ?? ReadPage(EnglishLocale, kind, code),
+                BuildUrl(locale, kind, slug), fields, goals, localizedMetadata?.Guides ?? englishMetadata?.Guides,
+                localizedMetadata?.Redirect ?? englishMetadata?.Redirect));
+        }
+
+        return entries;
     }
 
     /// <summary>
@@ -231,9 +256,12 @@ public sealed class HelpCatalog
     /// <summary>Finds an entry by its kind and exact code.</summary>
     /// <param name="kind">The entry category.</param>
     /// <param name="code">The exact command name, AutomationId, glossary code, or hierarchical Guide code.</param>
-    public HelpEntry? Find(HelpEntryKind kind, string code) => kind == HelpEntryKind.Guide
-        ? _guideByCode.Value.GetValueOrDefault(code)
-        : _byCode.GetValueOrDefault((kind, code));
+    public HelpEntry? Find(HelpEntryKind kind, string code) => kind switch
+    {
+        HelpEntryKind.Guide => _guideByCode.Value.GetValueOrDefault(code),
+        HelpEntryKind.Term => _termByCode.Value.GetValueOrDefault(code),
+        _ => _commandByCode.GetValueOrDefault(code),
+    };
 
     /// <summary>Returns the page Markdown for an entry, or <see langword="null"/> when it has no page.</summary>
     /// <param name="kind">The entry category.</param>
@@ -356,7 +384,7 @@ public sealed class HelpCatalog
         var errors = new List<string>();
         foreach (var entry in allEntries.Where(entry => entry.HelpPage is not null))
         {
-            foreach (Match match in HelpLinkPattern.Matches(entry.HelpPage!))
+            foreach (Match match in HelpLinkPattern().Matches(entry.HelpPage!))
             {
                 var kind = ParseKind(match.Groups["kind"].Value);
                 var code = Uri.UnescapeDataString(match.Groups["code"].Value);
@@ -411,8 +439,8 @@ public sealed class HelpCatalog
 
         var paragraph = lines.Skip(paragraphIndex).TakeWhile(line => !string.IsNullOrWhiteSpace(line));
         var description = string.Join(" ", paragraph).Trim();
-        description = MarkdownInlineLinkPattern.Replace(description, "${text}");
-        description = MarkdownMarksPattern.Replace(description, string.Empty);
+        description = MarkdownInlineLinkPattern().Replace(description, "${text}");
+        description = MarkdownMarksPattern().Replace(description, string.Empty);
         return new GuideMetadata(
             string.IsNullOrWhiteSpace(title) ? null : title,
             string.IsNullOrWhiteSpace(description) ? null : description);
@@ -591,7 +619,7 @@ public sealed class HelpCatalog
 
     private static string CreateSlug(string code)
     {
-        var slug = Regex.Replace(code.ToLowerInvariant(), @"[^a-z0-9]+", "-");
+        var slug = SlugSeparatorPattern().Replace(code.ToLowerInvariant(), "-");
         return slug.Trim('-');
     }
 

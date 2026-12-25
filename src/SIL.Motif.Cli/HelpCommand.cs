@@ -10,10 +10,10 @@ using SIL.Motif.Help;
 namespace SIL.Motif.Cli;
 
 /// <summary>Prints the shared command, glossary, and Guide Help content from the CLI.</summary>
-public static class HelpCommand
+public static partial class HelpCommand
 {
-    private static readonly Regex MarkdownLinkPattern = new(
-        @"\[(?<text>[^\]]+)\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"\[(?<text>[^\]]+)\]\((?<kind>cmd|term|guide):(?<code>[^)]+)\)", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkdownLinkPattern();
     private const string EncodingGuidePrefix = "encoding/";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
@@ -53,13 +53,12 @@ public static class HelpCommand
                 return Usage(error);
             output.WriteLine("Motif (tech demo) — report problems at https://github.com/sillsdev/motif/issues");
             output.WriteLine();
-            foreach (var commandEntry in catalog.Entries.Where(entry =>
-                         entry.Kind == HelpEntryKind.Command && IsAvailableHelpEntry(entry, policy)))
+            foreach (var commandEntry in catalog.Commands.Where(entry => IsAvailableHelpEntry(entry, policy)))
                 output.WriteLine($"{commandEntry.Title,-30}  {commandEntry.Code}");
             output.WriteLine();
             output.WriteLine("Encoding guides (read the one for the phenomenon before composing rules):");
-            foreach (var guide in catalog.Entries.Where(entry =>
-                         entry.Kind == HelpEntryKind.Guide && entry.Code.StartsWith(EncodingGuidePrefix, StringComparison.Ordinal)))
+            foreach (var guide in catalog.Guides.Where(entry =>
+                         entry.Code.StartsWith(EncodingGuidePrefix, StringComparison.Ordinal)))
                 output.WriteLine($"  guide:{guide.Code,-34}  {guide.Title}");
             output.WriteLine();
             PrintDiscoverySection(output, "Autonomous commands", CommandSurface.Autonomous, policy);
@@ -116,7 +115,7 @@ public static class HelpCommand
         var guidePrefix = "guide:";
         var isGuide = code.StartsWith(guidePrefix, StringComparison.Ordinal);
         var isCommand = catalog.Find(HelpEntryKind.Command, code) is not null ||
-            CommandCatalog.All.Any(item => item.Name == code);
+            CommandCatalog.Find(code) is not null;
         var entryKind = isGuide
             ? HelpEntryKind.Guide
             : isCommand
@@ -125,7 +124,7 @@ public static class HelpCommand
         var lookupCode = isGuide ? Uri.UnescapeDataString(code[guidePrefix.Length..]) : code;
         var entry = catalog.Find(entryKind, lookupCode);
         var command = entryKind == HelpEntryKind.Command
-            ? CommandCatalog.All.SingleOrDefault(item => item.Name == lookupCode)
+            ? CommandCatalog.Find(lookupCode)
             : null;
         if (entry is null && command is not null)
         {
@@ -190,7 +189,7 @@ public static class HelpCommand
     // A group is a topic only while it has a verb this call may list: Developer verbs stay hidden unless enabled.
     private static IReadOnlyList<string> VisibleVerbs(string group, CommandSurfacePolicy policy) =>
         VerbGroups.TryGetValue(group, out var names)
-            ? names.Where(name => CommandCatalog.All.FirstOrDefault(item => item.Name == name) is { } command
+            ? names.Where(name => CommandCatalog.Find(name) is { } command
                 && (command.Surface != CommandSurface.Developer || policy.DeveloperCommandsEnabled)).ToArray()
             : Array.Empty<string>();
 
@@ -211,7 +210,7 @@ public static class HelpCommand
         {
             name,
             summary = Summary(catalog, name),
-            gate = GateName(CommandCatalog.All.First(item => item.Name == name).Surface),
+            gate = GateName(CommandCatalog.Find(name)!.Surface),
             helpTopic = "motif help " + name,
         }).ToArray(),
     };
@@ -232,7 +231,7 @@ public static class HelpCommand
         output.WriteLine("Verbs:");
         foreach (var name in verbs)
         {
-            var surface = CommandCatalog.All.First(item => item.Name == name).Surface;
+            var surface = CommandCatalog.Find(name)!.Surface;
             output.WriteLine($"  {name,-34} [{GateName(surface)}] {Summary(catalog, name)}");
         }
         if (group == "query")
@@ -256,11 +255,11 @@ public static class HelpCommand
     }
 
     // A Command-kind Help page can be a topic with no command behind it, such as lexicon-import.
-    private static bool IsCataloguedCommand(string code) => CommandCatalog.All.Any(item => item.Name == code);
+    private static bool IsCataloguedCommand(string code) => CommandCatalog.Find(code) is not null;
 
     private static bool IsKnownCommand(HelpCatalog catalog, string code) =>
         code is "mcp" or "autonomous" ||
-        catalog.Find(HelpEntryKind.Command, code) is not null || CommandCatalog.All.Any(item => item.Name == code);
+        catalog.Find(HelpEntryKind.Command, code) is not null || CommandCatalog.Find(code) is not null;
 
     private static bool IsKnownEntry(HelpCatalog catalog, string code) =>
         IsKnownCommand(catalog, code) || catalog.Find(HelpEntryKind.Term, code) is not null;
@@ -304,7 +303,7 @@ public static class HelpCommand
     private static bool IsAvailableHelpEntry(HelpEntry entry, CommandSurfacePolicy policy)
     {
         if (entry.Kind != HelpEntryKind.Command) return true;
-        var command = CommandCatalog.All.SingleOrDefault(item => item.Name == entry.Code);
+        var command = CommandCatalog.Find(entry.Code);
         return command is not null && policy.IsAvailable(command);
     }
 
@@ -399,7 +398,7 @@ public static class HelpCommand
                 entry.Url,
             };
 
-        var descriptor = CommandCatalog.All.SingleOrDefault(command => command.Name == entry.Code);
+        var descriptor = CommandCatalog.Find(entry.Code);
         if (descriptor is null)
             throw new InvalidDataException($"Help entry '{entry.Code}' does not name a catalogued command.");
         var usage = UsageLines(entry.Code);
@@ -421,14 +420,14 @@ public static class HelpCommand
     private static IReadOnlyList<string> UsageLines(string commandName)
     {
         var lines = CatalogUsageLines(commandName);
-        if (CommandCatalog.All.SingleOrDefault(item => item.Name == commandName)?.Surface != CommandSurface.Autonomous) return lines;
+        if (CommandCatalog.Find(commandName)?.Surface != CommandSurface.Autonomous) return lines;
         return [.. lines.Select(line => line.Contains("--autonomous", StringComparison.Ordinal) ? line : line + " [--autonomous]")];
     }
 
     private static IReadOnlyList<string> CatalogUsageLines(string commandName)
     {
         // A composer staged by another CLI command shows that command's usage: there is one CLI route.
-        if (ComposerCatalog.Descriptors.SingleOrDefault(composer => composer.Verb == commandName)?.CliRoute is { } route)
+        if (ComposerCatalog.CliRouteOf(commandName) is { } route)
             return UsageLines(route);
         // A second form is catalogued as "<verb> --<flag>"; its usage line shows on the verb's page too.
         var exact = CommandCatalog.CliCommands.Where(command => command.Name == commandName
@@ -495,7 +494,7 @@ public static class HelpCommand
 
     private static string ResolvePage(string page, HelpCatalog catalog)
     {
-        return MarkdownLinkPattern.Replace(page, match =>
+        return MarkdownLinkPattern().Replace(page, match =>
         {
             var text = match.Groups["text"].Value;
             var linkKind = match.Groups["kind"].Value;

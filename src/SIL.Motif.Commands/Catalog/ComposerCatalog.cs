@@ -6,9 +6,13 @@ namespace SIL.Motif.Commands.Catalog;
 /// </summary>
 public static class ComposerCatalog
 {
+    private static readonly Lazy<IReadOnlyList<ComposerDescriptor>> DescriptorsLazy = new(() =>
+        ComposerDefinitions.All.Select(definition => new ComposerDescriptor(definition)).ToArray());
+
     /// <summary>What front ends need to offer each typed composer definition, in definition order.</summary>
-    public static IReadOnlyList<ComposerDescriptor> Descriptors { get; } =
-        ComposerDefinitions.All.Select(definition => new ComposerDescriptor(definition)).ToArray();
+    public static IReadOnlyList<ComposerDescriptor> Descriptors => DescriptorsLazy.Value;
+
+    internal static bool DescriptorsLoaded => DescriptorsLazy.IsValueCreated;
 
     // The verbs besides the typed composers that stage a grammar change and so take --guide.
     private static readonly string[] GuideCitingVerbs =
@@ -17,12 +21,13 @@ public static class ComposerCatalog
     // Not grammar, so never cited: compose-author-text writes corpus text.
     internal static readonly string[] GuideExemptComposers = ["compose-author-text"];
 
-    private static readonly HashSet<string> TypedComposerVerbs =
-        new(Descriptors.Select(descriptor => descriptor.Verb), StringComparer.Ordinal);
-
     /// <summary>Whether the command named <paramref name="name"/> stages a grammar change that can cite Guide sections.</summary>
     public static bool CitesGuideSections(string name) =>
         !GuideExemptComposers.Contains(name, StringComparer.Ordinal) &&
-        (TypedComposerVerbs.Contains(name)
+        (ComposerIndex.ByVerb.ContainsKey(name)
             || GuideCitingVerbs.Contains(name, StringComparer.Ordinal));
+
+    /// <summary>The CLI command that routes <paramref name="verb"/> when it is not a CLI verb of its own; null otherwise.</summary>
+    public static string? CliRouteOf(string verb) =>
+        ComposerIndex.ByVerb.TryGetValue(verb, out var composer) ? composer.CliRoute : null;
 }

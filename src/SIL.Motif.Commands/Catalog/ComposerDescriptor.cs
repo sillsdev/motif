@@ -8,7 +8,9 @@ namespace SIL.Motif.Commands.Catalog;
 /// </summary>
 public sealed class ComposerDescriptor
 {
-    private readonly JsonObject _schema;
+    private readonly Lazy<IReadOnlyList<string>> _fieldNames;
+    private readonly Lazy<IReadOnlySet<string>> _undescribedSchemaFields;
+    private readonly Lazy<JsonObject> _schema;
 
     internal ComposerDescriptor(IComposerDefinition definition)
     {
@@ -25,9 +27,9 @@ public sealed class ComposerDescriptor
         CliRoute = exposure.CliRoute;
         CliUsage = exposure.CliUsage;
         ToolName = exposure.ToolName ?? ToolNameFor(Verb);
-        FieldNames = shape.Fields.Select(field => field.Name).ToArray();
-        UndescribedSchemaFields = shape.UndescribedSchemaFields;
-        _schema = shape.ToJsonSchema();
+        _fieldNames = new Lazy<IReadOnlyList<string>>(() => shape.Fields.Select(field => field.Name).ToArray());
+        _undescribedSchemaFields = new Lazy<IReadOnlySet<string>>(() => shape.UndescribedSchemaFields);
+        _schema = new Lazy<JsonObject>(shape.ToJsonSchema);
     }
 
     /// <summary>The CLI verb, and the <c>verb</c> a batch entry names.</summary>
@@ -64,10 +66,10 @@ public sealed class ComposerDescriptor
     public string ToolName { get; }
 
     /// <summary>The top-level intent property names, in declaration order.</summary>
-    public IReadOnlyList<string> FieldNames { get; }
+    public IReadOnlyList<string> FieldNames => _fieldNames.Value;
 
     /// <summary>Top-level schema-visible field names whose advertised JSON Schema omits a description.</summary>
-    public IReadOnlySet<string> UndescribedSchemaFields { get; }
+    public IReadOnlySet<string> UndescribedSchemaFields => _undescribedSchemaFields.Value;
 
     /// <summary>Whether the composer is offered as an AI tool at all.</summary>
     public bool IsAgentTool => AgentTool && CommandSurfacePolicy.IsAgentEligible(Surface, Agent);
@@ -75,8 +77,10 @@ public sealed class ComposerDescriptor
     /// <summary>Whether the composer's AI tool is generated from its shape and Help text.</summary>
     public bool HasGeneratedTool => IsAgentTool && !HandWrittenTool;
 
+    internal bool SchemaCreated => _schema.IsValueCreated;
+
     /// <summary>A fresh copy of the closed JSON Schema of the intent.</summary>
-    public JsonObject Schema() => _schema.DeepClone().AsObject();
+    public JsonObject Schema() => _schema.Value.DeepClone().AsObject();
 
     /// <summary>
     /// The tool name the verb implies: <c>compose-author-x-y</c> becomes <c>motif_add_x_y</c> and
