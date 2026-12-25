@@ -534,6 +534,13 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     Path.Combine(scratch, "analyses.jsonl"), watched.Words, stalling)
                 : null;
             var stallTask = Task.CompletedTask;
+            var checkpointer = request is PanGlossRequest.Batch
+                { KeepStoppedRowsIn: { } resumeFolder, ResumeKey: { } resumeKey, CollectAnalyses: true } checkpointed
+                ? new BatchResumeCheckpointer(containment.Lane.Clock, resumeFolder, resumeKey, scratch,
+                    checkpointed.Words, executableVersion: note?.Version,
+                    executablePath: MachineScope.FullPath(executable))
+                : null;
+            var checkpointTask = Task.CompletedTask;
             var startInfo = new ProcessStartInfo(executable);
             request.AddArguments(startInfo, scratch);
             var spec = new ProcessSpec(executable, [.. startInfo.ArgumentList])
@@ -546,6 +553,9 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                     onStarted?.Invoke(processId);
                     if (stall is not null)
                         stallTask = containment.Lane.Watch("batchstall", BatchStallWatch.CheckEvery, stall.Check, progressStop.Token);
+                    if (checkpointer is not null)
+                        checkpointTask = containment.Lane.Watch("batchckpt", BatchResumeCheckpointer.DefaultCheckEvery,
+                            checkpointer.Check, progressStop.Token);
                     if (request is PanGlossRequest.Batch dispatched)
                         dispatched.OnDispatched?.Invoke(dispatched.Words, executableDigest);
                     if (request is PanGlossRequest.Batch { OnProgress: not null } progressing)
@@ -731,6 +741,7 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
                 progressStop.Cancel();
                 await progressTask.ConfigureAwait(false);
                 await stallTask.ConfigureAwait(false);
+                await checkpointTask.ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -800,7 +811,8 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
         var rows = new Dictionary<int, SIL.Motif.Contract.Responses.ParseWordEvidence>();
         var duplicates = new HashSet<int>();
         var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
         while (ReadTerminatedLine(reader) is { } raw)
         {
