@@ -363,7 +363,7 @@ public static class ProposalCommandRenderer
         return sb.ToString();
     }
 
-    private static string RenderReopened(ReopenedResponse r)
+    internal static string RenderReopened(ReopenedResponse r)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"Reopened Proposal {r.ProposalId} for editing as draft '{r.DraftName}'.");

@@ -903,6 +903,31 @@ public sealed class ProposalWorkflowTests : IDisposable
         Assert.Equal(JobStatus.Cancelled, new JobRepository(database).Get(queued.Value.JobId)!.Status);
     }
 
+    [Fact]
+    public void TheReopenVerbRendersTextWithoutJsonAndJsonWithJson()
+    {
+        var textId = FinalizeSetGloss("reopen-text-verb", CanonicalId.FromGuid(_seed.FirstSenseId).Value, "a gloss");
+        var declinedText = RunCli("1", "reject", "--project", _fwDataPath, "--proposal", textId);
+        Assert.True(declinedText.ExitCode == 0, declinedText.Error + declinedText.Output);
+
+        var reopenedText = RunCli("1", "reopen", "--project", _fwDataPath, "--proposal", textId);
+
+        Assert.True(reopenedText.ExitCode == 0, reopenedText.Error + reopenedText.Output);
+        Assert.Contains($"Reopened Proposal {textId} for editing as draft 'review/{textId}'.",
+            reopenedText.Output, StringComparison.Ordinal);
+
+        var jsonId = FinalizeSetGloss("reopen-json-verb", CanonicalId.FromGuid(_seed.FirstSenseId).Value, "b gloss");
+        var declinedJson = RunCli("1", "reject", "--project", _fwDataPath, "--proposal", jsonId);
+        Assert.True(declinedJson.ExitCode == 0, declinedJson.Error + declinedJson.Output);
+
+        var reopenedJson = RunCli("1", "reopen", "--project", _fwDataPath, "--proposal", jsonId, "--json");
+
+        Assert.True(reopenedJson.ExitCode == 0, reopenedJson.Error + reopenedJson.Output);
+        using var document = JsonDocument.Parse(reopenedJson.Output);
+        Assert.Equal(jsonId, document.RootElement.GetProperty("proposalId").GetString());
+        Assert.Equal($"review/{jsonId}", document.RootElement.GetProperty("draftName").GetString());
+    }
+
     private string FinalizeSetGloss(
         string draftName, string targetId, string text, params string[] prerequisiteIds)
     {

@@ -195,6 +195,7 @@ public static class CommandTextRenderer
             ProposalCommentChangedResponse r => ProposalCommandRenderer.RenderCommentChanged(r),
             ProposalPictureChangedResponse r => ProposalCommandRenderer.RenderPictureChanged(r),
             ProposalPicturesResponse r => ProposalCommandRenderer.RenderPictures(r),
+            ReopenedResponse r => ProposalCommandRenderer.RenderReopened(r),
             RequestListResponse r => RequestRenderer.RenderList(r),
             BacklogItemResponse r => BacklogRenderer.RenderItem(r),
             ProposalMetaResponse r => BacklogRenderer.RenderProposalMeta(r),
