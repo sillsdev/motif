@@ -76,6 +76,9 @@ internal sealed record WordsStore(
     /// <summary>Reads the grapheme codes of the project's phonemes in its default vernacular writing system; a test replaces it.</summary>
     internal Func<string, IReadOnlyList<string>> Graphemes { get; init; } = ReadGraphemes;
 
+    /// <summary>Reads the phoneme-inventory vowel/consonant classes of the project in its default vernacular writing system; a test replaces it.</summary>
+    internal Func<string, SegmentClasses> SegmentClasses { get; init; } = ReadSegmentClasses;
+
     private static IReadOnlyList<string> ReadGraphemes(string project) =>
         ProjectStoreCommand.ReadExisting(project, CommandOutcome<IReadOnlyList<string>>.Success([]), (database, located) =>
         {
@@ -84,6 +87,15 @@ internal sealed record WordsStore(
             using var reader = BaselineReadScope.Open(baseline.FwDataPath);
             return CommandOutcome<IReadOnlyList<string>>.Success(FormSegmentation.Graphemes(reader.Cache));
         }).Value ?? [];
+
+    private static SegmentClasses ReadSegmentClasses(string project) =>
+        ProjectStoreCommand.ReadExisting(project, CommandOutcome<SegmentClasses>.Success(SIL.Motif.Contract.Query.SegmentClasses.Empty), (database, located) =>
+        {
+            var baseline = new BaselineRepository(database).GetCurrent(ProjectWorkspaceKey.Compute(located));
+            if (baseline is null || !File.Exists(baseline.FwDataPath)) return CommandOutcome<SegmentClasses>.Success(SIL.Motif.Contract.Query.SegmentClasses.Empty);
+            using var reader = BaselineReadScope.Open(baseline.FwDataPath);
+            return CommandOutcome<SegmentClasses>.Success(FormSegmentation.Classes(reader.Cache));
+        }).Value ?? SIL.Motif.Contract.Query.SegmentClasses.Empty;
 
     private static CommandOutcome<WordsGuides> ReadGuides(string project, string? at, CancellationToken cancellationToken) =>
         GuideSubject.ReadAt(project, at, "words", (index, cache) =>
@@ -401,7 +413,8 @@ internal static class WordsSubject
             if (group.Count == 0 && (WordsAnswer.Names(selected, "shape") || WordsAnswer.Names(selected, "syllables")))
             {
                 var graphemes = string.IsNullOrWhiteSpace(request.ProjectPath) ? [] : store.Graphemes(request.ProjectPath);
-                WordsAnswer.AddShape(reshaped, graphemes);
+                var classes = string.IsNullOrWhiteSpace(request.ProjectPath) ? SegmentClasses.Empty : store.SegmentClasses(request.ProjectPath);
+                WordsAnswer.AddShape(reshaped, graphemes, classes);
                 if (graphemes.Count == 0)
                     AddWarning(reshaped, FormSegmentation.CodePointWarning(["the words"]));
             }

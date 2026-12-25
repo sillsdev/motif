@@ -80,8 +80,10 @@ public static class QuerySources
 }
 
 /// <summary>The segments of one text, tokenised with the project's grapheme table, and the columns derived from them.</summary>
-internal sealed class TextColumns(string text, IReadOnlyDictionary<char, string[]> graphemes, Func<string, string> fold)
+internal sealed class TextColumns(string text, IReadOnlyDictionary<char, string[]> graphemes, Func<string, string> fold,
+    SegmentClasses? classes = null)
 {
+    private readonly SegmentClasses _classes = classes ?? SegmentClasses.Empty;
     private List<string>? _segments;
 
     public List<string> Segments => _segments ??= Tokenize(text, graphemes);
@@ -91,19 +93,13 @@ internal sealed class TextColumns(string text, IReadOnlyDictionary<char, string[
         switch (column)
         {
             case "fold": return [fold(text)];
-            case "shape": return [string.Concat(Segments.Select(Skeleton))];
-            case "syllables": return [Segments.Count(IsVowel).ToString(CultureInfo.InvariantCulture)];
+            case "shape": return [string.Concat(Segments.Select(_classes.Skeleton))];
+            case "syllables": return [Segments.Count(_classes.IsVowel).ToString(CultureInfo.InvariantCulture)];
         }
         if (!QuerySources.IsEdge(column, out var initial, out var count)) throw new ArgumentException("Unknown query column.");
         if (Segments.Count < count) return [];
         return [string.Concat(initial ? Segments.Take(count) : Segments.Skip(Segments.Count - count))];
     }
-
-    // The vowel convention of StringCorrespondence: a, e, i, o, u on the segment's NFD base letter.
-    private static bool IsVowel(string segment) => segment.Length > 0 &&
-        segment.Normalize(NormalizationForm.FormD)[0] is var c && char.IsLetter(c) && "aeiou".Contains(char.ToLowerInvariant(c));
-
-    private static string Skeleton(string segment) => IsVowel(segment) ? "V" : char.IsLetter(segment[0]) ? "C" : segment;
 
     internal static List<string> Tokenize(string text, IReadOnlyDictionary<char, string[]> graphemes)
     {
@@ -128,7 +124,7 @@ public static class FormShape
     /// <summary>The multi-character graphemes of <paramref name="graphemes"/> as the segmenter indexes them.</summary>
     public static IReadOnlyDictionary<char, string[]> Index(IReadOnlyList<string> graphemes) => FormQuery.Index(graphemes);
 
-    /// <summary>The value of <c>shape</c> or <c>syllables</c> for <paramref name="text"/>, segmented with <paramref name="index"/>.</summary>
-    public static string Get(string text, IReadOnlyDictionary<char, string[]> index, string column) =>
-        new TextColumns(text, index, static form => form).Get(column)[0];
+    /// <summary>The value of <c>shape</c> or <c>syllables</c> for <paramref name="text"/>, segmented with <paramref name="index"/> and classified with <paramref name="classes"/>.</summary>
+    public static string Get(string text, IReadOnlyDictionary<char, string[]> index, string column, SegmentClasses? classes = null) =>
+        new TextColumns(text, index, static form => form, classes).Get(column)[0];
 }

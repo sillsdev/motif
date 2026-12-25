@@ -81,7 +81,7 @@ public static partial class FormQuery
         var spec = new QuerySpec(c => HypothesisContext.IsHypothesisColumn(c) || QuerySources.IsColumn(QuerySources.Stems, c),
             c => HypothesisContext.IsHypothesisSet(c) || QuerySources.IsStoredSet(QuerySources.Stems, c),
             c => QuerySources.IsNumeric(QuerySources.Stems, c), QuerySources.Stems);
-        var views = rows.Select(row => new HypothesisRow(new StoredValues(QuerySources.Stems, stored, row, segmentIndex, fold), context))
+        var views = rows.Select(row => new HypothesisRow(new StoredValues(QuerySources.Stems, stored, row, segmentIndex, fold, inputs.Classes), context))
             .Where(view => view.Applicable);
         if (analysis) return AnalyseHypothesis(query, views.Cast<IQueryRowView>().ToList(), spec, context, scores, graphemes);
         var matched = new List<HypothesisRow>();
@@ -154,6 +154,7 @@ public static partial class FormQuery
                     "1 to 10 affixes and 1 to 9 controls.");
             Fold = fold;
             Change = change;
+            Classes = inputs.Classes ?? SegmentClasses.Empty;
             AtFinal = change.At == "final";
             Dropped = fold(change.Dropped);
             Gained = fold(change.Gained);
@@ -190,6 +191,7 @@ public static partial class FormQuery
 
         public Func<string, string> Fold { get; }
         public QueryHypothesis Change { get; }
+        public SegmentClasses Classes { get; }
         public bool AtFinal { get; }
         public string Dropped { get; }
         public string Gained { get; }
@@ -370,7 +372,7 @@ public static partial class FormQuery
                 return (predicted, hits);
             }
             var (count, rule) = Hits(gained);
-            var letters = PickControls(Dropped, gained, Change.Controls, HeldOut.Union(Discovery), Change.ControlLetters?.Select(Fold).ToList());
+            var letters = Classes.PickControls(Dropped, gained, Change.Controls, HeldOut.Union(Discovery), Change.ControlLetters?.Select(Fold).ToList());
             var controls = new Dictionary<string, long>(StringComparer.Ordinal);
             foreach (var letter in letters) controls[letter] = Hits(letter).Hits;
             var best = controls.Values.DefaultIfEmpty(0).Max();
@@ -378,26 +380,6 @@ public static partial class FormQuery
                 new Dictionary<string, long> { ["predicted"] = count, ["rule_hits"] = rule, ["margin"] = rule - best, ["stems"] = stems.Count },
                 new Dictionary<string, double?>(), ControlVerdict(rule, controls.Values.ToList()),
                 ["Held-out results are counts only; no word or form from the held-out set is returned."]) { Controls = controls };
-        }
-
-        private static readonly string[] Groups = ["pbf", "td", "kgqc", "szxj", "mn", "lr", "wy", "h"];
-
-        // Same class as the gained letters, same place or manner first, then by frequency.
-        private static List<string> PickControls(string dropped, string gained, int n, IEnumerable<string> types, IReadOnlyList<string>? explicitLetters)
-        {
-            if (explicitLetters is { Count: > 0 }) return [.. explicitLetters.Take(n)];
-            var frequency = new Dictionary<char, int>();
-            foreach (var word in types)
-                foreach (var ch in word)
-                    if (char.IsLetter(ch)) frequency[ch] = frequency.GetValueOrDefault(ch) + 1;
-            var vowel = gained.Length == 1 && "aeiou".Contains(gained[0], StringComparison.Ordinal);
-            var group = Groups.FirstOrDefault(g => g.Contains(gained, StringComparison.Ordinal)) ?? "";
-            return [.. frequency.Keys
-                .Where(c => !(dropped.Length == 1 && dropped[0] == c) && !(gained.Length == 1 && gained[0] == c) &&
-                    "aeiou".Contains(c, StringComparison.Ordinal) == vowel)
-                .OrderBy(c => group.Length > 0 && group.Contains(c, StringComparison.Ordinal) ? 0 : 1)
-                .ThenByDescending(c => frequency[c]).ThenBy(c => c)
-                .Take(n).Select(c => c.ToString())];
         }
     }
 

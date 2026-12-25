@@ -41,7 +41,8 @@ internal static class HypothesisNonWordsMeasure
                 var fold = QueryFold.Compile(QueryFold.ResolveProject(QueryFold.Default, FormsQueryCommand.ProjectFold(located.Value!)));
                 var corpus = GroupQueryCommand.ReadCorpus(cache, out var notes);
                 var attested = corpus.Select(word => fold(word.Form)).Where(key => key.Length > 0).ToHashSet(StringComparer.Ordinal);
-                var made = LetterSwaps.Make(hypothesis.ChangeText, hypothesis.Predictions, corpus, fold, attested.Contains, count, seed);
+                var made = LetterSwaps.Make(hypothesis.ChangeText, hypothesis.Predictions, corpus, fold, attested.Contains, count, seed,
+                    FormSegmentation.Classes(cache));
                 if (made.Swaps.Count == 0)
                     return Invalid($"The change '{hypothesis.ChangeText}' of {hypothesis.HypothesisId} names no gained letters, no other " +
                         "letter of its class was found, or no predicted form holds the gained letters, so there are no non-words to make.");

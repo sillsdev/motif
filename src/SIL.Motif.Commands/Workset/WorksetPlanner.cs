@@ -31,7 +31,8 @@ internal static class WorksetPlanner
     }
 
     internal static WorksetBuildResponse Plan(string hypothesisId, string change, IReadOnlyList<string> predictions,
-        IReadOnlyList<CorpusWord> corpus, Func<string, string> fold, int max, int sanity, long seed, IReadOnlyList<string> corpusNotes)
+        IReadOnlyList<CorpusWord> corpus, Func<string, string> fold, int max, int sanity, long seed, IReadOnlyList<string> corpusNotes,
+        SegmentClasses? classes = null)
     {
         var notes = new List<string>(corpusNotes);
         var used = new HashSet<string>(StringComparer.Ordinal);
@@ -57,7 +58,7 @@ internal static class WorksetPlanner
         var negatives = new List<string>();
         var swapped = 0;
         var swappedAttested = 0;
-        var made = LetterSwaps.Make(change, cluster, corpus, fold, key => attested.ContainsKey(key), null, seed);
+        var made = LetterSwaps.Make(change, cluster, corpus, fold, key => attested.ContainsKey(key), null, seed, classes);
         var letters = made.Letters;
         var gained = made.Gained;
         if (gained.Length > 0 && letters.Count > 0)

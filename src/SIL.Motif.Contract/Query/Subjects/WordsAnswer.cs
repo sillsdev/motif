@@ -233,14 +233,14 @@ public static class WordsAnswer
     public static IEnumerable<SubjectColumn> Shown => ReadSubjects.Words.Selectable;
 
     /// <summary>Adds <c>shape</c> and <c>syllables</c> to each row of <paramref name="answer"/> from its form, segmented with <paramref name="graphemes"/>, the project's grapheme codes, or as single code points when there are none.</summary>
-    public static void AddShape(JsonObject answer, IReadOnlyList<string> graphemes)
+    public static void AddShape(JsonObject answer, IReadOnlyList<string> graphemes, SegmentClasses? classes = null)
     {
         var index = FormShape.Index(graphemes);
         foreach (var row in (answer["rows"] as JsonArray ?? []).OfType<JsonObject>())
         {
             if (row["form"]?.GetValue<string>() is not { } form) continue;
-            row["shape"] = FormShape.Get(form, index, "shape");
-            row["syllables"] = long.Parse(FormShape.Get(form, index, "syllables"), CultureInfo.InvariantCulture);
+            row["shape"] = FormShape.Get(form, index, "shape", classes);
+            row["syllables"] = long.Parse(FormShape.Get(form, index, "syllables", classes), CultureInfo.InvariantCulture);
         }
     }
 
