@@ -1503,7 +1503,7 @@ public sealed class AssessmentRepository : IAssessmentRepository
         }
 
         return new OwnDeltaWords(header.BaseAssessmentId,
-            [.. WordReader.Facts(connection, transaction, assessmentId).Select(word => word.Word)], []);
+            layer is { } ownLayer ? WordLayers.AllWords(connection, transaction, ownLayer) : [], []);
     }
 
     /// <summary>The incomplete words among those <see cref="ReadOwnDeltaWords"/> names as changed.</summary>

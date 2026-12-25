@@ -120,32 +120,20 @@ internal static class ReadingsSubject
             return SubjectEngine.Refuse<JsonObject>(subject, $"--format manifests writes the whole delta of the Trial; drop --{cut.Item1}.", cut.Item1, [], next);
         if (OutFileGuard.CheckDirectory(output.Path, actor) is { } confined) return CommandOutcome<JsonObject>.Refused(confined);
         var keepCase = output.Format.EndsWith(":keep-case", StringComparison.Ordinal);
-        return TrialReadingDelta.ReadMeasured(request.ProjectPath!, source.Value, new ManifestOptions(AliasCreated: true, KeepCase: keepCase), false,
-            request.Vs is not null, patterns: false, measure =>
-            {
-                var measured = measure.Measured;
-                if (measured.Unmeasured.Count > 0)
-                    return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.TrialCheckIncomplete, FailureReason.Refused,
-                        $"{measured.Unmeasured.Count} forms were not measured on both sides or have no complete Reading identity " +
-                        "(" + string.Join(", ", measured.Limitations) + "), so a manifest would not enumerate the whole delta."));
-                ReadingManifestSet set;
-                try { set = ReadingManifestSetWriter.Write(output.Path, measured.Forms, measure.Receipt.JobId, measure.Aliases, keepCase); }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-                {
-                    return CommandOutcome<JsonObject>.Refused(new Refusal(RefusalCodes.TrialDeltaManifestUnwritable, FailureReason.InvalidArgument,
-                        $"The manifests could not be written to '{output.Path}': {exception.Message}"));
-                }
-                return CommandOutcome<JsonObject>.Success(Receipt(set, measure));
-            });
+        var outcome = TrialReadingDelta.WriteManifests(request.ProjectPath!, source.Value, output.Path,
+            new ManifestOptions(AliasCreated: true, KeepCase: keepCase), request.Vs is not null);
+        return outcome.Succeeded
+            ? CommandOutcome<JsonObject>.Success(Receipt(outcome.Value!.Set, outcome.Value.Receipt, outcome.Value.Counts))
+            : CommandOutcome<JsonObject>.Refused(outcome.Refusal!);
     }
 
-    private static JsonObject Receipt(ReadingManifestSet set, TrialReadingDelta.TrialMeasure measure) => new()
+    private static JsonObject Receipt(ReadingManifestSet set, TrialReadingDelta.TrialHandle receipt, ReadingDeltaCounts counts) => new()
     {
         ["dir"] = set.Directory,
-        ["jobId"] = measure.Receipt.JobId,
-        ["reportId"] = measure.Receipt.ReportId,
-        ["reportDigest"] = measure.Receipt.ReportDigest,
-        ["counts"] = JsonSerializer.SerializeToNode(measure.Measured.Counts, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        ["jobId"] = receipt.JobId,
+        ["reportId"] = receipt.ReportId,
+        ["reportDigest"] = receipt.ReportDigest,
+        ["counts"] = JsonSerializer.SerializeToNode(counts, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
         ["manifests"] = new JsonArray([.. set.Manifests.Select(item => (JsonNode)new JsonObject
             { ["kind"] = item.Kind, ["path"] = item.Path, ["rows"] = item.Rows, ["readings"] = item.Readings, ["sha256"] = item.Sha256 })]),
         ["remapped"] = new JsonObject

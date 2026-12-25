@@ -16,7 +16,7 @@ internal static class SharedSpelling
         [.. forms.GroupBy(form => form.Word, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
             .Select(group => group.Count() == 1 ? group.First() : JoinOne([.. group]))];
 
-    private static ReadingDeltaForm JoinOne(ReadingDeltaForm[] all)
+    internal static ReadingDeltaForm JoinOne(ReadingDeltaForm[] all)
     {
         // A known non-word that stopped parsing is the intended result, so it gives way to any change elsewhere.
         var others = all.Where(form => !form.Classes.Contains(ReadingDeltaClasses.Rejected)).ToArray();

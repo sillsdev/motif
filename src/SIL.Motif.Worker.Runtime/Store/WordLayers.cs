@@ -270,6 +270,23 @@ internal static class WordLayers
         return (changed, [.. held.Keys.Where(word => !kept.Contains(word))]);
     }
 
+    /// <summary>Every distinct word a chain holds, without reading endings, readings, extras, or judgements.</summary>
+    public static List<string> AllWords(SqliteConnection connection, SqliteTransaction? transaction, long layerId)
+    {
+        var chain = Chain(connection, transaction, layerId);
+        using var command = chain.Count == 1
+            ? Command(connection, transaction, "SELECT Word FROM WordResults WHERE LayerId = $layer ORDER BY Ordinal;")
+            : Command(connection, transaction, "SELECT DISTINCT Word FROM WordResults WHERE LayerId IN (SELECT value FROM json_each($chain));");
+        if (chain.Count == 1)
+            command.Parameters.AddWithValue("$layer", layerId);
+        else
+            command.Parameters.AddWithValue("$chain", JsonSerializer.Serialize(chain));
+        var words = new List<string>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) words.Add(reader.GetString(0));
+        return words;
+    }
+
     /// <summary>How many words a chain holds.</summary>
     public static long Count(SqliteConnection connection, SqliteTransaction? transaction, long layerId)
     {
