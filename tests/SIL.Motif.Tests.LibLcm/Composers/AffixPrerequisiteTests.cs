@@ -1,37 +1,294 @@
-using SIL.Motif.Runner.Execution;
 using System.Text.Json;
 using SIL.LCModel;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
+using SIL.Motif.Host;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
+using SIL.Motif.Runner.Execution;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Tests.TestFixtures;
 using Xunit;
 using static SIL.Motif.Tests.Composers.AffixTestSupport;
+using DryRunModel = SIL.Motif.Model.DryRun.DryRun;
 
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
+public sealed class AffixPrerequisiteTests(
+    PristineProjectFixture pristine,
+    AffixPrerequisiteTests.SharedAffixPrerequisiteFixture shared)
+    : IClassFixture<AffixPrerequisiteTests.SharedAffixPrerequisiteFixture>
 {
+    /// <summary>Builds shared prerequisite snapshots once via direct handlers and restores them safely.</summary>
+    public sealed class SharedAffixPrerequisiteFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-affix-prerequisite-");
+        private readonly string _workDir;
+        private readonly string _referencesSnapshotDir;
+        private readonly string _existingSoundSnapshotDir;
+        private readonly string _stagedSoundSnapshotDir;
+        private ReferencesSnapshot? _references;
+        private SoundSnapshot? _existingSound;
+        private SoundSnapshot? _stagedSound;
+
+        public SharedAffixPrerequisiteFixture()
+        {
+            _workDir = Path.Combine(_root, "work");
+            _referencesSnapshotDir = Path.Combine(_root, "references-snapshot");
+            _existingSoundSnapshotDir = Path.Combine(_root, "sound-existing-snapshot");
+            _stagedSoundSnapshotDir = Path.Combine(_root, "sound-staged-snapshot");
+        }
+
+        internal (LcmCache Cache, ReferencesSnapshot State) OpenReferences(PristineProjectFixture pristine)
+        {
+            if (_references is null)
+                _references = BuildReferencesSnapshot(pristine, _referencesSnapshotDir);
+            var cache = RestoreAndOpen(_referencesSnapshotDir, _references.FwDataName);
+            return (cache, _references);
+        }
+
+        internal (LcmCache Cache, SoundSnapshot State) OpenSound(PristineProjectFixture pristine, bool staged)
+        {
+            var snapshotDir = staged ? _stagedSoundSnapshotDir : _existingSoundSnapshotDir;
+            var state = staged ? _stagedSound : _existingSound;
+            if (state is null)
+            {
+                state = BuildSoundSnapshot(pristine, staged, snapshotDir);
+                if (staged) _stagedSound = state;
+                else _existingSound = state;
+            }
+            var cache = RestoreAndOpen(snapshotDir, state.FwDataName);
+            return (cache, state);
+        }
+
+        private ReferencesSnapshot BuildReferencesSnapshot(
+            PristineProjectFixture pristine,
+            string snapshotDir)
+        {
+            string sourceDir;
+            string fwDataName;
+            CanonicalId category;
+            CanonicalId cls;
+            CanonicalId env;
+            IReadOnlyList<OperationEnvelope> operations;
+            Proposal proposal;
+            DryRunModel dryRun;
+            using (var cache = pristine.NewScratch())
+            {
+                category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                cls = AddInflectionClassDirect(cache, category, "one");
+                env = AddEnvironment(cache, "context");
+                operations = AuthorLexicalEntryComposer.Build(cache, new("m", Vern(cache),
+                    MorphType(MoMorphTypeTags.kguidMorphPrefix), "one", Anal(cache),
+                    new(LexicalEntryMsaKind.Inflectional, category),
+                    InflectionClasses: [cls], Environments: [env]));
+                proposal = Proposal(operations);
+                dryRun = ScratchDryRun.Of(cache, proposal);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                fwDataName = Path.GetFileName(cache.ProjectId.Path);
+            }
+            // Cache is disposed above so no .fwdata.lock is held when snapshotting.
+            SnapshotDirectoryAtomic(sourceDir, snapshotDir);
+            return new ReferencesSnapshot(fwDataName, category, cls, env, operations, proposal, dryRun);
+        }
+
+        private SoundSnapshot BuildSoundSnapshot(
+            PristineProjectFixture pristine,
+            bool staged,
+            string snapshotDir)
+        {
+            string sourceDir;
+            string fwDataName;
+            CanonicalId phone;
+            CanonicalId other;
+            CanonicalId cls;
+            CanonicalId env;
+            CanonicalId entry;
+            Proposal proposal;
+            DryRunModel dryRun;
+            using (var cache = pristine.NewScratch())
+            {
+                var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                phone = Created(ApplyDirect(cache, AuthorPhonemeComposer.Build(cache,
+                    new("vowel", ["a"]))), PhPhonemeSetPhonemesOperationKinds.Create);
+                other = Created(ApplyDirect(cache, AuthorPhonemeComposer.Build(cache,
+                    new("other vowel", ["i"]))), PhPhonemeSetPhonemesOperationKinds.Create);
+                cls = Created(ApplyDirect(cache, AuthorNaturalClassComposer.Build(cache,
+                    new("vowels", "V", [phone]))), PhPhonDataNaturalClassesOperationKinds.Create);
+                var envOps = AuthorEnvironmentComposer.Build(cache,
+                    new("after vowel", [new(NaturalClass: cls)], []));
+                env = envOps.Single(operation =>
+                    operation.Kind == PhPhonDataEnvironmentsOperationKinds.Create).EntityId!.Value;
+                if (!staged) ExecuteDirect(cache, envOps);
+                (entry, _, _) = AddInflectionalPrefixDirect(cache, "m", category);
+                if (staged)
+                {
+                    var form = CanonicalId.Mint();
+                    var create = new OperationEnvelope(CanonicalId.Mint(),
+                        LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms,
+                        target: entry, entityId: form,
+                        after: JsonSerializer.SerializeToElement(new
+                        {
+                            morphType = MorphType(MoMorphTypeTags.kguidMorphPrefix).Value,
+                            ws = Vern(cache),
+                            text = "mw"
+                        }));
+                    var link = new OperationEnvelope(CanonicalId.Mint(),
+                        MoAffixAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv, target: form,
+                        after: JsonSerializer.SerializeToElement(new { member = env.Value }),
+                        dependsOn: [new(create.OperationId), new(envOps[0].OperationId)]);
+                    proposal = Proposal(envOps.Concat([create, link]).ToArray());
+                }
+                else
+                {
+                    proposal = Proposal(AuthorAlternateFormComposer.Build(cache,
+                        new(entry, "mw", Vern(cache),
+                            MorphType(MoMorphTypeTags.kguidMorphPrefix), [env])));
+                }
+                dryRun = ScratchDryRun.Of(cache, proposal);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                fwDataName = Path.GetFileName(cache.ProjectId.Path);
+            }
+            // Cache is disposed above so no .fwdata.lock is held when snapshotting.
+            SnapshotDirectoryAtomic(sourceDir, snapshotDir);
+            return new SoundSnapshot(fwDataName, phone, other, cls, env, entry, proposal, dryRun);
+        }
+
+        private LcmCache RestoreAndOpen(string snapshotDir, string fwDataName)
+        {
+            QuiesceAllDatabases(_workDir);
+            if (Directory.Exists(_workDir))
+                Directory.Delete(_workDir, recursive: true);
+            DeleteOrphanSidecarsIn(snapshotDir, _workDir);
+            CopyDirectory(snapshotDir, _workDir);
+            return new FwDataProjectLoader().LoadPrivateCache(Path.Combine(_workDir, fwDataName));
+        }
+
+        private static void DeleteOrphanSidecarsIn(string snapshotDir, string workDir)
+        {
+            foreach (var sourceDb in Directory.EnumerateFiles(
+                         snapshotDir, "*.motif.db", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(snapshotDir, sourceDb);
+                StoreFiles.DeleteOrphanSidecars(Path.Combine(workDir, relative));
+            }
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            CheckpointMotifDatabases(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void CheckpointMotifDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(
+                             root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase) &&
+                        File.Exists(databasePath))
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(
+                             root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+    }
+
+    internal sealed record ReferencesSnapshot(
+        string FwDataName,
+        CanonicalId Category,
+        CanonicalId InflectionClass,
+        CanonicalId Environment,
+        IReadOnlyList<OperationEnvelope> Operations,
+        Proposal Proposal,
+        DryRunModel DryRun);
+
+    internal sealed record SoundSnapshot(
+        string FwDataName,
+        CanonicalId Phone,
+        CanonicalId Other,
+        CanonicalId NaturalClass,
+        CanonicalId Environment,
+        CanonicalId Entry,
+        Proposal Proposal,
+        DryRunModel DryRun);
+
     [Theory]
     [InlineData("class")]
     [InlineData("category")]
     [InlineData("environment")]
     public void ReferencesOnNewTargetsBindTheirExistingPrerequisites(string changed)
     {
-        using var cache = pristine.NewScratch();
-        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "one");
-        var env = AddEnvironment(cache, "context");
-        var operations = AuthorLexicalEntryComposer.Build(cache, new("m", Vern(cache),
-            MorphType(MoMorphTypeTags.kguidMorphPrefix), "one", Anal(cache),
-            new(LexicalEntryMsaKind.Inflectional, category),
-            InflectionClasses: [cls], Environments: [env]));
-        var proposal = Proposal(operations);
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var (cache, state) = shared.OpenReferences(pristine);
+        using var _ = cache;
+        var category = state.Category;
+        var cls = state.InflectionClass;
+        var env = state.Environment;
+        var operations = state.Operations;
+        var proposal = state.Proposal;
+        var dryRun = state.DryRun;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             switch (changed)
@@ -53,8 +310,8 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var (entry, _, _) = AddInflectionalPrefix(cache, "m", category);
-        var (other, _, _) = AddStem(cache, "tu", category);
+        var (entry, _, _) = AddInflectionalPrefixDirect(cache, "m", category);
+        var (other, _, _) = AddStemDirect(cache, "tu", category);
         var proposal = Proposal(AuthorAlternateFormComposer.Build(cache,
             new(entry, "mw", Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix))));
         var dryRun = ScratchDryRun.Of(cache, proposal);
@@ -73,35 +330,15 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
     [InlineData("code", true)]
     public void SoundMeaningChangesInvalidateExistingOrStagedConditions(string changed, bool staged)
     {
-        using var cache = pristine.NewScratch();
-        var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var phone = Created(ApplyOps(cache, AuthorPhonemeComposer.Build(cache,
-            new("vowel", ["a"]))), PhPhonemeSetPhonemesOperationKinds.Create);
-        var other = Created(ApplyOps(cache, AuthorPhonemeComposer.Build(cache,
-            new("other vowel", ["i"]))), PhPhonemeSetPhonemesOperationKinds.Create);
-        var cls = Created(ApplyOps(cache, AuthorNaturalClassComposer.Build(cache,
-            new("vowels", "V", [phone]))), PhPhonDataNaturalClassesOperationKinds.Create);
-        var envOps = AuthorEnvironmentComposer.Build(cache, new("after vowel", [new(NaturalClass: cls)], []));
-        var env = envOps.Single(operation => operation.Kind == PhPhonDataEnvironmentsOperationKinds.Create).EntityId!.Value;
-        if (!staged) ApplyOps(cache, envOps);
-        var (entry, _, _) = AddInflectionalPrefix(cache, "m", category);
-        SIL.Motif.Contract.Model.Proposal proposal;
-        if (staged)
-        {
-            var form = CanonicalId.Mint();
-            var create = new SIL.Motif.Contract.Model.OperationEnvelope(CanonicalId.Mint(),
-                LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms, target: entry, entityId: form,
-                after: System.Text.Json.JsonSerializer.SerializeToElement(new
-                    { morphType = MorphType(MoMorphTypeTags.kguidMorphPrefix).Value, ws = Vern(cache), text = "mw" }));
-            var link = new SIL.Motif.Contract.Model.OperationEnvelope(CanonicalId.Mint(),
-                MoAffixAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv, target: form,
-                after: System.Text.Json.JsonSerializer.SerializeToElement(new { member = env.Value }),
-                dependsOn: [new(create.OperationId), new(envOps[0].OperationId)]);
-            proposal = Proposal(envOps.Concat([create, link]).ToArray());
-        }
-        else proposal = Proposal(AuthorAlternateFormComposer.Build(cache,
-            new(entry, "mw", Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), [env])));
-        var dryRun = ScratchDryRun.Of(cache, proposal);
+        var (cache, state) = shared.OpenSound(pristine, staged);
+        using var _ = cache;
+        var phone = state.Phone;
+        var other = state.Other;
+        var cls = state.NaturalClass;
+        var env = state.Environment;
+        var entry = state.Entry;
+        var proposal = state.Proposal;
+        var dryRun = state.DryRun;
         NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
         {
             switch (changed)
@@ -131,19 +368,19 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var (selected, otherValue) = AddPhonologicalFeatureValues(cache);
-        var phonemeProposal = ApplyOps(cache, AuthorPhonemeComposer.Build(cache,
+        var phonemeProposal = ApplyDirect(cache, AuthorPhonemeComposer.Build(cache,
             new("feature-bearing phoneme", ["a"], [selected])));
         var phoneme = Created(phonemeProposal, PhPhonemeSetPhonemesOperationKinds.Create);
-        var classProposal = ApplyOps(cache, AuthorNaturalClassComposer.Build(cache,
+        var classProposal = ApplyDirect(cache, AuthorNaturalClassComposer.Build(cache,
             new("feature class", "V", Features: [selected])));
         var naturalClass = Created(classProposal, PhPhonDataNaturalClassesOperationKinds.Create);
         AssertClosedValue(Get<IPhPhoneme>(cache, phoneme).FeaturesOA!, selected.Feature, selected.Value);
         AssertClosedValue(Get<IPhNCFeatures>(cache, naturalClass).FeaturesOA!, selected.Feature, selected.Value);
 
-        var existingEnvironmentProposal = ApplyOps(cache, AuthorEnvironmentComposer.Build(cache,
+        var existingEnvironmentProposal = ApplyDirect(cache, AuthorEnvironmentComposer.Build(cache,
             new("existing feature-class environment", [new(NaturalClass: naturalClass)], [])));
         var existingEnvironment = Created(existingEnvironmentProposal, PhPhonDataEnvironmentsOperationKinds.Create);
-        var (existingEntry, _, _) = AddInflectionalPrefix(cache, "m", category);
+        var (existingEntry, _, _) = AddInflectionalPrefixDirect(cache, "m", category);
         var existingProposal = Proposal(AuthorAlternateFormComposer.Build(cache,
             new(existingEntry, "mw", Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), [existingEnvironment])));
         var existingForm = Created(existingProposal, LexEntryAlternateFormsCreateOperationKinds.CreateAlternateForms);
@@ -162,7 +399,7 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
         AssertAlternateReadback(cache, existingEntry, existingForm, existingEnvironment, "mw");
         AssertClosedValue(Get<IPhNCFeatures>(cache, naturalClass).FeaturesOA!, selected.Feature, otherValue);
 
-        var (stagedEntry, _, _) = AddInflectionalPrefix(cache, "n", category);
+        var (stagedEntry, _, _) = AddInflectionalPrefixDirect(cache, "n", category);
         var stagedEnvironmentOperations = AuthorEnvironmentComposer.Build(cache,
             new("staged feature-class environment", [new(NaturalClass: naturalClass)], []));
         var stagedEnvironmentCreate = Assert.Single(stagedEnvironmentOperations,
@@ -202,8 +439,8 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
     {
         using var cache = pristine.NewScratch();
         var category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        var cls = AddInflectionClass(cache, category, "one");
-        var entry = Created(ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new("m", Vern(cache),
+        var cls = AddInflectionClassDirect(cache, category, "one");
+        var entry = Created(ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new("m", Vern(cache),
             MorphType(MoMorphTypeTags.kguidMorphPrefix), "one", Anal(cache),
             new(LexicalEntryMsaKind.Inflectional, category), InflectionClasses: [cls]))), LexDbEntriesOperationKinds.Create);
         var proposal = Proposal(AuthorAlternateFormComposer.Build(cache,
@@ -213,6 +450,42 @@ public sealed class AffixPrerequisiteTests(PristineProjectFixture pristine)
             Get<IMoInflClass>(cache, cls).Name.set_String(cache.DefaultAnalWs, "changed"));
         Assert.Throws<PreconditionRefusal>(() => ProposalApplier.Apply(cache, proposal, dryRun.Anchor, "incumbent-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person));
         Assert.Empty(Get<ILexEntry>(cache, entry).AlternateFormsOS);
+    }
+
+    private static void ExecuteDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations) =>
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+
+    private static Proposal ApplyDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
+    {
+        var proposal = Proposal(operations);
+        ExecuteDirect(cache, operations);
+        return proposal;
+    }
+
+    private static CanonicalId AddInflectionClassDirect(LcmCache cache, CanonicalId category, string name) =>
+        Created(ApplyDirect(cache, AuthorInflectionClassComposer.Build(cache, new(category, name, Anal(cache)))),
+            PartOfSpeechInflectionClassesOperationKinds.Create);
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddInflectionalPrefixDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
+    }
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
     }
 
     private static (PhonologicalFeatureValue Selected, CanonicalId OtherValue) AddPhonologicalFeatureValues(
