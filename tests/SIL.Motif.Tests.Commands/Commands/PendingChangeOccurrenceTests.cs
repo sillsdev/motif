@@ -32,17 +32,307 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group1)]
-public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine) : IDisposable
+public sealed class PendingChangeOccurrenceTests(
+    PristineProjectFixture pristine,
+    PendingChangeOccurrenceTests.SharedOccurrenceFixture shared)
+    : IClassFixture<PendingChangeOccurrenceTests.SharedOccurrenceFixture>
 {
     private const string ProductVersion = "1.0";
-    private readonly string _root = MachineScope.Scratch(
-        "SIL.Motif.PendingChangeOccurrenceTests", Guid.NewGuid().ToString("N"));
+
+    /// <summary>Reuses checkpointed base and repeated-word snapshots at stable work paths across tests.</summary>
+    public sealed class SharedOccurrenceFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-pending-occurrence-");
+        private readonly List<string> _workDirs = [];
+        private ProjectSnapshot? _baseUncaptured;
+        private ProjectSnapshot? _baseCaptured;
+        private CollectedSnapshot? _baseCollected;
+        private CollectedSnapshot? _repeatedCollected;
+
+        internal Scenario RestoreBaseUncaptured(PristineProjectFixture pristine)
+        {
+            var template = EnsureBaseUncaptured(pristine);
+            return Restore(template.SnapshotDir, template.WorkDir, template.Scenario);
+        }
+
+        internal Scenario RestoreBaseCaptured(PristineProjectFixture pristine)
+        {
+            var template = EnsureBaseCaptured(pristine);
+            return Restore(template.SnapshotDir, template.WorkDir, template.Scenario);
+        }
+
+        internal (Scenario Scenario, PendingChangesSnapshot Pending) RestoreBaseCollected(
+            PristineProjectFixture pristine)
+        {
+            if (_baseCollected is null)
+            {
+                var captured = EnsureBaseCaptured(pristine);
+                var scenario = Restore(captured.SnapshotDir, captured.WorkDir, captured.Scenario);
+                var pending = Collect(scenario);
+                var snapshotDir = Path.Combine(_root, "base-collected-snapshot");
+                SnapshotDirectoryAtomic(captured.WorkDir, scenario.Path, snapshotDir);
+                _baseCollected = new CollectedSnapshot(captured.WorkDir, snapshotDir, scenario, pending);
+            }
+            return (Restore(_baseCollected.SnapshotDir, _baseCollected.WorkDir, _baseCollected.Scenario),
+                _baseCollected.Pending);
+        }
+
+        internal (Scenario Scenario, PendingChangesSnapshot Pending) RestoreRepeatedCollected(
+            PristineProjectFixture pristine)
+        {
+            if (_repeatedCollected is null)
+            {
+                var workDir = RegisterWorkDir("repeated-work");
+                var projectDir = Path.Combine(workDir, "project");
+                var workerRoot = Path.Combine(workDir, "worker");
+                var snapshotDir = Path.Combine(_root, "repeated-collected-snapshot");
+                DeleteWorkDirFailFast(workDir);
+
+                string copiedDir;
+                string fwDataName;
+                SeededText text;
+                Guid otherWordformId = Guid.Empty;
+                Guid otherAnalysisId = Guid.Empty;
+                using (var cache = pristine.NewScratch())
+                {
+                    text = SeededProject.SeedText(cache, pristine.Seed);
+                    var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
+                        .GetObject(text.FirstParagraphId);
+                    NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                    {
+                        var otherWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                            .Create(TsStringUtils.MakeString("second-word", cache.DefaultVernWs));
+                        otherWordformId = otherWordform.Guid;
+                        var sourceAnalysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>()
+                            .GetObject(text.ApprovedAnalysisId);
+                        var otherAnalysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
+                        otherWordform.AnalysesOC.Add(otherAnalysis);
+                        otherAnalysis.CategoryRA = sourceAnalysis.CategoryRA;
+                        foreach (var sourceBundle in sourceAnalysis.MorphBundlesOS)
+                        {
+                            var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
+                            otherAnalysis.MorphBundlesOS.Add(bundle);
+                            bundle.MorphRA = sourceBundle.MorphRA;
+                            bundle.MsaRA = sourceBundle.MsaRA;
+                            if (sourceBundle.SenseRA is { } sense) bundle.SenseRA = sense;
+                        }
+                        otherAnalysisId = otherAnalysis.Guid;
+                        while (paragraph.SegmentsOS[0].AnalysesRS.Count > 0)
+                            paragraph.SegmentsOS[0].AnalysesRS.RemoveAt(0);
+                        paragraph.SegmentsOS[0].AnalysesRS.Add(otherAnalysis);
+                        paragraph.SegmentsOS[0].AnalysesRS.Add(otherAnalysis);
+                        paragraph.Contents = TsStringUtils.MakeString("second-word second-word",
+                            cache.DefaultVernWs);
+                        paragraph.ParseIsCurrent = true;
+                    });
+                    copiedDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                    fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                    new FwDataProjectLoader().SavePrivate(cache);
+                }
+
+                CopyDirectory(copiedDir, projectDir);
+                Directory.CreateDirectory(workerRoot);
+                var scenario = new Scenario(Path.Combine(projectDir, fwDataName), workerRoot, text,
+                    otherWordformId, otherAnalysisId);
+                Capture(scenario);
+                var pending = Collect(scenario, occurrenceIndex: 1);
+                SnapshotDirectoryAtomic(workDir, scenario.Path, snapshotDir);
+                _repeatedCollected = new CollectedSnapshot(workDir, snapshotDir, scenario, pending);
+            }
+            return (Restore(_repeatedCollected.SnapshotDir, _repeatedCollected.WorkDir,
+                _repeatedCollected.Scenario), _repeatedCollected.Pending);
+        }
+
+        private ProjectSnapshot EnsureBaseUncaptured(PristineProjectFixture pristine)
+        {
+            if (_baseUncaptured is not null) return _baseUncaptured;
+            var workDir = RegisterWorkDir("base-work");
+            var snapshotDir = Path.Combine(_root, "base-uncaptured-snapshot");
+
+            string copiedDir;
+            string fwDataName;
+            SeededText text;
+            Guid otherWordformId = Guid.Empty;
+            using (var cache = pristine.NewScratch())
+            {
+                text = SeededProject.SeedText(cache, pristine.Seed);
+                var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
+                    .GetObject(text.FirstParagraphId);
+                NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+                {
+                    var otherWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
+                        .Create(TsStringUtils.MakeString("second-word", cache.DefaultVernWs));
+                    otherWordformId = otherWordform.Guid;
+                    paragraph.SegmentsOS[0].AnalysesRS.Insert(1, otherWordform);
+                    paragraph.Contents = TsStringUtils.MakeString(
+                        $"{SeededProject.AnalysedWordForm} second-word{SeededProject.PunctuationForm}",
+                        cache.DefaultVernWs);
+                    paragraph.ParseIsCurrent = true;
+                });
+                copiedDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                fwDataName = Path.GetFileName(cache.ProjectId.Path);
+                new FwDataProjectLoader().SavePrivate(cache);
+            }
+
+            // Cache is already disposed above so no .fwdata.lock is held when snapshotting.
+            var stagingDir = snapshotDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(copiedDir, Path.Combine(stagingDir, "project"));
+                Directory.CreateDirectory(Path.Combine(stagingDir, "worker"));
+                if (Directory.Exists(snapshotDir))
+                    Directory.Delete(snapshotDir, recursive: true);
+                Directory.Move(stagingDir, snapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+            var scenario = new Scenario(Path.Combine(workDir, "project", fwDataName),
+                Path.Combine(workDir, "worker"), text, otherWordformId);
+            _baseUncaptured = new ProjectSnapshot(workDir, snapshotDir, scenario);
+            return _baseUncaptured;
+        }
+
+        private ProjectSnapshot EnsureBaseCaptured(PristineProjectFixture pristine)
+        {
+            if (_baseCaptured is not null) return _baseCaptured;
+            var uncaptured = EnsureBaseUncaptured(pristine);
+            var scenario = Restore(uncaptured.SnapshotDir, uncaptured.WorkDir, uncaptured.Scenario);
+            Capture(scenario);
+            var snapshotDir = Path.Combine(_root, "base-captured-snapshot");
+            SnapshotDirectoryAtomic(uncaptured.WorkDir, scenario.Path, snapshotDir);
+            _baseCaptured = new ProjectSnapshot(uncaptured.WorkDir, snapshotDir, scenario);
+            return _baseCaptured;
+        }
+
+        private string RegisterWorkDir(string name)
+        {
+            var path = Path.Combine(_root, name);
+            if (!_workDirs.Contains(path)) _workDirs.Add(path);
+            return path;
+        }
+
+        private static Scenario Restore(string snapshotDir, string workDir, Scenario template)
+        {
+            var workStorePath = StorePathFor(template.Path);
+            DeleteWorkDirFailFast(workDir);
+            // Delete orphan WAL/SHM/journal only after the old workDir and main DB are gone.
+            StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
+            return template;
+        }
+
+        private static void DeleteWorkDirFailFast(string workDir)
+        {
+            if (!Directory.Exists(workDir)) return;
+            QuiesceAllDatabases(workDir);
+            Directory.Delete(workDir, recursive: true);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            QuiesceAllDatabases(sourceDir);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            CopyDirectoryAtomic(sourceDir, targetDir);
+        }
+
+        private static void CopyDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+                foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            foreach (var workDir in _workDirs)
+            {
+                if (!Directory.Exists(workDir)) continue;
+                QuiesceAllDatabases(workDir);
+                TryDeleteDirectory(workDir);
+            }
+            if (Directory.Exists(_root))
+            {
+                QuiesceAllDatabases(_root);
+                TryDeleteDirectory(_root);
+            }
+        }
+
+        private sealed record ProjectSnapshot(string WorkDir, string SnapshotDir, Scenario Scenario);
+        private sealed record CollectedSnapshot(
+            string WorkDir, string SnapshotDir, Scenario Scenario, PendingChangesSnapshot Pending);
+    }
 
     [Fact]
     public void EnqueueDryRunAcceptsADraftAndFreezesItsContent()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, pending) = shared.RestoreBaseCollected(pristine);
         using var database = ProjectMotifDatabase.Open(project.Path);
         var draft = new ProposalRepository(database).GetDraft(PendingChanges.DraftName);
         var draftContent = JsonSerializer.Deserialize<DraftDocument>(draft.ProposalJson!,
@@ -60,8 +350,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void AChangedWordInTheSameSegmentIsUncertainAndApplyRefusesIt()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, pending) = shared.RestoreBaseCollected(pristine);
 
         EditSentenceWord(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId,
             1, "changedword", "motifanalysed changedword.");
@@ -77,8 +366,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public async Task AQueuedDryRunKeepsItsFrozenContentAndTheChangeCanBeApplied()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, pending) = shared.RestoreBaseCollected(pristine);
         var finalized = DraftRationale.Finalize(new FinalizeRequest(
             project.Path, ProductVersion, PendingChanges.DraftName, pending.Revision));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);
@@ -116,42 +404,50 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         Assert.True(discarded.Succeeded, discarded.Refusal?.Message);
 
         runner.Start(project.Path);
-        var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(
-            project.Path, ProductVersion, finalized.Value.ProposalId, queued.Value!.JobId,
-            TimeSpan.FromMinutes(2)));
-        Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
-
-        DryRunJobCompletion dryRunCompletion;
-        using (var database = ProjectMotifDatabase.Open(project.Path))
-            dryRunCompletion = DryRunJobCompletion.Parse(
-                new JobRepository(database).Get(queued.Value.JobId)!.ResultJson!);
-        var missingBaselinePath = dryRunCompletion.SourceBaseline.FwDataPath;
-        var movedBaselinePath = missingBaselinePath + ".temporarily-missing";
-        File.Move(missingBaselinePath, movedBaselinePath);
-        CommandOutcome<JobEnqueuedResponse> candidate;
         try
         {
-            candidate = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(
-                project.Path, ProductVersion, queued.Value.JobId, "P-adhoc-duplicate",
-                ParsimonyEvidenceScopeKind.ProjectApproved));
+            var dryRun = JobCommands.WaitForDryRun(new WaitForDryRunRequest(
+                project.Path, ProductVersion, finalized.Value.ProposalId, queued.Value!.JobId,
+                TimeSpan.FromMinutes(2)));
+            Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
+
+            DryRunJobCompletion dryRunCompletion;
+            using (var database = ProjectMotifDatabase.Open(project.Path))
+                dryRunCompletion = DryRunJobCompletion.Parse(
+                    new JobRepository(database).Get(queued.Value.JobId)!.ResultJson!);
+            var missingBaselinePath = dryRunCompletion.SourceBaseline.FwDataPath;
+            var movedBaselinePath = missingBaselinePath + ".temporarily-missing";
+            File.Move(missingBaselinePath, movedBaselinePath);
+            CommandOutcome<JobEnqueuedResponse> candidate;
+            try
+            {
+                candidate = ParsimonyCommands.EnqueueCandidate(new EnqueueParsimonyCandidateRequest(
+                    project.Path, ProductVersion, queued.Value.JobId, "P-adhoc-duplicate",
+                    ParsimonyEvidenceScopeKind.ProjectApproved));
+            }
+            finally
+            {
+                File.Move(movedBaselinePath, missingBaselinePath);
+            }
+            Assert.False(candidate.Succeeded);
+            Assert.Equal("parsimony.dry-run-evidence-missing", candidate.Refusal?.Code);
+            Assert.Contains("Rerun its Dry Run", candidate.Refusal!.Message, StringComparison.Ordinal);
+
+            var applied = ProposalCommands.Apply(new ApplyRequest(
+                project.Path, ProductVersion, finalized.Value.ProposalId, TestActors.Person, Force: true));
+            Assert.True(applied.Succeeded, applied.Refusal?.Message);
         }
         finally
         {
-            File.Move(movedBaselinePath, missingBaselinePath);
+            // Ensure the worker exits before the next test deletes the shared workDir.
+            IsolatedRunner.TryWaitUntilExited(project.Root);
         }
-        Assert.False(candidate.Succeeded);
-        Assert.Equal("parsimony.dry-run-evidence-missing", candidate.Refusal?.Code);
-        Assert.Contains("Rerun its Dry Run", candidate.Refusal!.Message, StringComparison.Ordinal);
-
-        var applied = ProposalCommands.Apply(new ApplyRequest(
-            project.Path, ProductVersion, finalized.Value.ProposalId, TestActors.Person, Force: true));
-        Assert.True(applied.Succeeded, applied.Refusal?.Message);
     }
 
     [Fact]
     public void CandidateEnqueueRefusesOlderDryRunEvidenceWithRerunInstruction()
     {
-        var project = CreateProject();
+        var project = shared.RestoreBaseCaptured(pristine);
         using var database = ProjectMotifDatabase.Open(project.Path);
         var projectKey = ProjectWorkspaceKey.Compute(
             new ProjectLocator(project.Path, Path.GetFileNameWithoutExtension(project.Path)));
@@ -184,8 +480,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void AWordChangedInAnotherParagraphLeavesTheAnchoredChangeFitting()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, _) = shared.RestoreBaseCollected(pristine);
 
         EditSentenceWord(project.Path, project.Text.SecondParagraphId, project.Text.SecondSegmentId,
             0, "changed-other-paragraph", "changed-other-paragraph");
@@ -197,8 +492,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void CollectionStoresTheOccurrenceEvidenceAndRejectsAnAnchorOnAnotherWordform()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, pending) = shared.RestoreBaseCollected(pristine);
         var evidence = ReadFingerprint(project.Path).Occurrence!;
         Assert.Equal(project.Text.TextId, evidence.Anchor.TextId);
         Assert.Equal(project.Text.FirstParagraphId, evidence.Anchor.ParagraphId);
@@ -223,8 +517,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void DeletingTheAnchoredSegmentMakesTheChangeUncertain()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, _) = shared.RestoreBaseCollected(pristine);
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path))
         {
             var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
@@ -242,8 +535,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void AStaleParagraphParseMakesTheChangeUncertain()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, _) = shared.RestoreBaseCollected(pristine);
         using (var cache = new FwDataProjectLoader().LoadScratchCopy(project.Path))
         {
             var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
@@ -261,7 +553,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void PutRefusesAnOccurrenceWhenItsParagraphParseIsStale()
     {
-        var project = CreateProject();
+        var project = shared.RestoreBaseUncaptured(pristine);
         SetParseCurrent(project.Path, project.Text.FirstParagraphId, false);
         Capture(project);
         var initial = PendingChanges.Load(new PendingChangesRequest(project.Path, ProductVersion));
@@ -281,8 +573,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void SplittingTheAnchoredSegmentMakesTheChangeUncertain()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, _) = shared.RestoreBaseCollected(pristine);
         SplitFirstSegment(project.Path, project.Text.FirstParagraphId);
 
         var fit = LiveFit(project);
@@ -294,8 +585,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void RepeatedWordformsWithAnInsertedMatchRemainUncertain()
     {
-        var project = CreateRepeatedWordProject();
-        var pending = Collect(project, occurrenceIndex: 1);
+        var (project, _) = shared.RestoreRepeatedCollected(pristine);
         InsertRepeatedWordBeforeAnchor(project.Path, project.Text.FirstParagraphId,
             project.Text.FirstSegmentId);
 
@@ -307,8 +597,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void InsertingPunctuationBeforeRepeatedWordsKeepsTheWordOrdinal()
     {
-        var project = CreateRepeatedWordProject();
-        var pending = Collect(project, occurrenceIndex: 1);
+        var (project, _) = shared.RestoreRepeatedCollected(pristine);
         Assert.Equal(1, ReadOccurrenceWordPosition(project.Path));
         InsertPunctuationBeforeWords(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId);
 
@@ -320,8 +609,8 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void MissingChangeMappingReplacesOtherReasonsAsBeforeOccurrenceEvidence()
     {
-        var project = CreateProject();
-        var pending = Collect(project, includeOccurrence: false);
+        var project = shared.RestoreBaseCaptured(pristine);
+        Collect(project, includeOccurrence: false);
         ChangeTargetAnalysis(project.Path, project.Text.ApprovedAnalysisId, pristine.Seed.SecondEntryId);
         Capture(project);
         RemoveComposerProvenance(project.Path);
@@ -335,8 +624,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void AChangedTargetAnalysisTakesPrecedenceOverSentenceUncertainty()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, _) = shared.RestoreBaseCollected(pristine);
         EditSentenceWord(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId,
             1, "changedword", "motifanalysed changedword.");
         ChangeTargetAnalysis(project.Path, project.Text.ApprovedAnalysisId, pristine.Seed.SecondEntryId);
@@ -350,8 +638,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
     [Fact]
     public void AnUncertainChangeCannotBeAppliedWithForce()
     {
-        var project = CreateProject();
-        var pending = Collect(project);
+        var (project, pending) = shared.RestoreBaseCollected(pristine);
         EditSentenceWord(project.Path, project.Text.FirstParagraphId, project.Text.FirstSegmentId,
             1, "changedword", "motifanalysed changedword.");
         var finalized = DraftRationale.Finalize(new FinalizeRequest(
@@ -375,39 +662,6 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         Assert.Contains("remove-pending-change", applied.Refusal.Message, StringComparison.Ordinal);
     }
 
-    public void Dispose()
-    {
-        try { Directory.Delete(_root, recursive: true); }
-        catch (DirectoryNotFoundException) { }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
-    }
-
-    private Scenario CreateProject()
-    {
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        Guid otherWordformId = Guid.Empty;
-        var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
-            .GetObject(text.FirstParagraphId);
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var otherWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("second-word", cache.DefaultVernWs));
-            otherWordformId = otherWordform.Guid;
-            paragraph.SegmentsOS[0].AnalysesRS.Insert(1, otherWordform);
-            paragraph.Contents = TsStringUtils.MakeString(
-                $"{SeededProject.AnalysedWordForm} second-word{SeededProject.PunctuationForm}",
-                cache.DefaultVernWs);
-            paragraph.ParseIsCurrent = true;
-        });
-        new FwDataProjectLoader().SavePrivate(cache);
-        Directory.CreateDirectory(_root);
-        var scenario = new Scenario(cache.ProjectId.Path, _root, text, otherWordformId);
-        Capture(scenario);
-        return scenario;
-    }
-
     // Apply's own check of the saved project, without a new Baseline: where a change can be uncertain.
     private static ChangeFitResult LiveFit(Scenario project)
     {
@@ -421,7 +675,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         return Assert.Single(check.Value!.Changes);
     }
 
-    private PendingChangesSnapshot Collect(Scenario project, int occurrenceIndex = 0,
+    private static PendingChangesSnapshot Collect(Scenario project, int occurrenceIndex = 0,
         bool includeOccurrence = true)
     {
         var initial = PendingChanges.Load(new PendingChangesRequest(project.Path, ProductVersion));
@@ -462,7 +716,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         Touch(path);
     }
 
-    private void SetParseCurrent(string path, Guid paragraphId, bool current)
+    private static void SetParseCurrent(string path, Guid paragraphId, bool current)
     {
         using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
@@ -471,7 +725,7 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         Touch(path);
     }
 
-    private void SplitFirstSegment(string path, Guid paragraphId)
+    private static void SplitFirstSegment(string path, Guid paragraphId)
     {
         using var cache = new FwDataProjectLoader().LoadScratchCopy(path);
         var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>().GetObject(paragraphId);
@@ -491,47 +745,6 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
         });
         new FwDataProjectLoader().SavePrivate(cache);
         Touch(path);
-    }
-
-    private Scenario CreateRepeatedWordProject()
-    {
-        using var cache = pristine.NewScratch();
-        var text = SeededProject.SeedText(cache, pristine.Seed);
-        var paragraph = cache.ServiceLocator.GetInstance<IStTxtParaRepository>()
-            .GetObject(text.FirstParagraphId);
-        Guid otherWordformId = Guid.Empty;
-        Guid otherAnalysisId = Guid.Empty;
-        NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
-        {
-            var otherWordform = cache.ServiceLocator.GetInstance<IWfiWordformFactory>()
-                .Create(TsStringUtils.MakeString("second-word", cache.DefaultVernWs));
-            otherWordformId = otherWordform.Guid;
-            var sourceAnalysis = cache.ServiceLocator.GetInstance<IWfiAnalysisRepository>()
-                .GetObject(text.ApprovedAnalysisId);
-            var otherAnalysis = cache.ServiceLocator.GetInstance<IWfiAnalysisFactory>().Create();
-            otherWordform.AnalysesOC.Add(otherAnalysis);
-            otherAnalysis.CategoryRA = sourceAnalysis.CategoryRA;
-            foreach (var sourceBundle in sourceAnalysis.MorphBundlesOS)
-            {
-                var bundle = cache.ServiceLocator.GetInstance<IWfiMorphBundleFactory>().Create();
-                otherAnalysis.MorphBundlesOS.Add(bundle);
-                bundle.MorphRA = sourceBundle.MorphRA;
-                bundle.MsaRA = sourceBundle.MsaRA;
-                if (sourceBundle.SenseRA is { } sense) bundle.SenseRA = sense;
-            }
-            otherAnalysisId = otherAnalysis.Guid;
-            while (paragraph.SegmentsOS[0].AnalysesRS.Count > 0)
-                paragraph.SegmentsOS[0].AnalysesRS.RemoveAt(0);
-            paragraph.SegmentsOS[0].AnalysesRS.Add(otherAnalysis);
-            paragraph.SegmentsOS[0].AnalysesRS.Add(otherAnalysis);
-            paragraph.Contents = TsStringUtils.MakeString("second-word second-word", cache.DefaultVernWs);
-            paragraph.ParseIsCurrent = true;
-        });
-        new FwDataProjectLoader().SavePrivate(cache);
-        Directory.CreateDirectory(_root);
-        var scenario = new Scenario(cache.ProjectId.Path, _root, text, otherWordformId, otherAnalysisId);
-        Capture(scenario);
-        return scenario;
     }
 
     private static void InsertRepeatedWordBeforeAnchor(string path, Guid paragraphId, Guid segmentId)
@@ -630,6 +843,6 @@ public sealed class PendingChangeOccurrenceTests(PristineProjectFixture pristine
             new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
     }
 
-    private sealed record Scenario(string Path, string Root, SeededText Text, Guid OtherWordformId,
+    internal sealed record Scenario(string Path, string Root, SeededText Text, Guid OtherWordformId,
         Guid OtherAnalysisId = default);
 }
