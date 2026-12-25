@@ -21,7 +21,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class InflectionAuthoringTests(InflectionAuthoringTests.SharedCache shared)
+public sealed class InflectionAuthoringTests(PristineProjectFixture pristine, InflectionAuthoringTests.SharedCache shared)
     : IClassFixture<InflectionAuthoringTests.SharedCache>
 {
     /// <summary>One initialized project cache reset in memory before each test to avoid per-test copies.</summary>
@@ -349,7 +349,9 @@ public sealed class InflectionAuthoringTests(InflectionAuthoringTests.SharedCach
     [Fact]
     public void FailureMidSubclassRollsBackItsWholeGraph()
     {
-        UseCache();
+        using var cache = pristine.NewScratch();
+        _cache = cache;
+        _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var parent = Created(ApplyDirect(AuthorInflectionClassComposer.Build(_cache, new(_category, "Parent", Ws))).Operations,
             PartOfSpeechInflectionClassesOperationKinds.Create);
         var operations = AuthorInflectionClassComposer.Build(_cache, new(_category, "Rollback child", Ws, "child", parent));
@@ -462,7 +464,9 @@ public sealed class InflectionAuthoringTests(InflectionAuthoringTests.SharedCach
     [Fact]
     public void FailureMidFeatureRollsBackEveryCreatedMember()
     {
-        UseCache();
+        using var cache = pristine.NewScratch();
+        _cache = cache;
+        _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var featureOps = AuthorInflectionFeatureComposer.Build(_cache, new("Rollback", Ws, [new("Value")]));
         var featureId = Created(featureOps, FsFeatureSystemFeaturesOperationKinds.Create);
         var featureProposal = Proposal(featureOps);
@@ -476,7 +480,9 @@ public sealed class InflectionAuthoringTests(InflectionAuthoringTests.SharedCach
     [Fact]
     public void FailureMidRegionRollsBackTheStemNameAndItsSpecifications()
     {
-        UseCache();
+        using var cache = pristine.NewScratch();
+        _cache = cache;
+        _category = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
         var (feature, value) = Feature();
         var nameOps = AuthorStemNameComposer.Build(_cache, new(_category, "Rollback stem", Ws, [[new(feature, value)]]));
         var stemId = Created(nameOps, PartOfSpeechStemNamesOperationKinds.Create);

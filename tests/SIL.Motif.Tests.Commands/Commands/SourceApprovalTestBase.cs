@@ -567,7 +567,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
             StoreFiles.Quiesce(storePath);
             if (File.Exists(storePath))
                 MotifDatabase.CheckpointHeldExclusively(storePath);
-            TryDeleteDirectory(stagingDir);
+            QuiesceDatabasesUnder(stagingDir);
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
             try
             {
                 Directory.CreateDirectory(stagingDir);
@@ -578,7 +580,9 @@ public abstract class SourceApprovalTestBase(PristineProjectFixture pristine, So
                     File.Copy(storePath, Path.Combine(stagingDir, "store.motif.db"), overwrite: true);
                 if (Directory.Exists(rootDir))
                     CopyDirectory(rootDir, Path.Combine(stagingDir, "root"));
-                TryDeleteDirectory(targetDir);
+                QuiesceDatabasesUnder(targetDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
                 Directory.Move(stagingDir, targetDir);
                 return targetDir;
             }

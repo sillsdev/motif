@@ -703,11 +703,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, So
     public void ApprovingChoosesTheAnalysisAndApprovesItsUnknownOpinionAndASecondApplyHasNothingLeft()
     {
         var world = World_();
-        using (var before = new FwDataProjectLoader().LoadCache(world.Path))
-        {
-            Assert.Equal(Opinions.noopinion, Opinion(before, world.LampA));
-            Assert.Empty(Approvals(before, world.Folder));
-        }
+        Assert.Equal(Opinions.noopinion, Opinion(world.Path, world.LampA));
 
         var staged = Stage(world, "MAT 1:1#2", world.LampA);
 
@@ -715,6 +711,7 @@ public sealed class SourceApprovalPart4Tests(PristineProjectFixture pristine, So
         Assert.Contains(staged.Operations, operation => operation.Kind == "analysis/wfiAnalysis/addRefEvaluations");
         Assert.Contains(staged.Operations, operation => operation.Kind == ScriptureApprovalOperationKinds.Approve);
         Assert.NotEmpty(Pending(world.Path).Changes);
+        Assert.Empty(Approvals(world));
 
         Applied(world.Path);
 
