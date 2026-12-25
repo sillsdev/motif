@@ -26,6 +26,9 @@ internal static class CliPositionalArity
     /// </summary>
     internal static string? StrayMessage(string verb, IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals)
     {
+        // Retired query subwords carry a target so TryBuildQuery can explain where they moved.
+        if (verb == "query" && positionals.FirstOrDefault() is "saved" or "evidence")
+            return null;
         for (var take = positionals.Count; take >= 0; take--)
         {
             var commandName = CliCommandNames.Resolve(verb, flags, take == positionals.Count ? positionals : positionals.Take(take).ToList());

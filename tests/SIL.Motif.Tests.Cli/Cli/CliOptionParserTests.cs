@@ -739,4 +739,90 @@ public sealed class CliOptionParserTests : IDisposable
         var run = CliInProcess.Run(_root, null, true, "proposals", "--project", "p.fwdata", "--json");
         Assert.DoesNotContain("proposal.unknown-status", run.Error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EveryStaticCatalogCliCommandDeclaresTypedSyntax()
+    {
+        var composerVerbs = ComposerCatalog.Descriptors
+            .Select(descriptor => descriptor.Verb)
+            .ToHashSet(StringComparer.Ordinal);
+        var missing = CommandCatalog.CliCommands
+            .Where(command => !composerVerbs.Contains(command.Name) && command.Cli?.Syntax is null)
+            .Select(command => command.Name)
+            .ToArray();
+        Assert.Empty(missing);
+    }
+
+    [Fact]
+    public void Slice8CommandsPreserveRepeatableOptionsExplicitBoolsAndUsageMessages()
+    {
+        var queryForms = CliOptionParser.Parse(CommandCatalog.Find("query forms")!.Cli!.Syntax!,
+            ["forms", "--project", "p.fwdata", "--where", "kind=alternate", "--where", "change=d>r", "--force", "false"],
+            commandWordCount: 1, enforceRequired: false, enforceGroups: false);
+        Assert.True(queryForms.Ok, queryForms.Error);
+        Assert.Equal(["kind=alternate", "change=d>r"], queryForms.GetValues("where"));
+        Assert.False(queryForms.GetFlag("force"));
+
+        var querySubject = CliOptionParser.Parse(CommandCatalog.Find("query subject")!.Cli!.Syntax!,
+            ["words", "--twin", "a", "--twin", "b", "--force", "false"],
+            enforceRequired: false, enforceGroups: false);
+        Assert.True(querySubject.Ok, querySubject.Error);
+        Assert.Equal(["a", "b"], querySubject.GetValues("twin"));
+        Assert.False(querySubject.GetFlag("force"));
+        Assert.False(querySubject.TryGetValue("where", out var unsetWhere));
+        Assert.Null(unsetWhere);
+
+        var explainParsed = CliOptionParser.Parse(CommandCatalog.Find("explain")!.Cli!.Syntax!,
+            ["--word", "cafe\u0301", "--expect", "caf\u00e9", "--expect", "c", "--with", "a", "--with", "b", "--force", "false"],
+            enforceGroups: false);
+        Assert.True(explainParsed.Ok, explainParsed.Error);
+        Assert.Equal(["cafe\u0301", "c"], explainParsed.GetValues("expect"));
+        Assert.Equal(["a", "b"], explainParsed.GetValues("with"));
+        Assert.Equal("cafe\u0301", explainParsed.GetValue("word"));
+        Assert.False(explainParsed.GetFlag("force"));
+
+        var parsimonyParsed = CliOptionParser.Parse(CommandCatalog.Find("parsimony --wait")!.Cli!.Syntax!,
+            ["--project", "p.fwdata", "--wait", "--assessment", "c1", "--assessment", "c2", "--out", "o.json", "--force", "false"],
+            enforceGroups: false);
+        Assert.True(parsimonyParsed.Ok, parsimonyParsed.Error);
+        Assert.Equal(["c1", "c2"], parsimonyParsed.GetValues("assessment"));
+        Assert.False(parsimonyParsed.GetFlag("force"));
+
+        var showParsed = CliOptionParser.Parse(CommandCatalog.Find("show")!.Cli!.Syntax!,
+            ["--project", "p.fwdata", "P1", "--out", "o.json", "--force", "false"],
+            enforceGroups: false);
+        Assert.True(showParsed.Ok, showParsed.Error);
+        Assert.False(showParsed.GetFlag("force"));
+
+        var transduceExample = CliOptionParser.Parse(CommandCatalog.Find("forms transduce")!.Cli!.Syntax!,
+            ["transduce", "--print-example", "tamil-words"],
+            commandWordCount: 1, enforceGroups: false);
+        Assert.True(transduceExample.Ok, transduceExample.Error);
+        Assert.Equal("tamil-words", transduceExample.GetValue("print-example"));
+
+        var parsimonyOutMissing = CliInProcess.Run(_root, null, true,
+            "parsimony", "--project", "p.fwdata", "--wait", "--out", "--json");
+        Assert.NotEqual(0, parsimonyOutMissing.ExitCode);
+        Assert.Contains("--out needs a file path.", parsimonyOutMissing.Error, StringComparison.Ordinal);
+
+        var parsimonyOutNoWait = CliInProcess.Run(_root, null, true,
+            "parsimony", "--project", "p.fwdata", "--out", "out.json", "--json");
+        Assert.NotEqual(0, parsimonyOutNoWait.ExitCode);
+        Assert.Contains("--out writes a finished Report", parsimonyOutNoWait.Error, StringComparison.Ordinal);
+
+        var parsimonyGroupScope = CliInProcess.Run(_root, null, true,
+            "parsimony", "--project", "p.fwdata", "--group", "all", "--evidence-scope", "default-selection", "--json");
+        Assert.NotEqual(0, parsimonyGroupScope.ExitCode);
+        Assert.Contains("--evidence-scope is not used with --group", parsimonyGroupScope.Error, StringComparison.Ordinal);
+
+        var showOutMissing = CliInProcess.Run(_root, null, true,
+            "show", "--project", "p.fwdata", "P1", "--out", "--json");
+        Assert.NotEqual(0, showOutMissing.ExitCode);
+        Assert.Contains("--out needs a file path.", showOutMissing.Error, StringComparison.Ordinal);
+
+        var guideCheckFormat = CliInProcess.Run(_root, null, true,
+            "guide", "check", "--project", "p.fwdata", "--format", "fw-md");
+        Assert.NotEqual(0, guideCheckFormat.ExitCode);
+        Assert.Contains("Use --format fw-md with guide show", guideCheckFormat.Error, StringComparison.Ordinal);
+    }
 }

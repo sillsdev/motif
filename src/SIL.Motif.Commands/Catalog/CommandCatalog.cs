@@ -124,20 +124,92 @@ public static class CommandCatalog
 
     private static CommandDescriptor[] HandWritten() => new[]
     {
-        new CommandDescriptor("query forms", typeof(FormsQueryRequest), typeof(FormsQueryResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "query", new[] { "query forms (--project <fwdata> | --at file:<fwdata> [--vs file:<fwdata>]) [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit <n>] [--at baseline|<proposalId>|trial:<jobId>|file:<fwdata>|retire:<ids> [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--sort [vs.]<column>[:desc]]] [--cursor <cursor>] [--out <file> [--force]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--cursor <cursor>] [--out <file> [--force]] [--json] OR motif query --schema [--json]" }) },
-        new CommandDescriptor("query subject", typeof(SubjectQueryRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "query", new[]
+        new CommandDescriptor("query forms", typeof(FormsQueryRequest), typeof(FormsQueryResponse), CommandSurface.Released, AgentClass.Read)
         {
-            "query <subject> (--project <fwdata> | --at file:<fwdata>) [--at baseline|<proposalId>|file:<fwdata>] [--where <expression>] " +
-            "[--select <columns>[,+preset]] [--group <columns>] [--having <expression>] [--examples <n>] [--fold-case] [--sort <column>[:desc]] " +
-            "[--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
-            "query <subject> --project <fwdata> --batch <file|-> [--at baseline|<proposalId>|file:<fwdata>]",
-            "<subject> is " + ReadSubjects.NameList() + "; --schema lists a subject's columns and presets.",
-            "query affected --project <fwdata> --at <proposalId> [--scope auto|affected|all] [--budget-ms <ms>] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
-            "query guide --project <fwdata> --at <proposalId> --affected [--vs baseline] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
-            "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>] [--out <dir> --format manifests[:keep-case]]",
-            "query words --in corpus:<paths>|file:<words>|texts|examples [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--expect-loss <file>] [--expect-changed <file>] [--expect-gold-doubled <file>] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--max-words <n|all>] [--pair suffix|prefix [--x <regex>] [--with <x1,x2>] [--max-x <1-12>] [--segments <file>] [--split-hyphens] [--examples <n>]] [--fold-case] [--no-wait] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
-            "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
-        }) },
+            Cli = new CliCommandMetadata("Project", "query", new[] { "query forms (--project <fwdata> | --at file:<fwdata> [--vs file:<fwdata>]) [--where <selector>] [--group <columns>] [--min-count <n>] [--distinct <column>] [--fold <set>] [--examples <n>] [--ids] [--raw-letters] [--segment-test engine|identity] [--limit <n>] [--at baseline|<proposalId>|trial:<jobId>|file:<fwdata>|retire:<ids> [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>] [--sort [vs.]<column>[:desc]]] [--cursor <cursor>] [--out <file> [--force]] [--json] OR motif query --project <fwdata> --query-json <file|-> [--cursor <cursor>] [--out <file> [--force]] [--json] OR motif query --schema [--json]" })
+            {
+                Syntax = new CliCommandSyntax("query forms",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>"),
+                    CliCommandSyntax.Opt("at", "baseline|<proposalId>|trial:<jobId>|file:<fwdata>|retire:<ids>"),
+                    CliCommandSyntax.Opt("vs", "baseline|<proposalId>|trial:<jobId>|file:<fwdata>"),
+                    CliCommandSyntax.Repeatable("where", "<selector>"),
+                    CliCommandSyntax.Opt("group", "<columns>"),
+                    CliCommandSyntax.Opt("min-count", "<n>"),
+                    CliCommandSyntax.Opt("distinct", "<column>"),
+                    CliCommandSyntax.Opt("fold", "<set>"),
+                    CliCommandSyntax.Opt("examples", "<n>"),
+                    CliCommandSyntax.Flag("ids"),
+                    CliCommandSyntax.Flag("raw-letters"),
+                    CliCommandSyntax.Opt("segment-test", "engine|identity"),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Opt("sort", "[vs.]<column>[:desc]"),
+                    CliCommandSyntax.Opt("cursor", "<cursor>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                    CliCommandSyntax.Opt("query-json", "<file|->"),
+                    CliCommandSyntax.Flag("schema"),
+                ]),
+            },
+        },
+        new CommandDescriptor("query subject", typeof(SubjectQueryRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Project", "query", new[]
+            {
+                "query <subject> (--project <fwdata> | --at file:<fwdata>) [--at baseline|<proposalId>|file:<fwdata>] [--where <expression>] " +
+                "[--select <columns>[,+preset]] [--group <columns>] [--having <expression>] [--examples <n>] [--fold-case] [--sort <column>[:desc]] " +
+                "[--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
+                "query <subject> --project <fwdata> --batch <file|-> [--at baseline|<proposalId>|file:<fwdata>]",
+                "<subject> is " + ReadSubjects.NameList() + "; --schema lists a subject's columns and presets.",
+                "query affected --project <fwdata> --at <proposalId> [--scope auto|affected|all] [--budget-ms <ms>] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
+                "query guide --project <fwdata> --at <proposalId> --affected [--vs baseline] [--where <expression>] [--select <columns>] [--limit <1-200>] [--cursor <c>] [--out <file> [--format tsv|jsonl|words] [--force]] [--json]",
+                "query <subject> --project <fwdata> --in trial:<jobId> --at trial:<jobId> --vs baseline [--where <expression>] [--group <columns>] [--out <dir> --format manifests[:keep-case]]",
+                "query words --in corpus:<paths>|file:<words>|texts|examples [--project <fwdata>] [--at baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>] [--vs baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>] [--signature allomorphs|morphs] [--expect-loss <file>] [--expect-changed <file>] [--expect-gold-doubled <file>] [--where <expression>] [--group <columns>] [--twin <template>] [--sample <n>[:<seed>]] [--max-words <n|all>] [--pair suffix|prefix [--x <regex>] [--with <x1,x2>] [--max-x <1-12>] [--segments <file>] [--split-hyphens] [--examples <n>]] [--fold-case] [--no-wait] [--out <file> --format tsv|jsonl|words|export [--force]] [--json]",
+                "A batch file holds one JSON object per line, keyed by the flag names (\"where\", \"select\", \"group\", \"limit\"...); the state is opened once and each line answers as one JSON line.",
+            })
+            {
+                Syntax = new CliCommandSyntax("query",
+                [
+                    CliCommandSyntax.Pos("<subject>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>"),
+                    CliCommandSyntax.Opt("at", "baseline|<proposalId>|draft:<name>|trial:<jobId>|file:<fwdata>|retire:<ids>"),
+                    CliCommandSyntax.Opt("vs", "baseline|<proposalId>|trial:<jobId>|file:<fwdata>|approved:<file.jsonl>|export:<file>"),
+                    CliCommandSyntax.Opt("in", "corpus:<paths>|file:<words>|texts|examples|trial:<jobId>"),
+                    CliCommandSyntax.Opt("where", "<expression>"),
+                    CliCommandSyntax.Opt("select", "<columns>[,+preset]"),
+                    CliCommandSyntax.Opt("group", "<columns>"),
+                    CliCommandSyntax.Opt("having", "<expression>"),
+                    CliCommandSyntax.Opt("examples", "<n>"),
+                    CliCommandSyntax.Flag("fold-case"),
+                    CliCommandSyntax.Opt("sort", "<column>[:desc]"),
+                    CliCommandSyntax.Opt("limit", "<1-200>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("out", "<file>"),
+                    CliCommandSyntax.Opt("format", "tsv|jsonl|words|export|manifests[:keep-case]"),
+                    CliCommandSyntax.Flag("force", acceptsExplicitBool: true),
+                    CliCommandSyntax.Opt("batch", "<file|->"),
+                    CliCommandSyntax.Opt("scope", "auto|affected|all"),
+                    CliCommandSyntax.Opt("budget-ms", "<ms>"),
+                    CliCommandSyntax.Flag("affected"),
+                    CliCommandSyntax.Opt("signature", "allomorphs|morphs"),
+                    CliCommandSyntax.Opt("expect-loss", "<file>"),
+                    CliCommandSyntax.Opt("expect-changed", "<file>"),
+                    CliCommandSyntax.Opt("expect-gold-doubled", "<file>"),
+                    CliCommandSyntax.Repeatable("twin", "<template>"),
+                    CliCommandSyntax.Opt("sample", "<n>[:<seed>]"),
+                    CliCommandSyntax.Opt("max-words", "<n|all>"),
+                    CliCommandSyntax.Opt("pair", "suffix|prefix"),
+                    CliCommandSyntax.Opt("x", "<regex>"),
+                    CliCommandSyntax.Opt("with", "<x1,x2>"),
+                    CliCommandSyntax.Opt("max-x", "<1-12>"),
+                    CliCommandSyntax.Opt("segments", "<file>"),
+                    CliCommandSyntax.Flag("split-hyphens"),
+                    CliCommandSyntax.Flag("no-wait"),
+                    CliCommandSyntax.Flag("schema"),
+                ]),
+            },
+        },
         // ProposalCommands
         new CommandDescriptor("open", typeof(OpenRequest), typeof(ProjectSummaryProjection), CommandSurface.Released, AgentClass.Draft)
         {
@@ -177,13 +249,49 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("request", "<requestId>"),
                 ])),
         },
-        new CommandDescriptor("import", typeof(RecordImportRequest), typeof(RecordImportResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "import", new[]
+        new CommandDescriptor("import", typeof(RecordImportRequest), typeof(RecordImportResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = new CliCommandMetadata("Commands", "import", new[]
             {
                 "import --project <fwdata> --file <path> [--draft <name> [--strict]] [--cursor <c>] [--limit <n>] [--json]",
                 "import --project <fwdata> --dir <folder> [--draft <name> [--strict]] [--rows [--cursor <c>] [--limit <n>] [--refused-only]] " +
                 "[--report <file.jsonl>] [--source <text>] [--revision <text>] [--licence <text>] [--json]",
-            }) },
-        new CommandDescriptor("import lexicon-document", typeof(LexiconDocumentImportRequest), typeof(LexiconDocumentImportResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Commands", "import lexicon-document", new[] { "import lexicon-document --project <fwdata> --file <path> [--draft <name>] [--cursor <c>] [--limit <n>] [--json]" }) },
+            })
+            {
+                Syntax = new CliCommandSyntax("import",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.OneOf(required: true,
+                        new CliOptionSpec("file", CliOptionKind.Value, Placeholder: "<path>"),
+                        new CliOptionSpec("dir", CliOptionKind.Value, Placeholder: "<folder>")),
+                    CliCommandSyntax.Opt("draft", "<name>"),
+                    CliCommandSyntax.Flag("strict"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Flag("rows"),
+                    CliCommandSyntax.Flag("refused-only"),
+                    CliCommandSyntax.Opt("report", "<file.jsonl>"),
+                    CliCommandSyntax.Opt("source", "<text>"),
+                    CliCommandSyntax.Opt("revision", "<text>"),
+                    CliCommandSyntax.Opt("licence", "<text>"),
+                ]),
+            },
+        },
+        new CommandDescriptor("import lexicon-document", typeof(LexiconDocumentImportRequest), typeof(LexiconDocumentImportResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = new CliCommandMetadata("Commands", "import lexicon-document", new[] { "import lexicon-document --project <fwdata> --file <path> [--draft <name>] [--cursor <c>] [--limit <n>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("import lexicon-document",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("file", "<path>", required: true),
+                    CliCommandSyntax.Opt("draft", "<name>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Opt("guide", "<section-id>[,<section-id>...]"),
+                ]),
+            },
+        },
         new CommandDescriptor("record export", typeof(RecordExportRequest), typeof(RecordExportResponse), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Commands", "record export", new CliCommandSyntax(
@@ -393,8 +501,46 @@ public static class CommandCatalog
                     CliCommandSyntax.Pos("<supersededByProposalId>", required: true),
                 ])),
         },
-        new CommandDescriptor("show", typeof(ShowProposalRequest), typeof(ProposalDetailProjection), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Commands", "show", new[] { "show --project <fwdata> <proposalId|draftName> [--current | --records [--sort path|kind|batch-edges] [--refused]] [--limit <1-200>] [--cursor <c>] [--json]", "show --project <fwdata> <proposalId|draftName> [--current] --out <file> [--force] [--json]", "show --project <fwdata> <proposalId|draftName> --select intents [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("check", typeof(CheckRequest), typeof(CheckResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, ExposeAsAgentTool = false, Cli = new CliCommandMetadata("Commands", "check", new[] { "check <draft|proposalId> --project <fwdata> (--words <word,word> | --words-file <path>) [--never <word,word> | --never-file <path>] [--json]" }) },
+        new CommandDescriptor("show", typeof(ShowProposalRequest), typeof(ProposalDetailProjection), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Commands", "show", new[] { "show --project <fwdata> <proposalId|draftName> [--current | --records [--sort path|kind|batch-edges] [--refused]] [--limit <1-200>] [--cursor <c>] [--json]", "show --project <fwdata> <proposalId|draftName> [--current] --out <file> [--force] [--json]", "show --project <fwdata> <proposalId|draftName> --select intents [--out <file> [--force]] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("show",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<proposalId|draftName>", required: true),
+                    CliCommandSyntax.Flag("current"),
+                    CliCommandSyntax.Flag("records"),
+                    CliCommandSyntax.Opt("sort", "path|kind|batch-edges"),
+                    CliCommandSyntax.Flag("refused"),
+                    CliCommandSyntax.Opt("limit", "<1-200>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("select", "intents"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                ]),
+            },
+        },
+        new CommandDescriptor("check", typeof(CheckRequest), typeof(CheckResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            ExposeAsAgentTool = false,
+            Cli = new CliCommandMetadata("Commands", "check", new[] { "check <draft|proposalId> --project <fwdata> (--words <word,word> | --words-file <path>) [--never <word,word> | --never-file <path>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("check",
+                [
+                    CliCommandSyntax.Pos("<draft|proposalId>", required: true),
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.OneOf(required: true,
+                        new CliOptionSpec("words", CliOptionKind.Value, Placeholder: "<word,word>"),
+                        new CliOptionSpec("words-file", CliOptionKind.Value, Placeholder: "<path>")),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("never", CliOptionKind.Value, Placeholder: "<word,word>"),
+                        new CliOptionSpec("never-file", CliOptionKind.Value, Placeholder: "<path>")),
+                ]),
+            },
+        },
         new CommandDescriptor("log", typeof(LogRequest), typeof(AppliedLogProjection), CommandSurface.Developer, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Commands", "log", new CliCommandSyntax(
@@ -488,22 +634,129 @@ public static class CommandCatalog
                 Syntax = new CliCommandSyntax("report", [CliCommandSyntax.Flag("list-kinds", required: true)]),
             },
         },
-        new CommandDescriptor("parsimony", typeof(EnqueueParsimonyReportRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
-                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--json]" }) },
-        new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> [--measure <measure-id>] --wait " +
+        new CommandDescriptor("parsimony", typeof(EnqueueParsimonyReportRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> [--measure <measure-id>|all] [--group grammar|text|all] " +
+                "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("measure", "<measure-id>|all"),
+                    CliCommandSyntax.Opt("group", "grammar|text|all"),
+                    CliCommandSyntax.Opt("evidence-scope", "default-selection|project-approved"),
+                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
+                ]),
+            },
+        },
+        new CommandDescriptor("parsimony --wait", typeof(WaitForParsimonyReportRequest), typeof(ParsimonyReportResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> [--measure <measure-id>] --wait " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --measure all --wait " +
+                "[--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("measure", "<measure-id>"),
+                    CliCommandSyntax.Flag("wait", required: true),
+                    CliCommandSyntax.Opt("evidence-scope", "default-selection|project-approved"),
+                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
+                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                ]),
+            },
+        },
+        new CommandDescriptor("parsimony --measure all --wait", typeof(WaitForParsimonyReportSetRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --measure all --wait " +
                 "[--evidence-scope default-selection|project-approved] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--trend <tsv>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.RuleAttemptSummary), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" }) },
-        new CommandDescriptor("parsimony --group", typeof(EnqueueParsimonyGroupRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --group grammar|text|all [--measure <measure-id>] " +
-                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" }) },
-        new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
-                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" }) },
-        new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +
+                "[--wait-timeout-ms <ms>] [--trend <tsv>] [--out <file> [--force]] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("measure", "all", required: true),
+                    CliCommandSyntax.Flag("wait", required: true),
+                    CliCommandSyntax.Opt("evidence-scope", "default-selection|project-approved"),
+                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
+                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
+                    CliCommandSyntax.Opt("trend", "<tsv>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                ]),
+            },
+        },
+        new CommandDescriptor("parsimony --rule-attempts", typeof(CheckRuleAttemptsRequest), typeof(SIL.Motif.Contract.Review.RuleAttemptSummary), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --rule-attempts --plan <intents.json> [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Flag("rule-attempts", required: true),
+                    CliCommandSyntax.Opt("plan", "<intents.json>", required: true),
+                ]),
+            },
+        },
+        new CommandDescriptor("parsimony --group", typeof(EnqueueParsimonyGroupRequest), typeof(ParsimonyReportSetResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --group grammar|text|all [--measure <measure-id>] " +
+                "[--assessment <Coverage-id> ...] [--wait-timeout-ms <ms>] [--out <file> [--force]] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("group", "grammar|text|all", required: true),
+                    CliCommandSyntax.Opt("measure", "<measure-id>"),
+                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
+                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                ]),
+            },
+        },
+        new CommandDescriptor("parsimony --dry-run", typeof(EnqueueParsimonyCandidateRequest), typeof(JobEnqueuedResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> [--measure <measure-id>] " +
+                "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("dry-run", "<job-id>", required: true),
+                    CliCommandSyntax.Opt("measure", "<measure-id>"),
+                    CliCommandSyntax.Opt("evidence-scope", "project-approved|default-selection"),
+                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
+                ]),
+            },
+        },
+        new CommandDescriptor("parsimony --dry-run --wait", typeof(WaitForParsimonyCandidateRequest), typeof(ParsimonyCandidateEvidenceResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            Cli = new CliCommandMetadata("Reports", "parsimony", new[] { "parsimony --project <fwdata> --dry-run <job-id> --wait [--measure <measure-id>] " +
                 "[--evidence-scope project-approved|default-selection] [--assessment <Coverage-id> ...] " +
-                "[--wait-timeout-ms <ms>] [--json]" }) },
+                "[--wait-timeout-ms <ms>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("parsimony",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("dry-run", "<job-id>", required: true),
+                    CliCommandSyntax.Flag("wait", required: true),
+                    CliCommandSyntax.Opt("measure", "<measure-id>"),
+                    CliCommandSyntax.Opt("evidence-scope", "project-approved|default-selection"),
+                    CliCommandSyntax.Repeatable("assessment", "<Coverage-id>"),
+                    CliCommandSyntax.Opt("wait-timeout-ms", "<ms>"),
+                ]),
+            },
+        },
         new CommandDescriptor("parsimony status", typeof(ReadProposalParsimonyStatusRequest), typeof(ProposalParsimonyStatus), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Reports", "parsimony", new CliCommandSyntax(
@@ -635,7 +888,9 @@ public static class CommandCatalog
         },
 
         // AssessCommand
-        new CommandDescriptor("assess", typeof(AssessRequest), typeof(AssessCommandResponse), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Assess", "assess", new[]
+        new CommandDescriptor("assess", typeof(AssessRequest), typeof(AssessCommandResponse), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            Cli = new CliCommandMetadata("Assess", "assess", new[]
             {
                 "assess <project> [--texts <guid,guid>] [--all-wordforms] [--words <file>] " +
                 "[--retry-failed] [--retry-work-over <parser-work>] [--retry-source-assessment <id>] " +
@@ -645,7 +900,31 @@ public static class CommandCatalog
                 "--all-wordforms measures the project's wordform inventory, every wordform with a vernacular spelling, whether or not a Text uses it. A Trial measures its Affected Set plus a canary, or every word of the Texts and the corpus (with --scope all, or when finding the set would not pay), so its count can differ from the inventory. Both report their population (name, count, source); a long inventory run is bounded by --max-seconds.",
                 "--collect names the collectors for this run and wins over the project's .motif.toml collect, which wins over the built-in default; Coverage is always collected.",
                 "Reaching the parser work limit is a stop at the work limit, the same on every computer. --time-limit-ms is the per-word limit (per-word-limit-ms in .motif.toml, perWordLimitMs in stored selections), only a safety net, in milliseconds on this computer; --max-seconds is the whole run's time budget.",
-            }) },
+            })
+            {
+                Syntax = new CliCommandSyntax("assess",
+                [
+                    CliCommandSyntax.Pos("<project>", required: true),
+                    CliCommandSyntax.Opt("texts", "<guid,guid>"),
+                    CliCommandSyntax.Flag("all-wordforms"),
+                    CliCommandSyntax.Opt("words", "<file>"),
+                    CliCommandSyntax.Flag("retry-failed"),
+                    CliCommandSyntax.Opt("retry-work-over", "<parser-work>"),
+                    CliCommandSyntax.Opt("retry-source-assessment", "<id>"),
+                    CliCommandSyntax.Opt("replaces", "<assessment-id>"),
+                    CliCommandSyntax.Opt("collect", "<name>[,<name>...]"),
+                    CliCommandSyntax.Opt("time-limit-ms", "<ms>"),
+                    CliCommandSyntax.Opt("parser-work-limit", "<work|unbounded>"),
+                    CliCommandSyntax.Opt("max-words", "<n|all>"),
+                    CliCommandSyntax.Opt("max-seconds", "<seconds>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("summary", CliOptionKind.Flag),
+                        new CliOptionSpec("cursor", CliOptionKind.Value, Placeholder: "<c>"),
+                        new CliOptionSpec("limit", CliOptionKind.Value, Placeholder: "<n>")),
+                    CliCommandSyntax.Flag("no-background"),
+                ]),
+            },
+        },
 
         // Saved default Selection
         new CommandDescriptor("project create", typeof(ProjectCreateRequest),
@@ -878,8 +1157,19 @@ public static class CommandCatalog
                 ])),
         },
         new CommandDescriptor("phonology-examples list", typeof(ListPhonologyExamplesRequest),
-            typeof(PhonologyExamplesListResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "phonology-examples", new[] { "phonology-examples list --project <fwdata> [--limit <1-100>] " +
-                "[--cursor <c>] [--limit <rows>] [--json]" }) },
+            typeof(PhonologyExamplesListResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Project", "phonology-examples", new[] { "phonology-examples list --project <fwdata> [--limit <1-100>] " +
+                "[--cursor <c>] [--limit <rows>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("phonology-examples list",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Opt("limit", "<1-100>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                ]),
+            },
+        },
         new CommandDescriptor("phonology-examples show", typeof(ShowPhonologyExamplesRequest),
             typeof(PhonologyExamplesPageResponse), CommandSurface.Released, AgentClass.Read)
         {
@@ -907,10 +1197,24 @@ public static class CommandCatalog
                 ])),
         },
         new CommandDescriptor("phonology-examples results", typeof(PhonologyResultsRequest),
-            typeof(PhonologyResultsResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "phonology-examples", new[] { "phonology-examples results --project <fwdata> <assessmentId> [--limit <1-100>] " +
+            typeof(PhonologyResultsResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Project", "phonology-examples", new[] { "phonology-examples results --project <fwdata> <assessmentId> [--limit <1-100>] " +
                 "[--cursor <c>] [--json]",
                 "phonology-examples results --project <fwdata> <assessmentId> --example <exampleId> " +
-                "[--out <path.json>] [--json]" }) },
+                "[--out <path.json>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("phonology-examples results",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<assessmentId>", required: true),
+                    CliCommandSyntax.Opt("limit", "<1-100>"),
+                    CliCommandSyntax.Opt("cursor", "<c>"),
+                    CliCommandSyntax.Opt("example", "<exampleId>"),
+                    CliCommandSyntax.Opt("out", "<path.json>"),
+                ]),
+            },
+        },
 
         new CommandDescriptor("writing-systems", typeof(WritingSystemsRequest),
             typeof(WritingSystemsResponse), CommandSurface.Released, AgentClass.Read)
@@ -933,9 +1237,51 @@ public static class CommandCatalog
                         new CliOptionSpec("force", CliOptionKind.Flag)),
                 ])),
         },
-        new CommandDescriptor("guide show", typeof(GdrShowRequest), typeof(GdrShowResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "guide", new[] { "guide show --project <fwdata> <section-id> [--as-of <draft-or-proposal>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json | --format fw-md]" }) },
-        new CommandDescriptor("guide check", typeof(GdrCheckRequest), typeof(GdrCheckResponse), CommandSurface.Released, AgentClass.Read) { Cli = new CliCommandMetadata("Project", "guide", new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]",
-                "guide check --project <fwdata> --wording [--file <markdown file>] [--allow <term,...>] [--json]" }) },
+        new CommandDescriptor("guide show", typeof(GdrShowRequest), typeof(GdrShowResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Project", "guide", new[] { "guide show --project <fwdata> <section-id> [--as-of <draft-or-proposal>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]] [--json | --format fw-md]" })
+            {
+                Syntax = new CliCommandSyntax("guide show",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<section-id>", required: true),
+                    CliCommandSyntax.Opt("as-of", "<draft-or-proposal>"),
+                    CliCommandSyntax.Opt("limit", "<n>"),
+                    CliCommandSyntax.Opt("cursor", "<cursor>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                    CliCommandSyntax.Opt("format", "fw-md"),
+                ]),
+            },
+        },
+        new CommandDescriptor("guide check", typeof(GdrCheckRequest), typeof(GdrCheckResponse), CommandSurface.Released, AgentClass.Read)
+        {
+            Cli = new CliCommandMetadata("Project", "guide", new[] { "guide check --project <fwdata> [--no-run | --build] [--claims [--approved <file.jsonl>] [--at <baseline|proposal-id>] [--limit <n>] [--cursor <cursor>] [--out <file> [--force]]] [--timeout <seconds>] [--json]",
+                "guide check --project <fwdata> --wording [--file <markdown file>] [--allow <term,...>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("guide check",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("no-run", CliOptionKind.Flag),
+                        new CliOptionSpec("build", CliOptionKind.Flag)),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("claims", CliOptionKind.Flag),
+                        new CliOptionSpec("approved", CliOptionKind.Value, Placeholder: "<file.jsonl>"),
+                        new CliOptionSpec("at", CliOptionKind.Value, Placeholder: "<baseline|proposal-id>"),
+                        new CliOptionSpec("limit", CliOptionKind.Value, Placeholder: "<n>"),
+                        new CliOptionSpec("cursor", CliOptionKind.Value, Placeholder: "<cursor>"),
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                    CliCommandSyntax.Opt("timeout", "<seconds>"),
+                    CliCommandSyntax.Flag("wording"),
+                    CliCommandSyntax.Opt("file", "<markdown file>"),
+                    CliCommandSyntax.Opt("allow", "<term,...>"),
+                    CliCommandSyntax.Opt("format", "fw-md"),
+                ]),
+            },
+        },
         new CommandDescriptor("guide edit", typeof(GdrEditRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "guide", new CliCommandSyntax(
@@ -1076,8 +1422,24 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("draft", "<name>"),
                 ])),
         },
-        new CommandDescriptor("guide decide", typeof(GdrDecideRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "guide", new[] { "guide decide --project <fwdata> <section-id> --choosing <A> --over <B> --because <reason> [--dry-run] [--draft <name>] [--json]",
-                "guide decide --project <fwdata> --from <file.jsonl|-> [--dry-run] [--draft <name>] [--json]" }) },
+        new CommandDescriptor("guide decide", typeof(GdrDecideRequest), typeof(GdrEditResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = new CliCommandMetadata("Project", "guide", new[] { "guide decide --project <fwdata> <section-id> --choosing <A> --over <B> --because <reason> [--dry-run] [--draft <name>] [--json]",
+                "guide decide --project <fwdata> --from <file.jsonl|-> [--dry-run] [--draft <name>] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("guide decide",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<section-id>", required: false),
+                    CliCommandSyntax.Opt("choosing", "<A>"),
+                    CliCommandSyntax.Opt("over", "<B>"),
+                    CliCommandSyntax.Opt("because", "<reason>"),
+                    CliCommandSyntax.Opt("from", "<file.jsonl|->"),
+                    CliCommandSyntax.Flag("dry-run"),
+                    CliCommandSyntax.Opt("draft", "<name>"),
+                ]),
+            },
+        },
 
         // SourceQuery: Motif Sources from the current Baseline and the local file, behind the developer gate
         new CommandDescriptor("source list", typeof(SourceListRequest), typeof(SourceListResponse), CommandSurface.Released, AgentClass.Read)
@@ -1147,12 +1509,66 @@ public static class CommandCatalog
                 "source clear-folder",
                 [CliCommandSyntax.Opt("project", "<fwdata>", required: true), CliCommandSyntax.Pos("<id>", required: true)])),
         },
-        new CommandDescriptor("source add", typeof(SourceAddRequest), typeof(SourceStageResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Project", "source", new[]
+        new CommandDescriptor("source add", typeof(SourceAddRequest), typeof(SourceStageResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = new CliCommandMetadata("Project", "source", new[]
             {
                 "source add --project <fwdata> <id> --name <text> --versification <name> --context <ranges> [--kind paratext] [--folder <path>] [--apply [--message <text>] [--note] [--effects]] [--json]",
                 "source add --project <fwdata> <id> --name <text> --kind corpus|word-list|non-word --path <folder|file> [--origin <text>] [--licence <text>] [--filter <text>] [--bundle <bundle.json>] [--uri <url>] [--tokeniser <name> --tokeniser-version <v>] [--tokeniser-notes <text>] [--may-derive true|false] [--may-redistribute true|false] [--may-use-commercially true|false] [--requires-attribution true|false] [--licence-basis <text>] [--apply [--message <text>] [--note] [--effects]] [--json]",
-            }) },
-        new CommandDescriptor("source approve", typeof(SourceApproveRequest), typeof(SourceApprovalStageResponse), CommandSurface.Developer, AgentClass.HumanOnly) { Cli = new CliCommandMetadata("Project", "source", new[] { "source approve --project <fwdata> <id> <anchor> (--analysis <id> | --wordform <id> --reading <json>) [--bulk] [--apply [--message <text>] [--note] [--effects]] [--json]" }) },
+            })
+            {
+                Syntax = new CliCommandSyntax("source add",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<id>", required: true),
+                    CliCommandSyntax.Opt("name", "<text>", required: true),
+                    CliCommandSyntax.Opt("versification", "<name>"),
+                    CliCommandSyntax.Opt("context", "<ranges>"),
+                    CliCommandSyntax.Opt("kind", "paratext|corpus|word-list|non-word"),
+                    CliCommandSyntax.Opt("folder", "<path>"),
+                    CliCommandSyntax.Opt("path", "<folder|file>"),
+                    CliCommandSyntax.Opt("origin", "<text>"),
+                    CliCommandSyntax.Opt("licence", "<text>"),
+                    CliCommandSyntax.Opt("filter", "<text>"),
+                    CliCommandSyntax.Opt("bundle", "<bundle.json>"),
+                    CliCommandSyntax.Opt("uri", "<url>"),
+                    CliCommandSyntax.Opt("tokeniser", "<name>"),
+                    CliCommandSyntax.Opt("tokeniser-version", "<v>"),
+                    CliCommandSyntax.Opt("tokeniser-notes", "<text>"),
+                    CliCommandSyntax.Opt("may-derive", "true|false"),
+                    CliCommandSyntax.Opt("may-redistribute", "true|false"),
+                    CliCommandSyntax.Opt("may-use-commercially", "true|false"),
+                    CliCommandSyntax.Opt("requires-attribution", "true|false"),
+                    CliCommandSyntax.Opt("licence-basis", "<text>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("apply", CliOptionKind.Flag),
+                        new CliOptionSpec("message", CliOptionKind.Value, Placeholder: "<text>"),
+                        new CliOptionSpec("note", CliOptionKind.Flag),
+                        new CliOptionSpec("effects", CliOptionKind.Flag)),
+                ]),
+            },
+        },
+        new CommandDescriptor("source approve", typeof(SourceApproveRequest), typeof(SourceApprovalStageResponse), CommandSurface.Developer, AgentClass.HumanOnly)
+        {
+            Cli = new CliCommandMetadata("Project", "source", new[] { "source approve --project <fwdata> <id> <anchor> (--analysis <id> | --wordform <id> --reading <json>) [--bulk] [--apply [--message <text>] [--note] [--effects]] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("source approve",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<id>", required: true),
+                    CliCommandSyntax.Pos("<anchor>", required: true),
+                    CliCommandSyntax.Opt("analysis", "<id>"),
+                    CliCommandSyntax.Opt("wordform", "<id>"),
+                    CliCommandSyntax.Opt("reading", "<json>"),
+                    CliCommandSyntax.Flag("bulk"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("apply", CliOptionKind.Flag),
+                        new CliOptionSpec("message", CliOptionKind.Value, Placeholder: "<text>"),
+                        new CliOptionSpec("note", CliOptionKind.Flag),
+                        new CliOptionSpec("effects", CliOptionKind.Flag)),
+                ]),
+            },
+        },
         new CommandDescriptor("source clear", typeof(SourceClearApprovalRequest), typeof(SourceApprovalStageResponse), CommandSurface.Developer, AgentClass.Draft)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "source", new CliCommandSyntax(
@@ -1235,11 +1651,41 @@ public static class CommandCatalog
                     CliCommandSyntax.Opt("out", "<words.tsv>"),
                 ])),
         },
-        new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate) { Cli = new CliCommandMetadata("Commands", "proposal trial", new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
+        new CommandDescriptor("proposal trial", typeof(ProposalTrialRequest), typeof(ProposalTrialAnswer), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            Cli = new CliCommandMetadata("Commands", "proposal trial", new[] { "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] [--limit <1-200>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> --latest [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --out <file.jsonl> [--force] [--select <report|rows|stopped,...|open>] [--expect-retired <file>] [--expect-added <file>] [--max-doubled <n>] [--max-doubled-frac <0-1>] [--expect-gold-doubled <file>] [--keep-case] [--write-receipt <file>] [--json]",
                 "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] (--expect-retired <file> | --expect-added <file> | --max-doubled <n> | --max-doubled-frac <0-1> | --expect-gold-doubled <file>)... [--keep-case] [--write-receipt <file>] [--json]",
-                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" }) },
+                "proposal trial --project <fwdata> <proposalId> [--job <id>|--report <id>] --refresh-report [--expect-loss <file>] [--expect-gold-doubled <file>] [--expect-capped <file>] [--expect-open <file>] [--expect-declared-sets <digest>] [--out <file.jsonl> [--select <report|rows|stopped,...|open>]] [--json]" })
+            {
+                Syntax = new CliCommandSyntax("proposal trial",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>", required: true),
+                    CliCommandSyntax.Pos("<proposalId>", required: true),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("job", CliOptionKind.Value, Placeholder: "<id>"),
+                        new CliOptionSpec("report", CliOptionKind.Value, Placeholder: "<id>")),
+                    CliCommandSyntax.Flag("latest"),
+                    CliCommandSyntax.Opt("limit", "<1-200>"),
+                    CliCommandSyntax.Opt("out", "<file.jsonl>"),
+                    CliCommandSyntax.Flag("force", acceptsExplicitBool: true),
+                    CliCommandSyntax.Opt("select", "<report|rows|stopped,...|open>"),
+                    CliCommandSyntax.Flag("refresh-report"),
+                    CliCommandSyntax.Opt("expect-loss", "<file>"),
+                    CliCommandSyntax.Opt("expect-declared-sets", "<digest>"),
+                    CliCommandSyntax.Opt("expect-capped", "<file>"),
+                    CliCommandSyntax.Opt("expect-open", "<file>"),
+                    CliCommandSyntax.Opt("expect-retired", "<file>"),
+                    CliCommandSyntax.Opt("expect-added", "<file>"),
+                    CliCommandSyntax.Opt("max-doubled", "<n>"),
+                    CliCommandSyntax.Opt("max-doubled-frac", "<0-1>"),
+                    CliCommandSyntax.Opt("expect-gold-doubled", "<file>"),
+                    CliCommandSyntax.Flag("keep-case"),
+                    CliCommandSyntax.Opt("write-receipt", "<file>"),
+                ]),
+            },
+        },
         new CommandDescriptor("warnings", typeof(WarningsRequest), typeof(WarningsResponse), CommandSurface.Released, AgentClass.Read)
         {
             Cli = CliCommandMetadata.FromSyntax("Project", "warnings", new CliCommandSyntax(
@@ -1299,7 +1745,10 @@ public static class CommandCatalog
 
 
         // ExplainQuery: why the parser did what it did for one word or morpheme, in any grammar state
-        new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate) { NeverRecapturesBaseline = true, Cli = new CliCommandMetadata("Trace", "explain", new[]
+        new CommandDescriptor("explain", typeof(ExplainRequest), typeof(System.Text.Json.Nodes.JsonObject), CommandSurface.Released, AgentClass.Evaluate)
+        {
+            NeverRecapturesBaseline = true,
+            Cli = new CliCommandMetadata("Trace", "explain", new[]
             {
                 "explain --word <word> --project <fwdata> [--at <baseline|proposal-id>] [--max-paths <1-64>] [--show paths|steps|forms] [--out <file> [--force]] [--cursor <c> [--limit <n>]] [--json|--format md]",
                 "explain --word <word> --expect <morphs> [--expect <morphs> ...] --project <fwdata> [--at <baseline|proposal-id>] [--json]",
@@ -1313,15 +1762,62 @@ public static class CommandCatalog
                 "form for a root, alone or with --with morphemes; --batch does so for many rows into --out; --load reads a saved trace.",
                 "JSON answers stop at 8 KB with counts whole and a nextCursor for the rest; --out writes everything. A project whose parser is busy",
                 "makes the call wait its turn, then refuse parse.already-running with the call to repeat.",
-            }) },
-        new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft) { Cli = new CliCommandMetadata("Trace", "forms", new[]
+            })
+            {
+                Syntax = new CliCommandSyntax("explain",
+                [
+                    CliCommandSyntax.Opt("project", "<fwdata>"),
+                    CliCommandSyntax.Opt("word", "<word>"),
+                    CliCommandSyntax.Opt("morpheme", "<root>"),
+                    CliCommandSyntax.Repeatable("with", "<morpheme>"),
+                    CliCommandSyntax.Repeatable("expect", "<morphs>"),
+                    CliCommandSyntax.Opt("batch", "<rows.jsonl>"),
+                    CliCommandSyntax.Opt("load", "<trace.json>"),
+                    CliCommandSyntax.Opt("at", "<baseline|proposal-id>"),
+                    CliCommandSyntax.Opt("vs", "baseline"),
+                    CliCommandSyntax.Opt("show", "paths|steps|forms"),
+                    CliCommandSyntax.Opt("max-paths", "<1-64>"),
+                    CliCommandSyntax.Opt("max-work", "<n>"),
+                    CliCommandSyntax.Opt("timeout-ms", "<n>"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("out", CliOptionKind.Value, Placeholder: "<file>"),
+                        new CliOptionSpec("force", CliOptionKind.Flag, AcceptsExplicitBool: true)),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("cursor", CliOptionKind.Value, Placeholder: "<c>"),
+                        new CliOptionSpec("limit", CliOptionKind.Value, Placeholder: "<n>")),
+                    CliCommandSyntax.Opt("format", "md"),
+                ]),
+            },
+        },
+        new CommandDescriptor("forms transduce", typeof(FormsTransduceRequest), typeof(FormsTransduceResponse), CommandSurface.Released, AgentClass.Draft)
+        {
+            Cli = new CliCommandMetadata("Trace", "forms", new[]
             {
                 "forms transduce --from <ws> --to <ws> (--converter <icu-id> | --converter-rules <file>) [--kinds lexeme,allomorph,phoneme-code,wordform] --project <fwdata> [--overwrite] [--write --draft <name> [--guide <section-id>[,<section-id>...]]] [--json]",
                 "Fills the --to writing system's forms from the --from forms with an ICU transliterator such as Tamil-Latin, once, as FieldWorks' Bulk Edit,",
                 "Transduce does (--converter-rules takes a file of custom ICU transform rules; --kinds limits which kinds convert, so phoneme codes can take their own rules in a second pass): lexeme forms, allomorphs, phoneme codes and wordforms. Without --write it only counts what it would fill, skip (the target already",
                 "holds text, kept unless --overwrite, or already equals the result) and fail (the converter gave nothing). --write stages the writes in the Draft; a person Applies.",
                 "Alone, `--print-example tamil-words` (or `tamil-codes`) prints that shipped example rules file to stdout and reads no project.",
-            }) },
+            })
+            {
+                Syntax = new CliCommandSyntax("forms transduce",
+                [
+                    CliCommandSyntax.Opt("from", "<ws>"),
+                    CliCommandSyntax.Opt("to", "<ws>"),
+                    CliCommandSyntax.OneOf(required: false,
+                        new CliOptionSpec("converter", CliOptionKind.Value, Placeholder: "<icu-id>"),
+                        new CliOptionSpec("converter-rules", CliOptionKind.Value, Placeholder: "<file>")),
+                    CliCommandSyntax.Opt("kinds", "lexeme,allomorph,phoneme-code,wordform"),
+                    CliCommandSyntax.Opt("project", "<fwdata>"),
+                    CliCommandSyntax.Flag("overwrite"),
+                    CliCommandSyntax.Nested(false,
+                        new CliOptionSpec("write", CliOptionKind.Flag),
+                        new CliOptionSpec("draft", CliOptionKind.Value, Placeholder: "<name>")),
+                    CliCommandSyntax.Opt("guide", "<section-id>[,<section-id>...]"),
+                    CliCommandSyntax.Opt("print-example", "<name>"),
+                ]),
+            },
+        },
 
 
         // JobCommands
