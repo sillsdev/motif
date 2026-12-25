@@ -257,7 +257,14 @@ public sealed class PromoteGlossTests : IDisposable
     }
 
     [Fact]
-    public void PromoteGloss_SenseCreatedEarlierInSameDraft_Accepted()
+    public void PromoteGloss_SenseCreatedEarlierInSameDraft_Accepted() =>
+        AssertPromoteGlossForDraftCreatedSense(SIL.Motif.Runner.Operations.LexEntrySensesOperationKinds.Create, _entryTarget);
+
+    [Fact]
+    public void PromoteGloss_SubsenseCreatedEarlierInSameDraft_Accepted() =>
+        AssertPromoteGlossForDraftCreatedSense(SIL.Motif.Runner.Operations.LexSenseSensesOperationKinds.Create, _senseTarget);
+
+    private void AssertPromoteGlossForDraftCreatedSense(string createKind, string ownerTarget)
     {
         SeedCorpus();
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
@@ -270,8 +277,8 @@ public sealed class PromoteGlossTests : IDisposable
             draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
             {
                 OperationId = CanonicalId.Mint().Value,
-                Kind = SIL.Motif.Runner.Operations.LexEntrySensesOperationKinds.Create,
-                Target = _entryTarget,
+                Kind = createKind,
+                Target = ownerTarget,
                 EntityId = createdSenseId,
                 After = new Dictionary<string, JsonElement>(),
             });

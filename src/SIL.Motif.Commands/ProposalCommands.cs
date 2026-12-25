@@ -236,7 +236,7 @@ public static partial class ProposalCommands
                 }
 
                 if (ValidateTarget<ILexSense>(project, draft, request.DraftName, targetId,
-                        LexEntrySensesOperationKinds.Create, "sense") is { } targetRefusal)
+                        "sense", LexEntrySensesOperationKinds.Create, LexSenseSensesOperationKinds.Create) is { } targetRefusal)
                     return CommandOutcome<SetGlossAddedResponse>.Refused(targetRefusal);
 
                 var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
@@ -317,7 +317,7 @@ public static partial class ProposalCommands
                 }
 
                 if (ValidateTarget<ILexEntry>(project, draft, request.DraftName, targetId,
-                        LexDbEntriesOperationKinds.Create, "lexical entry") is { } targetRefusal)
+                        "lexical entry", LexDbEntriesOperationKinds.Create) is { } targetRefusal)
                     return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(targetRefusal);
 
                 var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
@@ -445,7 +445,7 @@ public static partial class ProposalCommands
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(InvalidWs(request.DraftName));
 
                 if (ValidateTarget<ILexSense>(project, draft, request.DraftName, targetId,
-                        LexEntrySensesOperationKinds.Create, "sense") is { } targetRefusal)
+                        "sense", LexEntrySensesOperationKinds.Create, LexSenseSensesOperationKinds.Create) is { } targetRefusal)
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(targetRefusal);
 
                 var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
@@ -2966,10 +2966,10 @@ public static partial class ProposalCommands
 
     private static Refusal? ValidateTarget<TObject>(
         ProjectLocator project, DraftDocument draft, string draftName, CanonicalId targetId,
-        string createKind, string expectedLabel) where TObject : class, ICmObject
+        string expectedLabel, params string[] createKinds) where TObject : class, ICmObject
     {
         if (draft.Operations.Any(operation =>
-                operation.Kind == createKind &&
+                createKinds.Contains(operation.Kind, StringComparer.Ordinal) &&
                 operation.EntityId is { } entityId &&
                 CanonicalId.TryParse(entityId, out var createdId) &&
                 createdId == targetId))
