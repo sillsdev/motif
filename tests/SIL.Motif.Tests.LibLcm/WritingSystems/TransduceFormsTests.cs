@@ -1,27 +1,356 @@
 using System.Text;
+using Microsoft.Data.Sqlite;
 using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
-using SIL.Motif.Contract.Requests;
-using SIL.Motif.Host.LcmUtils;
-using SIL.Motif.Worker.Store;
 using SIL.Motif.Contract.Ids;
 using SIL.Motif.Contract.Model;
+using SIL.Motif.Contract.Requests;
+using SIL.Motif.Host;
 using SIL.Motif.Host.Converters;
+using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Runner.Apply;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using Xunit;
 
 namespace SIL.Motif.Tests.WritingSystems;
 
 /// <summary>Transduction fills a second writing system from the first once, counts what it did, and never overwrites by default.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group2)]
-public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisposable
+public sealed class TransduceFormsTests(
+    PristineProjectFixture pristine,
+    TransduceFormsTests.SharedFixture shared)
+    : IDisposable, IClassFixture<TransduceFormsTests.SharedFixture>
 {
+    /// <summary>One pre-seeded ta-Latn project snapshot plus a resettable in-memory cache.</summary>
+    public sealed class SharedFixture : IDisposable
+    {
+        private readonly string _root;
+        private readonly string _baseSnapshotDir;
+        private readonly string _inMemoryDir;
+        private readonly string _workDir;
+        private readonly string _fwDataName;
+        private readonly LcmCache _cache;
+        private readonly int _toWs;
+        private readonly HashSet<Guid> _initialWordforms;
+        private readonly HashSet<Guid> _initialForms;
+        private readonly HashSet<Guid> _initialPhonemeSets;
+        private readonly HashSet<Guid> _initialPhonemes;
+        private readonly HashSet<Guid> _initialBoundaryMarkers;
+        private readonly HashSet<Guid> _initialResources;
+        private readonly Dictionary<Guid, string> _initialFormTargets;
+        private readonly Dictionary<Guid, string> _initialCodeTargets;
+        private readonly Dictionary<Guid, string> _initialWordformTargets;
+
+        internal string From { get; }
+
+        public SharedFixture(PristineProjectFixture pristine)
+        {
+            _root = MachineScope.UniqueScratch("motif-transduce-fixture-");
+            try
+            {
+                _baseSnapshotDir = Path.Combine(_root, "base-snapshot");
+                _inMemoryDir = Path.Combine(_root, "in-memory");
+                _workDir = Path.Combine(_root, "work");
+                Directory.CreateDirectory(_root);
+
+                string sourceDir;
+                using (var seed = pristine.NewScratch())
+                {
+                    From = seed.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+                    var add = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null,
+                        AddVernacularWritingSystemComposer.Build(seed, new("ta-Latn", null)));
+                    ProposalApplier.Apply(seed, add, ScratchDryRun.Of(seed, add).Anchor, "motif-tests", "", ApplyModes.Person);
+                    new FwDataProjectLoader().SavePrivate(seed);
+                    sourceDir = Path.GetDirectoryName(seed.ProjectId.Path)!;
+                    _fwDataName = Path.GetFileName(seed.ProjectId.Path);
+                }
+                // Disposed above so no .fwdata.lock is held while snapshotting the project folder.
+                SnapshotDirectoryAtomic(sourceDir, _baseSnapshotDir);
+
+                RestoreDirectory(_baseSnapshotDir, _inMemoryDir, _fwDataName);
+                _cache = new FwDataProjectLoader().LoadPrivateCache(Path.Combine(_inMemoryDir, _fwDataName));
+                _toWs = _cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
+                var services = _cache.ServiceLocator;
+                var phonology = _cache.LangProject.PhonologicalDataOA;
+                _initialWordforms = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialForms = services.GetInstance<IMoFormRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialPhonemeSets = phonology.PhonemeSetsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemes = phonology.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialBoundaryMarkers = phonology.PhonemeSetsOS.SelectMany(set => set.BoundaryMarkersOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialFormTargets = services.GetInstance<IMoFormRepository>().AllInstances()
+                    .Where(form => !string.IsNullOrEmpty(form.Form.get_String(_toWs).Text))
+                    .ToDictionary(form => form.Guid, form => form.Form.get_String(_toWs).Text!);
+                _initialCodeTargets = phonology.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .SelectMany(phoneme => phoneme.CodesOS)
+                    .Where(code => !string.IsNullOrEmpty(code.Representation.get_String(_toWs).Text))
+                    .ToDictionary(code => code.Guid, code => code.Representation.get_String(_toWs).Text!);
+                _initialWordformTargets = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Where(word => !string.IsNullOrEmpty(word.Form.get_String(_toWs).Text))
+                    .ToDictionary(word => word.Guid, word => word.Form.get_String(_toWs).Text!);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, string From) AcquireClean()
+        {
+            Reset();
+            return (_cache, From);
+        }
+
+        internal (LcmCache Cache, string From) RestoreWorkProject()
+        {
+            var path = RestoreWorkProjectPath();
+            var cache = new FwDataProjectLoader().LoadPrivateCache(path);
+            return (cache, From);
+        }
+
+        internal string RestoreWorkProjectPath()
+        {
+            RestoreDirectory(_baseSnapshotDir, _workDir, _fwDataName);
+            return Path.Combine(_workDir, _fwDataName);
+        }
+
+        private void Reset()
+        {
+            var services = _cache.ServiceLocator;
+            var phonology = _cache.LangProject.PhonologicalDataOA;
+            var wordforms = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+            var forms = services.GetInstance<IMoFormRepository>().AllInstances()
+                .Where(item => !_initialForms.Contains(item.Guid)).ToArray();
+            var extraSets = phonology.PhonemeSetsOS
+                .Where(item => !_initialPhonemeSets.Contains(item.Guid)).ToArray();
+            var phonemes = phonology.PhonemeSetsOS
+                .Where(set => _initialPhonemeSets.Contains(set.Guid))
+                .SelectMany(set => set.PhonemesOC)
+                .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
+            var markers = phonology.PhonemeSetsOS
+                .Where(set => _initialPhonemeSets.Contains(set.Guid))
+                .SelectMany(set => set.BoundaryMarkersOC)
+                .Where(item => !_initialBoundaryMarkers.Contains(item.Guid)).ToArray();
+            var resources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+            var dirtyForms = services.GetInstance<IMoFormRepository>().AllInstances()
+                .Where(form => _initialForms.Contains(form.Guid) &&
+                    !string.Equals(form.Form.get_String(_toWs).Text,
+                        _initialFormTargets.GetValueOrDefault(form.Guid), StringComparison.Ordinal))
+                .ToArray();
+            var dirtyCodes = phonology.PhonemeSetsOS
+                .Where(set => _initialPhonemeSets.Contains(set.Guid))
+                .SelectMany(set => set.PhonemesOC)
+                .Where(phoneme => _initialPhonemes.Contains(phoneme.Guid))
+                .SelectMany(phoneme => phoneme.CodesOS)
+                .Where(code => !string.Equals(code.Representation.get_String(_toWs).Text,
+                    _initialCodeTargets.GetValueOrDefault(code.Guid), StringComparison.Ordinal))
+                .ToArray();
+            var dirtyWordforms = services.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(word => _initialWordforms.Contains(word.Guid) &&
+                    !string.Equals(word.Form.get_String(_toWs).Text,
+                        _initialWordformTargets.GetValueOrDefault(word.Guid), StringComparison.Ordinal))
+                .ToArray();
+            var currentDefault = _cache.ServiceLocator.WritingSystems.DefaultVernacularWritingSystem.Id;
+            var resetDefault = currentDefault != From;
+
+            if (wordforms.Length == 0 && forms.Length == 0 && extraSets.Length == 0 &&
+                phonemes.Length == 0 && markers.Length == 0 && resources.Length == 0 &&
+                dirtyForms.Length == 0 && dirtyCodes.Length == 0 && dirtyWordforms.Length == 0 && !resetDefault)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in wordforms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in forms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraSets)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in phonemes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in markers)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in resources)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var form in dirtyForms)
+                    if (form.IsValidObject)
+                        form.Form.set_String(_toWs, TsStringUtils.MakeString(
+                            _initialFormTargets.GetValueOrDefault(form.Guid) ?? string.Empty, _toWs));
+                foreach (var code in dirtyCodes)
+                    if (code.IsValidObject)
+                        code.Representation.set_String(_toWs, TsStringUtils.MakeString(
+                            _initialCodeTargets.GetValueOrDefault(code.Guid) ?? string.Empty, _toWs));
+                foreach (var word in dirtyWordforms)
+                    if (word.IsValidObject)
+                        word.Form.set_String(_toWs, TsStringUtils.MakeString(
+                            _initialWordformTargets.GetValueOrDefault(word.Guid) ?? string.Empty, _toWs));
+                if (resetDefault)
+                {
+                    var original = _cache.ServiceLocator.WritingSystems.VernacularWritingSystems
+                        .Single(system => system.Id == From);
+                    _cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Remove(original);
+                    _cache.ServiceLocator.WritingSystems.CurrentVernacularWritingSystems.Insert(0, original);
+                }
+            });
+        }
+
+        public void Dispose()
+        {
+            if (_cache is not null && !_cache.IsDisposed) _cache.Dispose();
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(
+                full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                QuiesceAllDatabases(stagingDir);
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string targetDir, string fwDataName)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                StorePathFor(Path.Combine(targetDir, fwDataName)),
+            };
+            if (Directory.Exists(targetDir))
+            {
+                QuiesceAllDatabases(targetDir, stores);
+                Directory.Delete(targetDir, recursive: true);
+            }
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, targetDir);
+        }
+
+        private static void QuiesceAndDelete(string path)
+        {
+            QuiesceAllDatabases(path);
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                    else
+                        CheckpointMachineDatabase(databasePath);
+                }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = databasePath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {databasePath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void QuiesceAllDatabases(string root, HashSet<string>? collected = null)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    collected?.Add(databasePath);
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     private readonly List<LcmCache> _caches = [];
 
     public void Dispose()
@@ -32,7 +361,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void EveryFormWithSourceTextIsFilledOnceAndAnApplyStoresIt()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var expected = cache.ServiceLocator.GetInstance<IMoFormRepository>().AllInstances()
             .Count(form => !string.IsNullOrEmpty(form.Form.get_String(cache.WritingSystemFactory.GetWsFromStr(from)).Text));
         Assert.True(expected > 0, "the sample project has lexeme forms to convert");
@@ -57,10 +386,9 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void AFilledTargetIsOnlyReplacedWhenOverwriteIsGiven()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var first = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", false), text => text + "1");
-        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, first.Operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", ApplyModes.Person);
+        Composers.SoundSystemComposerTests.ExecuteHandlers(cache, first.Operations);
 
         var kept = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", false), text => text + "2");
         var replaced = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", true), text => text + "2");
@@ -72,7 +400,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void AConverterThatReturnsNothingCountsEachFormAsFailed()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var plan = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "x", false), _ => string.Empty);
         Assert.Empty(plan.Operations);
         Assert.True(plan.Counts.Values.Sum(counts => counts.Failed) > 0);
@@ -96,7 +424,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void WordformsPhonemeCodesAndAllomorphsAreAllFilledAndStored()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var seeded = Seed(cache, from, [("tamil", null), ("kadal", null)], "ka", allomorph: "kal");
         var to = cache.WritingSystemFactory.GetWsFromStr("ta-Latn");
 
@@ -107,8 +435,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
         Assert.True(plan.Counts["allomorphs"].Filled >= 1, "an alternate form is an allomorph, not a lexeme form");
         Assert.True(plan.Examples.Count(example => example.Kind == "wordforms") <= TransduceFormsComposer.ExamplesPerKind);
         Assert.All(plan.Operations, operation => Assert.Null(operation.Rationale));
-        var proposal = new Proposal(new Dictionary<string, string> { ["grammar"] = "1.0" }, CanonicalId.Mint(), null, plan.Operations);
-        ProposalApplier.Apply(cache, proposal, ScratchDryRun.Of(cache, proposal).Anchor, "motif-tests", "", ApplyModes.Person);
+        Composers.SoundSystemComposerTests.ExecuteHandlers(cache, plan.Operations);
 
         Assert.Equal("TAMIL", seeded.Wordforms[0].Form.get_String(to).Text);
         Assert.Equal("KADAL", seeded.Wordforms[1].Form.get_String(to).Text);
@@ -119,7 +446,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void AWordformWhoseResultAnotherWordformHoldsIsFailedAndNotStaged()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var seeded = Seed(cache, from, [("ab", null), ("zz", "AB")], null);
 
         var plan = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "upper", false), text => text.ToUpperInvariant());
@@ -133,7 +460,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void TwoWordformsThatConvertToTheSameTextStageOnlyTheFirst()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var seeded = Seed(cache, from, [("ab", null), ("AB", null)], null);
 
         var plan = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "upper", false), text => text.ToUpperInvariant());
@@ -162,7 +489,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void AFormAlreadyEqualToTheResultInNfdIsSkippedEvenWithOverwrite()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         var seeded = Seed(cache, from, [("a", "\u0101")], null);
 
         var plan = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "fixed", true), _ => "\u0101");
@@ -174,7 +501,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void ForTheCommandWriteStagesOneDraftThatAnApplyFills()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = RestoreWorkProject();
         var seeded = Seed(cache, from, [("tamil", null), .. Enumerable.Range(0, 200).Select(index => ($"{TamilLike[index % TamilLike.Length]}{index}", (string?)null))], null);
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
@@ -213,7 +540,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void KindsLimitWhatIsConvertedAndTheOthersAreNotRead()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = shared.AcquireClean();
         Seed(cache, from, [("tamil", null)], "ka", allomorph: "kal");
 
         var codesOnly = TransduceFormsComposer.Plan(cache, new(from, "ta-Latn", "upper", false, null, TransduceFormsIntent.ParseKinds("phoneme-code")),
@@ -233,7 +560,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void ARulesFileConvertsDeterministicallyAndTheDraftRecordsItsHashAndKinds()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = RestoreWorkProject();
         var seeded = Seed(cache, from, [("tamil", null)], "ka");
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
@@ -263,9 +590,8 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void BadRulesAndBadRequestsAreRefusedBeforeAnyDraftIsTouched()
     {
-        var (cache, from) = ProjectWithTarget();
-        new FwDataProjectLoader().SavePrivate(cache);
-        var path = cache.ProjectId.Path;
+        var path = shared.RestoreWorkProjectPath();
+        var from = shared.From;
         var bad = Path.Combine(Path.GetDirectoryName(path)!, "bad.rules");
         File.WriteAllText(bad, "a → b ;\nc → [d ;\n");
 
@@ -283,7 +609,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void ARulesDraftReplaysFromItsStoredRulesAfterTheFileIsGone()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = RestoreWorkProject();
         var seeded = Seed(cache, from, [("tamil", null)], "ka");
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
@@ -307,9 +633,8 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void RulesFilesThatAreTooBigNotUtf8OrNotAFileAreRefusedWithTheReason()
     {
-        var (cache, from) = ProjectWithTarget();
-        new FwDataProjectLoader().SavePrivate(cache);
-        var path = cache.ProjectId.Path;
+        var path = shared.RestoreWorkProjectPath();
+        var from = shared.From;
         var directory = Path.GetDirectoryName(path)!;
         var big = Path.Combine(directory, "big.rules");
         File.WriteAllText(big, new string('#', FormsTransduceCommand.MaxRulesBytes + 1));
@@ -347,7 +672,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void ComposingTheTransduceVerbAloneSetsTheDraftRationaleOnceAndNeverOverAnAuthors()
     {
-        var (cache, from) = ProjectWithTarget();
+        var (cache, from) = RestoreWorkProject();
         Seed(cache, from, [("tamil", null)], null);
         new FwDataProjectLoader().SavePrivate(cache);
         var path = cache.ProjectId.Path;
@@ -368,7 +693,7 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
     [Fact]
     public void AWordformWriteNamesItsWritingSystemInCanonicalForm()
     {
-        var (cache, _) = ProjectWithTarget();
+        var (cache, _) = shared.AcquireClean();
         var word = Seed(cache, "ta-Latn", [("x", null)], null).Wordforms[0];
         var write = new OperationEnvelope(CanonicalId.Mint(), SIL.Motif.Runner.Operations.WfiWordformFormOperationKinds.SetForm,
             target: CanonicalId.FromGuid(word.Guid), after: System.Text.Json.JsonSerializer.SerializeToElement(new { ws = "ta-latn", text = "y" }));
@@ -417,6 +742,13 @@ public sealed class TransduceFormsTests(PristineProjectFixture pristine) : IDisp
             }
         });
         return new Seeded([.. created], phCode!, alternate);
+    }
+
+    private (LcmCache Cache, string From) RestoreWorkProject()
+    {
+        var (cache, from) = shared.RestoreWorkProject();
+        _caches.Add(cache);
+        return (cache, from);
     }
 
     private (LcmCache Cache, string From) ProjectWithTarget()
