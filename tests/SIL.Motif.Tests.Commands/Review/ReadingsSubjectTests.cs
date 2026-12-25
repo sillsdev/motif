@@ -20,7 +20,7 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
 {
     public sealed class SharedReadingsFixture : IDisposable
     {
-        private enum ProjectState { None, Parity, Dirty }
+        private enum ProjectState { Parity, Dirty }
 
         private readonly string _snapshotRoot = MachineScope.UniqueScratch("motif-readings-snapshots-");
         private readonly string _baseSnapshotDir;
@@ -124,7 +124,10 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
                 Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
             foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
             {
-                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+                    file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase)) continue;
                 var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 File.Copy(file, destination, overwrite: true);
@@ -135,11 +138,16 @@ public sealed class ReadingsSubjectTests(ReadingsSubjectTests.SharedReadingsFixt
         {
             if (!Directory.Exists(root)) return;
             foreach (var pattern in new[] { "*.motif.db", "motif.db" })
-                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
                 {
                     try { StoreFiles.Quiesce(databasePath); }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
                 }
+            }
         }
 
         private static void TryDeleteDirectory(string path)
