@@ -272,9 +272,8 @@ internal sealed class MoMorphDataAffixMaxAppsHandler : IOperationHandler
     public ExpectedEffect ReadCurrentFootprint(LcmCache cache, OperationEnvelope operation)
     {
         var payload = MoMorphDataAffixMaxAppsPayload.Parse(OperationSlotRegistry.After(operation));
-        var msa = AffixMaxApps.ResolveAffixMsa(cache, payload.Msa);
         var (id, morphData) = TargetResolution.Resolve<IMoMorphData>(cache, operation, Kind);
-        var current = Alternatives(AffixMaxAppsParserParameters.Read(morphData.ParserParameters, msa.Guid));
+        var current = Alternatives(AffixMaxAppsParserParameters.Read(morphData.ParserParameters, payload.Msa.ToGuid()));
         return new ExpectedEffect(id, SnapshotFields.MoMorphDataAffixMaxApps, current, current);
     }
 

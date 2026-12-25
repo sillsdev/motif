@@ -359,6 +359,48 @@ public sealed class SetAffixMaxAppsComposerTests : IDisposable
         Assert.Equal("2", effect.After["maxApps"]);
     }
 
+    [Fact]
+    public void AnAffixCreatedInTheSameDraftPassesDryRunAndApply()
+    {
+        var createOps = AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ka",
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphPrefix), "ka", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _category)));
+        var newMsa = Assert.Single(createOps, op => op.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value;
+        var setMaxApps = new OperationEnvelope(
+            operationId: CanonicalId.Mint(),
+            kind: MoMorphDataAffixMaxAppsOperationKinds.Set,
+            target: CanonicalId.FromGuid(_cache.LangProject.MorphologicalDataOA.Guid),
+            after: JsonSerializer.SerializeToElement(new { msa = newMsa.Value, maxApps = 2 }),
+            rationale: "test");
+        var proposal = Proposal([.. createOps, setMaxApps]);
+
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-tests", "", SIL.Motif.Contract.Requests.ApplyModes.Person);
+
+        Assert.Equal(2, AffixMaxApps.Read(Parameters, newMsa.ToGuid()));
+    }
+
+    [Fact]
+    public void ANonAffixOrUnknownMsaInTheSameDraftStillFailsDryRunWithNotAffixMsa()
+    {
+        var createStem = AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("paka",
+            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphStem), "paka", Anal(_cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, _category)));
+        var stemMsa = Assert.Single(createStem, op => op.Kind == LexEntryMorphoSyntaxAnalysesOperationKinds.Create).EntityId!.Value;
+        OperationEnvelope SetOp(CanonicalId msa) => new(
+            operationId: CanonicalId.Mint(),
+            kind: MoMorphDataAffixMaxAppsOperationKinds.Set,
+            target: CanonicalId.FromGuid(_cache.LangProject.MorphologicalDataOA.Guid),
+            after: JsonSerializer.SerializeToElement(new { msa = msa.Value, maxApps = 2 }),
+            rationale: "test");
+
+        var stemRefusal = Refusal(() => ScratchDryRun.Of(_cache, Proposal([.. createStem, SetOp(stemMsa)])));
+        var unknownRefusal = Refusal(() => ScratchDryRun.Of(_cache, Proposal([SetOp(CanonicalId.Mint())])));
+
+        Assert.Equal(RefusalCodes.AffixMaxAppsNotAffixMsa, stemRefusal.Code);
+        Assert.Equal(RefusalCodes.AffixMaxAppsNotAffixMsa, unknownRefusal.Code);
+    }
+
     [Theory]
     [InlineData("2", 2)]
     [InlineData(" 3 ", 3)]
