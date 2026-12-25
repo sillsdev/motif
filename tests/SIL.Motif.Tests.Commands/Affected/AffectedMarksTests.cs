@@ -2169,4 +2169,122 @@ public sealed class AffectedMarksTests(PristineProjectFixture pristine)
         Assert.Contains(marks.Query!.Before.Concat(marks.Query.After),
             item => item.Kind == "template" && item.Id == templateId.ToString("D"));
     }
+
+    [Theory]
+    [InlineData("PhNCSegments")]
+    [InlineData("PhNCFeatures")]
+    public void ANewUnusedNaturalClassIsInertAndLeavesTheAffectedSetEmpty(string concreteClass)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhNaturalClass created = null!;
+        Edit(after, () =>
+        {
+            created = concreteClass == "PhNCSegments"
+                ? after.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create()
+                : after.ServiceLocator.GetInstance<IPhNCFeaturesFactory>().Create();
+            after.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(created);
+        });
+
+        var marks = AffectedMarks.Compute(
+            [Op("grammar/phPhonData/createNaturalClasses", after.LangProject.PhonologicalDataOA.Guid, created.Guid, new { @class = concreteClass })],
+            before, after);
+        var op = Single(marks);
+        var set = AffectedSet.Compute(AffectedSet.Universe(["alpha", "beta"], []), marks, null);
+
+        Assert.Equal(OperationDisposition.Inert, op.Disposition);
+        Assert.Null(op.Query);
+        Assert.Null(set.WholeCorpusReason);
+        Assert.Empty(set.Rows);
+    }
+
+    [Fact]
+    public void ANewNaturalClassUsedByAnEnvironmentInTheSameDraftIsMarked()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhNaturalClass created = null!;
+        IPhEnvironment environment = null!;
+        Edit(after, () =>
+        {
+            created = after.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            after.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(created);
+            created.Abbreviation.SetAnalysisDefaultWritingSystem("V");
+            environment = after.ServiceLocator.GetInstance<IPhEnvironmentFactory>().Create();
+            after.LangProject.PhonologicalDataOA.EnvironmentsOS.Add(environment);
+            environment.StringRepresentation = TsStringUtils.MakeString("/ _ [V]", after.DefaultAnalWs);
+            ((IMoStemAllomorph)after.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId).LexemeFormOA).PhoneEnvRC.Add(environment);
+        });
+
+        var marks = Single(AffectedMarks.Compute(
+            [Op("grammar/phPhonData/createNaturalClasses", after.LangProject.PhonologicalDataOA.Guid, created.Guid, new { @class = "PhNCSegments" })],
+            before, after));
+
+        Assert.Equal(OperationDisposition.Marked, marks.Disposition);
+        Assert.Contains(marks.Query!.After, item => item.Kind == "natural-class" && item.Id == created.Guid.ToString("D"));
+    }
+
+    [Fact]
+    public void ANewNaturalClassOnlyAPooledContextRefersToDoesNotBecomeUnmarkable()
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        IPhNaturalClass created = null!;
+        Edit(after, () =>
+        {
+            created = after.ServiceLocator.GetInstance<IPhNCSegmentsFactory>().Create();
+            after.LangProject.PhonologicalDataOA.NaturalClassesOS.Add(created);
+            var pooled = after.ServiceLocator.GetInstance<IPhSimpleContextNCFactory>().Create();
+            after.LangProject.PhonologicalDataOA.ContextsOS.Add(pooled);
+            pooled.FeatureStructureRA = created;
+        });
+
+        var marks = Single(AffectedMarks.Compute(
+            [Op("grammar/phPhonData/createNaturalClasses", after.LangProject.PhonologicalDataOA.Guid, created.Guid, new { @class = "PhNCSegments" })],
+            before, after));
+
+        Assert.NotEqual(OperationDisposition.Unmarkable, marks.Disposition);
+    }
+
+    [Theory]
+    [InlineData("grammar/fsFeatureSystem/createFeatures")]
+    [InlineData("grammar/fsClosedFeature/createValues")]
+    [InlineData("grammar/fsFeatureSystem/createTypes")]
+    public void ANewUnusedFeatureValueOrTypeIsInertAndLeavesTheAffectedSetEmpty(string kind)
+    {
+        using var before = pristine.NewScratch();
+        using var after = pristine.NewScratch();
+        Guid targetId = Guid.Empty;
+        Guid entityId = Guid.Empty;
+        Edit(after, () =>
+        {
+            var system = after.LangProject.MsFeatureSystemOA;
+            if (kind == "grammar/fsFeatureSystem/createTypes")
+            {
+                var type = after.ServiceLocator.GetInstance<IFsFeatStrucTypeFactory>().Create();
+                system.TypesOC.Add(type);
+                (targetId, entityId) = (system.Guid, type.Guid);
+                return;
+            }
+            var feature = after.ServiceLocator.GetInstance<IFsClosedFeatureFactory>().Create();
+            system.FeaturesOC.Add(feature);
+            if (kind == "grammar/fsFeatureSystem/createFeatures")
+            {
+                (targetId, entityId) = (system.Guid, feature.Guid);
+                return;
+            }
+            var value = after.ServiceLocator.GetInstance<IFsSymFeatValFactory>().Create();
+            feature.ValuesOC.Add(value);
+            (targetId, entityId) = (feature.Guid, value.Guid);
+        });
+
+        var marks = AffectedMarks.Compute([Op(kind, targetId, entityId, new { })], before, after);
+        var op = Single(marks);
+        var set = AffectedSet.Compute(AffectedSet.Universe(["alpha", "beta"], []), marks, null);
+
+        Assert.Equal(OperationDisposition.Inert, op.Disposition);
+        Assert.Null(op.Query);
+        Assert.Null(set.WholeCorpusReason);
+        Assert.Empty(set.Rows);
+    }
 }

@@ -239,6 +239,8 @@ internal static class TrialAffectedFreeze
             NoBaselineRow = set.NoRowWords,
             ScreenDetail = screen?.FailureDetail is { Length: > 0 } detail ? detail : null,
             ScreenCost = screen?.Cost,
+            WholeCorpusOperationId = set.WholeCorpusOperationId,
+            WholeCorpusDetail = set.WholeCorpusDetail,
         };
     }
 

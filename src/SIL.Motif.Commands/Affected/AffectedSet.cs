@@ -42,9 +42,11 @@ internal sealed record OperationSummary(string Operation, string Kind, string Di
 /// <param name="MarginWords">Words a screen no left out that are in the set only because their last Baseline parse used at least <see cref="BaselineBudget.Margin"/> of a limit.</param>
 /// <param name="NoRowWords">Words a screen said no to that no saved Baseline parse could vouch for; they add nothing to the set.</param>
 /// <param name="NoRowForms">The words <paramref name="NoRowWords"/> counts.</param>
+/// <param name="WholeCorpusOperationId">The operation id that made the set unmarkable, or null.</param>
+/// <param name="WholeCorpusDetail">Why that operation could not be marked, or null.</param>
 internal sealed record AffectedSetResult(IReadOnlyList<AffectedRow> Rows, string? WholeCorpusReason,
     IReadOnlyList<MarkedFallback> Fallbacks, IReadOnlyList<OperationSummary> Operations, int StoppedWords = 0, int MarginWords = 0, int NoRowWords = 0,
-    IReadOnlyList<string>? NoRowForms = null);
+    IReadOnlyList<string>? NoRowForms = null, string? WholeCorpusOperationId = null, string? WholeCorpusDetail = null);
 
 /// <summary>Builds the universe of words and the Affected Set the marks and a screen make of it.</summary>
 internal static class AffectedSet
@@ -109,9 +111,10 @@ internal static class AffectedSet
             }
 
         var fallbacks = screen?.Fallbacks ?? [];
+        var firstUnmarkable = forcedWhole is null ? marks.Unmarkable.FirstOrDefault() : null;
         var whole = forcedWhole is not null ? forcedWhole
-            : marks.Unmarkable.FirstOrDefault() is { } unmarkable
-            ? $"{AffectedFallbacks.Unmarkable}:{unmarkable.WholeCorpusKind ?? unmarkable.Kind}"
+            : firstUnmarkable is not null
+            ? $"{AffectedFallbacks.Unmarkable}:{firstUnmarkable.WholeCorpusKind ?? firstUnmarkable.Kind}"
             : screen?.WholeCorpusReason ?? (fallbacks.Count > 0 ? AffectedFallbacks.QueryRefused : null);
 
         var rows = new SortedDictionary<string, AffectedRow>(StringComparer.Ordinal);
@@ -166,7 +169,7 @@ internal static class AffectedSet
                 objectCounts[name] = objectCounts.GetValueOrDefault(name) + 1;
 
         return new AffectedSetResult([.. rows.Values], whole, fallbacks, [.. marks.Operations.Select(operation => Summarize(operation, objectCounts, whole, fallbacks))],
-            stoppedWords, marginWords, noRowForms.Count, noRowForms);
+            stoppedWords, marginWords, noRowForms.Count, noRowForms, firstUnmarkable?.OperationId, firstUnmarkable?.Reason);
     }
 
     private static BaselineWordBudget? BudgetOf(IReadOnlyDictionary<string, BaselineWordBudget> baseline, string form, Func<string, string?>? lowercaseOf)

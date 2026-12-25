@@ -482,7 +482,9 @@
         "unmeasuredReason": { "type": "string" },
         "gateWords": { "type": "integer", "minimum": 0 },
         "screenCost": { "$ref": "#/$defs/TrialScreenCost" },
-        "screenDetail": { "type": "string" }
+        "screenDetail": { "type": "string" },
+        "wholeCorpusOperationId": { "type": "string" },
+        "wholeCorpusDetail": { "type": "string" }
       },
       "required": ["scope", "universe", "count", "universeWords", "digest", "wholeCorpusReason", "fallbacks", "marks", "screen"],
       "additionalProperties": false

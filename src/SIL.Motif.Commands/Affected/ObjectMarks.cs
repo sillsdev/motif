@@ -138,6 +138,9 @@ internal static class ObjectMarks
             case IFsFeatDefn or IFsSymFeatVal:
                 Feature(cache, obj, found, shallow);
                 return;
+            case IFsFeatStrucType featType:
+                FeatureType(cache, featType, found, shallow);
+                return;
             case IPhPhoneme or IPhTerminalUnit or IPhPhonemeSet:
                 if (mode == WalkMode.Target) found.Unmarkable.Add("alphabet: a change to the sound inventory changes how every word segments");
                 return;
@@ -575,6 +578,7 @@ internal static class ObjectMarks
                 {
                     case IPhSegmentRule rule: found.Add(MarkKind.PhonRule, rule.Guid); followed = true; break;
                     case IPhEnvironment environment: Environment(environment, found, shallow: false, followOwners: true); followed = true; break;
+                    case IPhPhonContext { Owner: IPhPhonData } pooled: Context(pooled, found, shallow: false, []); followed = true; break;
                     case IMoForm { Owner: ILexEntry owner }: Entry(owner, found, []); followed = true; break;
                 }
             }
@@ -587,6 +591,22 @@ internal static class ObjectMarks
     {
         if (shallow) return;
         var before = found.Marks.Count;
+        FollowFeatureReferrers(cache, feature, found, "feature");
+        if (found.Marks.Count == before && found.Unmarkable.Count == 0) found.Inert.Add("a feature nothing refers to is read by no parse");
+        else found.Add(MarkKind.Feature, feature.Guid);
+    }
+
+    private static void FeatureType(LcmCache cache, IFsFeatStrucType featType, Collector found, bool shallow)
+    {
+        if (shallow) return;
+        var before = found.Marks.Count;
+        FollowFeatureReferrers(cache, featType, found, "feature type");
+        if (found.Marks.Count == before && found.Unmarkable.Count == 0)
+            found.Inert.Add("nothing in the grammar refers to this feature type yet");
+    }
+
+    private static void FollowFeatureReferrers(LcmCache cache, ICmObject feature, Collector found, string label)
+    {
         foreach (var referrer in feature.ReferringObjects)
         {
             if (referrer.OwnerOfClass<IMoMorphSynAnalysis>() is { } owner) Msa(owner, found);
@@ -595,10 +615,8 @@ internal static class ObjectMarks
             else if (referrer.OwnerOfClass<IPhNaturalClass>() is { } naturalClass) NaturalClass(cache, naturalClass, found, shallow: false);
             else if (referrer.OwnerOfClass<IMoStemName>() is { } stemName) StemName(stemName, found);
             else if (referrer.OwnerOfClass<ILexEntryInflType>() is { } inflType) found.Add(MarkKind.Affix, inflType.Guid);
-            else found.Unmarkable.Add(referrer.ClassName + ": a feature referrer that is not followed to a parse");
+            else found.Unmarkable.Add($"{referrer.ClassName}: a {label} referrer that is not followed to a parse");
         }
-        if (found.Marks.Count == before && found.Unmarkable.Count == 0) found.Inert.Add("a feature nothing refers to is read by no parse");
-        else found.Add(MarkKind.Feature, feature.Guid);
     }
 
     internal static bool IsExceptionFeature(LcmCache cache, ICmPossibility possibility) =>
