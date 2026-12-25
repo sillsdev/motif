@@ -297,6 +297,33 @@ public sealed class AuthorAffixProcessAllomorphComposerTests : IDisposable
     }
 
     [Fact]
+    public void ABoundaryMarkerInputIsAcceptedAndADuplicateBoundaryPatternIsRefused()
+    {
+        IPhBdryMarker marker = null!;
+        Setup(() =>
+        {
+            marker = _cache.ServiceLocator.GetInstance<IPhBdryMarkerFactory>().Create();
+            _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].BoundaryMarkersOC.Add(marker);
+            marker.Name.set_String(_cache.DefaultAnalWs, "Morpheme");
+            marker.CodesOS.Add(_cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create());
+            marker.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "+");
+        });
+        var entry = ProcessEntry();
+        var withBoundary = Intent(entry) with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: Id(marker))],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_m), Id(marker)])],
+        };
+        var alternate = AddAlternate(entry, withBoundary);
+        var process = Get<IMoAffixProcess>(_cache, alternate);
+        Assert.Equal(["PhVariable", "PhSimpleContextBdry"], process.InputOS.Select(part => part.ClassName));
+        Assert.Equal(marker.Guid, ((IPhSimpleContextBdry)process.InputOS[1]).FeatureStructureRA!.Guid);
+        Assert.Contains(process.OutputOS.OfType<IMoInsertPhones>().SelectMany(step => step.ContentRS),
+            unit => unit.Guid == marker.Guid);
+        Refused(withBoundary with { Placement = new Placement(alternate, null) }, entry, "already has");
+    }
+
+    [Fact]
     public void ParserAcceptsOnlyTheClosedShape()
     {
         using var stream = typeof(CanonicalId).Assembly.GetManifestResourceStream(

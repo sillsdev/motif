@@ -58,6 +58,7 @@ public sealed class AuthorAffixProcessIntentTests
     [InlineData("\"gloss\":\"other\",", "")]
     [InlineData("", ",\"remaining\":true")]
     [InlineData("", ",\"phoneme\":\"AAAAAAAAAAAAAAAAAAAAAA\"")]
+    [InlineData("", ",\"boundaryMarker\":\"AAAAAAAAAAAAAAAAAAAAAA\"")]
     public void DuplicateAndAmbiguousSemanticPropertiesAreRefused(string extraRoot, string extraPart)
     {
         using var document = JsonDocument.Parse($$"""

@@ -403,6 +403,131 @@ public sealed class AuthorAffixProcessComposerTests : IDisposable
         }));
     }
 
+    [Fact]
+    public void AnInputMayHoldAMorphemeBoundaryFromTheFirstPhonemeSetAndSurvivesReopen()
+    {
+        IPhBdryMarker marker = null!;
+        IPhCode markerCode = null!;
+        Setup(() =>
+        {
+            marker = _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].BoundaryMarkersOC
+                .FirstOrDefault(item => item.Name.get_String(_cache.DefaultAnalWs)?.Text == "Morpheme")!;
+            if (marker is null)
+            {
+                marker = _cache.ServiceLocator.GetInstance<IPhBdryMarkerFactory>().Create();
+                _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].BoundaryMarkersOC.Add(marker);
+                marker.Name.set_String(_cache.DefaultAnalWs, "Morpheme");
+                marker.CodesOS.Add(_cache.ServiceLocator.GetInstance<IPhCodeFactory>().Create());
+                marker.CodesOS[0].Representation.set_String(_cache.DefaultVernWs, "+");
+            }
+            markerCode = marker.CodesOS[0];
+        });
+        var intent = Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: Id(marker)), new("v", Phoneme: Id(_vowel))],
+            Output = [new(Copy: "rest"), new(Copy: "b"), new(Insert: [Id(_insert), Id(marker)])],
+        };
+
+        var before = SoundSystemSnapshots.Read(_cache);
+        var operations = AuthorAffixProcessComposer.Build(_cache, intent);
+        Assert.Null(ProposalOperationSlotValidator.FindConflict(operations));
+        var proposal = Proposal(operations);
+        var dryRun = ScratchDryRun.Of(_cache, proposal);
+        Assert.Empty(SoundSystemSnapshots.Compare(before, SoundSystemSnapshots.Read(_cache)));
+        var applied = ProposalApplier.Apply(_cache, proposal, dryRun.Anchor, "affix-boundary-tests", "",
+            SIL.Motif.Contract.Requests.ApplyModes.Person);
+        Assert.Equal(dryRun.EffectDigest, applied.EffectDigest);
+
+        var processId = Created(operations, LexEntryLexemeFormOperationKinds.CreateLexemeForm);
+        var process = (IMoAffixProcess)Repository.GetObject(processId.ToGuid());
+        Assert.Equal(["PhVariable", "PhSimpleContextBdry", "PhSimpleContextSeg"],
+            process.InputOS.Select(part => part.ClassName));
+        var boundaryContext = (IPhSimpleContextBdry)process.InputOS[1];
+        Assert.Equal(marker.Guid, boundaryContext.FeatureStructureRA!.Guid);
+        Assert.Equal(boundaryContext.Guid, process.OutputOS.OfType<IMoCopyFromInput>().ElementAt(1).ContentRA!.Guid);
+        var insertedUnits = process.OutputOS.OfType<IMoInsertPhones>().SelectMany(step => step.ContentRS).ToArray();
+        Assert.Contains(insertedUnits, unit => unit.Guid == marker.Guid);
+
+        var after = SoundSystemSnapshots.Read(_cache);
+        new FwDataProjectLoader().SavePrivate(_cache);
+        using var reopened = new FwDataProjectLoader().LoadScratchCopy(_cache.ProjectId.Path);
+        Assert.Empty(SoundSystemSnapshots.Compare(after, SoundSystemSnapshots.Read(reopened)));
+
+        // Drift detection covers the referenced boundary marker's code.
+        var driftedProposal = Proposal(AuthorAffixProcessComposer.Build(_cache, intent));
+        var driftedDryRun = ScratchDryRun.Of(_cache, driftedProposal);
+        Setup(() => markerCode.Representation.set_String(_cache.DefaultVernWs, "="));
+        var drift = Assert.Throws<PreconditionRefusal>(() =>
+            ProposalApplier.Apply(_cache, driftedProposal, driftedDryRun.Anchor, "affix-boundary-tests", "",
+                SIL.Motif.Contract.Requests.ApplyModes.Person));
+        Assert.Contains("Footprint drift", drift.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void InvalidBoundaryMarkerInputsAreRefused()
+    {
+        IPhBdryMarker foreign = null!;
+        Setup(() =>
+        {
+            var otherSet = _cache.ServiceLocator.GetInstance<IPhPhonemeSetFactory>().Create();
+            _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Add(otherSet);
+            foreign = _cache.ServiceLocator.GetInstance<IPhBdryMarkerFactory>().Create();
+            otherSet.BoundaryMarkersOC.Add(foreign);
+        });
+        var baseIntent = Intent();
+        Assert.Throws<KeyNotFoundException>(() => AuthorAffixProcessComposer.Build(_cache, baseIntent with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: CanonicalId.Mint())],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        }));
+        Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, baseIntent with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: Id(foreign))],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        }));
+        Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, baseIntent with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: Id(_vowel))],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        }));
+        Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, baseIntent with
+        {
+            Input = [new("rest", Remaining: true), new("b", Phoneme: Id(_vowel), BoundaryMarker: Id(foreign))],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        }));
+        Assert.Throws<InvalidOperationException>(() => AuthorAffixProcessComposer.Build(_cache, baseIntent with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: Id(foreign), Remaining: true)],
+            Output = [new(Copy: "rest"), new(Copy: "b"), new(Insert: [Id(_insert)])],
+        }));
+    }
+
+    [Fact]
+    public void AWordBoundaryInputWarnsInDryRunWhileAMorphemeBoundaryDoesNot()
+    {
+        Setup(() => OwnedBoundaryMarkerFixture.EnsureReservedMarkers(
+            _cache, _cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0]));
+        var wordBoundary = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleWordBdry);
+        var morphBoundary = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleMorphBdry);
+
+        var wordDryRun = ScratchDryRun.Of(_cache, Proposal(AuthorAffixProcessComposer.Build(_cache, Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: wordBoundary)],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        })));
+        var warning = Assert.Single(wordDryRun.ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+        Assert.Contains("word boundary '#'", warning.After["warning"], StringComparison.Ordinal);
+
+        var morphDryRun = ScratchDryRun.Of(_cache, Proposal(AuthorAffixProcessComposer.Build(_cache, Intent() with
+        {
+            Input = [new("rest", Remaining: true), new("b", BoundaryMarker: morphBoundary)],
+            Output = [new(Copy: "rest"), new(Insert: [Id(_insert)])],
+        })));
+        Assert.DoesNotContain(morphDryRun.ExpectedEffects,
+            effect => effect.Field == SIL.Motif.Model.Effects.ExpectedEffect.WarningField);
+    }
+
     [Theory]
     [InlineData(17, 2, 1)]
     [InlineData(1, 65, 1)]

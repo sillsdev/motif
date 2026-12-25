@@ -124,6 +124,44 @@ public sealed class RealParserAffixProcessComposerTests(PristineProjectFixture p
     }
 
     [RealParserFact]
+    public async Task InputAndInsertedMorphemeBoundaryCompilesAndParsesWithRealPanGloss()
+    {
+        using var cache = pristine.NewScratch();
+        RealParserProject.PrepareForParsing(cache, "k", "a", "t", "e", "o");
+        SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            OwnedBoundaryMarkerFixture.EnsureReservedMarkers(cache, cache.LangProject.PhonologicalDataOA.PhonemeSetsOS.Single()));
+        var category = Created(ApplyOps(cache, AuthorPartOfSpeechComposer.Build(cache,
+            new AuthorPartOfSpeechIntent("Synthetic word", Anal(cache), "W"))),
+            CmPossibilityListPossibilitiesOperationKinds.Create);
+        var phonemes = Phonemes(cache);
+        var morphBoundary = CanonicalId.FromGuid(LangProjectTags.kguidPhRuleMorphBdry);
+        var names = new Dictionary<CanonicalId, string>(CanonicalId.ByGuid)
+        {
+            [Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ka",
+                Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "ka", Anal(cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = "ka",
+            [Form(cache, ApplyOps(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent("ko",
+                Vern(cache), CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem), "ko", Anal(cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category)))))] = "ko",
+            [Process(cache, MoMorphTypeTags.kguidMorphSuffix, category,
+                [new("rest", Remaining: true), new("a", Phoneme: phonemes["a"])],
+                [new(Copy: "rest"), new(Insert: [phonemes["a"], morphBoundary])])] = "MARK",
+            [Process(cache, MoMorphTypeTags.kguidMorphSuffix, category,
+                [new("rest", Remaining: true), new("b", BoundaryMarker: morphBoundary)],
+                [new(Copy: "rest"), new(Insert: [morphBoundary, phonemes["t"], phonemes["e"]])])] = "TE",
+        };
+        var path = cache.ProjectId.Path;
+        new FwDataProjectLoader().SavePrivate(cache);
+        using var invoker = new PanGlossInvoker();
+        var tracer = new PanGlossTracer(invoker);
+        var panel = new Panel(names);
+
+        Assert.Equal(["ka+MARK+TE"], await Readings(tracer, path, "kate", panel));
+        Assert.Equal(["ka", "ka+MARK"], (await Readings(tracer, path, "ka", panel)).Order(StringComparer.Ordinal));
+        Assert.Empty(await Readings(tracer, path, "kote", panel));
+    }
+
+    [RealParserFact]
     public async Task NasalSubstitutionProcessesDeleteTheStemInitialConsonantAndParseTheDerivedForms()
     {
         using var cache = pristine.NewScratch();
