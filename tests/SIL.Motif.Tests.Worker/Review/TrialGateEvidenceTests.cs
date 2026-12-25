@@ -202,6 +202,42 @@ public sealed class TrialGateEvidenceTests
     }
 
     [Fact]
+    public void AGoldWordWhoseOldReadingOnlyGainsAFeatureValueAlongsideANewReadingIsHeldNotReplaced()
+    {
+        static string Id(int value) => SIL.Motif.Contract.Ids.CanonicalId.FromGuid(
+            new Guid(value, 0, 0, [1, 2, 3, 4, 5, 6, 7, 8])).Value;
+        static ReadingRow Signed(Side side, ReadingSignature signature) =>
+            new(signature.Id, side, IdentityState.Exact,
+                signature.Morphemes.Select(m => new Morph(m.AllomorphId, m.MsaId, [], "", "")).ToArray(),
+                true, [], []) { Signature = signature };
+
+        var feat1 = new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(8)]);
+        var feat2 = new ReadingFeatureValue(ReadingFeatureRole.Inflection, [Id(7)], [Id(8), Id(9)]);
+        var oldSig = new ReadingSignature([
+            new ReadingMorpheme(Id(1), Id(10), [], ReadingSenseStatus.Resolved, Id(11), Id(12), null, true, null, []),
+            new ReadingMorpheme(Id(2), Id(20), [], ReadingSenseStatus.Resolved, Id(21), Id(22), null, false, null, [feat1]),
+        ]);
+        var updatedSig = new ReadingSignature([
+            new ReadingMorpheme(Id(1), Id(10), [], ReadingSenseStatus.Resolved, Id(11), Id(12), null, true, null, []),
+            new ReadingMorpheme(Id(2), Id(20), [], ReadingSenseStatus.Resolved, Id(21), Id(22), null, false, null, [feat2]),
+        ]);
+        var converbSig = new ReadingSignature([
+            new ReadingMorpheme(Id(3), Id(30), [], ReadingSenseStatus.Resolved, Id(31), Id(32), null, true, null, []),
+        ]);
+
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("gold-feat", false, "reference",
+            Signed(Side.Before, oldSig),
+            Signed(Side.After, updatedSig),
+            Signed(Side.After, converbSig)),
+            new HashSet<string> { "set" });
+
+        Assert.Equal(["gold-feat"], evidence.HeldWords);
+        Assert.Empty(evidence.BaselineReplacedWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
+
+    [Fact]
     public void AWordWithNoApprovalIsNeverHeld() =>
         Assert.Empty(Held(Case("w", false, Row(Side.Before, "a", false), Row(Side.After, "a", false), Row(Side.After, "b", false))));
 

@@ -192,8 +192,9 @@ internal sealed class TrialGateEvidence
             _held.Add(item.Word);
         else if (before.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
         {
-            // Held: one Baseline Reading kept, all signed. Replaced: all signed, none kept. Else undecided.
-            var keepsOne = exactBefore.Any(old => exactAfter.Any(now => now.IdentityDigest == old.IdentityDigest));
+            // Held: one Baseline Reading kept (same identity or morphemes), all signed. Replaced: none kept.
+            var keepsOne = exactBefore.Any(old => exactAfter.Any(now =>
+                now.IdentityDigest == old.IdentityDigest || SameMorphemesIgnoringFeatures(old, now)));
             var allSigned = novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0;
             if (keepsOne && allSigned) _held.Add(item.Word);
             else if (allSigned) _replaced.Add(item.Word);
@@ -229,6 +230,24 @@ internal sealed class TrialGateEvidence
             Guid.Parse(pair.First.FormId!) == Guid.Parse(pair.Second.FormId!) &&
             Guid.Parse(pair.First.MsaId!) == Guid.Parse(pair.Second.MsaId!) &&
             pair.First.InflTypeIds.Select(Guid.Parse).SequenceEqual(pair.Second.InflTypeIds.Select(Guid.Parse)));
+
+    private static bool SameMorphemesIgnoringFeatures(ReadingRow left, ReadingRow right)
+    {
+        if (left.Signature is not { } a || right.Signature is not { } b) return false;
+        if (a.Morphemes.Length != b.Morphemes.Length) return false;
+        for (var i = 0; i < a.Morphemes.Length; i++)
+        {
+            var lm = a.Morphemes[i];
+            var rm = b.Morphemes[i];
+            if (lm.EntryId != rm.EntryId || lm.SenseId != rm.SenseId || lm.SenseStatus != rm.SenseStatus ||
+                !lm.SenseCandidates.SequenceEqual(rm.SenseCandidates, StringComparer.Ordinal) ||
+                lm.MsaId != rm.MsaId || lm.AllomorphId != rm.AllomorphId ||
+                lm.InflectionTypeId != rm.InflectionTypeId || lm.IsStem != rm.IsStem ||
+                lm.Derivation != rm.Derivation)
+                return false;
+        }
+        return true;
+    }
 
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
     /// <summary>Words outside the approved and gold words that parsed before and gained more Readings after, in no case held as approved.</summary>
