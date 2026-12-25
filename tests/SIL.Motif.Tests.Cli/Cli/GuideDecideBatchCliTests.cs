@@ -57,14 +57,9 @@ public sealed class GuideDecideBatchCliTests(PristineProjectFixture pristine) : 
     private async Task<(int ExitCode, string Output, string Error)> RunAsync(string? stdin, params string[] arguments)
     {
         var start = CliProcess.CreateStartInfo(_root, null, true, arguments);
-        // Only a command that reads standard input needs a process to pipe it into.
         if (stdin is null) return await CliInProcess.RunAsync(start);
-        start.RedirectStandardInput = true;
-        using var child = TestChildren.Start(start, keepInput: true);
-        await using (var input = new StreamWriter(child.Input, new UTF8Encoding(false), leaveOpen: false))
-            await input.WriteAsync(stdin ?? "");
-        await Wait.Bound(child.Exited, "the guide decide child to exit", TimeSpan.FromMinutes(5));
-        return (child.ExitCode, await child.Output, await child.Error);
+        var result = CliInProcess.RunStart(start, stdin);
+        return (result.ExitCode, result.Output, result.Error);
     }
 
     private static bool Staged(string path) => GdrQuery.ShowWhole(new GdrShowRequest(path, "GDR-2", AsOf: PendingChanges.DraftName)).Succeeded;

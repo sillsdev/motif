@@ -88,7 +88,7 @@ public abstract partial class TrialSurfaceParityBase
         var worker = Directory.CreateDirectory(Path.Combine(scratch, "worker")).FullName;
         await Task.CompletedTask;
         return (new Run(fixture.Project, fixture.Proposal, fixture.Report, "job/acceptance", scratch),
-            argv => CliProcess.RunAsync(worker, null, true, argv));
+            argv => CliInProcess.RunAsync(worker, null, true, argv));
     }
 
     protected static string AfterDirectory(string name) => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..",

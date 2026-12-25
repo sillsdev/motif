@@ -63,7 +63,7 @@ public sealed class TrialReviewReportAcceptanceTests
         foreach (var arg in new[] { "proposal", "trial", "--project", fixture.Project, fixture.Proposal, "--report", fixture.Report }
                      .Concat(json ? ["--json"] : Array.Empty<string>()).Concat(options)) start.ArgumentList.Add(arg);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        return await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+        return await CliInProcess.RunAsync(start);
     }
 
     private static Task<JsonElement> Read(ReviewAcceptanceFixture fixture, params string[] options) => ReadFor(fixture, fixture.Report, options);
@@ -77,7 +77,7 @@ public sealed class TrialReviewReportAcceptanceTests
         foreach (var arg in new[] { "proposal", "trial", "--project", fixture.Project, fixture.Proposal, "--report", reportId, "--json" }.Concat(options))
             start.ArgumentList.Add(arg);
         start.Environment["MOTIF_DEVELOPER_COMMANDS"] = "1";
-        var run = await CliProcess.RunAsync(start, TimeSpan.FromSeconds(60));
+        var run = await CliInProcess.RunAsync(start);
         Assert.True(run.ExitCode == 0, run.Error);
         return JsonDocument.Parse(run.Output).RootElement.GetProperty("report").Clone();
     }
