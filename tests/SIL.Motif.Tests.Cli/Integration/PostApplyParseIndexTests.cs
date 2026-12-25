@@ -39,9 +39,17 @@ public sealed class PostApplyParseIndexTests(ITestOutputHelper output)
     private static async Task<string> Author(Cli run, string project, string draft, params string[] phonemes)
     {
         Assert.Equal(0, (await run("new", "--project", project, "--draft", draft, "--json")).ExitCode);
-        foreach (var phoneme in phonemes)
-            Assert.Equal(0, (await run("compose-author-phoneme", "--project", project, "--draft", draft,
-                "--intent", JsonSerializer.Serialize(new { name = phoneme, representations = new[] { phoneme } }), "--json")).ExitCode);
+        var batch = JsonSerializer.Serialize(new
+        {
+            intents = phonemes.Select(phoneme => new
+            {
+                verb = "compose-author-phoneme",
+                intent = new { name = phoneme, representations = new[] { phoneme } },
+            }).ToArray(),
+        });
+        var composed = ProposalCommands.ComposeBatch(
+            new(project, SIL.Motif.Host.MotifProductVersion.CurrentText, draft, batch), TestActors.Person);
+        Assert.True(composed.Succeeded, composed.Refusal?.Message);
         return await Finalize(run, project, draft);
     }
 
