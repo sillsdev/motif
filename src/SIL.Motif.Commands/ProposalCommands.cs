@@ -282,7 +282,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<SetGlossAddedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (!IsProjectReadFailure(ex))
+            {
                 return CommandOutcome<SetGlossAddedResponse>.Refused(
                     DraftInvalidFrom(ex, ("draftName", request.DraftName)));
             }
@@ -346,7 +347,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (!IsProjectReadFailure(ex))
+            {
                 return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(
                     DraftInvalidFrom(ex, ("draftName", request.DraftName)));
             }
@@ -491,7 +493,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<PromoteGlossAddedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (!IsProjectReadFailure(ex))
+            {
                 return CommandOutcome<PromoteGlossAddedResponse>.Refused(
                     DraftInvalidFrom(ex, ("draftName", request.DraftName)));
             }
@@ -2947,6 +2950,19 @@ public static partial class ProposalCommands
     private static Refusal InvalidTarget(string target, string? error) =>
         new("operation.invalid-target", FailureReason.InvalidArgument,
             $"--target '{target}' is not a valid canonical id or guid: {error}", Fact(("target", target)));
+
+    private static bool IsProjectReadFailure(Exception ex) =>
+        ex is ProjectWritingSystemsUnavailableException
+            or ProjectBaselineBusyException
+            or ProjectStartupBusyException
+            or WritingSystemLibraryException
+            or ProjectSavingException
+            or LcmFileLockedException
+            or ProjectModelOlderException
+            or LcmInitializationException
+            or SIL.Motif.Host.Baselines.BaselineFolderMissingException
+            or BaselineSummaryMissingException
+            or FileNotFoundException;
 
     private static Refusal? ValidateTarget<TObject>(
         ProjectLocator project, DraftDocument draft, string draftName, CanonicalId targetId,

@@ -256,6 +256,34 @@ public sealed class PromoteGlossTests : IDisposable
         Assert.Equal(before, ReadDraftJson("d"));
     }
 
+    [Fact]
+    public void PromoteGloss_SenseCreatedEarlierInSameDraft_Accepted()
+    {
+        SeedCorpus();
+        Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
+        var createdSenseId = CanonicalId.Mint().Value;
+        using (var database = ProjectMotifDatabase.Open(_fwDataPath))
+        {
+            var repository = new ProposalRepository(database);
+            var loaded = repository.GetDraft("d").ProposalJson!;
+            var draft = ProposalCommands.DeserializeDraft(loaded);
+            draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+            {
+                OperationId = CanonicalId.Mint().Value,
+                Kind = SIL.Motif.Runner.Operations.LexEntrySensesOperationKinds.Create,
+                Target = _entryTarget,
+                EntityId = createdSenseId,
+                After = new Dictionary<string, JsonElement>(),
+            });
+            Assert.True(repository.TrySaveDraft("d", loaded, ProposalCommands.SerializeDraft(draft)));
+        }
+
+        var result = PromoteGloss(_fwDataPath, ProductVersion, "d", createdSenseId, "en", "new sense gloss", "wiki-testlang");
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(createdSenseId, result.Value!.Target);
+    }
+
     private string ReadDraftJson(string draftName)
     {
         using var database = ProjectMotifDatabase.Open(_fwDataPath);

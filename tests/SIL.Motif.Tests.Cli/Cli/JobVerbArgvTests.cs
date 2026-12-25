@@ -34,9 +34,9 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         get
         {
             if (_seededProject is not null) return _seededProject;
-            Directory.CreateDirectory(_root);
-            var path = Path.Combine(_root, "project.fwdata");
-            File.WriteAllText(path, string.Empty);
+            using var scratch = pristine.NewScratch();
+            var path = scratch.ProjectId.Path;
+            _extraRoots.Add(Path.GetDirectoryName(path)!);
             _seededProject = path;
             return path;
         }
@@ -168,7 +168,8 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
 
         var heartbeat = Path.Combine(_root, "heartbeat");
         var processIdPath = Path.Combine(_root, "parser-pid");
-        FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
+        Directory.CreateDirectory(_root);
+        FakeParser.Behave(Path.GetDirectoryName(Project)!, new { heartbeatPath = heartbeat, processIdPath });
         using var queue = new MachinePanGlossQueue(["Local\\MotifTrialWaitTest-" + Guid.NewGuid().ToString("N")]);
         using var invoker = new PanGlossInvoker(FakeParser.ExecutablePath, queue);
         using var deadline = new CancellationTokenSource(Wait.Scaled(TimeSpan.FromMinutes(2)));
@@ -251,7 +252,7 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("warning: the Trial has no Baseline Assessment", result.Error, StringComparison.Ordinal);
-        Assert.Contains("affected: the whole corpus, 0 words", result.Error, StringComparison.Ordinal);
+        Assert.Contains("affected: 0 of 0 words", result.Error, StringComparison.Ordinal);
         Assert.False(string.IsNullOrWhiteSpace(result.Output));
 
         var jobId = result.Output.Trim();
@@ -309,7 +310,7 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         project ??= Project;
         Assert.Equal(0, RunInProcess($"new --project \"{project}\" --draft d").ExitCode);
         Assert.Equal(0, RunInProcess(
-            $"add-set-gloss --project \"{project}\" --draft d --target agent_AAECAwQFBgcICQoLDA0ODw " +
+            $"add-set-gloss --project \"{project}\" --draft d --target {SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value} " +
                 "--ws en --text hello").ExitCode);
         Assert.Equal(0, RunInProcess($"label --project \"{project}\" --draft d \"a label\"").ExitCode);
         Assert.True(DraftRationale.Write(project, SIL.Motif.Host.MotifProductVersion.CurrentText, "d", "a rationale")
