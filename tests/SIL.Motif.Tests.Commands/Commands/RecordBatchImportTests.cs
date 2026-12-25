@@ -12,7 +12,9 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Worker.Store;
 using SIL.TextEditing.Markdown.Records;
 using SIL.TextEditing.Project;
 using Xunit;
@@ -21,8 +23,221 @@ namespace SIL.Motif.Tests.Commands;
 
 /// <summary>A folder of new-record files that refer to each other is staged as one Proposal, applied by a person, and reads back as the files.</summary>
 [Collection(LcmCacheParallelCollections.Group2)]
-public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : IDisposable
+public sealed class RecordBatchImportTests(
+    PristineProjectFixture pristine,
+    RecordBatchImportTests.SharedRecordBatchImportFixture shared)
+    : IClassFixture<RecordBatchImportTests.SharedRecordBatchImportFixture>, IDisposable
 {
+    public sealed class SharedRecordBatchImportFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-batch-import-shared-");
+        private readonly string _workDir;
+        private readonly string _readOnlyDir;
+        private readonly string _snapshotDir;
+        private string? _fwDataName;
+        private Guid _main;
+        private Guid _variant;
+        private Guid _variantType;
+        private Guid _complex;
+        private LcmCache? _readOnlyCache;
+        private ProjectRecordSchemaResult? _schema;
+        private RecordReadOptions? _readOptions;
+        private Dictionary<Guid, string>? _templates;
+        private bool _ready;
+
+        public SharedRecordBatchImportFixture()
+        {
+            Directory.CreateDirectory(_root);
+            _workDir = Path.Combine(_root, "work");
+            _readOnlyDir = Path.Combine(_root, "read-only");
+            _snapshotDir = Path.Combine(_root, "snapshot");
+        }
+
+        internal ProjectRecordSchemaResult Schema => _schema!;
+        internal RecordReadOptions ReadOptions => _readOptions!;
+        internal string TemplateText(Guid id) => _templates![id];
+
+        internal Seed RestoreSeed(PristineProjectFixture pristine)
+        {
+            if (!_ready)
+            {
+                var buildFolder = Path.Combine(_root, "build-folder");
+                try
+                {
+                    var created = Seeded(pristine, buildFolder);
+                    _fwDataName = Path.GetFileName(created.Project);
+                    _main = created.Main;
+                    _variant = created.Variant;
+                    _variantType = created.VariantType;
+                    _complex = created.Complex;
+                    SnapshotDirectoryAtomic(Path.GetDirectoryName(created.Project)!, _snapshotDir);
+                    QuiesceAndDelete(_readOnlyDir);
+                    CopyDirectory(_snapshotDir, _readOnlyDir);
+                    // Keep a separate read-only cache alive because ReadOptions queries KnownTags.
+                    _readOnlyCache = new FwDataProjectLoader().LoadCache(Path.Combine(_readOnlyDir, _fwDataName));
+                    var (schema, exporter) = Tools(_readOnlyCache);
+                    _schema = schema;
+                    _readOptions = exporter.CreateReadOptions();
+                    _templates = new Dictionary<Guid, string>
+                    {
+                        [created.Main] = exporter.Export(created.Main).Text!,
+                        [created.Variant] = exporter.Export(created.Variant).Text!,
+                        [created.Complex] = exporter.Export(created.Complex).Text!,
+                    };
+                    _ready = true;
+                }
+                catch
+                {
+                    _readOnlyCache?.Dispose();
+                    _readOnlyCache = null;
+                    QuiesceAndTryDelete(_readOnlyDir);
+                    QuiesceAndTryDelete(_workDir);
+                    TryDeleteDirectory(_snapshotDir);
+                    throw;
+                }
+                finally
+                {
+                    TryDeleteDirectory(buildFolder);
+                }
+            }
+            var path = RestoreDirectory(_snapshotDir, _workDir, _fwDataName!);
+            return new Seed(path, _main, _variant, _variantType, _complex);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAllDatabases(sourceDir);
+            foreach (var storePath in EnumerateDatabases(sourceDir, includePlainMotifDb: false))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            QuiesceAndDelete(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                QuiesceAndDelete(targetDir);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir, string fwDataName)
+        {
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { StorePathFor(workFwDataPath) };
+            if (Directory.Exists(workDir))
+            {
+                foreach (var db in EnumerateDatabases(workDir, includePlainMotifDb: true))
+                    dbPaths.Add(db);
+                QuiesceAllDatabases(workDir);
+                Directory.Delete(workDir, recursive: true);
+            }
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+            return workFwDataPath;
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static IEnumerable<string> EnumerateDatabases(string directory, bool includePlainMotifDb)
+        {
+            if (!Directory.Exists(directory)) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "*.motif.db", SearchOption.AllDirectories))
+                yield return db;
+            if (!includePlainMotifDb) yield break;
+            foreach (var db in Directory.EnumerateFiles(directory, "motif.db", SearchOption.AllDirectories))
+                yield return db;
+        }
+
+        private static void QuiesceAllDatabases(string directory)
+        {
+            try
+            {
+                foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                    TryQuiesce(StorePathFor(fwData));
+                foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                    TryQuiesce(db);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryQuiesce(string storePath)
+        {
+            try { StoreFiles.Quiesce(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void TryDeleteOrphanSidecars(string storePath)
+        {
+            try { StoreFiles.DeleteOrphanSidecars(storePath); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        private static void QuiesceAndDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            var dbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var fwData in Directory.EnumerateFiles(directory, "*.fwdata", SearchOption.AllDirectories))
+                dbPaths.Add(StorePathFor(fwData));
+            foreach (var db in EnumerateDatabases(directory, includePlainMotifDb: true))
+                dbPaths.Add(db);
+            QuiesceAllDatabases(directory);
+            Directory.Delete(directory, recursive: true);
+            foreach (var db in dbPaths)
+                TryDeleteOrphanSidecars(db);
+        }
+
+        private static void QuiesceAndTryDelete(string directory)
+        {
+            if (!Directory.Exists(directory)) return;
+            QuiesceAllDatabases(directory);
+            TryDeleteDirectory(directory);
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            _readOnlyCache?.Dispose();
+            _readOnlyCache = null;
+            QuiesceAndTryDelete(_readOnlyDir);
+            QuiesceAndTryDelete(_workDir);
+            QuiesceAndTryDelete(_root);
+        }
+    }
+
     private const string Version = "0.1.0";
     private const string DraftName = "batch";
     private readonly string _root = MachineScope.UniqueScratch("motif-batch-import-");
@@ -36,7 +251,7 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
 
     internal sealed record Seed(string Project, Guid Main, Guid Variant, Guid VariantType, Guid Complex);
 
-    private Seed Seeded() => Seeded(pristine, Folder);
+    private Seed Seeded() => shared.RestoreSeed(pristine);
 
     /// <summary>A saved project with a main entry, a variant of it, a complex form of it and the lists they need.</summary>
     internal static Seed Seeded(PristineProjectFixture pristine, string folder)
@@ -124,11 +339,11 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     // Writes the template's export as a new-record file, edited by the callbacks; returns the root.
     private Guid Write(Seed seed, string name, Guid template, Func<string, string>? text = null, Action<RecordDocument>? edit = null, Guid? root = null)
     {
+        _ = seed;
         Directory.CreateDirectory(Folder);
         var made = root ?? Guid.NewGuid();
-        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
-        var (schema, exporter) = Tools(cache);
-        var read = RecordFileReader.Read(exporter.Export(template).Text!, schema.Schema, exporter.CreateReadOptions());
+        var schema = shared.Schema;
+        var read = RecordFileReader.Read(shared.TemplateText(template), schema.Schema, shared.ReadOptions);
         Assert.False(read.HasErrors);
         var document = read.Document!;
         document.Base = null;
@@ -145,9 +360,8 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     /// <summary>The GUID of the first sense that a written file gives its entry.</summary>
     private Guid SenseOf(Seed seed, string name)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
-        var (schema, exporter) = Tools(cache);
-        var read = RecordFileReader.Read(File.ReadAllText(Path.Combine(Folder, name)), schema.Schema, exporter.CreateReadOptions());
+        _ = seed;
+        var read = RecordFileReader.Read(File.ReadAllText(Path.Combine(Folder, name)), shared.Schema.Schema, shared.ReadOptions);
         return Sense(read.Document!).Guid!.Value;
     }
 
@@ -193,7 +407,8 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
         Assert.All(files, file => Assert.True(rows[file.Name].Status == "created", file.Name + " " + rows[file.Name].Status + " " + rows[file.Name].Code + " " + rows[file.Name].Reason));
         StageFinalizeApply(seed);
         using var reopened = new FwDataProjectLoader().LoadCache(seed.Project);
-        var (schema, exporter) = Tools(reopened);
+        var schema = shared.Schema;
+        var exporter = new ProjectRecordExporter(reopened, schema);
         foreach (var (name, root) in files)
             Assert.Equal(Normalized(File.ReadAllText(Path.Combine(Folder, name)), schema, exporter), Normalized(exporter.Export(root).Text!, schema, exporter));
     }
@@ -280,13 +495,10 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     {
         var seed = Seeded();
         Directory.CreateDirectory(Folder);
-        using (var cache = new FwDataProjectLoader().LoadCache(seed.Project))
-        {
-            var (schema, exporter) = Tools(cache);
-            var read = RecordFileReader.Read(exporter.Export(seed.Main).Text!, schema.Schema, exporter.CreateReadOptions());
-            Sense(read.Document!)["gloss"] = new RecordAlternatives().Add("en", new RecordScalar("zzedited"));
-            File.WriteAllText(Path.Combine(Folder, "u.fw.md"), RecordFileWriter.Write(read.Document!, schema.Schema));
-        }
+        var schema = shared.Schema;
+        var read = RecordFileReader.Read(shared.TemplateText(seed.Main), schema.Schema, shared.ReadOptions);
+        Sense(read.Document!)["gloss"] = new RecordAlternatives().Add("en", new RecordScalar("zzedited"));
+        File.WriteAllText(Path.Combine(Folder, "u.fw.md"), RecordFileWriter.Write(read.Document!, schema.Schema));
 
         var outcome = RecordImportCommand.Run(Dry(seed), TestActors.Person);
 
@@ -353,9 +565,8 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
     /// <summary>The GUID of the first grammatical-info object that a written file gives its entry.</summary>
     private Guid AnalysisOf(Seed seed, string name)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
-        var (schema, exporter) = Tools(cache);
-        var read = RecordFileReader.Read(File.ReadAllText(Path.Combine(Folder, name)), schema.Schema, exporter.CreateReadOptions());
+        _ = seed;
+        var read = RecordFileReader.Read(File.ReadAllText(Path.Combine(Folder, name)), shared.Schema.Schema, shared.ReadOptions);
         return ((RecordObject)((RecordList)read.Document!.Data["morpho-syntax-analyses"]!).Items[0]).Guid!.Value;
     }
 
@@ -518,9 +729,8 @@ public sealed class RecordBatchImportTests(PristineProjectFixture pristine) : ID
 
     private Guid RootOf(Seed seed, string name)
     {
-        using var cache = new FwDataProjectLoader().LoadCache(seed.Project);
-        var (schema, exporter) = Tools(cache);
-        return RecordFileReader.Read(File.ReadAllText(Path.Combine(Folder, name)), schema.Schema, exporter.CreateReadOptions()).Document!.Data.Guid!.Value;
+        _ = seed;
+        return RecordFileReader.Read(File.ReadAllText(Path.Combine(Folder, name)), shared.Schema.Schema, shared.ReadOptions).Document!.Data.Guid!.Value;
     }
 
     [Fact]
