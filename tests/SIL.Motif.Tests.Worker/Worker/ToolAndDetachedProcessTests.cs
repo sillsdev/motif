@@ -85,9 +85,11 @@ public sealed class ToolAndDetachedProcessTests
         {
             if (run is { IsCompleted: false })
             {
-                lane.Advance(TimeSpan.FromSeconds(2));
-                try { await Wait.Bound(run, "the timed-out tool run to stop in cleanup", TimeSpan.FromSeconds(30)); }
-                catch { }
+                for (var step = 0; step < 4 && !run.IsCompleted; step++)
+                {
+                    lane.Advance(TimeSpan.FromSeconds(5));
+                    await Wait.ForAsync(() => run.IsCompleted, TimeSpan.FromSeconds(5));
+                }
             }
             File.Delete(pidPath);
         }
