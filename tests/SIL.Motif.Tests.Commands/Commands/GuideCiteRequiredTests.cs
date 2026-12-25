@@ -9,6 +9,7 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -18,28 +19,180 @@ namespace SIL.Motif.Tests.Commands;
 /// <summary>An agent's grammar change cites a Guide section on every staging route; a person's may.</summary>
 [Trait("MotifTestLevel", "Integration")]
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class GuideCiteRequiredTests(PristineProjectFixture pristine)
+public sealed class GuideCiteRequiredTests(
+    PristineProjectFixture pristine,
+    GuideCiteRequiredTests.SharedGuideCiteFixture shared)
+    : IClassFixture<GuideCiteRequiredTests.SharedGuideCiteFixture>
 {
     private static string Version => MotifProductVersion.CurrentText;
     private static int _drafts;
     private const string Verb = "compose-author-alternate-form";
 
-    private sealed record World(string Path, string Intent, string Sense);
+    internal sealed record World(string Path, string Intent, string Sense);
 
-    private World NewWorld()
+    /// <summary>Builds the seeded Guide world once and restores a clean snapshot at a stable path.</summary>
+    public sealed class SharedGuideCiteFixture : IDisposable
     {
-        using var cache = pristine.NewScratch();
-        SeededGdrs.Seed(cache);
-        var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
-        var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
-        var sense = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexSenseRepository>().AllInstances().First().Guid).Value;
-        var intent = JsonSerializer.Serialize(new
+        private readonly string _root = MachineScope.UniqueScratch("motif-guide-cite-shared-");
+        private readonly string _workDir;
+        private readonly string _snapshotDir;
+        private SnapshotMeta? _meta;
+
+        public SharedGuideCiteFixture()
         {
-            entry, form = "variant", formWs = vern, morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
-        });
-        new FwDataProjectLoader().SavePrivate(cache);
-        return new World(cache.ProjectId.Path, intent, sense);
+            _workDir = Path.Combine(_root, "work");
+            _snapshotDir = Path.Combine(_root, "base-snapshot");
+        }
+
+        internal World RestoreBase(PristineProjectFixture pristine)
+        {
+            var meta = EnsureSnapshot(pristine);
+            RestoreDirectory(_snapshotDir, _workDir, meta.FwDataName);
+            return new World(Path.Combine(_workDir, meta.FwDataName), meta.Intent, meta.Sense);
+        }
+
+        private SnapshotMeta EnsureSnapshot(PristineProjectFixture pristine)
+        {
+            if (_meta is not null) return _meta;
+            string sourceDir;
+            string fwDataName;
+            string intent;
+            string sense;
+            using (var cache = pristine.NewScratch())
+            {
+                SeededGdrs.Seed(cache);
+                var vern = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
+                var entry = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+                sense = CanonicalId.FromGuid(cache.ServiceLocator.GetInstance<ILexSenseRepository>()
+                    .AllInstances().First().Guid).Value;
+                intent = JsonSerializer.Serialize(new
+                {
+                    entry, form = "variant", formWs = vern,
+                    morphType = CanonicalId.FromGuid(MoMorphTypeTags.kguidMorphStem).Value,
+                });
+                new FwDataProjectLoader().SavePrivate(cache);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                fwDataName = Path.GetFileName(cache.ProjectId.Path);
+            }
+            // Cache is disposed above so no .fwdata.lock is held when copying.
+            try
+            {
+                QuiesceAllDatabases(_workDir);
+                if (Directory.Exists(_workDir))
+                    Directory.Delete(_workDir, recursive: true);
+                PristineProjectFixture.CopyFieldWorksProjectFiles(sourceDir, _workDir);
+                var workFwDataPath = Path.Combine(_workDir, fwDataName);
+                using (ProjectMotifDatabase.Open(workFwDataPath)) { }
+                SnapshotDirectoryAtomic(_workDir, workFwDataPath, _snapshotDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(_snapshotDir);
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                throw;
+            }
+            _meta = new SnapshotMeta(fwDataName, intent, sense);
+            return _meta;
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = SourceApprovalTestBase.StorePathFor(fwDataPath);
+            QuiesceAllDatabases(sourceDir);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir))
+                Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir, string fwDataName)
+        {
+            var workFwDataPath = Path.Combine(workDir, fwDataName);
+            var workStorePath = SourceApprovalTestBase.StorePathFor(workFwDataPath);
+            var workDatabases = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { workStorePath };
+            if (Directory.Exists(workDir))
+                foreach (var db in Directory.EnumerateFiles(
+                             workDir, "*.motif.db", SearchOption.AllDirectories))
+                    workDatabases.Add(db);
+            QuiesceAllDatabases(workDir);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var db in workDatabases)
+                StoreFiles.DeleteOrphanSidecars(db);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
+        }
+
+        private static void QuiesceAllDatabases(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(
+                             root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            if (_meta is not null)
+            {
+                try
+                {
+                    StoreFiles.Quiesce(SourceApprovalTestBase.StorePathFor(
+                        Path.Combine(_workDir, _meta.FwDataName)));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            QuiesceAllDatabases(_root);
+            TryDeleteDirectory(_root);
+        }
+
+        private sealed record SnapshotMeta(string FwDataName, string Intent, string Sense);
     }
+
+    private World NewWorld() => shared.RestoreBase(pristine);
 
     private static string NewDraft(World world, Actor actor)
     {
