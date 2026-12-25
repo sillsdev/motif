@@ -9,7 +9,6 @@ using SIL.Motif.Host.Assess;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Store;
-using SIL.Motif.Worker.Runtime.Review;
 using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Assess;
@@ -42,22 +41,19 @@ internal static class BeforeAssessmentReuse
     /// <param name="Detail">The earlier measurement whose time limit was kept, or null when the policy's own limit stands.</param>
     internal sealed record AdoptedSafetyNet(TrialLimits Limits, string? Detail);
 
-    private static readonly AssessmentKind[] DefaultWordCollect = [AssessmentKind.Coverage, AssessmentKind.Correctness];
-
     internal static string PrimaryKind(IReadOnlyList<AssessmentKind> collect) =>
-        collect.Count == 0 || collect.Contains(AssessmentKind.Coverage)
-            ? AssessmentKind.Coverage.ToStoredKind()
-            : collect.Contains(AssessmentKind.Correctness)
-                ? AssessmentKind.Correctness.ToStoredKind()
-                : collect[0].ToStoredKind();
+        AssessPlanner.PrimaryKind(collect);
 
-    private static bool CollectMatches(string scopeJson, IReadOnlyList<AssessmentKind> requested)
-    {
-        var stored = ScopeCodec.ReadTrial(scopeJson, "reuse");
-        var collected = stored.Collect.Count == 0 ? DefaultWordCollect : stored.Collect;
-        var expected = requested.Count == 0 ? DefaultWordCollect : requested;
-        return collected.ToHashSet().SetEquals(expected);
-    }
+    private static ReuseInvocationFacts ToInvocationFacts(BatchInvocationEvidence invocation) =>
+        new(
+            invocation.ExecutableBytesSha256,
+            invocation.ExecutableVersion,
+            invocation.GrammarExportFormat,
+            invocation.ApprovedExpectationsSha256,
+            invocation.PerWordParserWorkLimit,
+            invocation.PerWordTimeoutMs,
+            invocation.StoppedWordRetry is { SecondPassWorkLimit: null },
+            invocation.SecondPassWorkLimit);
 
     /// <summary>
     /// The limits a Trial measures under, with the wall-clock safety net an earlier measurement of this Baseline used when
@@ -94,17 +90,28 @@ internal static class BeforeAssessmentReuse
             {
                 if (record.Assessor != PanGlossAssessor.AssessorName) continue;
                 var token = JsonSerializer.Deserialize<BaselineToken>(record.BaselineToken, MotifJson.CreateOptions());
-                if (record.AssessmentId != bound && !baseline.HasSameSemanticIdentity(token)) continue;
-                if (collect is not null && !CollectMatches(record.ScopeJson, collect)) continue;
+                var isBound = record.AssessmentId == bound;
+                var sameBaseline = baseline.HasSameSemanticIdentity(token);
+                if (!isBound && !sameBaseline) continue;
+                var storedCollect = collect is null ? [] : ScopeCodec.ReadTrial(record.ScopeJson, "reuse").Collect;
                 var invocation = record.Invocation;
-                if (invocation is null || invocation.StoppedWordRetry is { SecondPassWorkLimit: null } ||
-                    invocation.ExecutableBytesSha256 != parserHash ||
-                    invocation.PerWordParserWorkLimit != limits.PerWordParserWorkLimit ||
-                    invocation.PerWordTimeoutMs is not { } milliseconds) continue;
-                // A smaller stored limit still serves reuse under the current one, so keep looking for a longer net.
-                if (milliseconds < current.TotalMilliseconds) continue;
-                return new AdoptedSafetyNet(limits with { PerWordLimit = TimeSpan.FromMilliseconds(milliseconds) },
-                    $"time limit {milliseconds} ms kept from {(record.AssessmentId == bound ? "Apply-bound " : string.Empty)}assessment {record.AssessmentId} saved {record.SavedUtc}");
+                var candidate = new SafetyNetCandidate(
+                    record.AssessmentId,
+                    isBound,
+                    sameBaseline,
+                    record.Assessor,
+                    record.SavedUtc,
+                    storedCollect,
+                    invocation?.ExecutableBytesSha256,
+                    invocation?.PerWordParserWorkLimit,
+                    invocation?.PerWordTimeoutMs,
+                    invocation?.StoppedWordRetry is { SecondPassWorkLimit: null });
+                if (!AssessPlanner.MatchesSafetyNet(candidate, current.TotalMilliseconds, limits.PerWordParserWorkLimit,
+                        parserHash, collect, PanGlossAssessor.AssessorName))
+                    continue;
+                return new AdoptedSafetyNet(
+                    limits with { PerWordLimit = TimeSpan.FromMilliseconds(candidate.PerWordTimeoutMs!.Value) },
+                    AssessPlanner.SafetyNetDetail(candidate));
             }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
@@ -117,7 +124,7 @@ internal static class BeforeAssessmentReuse
 
     // A record that measured words again serves only a Trial with the same second-pass limit, never a plain Assess.
     private static bool SecondPassAgrees(BatchInvocationEvidence? invocation, TrialLimits? requested) =>
-        invocation?.SecondPassWorkLimit is not { } stored || requested?.PerWordParserWorkLimit == stored;
+        AssessPlanner.SecondPassAgrees(invocation?.SecondPassWorkLimit, requested);
 
     /// <summary>The earlier evidence that serves a Trial's before-parse, or why the closest candidate did not.</summary>
     /// <param name="AssessmentId">The reusable assessment, or null when the words must be parsed.</param>
@@ -186,11 +193,8 @@ internal static class BeforeAssessmentReuse
                 }
                 var invocation = record.Invocation!;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
-                var collected = stored.Collect.Count == 0
-                    ? new[] { AssessmentKind.Coverage, AssessmentKind.Correctness }
-                    : stored.Collect;
                 if (!stored.Words.SequenceEqual(scope.WordForms, StringComparer.Ordinal) ||
-                    !collected.ToHashSet().SetEquals(scope.Collect))
+                    !AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect))
                 {
                     closest ??= "the stored scope differs";
                     continue;
@@ -283,7 +287,7 @@ internal static class BeforeAssessmentReuse
             }
             var wanted = scope.ParsedWords.ToHashSet(StringComparer.Ordinal);
             if (wanted.Count == 0) return null;
-            var qualified = new List<(IReadOnlyList<string> Ids, HashSet<string> Served, bool IsBound)>();
+            var qualified = new List<PartialReuseCandidate>();
             foreach (var record in candidates)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -295,10 +299,7 @@ internal static class BeforeAssessmentReuse
                     !SecondPassAgrees(record.Invocation, scope.SecondPass)) continue;
                 if (HeaderRefusal(record, parserHash, version, cache, scope, null, null) is not null) continue;
                 var stored = ScopeCodec.ReadTrial(record.ScopeJson, "reuse");
-                var collected = stored.Collect.Count == 0
-                    ? new[] { AssessmentKind.Coverage, AssessmentKind.Correctness }
-                    : stored.Collect;
-                if (!collected.ToHashSet().SetEquals(scope.Collect)) continue;
+                if (!AssessPlanner.CollectMatchesExact(stored.Collect, scope.Collect)) continue;
                 var invocation = record.Invocation!;
                 if (!EvidenceIntact(record, invocation)) continue;
                 var detail = assessments.ReadWordReuseFacts(record.AssessmentId, wanted);
@@ -339,63 +340,14 @@ internal static class BeforeAssessmentReuse
                 if (served.Count == 0 ||
                     otherSave && (!earlierSave!.SameOpinions(assessments, record.AssessmentId, baseline, cache) ||
                         separateCorrectness is not null && !earlierSave.SameOpinions(assessments, separateCorrectness, baseline, cache))) continue;
-                if (served.Count == wanted.Count && (record.AssessmentId == bound || !qualified.Any(item => item.IsBound)))
+                var isBound = record.AssessmentId == bound;
+                if (served.Count == wanted.Count && (isBound || !qualified.Any(item => item.IsBound)))
                     return new PartialReuse(ids, served);
-                qualified.Add((ids, served, record.AssessmentId == bound));
+                qualified.Add(new PartialReuseCandidate(ids, served, isBound));
             }
-            if (qualified.Count == 0) return null;
-            var uncovered = new HashSet<string>(wanted, StringComparer.Ordinal);
-            var unionServed = new HashSet<string>(StringComparer.Ordinal);
-            var chosenIds = new List<string>();
-            var seenIds = new HashSet<string>(StringComparer.Ordinal);
-            var used = new bool[qualified.Count];
-            // Apply-bound rows take precedence over any older run for the words they cover.
-            for (var i = 0; i < qualified.Count && uncovered.Count > 0; i++)
-            {
-                if (!qualified[i].IsBound) continue;
-                used[i] = true;
-                var picked = qualified[i];
-                var gained = false;
-                foreach (var word in picked.Served)
-                {
-                    if (uncovered.Remove(word))
-                    {
-                        unionServed.Add(word);
-                        gained = true;
-                    }
-                }
-                if (gained)
-                    foreach (var id in picked.Ids)
-                        if (seenIds.Add(id)) chosenIds.Add(id);
-            }
-            while (uncovered.Count > 0)
-            {
-                var bestIndex = -1;
-                var bestGain = 0;
-                for (var i = 0; i < qualified.Count; i++)
-                {
-                    if (used[i]) continue;
-                    var gain = 0;
-                    foreach (var word in qualified[i].Served)
-                        if (uncovered.Contains(word)) gain++;
-                    if (gain > bestGain)
-                    {
-                        bestGain = gain;
-                        bestIndex = i;
-                    }
-                }
-                if (bestIndex < 0) break;
-                used[bestIndex] = true;
-                var picked = qualified[bestIndex];
-                foreach (var word in picked.Served)
-                {
-                    uncovered.Remove(word);
-                    unionServed.Add(word);
-                }
-                foreach (var id in picked.Ids)
-                    if (seenIds.Add(id)) chosenIds.Add(id);
-            }
-            return unionServed.Count == 0 ? null : new PartialReuse(chosenIds, unionServed);
+            return AssessPlanner.SelectPartialReuse(wanted, qualified) is { } selected
+                ? new PartialReuse(selected.AssessmentIds, selected.ServedWords)
+                : null;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
             InvalidDataException or JsonException or ArgumentException or KeyNotFoundException or ReportRefusalException or
@@ -425,29 +377,20 @@ internal static class BeforeAssessmentReuse
 
     /// <summary>Why the header alone rules a candidate out; null when it qualifies.</summary>
     private static string? HeaderRefusal(AssessmentRecord record, string parserHash, string version, LcmCache cache,
-        AssessmentScope.Words scope, string? expected, Selection? selection)
-    {
-        var invocation = record.Invocation;
-        if (invocation is null) return "has no recorded invocation";
-        if (invocation.ExecutableBytesSha256 != parserHash || invocation.ExecutableVersion != version)
-            return "was parsed by a different parser";
-        if (invocation.GrammarExportFormat is null ||
-            invocation.GrammarExportFormat != GrammarExportFormats.ForPath(cache.ProjectId.Path))
-            return "used a different grammar export format";
-        if (expected is not null && scope.Collect.Contains(AssessmentKind.Correctness) &&
-            invocation.ApprovedExpectationsSha256 != expected)
-            return "used different approved expectations";
-        if (invocation.PerWordParserWorkLimit != scope.PerWordParserWorkLimit)
-            return "used a different parser work limit";
-        if (!ParserTimeLimitRule.StoredServes(invocation.PerWordTimeoutMs,
-                scope.PerWordLimit is { } wordLimit ? (int)wordLimit.TotalMilliseconds : null, []))
-            return $"used a per-word time limit of {invocation.PerWordTimeoutMs?.ToString() ?? "none"} ms, which is not " +
-                $"within the current {(scope.PerWordLimit is { } limit ? (int)limit.TotalMilliseconds + " ms" : "none")}";
-        return selection is not null && (!record.Selection.HashMatchesStoredWords() ||
-            record.Selection.Sha256 != selection.Sha256 ||
-            !record.Selection.Words.SequenceEqual(selection.Words, StringComparer.Ordinal))
-            ? "covers a different word list" : null;
-    }
+        AssessmentScope.Words scope, string? expected, Selection? selection) =>
+        AssessPlanner.HeaderRefusal(
+            record.Invocation is null ? null : ToInvocationFacts(record.Invocation),
+            parserHash,
+            version,
+            GrammarExportFormats.ForPath(cache.ProjectId.Path),
+            scope.Collect,
+            new TrialLimits(scope.PerWordLimit, scope.PerWordParserWorkLimit),
+            expected,
+            record.Selection.Words,
+            record.Selection.Sha256,
+            selection is null || record.Selection.HashMatchesStoredWords(),
+            selection?.Words,
+            selection?.Sha256);
 
     private static bool MatchesSource(string? path, string? digest) =>
         !string.IsNullOrWhiteSpace(path) && !string.IsNullOrWhiteSpace(digest) && File.Exists(path) &&
