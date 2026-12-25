@@ -1776,28 +1776,31 @@ try
             }
             if (positionals.SequenceEqual(new[] { "expectations" }))
             {
-                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
-                    !flags.TryGetValue("project", out var expectationProject))
+                var expectationsParsed = CliOptionParser.Parse(
+                    SyntaxFor("parsimony expectations"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!expectationsParsed.Ok)
                     return Usage(UsageLineFor("parsimony expectations"), asJson);
                 int? expectationLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (expectationsParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var expectationLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(expectationsParsed.GetValue("limit"), 0, out var expectationLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     expectationLimit = expectationLimitNumber;
                 }
                 var expectationNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                 result = RenderCommand(ParsimonyCommands.ReadExpectations(
-                    new ReadParsimonyExpectationsRequest(expectationProject, CliProductVersion(), expectationLimit, flags.GetValueOrDefault("cursor"),
-                        flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                    new ReadParsimonyExpectationsRequest(expectationsParsed.GetValue("project")!, CliProductVersion(), expectationLimit,
+                        expectationsParsed.GetValue("cursor"), expectationsParsed.GetValue("out"), expectationsParsed.GetFlag("force"),
                         next => PagingFlags.NextCommand("parsimony expectations", [], expectationNextFlags, next, expectationLimit)), actor));
                 break;
             }
             if (positionals.Count == 2 && positionals[0] == "retirement-review")
             {
-                if (!flags.TryGetValue("project", out var retirementProject))
+                var retirementParsed = CliOptionParser.Parse(SyntaxFor("parsimony retirement-review"), rest, commandWordCount: 1);
+                if (!retirementParsed.Ok)
                     return Usage(UsageLineFor("parsimony retirement-review"), asJson);
                 result = RenderCommand(ParsimonyCommands.ReadRetirementReview(
-                    new ReadRetirementReviewRequest(retirementProject, CliProductVersion(), positionals[1])));
+                    new ReadRetirementReviewRequest(retirementParsed.GetValue("project")!, CliProductVersion(), retirementParsed.Positionals[0])));
                 break;
             }
             if (positionals.Count == 2 && positionals[0] == "negative" &&
@@ -1819,26 +1822,24 @@ try
             }
             if (positionals.FirstOrDefault() == "record-types")
             {
-                if (positionals.Count != 1 || !flags.TryGetValue("project", out var recordTypesProject))
+                var recordTypesParsed = CliOptionParser.Parse(SyntaxFor("parsimony record-types"), rest, commandWordCount: 1);
+                if (!recordTypesParsed.Ok)
                     return Usage(UsageLineFor("parsimony record-types"), asJson);
                 result = RenderCommand(ParsimonyCommands.ListNotebookRecordTypes(
-                    new ListNotebookRecordTypesRequest(recordTypesProject, CliProductVersion())));
+                    new ListNotebookRecordTypesRequest(recordTypesParsed.GetValue("project")!, CliProductVersion())));
                 break;
             }
             if (positionals.FirstOrDefault() == "dispose")
             {
-                if (positionals.Count != 1 || !flags.TryGetValue("project", out var findingProject) ||
-                    !flags.TryGetValue("report", out var dispositionReport) ||
-                    !flags.TryGetValue("finding", out var dispositionFinding) ||
-                    !flags.TryGetValue("disposition", out var dispositionKind) ||
-                    !flags.TryGetValue("record-type", out var dispositionRecordType) ||
-                    !flags.TryGetValue("draft", out var findingDraft))
+                var disposeParsed = CliOptionParser.Parse(SyntaxFor("parsimony dispose"), rest, commandWordCount: 1);
+                if (!disposeParsed.Ok)
                     return Usage(UsageLineFor("parsimony dispose"), asJson);
                 result = RenderProposal(ParsimonyCommands.RecordDisposition(
                     new RecordParsimonyDispositionFromFindingRequest(
-                        findingProject, CliProductVersion(), dispositionReport, dispositionFinding,
-                        dispositionKind, dispositionRecordType, findingDraft,
-                        flags.GetValueOrDefault("reason"), flags.GetValueOrDefault("question")), actor));
+                        disposeParsed.GetValue("project")!, CliProductVersion(), disposeParsed.GetValue("report")!,
+                        disposeParsed.GetValue("finding")!, disposeParsed.GetValue("disposition")!,
+                        disposeParsed.GetValue("record-type")!, disposeParsed.GetValue("draft")!,
+                        disposeParsed.GetValue("reason"), disposeParsed.GetValue("question")), actor));
                 break;
             }
             if (flags.TryGetValue("dry-run", out var candidateDryRunJobId))
@@ -1882,29 +1883,31 @@ try
             }
             if (positionals.FirstOrDefault() == "status")
             {
-                if (!flags.TryGetValue("project", out var statusProject) || positionals.Count != 1 ||
-                    !flags.TryGetValue("proposal", out var statusProposal))
-                    return Usage("Usage: motif parsimony status --project <fwdata> --proposal <id> [--json]", asJson);
+                var statusParsed = CliOptionParser.Parse(SyntaxFor("parsimony status"), rest, commandWordCount: 1);
+                if (!statusParsed.Ok)
+                    return Usage("Usage: motif " + UsageLineFor("parsimony status"), asJson);
                 result = RenderCommand(ProposalParsimonyStatusCommand.Read(new ReadProposalParsimonyStatusRequest(
-                    statusProject, CliProductVersion(), statusProposal),
+                    statusParsed.GetValue("project")!, CliProductVersion(), statusParsed.GetValue("proposal")!),
                     SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate()));
                 break;
             }
             if (positionals.FirstOrDefault() == "measures")
             {
-                if (flags.Keys.Any(name => name is not ("project" or "json" or "limit" or "cursor" or "out" or "force")) ||
-                    !flags.TryGetValue("project", out var measureProject) || positionals.Count != 1)
+                var measuresParsed = CliOptionParser.Parse(
+                    SyntaxFor("parsimony measures"), rest, commandWordCount: 1, enforceGroups: false);
+                if (!measuresParsed.Ok)
                     return Usage(UsageLineFor("parsimony measures"), asJson);
                 int? measureLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (measuresParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var measureLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(measuresParsed.GetValue("limit"), 0, out var measureLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     measureLimit = measureLimitNumber;
                 }
                 var measureNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
                 result = RenderCommand(ParsimonyMeasuresCommand.Measures(new ListParsimonyMeasuresRequest(
-                    measureProject, CliProductVersion(), measureLimit, flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"),
-                    flags.ContainsKey("force"),
+                    measuresParsed.GetValue("project")!, CliProductVersion(), measureLimit,
+                    measuresParsed.GetValue("cursor"), measuresParsed.GetValue("out"), measuresParsed.GetFlag("force"),
                     next => PagingFlags.NextCommand("parsimony measures", [], measureNextFlags, next, measureLimit)), actor));
                 break;
             }
@@ -2946,31 +2949,32 @@ try
         }
 
         case "phonology-examples":
-            if (positionals.Count < 1 || !flags.TryGetValue("project", out var phonologyProject))
+            if (positionals.Count < 1)
                 return Usage(UsageLineFor("phonology-examples save") + " OR " +
                     UsageLineFor("phonology-examples list") + " OR " +
                     UsageLineFor("phonology-examples show") + " OR " +
                     UsageLineFor("phonology-examples check") + " OR " +
                     UsageLineFor("phonology-examples results"), asJson);
-            if (!PagingFlags.TryOptionalLimit(flags, out var phonologyLimit)) return PagingUsage(PagingFlags.LimitMessage);
-            var phonologyCursor = flags.GetValueOrDefault("cursor");
             switch (positionals[0])
             {
                 case "save":
-                    if (positionals.Count != 1 || !flags.TryGetValue("file", out var phonologyFile))
+                    var peSaveParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples save"), rest, commandWordCount: 1);
+                    if (!peSaveParsed.Ok)
                         return Usage(UsageLineFor("phonology-examples save"), asJson);
-                    if (GuardInputRead(phonologyFile, phonologyProject, "file") is { } phonologyRefused)
+                    var peSaveProject = peSaveParsed.GetValue("project")!;
+                    var peSaveFile = peSaveParsed.GetValue("file")!;
+                    if (GuardInputRead(peSaveFile, peSaveProject, "file") is { } phonologyRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(phonologyRefused));
                         break;
                     }
-                    if (!File.Exists(phonologyFile))
+                    if (!File.Exists(peSaveFile))
                         return Usage(UsageLineFor("phonology-examples save"), asJson);
                     try
                     {
-                        var payload = ReadBoundedUtf8File(phonologyFile,
+                        var payload = ReadBoundedUtf8File(peSaveFile,
                             PhonologyExampleValidation.MaxPayloadUtf8Bytes);
-                        var request = PhonologyExampleValidation.ParseSaveFile(payload, phonologyProject);
+                        var request = PhonologyExampleValidation.ParseSaveFile(payload, peSaveProject);
                         result = RenderCommand(PhonologyExampleCommands.Save(request));
                     }
                     catch (Exception exception) when (exception is ArgumentException or IOException or
@@ -2980,45 +2984,55 @@ try
                     }
                     break;
                 case "list":
-                    if (positionals.Count != 1)
+                    if (!flags.TryGetValue("project", out var phonologyListProject) || positionals.Count != 1)
                         return Usage(UsageLineFor("phonology-examples list"), asJson);
+                    if (!PagingFlags.TryOptionalLimit(flags, out var phonologyListLimit))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     result = RenderCommand(PhonologyExampleCommands.List(new ListPhonologyExamplesRequest(
-                        phonologyProject, phonologyLimit, phonologyCursor)));
+                        phonologyListProject, phonologyListLimit, flags.GetValueOrDefault("cursor"))));
                     break;
                 case "show":
-                    if (positionals.Count != 2)
+                    var peShowParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples show"), rest, commandWordCount: 1);
+                    if (!peShowParsed.Ok)
                         return Usage(UsageLineFor("phonology-examples show"), asJson);
+                    if (!PagingFlags.TryOptionalLimit(peShowParsed.GetValue("limit"), out var peShowLimit))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     result = RenderCommand(PhonologyExampleCommands.Show(new ShowPhonologyExamplesRequest(
-                        phonologyProject, positionals[1], phonologyLimit, phonologyCursor)));
+                        peShowParsed.GetValue("project")!, peShowParsed.Positionals[0], peShowLimit, peShowParsed.GetValue("cursor"))));
                     break;
                 case "check":
-                    if (positionals.Count != 2)
+                    var peCheckParsed = CliOptionParser.Parse(SyntaxFor("phonology-examples check"), rest, commandWordCount: 1);
+                    if (!peCheckParsed.Ok)
                         return Usage(UsageLineFor("phonology-examples check"), asJson);
+                    var peCheckProject = peCheckParsed.GetValue("project")!;
                     var checkLimits = PhonologyExampleValidation.DefaultLimits;
-                    if (!TryReadCheckCeiling(flags, "work-cap", checkLimits.WorkCap, out var checkWorkCap) ||
-                        !TryReadCheckCeiling(flags, "timeout-ms", checkLimits.TimeoutMs, out var checkTimeout) ||
+                    if (!TryReadCheckCeiling(peCheckParsed.GetValue("work-cap"), checkLimits.WorkCap, out var checkWorkCap) ||
+                        !TryReadCheckCeiling(peCheckParsed.GetValue("timeout-ms"), checkLimits.TimeoutMs, out var checkTimeout) ||
                         checkTimeout > uint.MaxValue)
                         return Usage("--work-cap and --timeout-ms must be whole numbers.", asJson);
                     var checkWaitTimeout = JobCommands.DefaultWaitTimeout;
-                    if (flags.ContainsKey("wait") && ParseWaitTimeout(flags,
+                    if (peCheckParsed.GetFlag("wait") && ParseWaitTimeoutValue(peCheckParsed.GetValue("wait-timeout-ms"),
                         UsageLineFor("phonology-examples check"), asJson, out checkWaitTimeout) is { } checkUsage)
                         return checkUsage;
-                    var queuedCheck = PhonologyExampleCommands.Check(new PhonologyCheckRequest(phonologyProject,
-                        positionals[1], null, new PhonologyLimits(checkWorkCap, (uint)checkTimeout)),
+                    var queuedCheck = PhonologyExampleCommands.Check(new PhonologyCheckRequest(peCheckProject,
+                        peCheckParsed.Positionals[0], null, new PhonologyLimits(checkWorkCap, (uint)checkTimeout)),
                         SIL.Motif.Host.Parser.PanGlossExecutable.TryLocate());
                     result = RenderCommand(queuedCheck);
                     if (queuedCheck.Succeeded)
                     {
-                        startRunner(phonologyProject, Warn);
-                        if (flags.ContainsKey("wait"))
-                            result = RenderCommand(JobCommands.WaitForJob(new WaitForJobRequest(phonologyProject,
+                        startRunner(peCheckProject, Warn);
+                        if (peCheckParsed.GetFlag("wait"))
+                            result = RenderCommand(JobCommands.WaitForJob(new WaitForJobRequest(peCheckProject,
                                 queuedCheck.Value!.JobId, CliProductVersion(), checkWaitTimeout),
                                 reportStall: Progress));
                     }
                     break;
                 case "results":
-                    if (positionals.Count != 2)
+                    if (!flags.TryGetValue("project", out var phonologyProject) || positionals.Count != 2)
                         return Usage(UsageLineFor("phonology-examples results"), asJson);
+                    if (!PagingFlags.TryOptionalLimit(flags, out var phonologyLimit))
+                        return PagingUsage(PagingFlags.LimitMessage);
+                    var phonologyCursor = flags.GetValueOrDefault("cursor");
                     PhonologyResultsRead resultsRead;
                     if (flags.TryGetValue("example", out var resultsExample))
                     {
@@ -3123,103 +3137,162 @@ try
             var backlogSub = positionals.Count > 0 ? positionals[0] : "";
             var labelSub = backlogSub == "label" ? (positionals.Count > 1 ? positionals[1] : "") : null;
             var backlogName = labelSub is not null ? "backlog label " + labelSub : "backlog " + backlogSub;
-            if (!flags.TryGetValue("project", out var backlogProject) || backlogSub == "")
-                return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
             string[]? Names(string? list) => list?.Split(new[] { ',', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            int? Number(string name) => int.TryParse(flags.GetValueOrDefault(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-            var triedTexts = Names(flags.GetValueOrDefault("rung-tried"));
-            if (triedTexts?.Any(text => !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _)) == true)
-                return Usage("--rung-tried takes whole numbers from 1, separated by commas. " + UsageLineFor(backlogName), asJson);
-            int[]? tried = triedTexts?.Select(text => int.Parse(text, CultureInfo.InvariantCulture)).ToArray();
-            bool Switch(string name) => flags.GetValueOrDefault(name) == "true";
-            foreach (var numeric in new[] { "at", "rung" })
-                if (flags.ContainsKey(numeric) && Number(numeric) is null)
-                    return Usage($"--{numeric} takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
+            int? ParseBacklogNumber(string? text) => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+            bool TryParseRungTried(string? raw, out int[]? triedValues)
+            {
+                var texts = Names(raw);
+                if (texts?.Any(text => !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _)) == true)
+                {
+                    triedValues = null;
+                    return false;
+                }
+                triedValues = texts?.Select(text => int.Parse(text, CultureInfo.InvariantCulture)).ToArray();
+                return true;
+            }
             switch (backlogName)
             {
                 case "backlog add":
-                    if (positionals.Count != 1 || !flags.TryGetValue("title", out var addTitle) || addTitle == "true")
+                {
+                    var addParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!addParsed.Ok || addParsed.GetValue("title") is not { } addTitle || addTitle == "true")
                         return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Add(new AddBacklogItemRequest(backlogProject, CliProductVersion(), addTitle,
-                        flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("parent"), Number("at"), flags.GetValueOrDefault("scope"),
-                        flags.GetValueOrDefault("word-set"), Names(flags.GetValueOrDefault("words")), flags.GetValueOrDefault("effect"),
-                        Number("rung"), flags.GetValueOrDefault("guide"), Names(flags.GetValueOrDefault("label")),
-                        Names(flags.GetValueOrDefault("blocked-by")), Names(flags.GetValueOrDefault("cite")), Switch("question"), tried), actor));
+                    if (!TryParseRungTried(addParsed.GetValue("rung-tried"), out var addTried))
+                        return Usage("--rung-tried takes whole numbers from 1, separated by commas. " + UsageLineFor(backlogName), asJson);
+                    if (addParsed.HasOption("at") && ParseBacklogNumber(addParsed.GetValue("at")) is null)
+                        return Usage("--at takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
+                    if (addParsed.HasOption("rung") && ParseBacklogNumber(addParsed.GetValue("rung")) is null)
+                        return Usage("--rung takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Add(new AddBacklogItemRequest(addParsed.GetValue("project")!, CliProductVersion(), addTitle,
+                        addParsed.GetValue("intent"), addParsed.GetValue("parent"), ParseBacklogNumber(addParsed.GetValue("at")),
+                        addParsed.GetValue("scope"), addParsed.GetValue("word-set"), Names(addParsed.GetValue("words")),
+                        addParsed.GetValue("effect"), ParseBacklogNumber(addParsed.GetValue("rung")), addParsed.GetValue("guide"),
+                        Names(addParsed.GetValue("label")), Names(addParsed.GetValue("blocked-by")), Names(addParsed.GetValue("cite")),
+                        addParsed.GetFlag("question"), addTried), actor));
                     break;
+                }
                 case "backlog list":
-                    if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
+                {
+                    var listParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!listParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
                     int? backlogLimit = null;
-                    if (flags.ContainsKey("limit"))
+                    if (listParsed.HasOption("limit"))
                     {
-                        if (!PagingFlags.TryLimit(flags, 0, out var backlogLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                        if (!PagingFlags.TryLimit(listParsed.GetValue("limit"), 0, out var backlogLimitNumber))
+                            return PagingUsage(PagingFlags.LimitMessage);
                         backlogLimit = backlogLimitNumber;
                     }
-                    if (flags.GetValueOrDefault("group-by") == "true") return Usage("--group-by takes a label prefix, such as layer:. " + UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.List(new ListBacklogRequest(backlogProject, CliProductVersion(), Switch("open"),
-                        Switch("closed"), flags.GetValueOrDefault("outcome"), Switch("question"), flags.GetValueOrDefault("needs-decision"),
-                        flags.GetValueOrDefault("stage"), flags.GetValueOrDefault("label"), flags.GetValueOrDefault("parent"), Switch("blocked"),
-                        flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("cursor"),
-                        backlogLimit, flags.GetValueOrDefault("group-by"))));
+                    if (listParsed.GetValue("group-by") == "true")
+                        return Usage("--group-by takes a label prefix, such as layer:. " + UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.List(new ListBacklogRequest(listParsed.GetValue("project")!, CliProductVersion(),
+                        listParsed.GetFlag("open"), listParsed.GetFlag("closed"), listParsed.GetValue("outcome"),
+                        listParsed.GetFlag("question"), listParsed.GetValue("needs-decision"), listParsed.GetValue("stage"),
+                        listParsed.GetValue("label"), listParsed.GetValue("parent"), listParsed.GetFlag("blocked"),
+                        listParsed.GetValue("blocked-by"), listParsed.GetValue("found-during"), listParsed.GetValue("cursor"),
+                        backlogLimit, listParsed.GetValue("group-by"))));
                     break;
+                }
                 case "backlog show":
-                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Show(new ShowBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1])));
+                {
+                    var showParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1);
+                    if (!showParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Show(new ShowBacklogItemRequest(
+                        showParsed.GetValue("project")!, CliProductVersion(), showParsed.Positionals[0])));
                     break;
+                }
                 case "backlog edit":
-                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Edit(new EditBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
-                        flags.GetValueOrDefault("title"), flags.GetValueOrDefault("intent"), flags.GetValueOrDefault("scope"),
-                        flags.GetValueOrDefault("parent"), Switch("no-parent"), Number("at"), Number("rung"), flags.GetValueOrDefault("guide"), tried), actor));
+                {
+                    var editParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!editParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
+                    if (!TryParseRungTried(editParsed.GetValue("rung-tried"), out var editTried))
+                        return Usage("--rung-tried takes whole numbers from 1, separated by commas. " + UsageLineFor(backlogName), asJson);
+                    if (editParsed.HasOption("at") && ParseBacklogNumber(editParsed.GetValue("at")) is null)
+                        return Usage("--at takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
+                    if (editParsed.HasOption("rung") && ParseBacklogNumber(editParsed.GetValue("rung")) is null)
+                        return Usage("--rung takes a whole number from 1. " + UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Edit(new EditBacklogItemRequest(editParsed.GetValue("project")!, CliProductVersion(),
+                        editParsed.Positionals[0], editParsed.GetValue("title"), editParsed.GetValue("intent"), editParsed.GetValue("scope"),
+                        editParsed.GetValue("parent"), editParsed.GetFlag("no-parent"), ParseBacklogNumber(editParsed.GetValue("at")),
+                        ParseBacklogNumber(editParsed.GetValue("rung")), editParsed.GetValue("guide"), editTried), actor));
                     break;
-                case "backlog close":
-                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Close(new CloseBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
-                        Switch("done"), flags.GetValueOrDefault("answer"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("drop"),
-                        flags.GetValueOrDefault("superseded-by"), flags.GetValueOrDefault("merged-into"), Switch("cascade")), actor));
-                    break;
+                }
                 case "backlog label add":
                 case "backlog label remove":
-                    if (positionals.Count != 4 || Names(positionals[3]) is not { Length: > 0 } labelNames)
+                {
+                    var blLabelParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 2);
+                    if (!blLabelParsed.Ok || Names(blLabelParsed.Positionals[1]) is not { Length: > 0 } labelNames)
                         return Usage(UsageLineFor(backlogName), asJson);
                     result = RenderCommand(labelSub == "add"
-                        ? BacklogCommands.AddLabels(new AddBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames), actor)
-                        : BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(backlogProject, CliProductVersion(), positionals[2], labelNames), actor));
+                        ? BacklogCommands.AddLabels(new AddBacklogLabelRequest(
+                            blLabelParsed.GetValue("project")!, CliProductVersion(), blLabelParsed.Positionals[0], labelNames), actor)
+                        : BacklogCommands.RemoveLabels(new RemoveBacklogLabelRequest(
+                            blLabelParsed.GetValue("project")!, CliProductVersion(), blLabelParsed.Positionals[0], labelNames), actor));
                     break;
+                }
                 case "backlog label define":
-                    if (positionals.Count != 3 || !flags.TryGetValue("description", out var labelDescription))
-                        return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(backlogProject, CliProductVersion(),
-                        positionals[2], labelDescription)));
+                {
+                    var defineParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 2);
+                    if (!defineParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.DefineLabel(new DefineBacklogLabelRequest(
+                        defineParsed.GetValue("project")!, CliProductVersion(), defineParsed.Positionals[0],
+                        defineParsed.GetValue("description")!)));
                     break;
+                }
                 case "backlog label list":
-                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.ListLabels(new ListBacklogLabelsRequest(backlogProject, CliProductVersion())));
+                {
+                    var labelListParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 2);
+                    if (!labelListParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.ListLabels(new ListBacklogLabelsRequest(
+                        labelListParsed.GetValue("project")!, CliProductVersion())));
                     break;
-                case "backlog link":
-                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Link(new LinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
-                        flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
-                        flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
-                        flags.GetValueOrDefault("ask")), actor));
-                    break;
-                case "backlog unlink":
-                    if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
-                        flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
-                        flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
-                        flags.GetValueOrDefault("answer")), actor));
-                    break;
+                }
                 case "backlog export":
-                    if (positionals.Count != 1) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Export(new ExportBacklogRequest(backlogProject, CliProductVersion(),
-                        flags.GetValueOrDefault("out"), Switch("force")), actor));
+                {
+                    var exportParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!exportParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Export(new ExportBacklogRequest(
+                        exportParsed.GetValue("project")!, CliProductVersion(),
+                        exportParsed.GetValue("out"), exportParsed.GetFlag("force")), actor));
                     break;
+                }
                 case "backlog import":
-                    if (positionals.Count != 1 || !flags.TryGetValue("file", out var backlogFile)) return Usage(UsageLineFor(backlogName), asJson);
-                    result = RenderCommand(BacklogCommands.Import(new ImportBacklogRequest(backlogProject, CliProductVersion(), backlogFile), actor));
+                {
+                    var importParsed = CliOptionParser.Parse(SyntaxFor(backlogName), rest, commandWordCount: 1);
+                    if (!importParsed.Ok) return Usage(UsageLineFor(backlogName), asJson);
+                    result = RenderCommand(BacklogCommands.Import(new ImportBacklogRequest(
+                        importParsed.GetValue("project")!, CliProductVersion(), importParsed.GetValue("file")!), actor));
                     break;
+                }
                 default:
-                    return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
+                    if (!flags.TryGetValue("project", out var backlogProject) || backlogSub == "")
+                        return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
+                    bool Switch(string name) => flags.GetValueOrDefault(name) == "true";
+                    switch (backlogName)
+                    {
+                        case "backlog close":
+                            if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                            result = RenderCommand(BacklogCommands.Close(new CloseBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                                Switch("done"), flags.GetValueOrDefault("answer"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("drop"),
+                                flags.GetValueOrDefault("superseded-by"), flags.GetValueOrDefault("merged-into"), Switch("cascade")), actor));
+                            break;
+                        case "backlog link":
+                            if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                            result = RenderCommand(BacklogCommands.Link(new LinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                                flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
+                                flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
+                                flags.GetValueOrDefault("ask")), actor));
+                            break;
+                        case "backlog unlink":
+                            if (positionals.Count != 2) return Usage(UsageLineFor(backlogName), asJson);
+                            result = RenderCommand(BacklogCommands.Unlink(new UnlinkBacklogItemRequest(backlogProject, CliProductVersion(), positionals[1],
+                                flags.GetValueOrDefault("blocked-by"), flags.GetValueOrDefault("found-during"), flags.GetValueOrDefault("follow-up-of"),
+                                flags.GetValueOrDefault("resolved-by"), flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("needs-decision"),
+                                flags.GetValueOrDefault("answer")), actor));
+                            break;
+                        default:
+                            return Usage("Usage: motif backlog (add | list | show | edit | close | label | link | unlink | export | import) ... --project <fwdata>", asJson);
+                    }
+                    break;
             }
             break;
         }
@@ -3228,17 +3301,41 @@ try
         {
             var sub = positionals.Count > 0 ? positionals[0] : "";
             var hypothesisId = positionals.Count > 1 ? positionals[1] : null;
-            if (!flags.TryGetValue("project", out var hypothesisProject) || sub == "" ||
-                (sub is "add" or "neighbours" or "report" ? positionals.Count != 1 : positionals.Count != 2))
-                return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
             string[]? Split(string? list) => list?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             switch (sub)
             {
                 case "add":
+                {
+                    var addParsed = CliOptionParser.Parse(SyntaxFor("hypothesis add"), rest, commandWordCount: 1);
+                    if (!addParsed.Ok)
+                        return Usage(UsageLineFor("hypothesis add"), asJson);
+                    var hypAddProject = addParsed.GetValue("project")!;
+                    var addFile = addParsed.GetValue("file")!;
+                    if (GuardInputRead(addFile, hypAddProject, "file") is { } addRefused)
+                    {
+                        result = RenderCommand(CommandOutcome<object>.Refused(addRefused));
+                        break;
+                    }
+                    if (!File.Exists(addFile))
+                        return Usage(UsageLineFor("hypothesis add"), asJson);
+                    try
+                    {
+                        var draft = JsonSerializer.Deserialize<HypothesisDraft>(File.ReadAllText(addFile), HypothesisFileOptions)!;
+                        result = RenderCommand(HypothesisCommands.Add(new AddHypothesisRequest(hypAddProject, CliProductVersion(), draft)));
+                    }
+                    catch (Exception exception) when (exception is JsonException or NullReferenceException)
+                    {
+                        return Usage($"The file '{addFile}' is not a valid hypothesis record. " + UsageLineFor("hypothesis add"), asJson);
+                    }
+                    break;
+                }
                 case "test":
-                    var nonWords = sub == "test" ? flags.GetValueOrDefault("non-words") : null;
-                    if (flags.ContainsKey("non-words") && (sub != "test" || string.IsNullOrWhiteSpace(nonWords)))
-                        return Usage(UsageLineFor("hypothesis " + sub), asJson);
+                {
+                    if (!flags.TryGetValue("project", out var hypothesisProject) || positionals.Count != 2)
+                        return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
+                    var nonWords = flags.GetValueOrDefault("non-words");
+                    if (flags.ContainsKey("non-words") && string.IsNullOrWhiteSpace(nonWords))
+                        return Usage(UsageLineFor("hypothesis test"), asJson);
                     var hypothesisFile = flags.GetValueOrDefault("file");
                     if (GuardInputRead(hypothesisFile, hypothesisProject, "file") is { } hypothesisRefused)
                     {
@@ -3246,81 +3343,104 @@ try
                         break;
                     }
                     if (hypothesisFile is null ? nonWords is null : !File.Exists(hypothesisFile))
-                        return Usage(UsageLineFor("hypothesis " + sub), asJson);
+                        return Usage(UsageLineFor("hypothesis test"), asJson);
                     var fileJson = hypothesisFile is null ? "{}" : File.ReadAllText(hypothesisFile);
                     try
                     {
-                        result = sub == "add"
-                            ? RenderCommand(HypothesisCommands.Add(new AddHypothesisRequest(hypothesisProject, CliProductVersion(),
-                                JsonSerializer.Deserialize<HypothesisDraft>(fileJson, HypothesisFileOptions)!)))
-                            : RenderCommand(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(hypothesisProject,
-                                CliProductVersion(), hypothesisId!,
-                                JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)! with
-                                {
-                                    Command = flags.GetValueOrDefault("command") ??
-                                        JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)!.Command,
-                                }, nonWords), actor));
+                        result = RenderCommand(HypothesisCommands.RecordTest(new RecordHypothesisTestRequest(hypothesisProject,
+                            CliProductVersion(), hypothesisId!,
+                            JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)! with
+                            {
+                                Command = flags.GetValueOrDefault("command") ??
+                                    JsonSerializer.Deserialize<HypothesisTestResult>(fileJson, HypothesisFileOptions)!.Command,
+                            }, nonWords), actor));
                     }
                     catch (Exception exception) when (exception is JsonException or NullReferenceException)
                     {
-                        return Usage($"The file '{hypothesisFile}' is not a valid {(sub == "add" ? "hypothesis" : "test result")} " +
-                            "record. " + UsageLineFor("hypothesis " + sub), asJson);
+                        return Usage($"The file '{hypothesisFile}' is not a valid test result record. " +
+                            UsageLineFor("hypothesis test"), asJson);
                     }
                     break;
+                }
                 case "decide":
-                    if (!flags.TryGetValue("status", out var decideStatus) || !flags.TryGetValue("decision", out var decideText))
+                {
+                    var decideParsed = CliOptionParser.Parse(SyntaxFor("hypothesis decide"), rest, commandWordCount: 1);
+                    if (!decideParsed.Ok)
                         return Usage(UsageLineFor("hypothesis decide"), asJson);
-                    result = RenderCommand(HypothesisCommands.Decide(new DecideHypothesisRequest(hypothesisProject,
-                        CliProductVersion(), hypothesisId!, decideStatus, decideText, flags.GetValueOrDefault("superseded-by"),
-                        Split(flags.GetValueOrDefault("supersedes")))));
+                    result = RenderCommand(HypothesisCommands.Decide(new DecideHypothesisRequest(
+                        decideParsed.GetValue("project")!, CliProductVersion(), decideParsed.Positionals[0],
+                        decideParsed.GetValue("status")!, decideParsed.GetValue("decision")!,
+                        decideParsed.GetValue("superseded-by"), Split(decideParsed.GetValue("supersedes")))));
                     break;
+                }
                 case "link":
-                    result = RenderCommand(HypothesisCommands.Link(new LinkHypothesisRequest(hypothesisProject,
+                    if (!flags.TryGetValue("project", out var linkProject) || positionals.Count != 2)
+                        return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
+                    result = RenderCommand(HypothesisCommands.Link(new LinkHypothesisRequest(linkProject,
                         CliProductVersion(), hypothesisId!, Split(flags.GetValueOrDefault("proposal")),
                         flags.GetValueOrDefault("guide"), flags.GetValueOrDefault("guide-section"), flags.GetValueOrDefault("guide-none"))));
                     break;
                 case "grade":
-                    int? Count(string name) => int.TryParse(flags.GetValueOrDefault(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-                    double? Hours(string name) => double.TryParse(flags.GetValueOrDefault(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var h) ? h : null;
+                {
+                    var gradeParsed = CliOptionParser.Parse(SyntaxFor("hypothesis grade"), rest, commandWordCount: 1);
+                    if (!gradeParsed.Ok)
+                        return Usage(UsageLineFor("hypothesis grade"), asJson);
+                    int? Count(string name) => int.TryParse(gradeParsed.GetValue(name), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+                    double? Hours(string name) => double.TryParse(gradeParsed.GetValue(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var h) ? h : null;
                     foreach (var name in new[] { "word-questions", "objects-before", "types-before", "objects-after", "types-after" })
-                        if (flags.ContainsKey(name) && Count(name) is null) return Usage(UsageLineFor("hypothesis grade"), asJson);
+                        if (gradeParsed.HasOption(name) && Count(name) is null) return Usage(UsageLineFor("hypothesis grade"), asJson);
                     foreach (var name in new[] { "agent-hours", "alternative-hours" })
-                        if (flags.ContainsKey(name) && Hours(name) is null) return Usage(UsageLineFor("hypothesis grade"), asJson);
-                    result = RenderCommand(HypothesisCommands.Grade(new GradeHypothesisRequest(hypothesisProject,
-                        CliProductVersion(), hypothesisId!, flags.GetValueOrDefault("sealed-verdict"),
-                        flags.GetValueOrDefault("verdict-source"), Count("word-questions"), Count("objects-before"),
-                        Count("types-before"), Count("objects-after"), Count("types-after"), Hours("agent-hours"),
-                        Hours("alternative-hours"))));
+                        if (gradeParsed.HasOption(name) && Hours(name) is null) return Usage(UsageLineFor("hypothesis grade"), asJson);
+                    result = RenderCommand(HypothesisCommands.Grade(new GradeHypothesisRequest(
+                        gradeParsed.GetValue("project")!, CliProductVersion(), gradeParsed.Positionals[0],
+                        gradeParsed.GetValue("sealed-verdict"), gradeParsed.GetValue("verdict-source"),
+                        Count("word-questions"), Count("objects-before"), Count("types-before"),
+                        Count("objects-after"), Count("types-after"), Hours("agent-hours"), Hours("alternative-hours"))));
                     break;
+                }
                 case "answer":
-                    if (!int.TryParse(flags.GetValueOrDefault("question"), out var questionNumber) ||
-                        !flags.TryGetValue("answer", out var questionAnswer))
+                {
+                    var answerParsed = CliOptionParser.Parse(SyntaxFor("hypothesis answer"), rest, commandWordCount: 1);
+                    if (!answerParsed.Ok || !int.TryParse(answerParsed.GetValue("question"), out var questionNumber))
                         return Usage(UsageLineFor("hypothesis answer"), asJson);
                     result = RenderCommand(HypothesisCommands.AnswerQuestion(new AnswerHypothesisQuestionRequest(
-                        hypothesisProject, CliProductVersion(), hypothesisId!, questionNumber, questionAnswer)));
+                        answerParsed.GetValue("project")!, CliProductVersion(), answerParsed.Positionals[0],
+                        questionNumber, answerParsed.GetValue("answer")!)));
                     break;
+                }
                 case "neighbours":
-                    if (!flags.TryGetValue("change", out var neighbourChange))
+                {
+                    var neighboursParsed = CliOptionParser.Parse(
+                        SyntaxFor("hypothesis neighbours"), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!neighboursParsed.Ok)
                         return Usage(UsageLineFor("hypothesis neighbours"), asJson);
                     int? neighbourLimit = null;
-                    if (flags.ContainsKey("limit"))
+                    if (neighboursParsed.HasOption("limit"))
                     {
-                        if (!PagingFlags.TryLimit(flags, 0, out var neighbourLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                        if (!PagingFlags.TryLimit(neighboursParsed.GetValue("limit"), 0, out var neighbourLimitNumber))
+                            return PagingUsage(PagingFlags.LimitMessage);
                         neighbourLimit = neighbourLimitNumber;
                     }
                     var neighbourNextFlags = flags.Where(flag => flag.Key is not ("out" or "force")).ToDictionary(flag => flag.Key, flag => flag.Value);
-                    result = RenderCommand(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(hypothesisProject,
-                        CliProductVersion(), neighbourChange, flags.GetValueOrDefault("environment"),
-                        flags.GetValueOrDefault("host-class"), flags.GetValueOrDefault("slot"), neighbourLimit,
-                        flags.GetValueOrDefault("cursor"), flags.GetValueOrDefault("out"), flags.ContainsKey("force"),
+                    result = RenderCommand(HypothesisCommands.Neighbours(new HypothesisNeighboursRequest(
+                        neighboursParsed.GetValue("project")!, CliProductVersion(), neighboursParsed.GetValue("change")!,
+                        neighboursParsed.GetValue("environment"), neighboursParsed.GetValue("host-class"),
+                        neighboursParsed.GetValue("slot"), neighbourLimit, neighboursParsed.GetValue("cursor"),
+                        neighboursParsed.GetValue("out"), neighboursParsed.GetFlag("force"),
                         next => PagingFlags.NextCommand("hypothesis neighbours", [], neighbourNextFlags, next, neighbourLimit)), actor));
                     break;
+                }
                 case "report":
-                    if (!flags.TryGetValue("kind", out var hypKind))
+                {
+                    var reportParsed = CliOptionParser.Parse(
+                        SyntaxFor("hypothesis report"), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!reportParsed.Ok)
                         return Usage(UsageLineFor("hypothesis report"), asJson);
                     result = RenderCommand(HypothesisCommands.Report(new HypothesisReportRequest(
-                        hypothesisProject, CliProductVersion(), hypKind, flags.GetValueOrDefault("out"), flags.ContainsKey("force")), actor));
+                        reportParsed.GetValue("project")!, CliProductVersion(), reportParsed.GetValue("kind")!,
+                        reportParsed.GetValue("out"), reportParsed.GetFlag("force")), actor));
                     break;
+                }
                 default:
                     return Usage("Usage: motif hypothesis (add | test | decide | link | grade | answer | neighbours | report) ... --project <fwdata>", asJson);
             }
@@ -3616,25 +3736,30 @@ try
         }
 
         case "selection":
-            if (positionals.Count != 1 || !flags.TryGetValue("project", out var selectionProject))
+            if (positionals.Count != 1)
                 return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection set-default") +
                     " OR " + UsageLineFor("selection set-parsimony") + " OR " + UsageLineFor("selection set-limits"), asJson);
             switch (positionals[0])
             {
                 case "show":
+                    var selShowParsed = CliOptionParser.Parse(SyntaxFor("selection show"), rest, commandWordCount: 1);
+                    if (!selShowParsed.Ok)
+                        return Usage(UsageLineFor("selection show"), asJson);
                     result = RenderCommand(SelectionCommands.ReadDefault(
-                        new ReadDefaultSelectionRequest(selectionProject)));
+                        new ReadDefaultSelectionRequest(selShowParsed.GetValue("project")!)));
                     break;
                 case "set-default":
-                    if (!flags.TryGetValue("name", out var selectionName) ||
-                        !TryParseGuidList(flags.GetValueOrDefault("texts"), out var selectionTexts) ||
-                        !TryParseGuidList(flags.GetValueOrDefault("exclude-texts"), out var selectionExcludedTexts))
+                    var selDefaultParsed = CliOptionParser.Parse(
+                        SyntaxFor("selection set-default"), rest, commandWordCount: 1, enforceGroups: false);
+                    if (!selDefaultParsed.Ok ||
+                        !TryParseGuidList(selDefaultParsed.GetValue("texts"), out var selectionTexts) ||
+                        !TryParseGuidList(selDefaultParsed.GetValue("exclude-texts"), out var selectionExcludedTexts))
                         return Usage(UsageLineFor("selection set-default"), asJson);
-                    IReadOnlyList<string> addedWords = flags.TryGetValue("add-words", out var addedWordsRaw)
+                    var selectionProject = selDefaultParsed.GetValue("project")!;
+                    IReadOnlyList<string> addedWords = selDefaultParsed.TryGetValue("add-words", out var addedWordsRaw)
                         ? addedWordsRaw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                         : Array.Empty<string>();
-                    var wordsFilePath = flags.GetValueOrDefault("words-file");
-                    if (wordsFilePath == "true") return Usage(UsageLineFor("selection set-default"), asJson);
+                    var wordsFilePath = selDefaultParsed.GetValue("words-file");
                     if (GuardInputRead(wordsFilePath, selectionProject, "words-file") is { } selectionWordsRefused)
                     {
                         result = RenderCommand(CommandOutcome<object>.Refused(selectionWordsRefused));
@@ -3647,34 +3772,36 @@ try
                         break;
                     }
                     addedWords = wordFile.Value!.Words;
-                    if (!TryReadSelectionLimits(flags, out var limits))
+                    if (!TryReadSelectionLimits(selDefaultParsed, out var limits))
                         return Usage(UsageLineFor("selection set-default"), asJson);
                     var existingSelection = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(selectionProject));
                     if (existingSelection.Value?.Selection is { } savedSelection)
                         limits = limits with { AssessBudgetSeconds = savedSelection.Limits.AssessBudgetSeconds };
                     result = RenderCommand(SelectionCommands.SetDefault(new SetDefaultSelectionRequest(
-                        selectionProject, selectionName, selectionTexts, addedWords, limits,
-                        flags.GetValueOrDefault("expected-revision"))
+                        selectionProject, selDefaultParsed.GetValue("name")!, selectionTexts, addedWords, limits,
+                        selDefaultParsed.GetValue("expected-revision"))
                         { WordList = wordFile.Value.List, ExcludedTextIds = selectionExcludedTexts }));
                     break;
                 case "set-parsimony":
-                    if (!flags.TryGetValue("name", out var parsimonySelectionName) ||
+                    if (!flags.TryGetValue("project", out var selParsimonyProject) ||
+                        !flags.TryGetValue("name", out var parsimonySelectionName) ||
                         !TryParseGuidList(flags.GetValueOrDefault("texts"), out var parsimonyTexts) ||
                         flags.ContainsKey("texts") && parsimonyTexts.Count == 0)
                         return Usage(UsageLineFor("selection set-parsimony"), asJson);
                     result = RenderCommand(SelectionCommands.SetParsimony(new SetParsimonySelectionRequest(
-                        selectionProject, parsimonySelectionName, flags.ContainsKey("texts") ? parsimonyTexts : null)));
+                        selParsimonyProject, parsimonySelectionName, flags.ContainsKey("texts") ? parsimonyTexts : null)));
                     break;
                 case "set-limits":
-                    if (!flags.TryGetValue("name", out var limitSelectionName) ||
-                        !flags.TryGetValue("expected-revision", out var expectedRevision) ||
-                        !TryReadSelectionLimits(flags, out var limitsForSelection))
+                    var selLimitsParsed = CliOptionParser.Parse(SyntaxFor("selection set-limits"), rest, commandWordCount: 1);
+                    if (!selLimitsParsed.Ok || !TryReadSelectionLimits(selLimitsParsed, out var limitsForSelection))
                         return Usage(UsageLineFor("selection set-limits"), asJson);
-                    var currentSelection = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(selectionProject));
+                    var limitsProject = selLimitsParsed.GetValue("project")!;
+                    var currentSelection = SelectionCommands.ReadDefault(new ReadDefaultSelectionRequest(limitsProject));
                     if (currentSelection.Value?.Selection is { } savedLimits)
                         limitsForSelection = limitsForSelection with { AssessBudgetSeconds = savedLimits.Limits.AssessBudgetSeconds };
                     result = RenderCommand(SelectionCommands.SetLimits(new SetSelectionLimitsRequest(
-                        selectionProject, limitSelectionName, expectedRevision, limitsForSelection)));
+                        limitsProject, selLimitsParsed.GetValue("name")!,
+                        selLimitsParsed.GetValue("expected-revision")!, limitsForSelection)));
                     break;
                 default:
                     return Usage(UsageLineFor("selection show") + " OR " + UsageLineFor("selection set-default") +
@@ -4254,11 +4381,11 @@ static bool TryParseGuidList(string? raw, out List<Guid> guids)
     return true;
 }
 
-static bool TryReadSelectionLimits(IReadOnlyDictionary<string, string> flags, out SelectionParsingLimits limits)
+static bool TryReadSelectionLimits(CliParseResult parsed, out SelectionParsingLimits limits)
 {
     limits = new SelectionParsingLimits(ParserWorkLimit.Default, SelectionTimeLimitMode.Estimated, null);
     var timeMode = SelectionTimeLimitMode.Estimated;
-    if (flags.TryGetValue("time-mode", out var mode))
+    if (parsed.TryGetValue("time-mode", out var mode))
     {
         if (StringComparer.OrdinalIgnoreCase.Equals(mode, "estimated")) timeMode = SelectionTimeLimitMode.Estimated;
         else if (StringComparer.OrdinalIgnoreCase.Equals(mode, "explicit")) timeMode = SelectionTimeLimitMode.Explicit;
@@ -4266,16 +4393,16 @@ static bool TryReadSelectionLimits(IReadOnlyDictionary<string, string> flags, ou
     }
 
     int? explicitTime = null;
-    if (flags.TryGetValue("time-limit-ms", out var timeText))
+    if (parsed.TryGetValue("time-limit-ms", out var timeText))
     {
-        if (!int.TryParse(timeText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) || parsed <= 0)
+        if (!int.TryParse(timeText, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedTime) || parsedTime <= 0)
             return false;
-        explicitTime = parsed;
+        explicitTime = parsedTime;
     }
     if ((timeMode == SelectionTimeLimitMode.Explicit) != (explicitTime is not null)) return false;
 
     var parserWorkLimit = ParserWorkLimit.Default;
-    if (flags.TryGetValue("parser-work-limit", out var workText))
+    if (parsed.TryGetValue("parser-work-limit", out var workText))
     {
         if (StringComparer.OrdinalIgnoreCase.Equals(workText, "none")) parserWorkLimit = ParserWorkLimit.Unbounded;
         else
@@ -4360,11 +4487,10 @@ static IDisposable? RegisterTerminate(Action onSignal)
 
 static string JobsMoveUsage() => UsageLineFor("jobs move");
 
-static bool TryReadCheckCeiling(IReadOnlyDictionary<string, string> flags, string name, ulong fallback, out ulong value)
+static bool TryReadCheckCeiling(string? text, ulong fallback, out ulong value)
 {
     value = fallback;
-    return !flags.TryGetValue(name, out var text) ||
-        ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+    return text is null || ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 }
 
 /// <summary>The printed usage line <see cref="CommandCatalog"/> holds for a command name.</summary>
