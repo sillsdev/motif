@@ -127,13 +127,16 @@ public sealed class SourceIndexStage : IDisposable
         }
 
         /// <summary>Validates counts, records the Source digest and seals the staging database.</summary>
-        public SourceIndexStage Complete(string sourceDigest)
+        public SourceIndexStage Complete(string sourceDigest, string? identityJson = null)
         {
             using (var update = _connection.CreateCommand())
             {
                 update.Transaction = _transaction;
-                update.CommandText = "UPDATE SourceIndexState SET SourceDigest=$digest;";
+                update.CommandText = identityJson is null
+                    ? "UPDATE SourceIndexState SET SourceDigest=$digest;"
+                    : "UPDATE SourceIndexState SET SourceDigest=$digest, IdentityJson=$identity;";
                 update.Parameters.AddWithValue("$digest", sourceDigest);
+                if (identityJson is not null) update.Parameters.AddWithValue("$identity", identityJson);
                 update.ExecuteNonQuery();
             }
             using (var validate = _connection.CreateCommand())
@@ -146,7 +149,9 @@ public sealed class SourceIndexStage : IDisposable
                     throw new InvalidDataException("A Source Passage count does not match its indexed places.");
             }
             _transaction.Commit();
-            _stage.State = _stage.State with { SourceDigest = sourceDigest };
+            _stage.State = identityJson is null
+                ? _stage.State with { SourceDigest = sourceDigest }
+                : _stage.State with { SourceDigest = sourceDigest, IdentityJson = identityJson };
             _completed = true;
             Dispose();
             return _stage;

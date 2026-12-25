@@ -313,6 +313,8 @@ public static class MarkRules
         var baseline = sides[0].Cache.ServiceLocator.ObjectRepository;
         var environmentOnly = ObjectMarks.EnvironmentListEdit(operation, sides.Select(side => side.Cache).ToArray());
         var newEntryPart = ObjectMarks.IsPartOfNewEntry(targetId, sides[0].Cache, sides[1].Cache);
+        var positionEdit = operation.Kind is "grammar/moAffixAllomorph/addRefPosition" or "grammar/moAffixAllomorph/removeRefPosition" &&
+            targetId is { } formId && sides.Any(side => side.Cache.ServiceLocator.ObjectRepository.TryGetObject(formId, out var obj) && obj is IMoForm { Owner: ILexEntry });
         var reshaped = rule.Family == MarkFamily.Follow
             ? ObjectMarks.TemplatesOfSlotsStartingOrStoppingToLoad([.. objects.Select(item => item.Id)], sides[0].Cache, sides[1].Cache)
             : [];
@@ -335,6 +337,8 @@ public static class MarkRules
                 if (id == environmentOnly) continue;
                 // The new entry's mark covers every word a link on its new form can change.
                 if (newEntryPart && !deep && obj is IPhEnvironment) continue;
+                // A position edit names only the infix (and any template it loads), not unrelated users of the environment.
+                if (positionEdit && !deep && obj is IPhEnvironment) continue;
                 if (id == targetId && containerVerb && IsContainer(obj))
                 {
                     if (obj is IPartOfSpeech { DefaultInflectionClassRA: { } current } && verb.EndsWith("DefaultInflectionClass", StringComparison.Ordinal))

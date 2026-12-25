@@ -237,7 +237,8 @@ internal static class ObjectMarks
     /// <summary>
     /// The templates using a slot that <paramref name="ids"/> reach and that starts or stops loading. HCLoader loads only
     /// the slots that have a loaded affix, so the first affix of an obligatory slot takes readings from words that hold
-    /// no affix of it, and removing the last one gives them back. A slot that is optional where it loads does neither.
+    /// no affix of it, and removing the last one gives them back. The first or last affix of an optional slot does the
+    /// same to a non-final template that holds no other loaded slot.
     /// </summary>
     public static IReadOnlyList<Guid> TemplatesOfSlotsStartingOrStoppingToLoad(IEnumerable<Guid> ids, LcmCache before, LcmCache after)
     {
@@ -253,11 +254,29 @@ internal static class ObjectMarks
             var found = sides.Select(cache =>
                 cache.ServiceLocator.ObjectRepository.TryGetObject(id, out var obj) ? obj as IMoInflAffixSlot : null).ToArray();
             var loaded = found.Select(slot => slot is not null && HasLoadedAffix(slot)).ToArray();
-            if (loaded[0] == loaded[1] || found[loaded[0] ? 0 : 1]!.Optional) continue;
-            templates.UnionWith(found.OfType<IMoInflAffixSlot>()
-                .SelectMany(slot => slot.ReferringObjects.OfType<IMoInflAffixTemplate>()).Select(template => template.Guid));
+            if (loaded[0] == loaded[1]) continue;
+            var filledSide = loaded[0] ? 0 : 1;
+            var emptySide = 1 - filledSide;
+            var optional = found[filledSide]!.Optional;
+            foreach (var template in found.OfType<IMoInflAffixSlot>()
+                .SelectMany(slot => slot.ReferringObjects.OfType<IMoInflAffixTemplate>()))
+            {
+                if (!optional || TemplateStartsOrStopsLoading(template.Guid, id, sides[emptySide], sides[filledSide]))
+                    templates.Add(template.Guid);
+            }
         }
         return [.. templates];
+    }
+
+    private static bool TemplateStartsOrStopsLoading(Guid templateId, Guid slotId, LcmCache emptySide, LcmCache filledSide)
+    {
+        var onFilled = filledSide.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var filledObj)
+            ? filledObj as IMoInflAffixTemplate : null;
+        if (onFilled is not { Final: false, Disabled: false }) return false;
+        var onEmpty = emptySide.ServiceLocator.ObjectRepository.TryGetObject(templateId, out var emptyObj)
+            ? emptyObj as IMoInflAffixTemplate : null;
+        return onEmpty is null || !onEmpty.PrefixSlotsRS.Concat(onEmpty.SuffixSlotsRS)
+            .Any(other => other.Guid != slotId && HasLoadedAffix(other));
     }
 
     // The slots whose loaded affixes an edit of this object can change.
@@ -274,9 +293,18 @@ internal static class ObjectMarks
     // As HCLoader.IsValidRuleForm without the environment text: a parsed entry with a usable form.
     private static bool HasLoadedAffix(IMoInflAffixSlot slot) => slot.ReferringObjects.OfType<IMoInflAffMsa>().Any(msa =>
         msa.Owner is ILexEntry { DoNotUseForParsing: false } entry &&
-        entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(form => form is IMoAffixProcess ||
-            form is { IsAbstract: false, MorphTypeRA: not null } &&
-            !string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty))));
+        entry.AlternateFormsOS.Append(entry.LexemeFormOA).Any(IsLoadableAffixForm));
+
+    private static bool IsLoadableAffixForm(IMoForm? form)
+    {
+        if (form is IMoAffixProcess process) return process.InputOS.Count > 1 || process.OutputOS.Count > 1;
+        if (form is not { IsAbstract: false, MorphTypeRA: { } type }) return false;
+        if (string.IsNullOrEmpty(form.Form.VernacularDefaultWritingSystem?.Text?.Replace("\u25CC", string.Empty)))
+            return false;
+        if (type.Guid == MoMorphTypeTags.kguidMorphInfix || type.Guid == MoMorphTypeTags.kguidMorphInfixingInterfix)
+            return form is IMoAffixAllomorph { PositionRS.Count: > 0 };
+        return true;
+    }
 
     // An object with no rule of its own stands for its owner.
     private static void Climb(LcmCache cache, ICmObject obj, Collector found, WalkMode mode, HashSet<Guid> seen)
@@ -318,7 +346,8 @@ internal static class ObjectMarks
                 found.Add(MarkKind.Root, owner.Guid, absent);
                 return;
             case IMoInflAffMsa or IMoDerivAffMsa or IMoUnclassifiedAffixMsa:
-                found.Add(MarkKind.Affix, msa.Guid, absent);
+                // PanGloss skips an affix entry whose only forms are unpositioned infixes.
+                found.Add(MarkKind.Affix, msa.Guid, absent || IsUnpositionedInfixEntry(owner));
                 return;
             case IMoStemMsa:
                 // A stem analysis a compound rule owns is covered by the rule.
@@ -422,6 +451,15 @@ internal static class ObjectMarks
             found.Add(MarkKind.Template, template.Guid, mayBeAbsent: true);
         else
             found.Inert.Add("a disabled or empty affix template is read by no parse");
+    }
+
+    private static bool IsUnpositionedInfixEntry(ILexEntry? entry)
+    {
+        if (entry is null) return false;
+        var forms = entry.AlternateFormsOS.Append(entry.LexemeFormOA).ToArray();
+        return !forms.Any(IsLoadableAffixForm) && forms.Any(form =>
+            form?.MorphTypeRA?.Guid is { } type &&
+            (type == MoMorphTypeTags.kguidMorphInfix || type == MoMorphTypeTags.kguidMorphInfixingInterfix));
     }
 
     // An unreferenced environment is dropped from the grammar; a class keeps the owners marked.

@@ -129,7 +129,18 @@ public static class GdrReader
             }).ToArray();
         var titles = Alternatives(record.Name);
         var descriptions = Alternatives(record.Description);
-        var resolvedStyles = styleCatalog?.Read(styles, styleKinds, wsTags) ?? ReadStyles(styles, styleKinds, wsTags);
+        IReadOnlyList<GdrStyle> resolvedStyles;
+        try
+        {
+            resolvedStyles = styleCatalog?.Read(styles, styleKinds, wsTags) ?? ReadStyles(styles, styleKinds, wsTags);
+        }
+        catch (GdrRefusalException refused) when (refused.Refusal.Code == RefusalCodes.GdrStyleCycle)
+        {
+            var cyclic = SIL.Motif.Host.WritingSystems.WritingSystemDisplayReader.FindCyclicStyleNames(cache);
+            if (cyclic.Count == 0) throw;
+            throw new GdrRefusalException(new Refusal(RefusalCodes.GdrStyleCycle, FailureReason.StoreInconsistent,
+                $"The project's styles cannot be resolved. Styles forming a based-on cycle: {string.Join(", ", cyclic)}."));
+        }
         return new GdrShowResponse(Summary(cache, entry), converted)
         {
             TitleAlternatives = titles,

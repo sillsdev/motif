@@ -188,10 +188,16 @@ public sealed class SourceIndexUnchangedTests : IDisposable
 
         var failure = SourceIndexRefresh.BuildInForeground(_database);
 
-        // The rebuild cannot resolve the dangling reference and fails aloud; a skip would call the index current.
+        // The rebuild runs, finishes with the index ready, and warns about the dangling reference.
         Assert.NotEmpty(_textsRead);
-        Assert.Contains(form.ToString("D"), failure);
-        Assert.False(SourceIndexRefresh.IsCurrent(_database));
+        Assert.Null(failure);
+        Assert.True(SourceIndexRefresh.IsCurrent(_database));
+        var state = new SourceIndexRepository(_database).ReadState(FieldWorksTextsIndex.SourceId);
+        var identity = SourceIndexIdentity.Parse(state!.IdentityJson);
+        Assert.Contains(identity!.Warnings!, warning =>
+            warning.Contains(form.ToString("D"), StringComparison.OrdinalIgnoreCase) &&
+            warning.Contains(SeededProject.TextTitle, StringComparison.Ordinal) &&
+            warning.Contains(SeededProject.AnalysedWordForm, StringComparison.Ordinal));
     }
 
     [Fact]

@@ -323,6 +323,31 @@ public sealed class GdrQueryTests(PristineProjectFixture pristine, GdrQueryTests
         var refused = Assert.Throws<GdrRefusalException>(() => GdrReader.Show(cache, "GDR-1"));
 
         Assert.Equal(RefusalCodes.GdrStyleCycle, refused.Refusal.Code);
+        Assert.Contains("Loop A", refused.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Loop B", refused.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CapturingAProjectWithCyclicStylesSucceedsAndGuideShowNamesTheLoop()
+    {
+        var dir = Path.Combine(_root, "style-cycle-capture");
+        Directory.CreateDirectory(dir);
+        using (var cache = pristine.NewScratch())
+        {
+            SeededGdrs.Seed(cache);
+            SeededGdrs.SeedStyleCycle(cache);
+            new FwDataProjectLoader().SavePrivate(cache);
+            PristineProjectFixture.CopyFieldWorksProjectFiles(Path.GetDirectoryName(cache.ProjectId.Path)!, dir);
+        }
+        var project = Path.Combine(dir, NewLangProjFixture.ProjectName + ".fwdata");
+        var capture = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(project, NoBackground: true), Path.Combine(_root, "managed"));
+        Assert.True(capture.Succeeded, capture.Refusal?.Message);
+
+        var shown = GdrQuery.ShowWhole(new GdrShowRequest(project, "GDR-1"));
+        Assert.False(shown.Succeeded);
+        Assert.Equal(RefusalCodes.GdrStyleCycle, shown.Refusal!.Code);
+        Assert.Contains("Loop A", shown.Refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("Loop B", shown.Refusal.Message, StringComparison.Ordinal);
     }
 
     [Fact]
