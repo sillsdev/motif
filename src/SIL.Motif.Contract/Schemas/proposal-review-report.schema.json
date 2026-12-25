@@ -340,9 +340,20 @@
         "newApprovedLossWords": { "type": "array", "items": { "type": "string" } },
         "newlyLostReadings": { "type": "array", "items": { "$ref": "#/$defs/TrialLostReading" } },
         "omittedWords": { "type": "integer", "minimum": 0, "maximum": 9007199254740991, "description": "Words the two word lists leave out because the read bounded them." },
-        "retirementAttestation": { "$ref": "#/$defs/TrialRetirementAttestation" }
+        "retirementAttestation": { "$ref": "#/$defs/TrialRetirementAttestation" },
+        "partialLosses": { "$ref": "#/$defs/TrialPartialLosses" }
       },
       "required": ["newNoParseWords", "newApprovedLossWords", "newlyLostReadings"],
+      "additionalProperties": false
+    },
+    "TrialPartialLosses": {
+      "type": "object",
+      "description": "Counts distinct spellings that lost at least one reading (or copy) and still have at least one reading left. Advisory only; never a hold.",
+      "properties": {
+        "wordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "undeclaredWordCount": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+      },
+      "required": ["wordCount", "undeclaredWordCount"],
       "additionalProperties": false
     },
     "TrialRetirementAttestation": {

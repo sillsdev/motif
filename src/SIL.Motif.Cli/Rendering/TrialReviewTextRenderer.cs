@@ -63,6 +63,11 @@ public static class TrialReviewTextRenderer
         {
             if (losses.NewNoParseWords.Count > 0) text.AppendLine("New no-parse words: " + string.Join(", ", losses.NewNoParseWords));
             if (losses.NewApprovedLossWords.Count > 0) text.AppendLine("New Approved losses: " + string.Join(", ", losses.NewApprovedLossWords));
+            if (losses.PartialLosses is { WordCount: > 0 } partial)
+                text.AppendLine($"{partial.WordCount} word{(partial.WordCount == 1 ? "" : "s")} lost a reading and still {(partial.WordCount == 1 ? "has" : "have")} others, " +
+                    $"{partial.UndeclaredWordCount} of them not declared " +
+                    "(advisory, not a hold; see losses.retirementAttestation or run 'motif proposal trial --project <fwdata> " +
+                    $"{report.Pins.ProposalId} --job {report.Pins.TrialJobId} --out <file.jsonl>' to list them and what each word still reads).");
             foreach (var reading in losses.NewlyLostReadings)
                 text.AppendLine("Lost reading: " + reading.Word + "; " + reading.ReadingIdentity +
                     (reading.Count is { } copies ? "; " + copies + " lost, " + reading.RemainingReadingCount + " lexicon-backed remaining" : ""));

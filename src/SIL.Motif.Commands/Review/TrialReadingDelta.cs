@@ -199,6 +199,17 @@ public static class TrialReadingDelta
     internal static CommandOutcome<AlertRead> ReadAlerts(string projectPath, string jobId) =>
         ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, patterns: true, measure => CommandOutcome<AlertRead>.Success(measure.Alerts.Value));
 
+    /// <summary>Counts the distinct words of the Trial <paramref name="jobId"/> that lost a reading copy and still have others.</summary>
+    internal static CommandOutcome<TrialPartialLosses> ReadPartialLosses(string projectPath, string jobId, IEnumerable<string> declaredWords) =>
+        ReadMeasured(projectPath, jobId, new ManifestOptions(AliasCreated: false), false, false, patterns: false, measure =>
+        {
+            var declared = declaredWords.Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
+            var partial = measure.Measured.Forms.Where(form => form.BeforeCount > 0 && form.AfterCount > 0 && form.Retired.Count > 0)
+                .Select(form => form.Word.Normalize(NormalizationForm.FormC)).Distinct(StringComparer.Ordinal).ToArray();
+            return CommandOutcome<TrialPartialLosses>.Success(new TrialPartialLosses(
+                partial.Length, partial.Count(word => !declared.Contains(word))));
+        });
+
     /// <summary>
     /// Measures the Trial <paramref name="jobId"/> from its retained evidence and runs <paramref name="use"/> while the store is open.
     /// With <paramref name="needCauses"/> the Baseline names slots and entries for the read; with <paramref name="beforeIsBaseline"/> the

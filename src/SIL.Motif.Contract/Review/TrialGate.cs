@@ -160,6 +160,27 @@ public sealed record TrialRetirementAttestation(
     }
 }
 
+/// <summary>
+/// Counts distinct spellings that lost at least one reading (or copy) and still have at least one reading left.
+/// Advisory only; never a hold.
+/// </summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record TrialPartialLosses(
+    [property: JsonRequired] long WordCount,
+    [property: JsonRequired] long UndeclaredWordCount) : IJsonOnDeserialized, IJsonOnSerializing
+{
+    void IJsonOnDeserialized.OnDeserialized() => Validate();
+    void IJsonOnSerializing.OnSerializing() => Validate();
+
+    private void Validate()
+    {
+        if (WordCount is < 0 or > 9007199254740991L ||
+            UndeclaredWordCount is < 0 or > 9007199254740991L ||
+            UndeclaredWordCount > WordCount)
+            throw new JsonException("Invalid TrialPartialLosses.");
+    }
+}
+
 /// <summary>Exact named losses retained with the summary when optional detail rows are unavailable.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TrialLosses(
@@ -170,6 +191,13 @@ public sealed record TrialLosses(
     /// <summary>Present when the Trial waived words; see <see cref="TrialRetirementAttestation"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TrialRetirementAttestation? RetirementAttestation { get; init; }
+
+    /// <summary>
+    /// Counts distinct spellings that lost at least one reading (or copy) and still have at least one reading left.
+    /// Advisory only; never a hold. Absent on reports saved before this count was recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TrialPartialLosses? PartialLosses { get; init; }
 
     /// <summary>
     /// The distinct spellings affected by any measured loss. A retirement row that matched no frozen expectation records

@@ -119,6 +119,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var startKeys = startLosses.Select(word => word.Normalize(System.Text.NormalizationForm.FormC)).ToHashSet(StringComparer.Ordinal);
         var declaredAfter = AfterTrialLossDeclaration.Parse(LaterDeclarations.Lines(later, TrialDeclarationKinds.Loss));
         var retirement = new TrialRetirementEvidence(startLosses.Concat(declaredAfter.Select(item => item.Word)));
+        var partialLosses = new TrialPartialLossCounter();
         var requiredIncomplete = false;
         var unmeasuredCases = false;
         var provingSets = new HashSet<string>(StringComparer.Ordinal);
@@ -316,7 +317,10 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
                     }
                 }
             }
-            retirement.Add(item, before.GetValueOrDefault(item.CaseKey)?.Morphology, after.GetValueOrDefault(item.CaseKey)?.Morphology);
+            var beforeMorph = before.GetValueOrDefault(item.CaseKey)?.Morphology;
+            var afterMorph = after.GetValueOrDefault(item.CaseKey)?.Morphology;
+            retirement.Add(item, beforeMorph, afterMorph);
+            partialLosses.Add(item, beforeMorph, afterMorph);
             var beforeRejected = Rejected(before.GetValueOrDefault(item.CaseKey));
             var afterRejected = Rejected(after.GetValueOrDefault(item.CaseKey));
             var rejectedBoth = beforeRejected && afterRejected;
@@ -454,7 +458,7 @@ public sealed class TrialReviewPublisher(MotifDatabase database)
         var judged = AfterTrialLossDeclaration.Judge(declaredAfter, retirement.Rows, retirement);
         var excusedAfter = judged.Excused;
         var expectedLosses = startLosses.Concat(excusedAfter).ToArray();
-        var losses = named.Losses with { RetirementAttestation = attestation };
+        var losses = named.Losses with { RetirementAttestation = attestation, PartialLosses = partialLosses.Summary(expectedLosses) };
         if (retirement.Rows.Count > 0)
             losses = losses with { NewlyLostReadings = losses.NewlyLostReadings.Concat(retirement.Rows)
                 .OrderBy(item => item.Word, StringComparer.Ordinal).ThenBy(item => item.ReadingIdentity, StringComparer.Ordinal)

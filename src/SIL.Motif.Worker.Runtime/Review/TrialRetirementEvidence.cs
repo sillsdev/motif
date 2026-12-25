@@ -94,3 +94,90 @@ internal sealed class TrialRetirementEvidence(IEnumerable<string> waivedWords)
     private static IReadOnlyList<ParseAnalysis> Readings(ReviewCaseSideFacts side, ParseWordEvidence? evidence, string word) =>
         side.Completion == Completion.Complete ? ReviewCaseClassifier.Observe(evidence, word).Readings : [];
 }
+
+/// <summary>
+/// Counts distinct spellings that lost at least one reading copy (excluding pure sense-only widenings)
+/// and still emitted at least one reading after the change. Advisory only; never a hold.
+/// </summary>
+internal sealed class TrialPartialLossCounter
+{
+    private readonly HashSet<string> _words = new(StringComparer.Ordinal);
+    private bool _incomplete;
+
+    private static string Key(string word) => word.Normalize(NormalizationForm.FormC);
+
+    internal void Add(ReviewCaseDelta item, ParseWordEvidence? before, ParseWordEvidence? after)
+    {
+        if (item.Before.Completion != Completion.Complete || item.After.Completion != Completion.Complete) return;
+        var old = ReviewCaseClassifier.Observe(before, item.Word).Readings;
+        var current = ReviewCaseClassifier.Observe(after, item.Word).Readings;
+        if (old.Count == 0 || current.Count == 0) return;
+        if (old.Any(reading => reading.Signature is null) || current.Any(reading => reading.Signature is null))
+        {
+            _incomplete = true;
+            return;
+        }
+
+        var oldTally = new Dictionary<string, (SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>(StringComparer.Ordinal);
+        foreach (var reading in old)
+        {
+            var id = reading.Signature!.Id;
+            oldTally[id] = oldTally.TryGetValue(id, out var existing) ? (existing.Signature, existing.Count + 1) : (reading.Signature, 1);
+        }
+        var currentTally = new Dictionary<string, (SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>(StringComparer.Ordinal);
+        foreach (var reading in current)
+        {
+            var id = reading.Signature!.Id;
+            currentTally[id] = currentTally.TryGetValue(id, out var existing) ? (existing.Signature, existing.Count + 1) : (reading.Signature, 1);
+        }
+
+        var retired = new List<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>();
+        foreach (var (id, pair) in oldTally)
+        {
+            var lost = pair.Count - (currentTally.TryGetValue(id, out var now) ? now.Count : 0);
+            if (lost > 0) retired.Add((pair.Signature, lost));
+        }
+        if (retired.Count == 0) return;
+
+        var added = new List<(SIL.Motif.Contract.HandAnalysis.ReadingSignature Signature, int Count)>();
+        foreach (var (id, pair) in currentTally)
+        {
+            var gained = pair.Count - (oldTally.TryGetValue(id, out var prev) ? prev.Count : 0);
+            if (gained > 0) added.Add((pair.Signature, gained));
+        }
+
+        var addedBySenseFree = added
+            .GroupBy(entry => entry.Signature.SenseFree().Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.ToList(), StringComparer.Ordinal);
+        var hasUnpairedLoss = false;
+        foreach (var (oldSig, count) in retired.OrderBy(entry => entry.Signature.Id, StringComparer.Ordinal))
+        {
+            var left = count;
+            if (addedBySenseFree.TryGetValue(oldSig.SenseFree().Id, out var candidates))
+            {
+                for (var i = 0; i < candidates.Count && left > 0; i++)
+                {
+                    var candidate = candidates[i];
+                    if (candidate.Count <= 0 || !ReadingDeltaBuilder.SensesKept(oldSig, candidate.Signature)) continue;
+                    var take = Math.Min(left, candidate.Count);
+                    left -= take;
+                    candidates[i] = (candidate.Signature, candidate.Count - take);
+                }
+            }
+            if (left > 0)
+            {
+                hasUnpairedLoss = true;
+                break;
+            }
+        }
+        if (hasUnpairedLoss) _words.Add(Key(item.Word));
+    }
+
+    internal TrialPartialLosses? Summary(IEnumerable<string> declaredWords)
+    {
+        if (_incomplete) return null;
+        var declared = declaredWords.Select(Key).ToHashSet(StringComparer.Ordinal);
+        var undeclared = _words.Count(word => !declared.Contains(word));
+        return new TrialPartialLosses(_words.Count, undeclared);
+    }
+}
