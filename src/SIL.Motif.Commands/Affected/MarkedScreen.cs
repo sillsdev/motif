@@ -21,7 +21,8 @@ internal sealed record MarkedScreenInput(string BaselinePath, string AfterPath, 
 /// <param name="Verdict">maybe, no or undecided.</param>
 /// <param name="Objects">The names of the queries that reach the word.</param>
 /// <param name="Reason">Why the word is undecided; null otherwise.</param>
-internal sealed record MarkedWord(string Form, string Verdict, IReadOnlyList<string> Objects, string? Reason);
+/// <param name="ScreenDiffers">True when the before and after screens disagreed on this word's answer.</param>
+internal sealed record MarkedWord(string Form, string Verdict, IReadOnlyList<string> Objects, string? Reason, bool ScreenDiffers = false);
 
 /// <summary>A query a screen refused on one side, which makes the whole corpus the set.</summary>
 /// <param name="Query">The query's name.</param>

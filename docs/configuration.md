@@ -74,14 +74,14 @@ A project's corpus is its Sources of kind corpus or word-list (the "Motif Source
 
 ## Parser word limit
 
-`[parser] max-words` sets how many words a normal `query words` or `assess` run parses before leaving the rest marked `not-parsed`. It accepts a positive whole number or `"all"` (also written `all`) to parse every word; when unset it defaults to `1000`. `--max-words <N|all>` on `query words` or `assess` overrides it for one run.
+`[parser] max-words` sets how many words a normal `query words` or `assess` run parses before leaving the rest marked `not-parsed`. It accepts a positive whole number or `"all"` (also written `all`) to parse every word; when unset it defaults to `1000` for `query words` and `assess`, while `trial` stays unlimited unless `[parser] max-words` or `--max-words` is set. `--max-words <N|all>` on `query words`, `assess` or `trial` overrides it for one run.
 
 ```toml
 [parser]
 max-words = 1000
 ```
 
-Explicitly named words (`--words`, `--where form is/in ...`, declared gate words) are always parsed even when there are more of them than the limit. Words settled without a full parse (such as cached rows) cost nothing. A limited `assess` run leaves unparsed words as `not-parsed` and never replaces a full Coverage Assessment.
+Explicitly named words (`--words`, `--where form is/in ...`, declared gate words, negatives) are always parsed even when there are more of them than the limit. Words settled without a full parse (such as screen `no` or valid cached rows) cost nothing. A limited `assess` run leaves unparsed words as `not-parsed` and never replaces a full Coverage Assessment. A limited `trial` is never green (`unmeasured`) and is refused by Apply (`apply.trial-limited`).
 
 ## Trial canary
 

@@ -36,9 +36,23 @@ internal sealed record WordBudgetSelection(
         saved);
 }
 
+/// <summary>Whether tier (b) prefers unparsed words (an added morpheme) or parsed words (a rule or removal).</summary>
+internal enum WordBudgetChangeBias
+{
+    /// <summary>No directional preference; order by frequency then word.</summary>
+    None,
+
+    /// <summary>Unparsed words first (used for an added morpheme).</summary>
+    UnparsedFirst,
+
+    /// <summary>Parsed words first (used for a rule or removal).</summary>
+    ParsedFirst,
+}
+
 /// <summary>
-/// Orders candidate words for a <c>max-words</c> budget (Slice 1 of #2017, without (b)):
+/// Orders candidate words for a <c>max-words</c> budget (#2017):
 /// (a) explicitly named words (always parsed, even when exceeding N),
+/// (b) words containing the changed form or sound (unparsed first for an added morpheme, parsed first for a rule or removal),
 /// (c) words whose screen answer differs between two sides,
 /// (d) words with two or more readings now (ambiguity),
 /// (e) a deterministic sample of the rest: half highest-frequency first, half random by recorded seed.
@@ -51,6 +65,9 @@ internal static class WordBudgetSelector
         IReadOnlyList<(string Word, long Frequency)> candidates,
         MaxWordsLimit limit,
         IReadOnlySet<string>? explicitWords = null,
+        IReadOnlySet<string>? changedMatch = null,
+        WordBudgetChangeBias changeBias = WordBudgetChangeBias.None,
+        IReadOnlySet<string>? currentlyParsed = null,
         IReadOnlySet<string>? screenDiffers = null,
         IReadOnlySet<string>? ambiguous = null,
         IReadOnlySet<string>? freeWords = null,
@@ -126,6 +143,30 @@ internal static class WordBudgetSelector
         }
 
         var remaining = Math.Max(0, budget - spent);
+
+        // (b) Changed form/sound matches: unparsed first for adds, parsed first for rules/removals.
+        if (remaining > 0 && changedMatch is { Count: > 0 })
+        {
+            int BiasRank(string word) => (changeBias, currentlyParsed) switch
+            {
+                (WordBudgetChangeBias.UnparsedFirst, { } parsed) => parsed.Contains(word) ? 1 : 0,
+                (WordBudgetChangeBias.ParsedFirst, { } parsed) => parsed.Contains(word) ? 0 : 1,
+                _ => 0,
+            };
+
+            foreach (var word in order
+                .Where(word => !chosen.Contains(word) && changedMatch.Contains(word))
+                .OrderBy(BiasRank)
+                .ThenByDescending(word => byWord[word])
+                .ThenBy(word => word, StringComparer.Ordinal))
+            {
+                if (remaining == 0) break;
+                chosen.Add(word);
+                selected.Add(word);
+                spent++;
+                remaining--;
+            }
+        }
 
         // (c) Words whose screen answer differs between two sides.
         if (remaining > 0 && screenDiffers is { Count: > 0 })

@@ -55,6 +55,8 @@ public static class TrialReviewTextRenderer
             if (gate.ExpectedLosses.Count > 0) text.AppendLine("Expected losses: " + Capped(gate.ExpectedLosses));
             if (gate.UnexpectedLosses.Count > 0) text.AppendLine("Unexpected losses: " + Capped(gate.UnexpectedLosses));
         }
+        if (report.Affected?.MaxWords is { Limited: true } maxWords)
+            text.AppendLine($"Limited Trial (max-words {maxWords.Limit}; seed {maxWords.Seed}): {maxWords.Parsed} parsed, {maxWords.NotParsed} not-parsed of {maxWords.Total}.");
         if (report.GuideSections is { } guideSections) text.AppendLine(guideSections.ToText());
         if (report.Reaffirmations is { } reaffirmations) text.AppendLine(reaffirmations.ToText());
         if (report.DeclaredGate is { } declaredGate) text.AppendLine("Declared sets: " + declaredGate.DeclaredSets.Summary());

@@ -464,6 +464,21 @@
       "required": ["backend", "seconds"],
       "additionalProperties": false
     },
+    "MaxWordsReport": {
+      "type": "object",
+      "properties": {
+        "limit": { "type": "string" },
+        "seed": { "type": "integer" },
+        "parsed": { "type": "integer", "minimum": 0 },
+        "notParsed": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 },
+        "explicit": { "type": "integer", "minimum": 0 },
+        "limited": { "type": "boolean" },
+        "saved": { "type": "boolean" }
+      },
+      "required": ["limit", "seed", "parsed", "notParsed", "total", "explicit", "limited", "saved"],
+      "additionalProperties": false
+    },
     "TrialAffected": {
       "type": "object",
       "properties": {
@@ -484,7 +499,8 @@
         "screenCost": { "$ref": "#/$defs/TrialScreenCost" },
         "screenDetail": { "type": "string" },
         "wholeCorpusOperationId": { "type": "string" },
-        "wholeCorpusDetail": { "type": "string" }
+        "wholeCorpusDetail": { "type": "string" },
+        "maxWords": { "$ref": "#/$defs/MaxWordsReport" }
       },
       "required": ["scope", "universe", "count", "universeWords", "digest", "wholeCorpusReason", "fallbacks", "marks", "screen"],
       "additionalProperties": false

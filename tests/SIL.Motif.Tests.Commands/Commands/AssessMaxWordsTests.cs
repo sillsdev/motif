@@ -1,4 +1,5 @@
 using System.Text.Json;
+using SIL.LCModel;
 using SIL.Motif.Commands.Assess;
 using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
@@ -186,5 +187,149 @@ public sealed class AssessMaxWordsTests : IClassFixture<DeterministicAssessComma
         var counts = AssessmentCounts.Of(rows);
         Assert.Equal(new AssessmentCounts(4, 1, 1, 0, 0, 0, Accepted: 0, GuessOnly: 1, NotParsed: 2), counts);
         Assert.Contains("2 not parsed.", AssessmentWordRows.CompletionSummary(rows), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PartialReuseWithLimitedMaxWordsIncludesFreeServedWordsWithoutReparsingThem()
+    {
+        var freshProject = CopyProject();
+        var freshRoot = Path.Combine(_managedRoot, Guid.NewGuid().ToString("N"));
+        var parserDir = Path.Combine(_managedRoot, "fake-partial-" + Guid.NewGuid().ToString("N"));
+        var parser = FakeParser.Copy(parserDir);
+        var allSelection = new SelectionRequest(AllWordforms: true, [], [], false, null);
+
+        // Add two attested wordforms so AllWordforms yields 4 non-explicit words.
+        string[] allWords;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(freshProject))
+        {
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var vernWs = cache.DefaultVernWs;
+                var text = services.GetInstance<ITextRepository>().AllInstances().First();
+                var para = text.ContentsOA.ParagraphsOS.OfType<IStTxtPara>().First();
+                var segment = para.SegmentsOS.First();
+                para.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString(
+                    $"{SeededProject.AnalysedWordForm} extraworda extrawordb{SeededProject.PunctuationForm}", vernWs);
+                var wfFactory = services.GetInstance<IWfiWordformFactory>();
+                foreach (var extra in new[] { "extraworda", "extrawordb" })
+                {
+                    var wf = wfFactory.Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString(extra, vernWs));
+                    segment.AnalysesRS.Add(wf);
+                }
+            });
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+            freshProject = cache.ProjectId.Path;
+            _dirs.Add(Path.GetDirectoryName(freshProject)!);
+            allWords = SIL.Motif.Host.Corpus.LcmWordformCorpus.ExtractForms(cache)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        }
+        Assert.True(allWords.Length >= 4, $"Expected at least 4 wordforms, found {allWords.Length}.");
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = allWords.Select(word => new { word, outcome = "complete" }).ToArray(),
+        });
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+        var freeWord = allWords[0];
+
+        // Seed a reusable Assessment holding only the first wordform.
+        var seedFree = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, new SelectionRequest(false, [], [freeWord], false, null), MaxWords: "all"),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(seedFree.Succeeded, seedFree.Refusal?.Message);
+
+        // Partial reuse + max-words=1: freeWord is reused, 1 parsed, rest not-parsed.
+        var limited = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, allSelection, MaxWords: "1", Seed: 3),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(limited.Succeeded, limited.Refusal?.Message);
+        Assert.NotNull(limited.Value!.ParseLimit);
+        Assert.True(limited.Value.ParseLimit!.Limited);
+        Assert.False(limited.Value.ParseLimit.Saved);
+        Assert.True(limited.Value.ParseReuse!.ReusedWords == 1,
+            $"freeWord={freeWord}; allWords=[{string.Join(", ", allWords)}]; ReusedWords={limited.Value.ParseReuse.ReusedWords}; " +
+            $"ParsedWords={limited.Value.ParseReuse.ParsedWords}; Refusal={limited.Value.ParseReuse.Refusal}; " +
+            $"Words=[{string.Join(", ", limited.Value.Words.Select(w => $"{w.Word}:{w.Outcome}"))}]");
+        Assert.Equal(1, limited.Value.ParseReuse.ParsedWords);
+        Assert.Contains(limited.Value.Words, w => w.Word == freeWord && w.Outcome != ReadingStates.NotParsed);
+        Assert.Equal(allWords.Length - 2, limited.Value.Words.Count(w => w.Outcome == ReadingStates.NotParsed));
+        Assert.Equal(allWords.Length, limited.Value.Words.Count);
+
+        // Seed all words so a second run with max-words = 1 serves every word free without re-parsing.
+        var seedRest = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, allSelection, MaxWords: "all"),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(seedRest.Succeeded, seedRest.Refusal?.Message);
+
+        var allFree = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, allSelection, MaxWords: "1", Seed: 3),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(allFree.Succeeded, allFree.Refusal?.Message);
+        Assert.Equal(allWords.Length, allFree.Value!.ParseReuse!.ReusedWords);
+        Assert.Equal(0, allFree.Value.ParseReuse.ParsedWords);
+        Assert.True(allFree.Value.ReusedEvidence);
+    }
+
+    [Fact]
+    public void PartialCasingFormCachedWithoutLowercasePairIsNotDuplicatedInLimitedAssess()
+    {
+        var freshProject = CopyProject();
+        var freshRoot = Path.Combine(_managedRoot, Guid.NewGuid().ToString("N"));
+        var parserDir = Path.Combine(_managedRoot, "fake-casing-" + Guid.NewGuid().ToString("N"));
+        var parser = FakeParser.Copy(parserDir);
+        var allSelection = new SelectionRequest(AllWordforms: true, [], [], false, null);
+
+        string[] allWords;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(freshProject))
+        {
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var vernWs = cache.DefaultVernWs;
+                var text = services.GetInstance<ITextRepository>().AllInstances().First();
+                var para = text.ContentsOA.ParagraphsOS.OfType<IStTxtPara>().First();
+                var segment = para.SegmentsOS.First();
+                para.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString(
+                    $"{SeededProject.AnalysedWordForm} MixedCaseWord extraother{SeededProject.PunctuationForm}", vernWs);
+                var wfFactory = services.GetInstance<IWfiWordformFactory>();
+                foreach (var extra in new[] { "MixedCaseWord", "extraother" })
+                {
+                    var wf = wfFactory.Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString(extra, vernWs));
+                    segment.AnalysesRS.Add(wf);
+                }
+            });
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+            freshProject = cache.ProjectId.Path;
+            _dirs.Add(Path.GetDirectoryName(freshProject)!);
+            allWords = SIL.Motif.Host.Corpus.LcmWordformCorpus.ExtractForms(cache)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        }
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = allWords.Concat(["mixedcaseword"]).Distinct(StringComparer.Ordinal)
+                .Select(word => new { word, outcome = "complete" }).ToArray(),
+        });
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+
+        // Seed only uppercase "MixedCaseWord" with NO lowercase expansion ("mixedcaseword" absent).
+        var seedUpperOnly = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, new SelectionRequest(false, [], ["MixedCaseWord"], false, null), MaxWords: "all"),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true, writingSystemId: null);
+        Assert.True(seedUpperOnly.Succeeded, seedUpperOnly.Refusal?.Message);
+
+        // Seed one plain word ("extraother") so partial reuse is active alongside the partial-casing form.
+        var seedPlain = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, new SelectionRequest(false, [], ["extraother"], false, null), MaxWords: "all"),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(seedPlain.Succeeded, seedPlain.Refusal?.Message);
+
+        var limited = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, allSelection, MaxWords: "1", Seed: 1),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(limited.Succeeded, limited.Refusal?.Message);
+
+        // No wordform may appear more than once in response.Words.
+        var grouped = limited.Value!.Words.GroupBy(w => w.Word, StringComparer.Ordinal).ToList();
+        Assert.All(grouped, g => Assert.Single(g));
     }
 }

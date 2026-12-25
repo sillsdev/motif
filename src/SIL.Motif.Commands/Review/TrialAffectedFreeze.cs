@@ -1,7 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
+using SIL.LCModel;
 using SIL.Motif.Commands.Affected;
+using SIL.Motif.Commands.Assess;
+using SIL.Motif.Commands.Queries;
 using SIL.Motif.Commands.Requests;
+using SIL.Motif.Contract;
 using SIL.Motif.Contract.Assess;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
@@ -9,9 +13,12 @@ using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
+using SIL.Motif.Host.Assess;
+using SIL.Motif.Host.Baselines;
 using SIL.Motif.Host.Config;
 using SIL.Motif.Host.Corpus;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Texts;
 using SIL.Motif.Worker.Baselines;
 using SIL.Motif.Worker.Jobs;
 using SIL.Motif.Worker.Projects;
@@ -51,6 +58,17 @@ internal static class TrialAffectedFreeze
         if (request.Words is not null || request.AllWords) return CommandOutcome<EnqueueTrialRequest>.Success(request);
         var scope = ScopeOf(request);
         if (!scope.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(scope.Refusal!);
+        MaxWordsLimit? requestedMaxWords = null;
+        if (request.MaxWords is not null)
+        {
+            try { requestedMaxWords = MaxWordsLimit.Parse(request.MaxWords); }
+            catch (Exception exception) when (exception is FormatException or ArgumentException)
+            {
+                return CommandOutcome<EnqueueTrialRequest>.Refused(new Refusal(
+                    RefusalCodes.AssessInvalidLimit, FailureReason.InvalidArgument,
+                    $"--max-words must be a positive whole number or 'all', not '{request.MaxWords}'."));
+            }
+        }
         var corpus = AffectedRunner.SourcesOf(request.FwDataPath);
         if (!corpus.Succeeded) return CommandOutcome<EnqueueTrialRequest>.Refused(corpus.Refusal!);
         return ProjectStoreCommand.Run(request.FwDataPath, request.ProductVersion, (database, project) =>
@@ -92,11 +110,14 @@ internal static class TrialAffectedFreeze
             var (frozenDefault, universe2, set2) = kept.Value!;
             universe = universe2;
             set = set2;
-            // Words with no saved parse are measured now and saved, so the next Trial finds them.
+            var projectConfig = new ProjectConfigurationReader().Read(project);
+            // Preserve existing unlimited behavior unless --max-words or [parser] max-words is explicitly set.
+            var effectiveMaxWords = requestedMaxWords ?? projectConfig.MaxWords ?? MaxWordsLimit.All;
+            // Repair missing Baseline rows only for unlimited Trials so --max-words stays bounded.
             var asked = new HashSet<string>(StringComparer.Ordinal);
             // Saving the repair can push an older run out of retention, so a second pass parses the words it alone held.
             CommandOutcome<AssessCommandResponse>? last = null;
-            for (var pass = 0; pass < 2 && run is not null && set.NoRowForms is { Count: > 0 } missing &&
+            for (var pass = 0; effectiveMaxWords.IsAll && pass < 2 && run is not null && set.NoRowForms is { Count: > 0 } missing &&
                  Repair(repair) is { } parse; pass++)
             {
                 asked.UnionWith(missing);
@@ -119,7 +140,95 @@ internal static class TrialAffectedFreeze
                 RepairedBaselineRows = repaired,
                 UnmeasuredReason = WhyAnotherParseCannotHelp(last, asked, set.NoRowForms),
             };
-            var canary = Canary(universe, set, forms, intent, baseline.Token, ReadCanarySize(project));
+            WordBudgetSelection? budgetSelection = null;
+            if (!effectiveMaxWords.IsAll && forms.Length > 0)
+            {
+                var explicitWords = CollectExplicitWords(request, projectConfig, project, database, set);
+                var screenDiffers = screen?.Words.Where(w => w.ScreenDiffers).Select(w => w.Form)
+                    .ToHashSet(StringComparer.Ordinal);
+                HashSet<string>? ambiguous = null;
+                HashSet<string>? currentlyParsed = null;
+                IReadOnlyDictionary<string, long>? frequencies = null;
+                var hints = WordBudgetChangeHints.Empty;
+                if (forms.Length > effectiveMaxWords.Count!.Value)
+                {
+                    var assessments = new AssessmentRepository(database);
+                    var tokenJsonNow = System.Text.Json.JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
+                    if (assessments.ReadLatestBaselineAssessment(AssessmentKind.Coverage.ToStoredKind(), tokenJsonNow)?.Words is { } priorWords)
+                    {
+                        ambiguous = [];
+                        currentlyParsed = [];
+                        foreach (var w in priorWords)
+                        {
+                            var normalized = AffectedSet.Normalize(w.Word);
+                            if ((w.Morphology?.Analyses.Count ?? 0) >= 1) currentlyParsed.Add(normalized);
+                            if ((w.Morphology?.Analyses.Count ?? 0) >= 2) ambiguous.Add(normalized);
+                        }
+                    }
+                    try
+                    {
+                        using var before = BaselineReadCache.Open(baseline.FwDataPath);
+                        try
+                        {
+                            var ops = AffectedRunner.OperationsOf(database, request.ProposalId, before.Cache);
+                            if (ops.Succeeded)
+                                hints = WordBudgetChangeHints.From(ops.Value!, forms, before: before.Cache);
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            ProjectDiagnosticLog.Append(request.FwDataPath,
+                                "Trial max-words could not compute tier (b) change hints.", exception);
+                        }
+                        try
+                        {
+                            var textIds = before.Cache.ServiceLocator.GetInstance<ITextRepository>()
+                                .AllInstances().Select(t => t.Guid).ToArray();
+                            if (textIds.Length > 0)
+                            {
+                                var merged = new Dictionary<string, long>(StringComparer.Ordinal);
+                                foreach (var (word, count) in TextOccurrenceReader.Read(before.Cache, textIds).OccurrencesByWord)
+                                {
+                                    var key = AffectedSet.Normalize(word);
+                                    merged[key] = merged.GetValueOrDefault(key) + count;
+                                }
+                                frequencies = merged;
+                            }
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            ProjectDiagnosticLog.Append(request.FwDataPath,
+                                "Trial max-words could not read text word frequencies.", exception);
+                        }
+                    }
+                    catch (Exception exception) when (exception is not OperationCanceledException)
+                    {
+                        ProjectDiagnosticLog.Append(request.FwDataPath,
+                            "Trial max-words could not open the Baseline cache for word-budget hints.", exception);
+                    }
+                }
+                var candidates = forms
+                    .Select(form => (form, frequencies is not null && frequencies.TryGetValue(form, out var count) ? count : 0L))
+                    .ToArray();
+                budgetSelection = WordBudgetSelector.Select(
+                    candidates,
+                    effectiveMaxWords,
+                    explicitWords: explicitWords,
+                    changedMatch: hints.ChangedMatch,
+                    changeBias: hints.Bias,
+                    currentlyParsed: currentlyParsed,
+                    screenDiffers: screenDiffers is { Count: > 0 } ? screenDiffers : null,
+                    ambiguous: ambiguous is { Count: > 0 } ? ambiguous : null,
+                    freeWords: null,
+                    seed: request.MaxWordsSeed ?? 0);
+                if (budgetSelection.IsLimited)
+                {
+                    forms = budgetSelection.Selected.Order(StringComparer.Ordinal).ToArray();
+                    affected = affected with { MaxWords = budgetSelection.ToReport(saved: false) };
+                }
+            }
+            var canary = budgetSelection is { IsLimited: true }
+                ? new CanaryDraw(new TrialCanary(0, Seed(intent, baseline.Token), AffectedSet.Digest([])) { Requested = 0 }, [])
+                : Canary(universe, set, forms, intent, baseline.Token, projectConfig.TrialCanary);
             var words = canary.Words.Count == 0 ? forms : [.. forms.Concat(canary.Words).Order(StringComparer.Ordinal)];
             return CommandOutcome<EnqueueTrialRequest>.Success(request with
             {
@@ -213,8 +322,28 @@ internal static class TrialAffectedFreeze
     private static string ProposalIntent(MotifDatabase database, string proposalId) =>
         Trials.ReadCurrentIntentDigest(ReadProposal(database, proposalId)) ?? proposalId;
 
-    private static int ReadCanarySize(SIL.Motif.Contract.Projects.ProjectLocator project) =>
-        new ProjectConfigurationReader().Read(project).TrialCanary;
+    private static HashSet<string> CollectExplicitWords(
+        EnqueueTrialRequest request,
+        ProjectConfiguration configuration,
+        SIL.Motif.Contract.Projects.ProjectLocator project,
+        MotifDatabase database,
+        AffectedSetResult set)
+    {
+        var result = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var word in DeclaredGateWords.Collect(configuration, project, new NamedSelectionRepository(database)))
+            result.Add(AffectedSet.Normalize(word));
+        foreach (var word in TrialDeclaredWords.Of(request.ExpectedLosses, request.ExpectedGoldDoubled,
+                     request.ExpectedCapped, request.ExpectedGain, request.ExpectedOpen))
+            result.Add(AffectedSet.Normalize(word));
+        if (request.NegativeWords is not null)
+            foreach (var word in request.NegativeWords)
+                if (!string.IsNullOrWhiteSpace(word))
+                    result.Add(AffectedSet.Normalize(word));
+        foreach (var row in set.Rows)
+            if (row.Sources.Contains(AffectedSet.OperationSource, StringComparer.Ordinal))
+                result.Add(AffectedSet.Normalize(row.Form));
+        return result;
+    }
 
     // The whole corpus: every word of the Texts and the corpus, with the reason it is.
     private static (AffectedSetResult Set, IReadOnlyList<UniverseWord> Universe, MarkedScreenRun? Screen, int MarksSent) WholeCorpus(

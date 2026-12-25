@@ -113,6 +113,10 @@ public sealed record TrialAffected(string Scope, string Universe, int Count, int
     /// <summary>Why the operation named by <see cref="WholeCorpusOperationId"/> could not be marked; null otherwise.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WholeCorpusDetail { get; init; }
+
+    /// <summary>The <c>max-words</c> budget applied to this Trial when words were left unparsed; null for an unlimited Trial.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Assess.MaxWordsReport? MaxWords { get; init; }
 }
 
 /// <summary>The seeded sample of words from outside the Affected Set that a Trial also measures; any change in it is an Alert.</summary>

@@ -371,14 +371,16 @@ internal sealed class MarkedScreenSource(IPanGlossInvoker invoker, bool ownsInvo
         {
             var pair = new[] { before[at], after[at] }.Select(row => row.Outcome == ScreenOutcomes.Undecided && row.Affected == MarkedAnswers.No ? row with { Affected = MarkedAnswers.Undecided } : row).ToArray();
             var uses = pair.SelectMany(row => row.Uses).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+            var differs = !string.Equals(pair[0].Affected, pair[1].Affected, StringComparison.Ordinal);
             if (pair.Any(row => row.Affected == MarkedAnswers.Maybe))
-                merged[at] = new MarkedWord(words[at], MarkedAnswers.Maybe, uses, null);
+                merged[at] = new MarkedWord(words[at], MarkedAnswers.Maybe, uses, null, ScreenDiffers: differs);
             else if (pair.Any(row => row.Affected == MarkedAnswers.Undecided))
                 merged[at] = new MarkedWord(words[at], MarkedAnswers.Undecided, [],
                     pair.Where(row => row.Affected == MarkedAnswers.Undecided)
                         .Select(row => row.QueryReason ?? row.Reason).FirstOrDefault()
-                    ?? PanGlossScreenRows.NoRowReason);
-            else merged[at] = new MarkedWord(words[at], MarkedAnswers.No, [], null);
+                    ?? PanGlossScreenRows.NoRowReason,
+                    ScreenDiffers: differs);
+            else merged[at] = new MarkedWord(words[at], MarkedAnswers.No, [], null, ScreenDiffers: differs);
         }
         return merged;
     }
