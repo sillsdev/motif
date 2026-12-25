@@ -131,4 +131,43 @@ public sealed class SubjectQueryTextTests(PristineProjectFixture pristine)
             folder.Delete(true);
         }
     }
+
+    [Fact]
+    public void ManifestsReceiptRendersTextAndExitsZeroWithoutJson()
+    {
+        var receipt = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"dir":"/tmp/out","jobId":"job-1","manifests":[{"kind":"lost","path":"/tmp/out/lost.tsv","rows":3,"readings":5,"sha256":"abc123"}],
+             "remapped":{"path":"/tmp/out/remapped.tsv","rows":1,"readings":2,"digest":"d1"},
+             "senseChanges":{"path":"/tmp/out/sense.tsv","rows":0,"pairs":0,"digest":"d2"}}
+            """)!.AsObject();
+
+        var result = SubjectQueryCli.Finish(
+            SIL.Motif.Contract.Commands.CommandOutcome<System.Text.Json.Nodes.JsonObject>.Success(receipt),
+            asJson: false, new Dictionary<string, string>(), ["readings"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("# manifests for trial job-1 in /tmp/out", result.Output, StringComparison.Ordinal);
+        Assert.Contains("# manifest lost: 3 rows (5 readings) -> /tmp/out/lost.tsv (abc123)", result.Output, StringComparison.Ordinal);
+        Assert.Contains("# remapped: 1 rows (2 readings) -> /tmp/out/remapped.tsv", result.Output, StringComparison.Ordinal);
+        Assert.Contains("# senseChanges: 0 rows (0 pairs) -> /tmp/out/sense.tsv", result.Output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ManifestsReceiptOmitsTrailingArrowWhenOptionalPathsAreNullAndCleansNewlines()
+    {
+        var receipt = System.Text.Json.Nodes.JsonNode.Parse("""
+            {"dir":"/tmp/out","jobId":"job\t1\n2","manifests":[{"kind":"lost","path":"/tmp/out/lost.tsv","rows":0,"readings":0,"sha256":"abc"}],
+             "remapped":{"path":null,"rows":0,"readings":0,"digest":null},
+             "senseChanges":{"path":null,"rows":0,"pairs":0,"digest":null}}
+            """)!.AsObject();
+
+        var result = SubjectQueryCli.Finish(
+            SIL.Motif.Contract.Commands.CommandOutcome<System.Text.Json.Nodes.JsonObject>.Success(receipt),
+            asJson: false, new Dictionary<string, string>(), ["readings"]);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("# manifests for trial job 1 2 in /tmp/out\n", result.Output, StringComparison.Ordinal);
+        Assert.Contains("# remapped: 0 rows (0 readings)\n", result.Output, StringComparison.Ordinal);
+        Assert.Contains("# senseChanges: 0 rows (0 pairs)\n", result.Output, StringComparison.Ordinal);
+    }
 }

@@ -63,11 +63,13 @@ internal static class SubjectQueryCli
     internal static CommandResult Finish(CommandOutcome<JsonObject> outcome, bool asJson, IReadOnlyDictionary<string, string> flags, IReadOnlyList<string> positionals)
     {
         var exit = outcome.Succeeded && outcome.Value!["expectations"]?["met"]?.GetValue<bool>() == false ? FailureEnvelope.TrialLossExitCode : 0;
-        if (asJson || !outcome.Succeeded || outcome.Value!["manifests"] is not null)
+        if (asJson || !outcome.Succeeded)
         {
             var rendered = CommandTextRenderer.Render(outcome, asJson);
             return exit != 0 && rendered.ExitCode == 0 ? rendered with { ExitCode = exit } : rendered;
         }
+        if (outcome.Value!["manifests"] is not null)
+            return new CommandResult(exit, RenderManifestsText(outcome.Value!));
         return new CommandResult(exit, RenderText(outcome.Value!, flags, positionals));
     }
 
@@ -85,6 +87,29 @@ internal static class SubjectQueryCli
         var outcome = SubjectQueryCommand.RunBatch(project, at, slots, actor, source: words);
         if (!outcome.Succeeded) return CommandTextRenderer.Render(outcome, asJson);
         return new CommandResult(0, string.Concat(outcome.Value!.Select(line => line.ToJsonString() + "\n")));
+    }
+
+    internal static string RenderManifestsText(JsonObject receipt)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"# manifests for trial {Cell(receipt["jobId"])} in {Cell(receipt["dir"])}\n");
+        if (receipt["manifests"] is JsonArray manifests)
+            foreach (var item in manifests.OfType<JsonObject>())
+                text.Append(CultureInfo.InvariantCulture,
+                    $"# manifest {Cell(item["kind"])}: {Cell(item["rows"])} rows ({Cell(item["readings"])} readings) -> {Cell(item["path"])} ({Cell(item["sha256"])})\n");
+        if (receipt["remapped"] is JsonObject remapped)
+        {
+            var target = Cell(remapped["path"]);
+            text.Append(CultureInfo.InvariantCulture,
+                $"# remapped: {Cell(remapped["rows"])} rows ({Cell(remapped["readings"])} readings){(target.Length > 0 ? $" -> {target}" : "")}\n");
+        }
+        if (receipt["senseChanges"] is JsonObject senseChanges)
+        {
+            var target = Cell(senseChanges["path"]);
+            text.Append(CultureInfo.InvariantCulture,
+                $"# senseChanges: {Cell(senseChanges["rows"])} rows ({Cell(senseChanges["pairs"])} pairs){(target.Length > 0 ? $" -> {target}" : "")}\n");
+        }
+        return text.ToString();
     }
 
     // A header comment, then one tab-separated line per row or group; an out receipt replaces the rows.
