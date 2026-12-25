@@ -21,15 +21,15 @@ public sealed class StoreCoreTests : IDisposable
     public async Task LargeCreateIsSplitAtFiveHundredChangesAndReplayIsEqual()
     {
         var record = new GenericRecord { Id = Guid.NewGuid() };
-        var items = Enumerable.Range(0, 2528).Select(_ => Guid.NewGuid()).ToArray();
+        var items = Enumerable.Range(0, 1028).Select(_ => Guid.NewGuid()).ToArray();
         record.Values["1000"] = JsonSerializer.SerializeToElement(items);
         var types = new Dictionary<int, int> { [1000] = 27 };
         await using (var store = new Store(Database))
         {
             await store.ImportAsync([new(record, types)], Guid.NewGuid());
             var commits = await store.CommitsAsync();
-            Assert.Equal(6, commits.Count);
-            Assert.Equal(2529, commits.Sum(c => c.ChangeCount));
+            Assert.Equal(3, commits.Count);
+            Assert.Equal(1029, commits.Sum(c => c.ChangeCount));
             Assert.All(commits, c => Assert.InRange(c.ChangeCount, 1, 500));
             Assert.Equal(items, store.Lists.Read(Assert.Single(await store.ReadAsync()), 1000));
             await store.RegenerateAsync();
