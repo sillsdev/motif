@@ -236,12 +236,9 @@ public sealed class PendingApplyArgvTests(
             StoreFiles.Quiesce(workStorePath);
             QuiesceAllDatabases(workDir);
             if (Directory.Exists(workDir))
-            {
-                StoreFiles.DeleteOrphanSidecars(workStorePath);
                 Directory.Delete(workDir, recursive: true);
-            }
-            CopyDirectory(snapshotDir, workDir);
             StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
         }
 
         private static void CopyDirectory(string sourceDir, string destDir)
@@ -261,11 +258,12 @@ public sealed class PendingApplyArgvTests(
         private static void QuiesceAllDatabases(string root)
         {
             if (!Directory.Exists(root)) return;
-            foreach (var databasePath in Directory.EnumerateFiles(root, "*.motif.db", SearchOption.AllDirectories))
-            {
-                try { StoreFiles.Quiesce(databasePath); }
-                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-            }
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                }
         }
 
         private static void TryDeleteDirectory(string path)

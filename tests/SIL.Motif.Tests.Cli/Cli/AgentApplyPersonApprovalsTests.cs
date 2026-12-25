@@ -199,12 +199,9 @@ public sealed class AgentApplyPersonApprovalsTests : ApplyPromotionGatingFixture
             StoreFiles.Quiesce(workStorePath);
             QuiesceAllDatabases(workDir);
             if (Directory.Exists(workDir))
-            {
-                StoreFiles.DeleteOrphanSidecars(workStorePath);
                 Directory.Delete(workDir, recursive: true);
-            }
-            CopyDirectory(snapshotDir, workDir);
             StoreFiles.DeleteOrphanSidecars(workStorePath);
+            CopyDirectory(snapshotDir, workDir);
         }
 
         private static void CopyDirectory(string sourceDir, string destDir)
