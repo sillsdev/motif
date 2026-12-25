@@ -106,18 +106,31 @@ public sealed class ServeRequestRecordTests : IDisposable
     public void ThePerRequestCostIsOnlyAHashAndAQueuePush()
     {
         using var relocated = PanGlossInvocationStore.RelocateForTest(Path.Combine(_root, "records"));
-        var frame = PanGlossInvocationStore.Capture();
         var line = new byte[200];
         const int count = 20000;
-        for (var i = 0; i < 2000; i++) Begin(frame, line);
-        var clock = Stopwatch.StartNew();
-        for (var i = 0; i < count; i++) Begin(frame, line);
-        var microseconds = clock.Elapsed.TotalMilliseconds * 1000 / count;
+        PanGlossInvocationStore.Frame warmup, measured;
+        using (PanGlossInvocationStore.BeginScope("cost-warmup")) warmup = PanGlossInvocationStore.Capture();
+        using (PanGlossInvocationStore.BeginScope("cost-check")) measured = PanGlossInvocationStore.Capture();
+        for (var i = 0; i < 2000; i++) Begin(warmup, line);
         PanGlossServeRequestWriter.Flush();
-        Assert.Equal(PanGlossInvocationStore.MaximumRecords, PanGlossInvocationStore.Read(PanGlossInvocationStore.Unscoped, 0, null)!.Total);
-        // A resident parse takes milliseconds; 100 microseconds is 1% of 10 ms.
-        Assert.True(microseconds < 100, $"recording cost {microseconds:0.0} microseconds per request");
-        _output.WriteLine($"SERVE-RECORD-OVERHEAD {microseconds:0.00} us per request");
+
+        var gate = typeof(PanGlossServeRequestWriter)
+            .GetField("Gate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        long allocated;
+        // Holding the gate blocks the background writer, so any file written here would be synchronous.
+        lock (gate)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < count; i++) Begin(measured, line);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.False(PanGlossInvocationStore.Exists("cost-check"));
+        }
+
+        PanGlossServeRequestWriter.Flush();
+        Assert.Equal(PanGlossInvocationStore.MaximumRecords, PanGlossInvocationStore.Read("cost-check", 0, null)!.Total);
+        var bytesPerRequest = allocated / (double)count;
+        Assert.True(bytesPerRequest < 8192, $"recording allocated {bytesPerRequest:0} bytes per request");
+        _output.WriteLine($"SERVE-RECORD-OVERHEAD {bytesPerRequest:0.0} bytes per request");
     }
 
     [Fact]
