@@ -107,6 +107,10 @@ public sealed class JobVerbArgvTests(PristineProjectFixture pristine) : IDisposa
         Assert.Equal("job.wait-timeout", refusal.Code);
         Assert.Contains("not a failed", refusal.Message, StringComparison.Ordinal);
         Assert.Contains("jobs wait " + refusal.Detail!["jobId"] + " --project", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("true", refusal.Detail["startsJob"]);
+        Assert.Contains("jobs wait " + refusal.Detail["jobId"] + " --project", refusal.Next, StringComparison.Ordinal);
+        Assert.DoesNotContain("Repeat this command", refusal.Next, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("motif " + verb, refusal.Next, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

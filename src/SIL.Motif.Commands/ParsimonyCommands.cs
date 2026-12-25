@@ -395,7 +395,7 @@ public static class ParsimonyCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         var waited = JobWait.WaitAsync(request.FwDataPath, request.JobId, null, cancellation,
-            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner).GetAwaiter().GetResult();
+            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner, startsJob: true).GetAwaiter().GetResult();
         if (!waited.Succeeded) return CommandOutcome<ParsimonyCandidateEvidenceResponse>.Refused(waited.Refusal!);
         if (waited.Value!.Status != JobStatus.Completed)
         {
@@ -449,7 +449,7 @@ public static class ParsimonyCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         var waited = await JobWait.WaitAsync(request.FwDataPath, request.JobId, null, cancellation,
-            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner).ConfigureAwait(false);
+            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner, startsJob: true).ConfigureAwait(false);
         if (!waited.Succeeded) return CommandOutcome<ParsimonyReportResponse>.Refused(waited.Refusal!);
         if (waited.Value!.Status != JobStatus.Completed)
             return CommandOutcome<ParsimonyReportResponse>.Refused(JobFailed(request.FwDataPath,
@@ -480,7 +480,7 @@ public static class ParsimonyCommands
     {
         ArgumentNullException.ThrowIfNull(request);
         var waited = await JobWait.WaitAsync(request.FwDataPath, request.JobId, null, cancellation,
-            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner).ConfigureAwait(false);
+            request.Timeout, request.ProductVersion, wakeRunner: wakeRunner, startsJob: true).ConfigureAwait(false);
         if (!waited.Succeeded) return CommandOutcome<ParsimonyReportSetResponse>.Refused(waited.Refusal!);
         if (waited.Value!.Status != JobStatus.Completed)
             return CommandOutcome<ParsimonyReportSetResponse>.Refused(JobFailed(request.FwDataPath,

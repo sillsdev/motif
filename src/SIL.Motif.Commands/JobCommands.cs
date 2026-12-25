@@ -554,13 +554,13 @@ public static class JobCommands
         var waited = JobWait.WaitAsync(request.FwDataPath, request.JobId, progress, cancellationToken,
             request.Timeout, request.ProductVersion, cancelOnTimeout, wakeRunner, reportStall: reportStall,
             waitForTerminal: request.WaitForTerminal, expectedKind: DryRunKind, expectedProposal: request.ProposalId,
-            wakeImmediately: wakeImmediately)
+            wakeImmediately: wakeImmediately, startsJob: true)
             .GetAwaiter().GetResult();
         if (!waited.Succeeded) return CommandOutcome<DryRunProjection>.Refused(waited.Refusal!);
 
         // The runner may still hold the store's write lock when the job ends, so reading the result waits that out.
         return JobWait.RunStoreWithinAsync(() => ReadDryRunResult(request), request.JobId, request.Timeout,
-            cancellationToken)
+            cancellationToken, startsJob: true)
             .GetAwaiter().GetResult();
     }
 
@@ -623,12 +623,13 @@ public static class JobCommands
     /// </summary>
     public static CommandOutcome<JobStatusResponse> WaitForJob(
         WaitForJobRequest request, Action? wakeRunner = null, Action<string>? reportStall = null,
-        CancellationToken cancellationToken = default, string? trialProposal = null, bool wakeImmediately = false)
+        CancellationToken cancellationToken = default, string? trialProposal = null, bool wakeImmediately = false,
+        bool startsJob = true)
     {
         var result = JobWait.WaitAsync(request.FwDataPath, request.JobId, null, cancellationToken,
             request.Timeout, request.ProductVersion, wakeRunner: wakeRunner, reportStall: reportStall,
             waitForTerminal: request.WaitForTerminal, expectedKind: trialProposal is null ? null : TrialKind,
-            expectedProposal: trialProposal, wakeImmediately: wakeImmediately)
+            expectedProposal: trialProposal, wakeImmediately: wakeImmediately, startsJob: startsJob)
             .GetAwaiter().GetResult();
         if (result.Value is not { Status: JobStatus.StoppedByBudget } stopped) return result;
         return CommandOutcome<JobStatusResponse>.Refused(new Refusal(RefusalCodes.AssessmentStoppedByBudget,
@@ -643,7 +644,7 @@ public static class JobCommands
         CancellationToken cancellationToken = default, Action? wakeRunner = null) =>
         WaitForJob(new WaitForJobRequest(request.FwDataPath, request.JobId, request.ProductVersion, request.Timeout,
             request.WaitForTerminal), wakeRunner, cancellationToken: cancellationToken,
-            wakeImmediately: request.WaitForTerminal);
+            wakeImmediately: request.WaitForTerminal, startsJob: false);
 
     /// <summary>Reports what the durable store currently says about one job.</summary>
     public static CommandOutcome<JobStatusResponse> Show(ShowJobRequest request) =>
