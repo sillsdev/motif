@@ -23,14 +23,60 @@ namespace SIL.Motif.Tests.PanGloss;
 /// The invocation module against the fake executable: argument shaping per subcommand, both streams
 /// drained, admission and containment, the wall-clock cap, cancellation, and every failure as an outcome.
 /// </summary>
-public sealed class PanGlossInvokerTests : IDisposable
+public sealed class PanGlossInvokerTests : IClassFixture<PanGlossInvokerTests.SharedInvokerFixture>, IDisposable
 {
+    public sealed class SharedInvokerFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("motif-invoker-shared-");
+        private readonly string _recordingParser;
+        private readonly string _recordingParserDirectory;
+
+        public SharedInvokerFixture()
+        {
+            Directory.CreateDirectory(_root);
+            Invoker = new PanGlossInvoker(FakeParser.ExecutablePath, NewQueue());
+            _recordingParserDirectory = Path.Combine(_root, "recording-parser");
+            _recordingParser = FakeParser.CopyRecordingInvocations(_recordingParserDirectory);
+        }
+
+        public PanGlossInvoker Invoker { get; }
+
+        /// <summary>Returns the shared invocation-recording copy after deleting all sidecars except the recording sentinel.</summary>
+        public string RecordingParser()
+        {
+            foreach (var file in Directory.EnumerateFiles(_recordingParserDirectory))
+            {
+                var name = Path.GetFileName(file);
+                if (string.Equals(name, "_fake-pangloss-record-invocations", StringComparison.Ordinal))
+                    continue;
+                if (name.StartsWith("_fake-pangloss", StringComparison.Ordinal) ||
+                    name.StartsWith("_pangloss-", StringComparison.Ordinal))
+                    File.Delete(file);
+            }
+            return _recordingParser;
+        }
+
+        public void Dispose()
+        {
+            Invoker.Dispose();
+            try
+            {
+                if (Directory.Exists(_root))
+                    Directory.Delete(_root, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private readonly SharedInvokerFixture _shared;
     private readonly ITestOutputHelper _output;
     private readonly string _root =
         MachineScope.UniqueScratch("motif-invoker-");
 
-    public PanGlossInvokerTests(ITestOutputHelper output)
+    public PanGlossInvokerTests(SharedInvokerFixture shared, ITestOutputHelper output)
     {
+        _shared = shared;
         _output = output;
         Directory.CreateDirectory(_root);
     }
@@ -50,7 +96,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task TerminalWaitReportsWhenContainmentCannotConfirmRootExit()
     {
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var containment = new StalledContainment();
+        using var containment = new StalledContainment { KillConfirmBudget = TimeSpan.FromMilliseconds(200) };
         using var child = new PanGlossChildProcess(new StalledChild(release.Task));
         var confirmation = containment.TerminateAndConfirmAsync(child);
         try
@@ -263,7 +309,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var project = Project("batch-progress");
         var release = Path.Combine(_root, "release-word");
         FakeParser.Behave(_root, new { streamProgress = true, holdEachWordUntil = release });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         var seen = new ConcurrentQueue<TrialWordProgress>();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(project,
@@ -292,7 +338,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("batch-progress-callback-failure");
         FakeParser.Behave(_root, new { streamProgress = true, delayMilliseconds = 50 });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         var callbacks = 0;
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(project,
@@ -322,7 +368,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task FastBatchPublishesItsFinalWordCount()
     {
         var project = Project("fast-batch-progress");
-        using var invoker = Invoker();
+        var invoker = Invoker();
         var seen = new ConcurrentQueue<TrialWordProgress>();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(project,
@@ -338,7 +384,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("progress-scope-reused");
         using var scopeA = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect);
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         SIL.Motif.Host.Output.IInvocationOutputScope scopeB;
         using (scopeB = SIL.Motif.Host.Output.InvocationOutput.Begin(null, SIL.Motif.Host.Output.NoticeMode.Collect))
@@ -369,7 +415,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var grammar = Project("grammar-health-typed-error");
         FakeParser.Behave(_root, new { mode = "fail", exitCode, standardError = "the grammar could not be read" });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.GrammarHealth(grammar, "p"), "test:grammar-health-typed-error", CancellationToken.None);
@@ -388,7 +434,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var grammar = Project("grammar-health-error");
         const string report = "{\"schema\":\"pangloss.grammar-health\",\"schemaVersion\":6,\"locale\":\"en\",\"fieldworks_project\":{\"name\":\"p\",\"source\":\"argument\"},\"summary\":[],\"diagnostics\":[]}";
         FakeParser.Behave(_root, new { ExitCode = 1, GrammarHealthReportJson = report });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.GrammarHealth(grammar, "p"), "test:grammar-health-error", CancellationToken.None);
@@ -406,7 +452,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             System.Runtime.InteropServices.RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
         using (TestProcessEnvironment.Set("DOTNET_ROOT", Environment.GetEnvironmentVariable("DOTNET_ROOT") ?? runtimeRoot))
         {
-            using var invoker = Invoker();
+            var invoker = Invoker();
             var outcome = await invoker.RunAsync(
                 new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")),
                 "test:dotnet-root-environment", CancellationToken.None);
@@ -423,7 +469,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var sentinel = "PANGLOSS_TEST_SENTINEL_" + Guid.NewGuid().ToString("N");
         using (TestProcessEnvironment.Set(sentinel, "must-not-cross-process-boundary"))
         {
-            using var invoker = Invoker();
+            var invoker = Invoker();
             var outcome = await invoker.RunAsync(
                 new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")),
                 "test:minimal-environment", CancellationToken.None);
@@ -454,7 +500,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task BatchChecksAnalysesAgainstTheCachedDescriptionBeforeLaunchingThatRequest()
     {
         var project = Project("batch-capability-cache");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "batch-capability-parser"));
+        var executable = _shared.RecordingParser();
         FakeParser.OmitDescribeEntries(executable, "batch --analyses");
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
@@ -476,7 +522,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task GrammarHealthAsksForTheShadowedReport()
     {
         var project = Project("shadowed-declared");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.GrammarHealth(project, "p") { Shadowed = true }, "test:shadowed-declared", CancellationToken.None);
@@ -490,7 +536,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task TraceChecksItsEmittedFlagsBeforeLaunchingParse()
     {
         var grammar = Project("trace-capability");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "trace-capability-parser"));
+        var executable = _shared.RecordingParser();
         FakeParser.OmitDescribeEntries(executable, "parse --trace-details");
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
@@ -507,7 +553,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task TraceAllowsTheDescribedOptionalValueToBeOmittedBeforeItsOtherFlags()
     {
         var grammar = Project("trace-optional-value");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "trace-optional-parser"));
+        var executable = _shared.RecordingParser();
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
 
@@ -524,7 +570,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task ATraceWithAParserWorkLimitPassesItAfterTheTraceFlags()
     {
         var grammar = Project("trace-parser-work-limit");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Trace(grammar, "motifa") { ParserWorkLimit = 700 },
             "test:trace-parser-work-limit", CancellationToken.None);
@@ -545,7 +591,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             ExitCode = 0, TraceCapped = capped, TraceTimedOut = timedOut,
             TraceJson = "{\"type\":\"WordAnalysis\",\"inputShape\":\"motifa\",\"children\":[]}",
         });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         var tracer = new PanGlossTracer(invoker);
 
         var outcome = await tracer.TraceAsync(grammar, "motifa", CancellationToken.None);
@@ -561,7 +607,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var grammar = Project("trace-complete-nonzero");
         FakeParser.Behave(_root, new { ExitCode = 1 });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Trace(grammar, "motifa"),
             "test:trace-complete-nonzero", CancellationToken.None);
@@ -574,7 +620,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var grammar = Project("trace-no-document");
         FakeParser.Behave(_root, new { Mode = "fail", ExitCode = 1, StandardError = "pangloss parse: load failed" });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Trace(grammar, "motifa"),
             "test:trace-no-document", CancellationToken.None);
@@ -587,7 +633,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task GrammarHealthRequiresItsCommandBeforeLaunchingIt()
     {
         var grammar = Project("grammar-health-capability");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "grammar-health-capability-parser"));
+        var executable = _shared.RecordingParser();
         FakeParser.OmitDescribeEntries(executable, "grammar-health");
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
@@ -604,7 +650,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task ImportRequiresItsCommandBeforeLaunchingIt()
     {
         var project = Project("import-capability");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "import-capability-parser"));
+        var executable = _shared.RecordingParser();
         FakeParser.OmitDescribeEntries(executable, "import");
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
@@ -623,7 +669,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var snapshot = Snapshot("facts arguments");
         var outputDirectory = Path.Combine(_root, "facts output # ñ's");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-arguments", CancellationToken.None);
@@ -645,7 +691,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task FactsRequestWithoutArtifactDirectoryUsesAnOutputPathUnderTheWindowsLimit()
     {
         var snapshot = Snapshot("facts short scratch");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Facts(snapshot, FactsContextJson),
             "test:facts-short-scratch", CancellationToken.None);
@@ -660,7 +706,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task FactsRequestDoesNotRequireBatch()
     {
         var snapshot = Snapshot("facts-without-batch");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "facts-only-parser"));
+        var executable = _shared.RecordingParser();
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
 
@@ -676,7 +722,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var snapshot = Snapshot("facts-missing-capability");
         var project = Project("facts-missing-capability");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "facts-missing-parser"));
+        var executable = _shared.RecordingParser();
         FakeParser.OmitDescribeEntries(executable, "facts");
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
@@ -698,7 +744,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshot = Snapshot("facts-no-output");
         var outputDirectory = Path.Combine(_root, "facts-no-output-artifacts");
         FakeParser.Behave(_root, new { Mode = "noReport" });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-no-output", CancellationToken.None);
@@ -716,7 +762,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshot = Snapshot("facts-invalid-" + mode);
         var outputDirectory = Path.Combine(_root, "facts-invalid-artifacts-" + mode);
         FakeParser.Behave(_root, new { Mode = mode });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-invalid-artifact", CancellationToken.None);
@@ -732,7 +778,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshot = Snapshot("facts-missing-application-id");
         var outputDirectory = Path.Combine(_root, "facts-missing-application-id-artifacts");
         FakeParser.Behave(_root, new { Mode = "missingApplicationId" });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-missing-property", CancellationToken.None);
@@ -748,7 +794,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshot = Snapshot("facts-v7");
         var outputDirectory = Path.Combine(_root, "facts-v7-artifacts");
         FakeParser.Behave(_root, new { Mode = "v7Facts" });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-v7", CancellationToken.None);
@@ -786,7 +832,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshot = Snapshot("facts-compile-refused");
         var outputDirectory = Path.Combine(_root, "facts-compile-refused-artifacts");
         FakeParser.Behave(_root, new { Mode = "compileRefused" });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-compile-refusal", CancellationToken.None);
@@ -803,7 +849,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var snapshot = Snapshot("facts-retained");
         var outputDirectory = Path.Combine(_root, "facts-retained-artifacts");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(FactsRequest(snapshot, outputDirectory),
             "test:facts-retained", CancellationToken.None);
@@ -844,7 +890,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var outputDirectory = Path.Combine(_root, "facts-cancel-artifacts");
         var heartbeat = Path.Combine(_root, "facts-cancel-heartbeat");
         FakeParser.Behave(_root, new { HeartbeatPath = heartbeat });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         using var cancellation = new CancellationTokenSource();
         var run = invoker.RunAsync(FactsRequest(snapshot, outputDirectory), "test:facts-cancel", cancellation.Token);
         await Wait.UntilAsync(() => File.Exists(heartbeat), $"The fake parser did not create '{heartbeat}'.", TimeSpan.FromSeconds(10));
@@ -861,8 +907,8 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshot = Snapshot("facts-timeout");
         var outputDirectory = Path.Combine(_root, "facts-timeout-artifacts");
         var heartbeat = Path.Combine(_root, "facts-timeout-heartbeat");
-        FakeParser.Behave(_root, new { HeartbeatPath = heartbeat, StartupDelayMilliseconds = 1500 });
-        using var invoker = Invoker();
+        FakeParser.Behave(_root, new { HeartbeatPath = heartbeat, StartupDelayMilliseconds = 200 });
+        var invoker = Invoker();
 
         var readiness = await MeasureTimeToHeartbeatAsync(invoker, snapshot, heartbeat);
         File.Delete(heartbeat);
@@ -894,7 +940,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task AMalformedDescriptionRefusesAnImportBeforeTheRequestedCommand()
     {
         var project = Project("import-malformed-description");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "import-malformed-parser"));
+        var executable = _shared.RecordingParser();
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(executable)!, "_fake-pangloss-describe-malformed"), string.Empty);
         using var queue = NewQueue();
         using var invoker = new PanGlossInvoker(executable, queue);
@@ -912,7 +958,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task CancellationDuringDescriptionDoesNotLaunchTheRequestedCommand()
     {
         var project = Project("import-cancel-description");
-        var executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "import-cancel-parser"));
+        var executable = _shared.RecordingParser();
         var parserDirectory = Path.GetDirectoryName(executable)!;
         File.WriteAllText(Path.Combine(parserDirectory, "_fake-pangloss-describe-hang"), string.Empty);
         using var queue = NewQueue();
@@ -959,7 +1005,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("normal-exit");
         FakeParser.Behave(_root, new { mode = "fail", exitCode });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.GrammarHealth(project, "test"),
             "test:normal-exit", CancellationToken.None);
@@ -974,7 +1020,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var project = Project("killed-report");
         FakeParser.Behave(_root, new { killOnExit = true });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         var outcome = await invoker.RunAsync(new PanGlossRequest.GrammarHealth(project, "test"),
             "test:killed-report", CancellationToken.None);
 
@@ -985,7 +1031,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task ARealTerminationWithACoreClrMemoryRecordIsOutOfMemory()
     {
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, killOnExit = true, standardError = "Out of memory." });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(Project("coreclr-oom"), ["motifa"], null),
             "test:coreclr-oom", CancellationToken.None);
@@ -1004,7 +1050,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var pidPath = Path.Combine(_root, "signal-pid");
         var heartbeat = Path.Combine(_root, "signal-heartbeat");
         FakeParser.Behave(_root, new { processIdPath = pidPath, heartbeatPath = heartbeat });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         var run = invoker.RunAsync(new PanGlossRequest.Batch(project, ["motifa"], null),
             "test:signal", CancellationToken.None);
         await Wait.UntilAsync(() => File.Exists(heartbeat), timeout: TimeSpan.FromSeconds(30));
@@ -1025,7 +1071,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var grammar = Project("large-standard-error");
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, standardError = new string('x', 1 << 20) });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await Wait.Bound(invoker.RunAsync(
             new PanGlossRequest.Import(grammar, Path.Combine(_root, "grammar.json")), "test:large-standard-error", CancellationToken.None),
@@ -1039,7 +1085,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var fwdata = Project("import");
         var grammarJson = Path.Combine(_root, "grammar.json");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.Import(fwdata, grammarJson), "test:import", CancellationToken.None);
@@ -1079,7 +1125,7 @@ public sealed class PanGlossInvokerTests : IDisposable
             """;
         var fwdata = Project("import-compile-error");
         FakeParser.Behave(_root, new { mode = "fail", exitCode = 1, standardError = compileError });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.Import(fwdata, Path.Combine(_root, "grammar.json")),
@@ -1097,7 +1143,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     {
         var fwdata = Project("import-empty");
         FakeParser.Behave(_root, new { mode = "noReport", exitCode = 0 });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.Import(fwdata, Path.Combine(_root, "g.json")), "test:import", CancellationToken.None);
@@ -1110,7 +1156,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Batch_ArgvCarriesTheWordTimeout_AndCompletedCarriesTheRows()
     {
         var project = Project("batch");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.Batch(project, ["motifa", "zzz"], TimeSpan.FromMilliseconds(1500)),
@@ -1135,7 +1181,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Batch_PassesAnExplicitThreadCount()
     {
         var project = Project("batch-threads");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         await invoker.RunAsync(
             new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)) { ThreadCount = 3 },
@@ -1163,7 +1209,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Directory.CreateDirectory(publication);
         var project = Path.Combine(publication, "MotifTestProj.fwdata");
         File.WriteAllText(project, "the fake parser never reads this.");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)),
@@ -1178,7 +1224,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Batch_ExplicitParserWorkLimitIsIndependentOfTheTimeLimit()
     {
         var project = Project("batch-budget");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         await invoker.RunAsync(
             new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromMilliseconds(700), PerWordParserWorkLimit: 12_300),
@@ -1192,7 +1238,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Batch_PassesScreenFirstSkipWhenRequestedAndAdvertised()
     {
         var project = Project("batch-screen-first");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         await invoker.RunAsync(
             new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromMilliseconds(700)) { ScreenFirst = true },
@@ -1209,7 +1255,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Batch_OmitsScreenFirstWhenDescribeDoesNotDeclareIt()
     {
         var project = Project("batch-no-screen-first");
-        var parser = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "no-screen-first"));
+        var parser = _shared.RecordingParser();
         FakeParser.OmitDescribeEntries(parser, "batch --screen-first");
         using var invoker = new PanGlossInvoker(parser, new MachinePanGlossQueue(["MotifNoScreenFirstTest-" + Guid.NewGuid().ToString("N")]));
 
@@ -1225,7 +1271,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task TryAWordTraceSendsNeitherPerWordLimit()
     {
         var project = Project("trace-unbounded");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         await invoker.RunAsync(new PanGlossRequest.Trace(project, "motifa"),
             "test:trace", CancellationToken.None, Timeout.InfiniteTimeSpan);
@@ -1242,7 +1288,7 @@ public sealed class PanGlossInvokerTests : IDisposable
     public async Task Batch_RejectsNegativeStepBudgetsBeforeInvocation(int parserWorkLimit)
     {
         var project = Project("batch-invalid-budget");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var exception = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => invoker.RunAsync(
             new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1), PerWordParserWorkLimit: parserWorkLimit),
@@ -1284,7 +1330,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
         var processIdPath = Path.Combine(_root, "parser.pid");
         FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(
             new PanGlossRequest.Import(project, Path.Combine(_root, "g.json")), "test:hang", CancellationToken.None,
@@ -1302,7 +1348,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
         var processIdPath = Path.Combine(_root, "parser.pid");
         FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         var run = invoker.RunAsync(
@@ -1322,7 +1368,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var project = Project("cancel-batch");
         var heartbeat = Path.Combine(_root, "heartbeat.txt");
         FakeParser.Behave(_root, new { heartbeatPath = heartbeat });
-        using var invoker = Invoker();
+        var invoker = Invoker();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var run = invoker.RunAsync(new PanGlossRequest.Batch(project, ["motifa"], TimeSpan.FromSeconds(1)),
             "test:cancel-batch", cancellation.Token);
@@ -1358,7 +1404,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var processIdPath = Path.Combine(_root, "unlimited-batch.pid");
         FakeParser.Behave(_root, new { heartbeatPath = heartbeat, processIdPath });
         var request = new PanGlossRequest.Batch(project, ["motifa"], PerWordLimit: null);
-        using var invoker = Invoker();
+        var invoker = Invoker();
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));
 
         Assert.Equal(Timeout.InfiniteTimeSpan, PanGlossInvoker.ResolveWallClockCap(request, null));
@@ -1476,7 +1522,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         public void Dispose() { }
     }
 
-    private PanGlossInvoker Invoker() => new(FakeParser.ExecutablePath, NewQueue());
+    private PanGlossInvoker Invoker() => _shared.Invoker;
 
     private static void AppendBytes(string path, byte[] bytes)
     {
@@ -1518,7 +1564,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var source = Path.ChangeExtension(Project("captured"), extension);
         File.WriteAllText(source, "the fake parser never reads this.");
         var artifacts = Path.Combine(_root, Guid.NewGuid().ToString("N"));
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(
             source, ["motifa"], TimeSpan.FromMilliseconds(700), PerWordParserWorkLimit: 123,
@@ -1551,7 +1597,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         File.WriteAllText(snapshotPath, "shared snapshot bytes");
         var snapshot = PanGlossImportedSnapshot.Capture(source, snapshotPath);
         var shared = Path.Combine(_root, "assessment-sources");
-        using var invoker = Invoker();
+        var invoker = Invoker();
         async Task<PanGlossOutcome.Completed> Run(string name) => Assert.IsType<PanGlossOutcome.Completed>(
             await invoker.RunAsync(new PanGlossRequest.Batch(source, ["motifa"], null,
                 ArtifactDirectory: Path.Combine(_root, name))
@@ -1582,7 +1628,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         File.WriteAllText(snapshotPath, "snapshot bytes");
         var snapshot = PanGlossImportedSnapshot.Capture(source, snapshotPath);
         var shared = Path.Combine(_root, "assessment-sources");
-        using var invoker = Invoker();
+        var invoker = Invoker();
         PanGlossRequest.Batch Request(string name) => new(source, ["motifa"], null,
             ArtifactDirectory: Path.Combine(_root, name))
             { SharedArtifactDirectory = shared, ImportedSnapshot = snapshot };
@@ -1610,7 +1656,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         var snapshotPath = Path.Combine(_root, "snapshot-transfer.json");
         File.WriteAllText(snapshotPath, "snapshot bytes");
         var snapshot = PanGlossImportedSnapshot.Capture(source, snapshotPath) with { TransferOwnership = true };
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var completed = Assert.IsType<PanGlossOutcome.Completed>(await invoker.RunAsync(
             new PanGlossRequest.Batch(source, ["motifa"], null, ArtifactDirectory: Path.Combine(_root, "transfer-run"))
@@ -1837,7 +1883,7 @@ public sealed class PanGlossInvokerTests : IDisposable
         Directory.CreateDirectory(artifacts);
         var sentinel = Path.Combine(artifacts, "keep.txt");
         File.WriteAllText(sentinel, "existing evidence");
-        using var invoker = Invoker();
+        var invoker = Invoker();
 
         var outcome = await invoker.RunAsync(new PanGlossRequest.Batch(
             source, ["motifa"], TimeSpan.FromSeconds(1), ArtifactDirectory: artifacts),
