@@ -18,8 +18,11 @@ namespace SIL.Motif.Runner.Composers;
 /// The entry's analysis the sense points at. Absent means the entry's only analysis, and an entry with several
 /// needs one named.
 /// </param>
+/// <param name="Before">Optional existing top-level sense of the entry to insert the new sense directly before.</param>
+/// <param name="After">Optional existing top-level sense of the entry to insert the new sense directly after.</param>
 public sealed record AddSenseIntent(
-    CanonicalId Entry, string Gloss, string AnalysisWritingSystem, string? Definition = null, CanonicalId? Analysis = null);
+    CanonicalId Entry, string Gloss, string AnalysisWritingSystem, string? Definition = null, CanonicalId? Analysis = null,
+    CanonicalId? Before = null, CanonicalId? After = null);
 
 /// <summary>Parses the closed JSON intent for adding a sense to an entry.</summary>
 public static class AddSenseIntentParser
@@ -29,11 +32,18 @@ public static class AddSenseIntentParser
     /// <summary>Reads the entry, the gloss and its writing system; the definition and the analysis are optional.</summary>
     public static AddSenseIntent Parse(JsonElement authored)
     {
-        SoundSystemIntentParsing.Object(authored, ConstructName, "entry", "gloss", "analysisWs", "definition", "analysis");
+        SoundSystemIntentParsing.Object(authored, ConstructName, "entry", "gloss", "analysisWs", "definition", "analysis",
+            "before", "after");
+        var hasBefore = authored.TryGetProperty("before", out _);
+        var hasAfter = authored.TryGetProperty("after", out _);
+        if (hasBefore && hasAfter)
+            throw new Contract.Parsing.ContractParseException($"'{ConstructName}': give at most one of 'before' and 'after'.");
         return new AddSenseIntent(SoundSystemIntentParsing.Id(authored, "entry"),
             SoundSystemIntentParsing.Text(authored, "gloss"), SoundSystemIntentParsing.Text(authored, "analysisWs"),
             authored.TryGetProperty("definition", out _) ? SoundSystemIntentParsing.Text(authored, "definition") : null,
-            authored.TryGetProperty("analysis", out _) ? SoundSystemIntentParsing.Id(authored, "analysis") : null);
+            authored.TryGetProperty("analysis", out _) ? SoundSystemIntentParsing.Id(authored, "analysis") : null,
+            hasBefore ? SoundSystemIntentParsing.Id(authored, "before") : null,
+            hasAfter ? SoundSystemIntentParsing.Id(authored, "after") : null);
     }
 }
 
@@ -74,9 +84,8 @@ public static class AddSenseComposer
         CanonicalId Mint() => LexicalFormAuthoring.Normalize(source());
         var operations = new List<OperationEnvelope>();
         var senseId = Mint();
-        var last = entry.SensesOS.LastOrDefault();
-        var create = Add(LexEntrySensesOperationKinds.Create, entryId, new { }, entityId: senseId,
-            placement: last is null ? null : new Placement(CanonicalId.FromGuid(last.Guid), null));
+        var placement = ResolvePlacement(entry, entryId, intent);
+        var create = Add(LexEntrySensesOperationKinds.Create, entryId, new { }, entityId: senseId, placement: placement);
         var afterSense = new[] { new OperationDependency(create) };
         Add(LexicalSenseOperationKinds.SetGloss, senseId,
             new { ws = intent.AnalysisWritingSystem, text = gloss }, dependsOn: afterSense);
@@ -96,6 +105,41 @@ public static class AddSenseComposer
                 rationale: Rationale));
             return operationId;
         }
+    }
+
+    private static Placement? ResolvePlacement(ILexEntry entry, CanonicalId entryId, AddSenseIntent intent)
+    {
+        if (intent.Before is not null && intent.After is not null)
+            throw new InvalidOperationException($"'{ConstructName}': give at most one of 'before' and 'after'.");
+        var senses = entry.SensesOS;
+        if (intent.Before is { } beforeRaw)
+        {
+            var before = LexicalFormAuthoring.Normalize(beforeRaw);
+            var index = IndexOf(senses, before);
+            if (index < 0)
+                throw new InvalidOperationException(
+                    $"'{ConstructName}': '{before.Value}' is not a top-level sense of entry '{entryId.Value}'.");
+            return new Placement(index > 0 ? CanonicalId.FromGuid(senses[index - 1].Guid) : null, before);
+        }
+        if (intent.After is { } afterRaw)
+        {
+            var after = LexicalFormAuthoring.Normalize(afterRaw);
+            var index = IndexOf(senses, after);
+            if (index < 0)
+                throw new InvalidOperationException(
+                    $"'{ConstructName}': '{after.Value}' is not a top-level sense of entry '{entryId.Value}'.");
+            return new Placement(after, index + 1 < senses.Count ? CanonicalId.FromGuid(senses[index + 1].Guid) : null);
+        }
+        var last = senses.LastOrDefault();
+        return last is null ? null : new Placement(CanonicalId.FromGuid(last.Guid), null);
+    }
+
+    private static int IndexOf(ILcmOwningSequence<ILexSense> senses, CanonicalId id)
+    {
+        var guid = id.ToGuid();
+        for (var i = 0; i < senses.Count; i++)
+            if (senses[i].Guid == guid) return i;
+        return -1;
     }
 
     private static IMoMorphSynAnalysis ChooseAnalysis(

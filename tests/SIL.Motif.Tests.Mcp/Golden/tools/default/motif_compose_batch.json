@@ -4688,6 +4688,14 @@
                     "analysis": {
                       "type": "string",
                       "description": "Optional id of one of the entry\u0027s analyses that the sense points at. Needed only when the entry has more than one."
+                    },
+                    "before": {
+                      "type": "string",
+                      "description": "Optional id of a top-level sense of the entry to insert the new sense directly before."
+                    },
+                    "after": {
+                      "type": "string",
+                      "description": "Optional id of a top-level sense of the entry to insert the new sense directly after."
                     }
                   },
                   "additionalProperties": false,
@@ -4695,6 +4703,98 @@
                     "entry",
                     "gloss",
                     "analysisWs"
+                  ]
+                },
+                "citation": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "description": "Where this change came from."
+                    },
+                    "locator": {
+                      "type": "string",
+                      "description": "Optional page, section or other source location."
+                    }
+                  },
+                  "required": [
+                    "source"
+                  ],
+                  "additionalProperties": false
+                },
+                "guides": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Grammar Guide sections this entry rests on, such as [\u0022GDR-62\u0022,\u0022GDR-61\u0022]. They replace the call\u0027s guide for this entry; leave the field out to use the call\u0027s guide. An empty list cites nothing and is refused."
+                },
+                "as": {
+                  "type": "string",
+                  "description": "Optional label, 1 to 21 characters matching [A-Za-z][A-Za-z0-9_-]*, that a later intent in this batch writes as @label (or @label:kind) as a whole value in place of the id this intent creates, for example {\u0022verb\u0022:\u0022compose-author-environment\u0022,\u0022as\u0022:\u0022env\u0022,...} then \u0022environments\u0022:[\u0022@env\u0022]. Not with forEach."
+                },
+                "forEach": {
+                  "type": "object",
+                  "properties": {
+                    "targets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "description": "An id or a form."
+                      },
+                      "description": "Ids or forms; the entry becomes one intent per target, with {target}, {target.id} and {target.form} replaced in its strings."
+                    }
+                  },
+                  "required": [
+                    "targets"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Use only if each target is a listed exception; otherwise one change on many stems belongs in an inflection class, phonological rule, natural class or stem name."
+                }
+              },
+              "required": [
+                "verb",
+                "intent"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "verb": {
+                  "type": "string",
+                  "description": "Composing verb for this intent.",
+                  "enum": [
+                    "compose-reorder-senses"
+                  ]
+                },
+                "intent": {
+                  "type": "object",
+                  "description": "Structured intent for compose-reorder-senses.",
+                  "properties": {
+                    "entry": {
+                      "type": "string",
+                      "description": "Id of the entry whose top-level senses are reordered."
+                    },
+                    "senses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Full list of the entry\u0027s top-level sense ids in the new order."
+                    },
+                    "expectedSenses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Optional current sense ids in their expected order, guarding against stale edits."
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "entry",
+                    "senses"
                   ]
                 },
                 "citation": {

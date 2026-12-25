@@ -158,6 +158,7 @@ Covered	LexEntry	restrictions	LexEntry.Restrictions	SetRich	text/setRichString	-
 Covered	LexEntry	restrictions	LexEntry.Restrictions	ClearRich	text/setRichString	-	-
 Covered	LexEntry	senses	LexEntry.Senses	AddObject	lexical/lexEntry/createSenses	-	-
 Covered	LexEntry	senses	LexEntry.Senses	RemoveObject	lexical/lexSense/remove	-	-
+Covered	LexEntry	senses	LexEntry.Senses	MoveObject	lexical/lexEntry/moveSenses	-	-
 Covered	LexEntry	summary-definition	LexEntry.SummaryDefinition	SetPlainRich	lexical/lexEntry/setSummaryDefinition	-	-
 Covered	LexEntry	summary-definition	LexEntry.SummaryDefinition	SetRich	text/setRichString	-	-
 Covered	LexEntry	summary-definition	LexEntry.SummaryDefinition	ClearRich	text/setRichString	-	-
@@ -923,7 +924,6 @@ OtherFields	LexEntry	etymology	LexEntry.Etymology	RemoveObject	none	NoOperationK
 OtherFields	LexEntry	etymology	LexEntry.Etymology	MoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	RemoveObject	none	NoOperationKind	-
 OtherFields	LexEntry	pronunciations	LexEntry.Pronunciations	MoveObject	none	NoOperationKind	-
-OtherFields	LexEntry	senses	LexEntry.Senses	MoveObject	none	NoOperationKind	-
 OtherFields	LexEntryInflType	back-color	CmPossibility.BackColor	Set	none	NoOperationKind	-
 OtherFields	LexEntryInflType	back-color	CmPossibility.BackColor	Clear	none	NoOperationKind	-
 OtherFields	LexEntryInflType	confidence	CmPossibility.Confidence	Set	none	NoOperationKind	-
@@ -1763,6 +1763,7 @@ ComputedFields	LexEntry	head-word	LexEntry.HeadWord	ClearRich	none	ComputedField
 # Handler	lexical/lexEntry/deleteRedundantZeroAffixGraph	(no direct field edit)
 # Handler	lexical/lexEntry/merge	(no direct field edit)
 # Handler	lexical/lexEntry/moveAlternateForms	LexEntry	AlternateForms	MoveObject	Required	-		Unspecified	False
+# Handler	lexical/lexEntry/moveSenses	LexEntry	Senses	MoveObject	Required	-		Unspecified	False
 # Handler	lexical/lexEntry/remove	(no direct field edit)
 # Handler	lexical/lexEntry/removeAlternateForm	LexEntry	AlternateForms	RemoveObject	Forbidden	-		Unspecified	False
 # Handler	lexical/lexEntry/removeRefDialectLabels	LexEntry	DialectLabels	RemoveReference	Forbidden	-		Unspecified	False

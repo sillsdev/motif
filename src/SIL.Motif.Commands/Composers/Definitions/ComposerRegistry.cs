@@ -17,6 +17,7 @@ internal static class ComposerDefinitions
         new MoveExampleDefinition(),
         new AddExampleDefinition(),
         new AddSenseDefinition(),
+        new ReorderSensesDefinition(),
         new SetSenseMsaDefinition(),
         new DeleteSenseDefinition(),
         new DeleteLexicalEntryDefinition(),

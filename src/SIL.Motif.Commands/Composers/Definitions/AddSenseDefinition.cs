@@ -23,7 +23,9 @@ internal sealed class AddSenseDefinition : ComposerDefinition<AddSenseIntent>
         Field.Text("gloss", required: true),
         Field.Text("analysisWs", required: true),
         Field.Text("definition"),
-        Field.Id("analysis", IdRole.Reference));
+        Field.Id("analysis", IdRole.Reference),
+        Field.Id("before", IdRole.Reference),
+        Field.Id("after", IdRole.Reference));
 
     /// <inheritdoc />
     public override ComposerExposure Exposure { get; } =

@@ -222,7 +222,9 @@
       "gloss": "Gloss of the new sense.",
       "analysisWs": "Analysis writing system tag of the gloss and definition.",
       "definition": "Optional definition of the new sense.",
-      "analysis": "Optional id of one of the entry's analyses that the sense points at. Needed only when the entry has more than one."
+      "analysis": "Optional id of one of the entry's analyses that the sense points at. Needed only when the entry has more than one.",
+      "before": "Optional id of a top-level sense of the entry to insert the new sense directly before.",
+      "after": "Optional id of a top-level sense of the entry to insert the new sense directly after."
     },
     "goals": [
       "Give a verb a second meaning without a homograph entry",
@@ -1953,6 +1955,22 @@
       "feature-conditioned-slots"
     ],
     "redirect": "Use only if the affix or stem really takes every value of the feature; otherwise change the value by removing it and authoring the new one with compose-author-feature-value (guide feature-conditioned-slots)."
+  },
+  "compose-reorder-senses": {
+    "title": "Reorder an entry's senses",
+    "description": "Reorders the top-level senses of an entry without changing any sense id, gloss, analysis, example or sub-sense, so approved analyses keep pointing at the same sense. Refuses a list that is not exactly the entry's current top-level senses.",
+    "source": "Authored from the typed command contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "entry": "Id of the entry whose top-level senses are reordered.",
+      "senses": "Full list of the entry's top-level sense ids in the new order.",
+      "expectedSenses": "Optional current sense ids in their expected order, guarding against stale edits."
+    },
+    "goals": [
+      "Put the usual sense of a word first without swapping glosses",
+      "Reorder an entry's senses while keeping approved analyses attached to the same sense ids"
+    ],
+    "redirect": "Use only when the senses already exist and only their order changes; otherwise pass before or after to compose-add-sense to add a sense in a specific position."
   },
   "compose-retire-affix-slot": {
     "title": "Retire an affix slot",

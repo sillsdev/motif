@@ -7,7 +7,7 @@ motif compose-add-sense --project language.fwdata --draft tam-d001 \
   --intent '{"entry":"<entry-id>","gloss":"be extinguished","analysisWs":"en"}'
 ```
 
-`entry`, `gloss` and `analysisWs` are required and the intent is closed. `definition` is an optional definition in the same writing system. `analysis` is the id of one of the entry's analyses. Without it the sense uses the entry's only analysis; an entry with several refuses and lists their ids with a ready intent, so name one and run it again. The new sense goes last.
+`entry`, `gloss` and `analysisWs` are required and the intent is closed. `definition` is an optional definition in the same writing system. `analysis` is the id of one of the entry's analyses. Without it the sense uses the entry's only analysis; an entry with several refuses and lists their ids with a ready intent, so name one and run it again. The new sense goes last unless you pass `before` or `after` with the id of an existing top-level sense of the entry (at most one of the two).
 
 The command refuses, and changes nothing, when:
 

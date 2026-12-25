@@ -204,6 +204,7 @@ public static class ChangeVocabulary
             ["AuthorWordform"] = ("Add wordform", "Store a corpus wordform so a spelling or disposition can be recorded"),
             ["EditAnalysisDecision"] = ("Decide analysis", "Record a decision about an analysis"),
             ["OrderAllomorphs"] = ("Reorder allomorphs of", "Reorder allomorphs"),
+            ["ReorderSenses"] = ("Reorder senses of", "Reorder senses"),
             ["RetireAllomorph"] = ("Retire allomorph", "Retire an allomorph"),
             ["MergeBoundaryMarkers"] = ("Merge boundary markers", "Merge a duplicate boundary marker into the standard one"),
             ["RetireBoundaryMarker"] = ("Retire boundary marker", "Retire a duplicate boundary marker"),

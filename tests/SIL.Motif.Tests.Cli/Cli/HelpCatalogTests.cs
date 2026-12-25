@@ -187,6 +187,7 @@ public sealed class HelpCatalogTests
         ["compose-set-stem-part-of-speech-by-query"] = "retags the category of existing stems by query, a lexical clean-up rather than a grammar rule",
         ["compose-add-example"] = "adds an example sentence to a sense, a lexical addition rather than a grammar rule",
         ["compose-add-sense"] = "adds a sense to an existing entry, a lexical addition rather than a grammar rule",
+        ["compose-reorder-senses"] = "reorders an entry's existing top-level senses for display, not a grammar rule",
         ["compose-set-sense-msa"] = "points a sense at another analysis of its entry, a lexical restructuring rather than a grammar rule",
         ["compose-move-sense-to-entry"] = "moves a sense into an entry of its own, a lexical restructuring rather than a grammar rule",
         ["compose-link-variant"] = "links existing entries and senses rather than encoding a grammar rule",
