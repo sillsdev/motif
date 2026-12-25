@@ -87,7 +87,8 @@ public static partial class ProposalCommands
     private static Refusal? BlackExemptionRefusal(MotifDatabase database, ProjectLocator project, BlackRecordView record,
         DraftDocument draft, string proposalId, string draftName)
     {
-        if (BlackRecords.FirstViolation(record, draft, GrammarLists(database, project, draft)) is not { } violation) return null;
+        var (lists, environments) = ExemptionLookups(database, project, record, draft);
+        if (BlackRecords.FirstViolation(record, draft, lists, environments) is not { } violation) return null;
         var message =
             $"Draft '{draftName}' states that the mechanism ladder does not apply ({record.Category}), but operation " +
             $"{violation.OperationId} ({violation.Title}, {violation.Kind}) breaks that: {violation.Rule}. State the Mechanism record " +
@@ -101,21 +102,42 @@ public static partial class ProposalCommands
             : new Refusal(RefusalCodes.ProposalBlackExemptionViolated, FailureReason.Refused, message, facts);
     }
 
-    // Answers whether an id is a grammar list or sits in one; null when unknown.
-    private static BlackRecords.GrammarListLookup? GrammarLists(MotifDatabase database, ProjectLocator project, DraftDocument draft)
+    // Reads list ownership and environment patterns in one cache open when an exemption check needs either.
+    private static (BlackRecords.GrammarListLookup? Lists, BlackRecords.EnvironmentTextLookup? Environments) ExemptionLookups(
+        MotifDatabase database, ProjectLocator project, BlackRecordView record, DraftDocument draft)
     {
-        if (!BlackRecords.NeedsListOwnership(draft)) return null;
+        var needLists = BlackRecords.NeedsListOwnership(draft);
+        var needEnvs = record.Kind == BlackRecords.NotApplicable && record.Category == BlackRecords.Cleanup &&
+            BlackRecords.NeedsEnvironmentLookup(draft);
+        if (!needLists && !needEnvs) return (null, null);
         try
         {
             // The saved project answers when no Baseline has been captured or the project changed since.
             var baseline = new BaselineRepository(database).GetCurrentPublished(ProjectWorkspaceKey.Compute(project));
             return ProjectReadCache.ReadCurrent(project, baseline, File.GetLastWriteTimeUtc(project.FullFwDataPath).Ticks,
-                (cache, _) => ListOwnership(cache, draft));
+                (cache, _) => (
+                    needLists ? ListOwnership(cache, draft) : null,
+                    needEnvs ? EnvironmentTexts(cache, draft) : null));
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or LcmInitializationException)
         {
-            return _ => null;
+            return (needLists ? _ => null : null, needEnvs ? _ => null : null);
         }
+    }
+
+    private static BlackRecords.EnvironmentTextLookup EnvironmentTexts(LcmCache cache, DraftDocument draft)
+    {
+        var environments = cache.ServiceLocator.GetInstance<IPhEnvironmentRepository>();
+        var resolved = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var operation in draft.Operations)
+        {
+            var id = BlackRecords.EnvironmentMemberId(operation);
+            if (id is null || resolved.ContainsKey(id) || !CanonicalId.TryParse(id, out var canonical)) continue;
+            resolved[id] = environments.TryGetObject(canonical.ToGuid(), out var environment)
+                ? environment.StringRepresentation?.Text
+                : null;
+        }
+        return id => resolved.TryGetValue(id, out var text) ? text : null;
     }
 
     private static BlackRecords.GrammarListLookup ListOwnership(LcmCache cache, DraftDocument draft)
