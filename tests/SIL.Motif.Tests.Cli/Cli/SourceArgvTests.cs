@@ -176,6 +176,35 @@ public sealed class SourceArgvTests(PristineProjectFixture pristine) : IDisposab
         Assert.True(badRef.ExitCode == FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument), badRef.Error);
     }
 
+    [Fact]
+    public async Task ListWithoutABaselineReturnsEmptyInJsonAndTextAndMissingBaselineNextDoesNotRepeatCapture()
+    {
+        Directory.CreateDirectory(_root);
+        string path;
+        using (var cache = pristine.NewScratch())
+        {
+            new FwDataProjectLoader().SavePrivate(cache);
+            path = cache.ProjectId.Path;
+        }
+
+        var json = await CliInProcess.RunAsync(_root, null, true, "source", "list", "--project", path, "--json");
+        Assert.True(json.ExitCode == 0, json.Error);
+        var response = ProjectionJson.Deserialize<SourceListResponse>(json.Output)!;
+        Assert.Empty(response.Sources);
+        Assert.Null(response.Baseline);
+        Assert.Equal(0, response.Total);
+
+        var text = await CliInProcess.RunAsync(_root, null, true, "source", "list", "--project", path);
+        Assert.True(text.ExitCode == 0, text.Error);
+        Assert.Contains("This project has no Sources.", text.Output);
+
+        var missing = await CliInProcess.RunAsync(_root, null, true, "current", "get", "--project", path, "--json");
+        Assert.NotEqual(0, missing.ExitCode);
+        var envelope = ProjectionJson.Deserialize<FailureEnvelope>(missing.Error)!;
+        Assert.Equal(RefusalCodes.BaselineMissing, envelope.Code);
+        Assert.Equal(1, envelope.Next!.Split("motif baseline capture", StringSplitOptions.None).Length - 1);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);

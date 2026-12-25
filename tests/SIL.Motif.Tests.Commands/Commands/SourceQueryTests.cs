@@ -184,12 +184,22 @@ public sealed class SourceQueryTests(PristineProjectFixture pristine) : IDisposa
     }
 
     [Fact]
-    public void WithoutABaselineEveryReadIsRefusedLikeOtherBaselineReads()
+    public void WithoutABaselineListReturnsEmptyWhileOtherReadsRefuse()
     {
         var path = ProjectWithSources(captureBaseline: false);
 
-        Assert.Equal(RefusalCodes.BaselineMissing, SourceQuery.List(new SourceListRequest(path)).Refusal!.Code);
+        var listed = SourceQuery.List(new SourceListRequest(path));
+        Assert.True(listed.Succeeded, listed.Refusal?.Message);
+        Assert.Empty(listed.Value!.Sources);
+        Assert.Null(listed.Value.Baseline);
+        Assert.Equal(0, listed.Value.Total);
         Assert.Equal(RefusalCodes.BaselineMissing, SourceQuery.CurrentGet(new CurrentGetRequest(path)).Refusal!.Code);
+        Assert.Equal(RefusalCodes.BaselineMissing, SourceQuery.Show(new SourceShowRequest(path, "WEB")).Refusal!.Code);
+
+        var missing = Path.Combine(_root, "does-not-exist", "missing.fwdata");
+        var missingOutcome = SourceQuery.List(new SourceListRequest(missing));
+        Assert.False(missingOutcome.Succeeded);
+        Assert.NotEqual(RefusalCodes.BaselineMissing, missingOutcome.Refusal!.Code);
     }
 
     [Fact]
