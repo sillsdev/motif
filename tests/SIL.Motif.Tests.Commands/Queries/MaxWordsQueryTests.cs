@@ -225,4 +225,149 @@ public sealed class MaxWordsQueryTests : IDisposable
         Assert.Contains("item10", parsed);
         Assert.All(outcome.Value!.Rows, row => Assert.Equal(ReadingStates.Parsed, row.ParseState));
     }
+
+    [Fact]
+    public void QueryWordsExportRefusesWhenLimitedByMaxWords()
+    {
+        var corpusPath = Path.Combine(_folder, "export-words.tsv");
+        File.WriteAllLines(corpusPath, Enumerable.Range(1, 6).Select(i => $"w{i:00}\t{i * 10}"));
+        var grammarPath = Path.Combine(_folder, "export-g.fwdata");
+        File.WriteAllText(grammarPath, "grammar");
+
+        var outcome = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpusPath, Where: "form exists", GrammarPath: grammarPath, Limit: 50)
+            {
+                WithExport = true,
+                MaxWords = "2",
+            },
+            Actor.Person("test"), null, CancellationToken.None, indexBuilder: new RecordingBuilder(), cacheRoot: Path.Combine(_folder, "cache-exp"));
+
+        Assert.False(outcome.Succeeded);
+        Assert.Contains("not parsed", outcome.Refusal!.Message, StringComparison.Ordinal);
+        Assert.Contains("--max-words all", outcome.Refusal.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExportReadingsReportCountsNotParsedAndMarksIncomplete()
+    {
+        var export = new WordsExportFile.Content(
+            new ExportHeader(WordsExportFormat.Marker, WordsExportFormat.Version, "test-build", "sha256:" + new string('a', 64), "baseline", "corpus", null, null, 2, null),
+            new Dictionary<string, WordsExportWord>(StringComparer.Ordinal)
+            {
+                ["parsed1"] = new("parsed1", 10, ReadingStates.Parsed, []),
+                ["unparsed1"] = new("unparsed1", 5, ReadingStates.NotParsed, []),
+            });
+        var readings = new ExportReadings(export, SignatureForm.Allomorphs);
+        var report = readings.Report(["parsed1", "unparsed1"]);
+
+        Assert.False(report.Complete);
+        Assert.Equal(1, report.NotParsed);
+        Assert.Equal(0, report.Failed);
+        Assert.Contains("not parsed", report.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueryWordsCachedFullAtDoesNotWidenVsBeyondMaxWords()
+    {
+        var corpusPath = Path.Combine(_folder, "cache-at-words.tsv");
+        var allWords = Enumerable.Range(1, 10).Select(i => $"cw{i:00}").ToArray();
+        File.WriteAllLines(corpusPath, allWords.Select((w, i) => $"{w}\t{(i + 1) * 10}"));
+        var grammarAt = Path.Combine(_folder, "cache-at.fwdata");
+        var grammarVs = Path.Combine(_folder, "cache-vs.fwdata");
+        File.WriteAllText(grammarAt, "at-full-cached");
+        File.WriteAllText(grammarVs, "vs-cold");
+        var cacheRoot = Path.Combine(_folder, "cache-symmetric");
+
+        // Warm full cache for --at only.
+        var warmBuilder = new RecordingBuilder();
+        var warm = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpusPath, Where: "form exists", GrammarPath: grammarAt, Limit: 50)
+            {
+                ReadParse = true,
+                MaxWords = "all",
+            },
+            Actor.Person("test"), null, CancellationToken.None, indexBuilder: warmBuilder, cacheRoot: cacheRoot);
+        Assert.True(warm.Succeeded, warm.Refusal?.Message);
+        Assert.Equal(10, Assert.Single(warmBuilder.Batches).Count);
+
+        // Now compare --at (full cached) vs --vs (cold) with max-words = 3.
+        var compareBuilder = new RecordingBuilder();
+        var compared = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpusPath, Where: "form exists", GrammarPath: grammarAt, BaselineGrammarPath: grammarVs, Limit: 50)
+            {
+                ReadParse = true,
+                MaxWords = "3",
+                MaxWordsSeed = 9,
+            },
+            Actor.Person("test"), null, CancellationToken.None, indexBuilder: compareBuilder, cacheRoot: cacheRoot);
+        Assert.True(compared.Succeeded, compared.Refusal?.Message);
+
+        // Only --vs should have built, and ONLY 3 words (NOT all 10!).
+        var vsBatch = Assert.Single(compareBuilder.Batches);
+        Assert.Equal(3, vsBatch.Count);
+        Assert.Equal(3, compared.Value!.MaxWords!.Parsed);
+        Assert.Equal(7, compared.Value.MaxWords.NotParsed);
+        Assert.Equal(7, compared.Value.Rows.Count(r => r.ParseState == ReadingStates.NotParsed));
+    }
+
+    [Fact]
+    public void QueryWordsNotParsedHasNullVsReadingsAndEmptySignature()
+    {
+        var cell = BaselineSet.Compare(new WordReadings(ReadingStates.NotParsed, []), new WordReadings(ReadingStates.NotParsed, []));
+        Assert.Equal(BaselineSet.NotParsed, cell.ChangeKind);
+        Assert.Empty(BaselineSet.Value(cell, "vs.readings"));
+        Assert.Empty(BaselineSet.Value(cell, "vs.signature"));
+
+        var engine = new JsonObject
+        {
+            ["matched"] = 1,
+            ["rows"] = new JsonArray(new JsonObject
+            {
+                ["form"] = "w1",
+                ["tokens"] = 5,
+                ["parseState"] = ReadingStates.NotParsed,
+                ["vs"] = new JsonObject { ["parseState"] = ReadingStates.NotParsed, ["readings"] = 0, ["changeKind"] = BaselineSet.NotParsed },
+            }),
+        };
+        var reshaped = SIL.Motif.Contract.Query.Subjects.WordsAnswer.Reshape(engine, [], new JsonObject { ["subject"] = "words" });
+        var row = reshaped["rows"]![0]!.AsObject();
+        Assert.Null(row["vs"]!["readings"]);
+    }
+
+    [Fact]
+    public void DeclaredReadingChangesMarksNotParsedAsUnjudgedAndNotMet()
+    {
+        var lossFile = Path.Combine(_folder, "loss.txt");
+        File.WriteAllText(lossFile, string.Empty);
+        var (declared, problem, refusal) = SIL.Motif.Commands.Review.DeclaredReadingChanges.Read(lossFile, null, null);
+        Assert.Null(problem);
+        Assert.Null(refusal);
+
+        var result = declared!.Judge([("w1", 5L, BaselineSet.Same), ("w2", 3L, BaselineSet.NotParsed)]);
+        Assert.Equal(1, result["unjudged"]!.GetValue<long>());
+        Assert.Equal(1, result["notParsed"]!.GetValue<long>());
+        Assert.False(result["met"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void QueryWordsNegatedFormIsNotTreatedAsExplicit()
+    {
+        var corpusPath = Path.Combine(_folder, "neg-words.tsv");
+        File.WriteAllLines(corpusPath, Enumerable.Range(1, 10).Select(i => $"neg{i:00}\t{100 - i}"));
+        var grammarPath = Path.Combine(_folder, "neg-g.fwdata");
+        File.WriteAllText(grammarPath, "grammar");
+        var builder = new RecordingBuilder();
+
+        var outcome = CorpusQueryCommand.Forms(
+            new CorpusFormsRequest(corpusPath, Where: "not (form in neg07,neg08,neg09,neg10)", GrammarPath: grammarPath, Limit: 50)
+            {
+                ReadParse = true,
+                MaxWords = "2",
+            },
+            Actor.Person("test"), null, CancellationToken.None, indexBuilder: builder, cacheRoot: Path.Combine(_folder, "cache-neg"));
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        var parsed = Assert.Single(builder.Batches);
+        Assert.Equal(2, parsed.Count);
+    }
 }

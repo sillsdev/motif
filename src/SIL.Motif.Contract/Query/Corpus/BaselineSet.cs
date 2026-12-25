@@ -168,7 +168,7 @@ public static class BaselineSet
     public static IReadOnlyList<string> Value(BaselineCell? cell, string column) => cell is null ? [] : column switch
     {
         "vs.parse.state" => [cell.ParseState],
-        "vs.signature" => [cell.Signature],
+        "vs.signature" => cell.ParseState == ReadingStates.NotParsed ? [] : [cell.Signature],
         "vs.readings" => cell.ParseState == ReadingStates.NotParsed ? [] : [cell.Readings.ToString(CultureInfo.InvariantCulture)],
         _ => [cell.ChangeKind],
     };

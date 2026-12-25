@@ -352,10 +352,10 @@ internal sealed class ParsedReadings(RealizesParseIndex index, MorphCatalog? cat
     internal const int MaxCachedWords = 20_000;
 
     /// <summary>Words left unparsed by a <c>max-words</c> limit; returned as <see cref="ReadingStates.NotParsed"/>, never <see cref="ReadingStates.Failed"/>.</summary>
-    public IReadOnlySet<string>? NotParsedWords { get; init; }
+    public IReadOnlySet<string>? NotParsedWords { get; internal set; }
 
     /// <summary>Note appended to <see cref="ReadingsReport.Note"/> when <see cref="NotParsedWords"/> leaves words unparsed.</summary>
-    public string? NotParsedNote { get; init; }
+    public string? NotParsedNote { get; internal set; }
 
     private static readonly WordReadings NotParsedReadings = new(ReadingStates.NotParsed, []);
 

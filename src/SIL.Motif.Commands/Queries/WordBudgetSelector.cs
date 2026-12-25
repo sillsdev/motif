@@ -91,12 +91,11 @@ internal static class WordBudgetSelector
 
         bool IsFree(string word) => freeWords?.Contains(word) == true;
 
-        void Take(string word, bool ignoreBudget = false)
+        void Take(string word)
         {
             if (!chosen.Add(word)) return;
             selected.Add(word);
             if (IsFree(word)) freeCount++;
-            else if (!ignoreBudget || spent < budget) spent++;
             else spent++;
         }
 

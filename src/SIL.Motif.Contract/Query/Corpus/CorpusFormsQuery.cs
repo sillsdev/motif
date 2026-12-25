@@ -461,7 +461,7 @@ public static class CorpusFormsQuery
         if (readings is null) return row.Get(column);
         var word = readings.Get(row.Word.Form);
         if (column == ReadingsColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-        if (column == SignatureColumn) return word is null ? [] : [BaselineSet.SignatureText(word)];
+        if (column == SignatureColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [BaselineSet.SignatureText(word)];
         if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column, keepReading);
         // A word with no parse entry is counted failed by the readings report, so it groups there.
         if (column == ParseStateColumn) return [word?.State ?? ReadingStates.Failed];
@@ -485,7 +485,7 @@ public static class CorpusFormsQuery
             var wordReadings = readings?.Get(word.Form);
             return new CorpusFormRow(word.Form, word.Tokens, readings is null ? word.ParseState : wordReadings?.State ?? "absent",
                 phon is { Ran: true } ? phon.MatchesFor(word.Form) : null, Readings: wordReadings is null || wordReadings.State == ReadingStates.NotParsed ? null : wordReadings.Readings.Count, Twins: twins?.Cells(word.Form),
-                Signature: baseline is not null && wordReadings is { } at ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
+                Signature: baseline is not null && wordReadings is { } at && at.State != ReadingStates.NotParsed ? BaselineSet.SignatureText(at) : null, Vs: baseline?.Cell(word.Form), AtForm: baseline?.AtForm(word.Form), Disposition: word.Disposition, Guide: word.Guide,
                 Parse: withParse && includeParse ? RowParse.Of(word.Form, wordReadings) : null,
                 Cause: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.Cause) is [var cause] ? cause : null : null,
                 CauseDetail: withCause ? ReadingColumns.Values(wordReadings, ReadingColumns.CauseDetail) is [var detail] ? detail : null : null,
@@ -508,7 +508,7 @@ public static class CorpusFormsQuery
             if (readings is null) return Row.Get(column);
             var word = readings.Get(Row.Word.Form);
             if (column == ReadingsColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [word.Readings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)];
-            if (column == SignatureColumn) return word is null ? [] : [BaselineSet.SignatureText(word)];
+            if (column == SignatureColumn) return word is null || word.State == ReadingStates.NotParsed ? [] : [BaselineSet.SignatureText(word)];
             if (column == ParseStateColumn) return word is null ? Row.Get(column) : [word.State];
             if (ReadingColumns.IsColumn(column)) return ReadingColumns.Values(word, column);
             if (OnlyViaLowering.TryTarget(column, out var target))

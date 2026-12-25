@@ -359,57 +359,9 @@ public static class AssessCommand
             var budgetSeed = request.Seed ?? 0;
             WordBudgetSelection? budgetSelection = null;
             IReadOnlyList<string> notParsedWords = [];
+            var isLimitedRun = false;
             var fullProjection = composition.Projection;
-            if (repair is null && !maxWords.IsAll)
-            {
-                var explicitWords = CollectExplicitWords(composition, projectConfiguration, project, namedSelections);
-                IReadOnlySet<string>? ambiguousWords = null;
-                IReadOnlyDictionary<string, long>? wordFrequencies = null;
-                if (composition.Selection.Words.Count > maxWords.Count!.Value)
-                {
-                    var tokenJsonNow = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
-                    if (assessments.ReadLatestBaselineAssessment(AssessmentKind.Coverage.ToStoredKind(), tokenJsonNow)?.Words is { } priorWords)
-                        ambiguousWords = priorWords
-                            .Where(w => (w.Morphology?.Analyses.Count ?? 0) >= 2)
-                            .Select(w => w.Word)
-                            .ToHashSet(StringComparer.Ordinal);
-                    if (composition.Descriptor.TextIds.Count > 0)
-                        wordFrequencies = TextOccurrenceReader.Read(baselineReader.Cache, composition.Descriptor.TextIds)
-                            .OccurrencesByWord
-                            .ToDictionary(pair => pair.Key, pair => (long)pair.Value, StringComparer.Ordinal);
-                }
-                var candidates = composition.Selection.Words
-                    .Select(w => (w, wordFrequencies is not null && wordFrequencies.TryGetValue(w, out var count) ? count : 0L))
-                    .ToArray();
-                budgetSelection = WordBudgetSelector.Select(
-                    candidates, maxWords, explicitWords: explicitWords, ambiguous: ambiguousWords, seed: budgetSeed);
-                notParsedWords = budgetSelection.NotParsed;
-                if (budgetSelection.IsLimited)
-                {
-                    if (request.ReplaceAssessmentId is not null)
-                        return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
-                            "assess.invalid-replacement", FailureReason.InvalidArgument,
-                            "A limited --max-words run cannot replace a full Assessment; pass --max-words all."));
-                    var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
-                        composition.Selection.Name, budgetSelection.Selected, composition.Selection.Provenance);
-                    var narrowedDescriptor = composition.Descriptor with
-                    {
-                        PastedWords = composition.Descriptor.PastedWords.Where(narrowed.Words.Contains).ToArray(),
-                        ResolvedWords = narrowed.Words,
-                        ResolvedSha256 = narrowed.Sha256,
-                    };
-                    composition = composition with
-                    {
-                        Selection = narrowed,
-                        Descriptor = narrowedDescriptor with
-                        {
-                            DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(narrowedDescriptor),
-                        },
-                    };
-                }
-            }
-            var isLimitedRun = notParsedWords.Count > 0;
-            if (isLimitedRun) reuseParserPath = null;
+            var fullDescriptor = composition.Descriptor;
 
             if (request.ReplaceAssessmentId is { } replacedId)
             {
@@ -481,7 +433,77 @@ public static class AssessCommand
                 // The lowercase wordforms are rows of their own, so every per-word context and total covers them.
                 parsedWords = scope.ParsedWords;
                 var earlierSave = reuseParserPath is null ? null : new EarlierSave(baseline.FwDataPath, project, reuseParserPath);
-                reuseDecision = reuseParserPath is null ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
+                if (repair is null && !maxWords.IsAll)
+                {
+                    var explicitWords = CollectExplicitWords(composition, projectConfiguration, project, namedSelections);
+                    IReadOnlySet<string>? ambiguousWords = null;
+                    IReadOnlyDictionary<string, long>? wordFrequencies = null;
+                    HashSet<string>? freeWords = null;
+                    if (composition.Selection.Words.Count > maxWords.Count!.Value)
+                    {
+                        var tokenJsonNow = JsonSerializer.Serialize(baseline.Token, MotifJson.CreateOptions());
+                        if (assessments.ReadLatestBaselineAssessment(AssessmentKind.Coverage.ToStoredKind(), tokenJsonNow)?.Words is { } priorWords)
+                            ambiguousWords = priorWords
+                                .Where(w => (w.Morphology?.Analyses.Count ?? 0) >= 2)
+                                .Select(w => w.Word)
+                                .ToHashSet(StringComparer.Ordinal);
+                        var freqTextIds = composition.Descriptor.TextIds.Count > 0
+                            ? composition.Descriptor.TextIds
+                            : composition.Descriptor.AllWordforms
+                                ? baselineReader.Cache.ServiceLocator.GetInstance<ITextRepository>().AllInstances().Select(t => t.Guid).ToArray()
+                                : [];
+                        if (freqTextIds.Count > 0)
+                            wordFrequencies = TextOccurrenceReader.Read(baselineReader.Cache, freqTextIds)
+                                .OccurrencesByWord
+                                .ToDictionary(pair => pair.Key, pair => (long)pair.Value, StringComparer.Ordinal);
+                        // Valid stored Baseline rows cost nothing toward max-words.
+                        if (reuseParserPath is not null &&
+                            BeforeAssessmentReuse.FindPartial(database, assessments, baseline.Token, scope, baselineReader.Cache,
+                                reuseParserPath, cancellationToken, earlierSave) is { } reusablePartial)
+                        {
+                            var fullCasing = scope.Casing!;
+                            freeWords = composition.Selection.Words
+                                .Where(word => fullCasing.Expand([word]).Words.All(reusablePartial.ServedWords.Contains))
+                                .ToHashSet(StringComparer.Ordinal);
+                            if (freeWords.Count == 0) freeWords = null;
+                        }
+                    }
+                    var candidates = composition.Selection.Words
+                        .Select(w => (w, wordFrequencies is not null && wordFrequencies.TryGetValue(w, out var count) ? count : 0L))
+                        .ToArray();
+                    budgetSelection = WordBudgetSelector.Select(
+                        candidates, maxWords, explicitWords: explicitWords, ambiguous: ambiguousWords, freeWords: freeWords, seed: budgetSeed);
+                    notParsedWords = budgetSelection.NotParsed;
+                    isLimitedRun = budgetSelection.IsLimited;
+                    if (isLimitedRun)
+                    {
+                        if (request.ReplaceAssessmentId is not null)
+                            return CommandOutcome<AssessCommandResponse>.Refused(new Refusal(
+                                "assess.invalid-replacement", FailureReason.InvalidArgument,
+                                "A limited --max-words run cannot replace a full Assessment; pass --max-words all."));
+                        var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
+                            composition.Selection.Name, budgetSelection.Selected, composition.Selection.Provenance);
+                        var narrowedDescriptor = composition.Descriptor with
+                        {
+                            PastedWords = composition.Descriptor.PastedWords.Where(narrowed.Words.Contains).ToArray(),
+                            ResolvedWords = narrowed.Words,
+                            ResolvedSha256 = narrowed.Sha256,
+                        };
+                        composition = composition with
+                        {
+                            Selection = narrowed,
+                            Descriptor = narrowedDescriptor with
+                            {
+                                DescriptorSha256 = SIL.Motif.Contract.Canonicalization.SelectionDescriptorDigest.Compute(narrowedDescriptor),
+                            },
+                        };
+                        scope = new AssessmentScope.Words(composition.Selection.Words, collected,
+                            limits.PerWordLimit, limits.PerWordParserWorkLimit)
+                        { Casing = scope.Casing, SecondPass = limits.SecondPass };
+                        parsedWords = scope.ParsedWords;
+                    }
+                }
+                reuseDecision = reuseParserPath is null || isLimitedRun ? null : BeforeAssessmentReuse.Find(database, assessments, baseline.Token,
                     composition.Selection, scope, baselineReader.Cache, reuseParserPath, cancellationToken, earlierSave);
                 if (reuseDecision?.AssessmentId is { } reused)
                 {
@@ -524,7 +546,7 @@ public static class AssessCommand
                     {
                         servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
                         servedIds = partial.AssessmentIds;
-                        BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
+                        if (!isLimitedRun) BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
                         if (unserved.Length > 0)
                         {
                             var narrowed = SIL.Motif.Host.Corpus.Selection.Create(
@@ -547,7 +569,7 @@ public static class AssessCommand
                                 limits.PerWordParserWorkLimit) { Casing = casing, SecondPass = limits.SecondPass };
                             parsedWords = scope.ParsedWords;
                         }
-                        else
+                        else if (!isLimitedRun)
                         {
                             try
                             {
@@ -907,7 +929,7 @@ public static class AssessCommand
                         record.RequireWordMaterial().Invocation?.InvocationId ?? throw new InvalidDataException(
                             "An Assessment is missing its invocation evidence."))).ToArray(),
                     InvocationId = isLimitedRun ? string.Empty : invocation.InvocationId,
-                    SelectionDescriptor = composition.Descriptor,
+                    SelectionDescriptor = isLimitedRun ? fullDescriptor : composition.Descriptor,
                     Population = population,
                     ParseLimit = maxWordsReport,
                 };

@@ -172,7 +172,12 @@ public static class WordsAnswer
         if (row["vs"] is JsonObject vs)
         {
             mapped["changeKind"] = vs["changeKind"]?.DeepClone();
-            mapped["vs"] = new JsonObject { ["parseState"] = vs["parseState"]?.DeepClone(), ["readings"] = vs["readings"]?.DeepClone() };
+            var vsState = vs["parseState"]?.GetValue<string>();
+            mapped["vs"] = new JsonObject
+            {
+                ["parseState"] = vs["parseState"]?.DeepClone(),
+                ["readings"] = vsState == SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed ? null : vs["readings"]?.DeepClone(),
+            };
         }
         return mapped;
     }

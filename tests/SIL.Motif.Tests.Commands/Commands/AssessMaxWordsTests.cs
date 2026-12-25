@@ -113,6 +113,7 @@ public sealed class AssessMaxWordsTests : IClassFixture<DeterministicAssessComma
         Assert.False(limited.Value.ParseLimit.Saved);
         Assert.Equal(fullWordCount - 1, limited.Value.Counts.NotParsed);
         Assert.Equal(fullWordCount, limited.Value.Counts.Words);
+        Assert.Equal(limited.Value.Selection.Words.Count, limited.Value.SelectionDescriptor!.ResolvedWords.Count);
         Assert.Contains("not parsed", limited.Value.CompletionSummary, StringComparison.Ordinal);
 
         var notParsedRows = limited.Value.Words.Where(w => w.Outcome == ReadingStates.NotParsed).ToList();
