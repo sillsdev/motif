@@ -50,6 +50,51 @@ public sealed class MotifDataPathsTests
         Assert.Equal(Path.Combine(customHome, "SIL", "Motif", "default-proposal-checks.json"), MotifDataPaths.DefaultProposalChecks);
     }
 
+    [Fact]
+    public void TrialScratchRootAnchorsToWorkerRootRegardlessOfTempDirectoryAndHonorsOverride()
+    {
+        var customWorker = Path.GetFullPath(MachineScope.UniqueScratch("motif-trial-worker-"));
+        var tempA = Path.GetFullPath(MachineScope.UniqueScratch("motif-temp-a-"));
+        var tempB = Path.GetFullPath(MachineScope.UniqueScratch("motif-temp-b-"));
+        var explicitScratch = Path.GetFullPath(MachineScope.UniqueScratch("motif-trial-override-"));
+        var expected = Path.Combine(customWorker, MotifDataPaths.TrialScratchFolder);
+
+        string first;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = customWorker,
+            [MotifSettings.TrialScratchRoot] = null,
+            [MotifSettings.TempRoot] = tempA,
+            ["TMPDIR"] = tempA,
+            ["TEMP"] = tempA,
+        }))
+            first = MotifDataPaths.TrialScratchRoot;
+
+        string second;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = customWorker,
+            [MotifSettings.TrialScratchRoot] = null,
+            [MotifSettings.TempRoot] = tempB,
+            ["TMPDIR"] = tempB,
+            ["TEMP"] = tempB,
+        }))
+            second = MotifDataPaths.TrialScratchRoot;
+
+        Assert.Equal(expected, first);
+        Assert.Equal(first, second);
+
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = customWorker,
+            [MotifSettings.TrialScratchRoot] = explicitScratch,
+            [MotifSettings.TempRoot] = tempA,
+            ["TMPDIR"] = tempA,
+            ["TEMP"] = tempA,
+        }))
+            Assert.Equal(explicitScratch, MotifDataPaths.TrialScratchRoot);
+    }
+
     [RequiresNonWindowsFact]
     public void UserDataHomeWinsOverXdgDataHome()
     {
@@ -116,6 +161,7 @@ public sealed class MotifDataPathsTests
         Assert.Equal(Path.Combine(workerRoot, "pending-release"), MotifDataPaths.PendingRelease(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "missing-projects"), MotifDataPaths.MissingProjects(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "entry-owners"), MotifDataPaths.EntryOwners(workerRoot));
+        Assert.Equal(Path.Combine(workerRoot, "trial-scratch"), MotifDataPaths.TrialScratch(workerRoot));
         Assert.Equal(Path.Combine(workerRoot, "entry-owners", "baselines", "abc"),
             MotifDataPaths.EntryOwner(workerRoot, MotifDataPaths.BaselinesFolder, "abc"));
         Assert.Equal(Path.Combine(workerRoot, "p"), MotifDataPaths.Parsimony(workerRoot));

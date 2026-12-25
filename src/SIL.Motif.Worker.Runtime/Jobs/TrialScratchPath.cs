@@ -12,7 +12,7 @@ public static class TrialScratchPath
     /// <summary>Returns the root directory that holds private Trial copies.</summary>
     public static string Root => MotifDataPaths.TrialScratchRoot;
 
-    /// <summary>Returns the per-job scratch directory under the system temporary folder.</summary>
+    /// <summary>Returns the per-job scratch directory under <see cref="Root"/>.</summary>
     public static string ForJob(string jobId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(jobId);

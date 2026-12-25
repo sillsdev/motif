@@ -2375,6 +2375,48 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public void TrialScratchPathForJobIgnoresTempDirectoryWhenUnsetAndHonorsOverride()
+    {
+        var workerRoot = Path.GetFullPath(Path.Combine(_root, "shared-worker"));
+        var tempA = Path.GetFullPath(Path.Combine(_root, "tmp-a"));
+        var tempB = Path.GetFullPath(Path.Combine(_root, "tmp-b"));
+        var overrideRoot = Path.GetFullPath(Path.Combine(_root, "explicit-trial-scratch"));
+        var expectedRoot = Path.Combine(workerRoot, MotifDataPaths.TrialScratchFolder);
+
+        string fromA;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = workerRoot,
+            [MotifSettings.TrialScratchRoot] = null,
+            [MotifSettings.TempRoot] = tempA,
+            ["TMPDIR"] = tempA,
+            ["TEMP"] = tempA,
+        }))
+            fromA = TrialScratchPath.ForJob("shared-job-id");
+
+        string fromB;
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = workerRoot,
+            [MotifSettings.TrialScratchRoot] = null,
+            [MotifSettings.TempRoot] = tempB,
+            ["TMPDIR"] = tempB,
+            ["TEMP"] = tempB,
+        }))
+            fromB = TrialScratchPath.ForJob("shared-job-id");
+
+        Assert.StartsWith(expectedRoot + Path.DirectorySeparatorChar, fromA, StringComparison.Ordinal);
+        Assert.Equal(fromA, fromB);
+
+        using (AmbientEnvironment.Push(new Dictionary<string, string?>
+        {
+            [MotifSettings.WorkerRoot] = workerRoot,
+            [MotifSettings.TrialScratchRoot] = overrideRoot,
+        }))
+            Assert.StartsWith(overrideRoot + Path.DirectorySeparatorChar, TrialScratchPath.ForJob("shared-job-id"), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void StartupSweepKeepsActiveScratchAndFreshOrphans()
     {
         using var lanes = new ProjectLaneRegistry(_ => _token);
