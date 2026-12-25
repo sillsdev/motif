@@ -438,4 +438,39 @@ public sealed class ReadingsSubjectTests
         Assert.Contains("no longer retained", outcome.Refusal.Message);
         Assert.Equal("Completed", outcome.Refusal.Facts["jobStatus"]);
     }
+
+    [Fact]
+    public void QueryReadingsAcrossMultipleWordChunksKeepsExactCountsAndOnlyChangedRows()
+    {
+        using var fixture = new SqliteProjectFixture();
+        var forms = Enumerable.Range(0, 1200)
+            .Select(i => TrialReadingDeltaTests.Form($"unchanged-{i:D4}", [1], [1]))
+            .Concat(Enumerable.Range(0, 5)
+                .Select(i => TrialReadingDeltaTests.Form($"changed-{i:D4}", [1], [2])))
+            .ToArray();
+        var jobId = "job/chunked-readings";
+        var published = ProjectStoreCommand.Run<string>(fixture.Project, MotifProductVersion.CurrentText, (database, located) =>
+        {
+            ProposalCompareExports.AddTrial(database, located, forms, jobId: jobId);
+            ProposalCompareExports.RecordCurrentBaseline(database, located);
+            return CommandOutcome<string>.Success("");
+        });
+        Assert.True(published.Succeeded, published.Refusal?.Message);
+        using var directory = new TempDirectory();
+        var outFile = Path.Combine(directory.Path, "readings.jsonl");
+
+        var outcome = SubjectQueryCommand.Run(
+            Request(fixture.Project, @in: "trial:" + jobId, at: "trial:" + jobId,
+                select: "word,side,bucket,change", output: outFile, format: "jsonl"),
+            TestActors.Person);
+
+        Assert.True(outcome.Succeeded, outcome.Refusal?.Message);
+        Assert.Equal(1205, (long)outcome.Value!["counts"]!["measured"]!);
+        Assert.Equal(1205, (long)outcome.Value!["counts"]!["parsedBefore"]!);
+        Assert.Equal(5, (long)outcome.Value!["counts"]!["changed"]!);
+        var lines = File.ReadAllLines(outFile);
+        Assert.Equal(10, lines.Length);
+        var words = lines.Select(line => JsonNode.Parse(line)!["word"]!.GetValue<string>()).Distinct().Order().ToArray();
+        Assert.Equal(Enumerable.Range(0, 5).Select(i => $"changed-{i:D4}").ToArray(), words);
+    }
 }

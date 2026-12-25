@@ -84,7 +84,7 @@ internal static class ReadingsSubject
                 return output is null
                     ? CommandOutcome<JsonObject>.Success(SubjectEngine.Page(plan, result.Value!, header))
                     : SubjectRunner.WriteOut(plan, result.Value!, output, actor, header);
-            });
+            }, changedOnly: true);
     }
 
     /// <summary>The sections that link a morph of the Reading or name its word, in outline order.</summary>

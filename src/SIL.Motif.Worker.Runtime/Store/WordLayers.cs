@@ -350,6 +350,66 @@ internal static class WordLayers
         return [.. rows.Select(row => FactsOf(row, corrected))];
     }
 
+    /// <summary>Every word in the chain carrying a <c>lowercaseOf</c> link, without loading readings or unchanged rows.</summary>
+    public static Dictionary<string, string> LowercasePairs(SqliteConnection connection,
+        SqliteTransaction? transaction, long layerId)
+    {
+        var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+        using var command = Command(connection, transaction, "");
+        var layer = command.Parameters.Add("$layer", SqliteType.Integer);
+        foreach (var id in Chain(connection, transaction, layerId))
+        {
+            layer.Value = id;
+            if (pairs.Count > 0)
+            {
+                command.CommandText = """
+                    SELECT Word, json_extract(ExtraJson, '$.lowercaseOf')
+                    FROM WordResults
+                    WHERE LayerId = $layer AND (json_extract(ExtraJson, '$.lowercaseOf') IS NOT NULL
+                        OR Word IN (SELECT value FROM json_each($known)));
+                    """;
+                if (command.Parameters.Contains("$known"))
+                    command.Parameters["$known"].Value = JsonSerializer.Serialize(pairs.Keys);
+                else
+                    command.Parameters.AddWithValue("$known", JsonSerializer.Serialize(pairs.Keys));
+            }
+            else
+            {
+                command.CommandText = """
+                    SELECT Word, json_extract(ExtraJson, '$.lowercaseOf')
+                    FROM WordResults
+                    WHERE LayerId = $layer AND json_extract(ExtraJson, '$.lowercaseOf') IS NOT NULL;
+                    """;
+            }
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var word = reader.GetString(0);
+                if (reader.IsDBNull(1)) pairs.Remove(word);
+                else pairs[word] = reader.GetString(1);
+            }
+        }
+        return pairs;
+    }
+
+    /// <summary>The subset of <paramref name="words"/> present anywhere in the chain, without decoding readings.</summary>
+    public static HashSet<string> PresentWords(SqliteConnection connection, SqliteTransaction? transaction,
+        long layerId, IReadOnlyCollection<string> words)
+    {
+        var present = new HashSet<string>(StringComparer.Ordinal);
+        if (words.Count == 0) return present;
+        using var command = Command(connection, transaction, """
+            SELECT DISTINCT Word FROM WordResults
+            WHERE LayerId IN (SELECT value FROM json_each($chain))
+              AND Word IN (SELECT value FROM json_each($words));
+            """);
+        command.Parameters.AddWithValue("$chain", JsonSerializer.Serialize(Chain(connection, transaction, layerId)));
+        command.Parameters.AddWithValue("$words", JsonSerializer.Serialize(words));
+        using var reader = command.ExecuteReader();
+        while (reader.Read()) present.Add(reader.GetString(0));
+        return present;
+    }
+
     /// <summary>
     /// The words whose ending or counted readings differ between two layers, ordered by word. Only the layers the two
     /// chains do not share are scanned; a word one of them lacks is looked up in the shared ones.

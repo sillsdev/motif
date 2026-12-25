@@ -46,6 +46,24 @@ internal static class WordReader
             ? WordLayers.Facts(connection, transaction, layer, wordForms) : [];
     }
 
+    /// <summary>Every word in the Assessment carrying a <c>lowercaseOf</c> link, without loading readings or unchanged rows.</summary>
+    public static Dictionary<string, string> LowercasePairs(SqliteConnection connection, SqliteTransaction? transaction,
+        string assessmentId)
+    {
+        RepositoryReadCounters.QueryExecuted();
+        return LayerOf(connection, transaction, assessmentId) is { } layer
+            ? WordLayers.LowercasePairs(connection, transaction, layer) : new Dictionary<string, string>(StringComparer.Ordinal);
+    }
+
+    /// <summary>The subset of <paramref name="words"/> present in the Assessment, without decoding readings.</summary>
+    public static HashSet<string> PresentWords(SqliteConnection connection, SqliteTransaction? transaction,
+        string assessmentId, IReadOnlyCollection<string> words)
+    {
+        RepositoryReadCounters.QueryExecuted();
+        return LayerOf(connection, transaction, assessmentId) is { } layer
+            ? WordLayers.PresentWords(connection, transaction, layer, words) : new HashSet<string>(StringComparer.Ordinal);
+    }
+
     // A caller of a narrow projection sees only what it asked for.
     private static AssessedWord Project(AssessedWord word, AssessmentRepository.WordProjection projection) =>
         projection switch

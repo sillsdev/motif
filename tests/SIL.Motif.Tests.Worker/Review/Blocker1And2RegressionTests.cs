@@ -671,6 +671,43 @@ public sealed class Blocker1And2RegressionTests : IDisposable
         Assert.Equal(["keep"], removedMap[(null, "KEEP")]);
     }
 
+    [Fact]
+    public void ReadLowercaseMappingsByPartition_DropsStaleLinkWhenLaterAssessmentOverridesWithDroppedOrigin()
+    {
+        var parserSha = Convert.ToHexStringLower(SHA256.HashData("fake-pangloss"u8));
+        var baseline = new BaselineToken("project", "sha256:" + new string('b', 64), "v1", "2026-01-01T00:00:00Z",
+            "sha256:" + new string('b', 64));
+        var baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+        var sig = new ReadingSignature([new ReadingMorpheme(
+            ReadingSignatureFixture.StemEntryId, ReadingSignatureFixture.Id(4), [], ReadingSenseStatus.Resolved,
+            ReadingSignatureFixture.StemMsaId, ReadingSignatureFixture.Id(5), null, true, null, [])]);
+        var invocation = new BatchInvocationEvidence("inv/lc-ov", null, "sha256:src", parserSha,
+            null, "sha256:words", null, "sha256:rows", null, "sha256:stderr", 500, 5000, 1);
+        var repo = new AssessmentRepository(_database);
+        var baseWords = new[] { "Foo", "FOO", "foo" };
+        repo.Record(ProposalCompareExports.NewTestAssessment("lc-ov-base", null, baselineJson,
+            ScopeCodec.Write(new StoredScope.Trial("all", baseWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
+            Selection.Create("all", baseWords), invocation,
+            [
+                ProposalCompareExports.SyntheticWord("Foo", parsed: true, work: 50, signature: sig),
+                ProposalCompareExports.SyntheticWord("FOO", parsed: true, work: 50, signature: sig),
+                ProposalCompareExports.SyntheticWord("foo", parsed: true, work: 50, signature: sig, lowercaseOf: "Foo"),
+            ]));
+        var overrideWords = new[] { "Foo", "foo" };
+        repo.Record(ProposalCompareExports.NewTestAssessment("lc-ov-next", "lc-ov-base", baselineJson,
+            ScopeCodec.Write(new StoredScope.Trial("ov", overrideWords, [AssessmentKind.Coverage], TimeSpan.FromMilliseconds(500), new ParserWorkLimit(5000))),
+            Selection.Create("ov", overrideWords), invocation with { InvocationId = "inv/lc-ov-next" },
+            [
+                ProposalCompareExports.SyntheticWord("Foo", parsed: true, work: 50, signature: sig),
+                ProposalCompareExports.SyntheticWord("foo", parsed: true, work: 50, signature: sig, lowercaseOf: "FOO"),
+            ],
+            proposalId: _proposal, intentDigest: "sha256:intent"));
+
+        var map = repo.ReadLowercaseMappingsByPartition([(null, ["lc-ov-base", "lc-ov-next"])]);
+        Assert.False(map.ContainsKey((null, "Foo")));
+        Assert.False(map.ContainsKey((null, "FOO")));
+    }
+
     private sealed class ManualWatchLane : ITimingLane
     {
         private Func<bool>? _tick;
