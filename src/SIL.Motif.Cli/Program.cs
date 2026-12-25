@@ -2780,7 +2780,9 @@ try
                     var currentClear = flags.ContainsKey("clear");
                     var currentSetParsed = CliOptionParser.Parse(
                         SyntaxFor(currentClear ? "current set --clear" : "current set"), rest, commandWordCount: 1);
-                    if (!currentSetParsed.Ok) return Usage(currentUsage, asJson);
+                    // Reject a token attached to --clear (such as --clear false) instead of using it as <id>.
+                    if (!currentSetParsed.Ok || currentClear && positionals.Count != 2)
+                        return Usage(currentUsage, asJson);
                     result = currentClear
                         ? RenderCommand(SourceLocalCommand.ClearCurrent(
                             new CurrentClearRequest(currentSetParsed.GetValue("project")!, currentSetParsed.Positionals[0])))

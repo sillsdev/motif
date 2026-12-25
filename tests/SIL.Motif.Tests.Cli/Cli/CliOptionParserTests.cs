@@ -375,6 +375,12 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "activity").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "request", "create", "--project", "p.fwdata").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "current", "set", "src-1", "--clear").ExitCode);
+        var clearFalse = CliInProcess.Run(_root, null, true, "current", "set", "--clear", "false", "--project", "p.fwdata");
+        Assert.Equal(1, clearFalse.ExitCode);
+        Assert.Contains("current set --project <fwdata> <id> --clear", clearFalse.Error, StringComparison.Ordinal);
+        var clearTrue = CliInProcess.Run(_root, null, true, "current", "set", "--clear", "true", "--project", "p.fwdata");
+        Assert.Equal(1, clearTrue.ExitCode);
+        Assert.Contains("current set --project <fwdata> <id> --clear", clearTrue.Error, StringComparison.Ordinal);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "grammar", "duplication").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "wordform", "dispose", "--project", "p.fwdata", "--as", "name", "--evidence", "e").ExitCode);
         Assert.Equal(1, CliInProcess.Run(_root, null, true, "wordform", "dispose", "--from-file", "d.tsv", "--project", "p.fwdata", "--dry-run", "false").ExitCode);
