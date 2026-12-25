@@ -131,7 +131,7 @@ public sealed class EmptyDraftCleanupTests(PristineProjectFixture pristine)
         Assert.True(created.Succeeded);
         var id = created.Value!.ProposalId;
         Assert.True(ProposalTexts.SetRationale(new(path, Version, id, "Revise the entry.")).Succeeded);
-        var added = ProposalCommands.AddSetGloss(new(path, Version, "reopened", CanonicalId.Mint().Value, "en", "gloss"), TestActors.Person);
+        var added = ProposalCommands.AddSetGloss(new(path, Version, "reopened", CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "gloss"), TestActors.Person);
         Assert.True(added.Succeeded);
         Assert.True(DraftRationale.Finalize(new(path, Version, "reopened")).Succeeded);
         Assert.True(ProposalCommands.Withdraw(new(path, Version, id), TestActors.Person).Succeeded);
@@ -193,7 +193,7 @@ public sealed class EmptyDraftCleanupTests(PristineProjectFixture pristine)
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);
         var listed = repository.GetDraft("composing");
-        Assert.True(ProposalCommands.AddSetGloss(new(path, Version, "composing", CanonicalId.Mint().Value, "en", "gloss"), TestActors.Person)
+        Assert.True(ProposalCommands.AddSetGloss(new(path, Version, "composing", CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "gloss"), TestActors.Person)
             .Succeeded);
 
         Assert.Throws<DraftChangedException>(() => repository.DiscardDraft("composing", listed.ProposalJson,

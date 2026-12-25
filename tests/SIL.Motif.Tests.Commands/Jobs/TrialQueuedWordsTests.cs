@@ -18,11 +18,13 @@ public sealed class TrialQueuedWordsTests
 {
     private const string Composed = "பொன்";
     private readonly string _fwDataPath;
+    private readonly string _senseTarget;
 
     public TrialQueuedWordsTests(PristineProjectFixture pristine)
     {
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        _senseTarget = SIL.Motif.Contract.Ids.CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
     [Fact]
@@ -50,7 +52,7 @@ public sealed class TrialQueuedWordsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, "1.0", draftName, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, "1.0", draftName,
-            SIL.Motif.Contract.Ids.CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+            _senseTarget, "en", "a gloss"), TestActors.Person).Succeeded);
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, "1.0",
             created.Value!.ProposalId, Words: words));
         Assert.True(queued.Succeeded, queued.Refusal?.Message);

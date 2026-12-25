@@ -15,6 +15,7 @@ using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Store;
+using SIL.Motif.Host.Timing;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Store;
 using Xunit;
@@ -378,11 +379,19 @@ public sealed class AssessRoundTripArgvTests : IDisposable
         var heartbeat = Path.Combine(_root, "budget-heartbeat.txt");
         var parserIdPath = Path.Combine(_root, "budget-parser-id.txt");
         var parser = CopyFakeParser(new { heartbeatPath = heartbeat, processIdPath = parserIdPath });
+        using var lane = new SteppedLane(DateTimeOffset.UtcNow);
+        using var installed = TimingLanes.Use(lane);
         AssessCommand.BudgetDurationForTests.Value = TimeSpan.FromSeconds(8);
+        Task<CliProcessResult>? pending = null;
         try
         {
-            var result = await Wait.Bound(Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
-                "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json")),
+            pending = Task.Run(() => CliInProcess.Run(_workerRoot, parser, false,
+                "assess", project, "--words", wordsPath, "--max-seconds", "60", "--json"));
+            await Wait.ForAsync(() => (File.Exists(heartbeat) && TryReadProcessId(parserIdPath) is not null) || pending.IsCompleted,
+                TimeSpan.FromSeconds(30));
+            Assert.False(pending.IsCompleted, "The CLI exited before the fake parser started.");
+            lane.Advance(TimeSpan.FromSeconds(8));
+            var result = await Wait.Bound(pending,
                 "the budget-limited assess CLI run to finish", TimeSpan.FromMinutes(30));
             Assert.True(result.ExitCode == 5, result.FailureDetails);
             var failure = ProjectionJson.Deserialize<FailureEnvelope>(result.Error)!;
@@ -396,7 +405,16 @@ public sealed class AssessRoundTripArgvTests : IDisposable
             Assert.Equal(0L, ReadAssessmentCount(project));
             Assert.Equal(0L, ReadInvocationCount(project));
         }
-        finally { AssessCommand.BudgetDurationForTests.Value = null; }
+        finally
+        {
+            if (pending is { IsCompleted: false })
+            {
+                lane.Advance(TimeSpan.FromSeconds(8));
+                try { await Wait.Bound(pending, "the budget-limited assess CLI run to stop", TimeSpan.FromMinutes(1)); }
+                catch { }
+            }
+            AssessCommand.BudgetDurationForTests.Value = null;
+        }
     }
 
     [Fact]

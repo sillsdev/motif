@@ -21,17 +21,19 @@ public sealed class ProposalStatusTransitionTests
     private const string ProductVersion = "1.0";
 
     private readonly string _fwDataPath;
+    private readonly string _senseTarget;
 
     public ProposalStatusTransitionTests(PristineProjectFixture pristine)
     {
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
     private string CommitFreshProposal(string draftName = "d")
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person).Succeeded);
-        var target = CanonicalId.Mint().Value;
+        var target = _senseTarget;
         Assert.True(ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName, target, "en", "a gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(

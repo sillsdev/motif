@@ -52,8 +52,24 @@ public sealed class ProposalShowCurrentTests(PristineProjectFixture pristine) : 
     public void AnOperationOnATargetTheProjectLacksHasNoCurrentValueAndOthersStillRead()
     {
         var draft = GlossDraft("gone", _project.Seed.FirstSenseId);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_project.FwDataPath, Version, draft,
-            CanonicalId.Mint().Value, "en", "elsewhere"), TestActors.Person).Succeeded);
+        using (var database = ProjectMotifDatabase.Open(_project.FwDataPath))
+        {
+            var repository = new SIL.Motif.Worker.Store.ProposalRepository(database);
+            var loaded = repository.GetDraft(draft).ProposalJson!;
+            var doc = ProposalCommands.DeserializeDraft(loaded);
+            doc.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+            {
+                OperationId = CanonicalId.Mint().Value,
+                Kind = SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss,
+                Target = CanonicalId.Mint().Value,
+                After = new Dictionary<string, System.Text.Json.JsonElement>
+                {
+                    ["ws"] = System.Text.Json.JsonSerializer.SerializeToElement("en"),
+                    ["text"] = System.Text.Json.JsonSerializer.SerializeToElement("elsewhere"),
+                },
+            });
+            Assert.True(repository.TrySaveDraft(draft, loaded, ProposalCommands.SerializeDraft(doc)));
+        }
 
         var shown = ProposalCommands.Show(new ShowProposalRequest(_project.FwDataPath, Version, draft, WithCurrent: true), TestActors.Person);
 

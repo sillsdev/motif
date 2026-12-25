@@ -13,6 +13,7 @@ using Xunit;
 namespace SIL.Motif.Tests.Cli;
 
 /// <summary>An MCP caller may discard, reject, defer or supersede only what it created; the CLI is a person's and may touch any.</summary>
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class ProposalCreatorTests : IDisposable
 {
     private const string Version = "1.0";
@@ -21,14 +22,18 @@ public sealed class ProposalCreatorTests : IDisposable
     private static readonly Actor MineActor = Actor.Agent(Mine);
     private static readonly Actor TheirsActor = Actor.Agent(Theirs);
     private readonly string _root = MachineScope.UniqueScratch("motif-creator-");
+    private readonly string _project;
+    private readonly string _senseTarget;
 
-    public ProposalCreatorTests()
+    public ProposalCreatorTests(PristineProjectFixture pristine)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Project, string.Empty);
+        using var scratch = pristine.NewScratch();
+        _project = scratch.ProjectId.Path;
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
-    private string Project => Path.Combine(_root, "project.fwdata");
+    private string Project => _project;
 
     private void NewDraft(string name, Actor actor) => Assert.True(ProposalCommands.New(new NewDraftRequest(Project, Version, name, null), actor).Succeeded);
 
@@ -36,7 +41,7 @@ public sealed class ProposalCreatorTests : IDisposable
     {
         NewDraft(name, actor);
         // The project has no Guide, so the gloss is staged as a person, who need not cite a section.
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
+        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(Project, Version, name, _senseTarget, "en", "hello"), TestActors.Person).Succeeded);
         DraftRationale.Author(Project, name, "a label", "a comment");
         var finalized = DraftRationale.Finalize(new FinalizeRequest(Project, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

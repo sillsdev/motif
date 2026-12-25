@@ -26,7 +26,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
 
         Assert.True(ProposalCommands.Reopen(new ReopenRequest(path, Version, "second", id), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, "second",
-            CanonicalId.Mint().Value, "en", "another"), TestActors.Person).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value, "en", "another"), TestActors.Person).Succeeded);
         Assert.True(DraftRationale.Finalize(new FinalizeRequest(path, Version, "second")).Succeeded);
 
         var rationale = Show(path, id).Rationale!;
@@ -304,7 +304,7 @@ public sealed class ProposalTextsTests(PristineProjectFixture pristine)
         var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
-            CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", name), TestActors.Person).Succeeded);
         DraftRationale.Author(path, name, name, "Why " + name + " is right.");
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

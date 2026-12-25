@@ -551,15 +551,16 @@ public sealed class PendingChangesWorkflowTests(
     [Fact]
     public void ApplyNeverReportsNothingPendingWhileThePendingDraftHoldsAnOperation()
     {
-        using var fixture = new SqliteProjectFixture();
-        var path = fixture.Project;
+        using var scratch = pristine.NewScratch();
+        var path = scratch.ProjectId.Path;
+        scratch.Dispose();
         var root = NewManagedRoot(path);
         var runner = IsolatedRunner.None(root);
         SeedSqliteBaseline(path);
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, ProductVersion, PendingChanges.DraftName,
             "a label"), TestActors.Person).Succeeded);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion,
-            PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss without a change id"), TestActors.Person);
+            PendingChanges.DraftName, CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "a gloss without a change id"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         var outcome = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person),

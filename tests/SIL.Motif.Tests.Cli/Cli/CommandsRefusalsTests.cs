@@ -33,6 +33,7 @@ public sealed class CommandsRefusalsTests : IDisposable
     private readonly string _fwDataPath;
     private readonly string _workerRoot = MachineScope.UniqueScratch("motif-command-refusals-worker-");
     private readonly string _target;
+    private readonly string _entryTarget;
 
     public CommandsRefusalsTests(PristineProjectFixture pristine)
     {
@@ -41,6 +42,7 @@ public sealed class CommandsRefusalsTests : IDisposable
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
         _target = CanonicalId.FromGuid(seed.FirstSenseId).Value;
+        _entryTarget = CanonicalId.FromGuid(seed.FirstEntryId).Value;
     }
 
     public void Dispose()
@@ -118,6 +120,55 @@ public sealed class CommandsRefusalsTests : IDisposable
         Assert.DoesNotContain(guid, ReadDraftJson("g"), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AddSetGloss_UnknownTargetId_RefusesAndAddsNoOperation()
+    {
+        New("d", null);
+        var before = ReadDraftJson("d");
+        var missing = CanonicalId.Mint().Value;
+
+        var result = AddSetGloss("d", missing, "en", "text");
+
+        Assert.False(result.Succeeded);
+        var refusal = result.Refusal!;
+        Assert.Equal("operation.invalid-target", refusal.Code);
+        Assert.Equal(FailureReason.InvalidArgument, refusal.Reason);
+        Assert.Contains(missing, refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(missing, refusal.Facts["target"]);
+        Assert.Equal(before, ReadDraftJson("d"));
+    }
+
+    [Fact]
+    public void AddSetGloss_WrongTargetClass_RefusesAndAddsNoOperation()
+    {
+        New("d", null);
+        var before = ReadDraftJson("d");
+
+        var result = AddSetGloss("d", _entryTarget, "en", "text");
+
+        Assert.False(result.Succeeded);
+        var refusal = result.Refusal!;
+        Assert.Equal("operation.invalid-target", refusal.Code);
+        Assert.Equal(FailureReason.InvalidArgument, refusal.Reason);
+        Assert.Contains("LexEntry", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("sense", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("LexEntry", refusal.Facts["actualClass"]);
+        Assert.Equal(before, ReadDraftJson("d"));
+    }
+
+    [Fact]
+    public void AddSetGloss_SenseCreatedEarlierInSameDraft_Accepted()
+    {
+        New("d", null);
+        var createdSenseId = CanonicalId.Mint().Value;
+        InjectCreateOperation("d", SIL.Motif.Runner.Operations.LexEntrySensesOperationKinds.Create, _entryTarget, createdSenseId);
+
+        var result = AddSetGloss("d", createdSenseId, "en", "new sense gloss");
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(createdSenseId, result.Value!.Target);
+    }
+
     // --- AddDeleteLexemeForm ---
 
     [Fact]
@@ -149,6 +200,72 @@ public sealed class CommandsRefusalsTests : IDisposable
         Assert.Contains("--target 'not-a-canonical-id' is not a valid canonical id", refusal.Message);
         Assert.Equal("not-a-canonical-id", refusal.Facts["target"]);
         Assert.Equal(before, ReadDraftJson("d"));
+    }
+
+    [Fact]
+    public void AddDeleteLexemeForm_UnknownTargetId_RefusesAndAddsNoOperation()
+    {
+        New("d", null);
+        var before = ReadDraftJson("d");
+        var missing = CanonicalId.Mint().Value;
+
+        var result = AddDeleteLexemeForm("d", missing);
+
+        Assert.False(result.Succeeded);
+        var refusal = result.Refusal!;
+        Assert.Equal("operation.invalid-target", refusal.Code);
+        Assert.Equal(FailureReason.InvalidArgument, refusal.Reason);
+        Assert.Contains(missing, refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(missing, refusal.Facts["target"]);
+        Assert.Equal(before, ReadDraftJson("d"));
+    }
+
+    [Fact]
+    public void AddDeleteLexemeForm_WrongTargetClass_RefusesAndAddsNoOperation()
+    {
+        New("d", null);
+        var before = ReadDraftJson("d");
+
+        var result = AddDeleteLexemeForm("d", _target);
+
+        Assert.False(result.Succeeded);
+        var refusal = result.Refusal!;
+        Assert.Equal("operation.invalid-target", refusal.Code);
+        Assert.Equal(FailureReason.InvalidArgument, refusal.Reason);
+        Assert.Contains("LexSense", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains("lexical entry", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal("LexSense", refusal.Facts["actualClass"]);
+        Assert.Equal(before, ReadDraftJson("d"));
+    }
+
+    [Fact]
+    public void AddDeleteLexemeForm_EntryCreatedEarlierInSameDraft_Accepted()
+    {
+        New("d", null);
+        var createdEntryId = CanonicalId.Mint().Value;
+        InjectCreateOperation("d", SIL.Motif.Runner.Operations.LexDbEntriesOperationKinds.Create, _entryTarget, createdEntryId);
+
+        var result = AddDeleteLexemeForm("d", createdEntryId);
+
+        Assert.True(result.Succeeded, result.Refusal?.Message);
+        Assert.Equal(createdEntryId, result.Value!.Target);
+    }
+
+    private void InjectCreateOperation(string draftName, string kind, string target, string entityId)
+    {
+        using var database = ProjectMotifDatabase.Open(_fwDataPath);
+        var repository = new ProposalRepository(database);
+        var loaded = repository.GetDraft(draftName).ProposalJson!;
+        var draft = ProposalCommands.DeserializeDraft(loaded);
+        draft.Operations.Add(new DraftOperation
+        {
+            OperationId = CanonicalId.Mint().Value,
+            Kind = kind,
+            Target = target,
+            EntityId = entityId,
+            After = new Dictionary<string, JsonElement>(),
+        });
+        Assert.True(repository.TrySaveDraft(draftName, loaded, ProposalCommands.SerializeDraft(draft)));
     }
 
     // --- Label / Rationale ---

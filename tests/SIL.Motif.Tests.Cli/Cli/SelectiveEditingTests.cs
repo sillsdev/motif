@@ -2,7 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using SIL.LCModel;
+using SIL.LCModel.Infrastructure;
 using SIL.Motif.Commands;
+using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Store;
 using SIL.Motif.Contract.Ids;
@@ -27,16 +30,40 @@ namespace SIL.Motif.Tests.Cli;
 /// <item><c>proposalId</c> stays frozen and the intent digest moves; removal produces a new
 /// revision, never a mutation of an approved one.</item>
 /// </list>
-/// None of this touches a live LibLCM project — the dependency graph is entirely declared in the
-/// Proposal document (<c>dependsOn</c>, <c>entityId</c>/<c>target</c>), so these tests use synthetic
-/// canonical ids rather than a live project via
-/// <see cref="SIL.Motif.Tests.TestFixtures.PristineProjectFixture"/>, unlike <see cref="ReopenAmendTests"/>.
+/// Uses a live scratch project so staged gloss and lexeme-form-delete targets resolve against real
+/// project objects, matching the target validation enforced by <see cref="ProposalCommands"/>.
 /// </summary>
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class SelectiveEditingTests : IDisposable
 {
     private const string ProductVersion = "1.0";
 
-    private readonly string _fwDataPath = PlaceholderProject.Create("SIL.Motif.Tests.SelectiveEditing");
+    private readonly string _fwDataPath;
+    private readonly string _entryTarget;
+    private readonly string[] _senseTargets;
+    private int _nextSense;
+
+    public SelectiveEditingTests(PristineProjectFixture pristine)
+    {
+        using var scratch = pristine.NewScratch();
+        _fwDataPath = scratch.ProjectId.Path;
+        Guid thirdSenseId = Guid.Empty;
+        NonUndoableUnitOfWorkHelper.Do(scratch.ActionHandlerAccessor, () =>
+        {
+            var entry = scratch.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+            var thirdSense = scratch.ServiceLocator.GetInstance<ILexSenseFactory>().Create();
+            entry.SensesOS.Add(thirdSense);
+            thirdSenseId = thirdSense.Guid;
+        });
+        new FwDataProjectLoader().SavePrivate(scratch);
+        _entryTarget = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
+        _senseTargets =
+        [
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value,
+            CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value,
+            CanonicalId.FromGuid(thirdSenseId).Value,
+        ];
+    }
 
     public void Dispose()
     {
@@ -75,7 +102,7 @@ public sealed class SelectiveEditingTests : IDisposable
 
     // ---- helpers -----------------------------------------------------------------------------
 
-    private static string NewTarget() => CanonicalId.Mint().Value;
+    private string NewTarget() => _senseTargets[_nextSense++ % _senseTargets.Length];
 
     private string CommitProposal(string draftName, params string[] setGlossTargets)
     {
@@ -263,7 +290,7 @@ public sealed class SelectiveEditingTests : IDisposable
     [Fact]
     public void RemoveOperations_CascadingDelete_RefusedEvenWithForce()
     {
-        var entryTarget = NewTarget();
+        var entryTarget = _entryTarget;
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "v1", null).Succeeded);
         var addDelete = AddDeleteLexemeForm(_fwDataPath, ProductVersion, "v1", entryTarget);
         Assert.True(addDelete.Succeeded);

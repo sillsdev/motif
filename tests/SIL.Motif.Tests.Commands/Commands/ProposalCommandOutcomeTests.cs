@@ -23,11 +23,15 @@ public sealed class ProposalCommandOutcomeTests
     private const string ProductVersion = "1.0";
 
     private readonly string _fwDataPath;
+    private readonly string _firstSense;
+    private readonly string _secondSense;
 
     public ProposalCommandOutcomeTests(PristineProjectFixture pristine)
     {
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        _firstSense = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
+        _secondSense = CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value;
     }
 
     /// <summary>
@@ -63,7 +67,7 @@ public sealed class ProposalCommandOutcomeTests
     public void AddSetGlossReturnsATypedResponseCarryingWhatWasAdded()
     {
         ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null), TestActors.Person);
-        var target = CanonicalId.Mint().Value;
+        var target = _firstSense;
 
         var outcome = ProposalCommands.AddSetGloss(
             new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", target, "en", "a gloss"), TestActors.Person);
@@ -83,7 +87,7 @@ public sealed class ProposalCommandOutcomeTests
     {
         ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null), TestActors.Person);
         ProposalCommands.AddSetGloss(
-            new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
+            new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", _firstSense, "en", "a gloss"), TestActors.Person);
         DraftRationale.Author(_fwDataPath, "d", "Clarify a gloss", "Record the intended reading for review.");
 
         var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, "d"));
@@ -102,7 +106,7 @@ public sealed class ProposalCommandOutcomeTests
     {
         ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "stale", null), TestActors.Person);
         ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, "stale", CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
+            _fwDataPath, ProductVersion, "stale", _firstSense, "en", "a gloss"), TestActors.Person);
 
         var finalized = DraftRationale.Finalize(
             new FinalizeRequest(_fwDataPath, ProductVersion, "stale", "sha256:stale"));
@@ -148,9 +152,9 @@ public sealed class ProposalCommandOutcomeTests
     {
         ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "d", null), TestActors.Person);
         var first = ProposalCommands.AddSetGloss(
-            new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "first"), TestActors.Person);
+            new AddSetGlossRequest(_fwDataPath, ProductVersion, "d", _firstSense, "en", "first"), TestActors.Person);
         var second = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "second",
+            _fwDataPath, ProductVersion, "d", _secondSense, "en", "second",
             new[] { first.Value!.OperationId }), TestActors.Person);
         Assert.True(second.Succeeded);
 
@@ -168,7 +172,7 @@ public sealed class ProposalCommandOutcomeTests
     {
         ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, CanonicalId.Mint().Value, "en", "text for " + draftName), TestActors.Person);
+            _fwDataPath, ProductVersion, draftName, _firstSense, "en", "text for " + draftName), TestActors.Person);
         DraftRationale.Author(
             _fwDataPath, draftName, "Clarify a lexical gloss", "Record the intended lexical analysis for review.");
         var finalized = DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, draftName));

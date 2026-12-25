@@ -235,6 +235,10 @@ public static partial class ProposalCommands
                         Fact(("draftName", request.DraftName))));
                 }
 
+                if (ValidateTarget<ILexSense>(project, draft, request.DraftName, targetId,
+                        LexEntrySensesOperationKinds.Create, "sense") is { } targetRefusal)
+                    return CommandOutcome<SetGlossAddedResponse>.Refused(targetRefusal);
+
                 var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
                 var previous = draft.Operations.LastOrDefault(operation =>
                     operation.Kind == LexicalSenseOperationKinds.SetGloss &&
@@ -278,7 +282,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<SetGlossAddedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (!IsProjectReadFailure(ex))
+            {
                 return CommandOutcome<SetGlossAddedResponse>.Refused(
                     DraftInvalidFrom(ex, ("draftName", request.DraftName)));
             }
@@ -311,6 +316,10 @@ public static partial class ProposalCommands
                         InvalidTarget(request.Target, idError));
                 }
 
+                if (ValidateTarget<ILexEntry>(project, draft, request.DraftName, targetId,
+                        LexDbEntriesOperationKinds.Create, "lexical entry") is { } targetRefusal)
+                    return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(targetRefusal);
+
                 var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
                 var operationId = DraftOperationId("delete-lexeme-form", draft, targetId.Value);
 
@@ -338,7 +347,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (!IsProjectReadFailure(ex))
+            {
                 return CommandOutcome<DeleteLexemeFormAddedResponse>.Refused(
                     DraftInvalidFrom(ex, ("draftName", request.DraftName)));
             }
@@ -434,6 +444,10 @@ public static partial class ProposalCommands
                 if (string.IsNullOrEmpty(request.Ws))
                     return CommandOutcome<PromoteGlossAddedResponse>.Refused(InvalidWs(request.DraftName));
 
+                if (ValidateTarget<ILexSense>(project, draft, request.DraftName, targetId,
+                        LexEntrySensesOperationKinds.Create, "sense") is { } targetRefusal)
+                    return CommandOutcome<PromoteGlossAddedResponse>.Refused(targetRefusal);
+
                 var guideRefs = ResolveGuideCitationFor(database, project, draft.Operations, actor);
                 var operationId = DraftOperationId("promote-gloss", draft, targetId.Value + "|" + request.Ws);
 
@@ -479,7 +493,8 @@ public static partial class ProposalCommands
             {
                 return CommandOutcome<PromoteGlossAddedResponse>.Refused(ProjectStoreCommand.BusyBeforeSave(request.FwDataPath));
             }
-            catch (Exception ex) when (ex is not ProjectWritingSystemsUnavailableException)            {
+            catch (Exception ex) when (!IsProjectReadFailure(ex))
+            {
                 return CommandOutcome<PromoteGlossAddedResponse>.Refused(
                     DraftInvalidFrom(ex, ("draftName", request.DraftName)));
             }
@@ -2935,6 +2950,44 @@ public static partial class ProposalCommands
     private static Refusal InvalidTarget(string target, string? error) =>
         new("operation.invalid-target", FailureReason.InvalidArgument,
             $"--target '{target}' is not a valid canonical id or guid: {error}", Fact(("target", target)));
+
+    private static bool IsProjectReadFailure(Exception ex) =>
+        ex is ProjectWritingSystemsUnavailableException
+            or ProjectBaselineBusyException
+            or ProjectStartupBusyException
+            or WritingSystemLibraryException
+            or ProjectSavingException
+            or LcmFileLockedException
+            or ProjectModelOlderException
+            or LcmInitializationException
+            or SIL.Motif.Host.Baselines.BaselineFolderMissingException
+            or BaselineSummaryMissingException
+            or FileNotFoundException;
+
+    private static Refusal? ValidateTarget<TObject>(
+        ProjectLocator project, DraftDocument draft, string draftName, CanonicalId targetId,
+        string createKind, string expectedLabel) where TObject : class, ICmObject
+    {
+        if (draft.Operations.Any(operation =>
+                operation.Kind == createKind &&
+                operation.EntityId is { } entityId &&
+                CanonicalId.TryParse(entityId, out var createdId) &&
+                createdId == targetId))
+            return null;
+
+        return ProjectReadCache.ReadSaved(project, (_, cache) =>
+        {
+            if (!cache.ServiceLocator.ObjectRepository.TryGetObject(targetId.ToGuid(), out var found))
+                return new Refusal(RefusalCodes.OperationInvalidTarget, FailureReason.InvalidArgument,
+                    $"--target '{targetId.Value}' does not name an existing {expectedLabel} in this project or one created earlier in draft '{draftName}'.",
+                    Fact(("target", targetId.Value), ("draftName", draftName)));
+            if (found is not TObject)
+                return new Refusal(RefusalCodes.OperationInvalidTarget, FailureReason.InvalidArgument,
+                    $"--target '{targetId.Value}' names a {found.ClassName}, not a {expectedLabel}.",
+                    Fact(("target", targetId.Value), ("draftName", draftName), ("actualClass", found.ClassName)));
+            return (Refusal?)null;
+        });
+    }
 
     private static Refusal InvalidWs(string draftName) =>
         new("operation.invalid-writing-system", FailureReason.InvalidArgument, "--ws must not be empty.",

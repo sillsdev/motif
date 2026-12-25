@@ -21,7 +21,7 @@ public sealed class DraftAppendSlotConflictTests(PristineProjectFixture pristine
         var (path, _, duplicate) = DraftWithAPair();
 
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            path, Version, DraftName, CanonicalId.Mint().Value, "en", "elsewhere"), TestActors.Person);
+            path, Version, DraftName, CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value, "en", "elsewhere"), TestActors.Person);
 
         Assert.True(added.Succeeded, added.Refusal?.Message);
         Assert.NotEqual(duplicate, added.Value!.OperationId);
@@ -42,7 +42,7 @@ public sealed class DraftAppendSlotConflictTests(PristineProjectFixture pristine
     public void TheSameTargetAndFieldInAnotherWritingSystemIsAccepted()
     {
         var path = NewDraft();
-        var target = CanonicalId.Mint().Value;
+        var target = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             path, Version, DraftName, target, "en", "first"), TestActors.Person).Succeeded);
 
@@ -58,10 +58,10 @@ public sealed class DraftAppendSlotConflictTests(PristineProjectFixture pristine
     {
         var path = NewDraft();
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            path, Version, DraftName, CanonicalId.Mint().Value, "en", "first"), TestActors.Person).Succeeded);
+            path, Version, DraftName, CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "first"), TestActors.Person).Succeeded);
 
         var other = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            path, Version, DraftName, CanonicalId.Mint().Value, "en", "second"), TestActors.Person);
+            path, Version, DraftName, CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value, "en", "second"), TestActors.Person);
 
         Assert.True(other.Succeeded, other.Refusal?.Message);
         Assert.Equal(2, Operations(path).Count);
@@ -72,7 +72,7 @@ public sealed class DraftAppendSlotConflictTests(PristineProjectFixture pristine
     {
         var path = NewDraft();
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            path, Version, DraftName, CanonicalId.Mint().Value, "en", "first"), TestActors.Person);
+            path, Version, DraftName, CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "first"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         using var database = ProjectMotifDatabase.Open(path);
         var repository = new ProposalRepository(database);

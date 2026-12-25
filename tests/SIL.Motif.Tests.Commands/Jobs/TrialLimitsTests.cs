@@ -18,11 +18,13 @@ public sealed class TrialLimitsTests
 {
     private const string ProductVersion = "1.0";
     private readonly string _fwDataPath;
+    private readonly string _senseTarget;
 
     public TrialLimitsTests(PristineProjectFixture pristine)
     {
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
     [Fact]
@@ -144,7 +146,7 @@ public sealed class TrialLimitsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "bad-config", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "bad-config",
-            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+            _senseTarget, "en", "a gloss"), TestActors.Person).Succeeded);
         var request = new EnqueueTrialRequest(_fwDataPath, ProductVersion, created.Value!.ProposalId, Words: ["word"]);
 
         var queued = JobCommands.EnqueueTrial(request);
@@ -162,7 +164,7 @@ public sealed class TrialLimitsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, "time-limit", null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, "time-limit",
-            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+            _senseTarget, "en", "a gloss"), TestActors.Person).Succeeded);
         var request = new EnqueueTrialRequest(_fwDataPath, ProductVersion, created.Value!.ProposalId, Words: ["word"]);
 
         var refused = JobCommands.EnqueueTrial(request with { BudgetSeconds = 59 });
@@ -188,7 +190,7 @@ public sealed class TrialLimitsTests
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, draftName,
-            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+            _senseTarget, "en", "a gloss"), TestActors.Person).Succeeded);
         var queued = JobCommands.EnqueueTrial(new EnqueueTrialRequest(_fwDataPath, ProductVersion,
             created.Value!.ProposalId, Words: ["word"], Limits: supplied));
         Assert.True(queued.Succeeded, queued.Refusal?.Message);

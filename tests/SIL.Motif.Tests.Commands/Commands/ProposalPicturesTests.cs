@@ -347,7 +347,7 @@ public sealed class ProposalPicturesTests(PristineProjectFixture pristine)
         var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
-            CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", name), TestActors.Person).Succeeded);
         DraftRationale.Author(path, name, name, "Why " + name + " is right.");
         var finalized = DraftRationale.Finalize(new FinalizeRequest(path, Version, name));
         Assert.True(finalized.Succeeded, finalized.Refusal?.Message);

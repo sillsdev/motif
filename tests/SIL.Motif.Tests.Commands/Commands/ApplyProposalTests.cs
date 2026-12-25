@@ -549,7 +549,7 @@ public sealed class ApplyProposalTests(
         var created = ProposalCommands.New(new NewDraftRequest(path, ProductVersion, "assistant-draft", "A gloss"), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion, "assistant-draft",
-            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "a gloss"), TestActors.Person).Succeeded);
         DraftRationale.Author(path, "assistant-draft", "A gloss", "Why the gloss is right.");
 
         var outcome = PendingChangesWorkflow.Apply(new ApplyRequest(path, ProductVersion,
@@ -572,7 +572,7 @@ public sealed class ApplyProposalTests(
     {
         var (path, pending) = await TriedPendingChange("stale-trial");
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, ProductVersion,
-            PendingChanges.DraftName, CanonicalId.Mint().Value, "en", "a gloss added after the Trial"), TestActors.Person);
+            PendingChanges.DraftName, CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value, "en", "a gloss added after the Trial"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
 
         var outcome = PendingChangesWorkflow.Apply(new ApplyProposalRequest(path, pending.DraftId!, null, TestActors.Person),
