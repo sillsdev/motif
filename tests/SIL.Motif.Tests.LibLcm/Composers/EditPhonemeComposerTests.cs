@@ -12,11 +12,114 @@ using Xunit;
 namespace SIL.Motif.Tests.Composers;
 
 [Collection(LcmCacheParallelCollections.Group1)]
-public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
+public sealed class EditPhonemeComposerTests(EditPhonemeComposerTests.SharedCache shared)
+    : IClassFixture<EditPhonemeComposerTests.SharedCache>
 {
-    private static CanonicalId Phoneme(LcmCache cache, string name, params string[] representations) =>
-        SoundSystemComposerTests.Compose(cache, [],
-            () => AuthorPhonemeComposer.Build(cache, new(name, representations)));
+    /// <summary>One initialized project cache reset in memory between tests.</summary>
+    public sealed class SharedCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly HashSet<Guid> _initialNaturalClasses;
+        private readonly HashSet<Guid> _initialEnvironments;
+        private readonly HashSet<Guid> _initialRules;
+        private readonly HashSet<Guid> _initialContexts;
+        private readonly HashSet<Guid> _initialPhonemeSets;
+        private readonly HashSet<Guid> _initialPhonemes;
+        private readonly HashSet<Guid> _initialBoundaryMarkers;
+        private readonly HashSet<Guid> _initialFeatures;
+
+        public SharedCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                var data = _cache.LangProject.PhonologicalDataOA;
+                _initialNaturalClasses = data.NaturalClassesOS.Select(item => item.Guid).ToHashSet();
+                _initialEnvironments = data.EnvironmentsOS.Select(item => item.Guid).ToHashSet();
+                _initialRules = data.PhonRulesOS.Select(item => item.Guid).ToHashSet();
+                _initialContexts = data.ContextsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemeSets = data.PhonemeSetsOS.Select(item => item.Guid).ToHashSet();
+                _initialPhonemes = data.PhonemeSetsOS.SelectMany(set => set.PhonemesOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialBoundaryMarkers = data.PhonemeSetsOS.SelectMany(set => set.BoundaryMarkersOC)
+                    .Select(item => item.Guid).ToHashSet();
+                _initialFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal LcmCache AcquireClean()
+        {
+            Reset();
+            return _cache;
+        }
+
+        private void Reset()
+        {
+            var data = _cache.LangProject.PhonologicalDataOA;
+            var rules = data.PhonRulesOS.Where(item => !_initialRules.Contains(item.Guid)).ToArray();
+            var environments = data.EnvironmentsOS
+                .Where(item => !_initialEnvironments.Contains(item.Guid)).ToArray();
+            var contexts = data.ContextsOS.Where(item => !_initialContexts.Contains(item.Guid)).ToArray();
+            var naturalClasses = data.NaturalClassesOS
+                .Where(item => !_initialNaturalClasses.Contains(item.Guid)).ToArray();
+            var extraPhonemes = data.PhonemeSetsOS
+                .SelectMany(set => set.PhonemesOC)
+                .Where(item => !_initialPhonemes.Contains(item.Guid)).ToArray();
+            var extraMarkers = data.PhonemeSetsOS
+                .SelectMany(set => set.BoundaryMarkersOC
+                    .Where(marker => _initialPhonemeSets.Contains(set.Guid)
+                        ? !_initialBoundaryMarkers.Contains(marker.Guid)
+                        : marker.Guid != LangProjectTags.kguidPhRuleWordBdry &&
+                          marker.Guid != LangProjectTags.kguidPhRuleMorphBdry))
+                .ToArray();
+            var extraFeatures = _cache.LangProject.PhFeatureSystemOA.FeaturesOC
+                .Where(item => !_initialFeatures.Contains(item.Guid)).ToArray();
+
+            if (rules.Length == 0 && environments.Length == 0 && contexts.Length == 0 &&
+                naturalClasses.Length == 0 && extraPhonemes.Length == 0 &&
+                extraMarkers.Length == 0 && extraFeatures.Length == 0)
+                return;
+
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in rules)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in environments)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in contexts)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in naturalClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraPhonemes)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraMarkers)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraFeatures)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
+
+    private static CanonicalId Phoneme(LcmCache cache, string name, params string[] representations)
+    {
+        var operations = AuthorPhonemeComposer.Build(cache, new(name, representations));
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        return operations.First(o => o.EntityId is not null && o.Kind is not
+            (SIL.Motif.Runner.Operations.PhPhonDataPhonemeSetsOperationKinds.Create
+                or SIL.Motif.Runner.Operations.PhPhonemeSetBoundaryMarkersOperationKinds.Create
+                or SIL.Motif.Runner.Operations.PhTerminalUnitCodesOperationKinds.Create)).EntityId!.Value;
+    }
 
     private static IPhPhoneme Find(LcmCache cache, CanonicalId id) =>
         (IPhPhoneme)cache.ServiceLocator.GetInstance<ICmObjectRepository>().GetObject(id.ToGuid());
@@ -29,12 +132,12 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void AddsDigraphsToTheSamePhonemeInOrderWithoutANewSegment()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var n = Phoneme(cache, "n", "n");
         var before = cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.Count;
 
         var operations = EditPhonemeComposer.Build(cache, new(n, ["ng", "ts"], []));
-        SoundSystemComposerTests.Execute(cache, operations);
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
 
         Assert.Equal(["n", "ng", "ts"], Codes(cache, n));
         Assert.Equal(before, cache.LangProject.PhonologicalDataOA.PhonemeSetsOS[0].PhonemesOC.Count);
@@ -44,11 +147,11 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void RespellsACodeInPlaceKeepingItsIdentity()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var d = Phoneme(cache, "d", "d");
         var codeGuid = Find(cache, d).CodesOS[0].Guid;
 
-        SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(d, [], [new("d", "dy")])));
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonemeComposer.Build(cache, new(d, [], [new("d", "dy")])));
 
         Assert.Equal(["dy"], Codes(cache, d));
         Assert.Equal(codeGuid, Find(cache, d).CodesOS[0].Guid);
@@ -57,7 +160,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void NormalizesSpellingsSoADecomposedDuplicateIsStillADuplicate()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var a = Phoneme(cache, "a", "a");
         Phoneme(cache, "e", "é");
         Assert.StartsWith(EditPhonemeComposer.Duplicate,
@@ -69,7 +172,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [InlineData("e\u0301", "\u00E9")]
     public void RefusesAnInputThatDiffersFromAnExistingRepresentationOnlyByNormalizationForm(string existing, string input)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var a = Phoneme(cache, "a", "a");
         Phoneme(cache, "e", existing);
         Assert.StartsWith(EditPhonemeComposer.Duplicate,
@@ -79,7 +182,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void RefusesWithStableNames()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var n = Phoneme(cache, "n", "n");
         var t = Phoneme(cache, "t", "t");
         Phoneme(cache, "ng", "ng");
@@ -96,10 +199,10 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void RefusesToRespellARepresentationAnEnvironmentWritesAndReportsItAsAffected()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var t = Phoneme(cache, "t", "t");
         var a = Phoneme(cache, "a", "a");
-        SoundSystemComposerTests.Execute(cache, AuthorEnvironmentComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorEnvironmentComposer.Build(cache,
             new("after t", [new(Phoneme: t)], [new(Phoneme: a)])));
 
         var refusal = Refusal(() => EditPhonemeComposer.Build(cache, new(t, [], [new("t", "ts")])));
@@ -114,7 +217,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void RefusesToRespellARepresentationAnUnparsedEnvironmentWritesWithoutSpaces()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var t = Phoneme(cache, "t", "t");
         Phoneme(cache, "a", "a");
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -139,7 +242,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void ADottedCircleOnlyCodeIsNotARepresentationToMerge()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var source = Phoneme(cache, "display only", "d");
         var target = Phoneme(cache, "target", "t");
         StoreCode(cache, source, "\u25CC");
@@ -154,31 +257,31 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [InlineData("merge")]
     public void DottedCircleOnlyCodesDoNotBlockCompositionOrRelatedObjectReporting(string composer)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var displayOnly = Phoneme(cache, "display only", "d");
         StoreCode(cache, displayOnly, "\u25CC");
         var source = Phoneme(cache, "source", "s", "z");
         StoreCode(cache, source, "\u25CC");
         var target = Phoneme(cache, "target", "t");
         var a = Phoneme(cache, "a", "a");
-        SoundSystemComposerTests.Execute(cache, AuthorEnvironmentComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorEnvironmentComposer.Build(cache,
             new("after a", [new(Phoneme: a)], [])));
 
         switch (composer)
         {
             case "edit":
                 Assert.Empty(EditPhonemeComposer.ReadAffectedUsers(cache, new(source, ["s"], [])));
-                SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(source, [], [new("z", "s")])));
+                SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonemeComposer.Build(cache, new(source, [], [new("z", "s")])));
                 Assert.Equal(["\u25CC", "s"], Codes(cache, source));
                 break;
             case "split":
                 Assert.Empty(SplitPhonemeComposer.ReadAffectedUsers(cache, new(source, "z", "split")));
-                SoundSystemComposerTests.Execute(cache, SplitPhonemeComposer.Build(cache, new(source, "z", "split")));
+                SoundSystemComposerTests.ExecuteHandlers(cache, SplitPhonemeComposer.Build(cache, new(source, "z", "split")));
                 Assert.Equal(["\u25CC"], Codes(cache, source));
                 break;
             case "merge":
                 Assert.DoesNotContain(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)), item => !item.Kind.StartsWith("codes-", StringComparison.Ordinal));
-                SoundSystemComposerTests.Execute(cache, MergePhonemeComposer.Build(cache, new(source, target)));
+                SoundSystemComposerTests.ExecuteHandlers(cache, MergePhonemeComposer.Build(cache, new(source, target)));
                 Assert.Equal(["t", "z"], Codes(cache, target));
                 break;
         }
@@ -188,13 +291,13 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void RespellsALiteralSlashDespiteAnUnrelatedWordInitialEnvironment()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var slash = Phoneme(cache, "literal slash", "/");
-        SoundSystemComposerTests.Execute(cache, AuthorEnvironmentComposer.Build(cache,
+        SoundSystemComposerTests.ExecuteHandlers(cache, AuthorEnvironmentComposer.Build(cache,
             new("word initial", [new(Boundary: "word")], [])));
 
         var users = EditPhonemeComposer.ReadAffectedUsers(cache, new(slash, [], [new("/", "!")]));
-        SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(slash, [], [new("/", "!")])));
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonemeComposer.Build(cache, new(slash, [], [new("/", "!")])));
 
         Assert.Empty(users);
         Assert.Equal(["!"], Codes(cache, slash));
@@ -208,7 +311,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [InlineData("//_")]
     public void ARealLiteralSlashInAnEnvironmentSegmentStillProtectsItsPhoneme(string text)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var slash = Phoneme(cache, "literal slash", "/", "s");
         var target = Phoneme(cache, "target", "t");
         SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
@@ -239,7 +342,7 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [InlineData("a#")]
     public void EnvironmentNotationDoesNotReferenceLiteralPhonemesOrConsumeAcrossSegmentRuns(string spelling)
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var source = Phoneme(cache, "literal", spelling, "s");
         var target = Phoneme(cache, "target", "t");
         Phoneme(cache, "a", "a");
@@ -257,18 +360,18 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
         Assert.DoesNotContain(MergePhonemeComposer.ReadAffectedUsers(cache, new(source, target)), item => !item.Kind.StartsWith("codes-", StringComparison.Ordinal));
         Assert.NotEmpty(SplitPhonemeComposer.Build(cache, new(source, spelling, "split")));
         Assert.NotEmpty(MergePhonemeComposer.Build(cache, new(source, target)));
-        SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(source, [], [new(spelling, "!")])));
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonemeComposer.Build(cache, new(source, [], [new(spelling, "!")])));
         Assert.Equal(["!", "s"], Codes(cache, source));
     }
 
     [Fact]
     public void RespellsAStoredCodeWithTrailingWhitespaceUsingItsExactSpelling()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var glottal = Phoneme(cache, "glottal stop", "g");
         StoreCode(cache, glottal, "- ");
 
-        SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(glottal, [], [new("- ", "-")])));
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonemeComposer.Build(cache, new(glottal, [], [new("- ", "-")])));
 
         Assert.Equal(["-"], Codes(cache, glottal));
     }
@@ -276,16 +379,16 @@ public sealed class EditPhonemeComposerTests(PristineProjectFixture pristine)
     [Fact]
     public void WhitespaceInALiteralRepresentationIsPreserved()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var phone = Phoneme(cache, "letter", "g");
-        SoundSystemComposerTests.Execute(cache, EditPhonemeComposer.Build(cache, new(phone, [], [new("g", "a b")])));
+        SoundSystemComposerTests.ExecuteHandlers(cache, EditPhonemeComposer.Build(cache, new(phone, [], [new("g", "a b")])));
         Assert.Equal(["a b"], Codes(cache, phone));
     }
 
     [Fact]
     public void TextualEnvironmentRefusalOnAStoredCodeWithWhitespaceNamesTheClassRoute()
     {
-        using var cache = pristine.NewScratch();
+        var cache = shared.AcquireClean();
         var glottal = Phoneme(cache, "glottal stop", "g");
         var a = Phoneme(cache, "a", "a");
         StoreCode(cache, glottal, "- ");

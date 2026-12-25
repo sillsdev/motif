@@ -3,6 +3,7 @@ using SIL.LCModel;
 using SIL.LCModel.Core.Text;
 using SIL.LCModel.Infrastructure;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Model;
 using SIL.Motif.Contract.Parsing;
 using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
@@ -14,29 +15,154 @@ namespace SIL.Motif.Tests.Composers;
 
 /// <summary>An entry gains a second grammatical info, and its senses can point at either one.</summary>
 [Collection(LcmCacheParallelCollections.Group3)]
-public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
+public sealed class AddMorphoSyntaxAnalysisComposerTests : IClassFixture<AddMorphoSyntaxAnalysisComposerTests.SharedCache>
 {
+    /// <summary>One initialized project cache reset in memory between tests.</summary>
+    public sealed class SharedCache : IDisposable
+    {
+        private readonly LcmCache _cache;
+        private readonly IPartOfSpeech _verb;
+        private readonly IPartOfSpeech _copula;
+        private readonly HashSet<Guid> _initialPos;
+        private readonly HashSet<Guid> _initialEntries;
+        private readonly HashSet<Guid> _initialVerbClasses;
+        private readonly HashSet<Guid> _initialCopulaClasses;
+        private readonly HashSet<Guid> _initialVerbSlots;
+        private readonly HashSet<Guid> _initialProhibitions;
+        private readonly HashSet<Guid> _initialWordforms;
+        private readonly HashSet<Guid> _initialResources;
+
+        internal CanonicalId VerbId { get; }
+        internal CanonicalId CopulaId { get; }
+
+        public SharedCache(PristineProjectFixture pristine)
+        {
+            _cache = pristine.NewScratch();
+            try
+            {
+                VerbId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
+                CopulaId = AddCategory(_cache, "Copula");
+                _verb = Get<IPartOfSpeech>(_cache, VerbId);
+                _copula = Get<IPartOfSpeech>(_cache, CopulaId);
+                _initialPos = _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS
+                    .Select(item => item.Guid).ToHashSet();
+                _initialEntries = _cache.LangProject.LexDbOA.Entries
+                    .Select(item => item.Guid).ToHashSet();
+                _initialVerbClasses = _verb.InflectionClassesOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialCopulaClasses = _copula.InflectionClassesOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialVerbSlots = _verb.AffixSlotsOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialProhibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                    .Select(item => item.Guid).ToHashSet();
+                _initialWordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                    .Select(item => item.Guid).ToHashSet();
+                _initialResources = _cache.LangProject.LexDbOA.ResourcesOC
+                    .Select(item => item.Guid).ToHashSet();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        internal (LcmCache Cache, CanonicalId Suffix, CanonicalId FirstMsa) AcquireClean()
+        {
+            Reset();
+            var created = ApplyDirect(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ig",
+                Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), "not", Anal(_cache),
+                new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, VerbId))));
+            return (_cache,
+                Created(created, LexDbEntriesOperationKinds.Create),
+                Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create));
+        }
+
+        private void Reset()
+        {
+            var prohibitions = _cache.LangProject.MorphologicalDataOA.AdhocCoProhibitionsOC
+                .Where(item => !_initialProhibitions.Contains(item.Guid)).ToArray();
+            var wordforms = _cache.ServiceLocator.GetInstance<IWfiWordformRepository>().AllInstances()
+                .Where(item => !_initialWordforms.Contains(item.Guid)).ToArray();
+            var entries = _cache.LangProject.LexDbOA.Entries
+                .Where(item => !_initialEntries.Contains(item.Guid)).ToArray();
+            var slots = _verb.AffixSlotsOC
+                .Where(item => !_initialVerbSlots.Contains(item.Guid)).ToArray();
+            var verbClasses = _verb.InflectionClassesOC
+                .Where(item => !_initialVerbClasses.Contains(item.Guid)).ToArray();
+            var copulaClasses = _copula.InflectionClassesOC
+                .Where(item => !_initialCopulaClasses.Contains(item.Guid)).ToArray();
+            var extraPos = _cache.LangProject.PartsOfSpeechOA.PossibilitiesOS
+                .Where(item => !_initialPos.Contains(item.Guid)).ToArray();
+            var extraResources = _cache.LangProject.LexDbOA.ResourcesOC
+                .Where(item => !_initialResources.Contains(item.Guid)).ToArray();
+
+            if (prohibitions.Length == 0 && wordforms.Length == 0 && entries.Length == 0 &&
+                slots.Length == 0 && verbClasses.Length == 0 && copulaClasses.Length == 0 &&
+                extraPos.Length == 0 && extraResources.Length == 0)
+                return;
+
+            NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
+            {
+                foreach (var item in prohibitions)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in wordforms)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in entries)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in slots)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in verbClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in copulaClasses)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraPos)
+                    if (item.IsValidObject) item.Delete();
+                foreach (var item in extraResources)
+                    if (item.IsValidObject) item.Delete();
+            });
+        }
+
+        public void Dispose()
+        {
+            if (!_cache.IsDisposed) _cache.Dispose();
+        }
+    }
+
     private readonly LcmCache _cache;
     private readonly CanonicalId _verb;
     private readonly CanonicalId _copula;
     private readonly CanonicalId _suffix;
     private readonly CanonicalId _firstMsa;
 
-    public AddMorphoSyntaxAnalysisComposerTests(PristineProjectFixture pristine)
+    public AddMorphoSyntaxAnalysisComposerTests(SharedCache shared)
     {
-        _cache = pristine.NewScratch();
-        _verb = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId);
-        _copula = AddCategory(_cache, "Copula");
-        var created = ApplyOps(_cache, AuthorLexicalEntryComposer.Build(_cache, new AuthorLexicalEntryIntent("ig",
-            Vern(_cache), MorphType(MoMorphTypeTags.kguidMorphSuffix), "not", Anal(_cache),
-            new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _verb))));
-        _suffix = Created(created, LexDbEntriesOperationKinds.Create);
-        _firstMsa = Created(created, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
+        (_cache, _suffix, _firstMsa) = shared.AcquireClean();
+        _verb = shared.VerbId;
+        _copula = shared.CopulaId;
     }
 
-    public void Dispose()
+    // Execute composer operations directly in memory; none of these cases test dry-run or rollback.
+    private static Proposal ApplyDirect(LcmCache cache, IReadOnlyList<OperationEnvelope> operations)
     {
-        if (!_cache.IsDisposed) _cache.Dispose();
+        SoundSystemComposerTests.ExecuteHandlers(cache, operations);
+        return Proposal(operations);
+    }
+
+    private static CanonicalId AddInflectionClassDirect(LcmCache cache, CanonicalId category, string name) =>
+        Created(ApplyDirect(cache, AuthorInflectionClassComposer.Build(cache, new(category, name, Anal(cache)))),
+            PartOfSpeechInflectionClassesOperationKinds.Create);
+
+    private static (CanonicalId Entry, CanonicalId Msa, CanonicalId Form) AddStemDirect(
+        LcmCache cache, string form, CanonicalId category)
+    {
+        var proposal = ApplyDirect(cache, AuthorLexicalEntryComposer.Build(cache, new AuthorLexicalEntryIntent(form,
+            Vern(cache), MorphType(MoMorphTypeTags.kguidMorphStem), form, Anal(cache),
+            new LexicalEntryMsa(LexicalEntryMsaKind.Stem, category))));
+        return (Created(proposal, LexDbEntriesOperationKinds.Create),
+            Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create),
+            Created(proposal, LexEntryLexemeFormOperationKinds.CreateLexemeForm));
     }
 
     [Fact]
@@ -44,7 +170,7 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
     {
         var entry = Get<ILexEntry>(_cache, _suffix);
         var firstSense = Id(entry.SensesOS[0]);
-        var proposal = ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_suffix,
+        var proposal = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_suffix,
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _copula), Gloss: "not (copula)",
             AnalysisWritingSystem: Anal(_cache), Definition: "negative copula")));
         var second = Created(proposal, LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
@@ -57,7 +183,7 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
         Assert.Equal(second.ToGuid(), entry.SensesOS[1].MorphoSyntaxAnalysisRA.Guid);
         Assert.Equal("not (copula)", entry.SensesOS[1].Gloss.get_String(_cache.DefaultAnalWs).Text);
 
-        var third = Created(ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_suffix,
+        var third = Created(ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_suffix,
             new LexicalEntryMsa(LexicalEntryMsaKind.Unclassified, _copula), Senses: [firstSense]))),
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         Assert.Equal(third.ToGuid(), entry.SensesOS[0].MorphoSyntaxAnalysisRA.Guid);
@@ -68,7 +194,7 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
     [Fact]
     public void AStemAnalysisOnAnAffixAnAffixAnalysisOnAStemAndASenseOfAnotherEntryAreRefused()
     {
-        var stem = AddStem(_cache, "kaun", _verb);
+        var stem = AddStemDirect(_cache, "kaun", _verb);
         var other = Get<ILexEntry>(_cache, stem.Entry);
         var foreign = Id(other.SensesOS[0]);
 
@@ -89,10 +215,10 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
     [Fact]
     public void ADerivationalAnalysisCanNameItsHostClassAndOtherKindsAndForeignClassesAreRefused()
     {
-        var hostClass = AddInflectionClass(_cache, _verb, "Class 1");
-        var copulaClass = AddInflectionClass(_cache, _copula, "Copula class");
+        var hostClass = AddInflectionClassDirect(_cache, _verb, "Class 1");
+        var copulaClass = AddInflectionClassDirect(_cache, _copula, "Copula class");
         var derivational = new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _verb, _copula);
-        var created = Created(ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+        var created = Created(ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
             new(_suffix, derivational, Gloss: "host", AnalysisWritingSystem: Anal(_cache),
                 FromInflectionClass: hostClass))), LexEntryMorphoSyntaxAnalysesOperationKinds.Create);
         Assert.Equal(hostClass.ToGuid(), Get<IMoDerivAffMsa>(_cache, created).FromInflectionClassRA.Guid);
@@ -147,14 +273,14 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
                 Senses: [Id(Get<ILexEntry>(_cache, _suffix).SensesOS[0])])));
         JsonAssert.HasKey(JsonAssert.ParseAfter(bySenses.Message, "compose-set-sense-msa with "), "sense");
 
-        var one = AddInflectionClass(_cache, _verb, "Class 1");
-        var two = AddInflectionClass(_cache, _verb, "Class 2");
+        var one = AddInflectionClassDirect(_cache, _verb, "Class 1");
+        var two = AddInflectionClassDirect(_cache, _verb, "Class 2");
         var derivational = new LexicalEntryMsa(LexicalEntryMsaKind.Derivational, _verb, _copula);
-        ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+        ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
             new(_suffix, derivational, Gloss: "one", AnalysisWritingSystem: gloss, FromInflectionClass: one)));
         Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache,
             new(_suffix, derivational, Gloss: "one again", AnalysisWritingSystem: gloss, FromInflectionClass: one)));
-        var other = ApplyOps(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
+        var other = ApplyDirect(_cache, AddMorphoSyntaxAnalysisComposer.Build(_cache,
             new(_suffix, derivational, Gloss: "two", AnalysisWritingSystem: gloss, FromInflectionClass: two)));
         Assert.Equal(two.ToGuid(), Get<IMoDerivAffMsa>(_cache, Created(other,
             LexEntryMorphoSyntaxAnalysesOperationKinds.Create)).FromInflectionClassRA.Guid);
@@ -173,8 +299,8 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
         Assert.Contains("removes that analysis", repoint.Rationale, StringComparison.Ordinal);
         Assert.Contains(_firstMsa.Value, repoint.Rationale, StringComparison.Ordinal);
 
-        var (_, stem, _) = AddStem(_cache, "kaun", _verb);
-        var prohibition = Created(ApplyOps(_cache, AuthorAdhocProhibitionComposer.Build(_cache,
+        var (_, stem, _) = AddStemDirect(_cache, "kaun", _verb);
+        var prohibition = Created(ApplyDirect(_cache, AuthorAdhocProhibitionComposer.Build(_cache,
             new("morpheme", _firstMsa, [stem], "anywhere"))), AdhocProhibitionCreateOperationKinds.Create);
         var byProhibition = Assert.Throws<InvalidOperationException>(() => AddMorphoSyntaxAnalysisComposer.Build(_cache, move));
         Assert.Contains("ad hoc prohibition", byProhibition.Message, StringComparison.Ordinal);
@@ -192,7 +318,7 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
     public void MovingTheLastSenseOffASlottedAnalysisIsAllowedAndTheRationaleNamesTheSlotsThatGoWithIt()
     {
         var entry = Get<ILexEntry>(_cache, _suffix);
-        var slot = Created(ApplyOps(_cache, AuthorAffixSlotComposer.Build(_cache,
+        var slot = Created(ApplyDirect(_cache, AuthorAffixSlotComposer.Build(_cache,
             new AuthorAffixSlotIntent(_verb, "Outer", Anal(_cache), true))), PartOfSpeechAffixSlotsOperationKinds.Create);
         NonUndoableUnitOfWorkHelper.Do(_cache.ActionHandlerAccessor, () =>
             Get<IMoInflAffMsa>(_cache, _firstMsa).SlotsRC.Add(Get<IMoInflAffixSlot>(_cache, slot)));
@@ -211,8 +337,8 @@ public sealed class AddMorphoSyntaxAnalysisComposerTests : IDisposable
         var second = AddSenseOn(entry, _firstMsa);
         var both = new AddMorphoSyntaxAnalysisIntent(_suffix,
             new LexicalEntryMsa(LexicalEntryMsaKind.Inflectional, _copula), Senses: [Id(entry.SensesOS[0]), second]);
-        var (_, stem, _) = AddStem(_cache, "kaun", _verb);
-        var prohibition = Created(ApplyOps(_cache, AuthorAdhocProhibitionComposer.Build(_cache,
+        var (_, stem, _) = AddStemDirect(_cache, "kaun", _verb);
+        var prohibition = Created(ApplyDirect(_cache, AuthorAdhocProhibitionComposer.Build(_cache,
             new("morpheme", _firstMsa, [stem], "anywhere"))), AdhocProhibitionCreateOperationKinds.Create);
         // Moving just one of the two leaves the other on the old analysis, so the prohibition does not matter.
         var one = AddMorphoSyntaxAnalysisComposer.Build(_cache, new(_suffix,
