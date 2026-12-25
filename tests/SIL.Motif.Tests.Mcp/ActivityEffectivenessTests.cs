@@ -34,6 +34,23 @@ public sealed class ActivityEffectivenessTests
         Assert.Equal(["compose-author-phoneme"], composers);
     }
 
+    [Theory]
+    [InlineData("motif_add_part_of_speech", "compose-author-part-of-speech")]
+    [InlineData("motif_add_affix_slot", "compose-author-affix-slot")]
+    [InlineData("motif_author_exception_feature", "compose-author-exception-feature")]
+    public async Task ATypedComposerToolCallRecordsTheComposerVerbItAddressed(string toolName, string expectedVerb)
+    {
+        var log = new ActivityLog();
+        var context = Context(log);
+
+        await MotifMcpServer.CallAsync(context, MotifMcpServer.Expose(ToolProfile.Load("full")), toolName,
+            Args(("project", context.ProjectPath)), CancellationToken.None);
+
+        var composers = Assert.Single(log.Entries).Composers;
+        Assert.NotNull(composers);
+        Assert.Equal([expectedVerb], composers);
+    }
+
     [Fact]
     public async Task ABatchCallRecordsTheDistinctVerbsOfItsSteps()
     {
