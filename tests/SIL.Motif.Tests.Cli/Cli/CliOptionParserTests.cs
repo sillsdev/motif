@@ -726,4 +726,17 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.NotEqual(0, badRung.ExitCode);
         Assert.Contains("The rung is a number from 1 to 6.", badRung.Error, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TryGetValueReturnsNullWhenOptionIsAbsentAndProposalsLeavesStatusUnset()
+    {
+        var parsed = CliOptionParser.Parse(CommandCatalog.Find("proposals")!.Cli!.Syntax!,
+            ["--project", "p.fwdata"], enforceGroups: false);
+        Assert.True(parsed.Ok, parsed.Error);
+        Assert.False(parsed.TryGetValue("status", out var status));
+        Assert.Null(status);
+
+        var run = CliInProcess.Run(_root, null, true, "proposals", "--project", "p.fwdata", "--json");
+        Assert.DoesNotContain("proposal.unknown-status", run.Error, StringComparison.Ordinal);
+    }
 }

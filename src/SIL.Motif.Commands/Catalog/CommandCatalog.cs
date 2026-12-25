@@ -13,6 +13,7 @@ using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Corpus;
+using SIL.Motif.Worker.Store;
 
 namespace SIL.Motif.Commands.Catalog;
 
@@ -1496,7 +1497,8 @@ public static class CommandCatalog
                     CliCommandSyntax.OneOf(required: false,
                         new CliOptionSpec("include-set-aside", CliOptionKind.Flag),
                         new CliOptionSpec("status", CliOptionKind.Value, Placeholder: "<status>"),
-                        new CliOptionSpec("applied", CliOptionKind.Flag)),
+                        // Use the lifecycle wire name so ProposalLifecycleSourceTests keeps guarding this file.
+                        new CliOptionSpec(ProposalLifecycle.ToWire(ProposalStatus.Applied), CliOptionKind.Flag)),
                     CliCommandSyntax.Opt("composer", "<verb>"),
                     CliCommandSyntax.Opt("label", "<label>"),
                     CliCommandSyntax.Opt("limit", "<1-200>"),

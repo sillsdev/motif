@@ -1254,7 +1254,7 @@ try
             var hasAnalysisText = removeAnalysisParsed.TryGetValue("text-id", out var removeAnalysisTextId);
             var removeAnalysisTextGuid = Guid.Empty;
             var removeAnalysisIds = hasAnalysisSelection
-                ? removeAnalysisIdsText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                ? removeAnalysisIdsText!.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 : null;
             if (!removeAnalysisParsed.Ok ||
                 (hasSingleAnalysis ? 1 : 0) + (hasAnalysisSelection ? 1 : 0) + (hasAnalysisText ? 1 : 0) != 1 ||
@@ -1270,7 +1270,7 @@ try
                 removeAnalysisParsed.GetValue("project")!, CliProductVersion(),
                 removeAnalysisParsed.GetValue("expected-revision")!,
                 removeAnalysisParsed.GetValue("change-id"), removeAnalysisParsed.GetValue("wordform-id"),
-                removeAnalysisParsed.GetValue("word"), removeAnalysisId, removeAnalysisIds,
+                removeAnalysisParsed.GetValue("word"), hasSingleAnalysis ? removeAnalysisId : null, removeAnalysisIds,
                 hasAnalysisText ? removeAnalysisTextGuid : null), actor));
             break;
 
@@ -3111,11 +3111,14 @@ try
             var proposalsParsed = CliOptionParser.Parse(SyntaxFor("proposals"), rest, enforceGroups: false);
             if (!proposalsParsed.Ok)
                 return Usage(UsageLineFor("proposals"), asJson);
-            if (proposalsParsed.TryGetValue("status", out var proposalsStatus) && string.IsNullOrWhiteSpace(proposalsStatus))
+            var proposalsStatus = proposalsParsed.GetValue("status");
+            if (proposalsStatus is not null && string.IsNullOrWhiteSpace(proposalsStatus))
                 return Usage(UsageLineFor("proposals"), asJson);
-            if (proposalsParsed.TryGetValue("composer", out var proposalsComposer) && string.IsNullOrWhiteSpace(proposalsComposer))
+            var proposalsComposer = proposalsParsed.GetValue("composer");
+            if (proposalsComposer is not null && string.IsNullOrWhiteSpace(proposalsComposer))
                 return Usage(UsageLineFor("proposals"), asJson);
-            if (proposalsParsed.TryGetValue("label", out var proposalsLabel) && (string.IsNullOrWhiteSpace(proposalsLabel) || proposalsLabel == "true"))
+            var proposalsLabel = proposalsParsed.GetValue("label");
+            if (proposalsLabel is not null && (string.IsNullOrWhiteSpace(proposalsLabel) || proposalsLabel == "true"))
                 return Usage(UsageLineFor("proposals"), asJson);
             var (proposalsWindow, proposalsPagingRefusal) = PagingFlags.Read(flags, ResultPaging.DefaultLimit);
             if (proposalsPagingRefusal is not null)

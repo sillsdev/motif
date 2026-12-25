@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using SIL.Motif.Commands.Catalog;
 using SIL.Motif.Contract.Ids;
@@ -25,14 +26,14 @@ internal sealed record CliParseResult(
     internal string? GetValue(string name) =>
         Values.TryGetValue(name, out var list) && list.Count > 0 ? list[^1] : null;
 
-    internal bool TryGetValue(string name, out string value)
+    internal bool TryGetValue(string name, [NotNullWhen(true)] out string? value)
     {
         if (Values.TryGetValue(name, out var list) && list.Count > 0)
         {
             value = list[^1];
             return true;
         }
-        value = string.Empty;
+        value = null;
         return false;
     }
 
