@@ -132,9 +132,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.True(run.ExitCode == 0, run.FailureDetails);
     }
 
-    private string WordList(string name)
+    private static string WordList(string projectPath, string name)
     {
-        var file = Path.Combine(_root, name + ".txt");
+        var file = Path.Combine(Path.GetDirectoryName(projectPath)!, name + ".txt");
         File.WriteAllText(file, "alpha\nbeta\n");
         return file;
     }
@@ -148,7 +148,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.NotNull(before.Json);
 
         var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "add", "--project", path, "LIST",
-            "--name", "Words", "--kind", "word-list", "--path", WordList("list"), "--apply", "--autonomous",
+            "--name", "Words", "--kind", "word-list", "--path", WordList(path, "list"), "--apply", "--autonomous",
             "--message", "Register the word list", "--json"));
 
         var refusal = ProjectionJson.Deserialize<FailureEnvelope>(run.Error)!;
@@ -171,9 +171,10 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     public void AnAgentRemovesOnlyChangesAnAgentStagedAndAPersonRemovesAny()
     {
         var path = ProjectWithBaseline();
+        var projectDir = Path.GetDirectoryName(path)!;
         string Stage(string id, bool agent)
         {
-            var folder = Path.Combine(_root, id + ".txt");
+            var folder = Path.Combine(projectDir, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
                 agent ? TestActors.Agent : TestActors.Person);
@@ -228,9 +229,10 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     public void ABulkRemovalIsAllOrNothingAndNamesTheChangesThatNeedAPerson()
     {
         var path = ProjectWithBaseline();
+        var projectDir = Path.GetDirectoryName(path)!;
         string Stage(string id, bool agent)
         {
-            var folder = Path.Combine(_root, id + ".txt");
+            var folder = Path.Combine(projectDir, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
                 agent ? TestActors.Agent : TestActors.Person);
@@ -313,10 +315,11 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         (string Id, bool Agent, bool UnknownAuthor)[] changes)
     {
         var path = ProjectWithBaseline();
+        var projectDir = Path.GetDirectoryName(path)!;
         var ids = new Dictionary<string, string>();
         foreach (var (id, agent, _) in changes)
         {
-            var folder = Path.Combine(_root, id + ".txt");
+            var folder = Path.Combine(projectDir, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder),
                 agent ? TestActors.Agent : TestActors.Person);
@@ -642,7 +645,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var path = ProjectWithBaseline();
 
         var run = await CliInProcess.RunDrainingAsync(CliProcess.CreateStartInfo(_root, null, true, "source", "add", "--project", path, "LIST",
-            "--name", "Words", "--kind", "word-list", "--path", WordList("list"), "--apply", "--autonomous",
+            "--name", "Words", "--kind", "word-list", "--path", WordList(path, "list"), "--apply", "--autonomous",
             "--message", "Register the word list", "--json"));
 
         Assert.True(run.ExitCode == 0, run.Error);

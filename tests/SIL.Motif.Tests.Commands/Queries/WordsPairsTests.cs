@@ -100,8 +100,9 @@ public sealed class WordsPairsTests : IDisposable
     public void AnAgentsOutOutsideTheAllowedRootsIsRefusedAndNothingIsWritten()
     {
         var path = Path.Combine(_folder, "agent-pairs.jsonl");
+        var project = Path.Combine(_folder, "project.fwdata");
 
-        var outcome = SubjectQueryCommand.Run(Request(Words()) with { Out = path, Format = "jsonl" }, TestActors.Mcp);
+        var outcome = SubjectQueryCommand.Run(Request(Words()) with { ProjectPath = project, Out = path, Format = "jsonl" }, TestActors.Mcp);
 
         Assert.False(outcome.Succeeded);
         Assert.Equal(SIL.Motif.Contract.Commands.RefusalCodes.ReadOutOutsideAllowedRoots, outcome.Refusal!.Code);
