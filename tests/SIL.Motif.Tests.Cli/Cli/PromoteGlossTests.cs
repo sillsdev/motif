@@ -36,6 +36,8 @@ public sealed class PromoteGlossTests : IDisposable
         MachineScope.Scratch("motif-promote-gloss-tests", Guid.NewGuid().ToString("N"));
     private readonly string _workerRoot;
     private readonly string _fwDataPath;
+    private readonly string _senseTarget;
+    private readonly string _entryTarget;
 
     public PromoteGlossTests(PristineProjectFixture pristine)
     {
@@ -44,6 +46,8 @@ public sealed class PromoteGlossTests : IDisposable
         Directory.CreateDirectory(_workerRoot);
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
+        _entryTarget = CanonicalId.FromGuid(pristine.Seed.FirstEntryId).Value;
         SeededGdrs.Seed(scratch);
         new FwDataProjectLoader().SavePrivate(scratch);
     }
@@ -89,7 +93,7 @@ public sealed class PromoteGlossTests : IDisposable
         var start = CliProcess.CreateStartInfo(_workerRoot, null, developerCommands: true);
         start.Environment[CommandSurfacePolicy.AutonomousEnvironmentVariable] = "1";
         var result = CliInProcess.Run(start,
-            "promote-gloss", "--project", _fwDataPath, "--draft", "cited", "--target", CanonicalId.Mint().Value,
+            "promote-gloss", "--project", _fwDataPath, "--draft", "cited", "--target", _senseTarget,
             "--ws", "en", "--text", "a cited gloss", "--guide", "GDR-1", "--corpus", "wiki-testlang", "--cite-source",
             "Grammar 2026", "--cite-locator", "§ 6", "--json");
 
@@ -113,7 +117,7 @@ public sealed class PromoteGlossTests : IDisposable
     public void PromoteGlossOnASlotAnEarlierGlossAlreadyWritesIsRefusedWhenAdded()
     {
         SeedCorpus();
-        var target = CanonicalId.Mint().Value;
+        var target = _senseTarget;
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "slot", null).Succeeded);
         var typed = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
             _fwDataPath, ProductVersion, "slot", target, "en", "typed"), TestActors.Person);
@@ -134,7 +138,7 @@ public sealed class PromoteGlossTests : IDisposable
     public void PromoteGloss_AddsTheOperation_AndRecordsTheCorpusOriginAsProvenance()
     {
         SeedCorpus();
-        var target = CanonicalId.Mint().Value;
+        var target = _senseTarget;
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
 
         var result = PromoteGloss(
@@ -170,7 +174,7 @@ public sealed class PromoteGlossTests : IDisposable
     public void PromoteGloss_SurfacesInShow_ForAReviewerWhoNeverOpensTheStoreFiles()
     {
         SeedCorpus();
-        var target = CanonicalId.Mint().Value;
+        var target = _senseTarget;
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
         Assert.True(
             PromoteGloss(_fwDataPath, ProductVersion, "d", target, "en", "a promoted gloss", "wiki-testlang")
@@ -196,7 +200,7 @@ public sealed class PromoteGlossTests : IDisposable
         var before = ReadDraftJson("d");
 
         var result = PromoteGloss(
-            _fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "text", "no-such-corpus");
+            _fwDataPath, ProductVersion, "d", _senseTarget, "en", "text", "no-such-corpus");
 
         Assert.False(result.Succeeded);
         Assert.Equal("corpus.not-found", result.Refusal!.Code);
@@ -211,12 +215,45 @@ public sealed class PromoteGlossTests : IDisposable
 
         Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
         var result = PromoteGloss(
-            _fwDataPath, ProductVersion, "d", CanonicalId.Mint().Value, "en", "text", "wiki-testlang",
+            _fwDataPath, ProductVersion, "d", _senseTarget, "en", "text", "wiki-testlang",
             "no-such-document");
 
         Assert.False(result.Succeeded);
         Assert.Equal("corpus.document-not-found", result.Refusal!.Code);
         Assert.Contains("no document", result.Refusal.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void PromoteGloss_UnknownTarget_Refuses_AndAddsNoOperation()
+    {
+        SeedCorpus();
+        Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
+        var before = ReadDraftJson("d");
+        var missing = CanonicalId.Mint().Value;
+
+        var result = PromoteGloss(_fwDataPath, ProductVersion, "d", missing, "en", "text", "wiki-testlang");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("operation.invalid-target", result.Refusal!.Code);
+        Assert.Equal(FailureReason.InvalidArgument, result.Refusal.Reason);
+        Assert.Contains(missing, result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(before, ReadDraftJson("d"));
+    }
+
+    [Fact]
+    public void PromoteGloss_WrongTargetClass_Refuses_AndAddsNoOperation()
+    {
+        SeedCorpus();
+        Assert.True(NewDraft(_fwDataPath, ProductVersion, "d", null).Succeeded);
+        var before = ReadDraftJson("d");
+
+        var result = PromoteGloss(_fwDataPath, ProductVersion, "d", _entryTarget, "en", "text", "wiki-testlang");
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("operation.invalid-target", result.Refusal!.Code);
+        Assert.Equal(FailureReason.InvalidArgument, result.Refusal.Reason);
+        Assert.Contains("LexEntry", result.Refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(before, ReadDraftJson("d"));
     }
 
     private string ReadDraftJson(string draftName)

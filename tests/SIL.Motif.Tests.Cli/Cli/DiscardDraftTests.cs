@@ -23,19 +23,24 @@ namespace SIL.Motif.Tests.Cli;
 /// and <c>Decisions</c> forward under the same id instead, so discarding it clears only the two columns
 /// <c>reopen</c> set — the exact inverse — leaving the Proposal exactly at its prior committed revision.
 /// </summary>
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class DiscardDraftTests : IDisposable
 {
     private const string ProductVersion = "1.0";
     private readonly string _root =
         MachineScope.UniqueScratch("motif-discard-draft-");
+    private readonly string _project;
+    private readonly string _senseTarget;
 
-    public DiscardDraftTests()
+    public DiscardDraftTests(PristineProjectFixture pristine)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Project, string.Empty);
+        using var scratch = pristine.NewScratch();
+        _project = scratch.ProjectId.Path;
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
-    private string Project => Path.Combine(_root, "project.fwdata");
+    private string Project => _project;
 
     private CommandOutcome<DraftCreatedResponse> NewDraft(
         string fwDataPath, string productVersion, string draftName, string? label) =>
@@ -93,7 +98,7 @@ public sealed class DiscardDraftTests : IDisposable
     {
         // A finalized Proposal has no DraftName row, so this takes the same NotFound path as an unknown name.
         Assert.True(NewDraft(Project, ProductVersion, "d", null).Succeeded);
-        Assert.True(AddSetGloss(Project, ProductVersion, "d", CanonicalId.Mint().Value, "en", "hello").Succeeded);
+        Assert.True(AddSetGloss(Project, ProductVersion, "d", _senseTarget, "en", "hello").Succeeded);
         DraftRationale.Author(Project, "d", "a label", "a comment");
         var finalize = FinalizeDraft(Project, ProductVersion, "d");
         Assert.True(finalize.Succeeded);
@@ -109,7 +114,7 @@ public sealed class DiscardDraftTests : IDisposable
     public void DiscardingADraftReopenedFromAFinalizedProposalRevertsToItsPriorCommittedRevision()
     {
         Assert.True(NewDraft(Project, ProductVersion, "d", null).Succeeded);
-        Assert.True(AddSetGloss(Project, ProductVersion, "d", CanonicalId.Mint().Value, "en", "hello").Succeeded);
+        Assert.True(AddSetGloss(Project, ProductVersion, "d", _senseTarget, "en", "hello").Succeeded);
         DraftRationale.Author(Project, "d", "a label", "a comment");
         var finalize = FinalizeDraft(Project, ProductVersion, "d");
         Assert.True(finalize.Succeeded);
@@ -141,7 +146,7 @@ public sealed class DiscardDraftTests : IDisposable
     public void ShowRendersTheSameProposalAfterReopenThenDiscardAsItDidBeforeTheReopen()
     {
         Assert.True(NewDraft(Project, ProductVersion, "d", null).Succeeded);
-        Assert.True(AddSetGloss(Project, ProductVersion, "d", CanonicalId.Mint().Value, "en", "hello").Succeeded);
+        Assert.True(AddSetGloss(Project, ProductVersion, "d", _senseTarget, "en", "hello").Succeeded);
         DraftRationale.Author(Project, "d", "a label", "a comment");
         var finalize = FinalizeDraft(Project, ProductVersion, "d");
         Assert.True(finalize.Succeeded);

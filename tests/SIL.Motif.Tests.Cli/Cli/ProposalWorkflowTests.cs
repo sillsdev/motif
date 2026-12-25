@@ -148,7 +148,7 @@ public sealed class ProposalWorkflowTests : IDisposable
         {
             Assert.True(ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, name, name), TestActors.Person).Succeeded);
             Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion, name,
-                CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
+                CanonicalId.FromGuid(_seed.FirstSenseId).Value, "en", name), TestActors.Person).Succeeded);
             DraftRationale.Author(_fwDataPath, name, name, "Why " + name + " is right.");
             return DraftRationale.Finalize(new FinalizeRequest(_fwDataPath, ProductVersion, name)).Value!.ProposalId;
         }

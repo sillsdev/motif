@@ -275,7 +275,7 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
             new ProposalRepository(database).CreateDraft(PendingChanges.DraftName, id,
                 $$"""{"proposalId":"{{id.Value}}","contractVersions":{},"requires":[],"operations":[]}""", TestActors.Person.Identity);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, PendingChanges.DraftName,
-            CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", "a gloss"), TestActors.Person).Succeeded);
 
         var applied = PendingChangesWorkflow.Apply(new ApplyPendingRequest(path, null, null, TestActors.Person));
 
@@ -436,12 +436,12 @@ public sealed class ProposalLifecycleTests(PristineProjectFixture pristine)
         return scratch.ProjectId.Path;
     }
 
-    private static string Draft(string path, string name)
+    private string Draft(string path, string name)
     {
         var created = ProposalCommands.New(new NewDraftRequest(path, Version, name, name), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, Version, name,
-            CanonicalId.Mint().Value, "en", name), TestActors.Person).Succeeded);
+            CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value, "en", name), TestActors.Person).Succeeded);
         DraftRationale.Author(path, name, name, "Why " + name + " is right.");
         return created.Value!.ProposalId;
     }

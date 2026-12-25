@@ -16,15 +16,20 @@ namespace SIL.Motif.Tests.Cli;
 /// A Proposal is not finalized without a Black record, a stated exemption is
 /// checked against its operations, and every finalized Proposal is tracked by a Backlog item.
 /// </summary>
+[Collection(LcmCacheParallelCollections.Group3)]
 public sealed class BlackRecordFinalizeTests : IDisposable
 {
     private const string V = "1.0";
     private readonly string _root = MachineScope.UniqueScratch("motif-black-record-");
+    private readonly string _project;
+    private readonly string _senseTarget;
 
-    public BlackRecordFinalizeTests()
+    public BlackRecordFinalizeTests(PristineProjectFixture pristine)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Project, string.Empty);
+        using var scratch = pristine.NewScratch();
+        _project = scratch.ProjectId.Path;
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
     }
 
     public void Dispose()
@@ -32,14 +37,14 @@ public sealed class BlackRecordFinalizeTests : IDisposable
         try { Directory.Delete(_root, true); } catch (IOException) { }
     }
 
-    private string Project => Path.Combine(_root, "project.fwdata");
+    private string Project => _project;
 
     // A Draft with a label, a Rationale and one gloss change; no Black record yet.
     private string GlossDraft(string name)
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(Project, V, name, "Gloss " + name), TestActors.Person).Succeeded);
         Assert.True(ProposalCommands.AddSetGloss(
-            new AddSetGlossRequest(Project, V, name, CanonicalId.Mint().Value, "en", "hello"), TestActors.Person).Succeeded);
+            new AddSetGlossRequest(Project, V, name, _senseTarget, "en", "hello"), TestActors.Person).Succeeded);
         var shown = ProposalCommands.Show(new ShowProposalRequest(Project, V, name), TestActors.Person).Value!;
         Assert.True(ProposalTexts.SetRationale(new SetRationaleRequest(Project, V, shown.ProposalId, "Changes a gloss.")).Succeeded);
         return shown.ProposalId;

@@ -18,12 +18,16 @@ public sealed class TrialDraftRevisionTests : IDisposable
     private const string ProductVersion = "1.0";
     private readonly string _root = MachineScope.Scratch("SIL.Motif.Tests.CommandScratch", Guid.NewGuid().ToString("N"));
     private readonly string _fwDataPath;
+    private readonly string _firstSense;
+    private readonly string _secondSense;
 
     public TrialDraftRevisionTests(PristineProjectFixture pristine)
     {
         Directory.CreateDirectory(_root);
         using var scratch = pristine.NewScratch();
         _fwDataPath = scratch.ProjectId.Path;
+        _firstSense = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
+        _secondSense = CanonicalId.FromGuid(pristine.Seed.SecondSenseId).Value;
     }
 
     [Fact]
@@ -62,7 +66,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         Assert.True(dryRun.Succeeded, dryRun.Refusal?.Message);
         Assert.True(trial.Succeeded, trial.Refusal?.Message);
         Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(_fwDataPath, ProductVersion,
-            "frozen", CanonicalId.Mint().Value, "en", "another gloss"), TestActors.Person).Succeeded);
+            "frozen", _secondSense, "en", "another gloss"), TestActors.Person).Succeeded);
         using var database = ProjectMotifDatabase.Open(_fwDataPath);
         var jobs = new JobRepository(database);
         var frozenDryRun = DryRunJobInput.Parse(jobs.Get(dryRun.Value!.JobId)!.InputJson).Proposal.Validate();
@@ -335,7 +339,7 @@ public sealed class TrialDraftRevisionTests : IDisposable
         var created = ProposalCommands.New(new NewDraftRequest(_fwDataPath, ProductVersion, draftName, null), TestActors.Person);
         Assert.True(created.Succeeded, created.Refusal?.Message);
         var added = ProposalCommands.AddSetGloss(new AddSetGlossRequest(
-            _fwDataPath, ProductVersion, draftName, CanonicalId.Mint().Value, "en", "a gloss"), TestActors.Person);
+            _fwDataPath, ProductVersion, draftName, _firstSense, "en", "a gloss"), TestActors.Person);
         Assert.True(added.Succeeded, added.Refusal?.Message);
         return created.Value!.ProposalId;
     }

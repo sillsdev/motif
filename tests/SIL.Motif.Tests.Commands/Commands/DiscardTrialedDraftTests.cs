@@ -122,9 +122,23 @@ public sealed class DiscardTrialedDraftTests : IDisposable
     {
         var path = fixture.Project.FullFwDataPath;
         Assert.True(ProposalCommands.New(new NewDraftRequest(path, "1.0", name, null), TestActors.Person).Succeeded);
-        Assert.True(ProposalCommands.AddSetGloss(new AddSetGlossRequest(path, "1.0", name, CanonicalId.Mint().Value, "en",
-            "hello"), TestActors.Person).Succeeded);
-        var record = new ProposalRepository(fixture.Database).GetDraft(name);
+        var repository = new ProposalRepository(fixture.Database);
+        var loaded = repository.GetDraft(name).ProposalJson!;
+        var draft = ProposalCommands.DeserializeDraft(loaded);
+        draft.ContractVersions["lexical"] = "1.0";
+        draft.Operations.Add(new SIL.Motif.Commands.Store.DraftOperation
+        {
+            OperationId = CanonicalId.Mint().Value,
+            Kind = SIL.Motif.Runner.Operations.LexicalSenseOperationKinds.SetGloss,
+            Target = CanonicalId.Mint().Value,
+            After = new Dictionary<string, System.Text.Json.JsonElement>
+            {
+                ["ws"] = System.Text.Json.JsonSerializer.SerializeToElement("en"),
+                ["text"] = System.Text.Json.JsonSerializer.SerializeToElement("hello"),
+            },
+        });
+        Assert.True(repository.TrySaveDraft(name, loaded, ProposalCommands.SerializeDraft(draft)));
+        var record = repository.GetDraft(name);
         var json = ProposalCommands.BuildProposalJson(ProposalCommands.DeserializeDraft(record.ProposalJson!));
         var saved = new TrialsTests.SavedProposal(record.ProposalId, json,
             SIL.Motif.Contract.Canonicalization.IntentDigest.Compute(SIL.Motif.Contract.Parsing.ProposalJsonParser.Parse(json)));

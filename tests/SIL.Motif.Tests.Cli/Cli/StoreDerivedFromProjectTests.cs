@@ -27,6 +27,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
     private readonly string _workerRoot =
         MachineScope.UniqueScratch("motif-store-worker-");
     private readonly string _fwDataPath;
+    private readonly string _senseTarget;
     private readonly string _cwdA;
     private readonly string _cwdB;
 
@@ -34,6 +35,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
     {
         Directory.CreateDirectory(_projectDir);
         Directory.CreateDirectory(_workerRoot);
+        _senseTarget = CanonicalId.FromGuid(pristine.Seed.FirstSenseId).Value;
         using (var scratch = pristine.NewScratch())
         {
             SeededGdrs.Seed(scratch);
@@ -84,7 +86,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
     [Fact]
     public void AProposalCommittedFromOneWorkingDirectory_IsVisibleFromAnother()
     {
-        var target = CanonicalId.Mint().Value;
+        var target = _senseTarget;
 
         Assert.Equal(
             0,
@@ -130,7 +132,7 @@ public sealed class StoreDerivedFromProjectTests : IDisposable
     [Fact]
     public void ACorpusAddedFromOneWorkingDirectory_IsVisibleToPromoteGlossFromAnother()
     {
-        var target = CanonicalId.Mint().Value;
+        var target = _senseTarget;
 
         File.WriteAllText(Path.Combine(_cwdA, "doc.txt"), "kaon bahaan");
         File.WriteAllText(Path.Combine(_cwdA, "bundle.json"),
