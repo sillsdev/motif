@@ -628,6 +628,7 @@ internal sealed class TrialJobHandler
             using var admissions = SIL.Motif.Host.PanGloss.PanGlossSlotWait.Collect();
             var artifactLeases = new List<AssessmentArtifactLease>();
             var groups = new List<(CandidatePartition Partition, IReadOnlyList<NewAssessmentRecord> Records)>();
+            var resumeKeysToRemove = new HashSet<(string Directory, string Key)>();
             var published = false;
             var preserveArtifacts = false;
             try
@@ -675,6 +676,9 @@ internal sealed class TrialJobHandler
                         var reportStarted = Stopwatch.GetTimestamp();
                         artifactLeases.AddRange(produced.Select(item => item.ArtifactLease).OfType<AssessmentArtifactLease>()
                             .Where(lease => !artifactLeases.Contains(lease)));
+                        foreach (var item in produced)
+                            if (item is { ParseResumeDirectory: not null, ParseResumeKey: not null })
+                                resumeKeysToRemove.Add((item.ParseResumeDirectory, item.ParseResumeKey));
                         var measured = PrepareAll(produced, proposal, candidate.DryRun, partition.Selection, partition.Scope,
                             scopeConfiguration, assessor.Name, baseline.Token, candidate.ProjectStandings);
                         groups.Add((partition, measured));
@@ -821,6 +825,8 @@ internal sealed class TrialJobHandler
 
                 published = true;
                 committed = true;
+                foreach (var (resumeDir, resumeKey) in resumeKeysToRemove)
+                    ParseResumeStore.Remove(resumeDir, resumeKey);
                 if (parsimony?.QueryRows is { } queryRows) PublishQueryRows(claim.Database, claim.JobId, queryRows);
                 records = null!;
                 completionJson = null!;

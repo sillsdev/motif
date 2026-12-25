@@ -9,6 +9,9 @@ public interface IPanGlossInvoker
     /// <summary>Whether this invoker could not locate the parser executable.</summary>
     bool ExecutableMissing => false;
 
+    /// <summary>The SHA-256 digest of the parser executable bytes, or null when unavailable.</summary>
+    string? ExecutableSha256 => null;
+
     /// <summary>
     /// Runs one request after machine-queue admission, inside the machine's job object, under
     /// <paramref name="wallClockCap"/> or the request's default when null. Never throws for anything the

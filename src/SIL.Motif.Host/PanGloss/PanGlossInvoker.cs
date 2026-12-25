@@ -67,6 +67,17 @@ public sealed class PanGlossInvoker : IPanGlossInvoker, IDisposable
     /// <inheritdoc />
     public bool ExecutableMissing => _executable is null;
 
+    /// <inheritdoc />
+    public string? ExecutableSha256
+    {
+        get
+        {
+            if (_executable is null) return null;
+            try { return File.Exists(_executable) ? BatchInvocationEvidence.DigestFile(_executable) : null; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
     /// <summary>The most words a Batch may name and still queue in the small lane (the small working-set size).</summary>
     internal const int SmallBatchWordLimit = 500;
 

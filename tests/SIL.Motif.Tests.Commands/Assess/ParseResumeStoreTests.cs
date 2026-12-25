@@ -185,4 +185,89 @@ public sealed class ParseResumeStoreTests : IDisposable
         Assert.Equal(["quick", "slow"], rows.Select(row => row.Word));
         Assert.All(rows, row => Assert.Null(row.StoppedBy));
     }
+
+    private void WriteValidRun(IReadOnlyList<(string Word, string Status, int ElapsedMs, bool Capped, bool TimedOut, bool InvalidShape)> rows)
+    {
+        File.WriteAllText(Path.Combine(_root, "out.tsv"), string.Concat(rows.Select((row, i) =>
+            $"{i}\t{row.Word}\t{row.ElapsedMs}\t{row.Status}\t-\n")));
+        File.WriteAllText(Path.Combine(_root, "analyses.jsonl"), string.Concat(rows.Select((row, i) =>
+            JsonSerializer.Serialize(new
+            {
+                schema = "pangloss.parse-analysis",
+                schemaVersion = 1,
+                index = i,
+                word = row.Word,
+                elapsedMs = row.ElapsedMs,
+                capped = row.Capped,
+                timedOut = row.TimedOut,
+                invalidShape = row.InvalidShape,
+                analyses = Array.Empty<object>(),
+                unavailable = Array.Empty<string>(),
+            }) + "\n")));
+    }
+
+    [Fact]
+    public void TryLoadReturnsValidRowsForMatchingKeyAndIgnoresWrongKey()
+    {
+        var key = HexKey('2');
+        WriteValidRun([("done", "ok", 5, false, false, false), ("slow", "TIMEOUT", 700, false, true, false)]);
+        ParseResumeStore.Keep(Folder, key, _root, ["done", "slow"]);
+
+        var loaded = ParseResumeStore.TryLoad(Folder, key, ["done", "slow", "missing"]);
+        Assert.Equal(["done", "slow"], loaded.Keys.Order());
+        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.NoAnalysis, loaded["done"].Row.Outcome);
+        Assert.Equal(5, loaded["done"].Row.ElapsedMs);
+        Assert.Equal(SIL.Motif.Host.Parser.WordOutcome.TimedOut, loaded["slow"].Row.Outcome);
+        Assert.Equal(700, loaded["slow"].Row.ElapsedMs);
+
+        Assert.Empty(ParseResumeStore.TryLoad(Folder, HexKey('3'), ["done", "slow"]));
+    }
+
+    [Fact]
+    public void TryLoadIgnoresExpiredAndCorruptFilesWithoutThrowing()
+    {
+        var expiredKey = HexKey('4');
+        WriteValidRun([("old", "ok", 5, false, false, false)]);
+        ParseResumeStore.Keep(Folder, expiredKey, _root, ["old"]);
+        File.SetLastWriteTimeUtc(ParseResumeStore.PathFor(Folder, expiredKey), DateTime.UtcNow.AddDays(-8));
+        Assert.Empty(ParseResumeStore.TryLoad(Folder, expiredKey, ["old"]));
+
+        var corruptKey = HexKey('5');
+        File.WriteAllBytes(ParseResumeStore.PathFor(Folder, corruptKey), [0xDE, 0xAD, 0xBE, 0xEF]);
+        Assert.Empty(ParseResumeStore.TryLoad(Folder, corruptKey, ["old"]));
+
+        var mismatchedKey = HexKey('6');
+        using (var file = File.Create(ParseResumeStore.PathFor(Folder, mismatchedKey)))
+        using (var zip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var writer = new StreamWriter(zip, new UTF8Encoding(false)))
+        {
+            writer.WriteLine(JsonSerializer.Serialize(new { Kind = ParseResumeStore.Kind, Note = "test", Key = mismatchedKey }));
+            writer.WriteLine("{\"Word\":\"badstop\",\"StoppedBy\":\"time-limit\",\"ElapsedMs\":5,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"badstop\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
+            writer.WriteLine("{\"Word\":\"badelapsed\",\"StoppedBy\":null,\"ElapsedMs\":99,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"badelapsed\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
+            writer.WriteLine("{\"Word\":\"good\",\"StoppedBy\":null,\"ElapsedMs\":5,\"Analysis\":{\"schema\":\"pangloss.parse-analysis\",\"schemaVersion\":1,\"index\":0,\"word\":\"good\",\"elapsedMs\":5,\"capped\":false,\"timedOut\":false,\"invalidShape\":false,\"analyses\":[],\"unavailable\":[]}}");
+        }
+        var loaded = ParseResumeStore.TryLoad(Folder, mismatchedKey, ["badstop", "badelapsed", "good"]);
+        Assert.Equal(["good"], loaded.Keys);
+    }
+
+    [Fact]
+    public void RemoveDeletesKeyFileAndRemovesFolderWhenEmpty()
+    {
+        var first = HexKey('7');
+        var second = HexKey('8');
+        WriteValidRun([("one", "ok", 1, false, false, false)]);
+        ParseResumeStore.Keep(Folder, first, _root, ["one"]);
+        ParseResumeStore.Keep(Folder, second, _root, ["one"]);
+        Assert.True(ParseResumeStore.HasFiles(Folder));
+
+        ParseResumeStore.Remove(Folder, first);
+        Assert.False(File.Exists(ParseResumeStore.PathFor(Folder, first)));
+        Assert.True(File.Exists(ParseResumeStore.PathFor(Folder, second)));
+        Assert.True(Directory.Exists(Folder));
+
+        ParseResumeStore.Remove(Folder, second);
+        Assert.False(Directory.Exists(Folder));
+        Assert.False(ParseResumeStore.HasFiles(Folder));
+        ParseResumeStore.Remove(Folder, second); // idempotent on missing folder
+    }
 }

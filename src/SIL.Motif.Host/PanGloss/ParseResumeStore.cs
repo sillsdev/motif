@@ -1,8 +1,12 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using SIL.Motif.Contract.Assess;
+using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host.Parser;
 
 namespace SIL.Motif.Host.PanGloss;
@@ -10,12 +14,19 @@ namespace SIL.Motif.Host.PanGloss;
 /// <summary>One word a stopped parse finished with: what the parser wrote, and which limit stopped it, if one did.</summary>
 internal sealed record KeptParse(string Word, string? StoppedBy, int ElapsedMs, JsonElement Analysis);
 
+/// <summary>A validated kept word ready to merge into a resumed batch.</summary>
+internal sealed record ResumedParse(WordAnalysis Row, ParseWordEvidence Morphology, string AnalysisJson);
+
 /// <summary>
 /// Keeps the words a stopped parse had finished, one file per grammar, parser and work limit, beside the project
-/// store. The files are not Assessments: no store row names them and no result is read from them.
+/// store. The files are not Assessments: no store row names them and no result is read from them directly.
 /// </summary>
 internal static class ParseResumeStore
 {
+    private static readonly JsonSerializerOptions AnalysisJsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
     internal const string Kind = "motif-parse-resume";
     internal static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
     internal const long MaxBytes = 200L * 1024 * 1024;
@@ -142,8 +153,143 @@ internal static class ParseResumeStore
         }
     }
 
-    /// <summary>The rows kept under <paramref name="key"/>; a missing, foreign or damaged file has none.</summary>
+    /// <summary>Whether <paramref name="folder"/> exists and contains at least one parse-resume file.</summary>
+    internal static bool HasFiles(string? folder)
+    {
+        if (string.IsNullOrEmpty(folder)) return false;
+        try { return Directory.Exists(folder) && Directory.EnumerateFiles(folder, "*" + Extension).Any(); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>The rows kept under <paramref name="key"/>; a missing, expired, foreign or damaged file has none.</summary>
     internal static IReadOnlyList<KeptParse> Read(string folder, string key) => EnumerateKept(folder, key).ToArray();
+
+    /// <summary>
+    /// Loads valid kept rows for <paramref name="words"/> under <paramref name="key"/>.
+    /// Missing, expired, foreign, unreadable or damaged files and rows are skipped without throwing.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, ResumedParse> TryLoad(
+        string folder, string key, IReadOnlyCollection<string> words)
+    {
+        var loaded = new Dictionary<string, ResumedParse>(StringComparer.Ordinal);
+        if (words.Count == 0 || string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(key)) return loaded;
+        var wanted = words as HashSet<string> ?? new HashSet<string>(words, StringComparer.Ordinal);
+        var guidPool = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var kept in EnumerateKept(folder, key))
+        {
+            if (!wanted.Contains(kept.Word) || loaded.ContainsKey(kept.Word)) continue;
+            if (kept.ElapsedMs < 0 || kept.Analysis.ValueKind != JsonValueKind.Object) continue;
+            string raw;
+            ParseWordEvidence? morph;
+            try
+            {
+                raw = kept.Analysis.GetRawText();
+                morph = ParseMorphEvidence.Deserialize(raw);
+                if (morph is null ||
+                    morph.Schema != ParseMorphEvidence.Schema ||
+                    morph.SchemaVersion != ParseMorphEvidence.SchemaVersion ||
+                    !string.Equals(morph.Word, kept.Word, StringComparison.Ordinal) ||
+                    morph.ElapsedMs != kept.ElapsedMs)
+                    continue;
+                morph = ParseMorphEvidence.ValidateRowShape(morph, guidPool);
+            }
+            catch (Exception exception) when (exception is JsonException or NotSupportedException
+                or InvalidDataException or InvalidOperationException or OutOfMemoryException)
+            {
+                continue;
+            }
+            if (!TryOutcomeFor(kept.StoppedBy, morph, out var outcome)) continue;
+            var signature = outcome == WordOutcome.Analysed
+                ? (morph.Analyses.Count > 0 ? "analysed" : "unavailable")
+                : "-";
+            var row = new WordAnalysis(0, kept.Word, kept.ElapsedMs, outcome, signature) { Morphology = morph };
+            loaded[kept.Word] = new ResumedParse(row, morph, raw);
+        }
+        return loaded;
+    }
+
+    /// <summary>
+    /// Removes the kept file for <paramref name="key"/> and deletes <paramref name="folder"/> when empty.
+    /// Best effort: I/O failures never mask a saved Assessment.
+    /// </summary>
+    internal static void Remove(string folder, string key)
+    {
+        try
+        {
+            var path = PathFor(folder, key);
+            var gate = PathLocks[(StringComparer.Ordinal.GetHashCode(path) & int.MaxValue) % PathLocks.Length];
+            lock (gate)
+            {
+                if (File.Exists(path)) File.Delete(path);
+                if (Directory.Exists(folder) && !Directory.EnumerateFileSystemEntries(folder).Any())
+                    Directory.Delete(folder, recursive: false);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) { }
+    }
+
+    /// <summary>Formats a resumed row in <see cref="BatchTsvParser"/>'s five-column TSV layout.</summary>
+    internal static string FormatTsvLine(int index, WordAnalysis row)
+    {
+        var status = row.Outcome switch
+        {
+            WordOutcome.Analysed or WordOutcome.NoAnalysis => "ok",
+            WordOutcome.TimedOut => "TIMEOUT",
+            WordOutcome.Capped => "CAP",
+            WordOutcome.MemoryCapped => "MEMCAP",
+            WordOutcome.Skipped => "SKIPPED",
+            _ => throw new ArgumentOutOfRangeException(nameof(row)),
+        };
+        var signature = row.Outcome == WordOutcome.Analysed && row.Signature == "-" ? "analysed" : row.Signature;
+        return string.Create(CultureInfo.InvariantCulture, $"{index}\t{row.Word}\t{row.ElapsedMs}\t{status}\t{signature}");
+    }
+
+    /// <summary>Rewrites the row's <c>index</c> member so merged <c>analyses.jsonl</c> lines stay sequential.</summary>
+    internal static string RewriteAnalysisIndex(string rawJson, int index)
+    {
+        if (JsonNode.Parse(rawJson) is not JsonObject node)
+            throw new InvalidDataException("Kept parse analysis row is not a JSON object.");
+        node["index"] = index;
+        return node.ToJsonString(AnalysisJsonOptions);
+    }
+
+    private static bool TryOutcomeFor(string? stoppedBy, ParseWordEvidence morph, out WordOutcome outcome)
+    {
+        if (morph.InvalidShape)
+        {
+            if (stoppedBy is not null) { outcome = default; return false; }
+            outcome = WordOutcome.Skipped;
+            return true;
+        }
+        switch (stoppedBy)
+        {
+            case "memory-limit":
+                if (!morph.Capped) { outcome = default; return false; }
+                outcome = WordOutcome.MemoryCapped;
+                return true;
+            case "work-and-time-limit":
+                if (!morph.Capped || !morph.TimedOut) { outcome = default; return false; }
+                outcome = WordOutcome.TimedOut;
+                return true;
+            case "work-limit":
+                if (!morph.Capped || morph.TimedOut) { outcome = default; return false; }
+                outcome = WordOutcome.Capped;
+                return true;
+            case "time-limit":
+                if (morph.Capped || !morph.TimedOut) { outcome = default; return false; }
+                outcome = WordOutcome.TimedOut;
+                return true;
+            case null:
+                if (morph.Capped || morph.TimedOut) { outcome = default; return false; }
+                outcome = morph.Analyses.Count + morph.Unavailable.Count > 0
+                    ? WordOutcome.Analysed
+                    : WordOutcome.NoAnalysis;
+                return true;
+            default:
+                outcome = default;
+                return false;
+        }
+    }
 
     private static IEnumerable<KeptParse> EnumerateKept(string folder, string key)
     {
@@ -158,6 +304,7 @@ internal static class ParseResumeStore
         {
             try
             {
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(path) > MaxAge) yield break;
                 stream = File.OpenRead(path);
                 zip = new GZipStream(stream, CompressionMode.Decompress);
                 reader = new StreamReader(zip, Encoding.UTF8);

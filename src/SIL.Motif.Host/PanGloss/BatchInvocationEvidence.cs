@@ -77,6 +77,10 @@ public sealed record BatchInvocationEvidence(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? GrammarDigestSemantics { get; init; }
 
+    /// <summary>Words reused from an earlier stopped parse of the same grammar, parser and work limit; 0 when none were.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int ResumedWords { get; init; }
+
     /// <summary>
     /// The parser work limit a Trial's second pass ran under on this invocation: the one its re-parse recorded, else the one its
     /// screen recorded; null when the invocation had no second pass.
