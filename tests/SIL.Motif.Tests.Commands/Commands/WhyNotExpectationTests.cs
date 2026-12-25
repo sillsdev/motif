@@ -118,4 +118,41 @@ public sealed class WhyNotExpectationTests
     {
         Assert.Equal(RefusalCodes.ExplainMorphemeUnresolved, Resolve("kib-1").Refusal!.Code);
     }
+
+    [Fact]
+    public void AVariantWithoutItsOwnAnalysisUsesItsMainEntryOrSense()
+    {
+        const string varEntry = "15555555-5555-5555-5555-555555555555";
+        const string varForm = "45555555-5555-5555-5555-555555555555";
+        const string senseVar = "16666666-6666-6666-6666-666666666666";
+        const string cycleA = "17777777-7777-7777-7777-777777777777";
+        const string cycleB = "18888888-8888-8888-8888-888888888888";
+        var forms = new LexiconForms(
+        [
+            new LexiconEntry(KibEntry, "kib", ["kib"], [(KibMsa, "MoStemMsa")], [(KibSense, KibMsa)], [KibForm]),
+            new LexiconEntry(varEntry, "kibv", ["kibv"], [], [], [varForm], [KibEntry]),
+            new LexiconEntry(senseVar, "kibs", ["kibs"], [], [], [], [KibSense]),
+            new LexiconEntry(cycleA, "cyca", ["cyca"], [], [], [], [cycleB]),
+            new LexiconEntry(cycleB, "cycb", ["cycb"], [], [], [], [cycleA]),
+        ], _ => true);
+
+        WhyNotChoice Pick(string spec)
+        {
+            Assert.True(WhyNotExpectation.TryParse(spec, out var sequence, out var error), error);
+            var (candidates, refusal) = WhyNotExpectation.Resolve([sequence!], forms, Analyses(), "en");
+            Assert.Null(refusal);
+            return Assert.Single(Assert.Single(candidates!.Single().Positions));
+        }
+
+        foreach (var token in new[] { "kibv", "kibv:book", Canon(varEntry), Canon(varForm), "kibs", Canon(senseVar) })
+        {
+            var choice = Pick(token);
+            Assert.Equal(KibEntry, choice.EntryGuid);
+            Assert.Equal(KibMsa, choice.MsaGuid);
+        }
+
+        Assert.True(WhyNotExpectation.TryParse("cyca", out var cycSeq, out _));
+        Assert.Equal(RefusalCodes.ExplainMorphemeUnresolved,
+            WhyNotExpectation.Resolve([cycSeq!], forms, Analyses(), "en").Refusal!.Code);
+    }
 }

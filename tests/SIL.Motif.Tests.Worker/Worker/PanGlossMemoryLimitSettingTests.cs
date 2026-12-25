@@ -19,6 +19,21 @@ public sealed class PanGlossMemoryLimitSettingTests
     }
 
     [Fact]
+    public void BatchAndSmallDefaultsLeaveHeadroomTogether()
+    {
+        Assert.True(PanGlossMemoryLimit.DefaultFraction + PanGlossMemoryLimit.SmallFraction <= 0.90);
+        Assert.Equal((ulong)(16 * GiB * PanGlossMemoryLimit.SmallFraction),
+            PanGlossMemoryLimit.Resolve(null, 16 * GiB, PanGlossMemoryLimit.SmallFraction));
+        Assert.Equal(6 * GiB, PanGlossMemoryLimit.Resolve("6GiB", 16 * GiB, PanGlossMemoryLimit.SmallFraction));
+        using var env = MotifSettings.Push((MotifSettings.ParserMemoryLimit, null));
+        var physical = PanGlossMemoryLimit.PhysicalMemoryBytes();
+        Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.SmallFraction),
+            PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Small));
+        Assert.Equal(PanGlossMemoryLimit.Resolve(null, physical, PanGlossMemoryLimit.DefaultFraction),
+            PanGlossMemoryLimit.FromEnvironment(PanGlossJobClass.Batch));
+    }
+
+    [Fact]
     public void AByteCountIsTakenAsGiven()
     {
         Assert.Equal(12884901888UL, PanGlossMemoryLimit.Resolve("12884901888", 16 * GiB));

@@ -216,7 +216,7 @@ public static class TrialReadingDelta
     /// Trial's before side must still be the current Baseline.
     /// </summary>
     internal static CommandOutcome<T> ReadMeasured<T>(string projectPath, string jobId, ManifestOptions options, bool needCauses,
-        bool beforeIsBaseline, bool patterns, Func<TrialMeasure, CommandOutcome<T>> use) where T : class
+        bool beforeIsBaseline, bool patterns, Func<TrialMeasure, CommandOutcome<T>> use, bool changedOnly = false) where T : class
     {
         var absent = Refused<T>(RefusalCodes.TrialExportUnavailable, FailureReason.Refused, "The project has no Motif store, so no Trial evidence to read.");
         return ProjectStoreCommand.ReadExisting(projectPath, absent, (database, project) =>
@@ -227,7 +227,7 @@ public static class TrialReadingDelta
                 var handle = Locate(database, project, request);
                 if (handle is null) return CommandOutcome<T>.Refused(NoExport(database, projectPath, jobId));
                 if (beforeIsBaseline && MovedBaseline(database, handle) is { } moved) return CommandOutcome<T>.Refused(moved);
-                var measured = Measure(database, handle, options, patterns);
+                var measured = Measure(database, handle, options, patterns, changedOnly: changedOnly);
                 var (aliases, aliasRefusal) = Aliases(database, handle, request, options);
                 if (aliasRefusal is not null) return CommandOutcome<T>.Refused(aliasRefusal.Refusal!);
                 var causes = needCauses ? BaselineCauseSource.Open(database, new JobRepository(database).Get(handle.JobId)?.ProjectKey ?? "") : null;
@@ -302,7 +302,7 @@ public static class TrialReadingDelta
     }
 
     private static Measured Measure(MotifDatabase database, TrialHandle handle, ManifestOptions options, bool patterns = true,
-        IReadOnlySet<string>? extraWords = null)
+        IReadOnlySet<string>? extraWords = null, bool changedOnly = false)
     {
         var (declaredSets, declaredProblem) = TrialCoverage.Resolve(database, database.Project);
         var jobFacts = JobDeclarations(database, handle);
@@ -479,11 +479,6 @@ public static class TrialReadingDelta
                             AddTarget(ws, w);
         }
 
-        var beforeWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
-        var afterWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
-        TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), beforeWords);
-        TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions, ws => targetsByWs.GetValueOrDefault(ws ?? ""), afterWords);
-
         // A reused Assessment is read whole, so one writing system's side can hold a word only another was asked about.
         var askedIn = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         if (Math.Max(beforePartitions.Count, afterPartitions.Count) > 1 && input?.ReviewInputs is { } planned)
@@ -505,103 +500,146 @@ public static class TrialReadingDelta
                     foreach (var lower in lowers) Ask(ws, lower);
         }
 
-        var inputsByWs = new List<List<ReadingDeltaInput>>();
+        const int wordChunkSize = 1024;
+        var limitations = new SortedSet<string>(StringComparer.Ordinal);
+        var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
+        var merges = EntryMerges(database, handle, limitations);
+        var wordComparer = TrialCoverage.Comparer(options.KeepCase);
+        var keepUnchangedForSharedSpelling = targetsByWs.Count > 1;
         var unmeasured = new HashSet<string>(StringComparer.Ordinal);
         var unfinishedForms = new HashSet<string>(StringComparer.Ordinal);
         var identityUnavailableForms = new HashSet<string>(StringComparer.Ordinal);
-        var limitations = new SortedSet<string>(StringComparer.Ordinal);
+        var measuredWords = new HashSet<string>(StringComparer.Ordinal);
         var rejectedByProposal = new HashSet<string>(StringComparer.Ordinal);
         var rejectedBoth = new HashSet<string>(StringComparer.Ordinal);
         var segmented = new HashSet<string>(StringComparer.Ordinal);
 
         var approvedWords = declaredSets.SelectMany(set => set.Words)
-            .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+            .Select(word => word.Normalize(NormalizationForm.FormC)).ToHashSet(wordComparer);
         var absent = new HashSet<string>(StringComparer.Ordinal);
+        var perWritingSystem = new List<IReadOnlyList<ReadingDeltaForm>>(targetsByWs.Count);
+        var computedForms = 0L;
+        var computedParsedBefore = 0L;
 
         foreach (var (wsKey, formsSet) in targetsByWs.OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             var ws = wsKey.Length == 0 ? null : wsKey;
             var hasExactDispatch = partitionsWithDispatch.Contains(wsKey);
-            var inputs = new List<ReadingDeltaInput>();
+            var wsForms = new List<ReadingDeltaForm>();
+            var wsMeasured = new HashSet<string>(StringComparer.Ordinal);
             var unjudged = new HashSet<string>(StringComparer.Ordinal);
             var missing = new List<string>();
-            foreach (var form in formsSet.Order(StringComparer.Ordinal))
+            var orderedForms = formsSet.Order(StringComparer.Ordinal).ToArray();
+            var beforeWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
+            var afterWords = new Dictionary<(string? WritingSystem, string Word), AssessedWord>();
+            var chunkInputs = new List<ReadingDeltaInput>(Math.Min(wordChunkSize, orderedForms.Length));
+
+            // Compare in bounded chunks so large Trials never hold both sides' full word tables in memory.
+            for (var offset = 0; offset < orderedForms.Length; offset += wordChunkSize)
             {
-                if (askedIn.TryGetValue(form, out var systems) && !systems.Contains(wsKey)) continue;
-                beforeWords.TryGetValue((ws, form), out var bWord);
-                if (caseKeysByWsWord.TryGetValue((ws, form), out var partialKey) &&
-                    beforePartial.TryGetValue(partialKey, out var partialObs) &&
-                    TrialReviewEvidence.ResolvePartialWord(partialObs, form) is { } partialWord &&
-                    TrialReviewEvidence.OutranksWord(partialWord, bWord))
+                var count = Math.Min(wordChunkSize, orderedForms.Length - offset);
+                var chunkSet = new HashSet<string>(count, StringComparer.Ordinal);
+                for (var i = 0; i < count; i++) chunkSet.Add(orderedForms[offset + i]);
+                beforeWords.Clear();
+                afterWords.Clear();
+                chunkInputs.Clear();
+                TrialReviewEvidence.LoadPartitionWords(assessments, beforePartitions,
+                    partitionWs => (partitionWs ?? "") == wsKey ? chunkSet : null, beforeWords);
+                TrialReviewEvidence.LoadPartitionWords(assessments, afterPartitions,
+                    partitionWs => (partitionWs ?? "") == wsKey ? chunkSet : null, afterWords);
+
+                for (var i = 0; i < count; i++)
                 {
-                    bWord = partialWord;
+                    var form = orderedForms[offset + i];
+                    if (askedIn.TryGetValue(form, out var systems) && !systems.Contains(wsKey)) continue;
+                    beforeWords.TryGetValue((ws, form), out var bWord);
+                    if (caseKeysByWsWord.TryGetValue((ws, form), out var partialKey) &&
+                        beforePartial.TryGetValue(partialKey, out var partialObs) &&
+                        TrialReviewEvidence.ResolvePartialWord(partialObs, form) is { } partialWord &&
+                        TrialReviewEvidence.OutranksWord(partialWord, bWord))
+                    {
+                        bWord = partialWord;
+                    }
+                    var bDispatched = hasExactDispatch
+                        ? beforeDispatched.Contains((ws, form)) || (bWord?.Morphology is not null && handle.Provenance.BeforeAssessmentIds.Count > 0)
+                        : bWord is not null;
+
+                    afterWords.TryGetValue((ws, form), out var aWord);
+                    var aDispatched = aWord is not null;
+
+                    var normalized = form.Normalize(NormalizationForm.FormC);
+                    if (!bDispatched && !aDispatched)
+                    {
+                        // Only the report's own case says a writing system should hold the word; declared words are sought in all.
+                        if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) missing.Add(normalized);
+                        continue;
+                    }
+
+                    if (!bDispatched || !TrialReviewEvidence.IsWordComplete(bWord) || !aDispatched || !TrialReviewEvidence.IsWordComplete(aWord))
+                    {
+                        unjudged.Add(normalized);
+                        unfinishedForms.Add(normalized);
+                        continue;
+                    }
+
+                    if (!TrialReviewEvidence.TryReadLexiconReadings(bWord?.Morphology, out var oldReadings) ||
+                        !TrialReviewEvidence.TryReadLexiconReadings(aWord?.Morphology, out var currentReadings))
+                    {
+                        unjudged.Add(normalized);
+                        identityUnavailableForms.Add(normalized);
+                        continue;
+                    }
+
+                    var caseKey = caseKeysByWsWord.TryGetValue((ws, form), out var ck)
+                        ? ck
+                        : bWord!.LowercaseOf is { } orig && caseKeysByWsWord.TryGetValue((ws, orig), out var origCk)
+                            ? origCk
+                            : aWord!.LowercaseOf is { } aOrig && caseKeysByWsWord.TryGetValue((ws, aOrig), out var aOrigCk)
+                                ? aOrigCk
+                                : "case:" + wsKey + ":" + form;
+                    var isNegative = negativeByWsWord.Contains((ws, form)) ||
+                        (bWord!.LowercaseOf is { } bOrig && negativeByWsWord.Contains((ws, bOrig))) ||
+                        (aWord!.LowercaseOf is { } aOrig2 && negativeByWsWord.Contains((ws, aOrig2)));
+                    var oldRejected = ReviewCaseClassifier.InventoryRejected(bWord!.Morphology, bWord.Word);
+                    var newRejected = ReviewCaseClassifier.InventoryRejected(aWord!.Morphology, aWord.Word);
+                    if (!changedOnly)
+                    {
+                        if (newRejected && !oldRejected) rejectedByProposal.Add(normalized);
+                        (oldRejected && newRejected ? rejectedBoth : segmented).Add(normalized);
+                    }
+                    chunkInputs.Add(new ReadingDeltaInput(normalized, caseKey, isNegative, oldReadings, currentReadings));
                 }
-                var bDispatched = hasExactDispatch
-                    ? beforeDispatched.Contains((ws, form)) || (bWord?.Morphology is not null && handle.Provenance.BeforeAssessmentIds.Count > 0)
-                    : bWord is not null;
 
-                afterWords.TryGetValue((ws, form), out var aWord);
-                var aDispatched = aWord is not null;
-
-                var normalized = form.Normalize(NormalizationForm.FormC);
-                if (!bDispatched && !aDispatched)
+                // Drop duplicate normalized spellings already seen in an earlier chunk of this writing system.
+                if (chunkInputs.Count == 0) continue;
+                var freshInputs = chunkInputs.Where(item => wsMeasured.Add(item.Word)).ToList();
+                if (freshInputs.Count == 0) continue;
+                var computed = ReadingDeltaBuilder.MarkCompetingParses(
+                    ReadingDeltaBuilder.Compute(freshInputs, merges), goldWords, wordComparer);
+                foreach (var deltaForm in computed)
                 {
-                    // Only the report's own case says a writing system should hold the word; declared words are sought in all.
-                    if (approvedWords.Contains(normalized) && caseKeysByWsWord.ContainsKey((ws, form))) missing.Add(normalized);
-                    continue;
+                    computedForms++;
+                    if (deltaForm.BeforeCount > 0) computedParsedBefore++;
+                    if (!changedOnly || keepUnchangedForSharedSpelling || HasReadingDelta(deltaForm))
+                        wsForms.Add(deltaForm);
                 }
-
-                if (!bDispatched || !TrialReviewEvidence.IsWordComplete(bWord) || !aDispatched || !TrialReviewEvidence.IsWordComplete(aWord))
-                {
-                    unjudged.Add(normalized);
-                    unfinishedForms.Add(normalized);
-                    continue;
-                }
-
-                if (!TrialReviewEvidence.TryReadLexiconReadings(bWord?.Morphology, out var oldReadings) ||
-                    !TrialReviewEvidence.TryReadLexiconReadings(aWord?.Morphology, out var currentReadings))
-                {
-                    unjudged.Add(normalized);
-                    identityUnavailableForms.Add(normalized);
-                    continue;
-                }
-
-                var caseKey = caseKeysByWsWord.TryGetValue((ws, form), out var ck)
-                    ? ck
-                    : bWord!.LowercaseOf is { } orig && caseKeysByWsWord.TryGetValue((ws, orig), out var origCk)
-                        ? origCk
-                        : aWord!.LowercaseOf is { } aOrig && caseKeysByWsWord.TryGetValue((ws, aOrig), out var aOrigCk)
-                            ? aOrigCk
-                            : "case:" + wsKey + ":" + form;
-                var isNegative = negativeByWsWord.Contains((ws, form)) ||
-                    (bWord!.LowercaseOf is { } bOrig && negativeByWsWord.Contains((ws, bOrig))) ||
-                    (aWord!.LowercaseOf is { } aOrig2 && negativeByWsWord.Contains((ws, aOrig2)));
-                var oldRejected = ReviewCaseClassifier.InventoryRejected(bWord!.Morphology, bWord.Word);
-                var newRejected = ReviewCaseClassifier.InventoryRejected(aWord!.Morphology, aWord.Word);
-                if (newRejected && !oldRejected) rejectedByProposal.Add(normalized);
-                (oldRejected && newRejected ? rejectedBoth : segmented).Add(normalized);
-                inputs.Add(new ReadingDeltaInput(normalized, caseKey, isNegative, oldReadings, currentReadings));
             }
+
             // Another spelling of this writing system may cover a word; another writing system never does.
-            unjudged.ExceptWith(inputs.Select(item => item.Word));
+            unjudged.ExceptWith(wsMeasured);
             unmeasured.UnionWith(unjudged);
-            var covered = inputs.Select(item => item.Word).ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+            var covered = wsMeasured.ToHashSet(wordComparer);
             absent.UnionWith(missing.Where(word => !covered.Contains(word)));
-            inputsByWs.Add(inputs);
+            measuredWords.UnionWith(wsMeasured);
+            perWritingSystem.Add(wsForms);
         }
 
-        var measuredWords = inputsByWs.SelectMany(inputs => inputs).Select(item => item.Word).ToHashSet(StringComparer.Ordinal);
         // Fold case as coverage does: another writing system's spelling must not measure this one's word.
-        var measuredFolded = measuredWords.ToHashSet(TrialCoverage.Comparer(options.KeepCase));
+        var measuredFolded = measuredWords.ToHashSet(wordComparer);
         unmeasured.UnionWith(absent.Where(measuredFolded.Contains));
         if (unfinishedForms.Overlaps(unmeasured)) limitations.Add("form-unfinished");
         if (identityUnavailableForms.Overlaps(unmeasured)) limitations.Add("reading-identity-unavailable");
 
-        // Only declared gold sets are approved words; every other measured word stays under the doubled cap.
-        var goldWords = declaredSets.Where(set => TrialGateVerdict.KindOf(set.Role) == "gold").SelectMany(set => set.Words).ToArray();
-        var merges = EntryMerges(database, handle, limitations);
-        var perWritingSystem = inputsByWs.Select(inputs => ReadingDeltaBuilder.MarkCompetingParses(
-            ReadingDeltaBuilder.Compute(inputs, merges), goldWords, TrialCoverage.Comparer(options.KeepCase))).ToArray();
         IReadOnlyList<ReadingDeltaForm> forms = [.. perWritingSystem.SelectMany(side => side)];
         // The Baseline opens for pattern cover once per read, and only for a read that judges or reports doubles.
         if (patterns)
@@ -621,12 +659,13 @@ public static class TrialReadingDelta
         }
         forms = SharedSpelling.Join(forms);
 
-        var measuredTotal = forms.Count;
-        var parsedBeforeTotal = forms.Count(form => form.BeforeCount > 0);
+        var retainedWhole = !changedOnly || keepUnchangedForSharedSpelling;
+        var measuredTotal = retainedWhole ? forms.Count : computedForms;
+        var parsedBeforeTotal = retainedWhole ? forms.Count(form => form.BeforeCount > 0) : computedParsedBefore;
         if (allAfterHaveBase && handle.Provenance.MeasuredFormsCount is { } totalForms &&
             handle.Provenance.ParsedBeforeFormsCount is { } parsedBeforeForms)
         {
-            var extraMeasured = Math.Max(0, totalForms - forms.Count);
+            var extraMeasured = Math.Max(0, totalForms - measuredTotal);
             var extraParsedBefore = Math.Clamp(parsedBeforeForms - parsedBeforeTotal, 0, extraMeasured);
             measuredTotal += extraMeasured;
             parsedBeforeTotal += extraParsedBefore;
@@ -641,6 +680,10 @@ public static class TrialReadingDelta
         return new Measured(unmeasured, limitations, measuredWords, declaredSets, declaredProblem, jobFacts, forms, counts)
         { Sides = sides, RejectedByProposal = rejectedByProposal, RejectedBoth = rejectedBoth, Segmented = segmented };
     }
+
+    private static bool HasReadingDelta(ReadingDeltaForm form) =>
+        form.Classes.Count > 0 || form.Retired.Count > 0 || form.Added.Count > 0 ||
+        form.SenseChanges is { Count: > 0 } || form.EntryMerged > 0;
 
     private static bool HoldsSparseDetail(MotifDatabase database, string reportId)
     {

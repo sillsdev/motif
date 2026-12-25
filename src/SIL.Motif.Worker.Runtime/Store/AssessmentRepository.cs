@@ -1472,26 +1472,41 @@ public sealed class AssessmentRepository : IAssessmentRepository
             var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var id in assessmentIds)
             {
-                List<LayerFacts> words;
-                try { words = WordReader.Facts(connection, transaction, id); }
+                Dictionary<string, string> ownPairs;
+                try { ownPairs = WordReader.LowercasePairs(connection, transaction, id); }
                 catch (InvalidDataException) { continue; }
-                if ((pairs.Count > 0 || words.Any(word => word.LowercaseOf is not null)) &&
+                var keptPairs = ownPairs;
+                if ((pairs.Count > 0 || ownPairs.Count > 0) &&
                     ReadHeader(connection, transaction, id)?.BaseAssessmentId is { } baseId)
                 {
                     // A word of the base that this run left out is no longer a form of anything.
-                    var removed = WordReader.Facts(connection, transaction, baseId).Select(word => word.Word)
-                        .Except(words.Select(word => word.Word), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
-                    foreach (var lower in pairs.Where(pair => removed.Contains(pair.Key) || removed.Contains(pair.Value))
-                                 .Select(pair => pair.Key).ToArray())
-                        pairs.Remove(lower);
-                    words = [.. words.Select(word => word.LowercaseOf is { } original && removed.Contains(original)
-                        ? word with { LowercaseOf = null } : word)];
+                    var candidates = pairs.Keys.Concat(pairs.Values).Concat(ownPairs.Values)
+                        .Distinct(StringComparer.Ordinal).ToList();
+                    var inBase = WordReader.PresentWords(connection, transaction, baseId, candidates);
+                    if (inBase.Count > 0)
+                    {
+                        var inOwn = WordReader.PresentWords(connection, transaction, id, inBase);
+                        inBase.ExceptWith(inOwn);
+                        if (inBase.Count > 0)
+                        {
+                            foreach (var lower in pairs.Where(pair => inBase.Contains(pair.Key) || inBase.Contains(pair.Value))
+                                         .Select(pair => pair.Key).ToArray())
+                                pairs.Remove(lower);
+                            keptPairs = new Dictionary<string, string>(ownPairs, StringComparer.Ordinal);
+                            foreach (var lower in keptPairs.Where(pair => inBase.Contains(pair.Value))
+                                         .Select(pair => pair.Key).ToArray())
+                                keptPairs.Remove(lower);
+                        }
+                    }
                 }
-                foreach (var item in words)
+                if (pairs.Count > 0)
                 {
-                    if (item.LowercaseOf is { } original) pairs[item.Word] = original;
-                    else pairs.Remove(item.Word);
+                    // A later layer's row that clears lowercaseOf replaces the earlier link.
+                    var present = WordReader.PresentWords(connection, transaction, id, pairs.Keys.ToList());
+                    foreach (var lower in present.Where(word => !keptPairs.ContainsKey(word)).ToArray())
+                        pairs.Remove(lower);
                 }
+                foreach (var (word, original) in keptPairs) pairs[word] = original;
             }
             foreach (var (lower, original) in pairs)
             {

@@ -51,9 +51,9 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
             }
             catch (OperationCanceledException) when (deadline.IsCancellationRequested)
             {
-                if (!await ConfirmGoneAsync(process, drained).ConfigureAwait(false))
+                if (await ConfirmGoneAsync(process, drained).ConfigureAwait(false) is { } reason)
                     return new ProcessOutcome.TerminationUnconfirmed(
-                        "Termination could not be confirmed after requesting cancellation.");
+                        $"Termination could not be confirmed after requesting cancellation ({reason}).");
                 return cancellationToken.IsCancellationRequested
                     ? new ProcessOutcome.Cancelled()
                     : new ProcessOutcome.TimedOut(spec.Deadline!.Value)
@@ -65,9 +65,9 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
             catch (Exception failure)
             {
                 // The child must not outlive this call, so a fault is rethrown only once the group is shown gone.
-                if (!await ConfirmGoneAsync(process, drained).ConfigureAwait(false))
+                if (await ConfirmGoneAsync(process, drained).ConfigureAwait(false) is { } reason)
                     return new ProcessOutcome.TerminationUnconfirmed(
-                        $"Termination could not be confirmed after {failure.GetType().Name}: {failure.Message}");
+                        $"Termination could not be confirmed after {failure.GetType().Name}: {failure.Message} ({reason})");
                 ExceptionDispatchInfo.Capture(failure).Throw();
                 throw;
             }
@@ -86,16 +86,17 @@ internal sealed class ChildProcesses(PanGlossContainmentJob job)
         }
     }
 
-    private async Task<bool> ConfirmGoneAsync(PanGlossChildProcess process, Task? drained)
+    private async Task<string?> ConfirmGoneAsync(PanGlossChildProcess process, Task? drained)
     {
         try
         {
             await job.TerminateAndConfirmAsync(process, drained).ConfigureAwait(false);
-            return true;
+            return null;
         }
         catch (Exception exception) when (exception is OperationCanceledException or Win32Exception or IOException)
         {
-            return false;
+            var step = exception.Data[PanGlossContainmentJob.TerminationStepDataKey] as string;
+            return step is null ? $"{exception.GetType().Name}: {exception.Message}" : $"step={step}, {exception.GetType().Name}: {exception.Message}";
         }
     }
 

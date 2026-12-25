@@ -21,8 +21,12 @@ using Xunit;
 namespace SIL.Motif.Tests.Commands.Review;
 
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class TrialGateHoldTests(PristineProjectFixture pristine)
+public sealed class TrialGateHoldTests(PristineProjectFixture pristine) : IDisposable
 {
+    private readonly IDisposable? _parser = FakeParser.WhenNonePinned();
+
+    public void Dispose() => _parser?.Dispose();
+
     private static ProposalCompareExports.FormSpec Word(string form, int[] before, int[] after) =>
         TrialReadingDeltaTests.Form(form, before, after);
 

@@ -140,7 +140,7 @@ internal static class WhyNotExpectation
             return entry.Senses.First(sense => string.Equals(sense.Sense, guid, StringComparison.OrdinalIgnoreCase)).Msa is { } senseMsa
                 ? new Picked((entry, senseMsa), null)
                 : new Picked(null, Unresolved(text, $"The sense '{text}' names no analysis, so it names no morpheme."));
-        return OfCandidates(text, [.. entry.Msas.Select(msa => (entry, msa.Msa))], glosses);
+        return OfCandidates(text, [.. AnalysesOf(entry, forms)], glosses);
     }
 
     private static Picked ByName(string text, LexiconForms forms, Dictionary<string, string?> glosses)
@@ -155,7 +155,7 @@ internal static class WhyNotExpectation
         {
             var forEntry = entry.HeadWord.Length > 0 ? entry.Forms.Prepend(entry.HeadWord) : entry.Forms;
             if (!forEntry.Any(item => string.Equals(FormsMorphemeResolver.Bare(item), wanted, StringComparison.Ordinal))) continue;
-            candidates.AddRange(entry.Msas.Select(msa => (entry, msa.Msa)));
+            candidates.AddRange(AnalysesOf(entry, forms));
         }
         if (candidates.Count == 0)
             return new Picked(null, Unresolved(text, $"No entry in the project has the form '{form}'."));
@@ -169,7 +169,35 @@ internal static class WhyNotExpectation
                     string.Join("; ", candidates.Take(FormsMorphemeResolver.MaxListed).Select(item => Describe(item.Entry, item.Msa, glosses))) + "."));
             candidates = matching;
         }
-        return OfCandidates(text, candidates, glosses);
+        return OfCandidates(text, candidates.DistinctBy(item => (item.Entry.Guid.ToLowerInvariant(), item.Msa.ToLowerInvariant())).ToList(), glosses);
+    }
+
+    // A variant entry without its own analysis uses its main entry's or target sense's analysis.
+    private static IEnumerable<(LexiconEntry Entry, string Msa)> AnalysesOf(LexiconEntry entry, LexiconForms forms)
+    {
+        if (entry.Msas.Count > 0) return entry.Msas.Select(msa => (entry, msa.Msa));
+        if (entry.VariantTargets is not { Count: > 0 }) return [];
+        var found = new List<(LexiconEntry Entry, string Msa)>();
+        var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { entry.Guid };
+        void Follow(LexiconEntry current)
+        {
+            if (current.VariantTargets is null) return;
+            foreach (var target in current.VariantTargets)
+            {
+                if (forms.Entry(target) is { } mainEntry)
+                {
+                    if (!visited.Add(mainEntry.Guid)) continue;
+                    if (mainEntry.Msas.Count > 0) found.AddRange(mainEntry.Msas.Select(msa => (mainEntry, msa.Msa)));
+                    else Follow(mainEntry);
+                }
+                else if (forms.SenseTarget(target) is { } senseTarget)
+                {
+                    found.Add(senseTarget);
+                }
+            }
+        }
+        Follow(entry);
+        return found.DistinctBy(item => (item.Entry.Guid.ToLowerInvariant(), item.Msa.ToLowerInvariant()));
     }
 
     private static Picked OfCandidates(string text, List<(LexiconEntry Entry, string Msa)> candidates, Dictionary<string, string?> glosses)
