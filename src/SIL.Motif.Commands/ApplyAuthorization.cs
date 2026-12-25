@@ -246,10 +246,12 @@ internal static class ApplyAuthorization
                 candidateBaselineToken, configuration.GateOnRegression, demanded, exemptionReason, dropped,
                 word => SIL.Motif.Host.Parser.LowercasePass.ForProjectIfNeeded(project.FullFwDataPath, [word]).LowercaseOf(word),
                 retargets.Value);
+            if (!decision.CorrectnessAssessmentRequired)
+                return decision;
             if (beforeIncomplete is not null)
                 return decision with { Reasons = [.. decision.Reasons,
                     "its regression check could not cover every word: " + beforeIncomplete] };
-            return !missingBefore || !decision.CorrectnessAssessmentRequired ? decision
+            return !missingBefore ? decision
                 : decision with { Reasons = [.. decision.Reasons,
                     "it has no before measurement, so a lost approved analysis could not be checked; " +
                     "run a Trial (`motif trial <id>`)"] };
