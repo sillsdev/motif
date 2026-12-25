@@ -23,6 +23,7 @@ public sealed class FeatureRuleComposerTests(
         private HashSet<Guid> _baselineNaturalClasses = [];
         private HashSet<Guid> _baselineFeatures = [];
         private HashSet<Guid> _baselineResources = [];
+        private HashSet<Guid> _baselineBoundaryMarkers = [];
 
         internal Lease Rent(FeaturedSegmentsFixture fixture)
         {
@@ -33,6 +34,7 @@ public sealed class FeatureRuleComposerTests(
                 _baselineNaturalClasses = data.NaturalClassesOS.Select(c => c.Guid).ToHashSet();
                 _baselineFeatures = scratch.Cache.LangProject.PhFeatureSystemOA.FeaturesOC.Select(f => f.Guid).ToHashSet();
                 _baselineResources = scratch.Cache.LangProject.LexDbOA.ResourcesOC.Select(r => r.Guid).ToHashSet();
+                _baselineBoundaryMarkers = data.PhonemeSetsOS.SelectMany(s => s.BoundaryMarkersOC).Select(b => b.Guid).ToHashSet();
                 _scratch = scratch;
             }
             return new Lease(this, scratch.Cache, scratch.Segments);
@@ -48,6 +50,10 @@ public sealed class FeatureRuleComposerTests(
                 data.PhonRulesOS.Clear();
                 data.FeatConstraintsOS.Clear();
                 data.EnvironmentsOS.Clear();
+                Assert.Empty(data.ContextsOS);
+                foreach (var set in data.PhonemeSetsOS)
+                    foreach (var marker in set.BoundaryMarkersOC.Where(b => !_baselineBoundaryMarkers.Contains(b.Guid)).ToArray())
+                        set.BoundaryMarkersOC.Remove(marker);
                 foreach (var nc in data.NaturalClassesOS.Where(c => !_baselineNaturalClasses.Contains(c.Guid)).ToArray())
                     data.NaturalClassesOS.Remove(nc);
                 foreach (var feature in cache.LangProject.PhFeatureSystemOA.FeaturesOC
