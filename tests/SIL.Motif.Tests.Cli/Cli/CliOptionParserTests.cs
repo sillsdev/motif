@@ -17,7 +17,11 @@ public sealed class CliOptionParserTests : IDisposable
 
     public CliOptionParserTests() => Directory.CreateDirectory(_root);
 
-    public void Dispose() => Directory.Delete(_root, true);
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { }
+    }
 
     [Theory]
     [InlineData("config show", "Usage: motif config show --project <fwdata> [--json]")]
@@ -26,6 +30,25 @@ public sealed class CliOptionParserTests : IDisposable
     [InlineData("store restore-point", "store restore-point --project <fwdata> [--json]")]
     [InlineData("store relocate", "store relocate --project <fwdata> --confirm \"Point this Motif store at this project's new path?\" [--match-by-name] [--json]")]
     [InlineData("store prune", "store prune --project <fwdata> [--forget-missing [<fwdata>]] [--apply --plan <planId>] [--json]")]
+    [InlineData("record export", "record export --project <fwdata> --out <path> (--record <guid> | --all) [--kind <kind>] [--force] [--json]")]
+    [InlineData("evidence show", "evidence show <subject> --project <fwdata> [--limit <n>] [--cursor <c>] [--json]")]
+    [InlineData("evidence list", "evidence list --project <fwdata> [--tier <tier>] [--cursor <c>] [--limit <n>] [--json]")]
+    [InlineData("evidence export", "evidence export --project <fwdata> [--out <path.json>] [--tier <tier>] [--limit <1-500>] [--json]")]
+    [InlineData("project create", "project create --into <folder> --name <ProjectName> --vernacular <bcp47> [--vernacular-name <text>] [--word-forming <characters>] [--analysis <bcp47>] [--json]")]
+    [InlineData("project word-forming", "project word-forming --project <fwdata> --add <characters> [--json]")]
+    [InlineData("project tag", "project tag --project <fwdata> [--json]")]
+    [InlineData("project tag --set", "project tag --set <new-tag> --project <fwdata> [--json]")]
+    [InlineData("project copy", "project copy --project <fwdata> --to <new-fwdata> [--with-store] [--json]")]
+    [InlineData("project export", "project export --project <fwdata> --out <file.fwbackup|folder> [--comment <text>] [--include-configuration] [--include-linked-files] [--include-supporting-files] [--include-spell-check] [--include-send-receive] [--force] [--json]")]
+    [InlineData("project initialize", "project initialize --project <fwdata> --confirm \"Initialize this project to work with Motif Proposals?\" [--json]")]
+    [InlineData("jobs wait", "jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]")]
+    [InlineData("jobs show", "jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]")]
+    [InlineData("jobs assessments", "jobs assessments <jobId> --project <fwdata> [--json]")]
+    [InlineData("jobs list", "jobs list [--all] [--limit <n>] [--cursor <c>] [--json]")]
+    [InlineData("worker stop", "worker stop [--project <fwdata>] [--json]")]
+    [InlineData("jobs cancel", "jobs cancel <jobId> --project <fwdata> [--json]")]
+    [InlineData("jobs requeue", "jobs requeue <jobId> --project <fwdata> [--json]")]
+    [InlineData("jobs move", "motif jobs move <jobId> --project <fwdata> (--before <jobId> | --to-top | --to-bottom) [--json]")]
     public void MigratedCommandsDeclareTypedSyntaxAndRenderIdenticalUsage(string commandName, string expectedUsage)
     {
         var descriptor = CommandCatalog.Find(commandName);
@@ -111,6 +134,24 @@ public sealed class CliOptionParserTests : IDisposable
         Assert.Equal(1, CliPositionalArity.MaxFor("store restore-point"));
         Assert.Equal(1, CliPositionalArity.MaxFor("store relocate"));
         Assert.Equal(1, CliPositionalArity.MaxFor("store prune"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("record export"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("evidence show"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("evidence list"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("evidence export"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("project create"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("project word-forming"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("project tag"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("project copy"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("project export"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("project initialize"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("jobs wait"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("jobs show"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("jobs assessments"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("jobs list"));
+        Assert.Equal(1, CliPositionalArity.MaxFor("worker stop"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("jobs cancel"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("jobs requeue"));
+        Assert.Equal(2, CliPositionalArity.MaxFor("jobs move"));
     }
 
     [Fact]
@@ -237,5 +278,39 @@ public sealed class CliOptionParserTests : IDisposable
 
         var storeUnknown = CliInProcess.Run(_root, null, true, "store", "backup", "--project", "p.fwdata", "--bogus", "--json");
         Assert.Contains(HostRefusalCodes.CliUnknownFlag, storeUnknown.Error, StringComparison.Ordinal);
+
+        var jobsShowLimitWithoutInvocations = CliInProcess.Run(_root, null, true, "jobs", "show", "j1", "--project", "p.fwdata", "--limit", "5");
+        Assert.Equal(1, jobsShowLimitWithoutInvocations.ExitCode);
+        Assert.Contains("--invocations [--limit <n>] [--cursor <c>]", jobsShowLimitWithoutInvocations.Error, StringComparison.Ordinal);
+
+        var jobsMoveMissingChoice = CliInProcess.Run(_root, null, true, "jobs", "move", "j1", "--project", "p.fwdata");
+        Assert.Equal(1, jobsMoveMissingChoice.ExitCode);
+        Assert.Contains("(--before <jobId> | --to-top | --to-bottom)", jobsMoveMissingChoice.Error, StringComparison.Ordinal);
+
+        var jobsMoveTwoChoices = CliInProcess.Run(_root, null, true, "jobs", "move", "j1", "--project", "p.fwdata", "--to-top", "--to-bottom");
+        Assert.Equal(1, jobsMoveTwoChoices.ExitCode);
+        Assert.Contains("(--before <jobId> | --to-top | --to-bottom)", jobsMoveTwoChoices.Error, StringComparison.Ordinal);
+
+        var workerUnknown = CliInProcess.Run(_root, null, true, "worker", "stop", "--bogus", "--json");
+        Assert.Contains(HostRefusalCodes.CliUnknownFlag, workerUnknown.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ParserHandlesOneOfNestedAndRejectsDuplicateDeclarations()
+    {
+        var moveSyntax = CommandCatalog.Find("jobs move")!.Cli!.Syntax!;
+        Assert.False(CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        Assert.False(CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata", "--to-top", "--to-bottom"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(moveSyntax, ["move", "j1", "--project", "p.fwdata", "--before", "j2"], commandWordCount: 1).Ok);
+
+        var showSyntax = CommandCatalog.Find("jobs show")!.Cli!.Syntax!;
+        Assert.True(CliOptionParser.Parse(showSyntax, ["show", "j1", "--project", "p.fwdata"], commandWordCount: 1).Ok);
+        Assert.False(CliOptionParser.Parse(showSyntax, ["show", "j1", "--project", "p.fwdata", "--limit", "5"], commandWordCount: 1).Ok);
+        Assert.True(CliOptionParser.Parse(showSyntax, ["show", "j1", "--project", "p.fwdata", "--invocations", "--limit", "5"], commandWordCount: 1).Ok);
+
+        var duplicateSyntax = new CliCommandSyntax(
+            "dup",
+            [CliCommandSyntax.Opt("project", "<fwdata>"), CliCommandSyntax.Flag("proj", aliases: ["project"])]);
+        Assert.Throws<InvalidOperationException>(() => CliOptionParser.Parse(duplicateSyntax, []));
     }
 }

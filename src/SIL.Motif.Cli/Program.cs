@@ -850,15 +850,15 @@ try
             break;
 
         case "record":
-            if (positionals is not ["export"] || !flags.TryGetValue("project", out var recordExportProject) ||
-                !flags.TryGetValue("out", out var recordExportOut) || recordExportOut is "true" or "" ||
-                flags.Keys.Any(key => key is not ("project" or "out" or "record" or "all" or "kind" or "force" or "json")) ||
-                flags.TryGetValue("all", out var recordExportAll) && recordExportAll != "true" ||
-                flags.TryGetValue("record", out var recordExportId) && recordExportId == "true" ||
-                flags.TryGetValue("kind", out var recordExportKind) && recordExportKind == "true")
+            if (positionals is not ["export"])
                 return Usage(UsageLineFor("record export"), asJson);
-            result = RenderCommand(RecordExportCommand.Run(new RecordExportRequest(recordExportProject, recordExportOut,
-                flags.GetValueOrDefault("record"), flags.GetValueOrDefault("kind"), flags.ContainsKey("all"), flags.ContainsKey("force")), actor));
+            var recordExportParsed = CliOptionParser.Parse(SyntaxFor("record export"), rest, commandWordCount: 1);
+            if (!recordExportParsed.Ok || recordExportParsed.GetValue("out") is not { Length: > 0 } recordExportOut)
+                return Usage(UsageLineFor("record export"), asJson);
+            result = RenderCommand(RecordExportCommand.Run(new RecordExportRequest(
+                recordExportParsed.GetValue("project")!, recordExportOut,
+                recordExportParsed.GetValue("record"), recordExportParsed.GetValue("kind"),
+                recordExportParsed.GetFlag("all"), recordExportParsed.GetFlag("force")), actor));
             break;
 
         case "add-set-gloss":
@@ -1483,40 +1483,48 @@ try
             break;
 
         case "evidence":
-            if (positionals.Count == 2 && positionals[0] == "show")
+            if (positionals.Count >= 1 && positionals[0] == "show")
             {
-                if (!flags.TryGetValue("project", out var evidenceShowProject))
+                var evidenceShowParsed = CliOptionParser.Parse(SyntaxFor("evidence show"), rest, commandWordCount: 1);
+                if (!evidenceShowParsed.Ok)
                     return Usage(UsageLineFor("evidence show"), asJson);
-                if (!PagingFlags.TryOptionalLimit(flags, out var evidenceShowLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                if (!PagingFlags.TryOptionalLimit(evidenceShowParsed.GetValue("limit"), out var evidenceShowLimit))
+                    return PagingUsage(PagingFlags.LimitMessage);
                 result = RenderProposal(ProposalCommands.EvidenceShow(
-                    new EvidenceShowRequest(evidenceShowProject, CliProductVersion(), positionals[1], evidenceShowLimit, flags.GetValueOrDefault("cursor"))));
+                    new EvidenceShowRequest(evidenceShowParsed.GetValue("project")!, CliProductVersion(),
+                        evidenceShowParsed.Positionals[0], evidenceShowLimit, evidenceShowParsed.GetValue("cursor"))));
                 break;
             }
-            if (positionals.Count == 1 && positionals[0] == "list")
+            if (positionals is ["list"])
             {
-                if (!flags.TryGetValue("project", out var evidenceListProject))
+                var evidenceListParsed = CliOptionParser.Parse(SyntaxFor("evidence list"), rest, commandWordCount: 1);
+                if (!evidenceListParsed.Ok)
                     return Usage(UsageLineFor("evidence list"), asJson);
                 int? evidenceLimit = null;
-                if (flags.ContainsKey("limit"))
+                if (evidenceListParsed.HasOption("limit"))
                 {
-                    if (!PagingFlags.TryLimit(flags, 0, out var evidenceLimitNumber)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryLimit(evidenceListParsed.GetValue("limit"), 0, out var evidenceLimitNumber))
+                        return PagingUsage(PagingFlags.LimitMessage);
                     evidenceLimit = evidenceLimitNumber;
                 }
                 result = RenderProposal(ProposalCommands.EvidenceList(new EvidenceListRequest(
-                    evidenceListProject, CliProductVersion(), flags.GetValueOrDefault("tier"), flags.GetValueOrDefault("cursor"),
-                    evidenceLimit)));
+                    evidenceListParsed.GetValue("project")!, CliProductVersion(), evidenceListParsed.GetValue("tier"),
+                    evidenceListParsed.GetValue("cursor"), evidenceLimit)));
                 break;
             }
-            if (positionals.Count == 1 && positionals[0] == "export")
+            if (positionals is ["export"])
             {
-                if (!flags.TryGetValue("project", out var evidenceExportProject) ||
-                    flags.TryGetValue("out", out var exportOutText) && (exportOutText == "true" || exportOutText.Length == 0))
+                var evidenceExportParsed = CliOptionParser.Parse(SyntaxFor("evidence export"), rest, commandWordCount: 1);
+                if (!evidenceExportParsed.Ok ||
+                    evidenceExportParsed.TryGetValue("out", out var exportOutText) && exportOutText.Length == 0)
                     return Usage(UsageLineFor("evidence export"), asJson);
-                if (!PagingFlags.TryLimit(flags, EvidenceExportCli.DefaultPageSize, out var exportPageSize) || exportPageSize is < 1 or > 500)
+                if (!PagingFlags.TryLimit(evidenceExportParsed.GetValue("limit"), EvidenceExportCli.DefaultPageSize, out var exportPageSize) ||
+                    exportPageSize is < 1 or > 500)
                     return PagingUsage("The limit must be a whole number from 1 to 500.");
                 alreadyRendered = true;
-                result = EvidenceExportCli.Run(evidenceExportProject, CliProductVersion(), flags.GetValueOrDefault("tier"),
-                    exportPageSize, flags.GetValueOrDefault("out"), output, asJson, actor);
+                result = EvidenceExportCli.Run(evidenceExportParsed.GetValue("project")!, CliProductVersion(),
+                    evidenceExportParsed.GetValue("tier"), exportPageSize, evidenceExportParsed.GetValue("out"),
+                    output, asJson, actor);
                 break;
             }
             return Usage(UsageLineFor("evidence show"), asJson);
@@ -3501,65 +3509,68 @@ try
         case "project":
             if (positionals is ["create"])
             {
-                if (!flags.TryGetValue("into", out var createInto) || !flags.TryGetValue("name", out var createName) ||
-                    !flags.TryGetValue("vernacular", out var createVernacular))
+                var createParsed = CliOptionParser.Parse(SyntaxFor("project create"), rest, commandWordCount: 1);
+                if (!createParsed.Ok)
                     return Usage(UsageLineFor("project create"), asJson);
-                var created = ProjectCreateCommand.Create(new ProjectCreateRequest(createInto, createName, createVernacular,
-                    flags.GetValueOrDefault("vernacular-name"), flags.GetValueOrDefault("word-forming"),
-                    flags.GetValueOrDefault("analysis")));
+                var created = ProjectCreateCommand.Create(new ProjectCreateRequest(
+                    createParsed.GetValue("into")!, createParsed.GetValue("name")!, createParsed.GetValue("vernacular")!,
+                    createParsed.GetValue("vernacular-name"), createParsed.GetValue("word-forming"),
+                    createParsed.GetValue("analysis")));
                 if (created.Succeeded) RecordKnownProject(created.Value!.FwDataPath, ResolveRoot());
                 result = RenderCommand(created);
                 break;
             }
             if (positionals is ["word-forming"])
             {
-                if (!flags.TryGetValue("project", out var wordFormingProject) ||
-                    !flags.TryGetValue("add", out var wordFormingAdd))
+                var wordFormingParsed = CliOptionParser.Parse(SyntaxFor("project word-forming"), rest, commandWordCount: 1);
+                if (!wordFormingParsed.Ok)
                     return Usage(UsageLineFor("project word-forming"), asJson);
                 result = RenderCommand(ProjectWordFormingCommand.Add(
-                    new ProjectWordFormingRequest(wordFormingProject, wordFormingAdd)));
-                break;
-            }
-            if (positionals is ["tag"] && flags.ContainsKey("set") && !HasProjectTagValue(rest))
-                return Usage(UsageLineFor("project tag --set"), asJson);
-            if (positionals is ["tag"] && flags.TryGetValue("project", out var tagProject))
-            {
-                result = RenderCommand(flags.TryGetValue("set", out var newTag)
-                    ? ProjectTagCommands.Set(new SetProjectTagRequest(tagProject, newTag))
-                    : ProjectTagCommands.Read(new ReadProjectTagRequest(tagProject)));
+                    new ProjectWordFormingRequest(wordFormingParsed.GetValue("project")!, wordFormingParsed.GetValue("add")!)));
                 break;
             }
             if (positionals is ["tag"])
-                return Usage(UsageLineFor("project tag") + " OR " + UsageLineFor("project tag --set"), asJson);
+            {
+                var tagHasSet = rest.TakeWhile(token => token != "--").Contains("--set", StringComparer.Ordinal);
+                var tagParsed = CliOptionParser.Parse(SyntaxFor(tagHasSet ? "project tag --set" : "project tag"), rest, commandWordCount: 1);
+                if (!tagParsed.Ok)
+                    return Usage(tagHasSet ? UsageLineFor("project tag --set") : UsageLineFor("project tag") + " OR " + UsageLineFor("project tag --set"), asJson);
+                result = RenderCommand(tagParsed.TryGetValue("set", out var newTag)
+                    ? ProjectTagCommands.Set(new SetProjectTagRequest(tagParsed.GetValue("project")!, newTag))
+                    : ProjectTagCommands.Read(new ReadProjectTagRequest(tagParsed.GetValue("project")!)));
+                break;
+            }
             if (positionals is ["copy"])
             {
-                if (!flags.TryGetValue("project", out var copyProject) || !flags.TryGetValue("to", out var copyTo))
+                var copyParsed = CliOptionParser.Parse(SyntaxFor("project copy"), rest, commandWordCount: 1);
+                if (!copyParsed.Ok)
                     return Usage(UsageLineFor("project copy"), asJson);
-                result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(copyProject, copyTo,
-                    flags.ContainsKey("with-store")), actor));
+                result = RenderCommand(ProjectCopyCommand.Copy(new ProjectCopyRequest(
+                    copyParsed.GetValue("project")!, copyParsed.GetValue("to")!,
+                    copyParsed.GetFlag("with-store")), actor));
                 break;
             }
             if (positionals is ["export"])
             {
-                if (!flags.TryGetValue("project", out var exportProject) || !flags.TryGetValue("out", out var exportOut) ||
-                    exportOut is "true" or "" || flags.TryGetValue("comment", out var exportComment) && exportComment == "true" ||
-                    flags.Keys.Any(key => key is not ("project" or "out" or "comment" or "include-configuration" or
-                        "include-linked-files" or "include-supporting-files" or "include-spell-check" or
-                        "include-send-receive" or "force" or "json")))
+                var exportParsed = CliOptionParser.Parse(SyntaxFor("project export"), rest, commandWordCount: 1);
+                if (!exportParsed.Ok || exportParsed.GetValue("out") is not { Length: > 0 } exportOut)
                     return Usage(UsageLineFor("project export"), asJson);
-                result = RenderCommand(ProjectExportCommand.ExportBackup(new ProjectExportRequest(exportProject, exportOut,
-                    flags.GetValueOrDefault("comment"), flags.ContainsKey("include-configuration"),
-                    flags.ContainsKey("include-linked-files"), flags.ContainsKey("include-supporting-files"),
-                    flags.ContainsKey("include-spell-check"), flags.ContainsKey("include-send-receive"), flags.ContainsKey("force")), actor));
+                result = RenderCommand(ProjectExportCommand.ExportBackup(new ProjectExportRequest(
+                    exportParsed.GetValue("project")!, exportOut,
+                    exportParsed.GetValue("comment"), exportParsed.GetFlag("include-configuration"),
+                    exportParsed.GetFlag("include-linked-files"), exportParsed.GetFlag("include-supporting-files"),
+                    exportParsed.GetFlag("include-spell-check"), exportParsed.GetFlag("include-send-receive"),
+                    exportParsed.GetFlag("force")), actor));
                 break;
             }
-            if (positionals.Count != 1 || positionals[0] != "initialize" ||
-                !flags.TryGetValue("project", out var initializationProject))
+            if (positionals is not ["initialize"])
+                return Usage(UsageLineFor("project initialize"), asJson);
+            var initParsed = CliOptionParser.Parse(SyntaxFor("project initialize"), rest, commandWordCount: 1, enforceRequired: false);
+            if (!initParsed.Ok || !initParsed.TryGetValue("project", out var initializationProject))
                 return Usage(UsageLineFor("project initialize"), asJson);
             result = RunWithConsoleCancellation(cancellationToken => RenderCommand(
                 ProjectInitializationCommand.Initialize(
-                    new ProjectInitializationRequest(
-                        initializationProject, flags.GetValueOrDefault("confirm")),
+                    new ProjectInitializationRequest(initializationProject, initParsed.GetValue("confirm")),
                     ResolveRoot(), cancellationToken: cancellationToken)));
             break;
 
@@ -3625,9 +3636,12 @@ try
             break;
 
         case "worker":
-            if (positionals is not ["stop"] || flags.Keys.Any(flag => flag is not ("project" or "json")))
+            if (positionals is not ["stop"])
                 return Usage(UsageLineFor("worker stop"), asJson);
-            result = RenderCommand(WorkerStopCommand.Run(new WorkerStopRequest(flags.GetValueOrDefault("project"))));
+            var workerParsed = CliOptionParser.Parse(SyntaxFor("worker stop"), rest, commandWordCount: 1);
+            if (!workerParsed.Ok)
+                return Usage(UsageLineFor("worker stop"), asJson);
+            result = RenderCommand(WorkerStopCommand.Run(new WorkerStopRequest(workerParsed.GetValue("project"))));
             break;
 
         case "store":
@@ -3823,14 +3837,16 @@ try
             switch (positionals[0])
             {
                 case "wait":
-                    const string jobsWaitUsage = "Usage: motif jobs wait <jobId> --project <fwdata> [--wait-terminal] [--wait-timeout-ms <ms>] [--json]";
-                    if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsWaitProject))
+                    var jobsWaitUsage = "Usage: motif " + UsageLineFor("jobs wait");
+                    var jobsWaitParsed = CliOptionParser.Parse(SyntaxFor("jobs wait"), rest, commandWordCount: 1);
+                    if (!jobsWaitParsed.Ok)
                         return Usage(jobsWaitUsage, asJson);
-                    if (ParseWaitTimeout(flags, jobsWaitUsage, asJson, out var jobsWaitTimeout) is { } jobsWaitError)
+                    if (ParseWaitTimeoutValue(jobsWaitParsed.GetValue("wait-timeout-ms"), jobsWaitUsage, asJson, out var jobsWaitTimeout) is { } jobsWaitError)
                         return jobsWaitError;
+                    var jobsWaitProject = jobsWaitParsed.GetValue("project")!;
                     var jobWaitWarnings = RunnerWarnings.Once(Warn);
                     var waitedJob = WaitWithConsoleCancellation(waitForTerminal, token => JobCommands.Wait(
-                        new JobsWaitRequest(jobsWaitProject, positionals[1], CliProductVersion(), jobsWaitTimeout, waitForTerminal),
+                        new JobsWaitRequest(jobsWaitProject, jobsWaitParsed.Positionals[0], CliProductVersion(), jobsWaitTimeout, waitForTerminal),
                         token, waitForTerminal ? () => startRunner(jobsWaitProject, jobWaitWarnings) : null));
                     result = RenderCommand(waitedJob);
                     // The status stays on stdout; only the exit code says how the job ended.
@@ -3839,16 +3855,16 @@ try
                     break;
 
                 case "show":
-                    const string jobsShowUsage = "Usage: motif jobs show <jobId> --project <fwdata> [--invocations [--limit <n>] [--cursor <c>]] [--json]";
-                    if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsShowProject))
+                    var jobsShowUsage = "Usage: motif " + UsageLineFor("jobs show");
+                    var jobsShowParsed = CliOptionParser.Parse(SyntaxFor("jobs show"), rest, commandWordCount: 1);
+                    if (!jobsShowParsed.Ok)
                         return Usage(jobsShowUsage, asJson);
-                    var showInvocations = flags.ContainsKey("invocations");
-                    if ((flags.ContainsKey("limit") || flags.ContainsKey("cursor")) && !showInvocations)
-                        return Usage(jobsShowUsage, asJson);
-                    if (!PagingFlags.TryOptionalLimit(flags, out var jobsShowLimit)) return PagingUsage(PagingFlags.LimitMessage);
+                    if (!PagingFlags.TryOptionalLimit(jobsShowParsed.GetValue("limit"), out var jobsShowLimit))
+                        return PagingUsage(PagingFlags.LimitMessage);
+                    var jobsShowProject = jobsShowParsed.GetValue("project")!;
                     var shownJob = JobCommands.Show(
-                        new ShowJobRequest(jobsShowProject, positionals[1], CliProductVersion(),
-                            showInvocations, jobsShowLimit, flags.GetValueOrDefault("cursor")));
+                        new ShowJobRequest(jobsShowProject, jobsShowParsed.Positionals[0], CliProductVersion(),
+                            jobsShowParsed.GetFlag("invocations"), jobsShowLimit, jobsShowParsed.GetValue("cursor")));
                     result = RenderCommand(shownJob);
                     // A job nobody is running would otherwise stay put until some other command queued work.
                     if (shownJob.Value is { } job && (job.ClaimLost || job.Status == SIL.Motif.Contract.Jobs.JobStatus.Queued))
@@ -3856,47 +3872,51 @@ try
                     break;
 
                 case "assessments":
-                    if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsAssessmentsProject))
-                        return Usage("Usage: motif jobs assessments <jobId> --project <fwdata> [--json]", asJson);
+                    var jobsAssessmentsParsed = CliOptionParser.Parse(SyntaxFor("jobs assessments"), rest, commandWordCount: 1);
+                    if (!jobsAssessmentsParsed.Ok)
+                        return Usage("Usage: motif " + UsageLineFor("jobs assessments"), asJson);
                     result = RenderCommand(JobCommands.Assessments(
-                        new JobAssessmentsRequest(jobsAssessmentsProject, positionals[1], CliProductVersion())));
+                        new JobAssessmentsRequest(jobsAssessmentsParsed.GetValue("project")!, jobsAssessmentsParsed.Positionals[0], CliProductVersion())));
                     break;
 
                 case "list":
-                    if (positionals.Count != 1)
-                        return Usage("Usage: motif jobs list [--all] [--limit <n>] [--cursor <c>] [--json]", asJson);
-                    if (!PagingFlags.TryOptionalLimit(flags, out var jobsListLimit)) return PagingUsage(PagingFlags.LimitMessage);
-                    result = RenderCommand(JobCommands.ListAll(new ListActiveJobsRequest(CliProductVersion(), jobsListLimit, flags.GetValueOrDefault("cursor"))));
+                    var jobsListParsed = CliOptionParser.Parse(SyntaxFor("jobs list"), rest, commandWordCount: 1);
+                    if (!jobsListParsed.Ok)
+                        return Usage("Usage: motif " + UsageLineFor("jobs list"), asJson);
+                    if (!PagingFlags.TryOptionalLimit(jobsListParsed.GetValue("limit"), out var jobsListLimit))
+                        return PagingUsage(PagingFlags.LimitMessage);
+                    result = RenderCommand(JobCommands.ListAll(
+                        new ListActiveJobsRequest(CliProductVersion(), jobsListLimit, jobsListParsed.GetValue("cursor"))));
                     break;
 
                 case "cancel":
-                    if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsCancelProject))
-                        return Usage("Usage: motif jobs cancel <jobId> --project <fwdata> [--json]", asJson);
+                    var jobsCancelParsed = CliOptionParser.Parse(SyntaxFor("jobs cancel"), rest, commandWordCount: 1);
+                    if (!jobsCancelParsed.Ok)
+                        return Usage("Usage: motif " + UsageLineFor("jobs cancel"), asJson);
                     result = RenderCommand(JobCommands.Cancel(
-                        new CancelJobRequest(jobsCancelProject, positionals[1], CliProductVersion())));
+                        new CancelJobRequest(jobsCancelParsed.GetValue("project")!, jobsCancelParsed.Positionals[0], CliProductVersion())));
                     break;
 
                 case "requeue":
-                    if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsRequeueProject))
-                        return Usage("Usage: motif jobs requeue <jobId> --project <fwdata> [--json]", asJson);
+                    var jobsRequeueParsed = CliOptionParser.Parse(SyntaxFor("jobs requeue"), rest, commandWordCount: 1);
+                    if (!jobsRequeueParsed.Ok)
+                        return Usage("Usage: motif " + UsageLineFor("jobs requeue"), asJson);
+                    var jobsRequeueProject = jobsRequeueParsed.GetValue("project")!;
                     result = RenderCommand(JobCommands.Requeue(
-                        new RequeueJobRequest(jobsRequeueProject, positionals[1], CliProductVersion())));
+                        new RequeueJobRequest(jobsRequeueProject, jobsRequeueParsed.Positionals[0], CliProductVersion())));
                     if (result.ExitCode == 0) startRunner(jobsRequeueProject, Warn);
                     break;
 
                 case "move":
-                    if (positionals.Count != 2 || !flags.TryGetValue("project", out var jobsMoveProject))
+                    var jobsMoveParsed = CliOptionParser.Parse(SyntaxFor("jobs move"), rest, commandWordCount: 1);
+                    if (!jobsMoveParsed.Ok)
                         return Usage(JobsMoveUsage(), asJson);
-                    var hasBefore = flags.TryGetValue("before", out var jobsMoveBefore);
-                    var hasToTop = flags.ContainsKey("to-top");
-                    var hasToBottom = flags.ContainsKey("to-bottom");
-                    if ((hasBefore ? 1 : 0) + (hasToTop ? 1 : 0) + (hasToBottom ? 1 : 0) != 1)
-                        return Usage(JobsMoveUsage(), asJson);
-                    var jobsMoveTarget = hasBefore ? JobMoveTarget.Before(jobsMoveBefore!)
-                        : hasToTop ? JobMoveTarget.ToTop()
+                    var jobsMoveTarget = jobsMoveParsed.TryGetValue("before", out var jobsMoveBefore)
+                        ? JobMoveTarget.Before(jobsMoveBefore)
+                        : jobsMoveParsed.GetFlag("to-top") ? JobMoveTarget.ToTop()
                         : JobMoveTarget.ToBottom();
                     result = RenderCommand(JobCommands.Move(new MoveJobRequest(
-                        jobsMoveProject, positionals[1], CliProductVersion(), jobsMoveTarget)));
+                        jobsMoveParsed.GetValue("project")!, jobsMoveParsed.Positionals[0], CliProductVersion(), jobsMoveTarget)));
                     break;
 
                 default:
@@ -4040,10 +4060,13 @@ int RefuseActivityDuringUpdate()
     return 3;
 }
 
-int? ParseWaitTimeout(Dictionary<string, string> flags, string usageLine, bool asJson, out TimeSpan timeout)
+int? ParseWaitTimeout(Dictionary<string, string> flags, string usageLine, bool asJson, out TimeSpan timeout) =>
+    ParseWaitTimeoutValue(flags.GetValueOrDefault("wait-timeout-ms"), usageLine, asJson, out timeout);
+
+int? ParseWaitTimeoutValue(string? raw, string usageLine, bool asJson, out TimeSpan timeout)
 {
     timeout = Contention.Budgets.JobWaitDefaultTimeout;
-    if (!flags.TryGetValue("wait-timeout-ms", out var raw)) return null;
+    if (raw is null) return null;
     if (!int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds))
         return Usage(usageLine, asJson);
     timeout = TimeSpan.FromMilliseconds(milliseconds);
@@ -4317,20 +4340,6 @@ static CommandOutcome<IReadOnlyList<string>> CheckWords(IReadOnlyDictionary<stri
 }
 
 
-
-static bool HasProjectTagValue(string[] tokens)
-{
-    var forwardingBoundary = Array.IndexOf(tokens, "--");
-    var parsedLength = forwardingBoundary < 0 ? tokens.Length : forwardingBoundary;
-    for (var index = parsedLength - 1; index >= 0; index--)
-    {
-        if (tokens[index] != "--set") continue;
-        if (index + 1 >= parsedLength) return false;
-        var value = tokens[index + 1];
-        return !value.StartsWith("--", StringComparison.Ordinal) || CanonicalId.TryParse(value, out _);
-    }
-    return false;
-}
 
 // The version this CLI negotiates with; the worker decides compatibility from the protocol range, not this.
 static string CliProductVersion() => MotifProductVersion.CurrentText;
