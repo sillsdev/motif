@@ -16,7 +16,8 @@ public static class EditAllomorphConditionComposer
     private const string Rationale = "Authored by the EditAllomorphCondition composer.";
 
     /// <summary>Requires an exact current condition list and changes only the selected allomorph's references.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAllomorphConditionIntent intent)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAllomorphConditionIntent intent,
+        bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
@@ -26,16 +27,16 @@ public static class EditAllomorphConditionComposer
         var target = ReferenceFieldLowering.Resolve<ICmObject>(cache, intent.Target, ConstructName);
         return intent.Field switch
         {
-            AllomorphConditionField.PhoneEnv => BuildPhoneEnv(cache, intent, target),
+            AllomorphConditionField.PhoneEnv => BuildPhoneEnv(cache, intent, target, checkExpected),
             AllomorphConditionField.Position when target is IMoAffixAllomorph affix =>
-                BuildPosition(cache, intent, affix),
+                BuildPosition(cache, intent, affix, checkExpected),
             AllomorphConditionField.Position => throw WrongTarget(intent, "an affix allomorph"),
             _ => throw new InvalidOperationException($"'{ConstructName}': unsupported condition field."),
         };
     }
 
     private static IReadOnlyList<OperationEnvelope> BuildPhoneEnv(LcmCache cache,
-        EditAllomorphConditionIntent intent, ICmObject target)
+        EditAllomorphConditionIntent intent, ICmObject target, bool checkExpected)
     {
         var (current, addKind, removeKind) = target switch
         {
@@ -49,7 +50,7 @@ public static class EditAllomorphConditionComposer
         };
         var expected = Set(intent.ExpectedEnvironments, "expectedEnvironments");
         var desired = Set(intent.Environments, "environments");
-        RequireExpected(intent.Target, expected, current);
+        if (checkExpected) RequireExpected(intent.Target, expected, current);
         ValidateEnvironments(cache, desired);
 
         var existing = current.ToHashSet();
@@ -61,12 +62,12 @@ public static class EditAllomorphConditionComposer
     }
 
     private static IReadOnlyList<OperationEnvelope> BuildPosition(LcmCache cache,
-        EditAllomorphConditionIntent intent, IMoAffixAllomorph affix)
+        EditAllomorphConditionIntent intent, IMoAffixAllomorph affix, bool checkExpected)
     {
         var current = affix.PositionRS.Select(item => CanonicalId.FromGuid(item.Guid)).ToArray();
         var expected = Unique(intent.ExpectedEnvironments, "expectedEnvironments");
         var desired = Unique(intent.Environments, "environments");
-        RequireExpected(intent.Target, expected, current);
+        if (checkExpected) RequireExpected(intent.Target, expected, current);
         ValidateEnvironments(cache, desired);
 
         return OrderedSequenceDiff.Create(current, desired).Select(edit =>

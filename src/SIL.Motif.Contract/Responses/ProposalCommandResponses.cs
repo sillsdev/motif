@@ -89,6 +89,10 @@ public sealed record ComposedOperationsResponse(
     /// <summary>The operations this composer added, when <see cref="Operations"/> lists only the first few; null when it lists all.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public int? OperationTotal { get; init; }
+
+    /// <summary>Previous Draft operations this compose call dropped and replaced; null when it replaced none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OperationSummary>? ReplacedOperations { get; init; }
 }
 
 /// <summary>The operations one intent of a batch resolved to, by its position in the batch.</summary>

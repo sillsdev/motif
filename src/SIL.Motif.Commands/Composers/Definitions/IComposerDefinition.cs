@@ -44,6 +44,14 @@ internal interface IComposerDefinition
         LcmCache cache, JsonElement authored, CanonicalId proposalId, Func<CanonicalId> mintId);
 
     /// <summary>
+    /// Lowers a replacement edit against the retained state after <see cref="Compose"/> verified expectations
+    /// against the full Draft.
+    /// </summary>
+    IReadOnlyList<OperationEnvelope> ComposeReplacing(
+        LcmCache cache, JsonElement authored, CanonicalId proposalId, Func<CanonicalId> mintId) =>
+        Compose(cache, authored, proposalId, mintId);
+
+    /// <summary>
     /// Checks the additions against the operations already staged: the Draft's own, then those added earlier in
     /// the same batch. Throws to refuse.
     /// </summary>

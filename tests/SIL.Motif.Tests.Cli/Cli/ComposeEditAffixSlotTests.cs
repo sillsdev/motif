@@ -71,17 +71,18 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
     {
         Assert.True(ProposalCommands.New(new NewDraftRequest(_projectPath, ProductVersion, "slot-edit", null), TestActors.Person).Succeeded);
 
-        var first = await RunComposeAsync(optional: true);
+        var first = await RunComposeAsync(expectedOptional: false, optional: true);
         Assert.True(first.ExitCode == 0, first.Error + Environment.NewLine + first.Output);
         Assert.Contains("Draft now has 1 operation(s).", first.Output, StringComparison.Ordinal);
         foreach (var id in _relatedIds)
             Assert.Contains(id.Value, first.Output, StringComparison.Ordinal);
 
-        var reset = await RunComposeAsync(optional: false);
+        var reset = await RunComposeAsync(expectedOptional: true, optional: false);
         Assert.True(reset.ExitCode == 0, reset.Error + Environment.NewLine + reset.Output);
+        Assert.Contains("Replaced 1 previous Draft operation(s):", reset.Output, StringComparison.Ordinal);
         Assert.Contains("Draft now has 0 operation(s).", reset.Output, StringComparison.Ordinal);
 
-        var replacement = await RunComposeAsync(optional: true);
+        var replacement = await RunComposeAsync(expectedOptional: false, optional: true);
         Assert.True(replacement.ExitCode == 0, replacement.Error + Environment.NewLine + replacement.Output);
         Assert.Contains("1 operation(s) added.", replacement.Output, StringComparison.Ordinal);
         Assert.Contains("Draft now has 1 operation(s).", replacement.Output, StringComparison.Ordinal);
@@ -91,12 +92,12 @@ public sealed class ComposeEditAffixSlotTests : IDisposable
         Assert.False(slot.Optional);
     }
 
-    private Task<(int ExitCode, string Output, string Error)> RunComposeAsync(bool optional)
+    private Task<(int ExitCode, string Output, string Error)> RunComposeAsync(bool expectedOptional, bool optional)
     {
         var intent = System.Text.Json.JsonSerializer.Serialize(new
         {
             target = _slotId.Value,
-            expectedOptional = false,
+            expectedOptional,
             optional,
         });
         var start = CliProcess.CreateStartInfo(_workerRoot, null,

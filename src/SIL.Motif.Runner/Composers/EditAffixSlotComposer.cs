@@ -19,15 +19,16 @@ public static class EditAffixSlotComposer
     private const string Rationale = "Authored by the EditAffixSlot composer.";
 
     /// <summary>Resolves the slot and its expected value without changing the project.</summary>
-    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAffixSlotIntent intent)
+    public static IReadOnlyList<OperationEnvelope> Build(LcmCache cache, EditAffixSlotIntent intent,
+        bool checkExpected = true)
     {
         ArgumentNullException.ThrowIfNull(cache);
         ArgumentNullException.ThrowIfNull(intent);
         var slot = ReferenceFieldLowering.Resolve<IMoInflAffixSlot>(cache, intent.Target, ConstructName);
         var operations = new List<OperationEnvelope>();
-        if (intent.Rename is { } rename) operations.AddRange(BuildRename(cache, slot, intent.Target, rename));
+        if (intent.Rename is { } rename) operations.AddRange(BuildRename(cache, slot, intent.Target, rename, checkExpected));
         if (intent.Optional is not { } optional) return operations;
-        if (slot.Optional != intent.ExpectedOptional)
+        if (checkExpected && slot.Optional != intent.ExpectedOptional)
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{intent.Target.Value}' has Optional={slot.Optional}; " +
                 $"the intent expected Optional={intent.ExpectedOptional}.");
@@ -39,7 +40,7 @@ public static class EditAffixSlotComposer
     }
 
     private static IEnumerable<OperationEnvelope> BuildRename(LcmCache cache, IMoInflAffixSlot slot,
-        CanonicalId target, EditAffixSlotRename rename)
+        CanonicalId target, EditAffixSlotRename rename, bool checkExpected)
     {
         var ws = cache.WritingSystemFactory.GetWsFromStr(rename.WritingSystem);
         if (string.IsNullOrWhiteSpace(rename.WritingSystem) || ws == 0)
@@ -47,7 +48,7 @@ public static class EditAffixSlotComposer
                 $"'{ConstructName}': writing system tag '{rename.WritingSystem}' is not known to this project.");
         SoundSystemAuthoring.RequireName(rename.Name);
         var current = slot.Name.get_String(ws)?.Text ?? string.Empty;
-        if (!string.Equals(current.Normalize(NormalizationForm.FormC), rename.ExpectedName.Normalize(NormalizationForm.FormC), StringComparison.Ordinal))
+        if (checkExpected && !string.Equals(current.Normalize(NormalizationForm.FormC), rename.ExpectedName.Normalize(NormalizationForm.FormC), StringComparison.Ordinal))
             throw new InvalidOperationException(
                 $"'{ConstructName}': target '{target.Value}' is named '{current}' in '{rename.WritingSystem}'; " +
                 $"the intent expected '{rename.ExpectedName}'.");

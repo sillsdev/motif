@@ -966,6 +966,252 @@ public sealed class SoundSystemDraftTests(PristineProjectFixture pristine)
         Assert.NotEmpty(ProposalDryRunner.Run(scratch, proposal).ExpectedEffects);
     }
 
+    [Fact]
+    public void EditAffixTemplateTwiceInOneDraftChecksDraftStateAndReportsReplacedOperations()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var categoryId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "edit-affix-template-twice";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Edit a template twice"), TestActors.Person).Succeeded);
+        string Slot(string name)
+        {
+            var result = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
+                JsonSerializer.Serialize(new { category = categoryId, name, ws = "en", optional = false })), TestActors.Person);
+            Assert.True(result.Succeeded, result.Refusal?.Message);
+            return result.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal))
+                .EntityId!;
+        }
+        var first = Slot("PRE");
+        var second = Slot("POST");
+        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                category = categoryId, name = "indicative", ws = "en", prefixSlots = Array.Empty<string>(),
+                suffixSlots = new[] { first }, final = false,
+            })), TestActors.Person);
+        Assert.True(template.Succeeded, template.Refusal?.Message);
+        var templateId = template.Value!.Operations
+            .Single(op => op.Kind.EndsWith("/createAffixTemplates", StringComparison.Ordinal)).EntityId!;
+        var initialSlotAdd = template.Value!.Operations
+            .Single(op => op.Kind == MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots);
+
+        var wrongExpected = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
+                expectedSuffixSlots = Array.Empty<string>(), suffixSlots = new[] { second },
+            })), TestActors.Person);
+        Assert.False(wrongExpected.Succeeded);
+        Assert.Contains("suffix slots differ from the expected order", wrongExpected.Refusal!.Message);
+
+        var validEdit = ProposalCommands.ComposeEditAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target = templateId, expectedPrefixSlots = Array.Empty<string>(), prefixSlots = Array.Empty<string>(),
+                expectedSuffixSlots = new[] { first }, suffixSlots = new[] { first, second },
+            })), TestActors.Person);
+        Assert.True(validEdit.Succeeded, validEdit.Refusal?.Message);
+        var replaced = Assert.Single(validEdit.Value!.ReplacedOperations!);
+        Assert.Equal(initialSlotAdd.OperationId, replaced.OperationId);
+        Assert.Equal(MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots, replaced.Kind);
+
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Template twice replay");
+        ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft));
+        var stored = scratch.PeekCache().ServiceLocator.GetInstance<IMoInflAffixTemplateRepository>()
+            .GetObject(CanonicalId.Parse(templateId).ToGuid());
+        Assert.Equal(new[] { first, second },
+            stored.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
+    }
+
+    [Fact]
+    public void EditAllomorphConditionTwiceInOneDraftChecksDraftStateAndReportsReplacedOperations()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var entry = cache.ServiceLocator.GetInstance<ILexEntryRepository>().GetObject(pristine.Seed.FirstEntryId);
+        var target = CanonicalId.FromGuid(entry.LexemeFormOA!.Guid).Value;
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "edit-condition-twice";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Edit a condition twice"), TestActors.Person).Succeeded);
+        var phoneme = ProposalCommands.ComposeAuthorPhoneme(new(path, version, draft,
+            JsonSerializer.Serialize(new { name = "u\u0301", representations = new[] { "ú" } })), TestActors.Person);
+        Assert.True(phoneme.Succeeded, phoneme.Refusal?.Message);
+        var phonemeId = phoneme.Value!.Operations.Single(op => op.Kind.EndsWith("/createPhonemes", StringComparison.Ordinal)).EntityId!;
+        string Env(string name, bool left)
+        {
+            var env = ProposalCommands.ComposeAuthorEnvironment(new(path, version, draft,
+                JsonSerializer.Serialize(new
+                {
+                    name,
+                    left = left ? new[] { new { phoneme = phonemeId } } : Array.Empty<object>(),
+                    right = left ? Array.Empty<object>() : new[] { new { phoneme = phonemeId } },
+                })), TestActors.Person);
+            Assert.True(env.Succeeded, env.Refusal?.Message);
+            return env.Value!.Operations.Single(op => op.Kind.EndsWith("/createEnvironments", StringComparison.Ordinal)).EntityId!;
+        }
+        var envA = Env("after u", left: true);
+        var envB = Env("before u", left: false);
+
+        var firstEdit = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target, field = "phoneEnv", expectedEnvironments = Array.Empty<string>(), environments = new[] { envA },
+            })), TestActors.Person);
+        Assert.True(firstEdit.Succeeded, firstEdit.Refusal?.Message);
+        Assert.Null(firstEdit.Value!.ReplacedOperations);
+        var firstAdd = Assert.Single(firstEdit.Value!.Operations,
+            op => op.Kind == MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv);
+
+        var wrongExpected = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target, field = "phoneEnv", expectedEnvironments = Array.Empty<string>(), environments = new[] { envB },
+            })), TestActors.Person);
+        Assert.False(wrongExpected.Succeeded);
+        Assert.Contains("condition references differ from the expected list", wrongExpected.Refusal!.Message);
+
+        var secondEdit = ProposalCommands.ComposeEditAllomorphCondition(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                target, field = "phoneEnv", expectedEnvironments = new[] { envA }, environments = new[] { envB },
+            })), TestActors.Person);
+        Assert.True(secondEdit.Succeeded, secondEdit.Refusal?.Message);
+        var replaced = Assert.Single(secondEdit.Value!.ReplacedOperations!);
+        Assert.Equal(firstAdd.OperationId, replaced.OperationId);
+        Assert.Equal(MoStemAllomorphPhoneEnvOperationKinds.AddRefPhoneEnv, replaced.Kind);
+
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Condition twice replay");
+        ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft));
+        var form = scratch.PeekCache().ServiceLocator.GetInstance<IMoStemAllomorphRepository>()
+            .GetObject(CanonicalId.Parse(target).ToGuid());
+        Assert.Equal(new[] { envB }, form.PhoneEnvRC.Select(env => CanonicalId.FromGuid(env.Guid).Value));
+    }
+
+    [Fact]
+    public void EditNaturalClassByNameTwiceInOneDraftReportsReplacedOperations()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var p1Ops = AuthorPhonemeComposer.Build(cache, new("p", ["p"]));
+        ExecuteAuthored(cache, p1Ops);
+        var id1 = p1Ops.Single(op => op.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value;
+        var p2Ops = AuthorPhonemeComposer.Build(cache, new("t", ["t"]));
+        ExecuteAuthored(cache, p2Ops);
+        var id2 = p2Ops.Single(op => op.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value;
+        var p3Ops = AuthorPhonemeComposer.Build(cache, new("k", ["k"]));
+        ExecuteAuthored(cache, p3Ops);
+        var id3 = p3Ops.Single(op => op.Kind == PhPhonemeSetPhonemesOperationKinds.Create).EntityId!.Value;
+        var classOps = AuthorNaturalClassComposer.Build(cache, new("stops", "ST", [id1, id2]));
+        ExecuteAuthored(cache, classOps);
+        var classId = classOps.Single(op => op.Kind == PhPhonDataNaturalClassesOperationKinds.Create).EntityId!.Value.ToGuid();
+        new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().Save(cache);
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "edit-nc-by-name-twice";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Edit natural class by name twice"), TestActors.Person).Succeeded);
+
+        var firstEdit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
+            JsonSerializer.Serialize(new { target = "stops", expectedMembers = new[] { id1.Value, id2.Value }, members = new[] { id1.Value } })),
+            TestActors.Person);
+        Assert.True(firstEdit.Succeeded, firstEdit.Refusal?.Message);
+        var firstRemove = Assert.Single(firstEdit.Value!.Operations,
+            op => op.Kind == PhNCSegmentsSegmentsOperationKinds.RemoveRefSegments);
+
+        // Matches NaturalClassComposersResolveClassAndEnvironmentNames: named edits check retained state.
+        var secondEdit = ProposalCommands.ComposeEditNaturalClass(new(path, version, draft,
+            JsonSerializer.Serialize(new { target = "ST", expectedMembers = new[] { id1.Value, id2.Value }, members = new[] { id1.Value, id3.Value } })),
+            TestActors.Person);
+        Assert.True(secondEdit.Succeeded, secondEdit.Refusal?.Message);
+        Assert.Contains(secondEdit.Value!.ReplacedOperations!, op => op.OperationId == firstRemove.OperationId);
+
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Natural class twice replay");
+        ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft));
+        var stored = scratch.PeekCache().ServiceLocator.GetInstance<IPhNCSegmentsRepository>().GetObject(classId);
+        Assert.Equal(new[] { id1.Value, id3.Value }.Order(),
+            stored.SegmentsRC.Select(s => CanonicalId.FromGuid(s.Guid).Value).Order());
+    }
+
+    [Fact]
+    public void BatchEditAffixTemplateWithLabelReferenceChecksDraftStateAndReportsReplacedOperations()
+    {
+        using var cache = pristine.NewScratch();
+        var path = cache.ProjectId.Path;
+        var categoryId = CanonicalId.FromGuid(pristine.Seed.PartOfSpeechId).Value;
+        cache.Dispose();
+
+        const string version = "0.1.0";
+        const string draft = "batch-edit-template-label";
+        Assert.True(ProposalCommands.New(new(path, version, draft, "Batch edit with label"), TestActors.Person).Succeeded);
+        var slot1 = ProposalCommands.ComposeAuthorAffixSlot(new(path, version, draft,
+            JsonSerializer.Serialize(new { category = categoryId, name = "S1", ws = "en", optional = false })),
+            TestActors.Person);
+        Assert.True(slot1.Succeeded, slot1.Refusal?.Message);
+        var slot1Id = slot1.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal)).EntityId!;
+        var template = ProposalCommands.ComposeAuthorAffixTemplate(new(path, version, draft,
+            JsonSerializer.Serialize(new
+            {
+                category = categoryId, name = "tmpl", ws = "en", prefixSlots = Array.Empty<string>(),
+                suffixSlots = new[] { slot1Id }, final = false,
+            })), TestActors.Person);
+        Assert.True(template.Succeeded, template.Refusal?.Message);
+        var templateId = template.Value!.Operations.Single(op => op.Kind.EndsWith("/createAffixTemplates", StringComparison.Ordinal)).EntityId!;
+        var initialAdd = template.Value!.Operations.Single(op => op.Kind == MoInflAffixTemplateSuffixSlotsOperationKinds.AddRefSuffixSlots);
+
+        string BatchWithExpected(string[] expectedSuffix) => JsonSerializer.Serialize(new
+        {
+            intents = new object[]
+            {
+                new
+                {
+                    verb = "compose-author-affix-slot",
+                    @as = "s2",
+                    intent = new { category = categoryId, name = "S2", ws = "en", optional = false },
+                },
+                new
+                {
+                    verb = "compose-edit-affix-template",
+                    intent = new
+                    {
+                        target = templateId,
+                        expectedPrefixSlots = Array.Empty<string>(),
+                        prefixSlots = Array.Empty<string>(),
+                        expectedSuffixSlots = expectedSuffix,
+                        suffixSlots = new[] { slot1Id, "@s2" },
+                    },
+                },
+            },
+        });
+        var wrongBatched = ProposalCommands.ComposeBatch(
+            new(path, version, draft, BatchWithExpected([])), TestActors.Person);
+        Assert.False(wrongBatched.Succeeded);
+        Assert.Contains("suffix slots differ from the expected order", wrongBatched.Refusal!.Message);
+
+        var batched = ProposalCommands.ComposeBatch(
+            new(path, version, draft, BatchWithExpected([slot1Id])), TestActors.Person);
+        Assert.True(batched.Succeeded, batched.Refusal?.Message);
+        var slot2Id = batched.Value!.Intents[0].Operations
+            .Single(op => op.Kind.EndsWith("/createAffixSlots", StringComparison.Ordinal)).EntityId!;
+
+        using var scratch = DryRunScratch.Adopt(
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(path), "Batch label replay");
+        ProposalDryRunner.Run(scratch, ReadDraftProposal(path, draft));
+        var stored = scratch.PeekCache().ServiceLocator.GetInstance<IMoInflAffixTemplateRepository>()
+            .GetObject(CanonicalId.Parse(templateId).ToGuid());
+        Assert.Equal(new[] { slot1Id, slot2Id },
+            stored.SuffixSlotsRS.Select(slot => CanonicalId.FromGuid(slot.Guid).Value));
+        Assert.NotNull(initialAdd);
+    }
+
     private static Proposal ReadDraftProposal(string path, string draft)
     {
         var loaded = ProjectStoreCommand.Run(path, "0.1.0", (database, _) =>
