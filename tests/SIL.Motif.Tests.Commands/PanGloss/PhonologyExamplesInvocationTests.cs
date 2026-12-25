@@ -12,49 +12,120 @@ using Xunit;
 
 namespace SIL.Motif.Tests.PanGloss;
 
-public sealed class PhonologyExamplesInvocationTests : IDisposable
+public sealed class PhonologyExamplesInvocationTests : IClassFixture<PhonologyExamplesInvocationTests.SharedFixture>, IDisposable
 {
-    private readonly string _root = MachineScope.UniqueScratch("motif-phonology-");
-    private readonly string _executable;
-    private readonly string _grammar;
+    /// <summary>One copied fake parser, cached surface probe, and immutable grammar shared across tests.</summary>
+    public sealed class SharedFixture : IDisposable
+    {
+        public string Root { get; } = MachineScope.UniqueScratch("motif-phonology-shared-");
+        public string Executable { get; }
+        public string Grammar { get; }
+        public PanGlossInvoker Invoker { get; }
+
+        public SharedFixture()
+        {
+            Directory.CreateDirectory(Root);
+            Executable = CreatePhonologyFake(Path.Combine(Root, "parser café 空"));
+            Grammar = CreateGrammar(Path.Combine(Root, "source café 空"));
+            Invoker = new PanGlossInvoker(Executable);
+        }
+
+        public void ClearBehaviour()
+        {
+            var path = Path.Combine(Path.GetDirectoryName(Executable)!, "_phonology-behaviour.json");
+            if (File.Exists(path)) File.Delete(path);
+        }
+
+        public void Dispose()
+        {
+            Invoker.Dispose();
+            TryDelete(Root);
+        }
+    }
+
+    private readonly SharedFixture _shared;
+    private string? _testRoot;
     private static readonly PhonologyLimits Limits = new(1001, 5000);
     private static readonly PhonologyGenerationContext Context = new PhonologyGenerationContext.FwdataEntry(
         "11111111-1111-1111-1111-111111111111", "22222222-2222-2222-2222-222222222222", PhonologyMsaClass.MoStemMsa);
 
-    public PhonologyExamplesInvocationTests()
+    public PhonologyExamplesInvocationTests(SharedFixture shared)
     {
-        Directory.CreateDirectory(_root);
-        _executable = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "parser café 空"));
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(_executable)!, "_fake-pangloss-phonology-v1"), string.Empty);
-        var source = Path.Combine(_root, "source café 空");
-        Directory.CreateDirectory(source);
-        _grammar = Path.Combine(source, "grammar café 空.fwdata");
-        File.WriteAllText(_grammar, "{\"surfaces\":{\"m+baya\":\"mbaya\",\"café\":\"café\"}}");
-        Directory.CreateDirectory(Path.Combine(source, "WritingSystemStore"));
-        File.WriteAllText(Path.Combine(source, "WritingSystemStore", "swh.ldml"), "<ldml/>");
+        _shared = shared;
+        _shared.ClearBehaviour();
     }
 
     public void Dispose()
     {
-        try { Directory.Delete(_root, true); }
+        _shared.ClearBehaviour();
+        if (_testRoot is not null) TryDelete(_testRoot);
+    }
+
+    private string TestRoot
+    {
+        get
+        {
+            if (_testRoot is null)
+            {
+                _testRoot = MachineScope.UniqueScratch("motif-phonology-");
+                Directory.CreateDirectory(_testRoot);
+            }
+            return _testRoot;
+        }
+    }
+
+    private static string CreatePhonologyFake(string directory)
+    {
+        var executable = FakeParser.CopyRecordingInvocations(directory);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(executable)!, "_fake-pangloss-phonology-v1"), string.Empty);
+        return executable;
+    }
+
+    private static string CreateGrammar(string source)
+    {
+        Directory.CreateDirectory(source);
+        var grammar = Path.Combine(source, "grammar café 空.fwdata");
+        File.WriteAllText(grammar, "{\"surfaces\":{\"m+baya\":\"mbaya\",\"café\":\"café\"}}");
+        Directory.CreateDirectory(Path.Combine(source, "WritingSystemStore"));
+        File.WriteAllText(Path.Combine(source, "WritingSystemStore", "swh.ldml"), "<ldml/>");
+        return grammar;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { Directory.Delete(path, true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
     }
 
-    private PanGlossRequest.PhonologyExamples Request(IReadOnlyList<PhonologyExample>? examples = null) =>
-        new(_grammar, examples ?? [new PhonologyExample("nasal", "m+baya", ["mbaya"], Context,
+    private string _executable => _shared.Executable;
+    private string _grammar => _shared.Grammar;
+
+    private string IsolatedExecutable(string name = "parser café 空") =>
+        CreatePhonologyFake(Path.Combine(TestRoot, name));
+
+    private string IsolatedGrammar(string name = "source café 空") =>
+        CreateGrammar(Path.Combine(TestRoot, name));
+
+    private PanGlossRequest.PhonologyExamples Request(IReadOnlyList<PhonologyExample>? examples = null, string? grammar = null) =>
+        new(grammar ?? _grammar, examples ?? [new PhonologyExample("nasal", "m+baya", ["mbaya"], Context,
             new CitationView("Published grammar", "P2 §4"))], Limits);
 
-    private void Configure(object settings) => File.WriteAllText(
-        Path.Combine(Path.GetDirectoryName(_executable)!, "_phonology-behaviour.json"), JsonSerializer.Serialize(settings));
+    private void Configure(object settings, string? executable = null) => File.WriteAllText(
+        Path.Combine(Path.GetDirectoryName(executable ?? _executable)!, "_phonology-behaviour.json"), JsonSerializer.Serialize(settings));
 
-    private async Task<PanGlossOutcome> Run(PanGlossRequest.PhonologyExamples? request = null)
+    private Task<PanGlossOutcome> Run(PanGlossRequest.PhonologyExamples? request = null) =>
+        _shared.Invoker.RunAsync(request ?? Request(), "test:phonology", CancellationToken.None, TimeSpan.FromSeconds(30));
+
+    private async Task<PanGlossOutcome> RunIsolated(string executable, PanGlossRequest.PhonologyExamples? request = null)
     {
-        using var invoker = new PanGlossInvoker(_executable);
+        using var invoker = new PanGlossInvoker(executable);
         return await invoker.RunAsync(request ?? Request(), "test:phonology", CancellationToken.None, TimeSpan.FromSeconds(30));
     }
 
-    private string Captured(string name) => File.ReadAllText(Path.Combine(Path.GetDirectoryName(_executable)!, "_phonology-" + name + ".json"));
+    private string Captured(string name, string? executable = null) =>
+        File.ReadAllText(Path.Combine(Path.GetDirectoryName(executable ?? _executable)!, "_phonology-" + name + ".json"));
+
     private static PhonologyMeasurement Measurement(PanGlossOutcome outcome)
     {
         Assert.True(outcome is PanGlossOutcome.Completed, outcome.Message);
@@ -64,11 +135,12 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
     [Fact]
     public async Task TypedInvocationBindsPrivateBytesAndPreservesFileIdentityAndCitationOnlyInAuthorInput()
     {
+        var executable = IsolatedExecutable();
         var grammarBytes = File.ReadAllBytes(_grammar);
-        var executableHash = PhonologyInvocationInputs.DigestFile(_executable);
-        var outcome = await Run();
+        var executableHash = PhonologyInvocationInputs.DigestFile(executable);
+        var outcome = await RunIsolated(executable);
         var measurement = Measurement(outcome);
-        var argv = JsonSerializer.Deserialize<string[]>(Captured("argv"))!;
+        var argv = JsonSerializer.Deserialize<string[]>(Captured("argv", executable))!;
         Assert.Equal(5, argv.Length);
         Assert.Equal("phonology-examples", argv[0]);
         Assert.NotEqual(_grammar, argv[1]);
@@ -78,7 +150,7 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
         Assert.Equal("--out", argv[3]);
         Assert.Equal("result.json", Path.GetFileName(argv[4]));
         Assert.False(Directory.Exists(Path.GetDirectoryName(argv[2])));
-        var requestBytes = Encoding.UTF8.GetBytes(Captured("request"));
+        var requestBytes = Encoding.UTF8.GetBytes(Captured("request", executable));
         using var request = JsonDocument.Parse(requestBytes);
         Assert.Equal(["schemaVersion", "limits", "examples"], request.RootElement.EnumerateObject().Select(p => p.Name));
         var example = request.RootElement.GetProperty("examples")[0];
@@ -89,34 +161,35 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
         Assert.Equal(GrammarExportFormats.FwData, measurement.GrammarExportFormat);
         Assert.Equal(PhonologyInvocationInputs.Digest(requestBytes), measurement.RequestFileSha256);
         Assert.Equal(executableHash, measurement.ExecutableSha256);
-        Assert.Equal(PhonologyInvocationInputs.Digest(Encoding.UTF8.GetBytes(Captured("result"))), measurement.OutputSha256);
+        Assert.Equal(PhonologyInvocationInputs.Digest(Encoding.UTF8.GetBytes(Captured("result", executable))), measurement.OutputSha256);
         Assert.Equal("fake-phonology/v1", measurement.ProducerBuild);
         Assert.Equal(new string('a', 64), measurement.ProducerRequestSha256);
         var dependency = Assert.Single(measurement.GrammarDependencies);
         Assert.Equal("WritingSystemStore/swh.ldml", dependency.Path);
         Assert.Equal(PhonologyInvocationInputs.Digest(Encoding.UTF8.GetBytes("<ldml/>")), dependency.Sha256);
         Assert.Equal(grammarBytes, File.ReadAllBytes(_grammar));
-        Assert.Equal(["describe", "phonology-examples"], FakeParser.Invocations(_executable));
+        Assert.Equal(["describe", "phonology-examples"], FakeParser.Invocations(executable));
     }
 
     [Fact]
     public async Task OriginalChangesAfterStagingDoNotRebindProducerEvidence()
     {
-        var before = PhonologyInvocationInputs.DigestFile(_grammar);
-        Configure(new { mode = "mutateOriginal", originalPath = _grammar });
-        var measurement = Measurement(await Run());
+        var grammar = IsolatedGrammar();
+        var before = PhonologyInvocationInputs.DigestFile(grammar);
+        Configure(new { mode = "mutateOriginal", originalPath = grammar });
+        var measurement = Measurement(await Run(Request(grammar: grammar)));
         Assert.Equal(before, measurement.GrammarSha256);
-        Assert.NotEqual(before, PhonologyInvocationInputs.DigestFile(_grammar));
+        Assert.NotEqual(before, PhonologyInvocationInputs.DigestFile(grammar));
     }
 
     [Fact]
     public async Task ConcurrentInvocationsOfOneRequestHaveIndependentFrozenInputs()
     {
-        var other = FakeParser.CopyRecordingInvocations(Path.Combine(_root, "other parser"));
-        File.WriteAllText(Path.Combine(Path.GetDirectoryName(other)!, "_fake-pangloss-phonology-v1"), string.Empty);
+        var firstExecutable = IsolatedExecutable();
+        var other = IsolatedExecutable("other parser");
         var expected = new List<string> { "mbaya" };
         var request = Request([new PhonologyExample("shared", "m+baya", expected, Context)]);
-        using var first = new PanGlossInvoker(_executable);
+        using var first = new PanGlossInvoker(firstExecutable);
         using var second = new PanGlossInvoker(other);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var firstRun = first.RunAsync(request, "first", timeout.Token);
@@ -124,9 +197,8 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
         expected[0] = "changed";
         var results = await Task.WhenAll(firstRun, secondRun);
         Assert.All(results, result => Assert.Equal(["mbaya"], Assert.Single(Measurement(result).Rows).Expected));
-        var firstArgs = JsonSerializer.Deserialize<string[]>(Captured("argv"))!;
-        var secondArgs = JsonSerializer.Deserialize<string[]>(File.ReadAllText(
-            Path.Combine(Path.GetDirectoryName(other)!, "_phonology-argv.json")))!;
+        var firstArgs = JsonSerializer.Deserialize<string[]>(Captured("argv", firstExecutable))!;
+        var secondArgs = JsonSerializer.Deserialize<string[]>(Captured("argv", other))!;
         Assert.NotEqual(firstArgs[1], secondArgs[1]);
         Assert.NotEqual(firstArgs[2], secondArgs[2]);
         Assert.NotEqual(firstArgs[4], secondArgs[4]);
@@ -135,16 +207,17 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
     [Fact]
     public async Task HcContextAndUppercaseFwdataKeepTheirExactSupportedWireShapes()
     {
+        var grammar = IsolatedGrammar();
         var hc = new PhonologyGenerationContext.HcXmlEntry("entry 空");
-        var hcGrammar = Path.ChangeExtension(_grammar, ".xml");
-        File.Copy(_grammar, hcGrammar);
-        var request = Request([new PhonologyExample("hc", "m+baya", ["mbaya"], hc)]) with { GrammarPath = hcGrammar };
+        var hcGrammar = Path.ChangeExtension(grammar, ".xml");
+        File.Copy(grammar, hcGrammar);
+        var request = Request([new PhonologyExample("hc", "m+baya", ["mbaya"], hc)], grammar: hcGrammar);
         var measurement = Measurement(await Run(request));
         Assert.Empty(measurement.GrammarDependencies);
         Assert.Equal(hc, Assert.Single(measurement.Rows).ResolvedContext);
-        var upper = Path.Combine(Path.GetDirectoryName(_grammar)!, "Upper.FWDATA");
-        File.Copy(_grammar, upper);
-        Assert.Single(Measurement(await Run(Request() with { GrammarPath = upper })).GrammarDependencies);
+        var upper = Path.Combine(Path.GetDirectoryName(grammar)!, "Upper.FWDATA");
+        File.Copy(grammar, upper);
+        Assert.Single(Measurement(await Run(Request(grammar: upper))).GrammarDependencies);
     }
 
     [Fact]
@@ -215,11 +288,12 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
     [Fact]
     public async Task DependenciesUseProducerUtf8FilenameOrderAndExcludeUncopiedFiles()
     {
-        var store = Path.Combine(Path.GetDirectoryName(_grammar)!, "WritingSystemStore");
+        var grammar = IsolatedGrammar();
+        var store = Path.Combine(Path.GetDirectoryName(grammar)!, "WritingSystemStore");
         File.WriteAllText(Path.Combine(store, "𐀀.ldml"), "supplementary");
         File.WriteAllText(Path.Combine(store, ".ldml"), "private-use");
         File.WriteAllText(Path.Combine(store, "ignored.LDML"), "ignored");
-        var measurement = Measurement(await Run());
+        var measurement = Measurement(await Run(Request(grammar: grammar)));
         Assert.Equal(["WritingSystemStore/swh.ldml", "WritingSystemStore/.ldml", "WritingSystemStore/𐀀.ldml"],
             measurement.GrammarDependencies.Select(d => d.Path));
     }
@@ -377,38 +451,39 @@ public sealed class PhonologyExamplesInvocationTests : IDisposable
     [Fact]
     public async Task MissingProducerAndOldCapabilityPreserveOrdinaryRequests()
     {
+        var executable = IsolatedExecutable();
         using var absent = new PanGlossInvoker(null);
         Assert.IsType<PanGlossOutcome.Unavailable>(await absent.RunAsync(Request(), "absent", CancellationToken.None));
-        FakeParser.OmitDescribeEntries(_executable, "phonology-examples");
-        using var invoker = new PanGlossInvoker(_executable);
+        FakeParser.OmitDescribeEntries(executable, "phonology-examples");
+        using var invoker = new PanGlossInvoker(executable);
         Assert.IsType<PanGlossOutcome.Unavailable>(await invoker.RunAsync(Request(), "old", CancellationToken.None));
         var batch = await invoker.RunAsync(new PanGlossRequest.Batch(_grammar, ["motifa"], TimeSpan.FromSeconds(1)), "ordinary", CancellationToken.None);
         Assert.True(batch is PanGlossOutcome.Completed, batch.Message);
-        Assert.Equal(["describe", "batch"], FakeParser.Invocations(_executable));
+        Assert.Equal(["describe", "batch"], FakeParser.Invocations(executable));
     }
 
     [Fact]
     public async Task PhonologyCancellationAndTimeoutUseSharedContainment()
     {
-        var started = Path.Combine(_root, "started");
+        var started = Path.Combine(TestRoot, "started");
         Configure(new { mode = "hang", startedPath = started });
-        using var invoker = new PanGlossInvoker(_executable);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        var pending = invoker.RunAsync(Request(), "cancel", cancellation.Token);
+        var pending = _shared.Invoker.RunAsync(Request(), "cancel", cancellation.Token);
         await Wait.ForAsync(() => File.Exists(started) || pending.IsCompleted, TimeSpan.FromSeconds(20));
         Assert.True(File.Exists(started), "The contained producer did not start.");
         cancellation.Cancel();
         var cancelled = await Wait.Bound(pending, "the cancelled phonology run to finish", TimeSpan.FromSeconds(20));
         Assert.IsType<PanGlossOutcome.Cancelled>(cancelled);
         Assert.NotNull(cancelled.Containment);
-        Assert.IsType<PanGlossOutcome.TimedOut>(await invoker.RunAsync(Request(), "timeout", CancellationToken.None, TimeSpan.FromSeconds(1)));
+        Assert.IsType<PanGlossOutcome.TimedOut>(await _shared.Invoker.RunAsync(Request(), "timeout", CancellationToken.None, TimeSpan.FromSeconds(1)));
     }
 
     [RequiresNonWindowsFact]
     public async Task ChangedExecutableBytesAreRefused()
     {
-        Configure(new { mode = "changeExecutable" });
-        var outcome = await Run();
+        var executable = IsolatedExecutable();
+        Configure(new { mode = "changeExecutable" }, executable);
+        var outcome = await RunIsolated(executable);
         Assert.IsType<PanGlossOutcome.Incomplete>(outcome);
         Assert.Contains("executable changed", outcome.Message);
     }
