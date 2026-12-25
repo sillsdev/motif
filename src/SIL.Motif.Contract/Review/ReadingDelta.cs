@@ -16,7 +16,7 @@ public static class ReadingDeltaClasses
     /// <summary>Parsed on both sides and shares no Reading between them.</summary>
     public const string Changed = "changed";
 
-    /// <summary>Keeps every Reading it had and gains more.</summary>
+    /// <summary>Parsed before the change and has more Readings after it, whether or not an old Reading was replaced.</summary>
     public const string Doubled = "doubled";
 
     /// <summary>An approved (gold) word that kept every Reading and gained an unapproved one; see <see cref="CompetingParse"/>.</summary>
@@ -294,8 +294,8 @@ public static class ReadingDeltaBuilder
 {
     /// <summary>
     /// Subtracts each form's Reading multisets both ways and classifies the form. Lost, gained, changed and doubled
-    /// follow the grammar lanes' gate: changed means the sides share no Reading, doubled means every old Reading is
-    /// kept and there are more copies after. A known non-word that stopped parsing is rejected, never lost.
+    /// follow the grammar lanes' gate: changed means the sides share no Reading, doubled means it parsed before and
+    /// has more copies after. A known non-word that stopped parsing is rejected, never lost.
     /// </summary>
     /// <param name="forms">The measured forms; a spelling that appears twice keeps its first row.</param>
     /// <returns>One delta per spelling, ordered by spelling.</returns>
@@ -329,7 +329,7 @@ public static class ReadingDeltaBuilder
             if (beforeCount == 0 && afterCount > 0) classes.Add(ReadingDeltaClasses.Gained);
             if (beforeCount > 0 && afterCount > 0 && senseChanges.Count == 0 &&
                 !before.Keys.Any(after.ContainsKey)) classes.Add(ReadingDeltaClasses.Changed);
-            if (beforeCount > 0 && retired.Count == 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
+            if (beforeCount > 0 && afterCount > beforeCount) classes.Add(ReadingDeltaClasses.Doubled);
             if (senseChanges.Count > 0) classes.Add(ReadingDeltaClasses.SenseChanged);
             result.Add(new ReadingDeltaForm(form.Word, form.CaseKey, beforeCount, afterCount, Ordered(retired), Ordered(added), classes,
                 senseChanges)

@@ -74,7 +74,7 @@ public sealed record ReadingAlert(string Word, string ChangeId, string Group, st
 /// <param name="Total">Every Alert.</param>
 /// <param name="Regressions">The Alerts whose kind is a regression.</param>
 /// <param name="Kinds">The Alerts of each kind, every kind listed in the table's order.</param>
-/// <param name="DoubledWords">The words that kept their Readings and gained one, whether or not they raised an Alert.</param>
+/// <param name="DoubledWords">The words that parsed before and have more Readings after, whether or not they raised an Alert.</param>
 /// <param name="ParsedBefore">The measured words that parsed before the change.</param>
 /// <param name="DoubledShare">The doubled words as a share of the measured words that parsed before, 0 when none parsed.</param>
 /// <param name="Slop">The share of doubled words that raises no Alert.</param>

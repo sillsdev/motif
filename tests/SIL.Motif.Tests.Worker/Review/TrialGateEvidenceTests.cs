@@ -277,6 +277,18 @@ public sealed class TrialGateEvidenceTests
         Assert.False(evidence.HoldIdentityUnavailable);
     }
 
+    [Fact]
+    public void AnOutsideWordWhoseReadingIsReplacedBySeveralIsDoubled()
+    {
+        var evidence = new TrialGateEvidence();
+        evidence.Add(Case("gutma", false,
+            Row(Side.Before, "old", false),
+            Row(Side.After, "new1", false), Row(Side.After, "new2", false), Row(Side.After, "new3", false)),
+            new HashSet<string>());
+        Assert.Equal(["gutma"], evidence.DoubledWords);
+        Assert.False(evidence.HoldIdentityUnavailable);
+    }
+
     [Theory]
     [InlineData("work-limit")]
     [InlineData("memory-limit")]

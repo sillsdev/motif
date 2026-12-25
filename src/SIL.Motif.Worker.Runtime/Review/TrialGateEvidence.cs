@@ -183,6 +183,8 @@ internal sealed class TrialGateEvidence
         if (outside)
         {
             if (keepsAll && morePossible && CompetingParse.Gains(mostBefore, mostAfter)) _doubled.Add(item.Word);
+            else if (before.Length > 0 && novelUnsignedBefore.Length == 0 && novelUnsignedAfter.Length == 0 &&
+                morePossible && CompetingParse.Gains(mostBefore, mostAfter)) _doubled.Add(item.Word);
             else if (before.Length > 0 && novelUnsignedBefore.Length > 0 && morePossible && CompetingParse.Gains(unapprovedBefore, mostAfter))
                 _undecided.Add(item.Word);
         }
@@ -229,7 +231,7 @@ internal sealed class TrialGateEvidence
             pair.First.InflTypeIds.Select(Guid.Parse).SequenceEqual(pair.Second.InflTypeIds.Select(Guid.Parse)));
 
     internal IReadOnlyList<string> HeldWords => _held.Order(StringComparer.Ordinal).ToArray();
-    /// <summary>Words outside the approved and gold words that keep every Baseline Reading and gain more, in no case held as approved.</summary>
+    /// <summary>Words outside the approved and gold words that parsed before and gained more Readings after, in no case held as approved.</summary>
     internal IReadOnlyList<string> DoubledWords => _doubled.Except(_held).Order(StringComparer.Ordinal).ToArray();
 
     internal bool HoldIdentityUnavailable => _undecided.Count > 0;
