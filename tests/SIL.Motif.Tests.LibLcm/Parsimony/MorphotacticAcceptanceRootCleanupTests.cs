@@ -7,7 +7,7 @@ public sealed class MorphotacticAcceptanceRootCleanupTests
     [Fact]
     public void DisposingAcceptanceTestsRemovesTheirWorkerDatabaseRoot()
     {
-        var acceptance = new MorphotacticRecipeAcceptanceTests(null!, null!);
+        var acceptance = new MorphotacticRecipeAcceptanceTests(null!, null!, null!);
         var root = acceptance.TemporaryRoot;
         var neighboringProject = root + "-user-project";
         var database = Path.Combine(root, "worker", "p", "evidence", "grammar-facts.sqlite");

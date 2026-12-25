@@ -31,6 +31,7 @@ using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.PanGloss;
 using SIL.Motif.Host.Parsimony;
 using SIL.Motif.Host.Parser;
+using SIL.Motif.Host.Store;
 using SIL.Motif.LiveHost.Baselines;
 using SIL.Motif.LiveHost.HumanJudgments;
 using SIL.Motif.Model.Snapshot;
@@ -40,6 +41,7 @@ using SIL.Motif.Runner.Composers;
 using SIL.Motif.Runner.Operations;
 using SIL.Motif.Runner.Retirement;
 using SIL.Motif.Tests.TestFixtures;
+using SIL.Motif.Tests.Parsimony;
 using SIL.Motif.Tests.Parser;
 using SIL.Motif.Tests.Samples;
 using SIL.Motif.Worker.Assess;
@@ -54,7 +56,8 @@ namespace SIL.Motif.Tests.Retirement;
 [Collection(LcmCacheParallelCollections.Group2)]
 [Trait("MotifTestLevel", "System")]
 public sealed partial class AllomorphRuleRetirementAcceptanceTests(
-    PristineProjectFixture pristine, ITestOutputHelper output) : IDisposable
+    PristineProjectFixture pristine, AllomorphRuleRetirementAcceptanceTests.SharedFixture shared,
+    ITestOutputHelper output) : IDisposable, IClassFixture<AllomorphRuleRetirementAcceptanceTests.SharedFixture>
 {
     private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
     private readonly TestTempDirectory _temp = TestTempDirectory.Create("allomorph-rule-retirement-acceptance-");
@@ -63,33 +66,350 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
 
     public void Dispose() => _temp.Dispose();
 
+    public sealed class SharedFixture : IDisposable
+    {
+        private readonly string _root = MachineScope.UniqueScratch("allomorph-rule-retirement-shared-");
+        private readonly string _ownerTemplateDir;
+        private readonly string _ownerWorkRoot;
+        private readonly string _ownerWorkerRoot;
+        private readonly string _ownerInitializedSnapshotDir;
+        private readonly string _ownerReportedSnapshotDir;
+        private readonly string _prefixWordEdgeDir;
+        private PanGlossInvoker? _invoker;
+        private OwnerFixtureIds? _ownerIds;
+        private BaselineToken? _ownerBaselineToken;
+        private RecipeVerificationRun? _ownerBeforeRun;
+        private AlternationFamilyRead? _ownerBeforeAlternationFamily;
+        private ParsimonyReportResponse? _ownerAlternationReport;
+        private PrefixWordEdgeSnapshot? _prefixWordEdgeSnapshot;
+
+        public SharedFixture()
+        {
+            _ownerTemplateDir = Path.Combine(_root, "owner-template");
+            _ownerWorkRoot = Path.Combine(_root, "owner-work");
+            _ownerWorkerRoot = Path.Combine(_ownerWorkRoot, "worker");
+            _ownerInitializedSnapshotDir = Path.Combine(_root, "owner-initialized");
+            _ownerReportedSnapshotDir = Path.Combine(_root, "owner-reported");
+            _prefixWordEdgeDir = Path.Combine(_root, "prefix-word-edge");
+        }
+
+        internal PanGlossInvoker GetInvoker() => _invoker ??= new PanGlossInvoker(PanGlossExecutable.TryLocate());
+
+        internal string OwnerProjectPath => Path.Combine(_ownerWorkRoot, "project", "project.fwdata");
+        internal string OwnerWorkerRoot => _ownerWorkerRoot;
+
+        internal string OwnerDatabasePath => ProjectDatabaseCatalog.DatabasePathFor(
+            new SIL.Motif.Contract.Projects.ProjectLocator(Path.GetFullPath(OwnerProjectPath),
+                Path.GetFileNameWithoutExtension(OwnerProjectPath)));
+
+        internal (OwnerFixtureIds Ids, string ProjectPath) CopyOwnerTemplate(
+            PristineProjectFixture pristine, string destinationDir)
+        {
+            var ids = EnsureOwnerTemplate(pristine);
+            CopyDirectory(_ownerTemplateDir, destinationDir);
+            return (ids, Path.Combine(destinationDir, "project.fwdata"));
+        }
+
+        internal (OwnerFixtureIds Ids, BaselineToken Token, string ProjectPath) CopyOwnerInitializedProject(
+            PristineProjectFixture pristine, string destinationDir)
+        {
+            var (ids, token) = EnsureOwnerInitialized(pristine);
+            CopyDirectory(Path.Combine(_ownerInitializedSnapshotDir, "project"), destinationDir);
+            return (ids, token, Path.Combine(destinationDir, "project.fwdata"));
+        }
+
+        private OwnerFixtureIds EnsureOwnerTemplate(PristineProjectFixture pristine)
+        {
+            if (_ownerIds is not null) return _ownerIds;
+            OwnerFixtureIds ids;
+            string sourceDir;
+            using (var cache = pristine.NewScratch())
+            {
+                var fixture = BuildOwnerFixture(cache, pristine.Seed);
+                AddNotebookRecordType(cache);
+                new FwDataProjectLoader().SavePrivate(cache);
+                ids = CaptureOwnerFixtureIds(fixture);
+                sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+            }
+            var staging = _ownerTemplateDir + ".staging";
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                CopyDirectory(sourceDir, staging);
+                var fwdata = Directory.GetFiles(staging, "*.fwdata").Single();
+                if (!string.Equals(Path.GetFileName(fwdata), "project.fwdata", StringComparison.Ordinal))
+                    File.Move(fwdata, Path.Combine(staging, "project.fwdata"), overwrite: true);
+                if (Directory.Exists(_ownerTemplateDir)) Directory.Delete(_ownerTemplateDir, recursive: true);
+                Directory.Move(staging, _ownerTemplateDir);
+            }
+            catch
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                throw;
+            }
+            _ownerIds = ids;
+            return ids;
+        }
+
+        internal (OwnerFixtureIds Ids, BaselineToken Token) EnsureOwnerInitialized(PristineProjectFixture pristine)
+        {
+            var ids = EnsureOwnerTemplate(pristine);
+            if (_ownerBaselineToken is not null) return (ids, _ownerBaselineToken);
+
+            var dbPath = OwnerDatabasePath;
+            CleanWorkRoot(_ownerWorkRoot, dbPath);
+            try
+            {
+                var projectDir = Path.Combine(_ownerWorkRoot, "project");
+                CopyDirectory(_ownerTemplateDir, projectDir);
+                Directory.CreateDirectory(_ownerWorkerRoot);
+                var initialized = ProjectInitializationCommand.Initialize(
+                    new ProjectInitializationRequest(OwnerProjectPath, ProjectInitializationCommand.ConfirmationPhrase),
+                    _ownerWorkerRoot);
+                Assert.True(initialized.Succeeded, initialized.Refusal?.Message);
+                var baseline = BaselineCaptureCommand.Capture(new BaselineCaptureRequest(OwnerProjectPath), _ownerWorkerRoot);
+                Assert.True(baseline.Succeeded, baseline.Refusal?.Message);
+                BaselineToken token;
+                using (var initializedCache = new FwDataProjectLoader().LoadPrivateCache(OwnerProjectPath))
+                    token = TokenReadOnly(initializedCache);
+
+                CheckpointDatabase(dbPath);
+                RestoreDirectoryAtomic(_ownerWorkRoot, _ownerInitializedSnapshotDir);
+                _ownerBaselineToken = token;
+            }
+            catch
+            {
+                CleanWorkRoot(_ownerWorkRoot, dbPath);
+                if (Directory.Exists(_ownerInitializedSnapshotDir))
+                    Directory.Delete(_ownerInitializedSnapshotDir, recursive: true);
+                throw;
+            }
+            return (ids, _ownerBaselineToken);
+        }
+
+        internal async Task<(OwnerFixtureIds Ids, BaselineToken Token, ParsimonyReportResponse Report)>
+            EnsureOwnerReportedAsync(PristineProjectFixture pristine)
+        {
+            var (ids, token) = EnsureOwnerInitialized(pristine);
+            if (_ownerAlternationReport is null)
+            {
+                var dbPath = OwnerDatabasePath;
+                RestoreSnapshot(_ownerInitializedSnapshotDir, _ownerWorkRoot, dbPath);
+                try
+                {
+                    var report = await ParsimonyMeasureDispositionAcceptance.RefreshReportAsync(
+                        OwnerProjectPath, _ownerWorkerRoot, "P-allo-alternation-family", null);
+                    CheckpointDatabase(dbPath);
+                    RestoreDirectoryAtomic(_ownerWorkRoot, _ownerReportedSnapshotDir);
+                    _ownerAlternationReport = report;
+                }
+                catch
+                {
+                    CleanWorkRoot(_ownerWorkRoot, dbPath);
+                    if (Directory.Exists(_ownerReportedSnapshotDir))
+                        Directory.Delete(_ownerReportedSnapshotDir, recursive: true);
+                    throw;
+                }
+            }
+            else
+            {
+                RestoreSnapshot(_ownerReportedSnapshotDir, _ownerWorkRoot, OwnerDatabasePath);
+            }
+            return (ids, token, _ownerAlternationReport);
+        }
+
+        internal async Task<RecipeVerificationRun> EnsureOwnerBeforeAsync(PristineProjectFixture pristine)
+        {
+            var (_, token) = EnsureOwnerInitialized(pristine);
+            if (_ownerBeforeRun is null)
+            {
+                var sourceProject = Path.Combine(_ownerInitializedSnapshotDir, "project", "project.fwdata");
+                _ownerBeforeRun = (await AssessProjectAsync(sourceProject, GetInvoker(), ["ata", "ira", "ri"],
+                    Path.Combine(_root, "owner-before-assessment"), token)).Run;
+            }
+            return _ownerBeforeRun;
+        }
+
+        internal async Task<AlternationFamilyRead> EnsureOwnerBeforeAlternationFamilyAsync(
+            PristineProjectFixture pristine)
+        {
+            var (_, token) = EnsureOwnerInitialized(pristine);
+            if (_ownerBeforeAlternationFamily is null)
+            {
+                var sourceProject = Path.Combine(_ownerInitializedSnapshotDir, "project", "project.fwdata");
+                _ownerBeforeAlternationFamily = await ReadAlternationFamilyFromPathAsync(sourceProject, token,
+                    GetInvoker(), Path.Combine(_root, "owner-before-facts"));
+            }
+            return _ownerBeforeAlternationFamily;
+        }
+
+        internal PrefixWordEdgeSnapshot CopyPrefixWordEdge(PristineProjectFixture pristine, string destinationDir,
+            ITestOutputHelper output)
+        {
+            if (_prefixWordEdgeSnapshot is null)
+            {
+                var staging = _prefixWordEdgeDir + ".staging";
+                try
+                {
+                    if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                    var projectDir = Path.Combine(staging, "project");
+                    CanonicalId ruleId;
+                    CanonicalId boundaryId;
+                    Guid prefixGuid;
+                    Guid prefixFormGuid;
+                    string fileName;
+                    string sourceDir;
+                    using (var cache = pristine.NewScratch())
+                    {
+                        (ruleId, boundaryId, prefixGuid, prefixFormGuid) =
+                            BuildAndApplyPrefixRetirement(cache, pristine.Seed, wordEdge: true, output);
+                        sourceDir = Path.GetDirectoryName(cache.ProjectId.Path)!;
+                        fileName = Path.GetFileName(cache.ProjectId.Path);
+                    }
+                    CopyDirectory(sourceDir, projectDir);
+                    var parser = PanGlossExecutable.TryLocate()!;
+                    var importPath = Path.Combine(staging, "import.json");
+                    var import = Run(parser, "import", Path.Combine(projectDir, fileName), "--out", importPath);
+                    if (Directory.Exists(_prefixWordEdgeDir)) Directory.Delete(_prefixWordEdgeDir, recursive: true);
+                    Directory.Move(staging, _prefixWordEdgeDir);
+                    _prefixWordEdgeSnapshot = new PrefixWordEdgeSnapshot(
+                        Path.Combine(_prefixWordEdgeDir, "project"),
+                        Path.Combine(_prefixWordEdgeDir, "import.json"),
+                        fileName, import, ruleId, boundaryId, prefixGuid, prefixFormGuid);
+                }
+                catch
+                {
+                    if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                    throw;
+                }
+            }
+            CopyDirectory(_prefixWordEdgeSnapshot.ProjectDir, destinationDir);
+            var copiedImport = Path.Combine(destinationDir, "import.json");
+            File.Copy(_prefixWordEdgeSnapshot.ImportJsonPath, copiedImport, overwrite: true);
+            return _prefixWordEdgeSnapshot with { ProjectDir = destinationDir, ImportJsonPath = copiedImport };
+        }
+
+        private static void CheckpointDatabase(string dbPath)
+        {
+            if (!File.Exists(dbPath) && !File.Exists(dbPath + "-wal") && !File.Exists(dbPath + "-shm")) return;
+            StoreFiles.Quiesce(dbPath);
+            if (File.Exists(dbPath)) MotifDatabase.CheckpointHeldExclusively(dbPath);
+        }
+
+        private static void CleanWorkRoot(string root, string dbPath)
+        {
+            if (File.Exists(dbPath) || File.Exists(dbPath + "-wal") || File.Exists(dbPath + "-shm"))
+            {
+                StoreFiles.Quiesce(dbPath);
+                StoreFiles.DeleteWithSidecars(dbPath);
+            }
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+
+        private static void RestoreSnapshot(string source, string destination, string dbPath)
+        {
+            if (File.Exists(dbPath) || File.Exists(dbPath + "-wal") || File.Exists(dbPath + "-shm"))
+            {
+                StoreFiles.Quiesce(dbPath);
+                StoreFiles.DeleteOrphanSidecars(dbPath);
+            }
+            if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+            CopyDirectory(source, destination);
+        }
+
+        private static void RestoreDirectoryAtomic(string source, string destination)
+        {
+            var staging = destination + ".staging";
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                CopyDirectory(source, staging);
+                if (Directory.Exists(destination)) Directory.Delete(destination, recursive: true);
+                Directory.Move(staging, destination);
+            }
+            catch
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            if (File.Exists(OwnerDatabasePath) || File.Exists(OwnerDatabasePath + "-wal") ||
+                File.Exists(OwnerDatabasePath + "-shm"))
+                StoreFiles.Quiesce(OwnerDatabasePath);
+            _invoker?.Dispose();
+            try
+            {
+                if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    internal sealed record OwnerFixtureIds(CanonicalId R, CanonicalId T, CanonicalId A, CanonicalId I,
+        Guid FirstSuffixId, Guid FirstAlternateId, Guid SecondSuffixId, Guid SecondAlternateId,
+        Guid TargetWordId, Guid TargetAnalysisId, Guid TargetSuffixBundleId,
+        Guid SecondTargetAnalysisId, Guid SecondTargetSuffixBundleId, Guid UnchangedWordId,
+        Guid[] TargetEvaluationIds, Guid[] TargetBundleOrder,
+        Guid[] SecondTargetEvaluationIds, Guid[] SecondTargetBundleOrder);
+
+    internal sealed record PrefixWordEdgeSnapshot(string ProjectDir, string ImportJsonPath, string FileName,
+        ToolProcessResult Import, CanonicalId RuleId, CanonicalId BoundaryId, Guid PrefixGuid, Guid PrefixFormGuid);
+
+    private static OwnerFixtureIds CaptureOwnerFixtureIds(OwnerFixture fixture) => new(
+        fixture.R, fixture.T, fixture.A, fixture.I,
+        fixture.FirstSuffix.Guid, fixture.FirstAlternate.Guid,
+        fixture.SecondSuffix.Guid, fixture.SecondAlternate.Guid,
+        fixture.TargetWord.Guid, fixture.TargetAnalysis.Guid, fixture.TargetSuffixBundle.Guid,
+        fixture.SecondTargetAnalysis.Guid, fixture.SecondTargetSuffixBundle.Guid,
+        fixture.UnchangedWord.Guid, fixture.TargetEvaluationIds, fixture.TargetBundleOrder,
+        fixture.SecondTargetEvaluationIds, fixture.SecondTargetBundleOrder);
+
+    private static OwnerFixture ResolveOwnerFixture(LcmCache cache, OwnerFixtureIds ids)
+    {
+        var objects = cache.ServiceLocator.GetInstance<ICmObjectRepository>();
+        return new(ids.R, ids.T, ids.A, ids.I,
+            (ILexEntry)objects.GetObject(ids.FirstSuffixId),
+            (IMoAffixAllomorph)objects.GetObject(ids.FirstAlternateId),
+            (ILexEntry)objects.GetObject(ids.SecondSuffixId),
+            (IMoAffixAllomorph)objects.GetObject(ids.SecondAlternateId),
+            (IWfiWordform)objects.GetObject(ids.TargetWordId),
+            (IWfiAnalysis)objects.GetObject(ids.TargetAnalysisId),
+            (IWfiMorphBundle)objects.GetObject(ids.TargetSuffixBundleId),
+            (IWfiAnalysis)objects.GetObject(ids.SecondTargetAnalysisId),
+            (IWfiMorphBundle)objects.GetObject(ids.SecondTargetSuffixBundleId),
+            (IWfiWordform)objects.GetObject(ids.UnchangedWordId),
+            ids.TargetEvaluationIds, ids.TargetBundleOrder,
+            ids.SecondTargetEvaluationIds, ids.SecondTargetBundleOrder);
+    }
+
     [RealParserFact]
     public void PrefixRetirementUsesWordEdgeAndKeepsLiteralHashAsAStoredMarker()
     {
         Directory.CreateDirectory(_root);
-        using (var wordCache = pristine.NewScratch())
-            AssertPrefixRetirementParserOutcome(wordCache, pristine.Seed, wordEdge: true);
-        using (var literalCache = pristine.NewScratch())
-            AssertPrefixRetirementParserOutcome(literalCache, pristine.Seed, wordEdge: false);
+        AssertPrefixRetirementWordEdgeOutcome(directWordBoundaryAcceptance: false);
+        using var literalCache = pristine.NewScratch();
+        AssertPrefixRetirementParserOutcome(literalCache, pristine.Seed, wordEdge: false);
     }
 
     [RealParserFact]
     public void PrefixRetirementParsesDirectFwDataWhenPanGlossSupportsOwnedWordBoundaries()
     {
         Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        AssertPrefixRetirementParserOutcome(cache, pristine.Seed, wordEdge: true,
-            directWordBoundaryAcceptance: true);
+        AssertPrefixRetirementWordEdgeOutcome(directWordBoundaryAcceptance: true);
     }
 
     [RealParserFact]
     public async Task OwnerRaTaProposalPassesPairedVerificationAndRebuildsItsFinding()
     {
         Directory.CreateDirectory(_root);
-        using var cache = pristine.NewScratch();
-        var fixture = BuildOwnerFixture(cache, pristine.Seed);
-        new FwDataProjectLoader().SavePrivate(cache);
-        var sourceBaseline = Token(cache);
+        var (fixtureIds, sourceBaseline, projectPath) = shared.CopyOwnerInitializedProject(
+            pristine, Path.Combine(_root, "owner-rata-project"));
+        using var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath);
+        var fixture = ResolveOwnerFixture(cache, fixtureIds);
         var affected = new[] { fixture.TargetWord.Guid, fixture.UnchangedWord.Guid };
         var writingSystem = cache.WritingSystemFactory.GetStrFromWs(cache.DefaultVernWs);
         var selection = new HashSet<string>(StringComparer.Ordinal)
@@ -114,8 +434,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             item.Readings.Any(reading => reading.Opinion == "approved"));
         Assert.Contains(frozen.ReviewedNegatives, item => item.Surface == "ri" && item.Target == "surface");
 
-        using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
-        var beforeFinding = await ReadAlternationFamilyAsync(cache, sourceBaseline, invoker, Path.Combine(_root, "before-facts"));
+        var invoker = shared.GetInvoker();
+        var beforeFinding = await shared.EnsureOwnerBeforeAlternationFamilyAsync(pristine);
         Assert.Equal(ParsimonyMeasureStatus.Computed, beforeFinding.Measure.Run.Status);
         var family = Assert.Single(beforeFinding.Measure.Findings);
         Assert.Equal(ParsimonyAttachmentKind.Group, family.AttachesTo.Kind);
@@ -147,11 +467,10 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             Assert.Equal("ra", effect.After[writingSystem]);
         });
 
-        var beforeRun = await AssessAsync(cache.ProjectId.Path, invoker, ["ata", "ira", "ri"],
-            Path.Combine(_root, "assess-before"), sourceBaseline);
+        var beforeRun = await shared.EnsureOwnerBeforeAsync(pristine);
         var afterRun = await ApplyAndAssessAsync(cache, proposal, dryRun, invoker, ["ata", "ira", "ri"],
             Path.Combine(_root, "assess-after"), fixture, translated);
-        var verification = RecipeVerification.Compare(translated, beforeRun.Run, afterRun);
+        var verification = RecipeVerification.Compare(translated, beforeRun, afterRun);
         output.WriteLine($"Verification={verification.Status}; incomplete={verification.IncompleteCases}; " +
             $"unavailable={string.Join(" | ", verification.Unavailable)}; exclusions={string.Join(" | ", verification.Exclusions)}; " +
             $"negativeGap={verification.NegativeEvidenceGap}; negatives={verification.CompletedNegativeCases}/{verification.AcceptedNegativeCases}/{verification.NewlyAcceptedNegativeCases}");
@@ -334,7 +653,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     public async Task OwnerRetirementJobsProduceACompleteStoredReview()
     {
         Directory.CreateDirectory(_root);
-        var projectPath = pristine.CopyProjectFile();
+        var (fixtureIds, projectPath) = shared.CopyOwnerTemplate(pristine,
+            Path.Combine(_root, "stored-review-project"));
         var workerRoot = Path.Combine(_root, "stored-review-worker");
         var parserPath = PanGlossExecutable.TryLocate();
         Assert.False(string.IsNullOrWhiteSpace(parserPath));
@@ -342,11 +662,10 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         ReplaceListedAllomorphsWithRuleIntent retirement;
         using (var cache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
         {
-            var fixture = BuildOwnerFixture(cache, pristine.Seed);
+            var fixture = ResolveOwnerFixture(cache, fixtureIds);
             NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
                 cache.ServiceLocator.GetInstance<IWfiWordformFactory>().Create(
                     TsStringUtils.MakeString("ri", cache.DefaultVernWs)));
-            AddNotebookRecordType(cache);
             retirement = ComposeIntent(cache, fixture,
             [
                 Retirement(cache, fixture.FirstSuffix, fixture.FirstAlternate),
@@ -532,7 +851,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         new FwDataProjectLoader().SavePrivate(cache);
         var baseline = Token(cache);
         var sourceProject = File.ReadAllBytes(cache.ProjectId.Path);
-        using var invoker = new PanGlossInvoker(PanGlossExecutable.TryLocate());
+        var invoker = shared.GetInvoker();
 
         var measured = await ReadAlternationFamilyAsync(cache, baseline, invoker, Path.Combine(_root, "nasal-facts"));
         Assert.Equal(sourceProject, File.ReadAllBytes(cache.ProjectId.Path));
@@ -646,7 +965,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         return (await AssessAsync(afterCache.ProjectId.Path, invoker, words, artifactRoot, translated.Original.Baseline)).Run;
     }
 
-    private async Task<(RecipeVerificationRun Run, IReadOnlyList<AssessedWord> Words)> AssessAsync(
+    private static async Task<(RecipeVerificationRun Run, IReadOnlyList<AssessedWord> Words)> AssessProjectAsync(
         string projectPath, PanGlossInvoker invoker, IReadOnlyList<string> words, string artifactRoot,
         BaselineToken baseline)
     {
@@ -673,14 +992,61 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         }
     }
 
+    private Task<(RecipeVerificationRun Run, IReadOnlyList<AssessedWord> Words)> AssessAsync(
+        string projectPath, PanGlossInvoker invoker, IReadOnlyList<string> words, string artifactRoot,
+        BaselineToken baseline) => AssessProjectAsync(projectPath, invoker, words, artifactRoot, baseline);
+
     private static IReadOnlyList<AssessedWord> ToAssessedWords(IReadOnlyList<WordAnalysis> words) =>
         words.Select(word => new AssessedWord(word.Word, word.Outcome.ToStoredOutcome(), [], word.ElapsedMs) { Morphology = word.Morphology }).ToArray();
 
-    private async Task<AlternationFamilyRead> ReadAlternationFamilyAsync(LcmCache cache, BaselineToken token,
+    private static async Task<AlternationFamilyRead> ReadAlternationFamilyFromPathAsync(string projectPath,
+        BaselineToken token, PanGlossInvoker invoker, string artifactRoot)
+    {
+        Directory.CreateDirectory(artifactRoot);
+        var snapshotPath = Path.Combine(artifactRoot, "grammar-snapshot.json");
+        var imported = await invoker.RunAsync(new PanGlossRequest.Import(projectPath, snapshotPath),
+            "allomorph-rule-alternation-family-import", CancellationToken.None);
+        Assert.IsType<PanGlossOutcome.Completed>(imported);
+        var context = JsonSerializer.Serialize(new
+        {
+            schema = "pangloss.facts-context",
+            schemaVersion = 1,
+            baselineToken = token,
+            inputKind = "baseline",
+            dryRunDigest = (string?)null,
+        }, WebJson);
+        var factOutcome = await invoker.RunAsync(new PanGlossRequest.Facts(snapshotPath, context,
+            Path.Combine(artifactRoot, "facts-invocation")), "allomorph-rule-alternation-family-facts", CancellationToken.None);
+        var completed = Assert.IsType<PanGlossOutcome.Completed>(factOutcome);
+        var facts = Assert.IsType<PanGlossFactsArtifact>(completed.Facts);
+        var factsPath = Path.Combine(artifactRoot, "grammar-facts.sqlite");
+        File.Copy(facts.Path, factsPath);
+        completed.FactsArtifactLease?.Dispose();
+
+        var evidencePath = Path.Combine(artifactRoot, "evidence.sqlite");
+        var tokenJson = JsonSerializer.Serialize(token, WebJson);
+        ParsimonyArtifactDigest evidenceDigest;
+        using (var readCache = new FwDataProjectLoader().LoadPrivateCache(projectPath))
+        {
+            var textProjection = TextWordsProjectionBuilder.Build(readCache, CancellationToken.None);
+            var evidence = EvidenceProjectionBuilder.Build(readCache, textProjection,
+                new ParsimonyScopeBinding(ParsimonyEvidenceScopeKind.ProjectApproved, null), CancellationToken.None);
+            evidenceDigest = EvidenceWriter.Write(evidencePath, evidence, tokenJson, token.BundleDigest,
+                facts.ModelFingerprint);
+        }
+        var inputs = new ParsimonyReportInputs("allomorph-rule-rebuilt-" + Guid.NewGuid().ToString("N"), token,
+            "baseline", null, facts.ModelFingerprint,
+            new ParsimonyArtifactDigest(facts.SchemaVersion, StripDigest(facts.OutputSha256)), evidenceDigest,
+            null, null, [], ParsimonyEvidenceScopeKind.ProjectApproved);
+        using var session = new ParsimonyQuerySession(factsPath, evidencePath, inputs);
+        var measure = MeasureRunner.Execute("P-allo-alternation-family", session, inputs.BundleId);
+        return new AlternationFamilyRead(measure, session.ReadAlternationFamilies().Families);
+    }
+
+    private static async Task<AlternationFamilyRead> ReadAlternationFamilyAsync(LcmCache cache, BaselineToken token,
         PanGlossInvoker invoker, string artifactRoot)
     {
         Directory.CreateDirectory(artifactRoot);
-        var parser = PanGlossExecutable.TryLocate()!;
         var snapshotPath = Path.Combine(artifactRoot, "grammar-snapshot.json");
         var imported = await invoker.RunAsync(new PanGlossRequest.Import(cache.ProjectId.Path, snapshotPath),
             "allomorph-rule-alternation-family-import", CancellationToken.None);
@@ -901,8 +1267,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         return (wordform, analysis, suffixBundle, analysis.EvaluationsRC.Select(item => item.Guid).Order().ToArray());
     }
 
-    private RetireAllomorphIntent Retirement(LcmCache cache, ILexEntry entry,
-        IMoAffixAllomorph retired)
+    private static RetireAllomorphIntent Retirement(LcmCache cache, ILexEntry entry,
+        IMoAffixAllomorph retired, ITestOutputHelper? output = null)
     {
         var replacement = Assert.IsAssignableFrom<IMoAffixAllomorph>(entry.LexemeFormOA);
         var entryId = CanonicalId.FromGuid(entry.Guid);
@@ -910,10 +1276,10 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var retiredIdentity = Identity(cache, retired, entryId, "alternate", position);
         var replacementIdentity = Identity(cache, replacement, entryId, "lexeme", position);
         var footprint = AllomorphReferenceFootprintReader.Read(cache, [retired.Guid]);
-        output.WriteLine($"Census {retired.Guid:D}: references={footprint.References.Count}; " +
+        output?.WriteLine($"Census {retired.Guid:D}: references={footprint.References.Count}; " +
             $"unavailable={string.Join(" | ", footprint.Unavailable)}");
         var references = footprint.References.Where(item => item.TargetForm == retired.Guid).ToArray();
-        output.WriteLine("Census routes: " + string.Join(" | ", references.Select(item =>
+        output?.WriteLine("Census routes: " + string.Join(" | ", references.Select(item =>
             $"{item.DeclaringClass}.{item.Field} ({item.Kind})")));
         var bundles = references.Where(item => item.Kind == "bundle-morph").ToArray();
         Assert.Single(bundles);
@@ -981,8 +1347,8 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             retirements, bindings);
     }
 
-    private void AssertPrefixRetirementParserOutcome(LcmCache cache, SeededProject seed, bool wordEdge,
-        bool directWordBoundaryAcceptance = false)
+    private static (CanonicalId RuleId, CanonicalId BoundaryId, Guid PrefixGuid, Guid PrefixFormGuid)
+        BuildAndApplyPrefixRetirement(LcmCache cache, SeededProject seed, bool wordEdge, ITestOutputHelper output)
     {
         var features = AddFeatures(cache);
         var r = AddPhoneme(cache, "r", [features.FirstPositive, features.SecondPositive]);
@@ -1024,7 +1390,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             (alternate, prefix.MorphoSyntaxAnalysesOC.Single(), prefix.SensesOS.Single()),
             (root.LexemeFormOA!, root.MorphoSyntaxAnalysesOC.Single(), root.SensesOS.Single()));
 
-        var retirement = Retirement(cache, prefix, alternate);
+        var retirement = Retirement(cache, prefix, alternate, output);
         var intent = PrefixRetirementIntent(classId, ruleId, r, t, a, boundaryId, retirement);
         var operations = ReplaceListedAllomorphsWithRuleComposer.Build(cache, intent,
             () => CanonicalId.FromGuid(Guid.NewGuid()));
@@ -1045,7 +1411,24 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         Assert.False(Assert.IsAssignableFrom<IPhRegularRule>(cache.ServiceLocator.ObjectRepository
             .GetObject(ruleId.ToGuid())).Disabled);
         new FwDataProjectLoader().SavePrivate(cache);
+        return (ruleId, boundaryId, prefix.Guid, prefix.LexemeFormOA!.Guid);
+    }
 
+    private void AssertPrefixRetirementWordEdgeOutcome(bool directWordBoundaryAcceptance)
+    {
+        var snapshot = shared.CopyPrefixWordEdge(pristine, Path.Combine(_root, "word-edge"), output);
+        var retainedProject = Path.Combine(snapshot.ProjectDir, snapshot.FileName);
+        var parser = PanGlossExecutable.TryLocate()!;
+        AssertPrefixRetirementImportAndParse(retainedProject, snapshot.ImportJsonPath, snapshot.Import,
+            parser, snapshot.RuleId, snapshot.BoundaryId, snapshot.PrefixGuid, snapshot.PrefixFormGuid,
+            wordEdge: true, directWordBoundaryAcceptance);
+    }
+
+    private void AssertPrefixRetirementParserOutcome(LcmCache cache, SeededProject seed, bool wordEdge,
+        bool directWordBoundaryAcceptance = false)
+    {
+        var (ruleId, boundaryId, prefixGuid, prefixFormGuid) =
+            BuildAndApplyPrefixRetirement(cache, seed, wordEdge, output);
         var caseName = wordEdge ? "word-edge" : "literal-hash";
         var retainedDirectory = Path.Combine(_root, caseName);
         CopyDirectory(Path.GetDirectoryName(cache.ProjectId.Path)!, retainedDirectory);
@@ -1053,6 +1436,16 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         var parser = PanGlossExecutable.TryLocate()!;
         var importPath = Path.Combine(retainedDirectory, "import.json");
         var import = Run(parser, "import", retainedProject, "--out", importPath);
+        AssertPrefixRetirementImportAndParse(retainedProject, importPath, import, parser,
+            ruleId, boundaryId, prefixGuid, prefixFormGuid, wordEdge, directWordBoundaryAcceptance);
+    }
+
+    private void AssertPrefixRetirementImportAndParse(string retainedProject, string importPath,
+        ToolProcessResult import, string parser, CanonicalId ruleId, CanonicalId boundaryId,
+        Guid prefixGuid, Guid prefixFormGuid, bool wordEdge, bool directWordBoundaryAcceptance)
+    {
+        var caseName = wordEdge ? "word-edge" : "literal-hash";
+        var retainedDirectory = Path.GetDirectoryName(retainedProject)!;
         using var imported = JsonDocument.Parse(File.ReadAllText(importPath));
         var rule = imported.RootElement.GetProperty("phonology").GetProperty("rules").EnumerateArray()
             .Single(item => item.GetProperty("guid").GetString() == ruleId.ToGuid().ToString("D"));
@@ -1108,9 +1501,9 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
             var morphs = analyses.EnumerateArray().SelectMany(analysis =>
                 analysis.GetProperty("morphs").EnumerateArray()).ToArray();
             Assert.Contains(morphs, morph => morph.GetProperty("identity").GetProperty("entryId").GetString() ==
-                prefix.Guid.ToString("D"));
+                prefixGuid.ToString("D"));
             Assert.Contains(morphs, morph => morph.GetProperty("identity").GetProperty("formId").GetString() ==
-                prefix.LexemeFormOA!.Guid.ToString("D"));
+                prefixFormGuid.ToString("D"));
             JsonAssert.HasMember(trace, "type", "PhonologicalRuleSynthesis");
             JsonAssert.HasMember(trace, "outputShape", "ta");
             Assert.Contains(ruleId.ToGuid().ToString("D"), trace, StringComparison.OrdinalIgnoreCase);
@@ -1251,12 +1644,15 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
         return CanonicalId.FromGuid(marker.Guid);
     }
 
+    private static BaselineToken TokenReadOnly(LcmCache cache) =>
+        new(cache.LangProject.Guid.ToString("D"), BaselineSemanticDigest.Compute(cache),
+            BaselineSemanticDigest.ProjectionVersion, DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+            BatchInvocationEvidence.DigestSource(cache.ProjectId.Path));
+
     private static BaselineToken Token(LcmCache cache)
     {
         new FwDataProjectLoader().SavePrivate(cache);
-        return new BaselineToken(cache.LangProject.Guid.ToString("D"), BaselineSemanticDigest.Compute(cache),
-            BaselineSemanticDigest.ProjectionVersion, DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
-            BatchInvocationEvidence.DigestSource(cache.ProjectId.Path));
+        return TokenReadOnly(cache);
     }
 
     private static string StripDigest(string digest) => digest.StartsWith("sha256:", StringComparison.Ordinal)
@@ -1284,7 +1680,10 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     {
         Directory.CreateDirectory(target);
         foreach (var file in Directory.GetFiles(source))
+        {
+            if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
             File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
+        }
         foreach (var directory in Directory.GetDirectories(source))
             CopyDirectory(directory, Path.Combine(target, Path.GetFileName(directory)));
     }
@@ -1304,7 +1703,7 @@ public sealed partial class AllomorphRuleRetirementAcceptanceTests(
     private sealed record NasalGold(Guid RootEntry, Guid RootForm, Guid Entry, Guid Alternate,
         Guid Wordform, Guid Reading, string Underlying, string Listed, string Surface);
 
-    private sealed record AlternationFamilyRead(ParsimonyMeasureResult Measure,
+    internal sealed record AlternationFamilyRead(ParsimonyMeasureResult Measure,
         IReadOnlyList<AlternationFamilyFacts> Families);
 
     private sealed record FeaturePairs(PhonologicalFeatureValue FirstPositive,
