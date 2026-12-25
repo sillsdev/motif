@@ -468,7 +468,10 @@ public sealed class TrialBaselineRowRepairTests : IDisposable
         {
             try
             {
-                if (File.ReadAllText(path).Contains($"1\t{word}\tSTARTED", StringComparison.Ordinal))
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                if (reader.ReadToEnd().Contains($"1\t{word}\tSTARTED", StringComparison.Ordinal))
                     return true;
             }
             catch (IOException) { }

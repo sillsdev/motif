@@ -1302,6 +1302,57 @@ public sealed class TrialJobHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task AReclaimedTrialFailsClosedWhenItsPublishedDryRunNoLongerMatches()
+    {
+        using var lanes = new ProjectLaneRegistry(_ => _token);
+        var proposalId = CanonicalId.Mint("proposal/");
+        var proposalJson = BuildSetGlossProposalJson(proposalId, _seed.FirstSenseId, "stale dry run");
+        SaveCommittedProposal(proposalId, proposalJson);
+        var job = CreateTrialJob(proposalJson, [UnanalysedWordform], startRunning: false);
+        var assessorCalled = false;
+        var assessor = new FakeAssessor("pangloss", [AssessmentKind.Coverage])
+        {
+            EmitProgress = _ => assessorCalled = true,
+        };
+        var handler = BuildHandler(lanes, assessor);
+        var claims = new JobClaims(_database);
+        var projectKey = ProjectWorkspaceKey.Compute(_project);
+
+        var firstClaim = claims.Claim(projectKey, "worker-1", JobTimestamp.FormatUtc(DateTimeOffset.UtcNow),
+            TimeSpan.FromSeconds(1))!;
+        var staleDryRun = JsonSerializer.Serialize(new
+        {
+            intentDigest = "sha256:" + new string('1', 64),
+            baselineNote = "stale",
+            expectedEffects = Array.Empty<object>(),
+            effectDigest = "sha256:" + new string('2', 64),
+            anchor = new
+            {
+                intentDigest = "sha256:" + new string('1', 64),
+                footprintDigest = "sha256:" + new string('3', 64),
+                effectDigest = "sha256:" + new string('2', 64),
+                runnerVersion = "0",
+                libLcmVersion = "0",
+                projectionVersion = "0",
+                dryRunAtUtc = "2026-08-29T00:00:00Z",
+            },
+        });
+        _jobs.PublishDryRun(firstClaim.JobId, staleDryRun, firstClaim.Version);
+
+        var secondClaim = claims.Claim(projectKey, "worker-2",
+            JobTimestamp.FormatUtc(DateTimeOffset.UtcNow.AddMinutes(10)), TimeSpan.FromMinutes(5))!;
+        Assert.Equal(2, secondClaim.Attempt);
+
+        var outcome = await handler.RunAsync(new ClaimedJob(_jobs, secondClaim), _project, CancellationToken.None);
+
+        Assert.NotNull(outcome);
+        Assert.Equal(JobStatus.CompletedWithAssessmentFailure, outcome!.Status);
+        Assert.Contains("did not reproduce the published Dry Run", outcome.ResultJson);
+        Assert.False(assessorCalled);
+        Assert.Empty(_assessments.ListByKind(AssessmentKinds.Coverage));
+    }
+
+    [Fact]
     public void ReviewCasesWithDifferentWritingSystemInputsRunSeparateAssessments()
     {
         using var cache = new FwDataProjectLoader().LoadScratchCopy(_baselines.GetCurrent(ProjectWorkspaceKey.Compute(_project))!.FwDataPath);
