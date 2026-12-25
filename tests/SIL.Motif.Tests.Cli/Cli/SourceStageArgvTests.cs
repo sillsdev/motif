@@ -1,15 +1,15 @@
-using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
 using SIL.Motif.Commands;
 using SIL.Motif.Commands.Requests;
 using SIL.Motif.Commands.Baselines;
 using SIL.Motif.Contract.Commands;
 using SIL.Motif.Contract.Ids;
+using SIL.Motif.Contract.Projects;
 using SIL.Motif.Contract.Requests;
 using SIL.Motif.Contract.Responses;
 using SIL.Motif.Host;
-using SIL.Motif.Host.LcmUtils;
 using SIL.Motif.Host.Store;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Projects;
@@ -20,22 +20,325 @@ namespace SIL.Motif.Tests.Cli;
 
 /// <summary>The Source verbs that stage into the pending changes, as the command line runs them.</summary>
 [Collection(global::SIL.Motif.Tests.TestFixtures.LcmCacheParallelCollections.Group3)]
-public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDisposable
+public sealed class SourceStageArgvTests(SourceStageArgvTests.SharedFixture shared)
+    : IClassFixture<SourceStageArgvTests.SharedFixture>, IDisposable
 {
-    private readonly string _root = MachineScope.UniqueScratch("motif-source-stage-argv-");
-
-    private string ProjectWithBaseline()
+    public sealed class SharedFixture : IDisposable
     {
-        Directory.CreateDirectory(_root);
-        string path;
-        using (var cache = pristine.NewScratch())
+        private enum SnapshotState { None, Base, UnknownAuthor, Dirty }
+
+        private readonly PristineProjectFixture _pristine;
+        private readonly TestTempDirectory _snapshotRoot = TestTempDirectory.Create("motif-source-stage-snapshots-");
+        private readonly string _workDir;
+        private readonly string _projectDir;
+        private readonly string _workerRoot;
+        private readonly string _baseSnapshotDir;
+        private readonly string _unknownAuthorSnapshotDir;
+        private string? _fwDataName;
+        private string? _unknownAuthorChangeId;
+        private bool _baseBuilt;
+        private bool _unknownAuthorBuilt;
+        private SnapshotState _state;
+
+        public SharedFixture(PristineProjectFixture pristine)
         {
-            new FwDataProjectLoader().SavePrivate(cache);
-            path = cache.ProjectId.Path;
+            _pristine = pristine;
+            try
+            {
+                _workDir = _snapshotRoot.Combine("work");
+                _projectDir = Path.Combine(_workDir, "project");
+                _workerRoot = Path.Combine(_workDir, "worker");
+                _baseSnapshotDir = _snapshotRoot.Combine("base-snapshot");
+                _unknownAuthorSnapshotDir = _snapshotRoot.Combine("unknown-author-snapshot");
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
-        Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(path), _root).Succeeded);
-        return path;
+
+        internal string WorkerRoot => _workerRoot;
+
+        internal string BaseForRead()
+        {
+            EnsureBaseBuilt();
+            if (_state != SnapshotState.Base)
+            {
+                RestoreDirectory(_baseSnapshotDir, _workDir);
+                _state = SnapshotState.Base;
+            }
+            return Path.Combine(_projectDir, _fwDataName!);
+        }
+
+        internal string RestoreBaseForMutation()
+        {
+            EnsureBaseBuilt();
+            RestoreDirectory(_baseSnapshotDir, _workDir);
+            _state = SnapshotState.Dirty;
+            return Path.Combine(_projectDir, _fwDataName!);
+        }
+
+        internal (string Path, Dictionary<string, string> Ids) UnknownAuthorForRead()
+        {
+            EnsureUnknownAuthorBuilt();
+            if (_state != SnapshotState.UnknownAuthor)
+            {
+                RestoreDirectory(_unknownAuthorSnapshotDir, _workDir);
+                _state = SnapshotState.UnknownAuthor;
+            }
+            return (Path.Combine(_projectDir, _fwDataName!), new Dictionary<string, string> { ["UNKNOWN"] = _unknownAuthorChangeId! });
+        }
+
+        internal (string Path, Dictionary<string, string> Ids) RestoreUnknownAuthorForMutation()
+        {
+            EnsureUnknownAuthorBuilt();
+            RestoreDirectory(_unknownAuthorSnapshotDir, _workDir);
+            _state = SnapshotState.Dirty;
+            return (Path.Combine(_projectDir, _fwDataName!), new Dictionary<string, string> { ["UNKNOWN"] = _unknownAuthorChangeId! });
+        }
+
+        private void EnsureBaseBuilt()
+        {
+            if (_baseBuilt) return;
+            try
+            {
+                ResetWorkDir(_workDir);
+                Directory.CreateDirectory(_workerRoot);
+                var copiedPath = _pristine.CopyProjectFile();
+                var copiedDir = Path.GetDirectoryName(copiedPath)!;
+                try
+                {
+                    PristineProjectFixture.CopyFieldWorksProjectFiles(copiedDir, _projectDir);
+                }
+                finally
+                {
+                    TryDeleteDirectory(copiedDir);
+                }
+                _fwDataName = Path.GetFileName(copiedPath);
+                var workProject = Path.Combine(_projectDir, _fwDataName);
+                Assert.True(BaselineCaptureCommand.Capture(new BaselineCaptureRequest(workProject), _workerRoot).Succeeded);
+                SnapshotDirectoryAtomic(_workDir, _baseSnapshotDir);
+                _baseBuilt = true;
+                _state = SnapshotState.Base;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_baseSnapshotDir);
+                _fwDataName = null;
+                _baseBuilt = false;
+                _state = SnapshotState.None;
+                throw;
+            }
+        }
+
+        private void EnsureUnknownAuthorBuilt()
+        {
+            if (_unknownAuthorBuilt) return;
+            EnsureBaseBuilt();
+            try
+            {
+                RestoreDirectory(_baseSnapshotDir, _workDir);
+                _state = SnapshotState.Dirty;
+                var workProject = Path.Combine(_projectDir, _fwDataName!);
+                var ids = StageAndBlankAuthors(workProject, [("UNKNOWN", true, true)]);
+                SnapshotDirectoryAtomic(_workDir, _unknownAuthorSnapshotDir);
+                _unknownAuthorChangeId = ids["UNKNOWN"];
+                _unknownAuthorBuilt = true;
+                _state = SnapshotState.UnknownAuthor;
+            }
+            catch
+            {
+                QuiesceAllDatabases(_workDir);
+                TryDeleteDirectory(_workDir);
+                TryDeleteDirectory(_unknownAuthorSnapshotDir);
+                _unknownAuthorChangeId = null;
+                _unknownAuthorBuilt = false;
+                _state = SnapshotState.None;
+                throw;
+            }
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string targetDir)
+        {
+            QuiesceAndCheckpoint(sourceDir);
+            var stagingDir = targetDir + ".staging";
+            TryDeleteDirectory(stagingDir);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir))
+                    Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                TryDeleteDirectory(stagingDir);
+                throw;
+            }
+        }
+
+        private static void RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var stores = CollectStorePaths(snapshotDir, workDir);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+            CopyDirectory(snapshotDir, workDir);
+        }
+
+        private static void ResetWorkDir(string workDir)
+        {
+            var stores = CollectStorePaths(workDir, workDir);
+            QuiesceAllDatabases(workDir, stores);
+            if (Directory.Exists(workDir))
+                Directory.Delete(workDir, recursive: true);
+            foreach (var store in stores)
+                StoreFiles.DeleteOrphanSidecars(store);
+        }
+
+        private static HashSet<string> CollectStorePaths(string snapshotDir, string workDir)
+        {
+            var stores = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var root in new[] { snapshotDir, workDir })
+            {
+                if (!Directory.Exists(root)) continue;
+                foreach (var pattern in new[] { "*.fwdata", "*.motif.db", "motif.db" })
+                {
+                    foreach (var file in Directory.GetFiles(root, pattern, SearchOption.AllDirectories))
+                    {
+                        var projected = root == snapshotDir
+                            ? Path.Combine(workDir, Path.GetRelativePath(snapshotDir, file))
+                            : file;
+                        stores.Add(pattern == "*.fwdata" ? StorePathFor(projected) : projected);
+                    }
+                }
+            }
+            return stores;
+        }
+
+        private static void QuiesceAndCheckpoint(string root)
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                foreach (var databasePath in Directory.EnumerateFiles(root, pattern, SearchOption.AllDirectories))
+                {
+                    StoreFiles.Quiesce(databasePath);
+                    if (!File.Exists(databasePath)) continue;
+                    if (databasePath.EndsWith(".motif.db", StringComparison.OrdinalIgnoreCase))
+                    {
+                        MotifDatabase.CheckpointHeldExclusively(databasePath);
+                        StoreFiles.Quiesce(databasePath);
+                    }
+                    else
+                    {
+                        CheckpointMachineDatabase(databasePath);
+                    }
+                }
+            }
+        }
+
+        private static void CheckpointMachineDatabase(string databasePath)
+        {
+            var fullPath = MachineScope.FullPath(databasePath);
+            using (var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+                   {
+                       DataSource = fullPath,
+                       Mode = SqliteOpenMode.ReadWrite,
+                       Pooling = false,
+                       DefaultTimeout = 30,
+                   }.ToString()))
+            {
+                connection.Open();
+                using var command = connection.CreateCommand();
+                command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
+                using var reader = command.ExecuteReader();
+                // Columns: busy, log frames, checkpointed frames; the last two are -1 outside WAL mode.
+                if (!reader.Read() || reader.GetInt64(0) != 0 || reader.GetInt64(1) > 0)
+                    throw new IOException($"SQLite checkpoint remained busy for {fullPath}.");
+            }
+            StoreFiles.Quiesce(databasePath);
+        }
+
+        private static void CopyDirectory(string sourceDir, string destDir)
+        {
+            Directory.CreateDirectory(destDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(destDir, Path.GetRelativePath(sourceDir, directory)));
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (IsSkippedCopyFile(file)) continue;
+                var destination = Path.Combine(destDir, Path.GetRelativePath(sourceDir, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+                File.SetLastWriteTimeUtc(destination, File.GetLastWriteTimeUtc(file));
+            }
+        }
+
+        private static bool IsSkippedCopyFile(string file) =>
+            file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-wal", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-shm", StringComparison.OrdinalIgnoreCase) ||
+            file.EndsWith("-journal", StringComparison.OrdinalIgnoreCase);
+
+        private static void QuiesceAllDatabases(string root, IEnumerable<string>? knownStores = null)
+        {
+            if (knownStores is not null)
+            {
+                foreach (var store in knownStores)
+                {
+                    try { StoreFiles.Quiesce(store); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            if (!Directory.Exists(root)) return;
+            foreach (var pattern in new[] { "*.motif.db", "motif.db" })
+            {
+                string[] paths;
+                try { paths = Directory.GetFiles(root, pattern, SearchOption.AllDirectories); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+                foreach (var databasePath in paths)
+                {
+                    try { StoreFiles.Quiesce(databasePath); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                }
+            }
+        }
+
+        private static void TryDeleteDirectory(string path)
+        {
+            try
+            {
+                if (Directory.Exists(path))
+                    Directory.Delete(path, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+
+        public void Dispose()
+        {
+            QuiesceAllDatabases(_workDir);
+            _snapshotRoot.Dispose();
+        }
     }
+
+    private readonly TestTempDirectory _scratch = TestTempDirectory.Create("motif-source-stage-argv-");
+    private string _root => shared.WorkerRoot;
+
+    private string ProjectWithBaseline() => shared.RestoreBaseForMutation();
+    private string ReadOnlyProjectWithBaseline() => shared.BaseForRead();
 
     private static int Invalid => FailureEnvelope.ExitCodeFor(FailureReason.InvalidArgument);
 
@@ -60,7 +363,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public async Task MissingFlagsAndArgumentsAreUsageErrorsAndABadValueIsRefusedByItsCode()
     {
-        var path = ProjectWithBaseline();
+        var path = ReadOnlyProjectWithBaseline();
 
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB")).ExitCode);
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "remove", "--project", path)).ExitCode);
@@ -69,14 +372,14 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
             "--name", "x", "--versification", "No such", "--context", "MAT", "--json");
         Assert.Equal(RefusalCodes.SourceVersificationUnknown, ProjectionJson.Deserialize<FailureEnvelope>(badVersification.Error)!.Code);
         var absentFolder = await CliInProcess.RunAsync(_root, null, true, "source", "add", "--project", path, "WEB",
-            "--name", "x", "--versification", "English", "--context", "MAT", "--folder", Path.Combine(_root, "absent"), "--json");
+            "--name", "x", "--versification", "English", "--context", "MAT", "--folder", Path.Combine(_scratch.FullName, "absent"), "--json");
         Assert.Equal(RefusalCodes.SourceFolderMissing, ProjectionJson.Deserialize<FailureEnvelope>(absentFolder.Error)!.Code);
     }
 
     [Fact]
     public async Task ApproveAndClearNeedTheirArgumentsAndAnUnknownSourceIsRefusedByItsCode()
     {
-        var path = ProjectWithBaseline();
+        var path = ReadOnlyProjectWithBaseline();
 
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "approve", "--project", path, "WEB")).ExitCode);
         Assert.Equal(Invalid, (await CliInProcess.RunAsync(_root, null, true, "source", "clear", "--project", path, "WEB")).ExitCode);
@@ -289,7 +592,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var path = ProjectWithBaseline();
         string Stage(string id)
         {
-            var folder = Path.Combine(_root, id + ".txt");
+            var folder = Path.Combine(_scratch.FullName, id + ".txt");
             File.WriteAllText(folder, "alpha\n");
             var staged = ProposalCommands.StageSourceAdd(new SourceAddRequest(path, id, id, Kind: "word-list", Path: folder), TestActors.Person);
             Assert.True(staged.Succeeded, staged.Refusal?.Message);
@@ -310,11 +613,9 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Stage("TWO");
     }
 
-    // Stages one word-list Source per id (as an agent or a person) and blanks the author of the ids named.
-    private (string Path, Dictionary<string, string> Ids) StageForUnknownAuthor(
-        (string Id, bool Agent, bool UnknownAuthor)[] changes)
+    private static Dictionary<string, string> StageAndBlankAuthors(
+        string path, (string Id, bool Agent, bool UnknownAuthor)[] changes)
     {
-        var path = ProjectWithBaseline();
         var projectDir = Path.GetDirectoryName(path)!;
         var ids = new Dictionary<string, string>();
         foreach (var (id, agent, _) in changes)
@@ -338,7 +639,17 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
                     entry.AsObject().Remove("stagedByAgent");
                 }
         repository.SaveDraft(PendingChanges.DraftName, stored.ToJsonString());
-        return (path, ids);
+        return ids;
+    }
+
+    // Stages one word-list Source per id (as an agent or a person) and blanks the author of the ids named.
+    private (string Path, Dictionary<string, string> Ids) StageForUnknownAuthor(
+        (string Id, bool Agent, bool UnknownAuthor)[] changes)
+    {
+        if (changes is [("UNKNOWN", true, true)])
+            return shared.RestoreUnknownAuthorForMutation();
+        var path = ProjectWithBaseline();
+        return (path, StageAndBlankAuthors(path, changes));
     }
 
     private static CommandOutcome<PendingChangesSnapshot> RemoveAs(string path, string changeId, bool agent)
@@ -354,7 +665,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public void WithTheSettingOffAnAgentIsRefusedAnUnknownAuthorChangeAndTheRefusalNamesTheSetting()
     {
-        var (path, ids) = StageForUnknownAuthor([("UNKNOWN", true, true)]);
+        var (path, ids) = shared.UnknownAuthorForRead();
 
         var refused = RemoveAs(path, ids["UNKNOWN"], agent: true);
 
@@ -565,7 +876,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     public void AnMcpCallerIsRefusedAPersonsSourceChangeWithAMessageItCanActOn()
     {
         var path = ProjectWithBaseline();
-        var folder = Path.Combine(_root, "words.txt");
+        var folder = Path.Combine(_scratch.FullName, "words.txt");
         File.WriteAllText(folder, "alpha\n");
         Assert.True(ProposalCommands.StageSourceAdd(new SourceAddRequest(path, "LIST", "Words", Kind: "word-list", Path: folder), TestActors.Person).Succeeded);
         var pending = PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!;
@@ -608,7 +919,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var path = ProjectWithBaseline();
         StageGatedChangeInPendingChanges(path);
         var before = PendingChanges.MarkPending(path);
-        var own = StageOwnSource(path, _root);
+        var own = StageOwnSource(path, _scratch.FullName);
         var after = PendingChanges.MarkPending(path);
 
         Assert.Equal(PendingChanges.StagingUndo.Undone, PendingChanges.UndoStaging(path, before, after, own));
@@ -621,7 +932,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         var path = ProjectWithBaseline();
         var before = PendingChanges.MarkPending(path);
         StageGatedChangeInPendingChanges(path); // another writer, after the before read and before the after read
-        var own = StageOwnSource(path, _root);
+        var own = StageOwnSource(path, _scratch.FullName);
         var after = PendingChanges.MarkPending(path);
 
         Assert.Equal(PendingChanges.StagingUndo.Left, PendingChanges.UndoStaging(path, before, after, own));
@@ -631,7 +942,7 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
     [Fact]
     public void UndoSaysUnknownWhenAMarkCouldNotBeReadAndNothingStagedWhenTheStageChangedNothing()
     {
-        var path = ProjectWithBaseline();
+        var path = ReadOnlyProjectWithBaseline();
         var mark = PendingChanges.MarkPending(path);
 
         Assert.Equal(PendingChanges.StagingUndo.Unknown, PendingChanges.UndoStaging(path, null, mark, ["x"]));
@@ -652,21 +963,5 @@ public sealed class SourceStageArgvTests(PristineProjectFixture pristine) : IDis
         Assert.Empty(PendingChanges.Load(new PendingChangesRequest(path, "1.0")).Value!.Changes);
     }
 
-    public void Dispose()
-    {
-        IOException? lastFailure = null;
-        if (!Wait.For(() =>
-        {
-            try
-            {
-                if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
-                return true;
-            }
-            // A CLI child or pooled connection can still add an entry while the delete enumerates.
-            catch (IOException exception) { lastFailure = exception; return false; }
-        }, TimeSpan.FromSeconds(10), minimumPasses: 5) && lastFailure is not null)
-        {
-            ExceptionDispatchInfo.Throw(lastFailure);
-        }
-    }
+    public void Dispose() => _scratch.Dispose();
 }
