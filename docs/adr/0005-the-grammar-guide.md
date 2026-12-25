@@ -8,6 +8,8 @@
 
 **Amended 2026-11-26:** A query block may carry a saved table of at most ten rows (D2).
 
+**Amended 2026-12-25:** Part 1 is **Sounds and spelling** (with per-rule source and evidence requirements); the **Frame**, any overview, and policy sections follow it (D2, D3).
+
 ## Context
 
 A readable current account of a grammar must travel with its FieldWorks project. Proposals explain changes;
@@ -41,7 +43,8 @@ use **Table Header**, **Table Row** and **Table Cell Separator**.
 
 #### The Frame
 
-The first part of a Guide is the **Frame**, a part titled `Frame` that the linguist writes before any rule section. It lists the
+After **Sounds and spelling** (D3) and before the rule sections that follow it, a Guide carries the **Frame**, a part titled
+`Frame` that the linguist writes. It lists the
 names the grammar may use, one bullet each, as `- <name> (<kind>)`: a `word class` (a part of speech), a `slot` (an affix
 slot, in template order), a `class` (an inflection class), a `phoneme`, or a `gloss` (the abbreviation of a closed inflection feature's value, which is what
 FieldWorks shows as a morpheme's gloss; FieldWorks has no separate closed gloss list). A paragraph that does not end in one
@@ -110,10 +113,36 @@ Trial success. Nothing is stored.
 
 ### D3. One outline and a human-editable export
 
-Guide parts follow Payne's *Describing Morphosyntax* order; syntax sections follow PAWS section order.
-Empty parts are hidden from readers. Claude renames and re-sorts CEB's existing list through a Proposal,
-with no migration script, preserving permanent IDs and links. Export writes one `*.fw.md` per Guide part
-and `index.fw.md`, using unchanged FieldWorks Markdown.
+Every Guide uses the same top-level parts (`#`), in this order (matching `plugin/skills/grammar-discovery-loop/references/guide-sync.md`):
+
+1. **Sounds and spelling** (always first). Under it:
+   - letters and sounds;
+   - natural classes;
+   - sound rules, in the order they apply;
+   - the required section **Spelling variants and non-standard forms**.
+2. Word classes and inflection classes
+3. Templates and slots
+4. Derivation and extensions
+5. Clitics
+6. Irregular forms (stem names, exception features, variants)
+7. Ad hoc rules
+8. Records (measurement policy, sources, process)
+
+The **Frame** (D2), any overview, and policy sections go after **Sounds and spelling** (policy and process notes go under
+Records). `guide check` reports `guide.sounds-part-not-first` (advisory) when the first top-level part is not **Sounds and
+spelling**.
+
+Each sound rule states:
+
+- what it does in plain words;
+- one or two examples;
+- its **source with a page**, linked through `guide source link` (only citing pages actually opened by whoever cites them),
+  or **"our own analysis"** with the reason;
+- how many real word pairs showed it, with the date and build.
+
+Parts 2–7 follow Payne's *Describing Morphosyntax* order; syntax sections follow PAWS section order. Empty parts are hidden
+from readers. Restructure an existing Guide once through a Proposal, with no migration script, preserving permanent IDs and
+links. Export writes one `*.fw.md` per Guide part and `index.fw.md`, using unchanged FieldWorks Markdown.
 A person may edit the Markdown and return it through the same checker, Dry Run and Proposal Apply as an
 agent. FLEx's own Grammar Sketch is left alone; the Guide is Motif's grammar sketch.
 

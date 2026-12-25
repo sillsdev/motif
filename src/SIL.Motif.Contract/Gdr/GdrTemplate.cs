@@ -12,7 +12,7 @@ public static class GdrTemplate
     public const string InTheGrammar = "In the grammar";
 
     /// <summary>
-    /// The title of the Frame, the first part of a Guide: the word classes, slots, classes, phonemes and glosses the grammar
+    /// The title of the Frame, which sits after Sounds and spelling: the word classes, slots, classes, phonemes and glosses the grammar
     /// is allowed to use, one bullet per name. It is a part of the Guide, not a heading of a section's template.
     /// </summary>
     public const string FramePartTitle = "Frame";
