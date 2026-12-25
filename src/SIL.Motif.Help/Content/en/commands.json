@@ -647,7 +647,16 @@
       "nasal-assimilation",
       "conditioned-allomorphs"
     ],
-    "redirect": "Use only if a rule or environment needs this set of sounds and no class has it yet; otherwise reuse that class. List only the sounds the pattern needs; one class replaces environments that list sounds one by one (guide nasal-assimilation)."
+    "redirect": "Use only if a rule or environment needs this set of sounds and no class has it yet; otherwise reuse that class. List only the sounds the pattern needs; one class replaces environments that list sounds one by one (guide nasal-assimilation).",
+    "fields": {
+      "draft": "Draft name.",
+      "name": "Natural class name.",
+      "abbreviation": "Unique environment abbreviation, such as V.",
+      "members": "Phoneme ids in the first set.",
+      "features": "Closed phonological feature/value pairs; copy ids from motif_query with from objects.",
+      "features.feature": "Closed feature id in the phonological feature system.",
+      "features.value": "Symbolic value belonging to that feature."
+    }
   },
   "compose-author-part-of-speech": {
     "title": "Author a part of speech",
@@ -684,7 +693,15 @@
       "nasal-assimilation",
       "conditioned-allomorphs"
     ],
-    "redirect": "Use only if the orthography writes a sound that has no phoneme yet, or a rule needs it as output; otherwise add a spelling with compose-edit-phoneme. HermitCrab parses no word with an undefined phoneme (guide nasal-assimilation)."
+    "redirect": "Use only if the orthography writes a sound that has no phoneme yet, or a rule needs it as output; otherwise add a spelling with compose-edit-phoneme. HermitCrab parses no word with an undefined phoneme (guide nasal-assimilation).",
+    "fields": {
+      "draft": "Draft name.",
+      "name": "Phoneme name.",
+      "representations": "Explicit grapheme codes, such as ['a'] or ['sh', 'š'].",
+      "features": "Closed phonological feature/value pairs; copy ids from motif_query with from objects.",
+      "features.feature": "Closed feature id in the phonological feature system.",
+      "features.value": "Symbolic value belonging to that feature."
+    }
   },
   "compose-author-phonological-feature": {
     "title": "Author a phonological feature",
@@ -1195,7 +1212,16 @@
       "suffix-prefix-slots",
       "feature-conditioned-slots"
     ],
-    "redirect": "Use only if a slot is renamed or becomes optional or obligatory; otherwise move affixes with compose-edit-inflectional-affix. A slot is obligatory unless marked optional (guide suffix-prefix-slots)."
+    "redirect": "Use only if a slot is renamed or becomes optional or obligatory; otherwise move affixes with compose-edit-inflectional-affix. A slot is obligatory unless marked optional (guide suffix-prefix-slots).",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "target": "Canonical id of the existing affix slot.",
+      "expectedOptional": "The optionality the project must currently have. Give with optional.",
+      "optional": "The requested optionality. Give with expected_optional.",
+      "writingSystem": "Writing system of the slot name. Give with expected_name and name to rename.",
+      "expectedName": "The slot name the project must currently have.",
+      "name": "The requested slot name."
+    }
   },
   "compose-edit-affix-template": {
     "title": "Edit an affix template",
@@ -1210,7 +1236,15 @@
       "suffix-prefix-slots",
       "feature-conditioned-slots"
     ],
-    "redirect": "Use only if the category's slot order or membership changes; otherwise author another template with compose-author-affix-template for a separate order. Never one template per stem or class (guide suffix-prefix-slots)."
+    "redirect": "Use only if the category's slot order or membership changes; otherwise author another template with compose-author-affix-template for a separate order. Never one template per stem or class (guide suffix-prefix-slots).",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "target": "Canonical id of the existing affix template.",
+      "expectedPrefixSlots": "Current prefix slot ids in project order.",
+      "prefixSlots": "Requested prefix slot ids in explicit order.",
+      "expectedSuffixSlots": "Current suffix slot ids in project order.",
+      "suffixSlots": "Requested suffix slot ids in explicit order."
+    }
   },
   "compose-edit-allomorph-condition": {
     "title": "Edit an allomorph condition",
@@ -1224,7 +1258,14 @@
     "guides": [
       "conditioned-allomorphs"
     ],
-    "redirect": "Use only if one form's environments are wrong; otherwise fix the shared environment itself. Write environments with natural classes; under HermitCrab a regular alternation can instead be one phonological rule (guide conditioned-allomorphs)."
+    "redirect": "Use only if one form's environments are wrong; otherwise fix the shared environment itself. Write environments with natural classes; under HermitCrab a regular alternation can instead be one phonological rule (guide conditioned-allomorphs).",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "target": "Canonical id of the existing stem or affix allomorph.",
+      "field": "LibLCM condition field.",
+      "expectedEnvironments": "Current environment ids; order matters only for position.",
+      "environments": "Requested environment ids; order matters only for position."
+    }
   },
   "compose-edit-allomorph-form": {
     "title": "Edit an allomorph form",
@@ -1532,7 +1573,13 @@
       "nasal-assimilation",
       "conditioned-allomorphs"
     ],
-    "redirect": "Use only if the class lacks a sound its pattern needs or has one it must not; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation)."
+    "redirect": "Use only if the class lacks a sound its pattern needs or has one it must not; otherwise author a separate class. Every listed user changes with it (guide nasal-assimilation).",
+    "fields": {
+      "draft": "Draft name from motif_start_proposal.",
+      "target": "Canonical id, exact natural class name or abbreviation; names use NFD and ordinal case-insensitive equality, without trimming.",
+      "expectedMembers": "Exact current phoneme ids in the class; copy all members[].id from motif_query with from objects.",
+      "members": "Requested distinct phoneme ids; the class must remain nonempty."
+    }
   },
   "compose-edit-natural-class-features": {
     "title": "Edit a class's features",
@@ -3030,7 +3077,13 @@
     "guides": [
       "conditioned-allomorphs"
     ],
-    "redirect": "Keep variants of one morpheme under one entry with narrow conditions. Not for a regular sound change across forms: use a phonological rule (guide nasal-assimilation)."
+    "redirect": "Keep variants of one morpheme under one entry with narrow conditions. Not for a regular sound change across forms: use a phonological rule (guide nasal-assimilation).",
+    "fields": {
+      "draft": "The draft name from motif_start_proposal.",
+      "target": "Canonical id of the owning lexical entry.",
+      "expectedAlternates": "Current alternate-form ids in project order.",
+      "alternates": "Requested order of those same alternate forms."
+    }
   },
   "overview": {
     "title": "Read the project Overview",

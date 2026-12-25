@@ -46,7 +46,7 @@ public sealed class ComposeBatchEveryVerbTests(PristineProjectFixture pristine)
     public void TheBatchStepAndComposeListsAreOneList()
     {
         Assert.Equal(AgentTools.StepVerbs.Order(StringComparer.Ordinal), BatchVerbs.Order(StringComparer.Ordinal));
-        Assert.Equal(ProposalCommands.ComposerDescriptors.Count(composer => composer.InSteps) + 19,
+        Assert.Equal(ProposalCommands.ComposerDescriptors.Count(composer => composer.InSteps) + 12,
             AgentTools.StepVerbs.Count);
     }
 
