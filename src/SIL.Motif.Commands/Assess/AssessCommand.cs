@@ -547,12 +547,19 @@ public static class AssessCommand
                         .Where(word => !casing.Expand([word]).Words.All(partial.ServedWords.Contains)).ToArray();
                     if (unserved.Length < composition.Selection.Words.Count)
                     {
-                        servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
                         servedIds = partial.AssessmentIds;
                         if (isLimitedRun)
                         {
-                            var servedWordForms = scope.ParsedWords.Where(partial.ServedWords.Contains).ToHashSet(StringComparer.Ordinal);
+                            // Restrict served rows to words wholly served (never partial-casing pairs also in unserved).
+                            var unservedSet = unserved.ToHashSet(StringComparer.Ordinal);
+                            var servedSelectionWords = composition.Selection.Words.Where(word => !unservedSet.Contains(word)).ToArray();
+                            var servedWordForms = casing.Expand(servedSelectionWords).Words.ToHashSet(StringComparer.Ordinal);
+                            servedRows = servedWordForms.Count;
                             limitedServedRows = ReadServedCoverageRows(assessments, servedIds, servedWordForms);
+                        }
+                        else
+                        {
+                            servedRows = scope.ParsedWords.Count(partial.ServedWords.Contains);
                         }
                         if (!isLimitedRun) BeforeAssessmentReuse.Carry(database, assessments, servedIds, baseline.Token);
                         if (unserved.Length > 0)
@@ -812,6 +819,7 @@ public static class AssessCommand
                 var grammarWarnings = invocation.GrammarWarningLines is { Count: > 0 } warningLines
                     ? warningLines : null;
                 AssessmentWordResult[] words;
+                AssessmentWordResult[] servedWordResults = [];
                 string completionSummary;
                 string correctnessStatus;
                 using (var postBaselineReader = BaselineReadScope.Open(baseline.FwDataPath))
@@ -913,6 +921,9 @@ public static class AssessCommand
                         words = Array.Empty<AssessmentWordResult>();
                         (completionSummary, correctnessStatus) = SummarizeRecordedWords(coverageWords);
                     }
+                    if (limitedServedRows.Count > 0)
+                        servedWordResults = BuildServedWordResults(limitedServedRows, includeWordRows,
+                            namingCache, project, baseline.Token, composition.Descriptor.TextIds, projectName);
                 }
                 BaselineReadScope.ReleaseActiveCache();
                 // Best-effort: a missing or malformed Baseline summary omits the warning and never fails a finished assess.
@@ -943,11 +954,6 @@ public static class AssessCommand
                     composition.Descriptor, assessor.Name, scopeJson, scopeDigest, invocation.InvocationId,
                     pendingRecords.Select(record => new RetainedInvocationMember(record.Kind, record.AssessmentId))
                         .ToArray());
-                var servedWordResults = limitedServedRows.Count == 0
-                    ? Array.Empty<AssessmentWordResult>()
-                    : BuildServedWordResults(limitedServedRows, includeWordRows,
-                        postBaselineReaderCache: null, project, baseline.Token, composition.Descriptor.TextIds,
-                        Path.GetFileNameWithoutExtension(request.ProjectPath), baseline.FwDataPath);
                 var notParsedRows = notParsedWords.Count == 0 ? Array.Empty<AssessmentWordResult>() : notParsedWords
                     .Select(word => new AssessmentWordResult(
                         word, SIL.Motif.Contract.Query.Readings.ReadingStates.NotParsed,

@@ -151,27 +151,62 @@ public sealed class MaxWordsSlice2Tests : IDisposable
     {
         var addOp = new OperationEnvelope(
             CanonicalId.Mint("op/"),
-            "lexicon/add-allomorph",
+            "grammar/moAffixAllomorph/create",
             target: null,
             after: JsonDocument.Parse("{\"form\":\"-ka\"}").RootElement.Clone(),
-            rationale: "add suffix");
+            rationale: "add affix allomorph");
         var addHints = WordBudgetChangeHints.From([addOp], ["makaform", "totoform"]);
         Assert.Equal(WordBudgetChangeBias.UnparsedFirst, addHints.Bias);
         Assert.NotNull(addHints.ChangedMatch);
         Assert.Contains("makaform", addHints.ChangedMatch!);
         Assert.DoesNotContain("totoform", addHints.ChangedMatch!);
 
-        var removeOp = new OperationEnvelope(
+        var envRestrictOp = new OperationEnvelope(
             CanonicalId.Mint("op/"),
-            "phonology/remove-rule",
+            "grammar/moAffixAllomorph/addRefPhoneEnv",
             target: null,
             after: JsonDocument.Parse("{\"form\":\"to\"}").RootElement.Clone(),
-            rationale: "remove rule");
-        var ruleHints = WordBudgetChangeHints.From([removeOp], ["makaform", "totoform"]);
-        Assert.Equal(WordBudgetChangeBias.ParsedFirst, ruleHints.Bias);
-        Assert.NotNull(ruleHints.ChangedMatch);
-        Assert.Contains("totoform", ruleHints.ChangedMatch!);
-        Assert.DoesNotContain("makaform", ruleHints.ChangedMatch!);
+            rationale: "restrict environment");
+        var envHints = WordBudgetChangeHints.From([envRestrictOp], ["makaform", "totoform"]);
+        Assert.Equal(WordBudgetChangeBias.ParsedFirst, envHints.Bias);
+        Assert.NotNull(envHints.ChangedMatch);
+        Assert.Contains("totoform", envHints.ChangedMatch!);
+        Assert.DoesNotContain("makaform", envHints.ChangedMatch!);
+
+        foreach (var parsedFirstKind in new[]
+                 {
+                     "grammar/moAffixAllomorph/addRefPosition",
+                     "grammar/moMorphAdhocProhib/add",
+                     "grammar/phNCFeatures/create",
+                     "grammar/phNCSegments/add",
+                     "grammar/phRegularRule/create",
+                     "lexical/lexEntry/delete",
+                 })
+        {
+            var op = new OperationEnvelope(
+                CanonicalId.Mint("op/"),
+                parsedFirstKind,
+                target: null,
+                after: JsonDocument.Parse("{\"form\":\"to\"}").RootElement.Clone(),
+                rationale: "rule or constraint");
+            Assert.Equal(WordBudgetChangeBias.ParsedFirst, WordBudgetChangeHints.From([op], ["totoform"]).Bias);
+        }
+
+        foreach (var unparsedFirstKind in new[]
+                 {
+                     "lexical/lexEntry/create",
+                     "grammar/moStemAllomorph/create",
+                     "grammar/moForm/create",
+                 })
+        {
+            var op = new OperationEnvelope(
+                CanonicalId.Mint("op/"),
+                unparsedFirstKind,
+                target: null,
+                after: JsonDocument.Parse("{\"form\":\"-ka\"}").RootElement.Clone(),
+                rationale: "add morpheme");
+            Assert.Equal(WordBudgetChangeBias.UnparsedFirst, WordBudgetChangeHints.From([op], ["makaform"]).Bias);
+        }
     }
 
     [Fact]

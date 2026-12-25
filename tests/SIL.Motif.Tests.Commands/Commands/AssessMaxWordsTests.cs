@@ -269,4 +269,67 @@ public sealed class AssessMaxWordsTests : IClassFixture<DeterministicAssessComma
         Assert.Equal(0, allFree.Value.ParseReuse.ParsedWords);
         Assert.True(allFree.Value.ReusedEvidence);
     }
+
+    [Fact]
+    public void PartialCasingFormCachedWithoutLowercasePairIsNotDuplicatedInLimitedAssess()
+    {
+        var freshProject = CopyProject();
+        var freshRoot = Path.Combine(_managedRoot, Guid.NewGuid().ToString("N"));
+        var parserDir = Path.Combine(_managedRoot, "fake-casing-" + Guid.NewGuid().ToString("N"));
+        var parser = FakeParser.Copy(parserDir);
+        var allSelection = new SelectionRequest(AllWordforms: true, [], [], false, null);
+
+        string[] allWords;
+        using (var cache = new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().LoadScratchCopy(freshProject))
+        {
+            SIL.LCModel.Infrastructure.NonUndoableUnitOfWorkHelper.Do(cache.ActionHandlerAccessor, () =>
+            {
+                var services = cache.ServiceLocator;
+                var vernWs = cache.DefaultVernWs;
+                var text = services.GetInstance<ITextRepository>().AllInstances().First();
+                var para = text.ContentsOA.ParagraphsOS.OfType<IStTxtPara>().First();
+                var segment = para.SegmentsOS.First();
+                para.Contents = SIL.LCModel.Core.Text.TsStringUtils.MakeString(
+                    $"{SeededProject.AnalysedWordForm} MixedCaseWord extraother{SeededProject.PunctuationForm}", vernWs);
+                var wfFactory = services.GetInstance<IWfiWordformFactory>();
+                foreach (var extra in new[] { "MixedCaseWord", "extraother" })
+                {
+                    var wf = wfFactory.Create(SIL.LCModel.Core.Text.TsStringUtils.MakeString(extra, vernWs));
+                    segment.AnalysesRS.Add(wf);
+                }
+            });
+            new SIL.Motif.Host.LcmUtils.FwDataProjectLoader().SavePrivate(cache);
+            freshProject = cache.ProjectId.Path;
+            _dirs.Add(Path.GetDirectoryName(freshProject)!);
+            allWords = SIL.Motif.Host.Corpus.LcmWordformCorpus.ExtractForms(cache)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        }
+        FakeParser.BehaveBesideExecutable(parser, new
+        {
+            words = allWords.Concat(["mixedcaseword"]).Distinct(StringComparer.Ordinal)
+                .Select(word => new { word, outcome = "complete" }).ToArray(),
+        });
+        var limits = new TrialLimits(TimeSpan.FromSeconds(1), ParserWorkLimit.Default);
+
+        // Seed only uppercase "MixedCaseWord" with NO lowercase expansion ("mixedcaseword" absent).
+        var seedUpperOnly = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, new SelectionRequest(false, [], ["MixedCaseWord"], false, null), MaxWords: "all"),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true, writingSystemId: null);
+        Assert.True(seedUpperOnly.Succeeded, seedUpperOnly.Refusal?.Message);
+
+        // Seed one plain word ("extraother") so partial reuse is active alongside the partial-casing form.
+        var seedPlain = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, new SelectionRequest(false, [], ["extraother"], false, null), MaxWords: "all"),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(seedPlain.Succeeded, seedPlain.Refusal?.Message);
+
+        var limited = AssessCommand.AssessWithLimits(
+            new AssessRequest(freshProject, allSelection, MaxWords: "1", Seed: 1),
+            freshRoot, parser, null, CancellationToken.None, limits, reuseBefore: true);
+        Assert.True(limited.Succeeded, limited.Refusal?.Message);
+
+        // No wordform may appear more than once in response.Words.
+        var grouped = limited.Value!.Words.GroupBy(w => w.Word, StringComparer.Ordinal).ToList();
+        Assert.All(grouped, g => Assert.Single(g));
+    }
 }

@@ -110,11 +110,14 @@ internal static class TrialAffectedFreeze
             var (frozenDefault, universe2, set2) = kept.Value!;
             universe = universe2;
             set = set2;
-            // Words with no saved parse are measured now and saved, so the next Trial finds them.
+            var projectConfig = new ProjectConfigurationReader().Read(project);
+            // Preserve existing unlimited behavior unless --max-words or [parser] max-words is explicitly set.
+            var effectiveMaxWords = requestedMaxWords ?? projectConfig.MaxWords ?? MaxWordsLimit.All;
+            // Repair missing Baseline rows only for unlimited Trials so --max-words stays bounded.
             var asked = new HashSet<string>(StringComparer.Ordinal);
             // Saving the repair can push an older run out of retention, so a second pass parses the words it alone held.
             CommandOutcome<AssessCommandResponse>? last = null;
-            for (var pass = 0; pass < 2 && run is not null && set.NoRowForms is { Count: > 0 } missing &&
+            for (var pass = 0; effectiveMaxWords.IsAll && pass < 2 && run is not null && set.NoRowForms is { Count: > 0 } missing &&
                  Repair(repair) is { } parse; pass++)
             {
                 asked.UnionWith(missing);
@@ -137,9 +140,6 @@ internal static class TrialAffectedFreeze
                 RepairedBaselineRows = repaired,
                 UnmeasuredReason = WhyAnotherParseCannotHelp(last, asked, set.NoRowForms),
             };
-            var projectConfig = new ProjectConfigurationReader().Read(project);
-            // Preserve existing unlimited behavior unless --max-words or [parser] max-words is explicitly set.
-            var effectiveMaxWords = requestedMaxWords ?? projectConfig.MaxWords ?? MaxWordsLimit.All;
             WordBudgetSelection? budgetSelection = null;
             if (!effectiveMaxWords.IsAll && forms.Length > 0)
             {
@@ -168,19 +168,42 @@ internal static class TrialAffectedFreeze
                     try
                     {
                         using var before = BaselineReadCache.Open(baseline.FwDataPath);
-                        var ops = AffectedRunner.OperationsOf(database, request.ProposalId, before.Cache);
-                        if (ops.Succeeded)
-                            hints = WordBudgetChangeHints.From(ops.Value!, forms, before: before.Cache);
-                        var textIds = before.Cache.ServiceLocator.GetInstance<ITextRepository>()
-                            .AllInstances().Select(t => t.Guid).ToArray();
-                        if (textIds.Length > 0)
-                            frequencies = TextOccurrenceReader.Read(before.Cache, textIds)
-                                .OccurrencesByWord
-                                .ToDictionary(pair => AffectedSet.Normalize(pair.Key), pair => (long)pair.Value, StringComparer.Ordinal);
+                        try
+                        {
+                            var ops = AffectedRunner.OperationsOf(database, request.ProposalId, before.Cache);
+                            if (ops.Succeeded)
+                                hints = WordBudgetChangeHints.From(ops.Value!, forms, before: before.Cache);
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            ProjectDiagnosticLog.Append(request.FwDataPath,
+                                "Trial max-words could not compute tier (b) change hints.", exception);
+                        }
+                        try
+                        {
+                            var textIds = before.Cache.ServiceLocator.GetInstance<ITextRepository>()
+                                .AllInstances().Select(t => t.Guid).ToArray();
+                            if (textIds.Length > 0)
+                            {
+                                var merged = new Dictionary<string, long>(StringComparer.Ordinal);
+                                foreach (var (word, count) in TextOccurrenceReader.Read(before.Cache, textIds).OccurrencesByWord)
+                                {
+                                    var key = AffectedSet.Normalize(word);
+                                    merged[key] = merged.GetValueOrDefault(key) + count;
+                                }
+                                frequencies = merged;
+                            }
+                        }
+                        catch (Exception exception) when (exception is not OperationCanceledException)
+                        {
+                            ProjectDiagnosticLog.Append(request.FwDataPath,
+                                "Trial max-words could not read text word frequencies.", exception);
+                        }
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
-                        hints = WordBudgetChangeHints.Empty;
+                        ProjectDiagnosticLog.Append(request.FwDataPath,
+                            "Trial max-words could not open the Baseline cache for word-budget hints.", exception);
                     }
                 }
                 var candidates = forms

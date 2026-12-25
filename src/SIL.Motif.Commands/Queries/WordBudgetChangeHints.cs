@@ -67,34 +67,91 @@ internal static class WordBudgetChangeHints
         return new Hints(matched.Count == 0 ? null : matched, bias);
     }
 
+    private static readonly HashSet<string> RuleOrConstraintClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "phSegmentRule", "phRegularRule", "phMetathesisRule", "phSegRuleRHS", "phPhonRuleFeat",
+        "phFeatureConstraint", "phEnvironment", "phNaturalClass", "phNCSegments", "phNCFeatures",
+        "phIterationContext", "phSequenceContext", "phSimpleContextNC", "phSimpleContextSeg", "phSimpleContextBdry",
+        "phPhonData", "phPhoneme", "phPhonemeSet", "phCode", "phTerminalUnit",
+        "moAdhocProhib", "moAlloAdhocProhib", "moMorphAdhocProhib",
+        "moCompoundRule", "moEndoCompound", "moInflAffixSlot", "moInflAffixTemplate",
+        "moInflClass", "moStemName", "moStratum",
+        "fsFeatureSystem", "fsFeatDefn", "fsClosedFeature", "fsSymFeatVal",
+        "fsFeatStruc", "fsFeatStrucType", "fsClosedValue", "fsFeatureSpecification",
+    };
+
+    private static readonly HashSet<string> MorphemeClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "lexEntry", "moForm", "moAffixForm", "moAffixAllomorph", "moStemAllomorph",
+        "moAffixProcess", "moCopyFromInput", "moInsertNC", "moInsertPhones", "moModifyFromInput",
+    };
+
     internal static bool IsRuleOrRemoval(string kind)
     {
+        var parts = kind.Split('/');
+        if (parts.Length >= 3)
+        {
+            var cls = parts[1];
+            var verb = parts[2];
+            if (IsRemovalVerb(verb) || IsRestrictionVerb(verb) || RuleOrConstraintClasses.Contains(cls))
+                return true;
+            return false;
+        }
         var lower = kind.ToLowerInvariant();
         return lower.Contains("remove", StringComparison.Ordinal) ||
                lower.Contains("delete", StringComparison.Ordinal) ||
                lower.Contains("retire", StringComparison.Ordinal) ||
                lower.Contains("rule", StringComparison.Ordinal) ||
                lower.Contains("environment", StringComparison.Ordinal) ||
+               lower.Contains("phoneenv", StringComparison.Ordinal) ||
+               lower.Contains("prohib", StringComparison.Ordinal) ||
+               lower.Contains("phnc", StringComparison.Ordinal) ||
                lower.Contains("natural-class", StringComparison.Ordinal) ||
                lower.Contains("naturalclass", StringComparison.Ordinal) ||
-               lower.Contains("metathesis", StringComparison.Ordinal) ||
-               lower.Contains("prohibition", StringComparison.Ordinal);
+               lower.Contains("metathesis", StringComparison.Ordinal);
     }
 
     internal static bool IsAddedMorpheme(string kind)
     {
-        var lower = kind.ToLowerInvariant();
-        return (lower.Contains("add", StringComparison.Ordinal) ||
-                lower.Contains("create", StringComparison.Ordinal) ||
-                lower.Contains("author", StringComparison.Ordinal) ||
-                lower.Contains("insert", StringComparison.Ordinal)) &&
-               (lower.Contains("morph", StringComparison.Ordinal) ||
-                lower.Contains("allomorph", StringComparison.Ordinal) ||
-                lower.Contains("affix", StringComparison.Ordinal) ||
-                lower.Contains("entry", StringComparison.Ordinal) ||
-                lower.Contains("lexeme", StringComparison.Ordinal) ||
-                lower.Contains("stem", StringComparison.Ordinal));
+        var parts = kind.Split('/');
+        if (parts.Length >= 3)
+        {
+            var cls = parts[1];
+            var verb = parts[2];
+            if (RuleOrConstraintClasses.Contains(cls) || IsRemovalVerb(verb) || IsRestrictionVerb(verb))
+                return false;
+            return MorphemeClasses.Contains(cls) && IsCreationVerb(verb);
+        }
+        return false;
     }
+
+    private static bool IsRemovalVerb(string verb) =>
+        verb.StartsWith("remove", StringComparison.OrdinalIgnoreCase) ||
+        verb.StartsWith("delete", StringComparison.OrdinalIgnoreCase) ||
+        verb.StartsWith("retire", StringComparison.OrdinalIgnoreCase) ||
+        verb.StartsWith("clear", StringComparison.OrdinalIgnoreCase) ||
+        verb.Equals("unset", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsRestrictionVerb(string verb) =>
+        verb.StartsWith("addRef", StringComparison.OrdinalIgnoreCase) ||
+        verb.StartsWith("setRef", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("PhoneEnv", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Position", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Slot", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("InflClass", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("StemName", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Condition", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Environ", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Feature", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Constraint", StringComparison.OrdinalIgnoreCase) ||
+        verb.Contains("Prohib", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCreationVerb(string verb) =>
+        verb.Equals("create", StringComparison.OrdinalIgnoreCase) ||
+        verb.Equals("add", StringComparison.OrdinalIgnoreCase) ||
+        verb.Equals("addOwned", StringComparison.OrdinalIgnoreCase) ||
+        verb.Equals("insert", StringComparison.OrdinalIgnoreCase) ||
+        verb.Equals("author", StringComparison.OrdinalIgnoreCase);
 
     private static string NormalizeNeedle(string raw)
     {
