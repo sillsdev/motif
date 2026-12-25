@@ -1487,6 +1487,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                 LangProjectVernacularWritingSystemOperationKinds.AddVernacular,
                 LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular,
                 LangProjectWritingSystemOperationKinds.SetCharacterClass,
+                LangProjectHomographWsOperationKinds.SetHomographWs,
             ],
             NoSeed,
             (cache, _) =>
@@ -1498,6 +1499,7 @@ public sealed class OperationParityTests(PristineProjectFixture pristine)
                     Op(LangProjectVernacularWritingSystemOperationKinds.SetDefaultVernacular, lp, after: new { ws = "ta-Latn" }),
                     Op(LangProjectWritingSystemOperationKinds.SetCharacterClass, lp,
                         after: new { ws = VernWs(cache), @class = "wordForming", characters = new[] { "'" } }),
+                    Op(LangProjectHomographWsOperationKinds.SetHomographWs, lp, after: new { ws = "ta-Latn" }),
                 ];
             }));
 

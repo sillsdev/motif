@@ -79,6 +79,7 @@ internal static class ComposerDefinitions
         new SetCharacterClassDefinition(),
         new AddVernacularWritingSystemDefinition(),
         new SetDefaultVernacularDefinition(),
+        new SetHomographWsDefinition(),
         new TransduceFormsDefinition(),
         new RewriteEnvironmentsDefinition(),
         new AuthorCircumfixDefinition(),

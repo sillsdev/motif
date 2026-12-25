@@ -2249,6 +2249,24 @@
     ],
     "redirect": "Use only if FieldWorks' do-not-parse flag must be recorded; otherwise retype or delete it to stop a stem parsing. Every parser still parses a flagged entry."
   },
+  "compose-set-homograph-ws": {
+    "title": "Set homograph writing system",
+    "description": "Stages one change that sets LanguageProject.HomographWs to a current vernacular writing system and runs ResetHomographs so spurious homograph numbers clear while genuine homographs stay numbered. Nothing touches the live project until Apply.",
+    "source": "Hand-written from the closed intent and composer contract.",
+    "fields": {
+      "draft": "Draft name.",
+      "ws": "The language tag of one of the project's current vernacular writing systems."
+    },
+    "goals": [
+      "Repair a wrong or unset HomographWs",
+      "Clear spurious homograph numbers caused by setting citation forms"
+    ],
+    "guides": [
+      "workflow",
+      "ask-the-linguist"
+    ],
+    "redirect": "Use only when grammar check warns that LanguageProject.HomographWs is missing or not a current vernacular writing system; otherwise leave HomographWs alone. Check the homograph numbers in the Dry Run before Apply."
+  },
   "compose-set-no-default-compounding": {
     "title": "Set default compounding",
     "description": "Stages one explicit change to the parser's built-in default compounding in a Draft. A project with no compound rules of its own still has the parser join any two stems unless default compounding is turned off; the expected value guards against stale evidence; nothing touches the live project until Apply.",
