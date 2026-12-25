@@ -15,6 +15,7 @@ using SIL.Motif.Contract.Jobs;
 using SIL.Motif.Contract.Review;
 using SIL.Motif.Host;
 using SIL.Motif.Host.LcmUtils;
+using SIL.Motif.Host.Store;
 using SIL.Motif.Host.Texts;
 using SIL.Motif.Tests.TestFixtures;
 using SIL.Motif.Worker.Jobs;
@@ -31,17 +32,333 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
 {
     public sealed class MixedStoppedTrialFixture : IDisposable
     {
+        private readonly string _root = MachineScope.UniqueScratch("motif-cli-review-fixture-");
+        private readonly string _sharedWorkDir;
+        private readonly string _emptyStoreSnapshotDir;
+        private readonly string _emptyPublishedSnapshotDir;
+        private readonly string _rejectedAlphaPublishedSnapshotDir;
+        private readonly string _legacy5100PublishedSnapshotDir;
+        private readonly string _large5100BeforeSnapshotDir;
+        private readonly string _largeLossCompleteSnapshotDir;
+        private readonly string _largeLossIncompleteSnapshotDir;
+
+        private bool _hasEmptyStore;
+        private (string Proposal, string Job, ReportView Report)? _emptyPublished;
+        private (string Proposal, string Job)? _rejectedAlphaPublished;
+        private (string Proposal, string Job, string[] Words)? _legacy5100Published;
+        private (string Proposal, string Job, string BeforePartial, string ReferenceJson, string BaselineJson, string[] Words)? _large5100Before;
+        private (string Proposal, string Job, string[] Words, string[] Lost)? _largeLossComplete;
+        private (string Proposal, string Job, string[] Words, string[] Lost)? _largeLossIncomplete;
+
+        internal static readonly string[] Words5100 =
+            Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
+
         internal readonly (string Project, string Proposal, string Job, string Root, string[] Stopped, string[] Lost) Seed;
+        internal readonly (string Project, string Proposal, string Job, string Root) Witness450;
+        internal readonly (string Project, string Proposal, string Job, string Root) Loss5;
 
         public MixedStoppedTrialFixture()
         {
+            Directory.CreateDirectory(_root);
+            _sharedWorkDir = Path.Combine(_root, "shared-work");
+            _emptyStoreSnapshotDir = Path.Combine(_root, "empty-store-snapshot");
+            _emptyPublishedSnapshotDir = Path.Combine(_root, "empty-published-snapshot");
+            _rejectedAlphaPublishedSnapshotDir = Path.Combine(_root, "rejected-alpha-published-snapshot");
+            _legacy5100PublishedSnapshotDir = Path.Combine(_root, "legacy-5100-published-snapshot");
+            _large5100BeforeSnapshotDir = Path.Combine(_root, "large-5100-before-snapshot");
+            _largeLossCompleteSnapshotDir = Path.Combine(_root, "large-loss-complete-snapshot");
+            _largeLossIncompleteSnapshotDir = Path.Combine(_root, "large-loss-incomplete-snapshot");
+
             Seed = SeedMixedStoppedTrial(stoppedCount: 30, lostCount: 5, publishExport: true);
             Assert.True(TrialReviewReads.ReadJob(Seed.Project, MotifProductVersion.CurrentText, Seed.Proposal, Seed.Job).Succeeded);
+
+            var witnessWords = Enumerable.Range(0, 450).Select(index => "w" + index.ToString("D4")).ToArray();
+            Witness450 = SeedTrialFresh(_ => ([], []), witnessWords);
+            Assert.True(TrialReviewReads.ReadJob(Witness450.Project, MotifProductVersion.CurrentText, Witness450.Proposal, Witness450.Job).Succeeded);
+
+            var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
+            var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
+                with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
+            ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
+                new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
+            var lossWords = Enumerable.Range(0, 5).Select(index => "w" + index).ToArray();
+            Loss5 = SeedTrialFresh(_ => (
+                lossWords.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
+                lossWords.Select(word => new TrialReviewObservation("case-" + word, word, "no-analysis", Parsed(word))).ToArray()),
+                lossWords, expectedLosses: lossWords);
+            Assert.True(TrialReviewReads.ReadJob(Loss5.Project, MotifProductVersion.CurrentText, Loss5.Proposal, Loss5.Job).Succeeded);
+        }
+
+        internal (string Project, string Root) RestoreEmptyStore()
+        {
+            if (!_hasEmptyStore)
+            {
+                var (project, _) = PrepareCleanSharedWork();
+                using (ProjectMotifDatabase.Open(project)) { }
+                SnapshotDirectoryAtomic(_sharedWorkDir, project, _emptyStoreSnapshotDir);
+                _hasEmptyStore = true;
+            }
+            var restored = RestoreDirectory(_emptyStoreSnapshotDir, _sharedWorkDir);
+            return (restored, _sharedWorkDir);
+        }
+
+        internal (string Project, string Proposal, string Job, string Root, ReportView Report) RestoreEmptyPublishedTrial()
+        {
+            if (_emptyPublished is null)
+            {
+                var seed = SeedTrialInto(RestoreEmptyStore(), _ => ([], []), []);
+                var (database, report) = PublishSavedTrial(seed).GetAwaiter().GetResult();
+                database.Dispose();
+                SnapshotDirectoryAtomic(_sharedWorkDir, seed.Project, _emptyPublishedSnapshotDir);
+                _emptyPublished = (seed.Proposal, seed.Job, report);
+            }
+            var project = RestoreDirectory(_emptyPublishedSnapshotDir, _sharedWorkDir);
+            return (project, _emptyPublished.Value.Proposal, _emptyPublished.Value.Job, _sharedWorkDir, _emptyPublished.Value.Report);
+        }
+
+        internal (string Project, string Proposal, string Job, string Root) RestoreRejectedAlphaPublishedTrial()
+        {
+            if (_rejectedAlphaPublished is null)
+            {
+                var seed = SeedTrialInto(RestoreEmptyStore(), _ => (
+                    [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
+                    [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]),
+                    ["alpha"], recordBuild: true);
+                var (database, _) = PublishSavedTrial(seed).GetAwaiter().GetResult();
+                database.Dispose();
+                SnapshotDirectoryAtomic(_sharedWorkDir, seed.Project, _rejectedAlphaPublishedSnapshotDir);
+                _rejectedAlphaPublished = (seed.Proposal, seed.Job);
+            }
+            var project = RestoreDirectory(_rejectedAlphaPublishedSnapshotDir, _sharedWorkDir);
+            return (project, _rejectedAlphaPublished.Value.Proposal, _rejectedAlphaPublished.Value.Job, _sharedWorkDir);
+        }
+
+        internal (string Project, string Proposal, string Job, string Root, string[] Words) RestoreLegacy5100Published()
+        {
+            if (_legacy5100Published is null)
+            {
+                var words = Words5100;
+                var seed = SeedTrialInto(RestoreEmptyStore(), _ => (
+                    words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
+                    words.Select(word => new TrialReviewObservation("case-" + word, word,
+                        word == words[0] ? "no-analysis" : "analysed",
+                        word == words[0] ? NoAnalysis(word) : Analysed(word))).ToArray()), words);
+                Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
+                SnapshotDirectoryAtomic(_sharedWorkDir, seed.Project, _legacy5100PublishedSnapshotDir);
+                _legacy5100Published = (seed.Proposal, seed.Job, words);
+            }
+            var project = RestoreDirectory(_legacy5100PublishedSnapshotDir, _sharedWorkDir);
+            return (project, _legacy5100Published.Value.Proposal, _legacy5100Published.Value.Job, _sharedWorkDir, _legacy5100Published.Value.Words);
+        }
+
+        internal (string Project, string Proposal, string Job, string Root, string[] Words) RestoreLarge5100WithAfter(
+            string outcome)
+        {
+            if (_large5100Before is null)
+            {
+                var (project, _) = RestoreEmptyStore();
+                var words = Words5100;
+                var proposal = CanonicalId.Mint("proposal/").Value;
+                const string job = "job/cli-wait";
+                string? beforePartial = null;
+                string? referenceJson = null;
+                string? baselineJson = null;
+                var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
+                {
+                    var key = ProjectWorkspaceKey.Compute(locator);
+                    var inputs = new FrozenReviewInputs(key, proposal, "scope", "manifest", null, [], [],
+                        words.Select((word, index) => new ReviewPlannedCase("case-" + word, "key-" + word, word, "ws", null, [], [])
+                        {
+                            ExplicitInput = new ExplicitTrialInput(index + 1, word),
+                        }).ToArray());
+                    var digest = "sha256:" + new string('a', 64);
+                    var baseline = new BaselineToken(key, digest, "v1", "2026-01-01T00:00:00Z", digest);
+                    var reference = ReviewInputArtifacts.Store(database,
+                        new ReviewInputArtifact(inputs, new Dictionary<string, byte[]>()) { Baseline = baseline });
+                    var proposalJson = JsonSerializer.Serialize(new
+                    {
+                        contractVersions = new Dictionary<string, string>(),
+                        proposalId = proposal,
+                        operations = Array.Empty<object>(),
+                    });
+                    var revision = FrozenProposalRevision.Create(proposalJson);
+                    new ProposalRepository(database).SaveRevision(new ProposalRevisionRecord(CanonicalId.Parse(proposal),
+                        revision.IntentDigest, revision.ProposalJson, "proposed", null, null, null), TestActors.Person.Identity);
+                    var before = words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray();
+                    beforePartial = TrialReviewEvidence.StoreBefore(database, before);
+                    referenceJson = JsonSerializer.Serialize(reference, MotifJson.CreateOptions());
+                    baselineJson = JsonSerializer.Serialize(baseline, MotifJson.CreateOptions());
+                    return CommandOutcome<string>.Success("seeded");
+                });
+                Assert.True(seeded.Succeeded, seeded.Refusal?.Message);
+                SnapshotDirectoryAtomic(_sharedWorkDir, project, _large5100BeforeSnapshotDir);
+                _large5100Before = (proposal, job, beforePartial!, referenceJson!, baselineJson!, words);
+            }
+
+            var meta = _large5100Before.Value;
+            var restored = RestoreDirectory(_large5100BeforeSnapshotDir, _sharedWorkDir);
+            var recorded = ProjectStoreCommand.Run<string>(restored, MotifProductVersion.CurrentText, (database, locator) =>
+            {
+                var key = ProjectWorkspaceKey.Compute(locator);
+                var reference = JsonSerializer.Deserialize<ReviewInputReference>(meta.ReferenceJson, MotifJson.CreateOptions())!;
+                var proposalJson = JsonSerializer.Serialize(new
+                {
+                    contractVersions = new Dictionary<string, string>(),
+                    proposalId = meta.Proposal,
+                    operations = Array.Empty<object>(),
+                });
+                var input = new TrialJobInput(proposalJson, null, ReviewInputs: reference, ReviewBeforePartial: meta.BeforePartial);
+                var inputNode = JsonSerializer.SerializeToNode(input, MotifJson.CreateOptions())!.AsObject();
+                inputNode["expectedLosses"] = null;
+                var after = meta.Words.Skip(1).Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word)))
+                    .Select(item => item.Word == meta.Words[1] ? item with { Outcome = outcome, Morphology = null } : item)
+                    .ToArray();
+                var afterId = "assessment/" + Guid.NewGuid().ToString("N");
+                var selection = SIL.Motif.Host.Corpus.Selection.Create("scope", meta.Words);
+                new AssessmentRepository(database).Record(new NewAssessmentRecord(afterId, null, null, "pangloss",
+                    "Coverage", "{}", "scope", new SIL.Motif.Host.Assess.AssessmentSubject.Words(selection, "none", "1"),
+                    meta.BaselineJson, null, null, "grammar", null, null, null,
+                    new AssessmentRecordMaterial.Words(after.Select(row =>
+                        new SIL.Motif.Host.Parser.AssessedWord(row.Word, row.Outcome, []) { Morphology = row.Morphology }).ToArray(), null)));
+                var resultJson = JsonSerializer.Serialize(new
+                {
+                    reviewAfter = new[] { new ReviewAfterPartition("ws", after.Select(row => row.CaseKey).ToArray(), [afterId]) },
+                    build = (object?)null,
+                }, MotifJson.CreateOptions());
+                new JobRepository(database).RecordInterrupted(meta.Job, key, "trial", inputNode.ToJsonString(),
+                    resultJson, "2026-01-01T00:00:00Z", JobStatus.Failed);
+                return CommandOutcome<string>.Success("seeded");
+            });
+            Assert.True(recorded.Succeeded, recorded.Refusal?.Message);
+            return (restored, meta.Proposal, meta.Job, _sharedWorkDir, meta.Words);
+        }
+
+        internal (string Project, string Proposal, string Job, string Root, string[] Words, string[] Lost) RestoreLargeLossSeed(
+            bool expected, bool incomplete)
+        {
+            ref var cached = ref (incomplete ? ref _largeLossIncomplete : ref _largeLossComplete);
+            var snapshotDir = incomplete ? _largeLossIncompleteSnapshotDir : _largeLossCompleteSnapshotDir;
+            if (cached is null)
+            {
+                var words = Words5100;
+                var lost = words.Take(7).ToArray();
+                var seed = SeedTrialInto(RestoreEmptyStore(), _ => (
+                    words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
+                    words.Select(word => new TrialReviewObservation("case-" + word, word,
+                        lost.Contains(word) ? "no-analysis" : "analysed",
+                        lost.Contains(word) ? NoAnalysis(word) : Analysed(word)))
+                        .Where(item => !incomplete || item.Word != words[^1]).ToArray()),
+                    words, [Approved(Form)], []);
+                SnapshotDirectoryAtomic(_sharedWorkDir, seed.Project, snapshotDir);
+                cached = (seed.Proposal, seed.Job, words, lost);
+            }
+            var meta = cached.Value;
+            var project = RestoreDirectory(snapshotDir, _sharedWorkDir);
+            if (expected)
+            {
+                using var database = ProjectMotifDatabase.Open(project);
+                using var connection = database.OpenConnection();
+                using var update = connection.CreateCommand();
+                update.CommandText = "UPDATE JobPayloads SET InputJson = json_set(InputJson, '$.expectedLosses', json($expected)) WHERE JobId = $job;";
+                update.Parameters.AddWithValue("$expected", JsonSerializer.Serialize(meta.Lost));
+                update.Parameters.AddWithValue("$job", meta.Job);
+                Assert.Equal(1, update.ExecuteNonQuery());
+            }
+            return (project, meta.Proposal, meta.Job, _sharedWorkDir, meta.Words, meta.Lost);
+        }
+
+        private (string Project, string Root) PrepareCleanSharedWork()
+        {
+            var project = Path.Combine(_sharedWorkDir, "project.fwdata");
+            var storePath = StorePathFor(project);
+            StoreFiles.Quiesce(storePath);
+            if (Directory.Exists(_sharedWorkDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(storePath);
+                Directory.Delete(_sharedWorkDir, recursive: true);
+            }
+            Directory.CreateDirectory(_sharedWorkDir);
+            File.WriteAllText(project, "");
+            return (project, _sharedWorkDir);
+        }
+
+        private static string StorePathFor(string fwDataPath)
+        {
+            var full = Path.GetFullPath(fwDataPath);
+            var project = new SIL.Motif.Contract.Projects.ProjectLocator(full, Path.GetFileNameWithoutExtension(full));
+            return ProjectDatabaseCatalog.DatabasePathFor(project);
+        }
+
+        private static void SnapshotDirectoryAtomic(string sourceDir, string fwDataPath, string targetDir)
+        {
+            var storePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(storePath);
+            if (File.Exists(storePath))
+                MotifDatabase.CheckpointHeldExclusively(storePath);
+            var stagingDir = targetDir + ".staging";
+            if (Directory.Exists(stagingDir)) Directory.Delete(stagingDir, recursive: true);
+            try
+            {
+                CopyDirectory(sourceDir, stagingDir);
+                if (Directory.Exists(targetDir)) Directory.Delete(targetDir, recursive: true);
+                Directory.Move(stagingDir, targetDir);
+            }
+            catch
+            {
+                if (Directory.Exists(stagingDir))
+                    try { Directory.Delete(stagingDir, recursive: true); } catch (IOException) { }
+                throw;
+            }
+        }
+
+        private static string RestoreDirectory(string snapshotDir, string workDir)
+        {
+            var fwDataPath = Path.Combine(workDir, "project.fwdata");
+            var workStorePath = StorePathFor(fwDataPath);
+            StoreFiles.Quiesce(workStorePath);
+            if (Directory.Exists(workDir))
+            {
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                Directory.Delete(workDir, recursive: true);
+            }
+            try
+            {
+                CopyDirectory(snapshotDir, workDir);
+                StoreFiles.DeleteOrphanSidecars(workStorePath);
+                return fwDataPath;
+            }
+            catch
+            {
+                if (Directory.Exists(workDir))
+                    try { Directory.Delete(workDir, recursive: true); } catch (IOException) { }
+                throw;
+            }
+        }
+
+        private static void CopyDirectory(string sourceDir, string targetDir)
+        {
+            Directory.CreateDirectory(targetDir);
+            foreach (var directory in Directory.GetDirectories(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                var relative = Path.GetRelativePath(sourceDir, directory);
+                Directory.CreateDirectory(Path.Combine(targetDir, relative));
+            }
+            foreach (var file in Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories))
+            {
+                if (file.EndsWith(".fwdata.lock", StringComparison.OrdinalIgnoreCase)) continue;
+                var relative = Path.GetRelativePath(sourceDir, file);
+                var destination = Path.Combine(targetDir, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                File.Copy(file, destination, overwrite: true);
+            }
         }
 
         public void Dispose()
         {
             try { Directory.Delete(Seed.Root, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(Witness450.Root, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(Loss5.Root, recursive: true); } catch (IOException) { }
+            try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
         }
     }
 
@@ -122,12 +439,12 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     public async Task UnavailableParserDoesNotEstablishCurrentEvidenceEvenWithMatchingPins(string problem)
     {
         if (HostPlatform.IsWindows && problem == "no-execute") return;
-        var seed = SeedTrial(_ => ([], []), []);
+        var seed = mixedStopped.RestoreEmptyPublishedTrial();
         try
         {
             var parser = Path.Combine(seed.Root, Path.GetFileName(FakeParser.ExecutablePath));
-            var (database, report) = await PublishSavedTrial(seed);
-            using var store = database;
+            using var database = ProjectMotifDatabase.Open(seed.Project);
+            var report = seed.Report;
             if (problem == "wrong-format")
             {
                 File.WriteAllText(parser, "not an executable");
@@ -161,15 +478,14 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData(Side.After)]
     public async Task CurrentReportChecksEachParserCheckpoint(Side changedSide)
     {
-        var seed = SeedTrial(_ => ([], []), []);
+        var seed = mixedStopped.RestoreEmptyPublishedTrial();
         try
         {
             var parser = FakeParser.Copy(Path.Combine(seed.Root, "active-parser"));
             using (var append = new FileStream(parser, FileMode.Append)) append.WriteByte(1);
             var active = FileDigest(parser);
-            var manifest = await PublishSavedTrial(seed);
-            using var database = manifest.Database;
-            var report = manifest.Report;
+            using var database = ProjectMotifDatabase.Open(seed.Project);
+            var report = seed.Report;
             var checkpoints = new[] { Side.Before, Side.After }
                 .Select(side => new CheckpointPin(side, [], "pangloss", "1.0.0", active, null, null, null)).ToArray();
             StoreReport(report with { Pins = report.Pins with { Checkpoints = checkpoints } });
@@ -223,11 +539,11 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData(JobStatus.Cancelled, "cancelled")]
     public async Task LatestTrialIncludesNewerStoppedJobsAndKeepsHistoricalReports(JobStatus status, string wireStatus)
     {
-        var seed = SeedTrial(_ => ([], []), []);
+        var seed = mixedStopped.RestoreEmptyPublishedTrial();
         try
         {
-            var (database, report) = await PublishSavedTrial(seed);
-            using var store = database;
+            using var database = ProjectMotifDatabase.Open(seed.Project);
+            var report = seed.Report;
             var latestWithReport = ReadTrial(seed.Project, seed.Proposal, null, "--latest");
             Assert.Equal(seed.Job, latestWithReport.GetProperty("jobId").GetString());
             Assert.Equal("completed", latestWithReport.GetProperty("jobStatus").GetString());
@@ -262,11 +578,11 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [Fact]
     public async Task AnUnqualifiedReadShowsTheGateTrialAndNamesANewerWordListTrial()
     {
-        var seed = SeedTrial(_ => ([], []), []);
+        var seed = mixedStopped.RestoreEmptyPublishedTrial();
         try
         {
-            var (database, report) = await PublishSavedTrial(seed);
-            using var store = database;
+            using var database = ProjectMotifDatabase.Open(seed.Project);
+            var report = seed.Report;
             var jobs = new JobRepository(database);
             var original = jobs.Get(seed.Job)!;
             var wordList = TrialJobInput.Parse(original.InputJson) with { Sample = TrialSampleKind.WorkingSet };
@@ -286,11 +602,10 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [Fact]
     public async Task LatestDoesNotReturnAnIdentityLargerThanTwoKiB()
     {
-        var seed = SeedTrial(_ => ([], []), []);
+        var seed = mixedStopped.RestoreEmptyPublishedTrial();
         try
         {
-            var (database, _) = await PublishSavedTrial(seed);
-            using var store = database;
+            using var database = ProjectMotifDatabase.Open(seed.Project);
             var jobs = new JobRepository(database);
             var older = jobs.Get(seed.Job)!;
             jobs.Create("job/" + new string('x', 2048), older.ProjectKey, older.Kind, older.InputJson,
@@ -316,14 +631,9 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     public async Task AFreshProcessRefreshesAFinishedTrialWhoseBaselineRejectedAWord()
     {
         FwDataProjectLoader.Init();
-        string[] words = ["alpha"];
-        var seed = SeedTrial(_ => (
-            [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
-            [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]), words, recordBuild: true);
+        var seed = mixedStopped.RestoreRejectedAlphaPublishedTrial();
         try
         {
-            var (database, _) = await PublishSavedTrial(seed);
-            database.Dispose();
             var doubled = Path.Combine(seed.Root, "doubled.txt");
             File.WriteAllText(doubled, "alpha\ta real second reading\n");
 
@@ -339,13 +649,9 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     public async Task AWritingSystemLibraryThatCannotStartIsAPlainRefusalAndHelpStillAnswers()
     {
         FwDataProjectLoader.Init();
-        var seed = SeedTrial(_ => (
-            [new TrialReviewObservation("case-alpha", "alpha", "skipped", Rejected("alpha"))],
-            [new TrialReviewObservation("case-alpha", "alpha", "analysed", Analysed("alpha"))]), ["alpha"], recordBuild: true);
+        var seed = mixedStopped.RestoreRejectedAlphaPublishedTrial();
         try
         {
-            var (database, _) = await PublishSavedTrial(seed);
-            database.Dispose();
             // A file where the SLDR cache folder belongs stops the library from starting.
             var home = Path.Combine(seed.Root, "home");
             var cache = MotifDataPaths.SldrCacheIn(home);
@@ -435,7 +741,17 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
 
     private static ParseWordEvidence NoAnalysis(string word) => new("pangloss.parse-analysis", 0, word, 0, false, false, false, [], []);
 
-    private static (string Project, string Proposal, string Job, string Root) SeedTrial(
+    private (string Project, string Proposal, string Job, string Root) SeedTrial(
+        Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
+        ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
+        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
+        bool recordBuild = false, string[]? expectedOpen = null) =>
+        SeedTrialInto(mixedStopped.RestoreEmptyStore(), observe, words, assertions, expectedLosses, declaredGate,
+            gainGate, blockOn, addsObject, recordImport, publishExport, nonExplicit, expectedGoldDoubled, expectedCapped,
+            expectedGain, recordBuild, expectedOpen);
+
+    private static (string Project, string Proposal, string Job, string Root) SeedTrialFresh(
         Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
         ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
         GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
@@ -446,6 +762,20 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Directory.CreateDirectory(root);
         var project = Path.Combine(root, "project.fwdata");
         File.WriteAllText(project, "");
+        return SeedTrialInto((project, root), observe, words, assertions, expectedLosses, declaredGate,
+            gainGate, blockOn, addsObject, recordImport, publishExport, nonExplicit, expectedGoldDoubled, expectedCapped,
+            expectedGain, recordBuild, expectedOpen);
+    }
+
+    private static (string Project, string Proposal, string Job, string Root) SeedTrialInto(
+        (string Project, string Root) target,
+        Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe, string[] words,
+        ReviewAssertion[]? assertions = null, string[]? expectedLosses = null, bool declaredGate = false,
+        GainGatePolicy? gainGate = null, string[]? blockOn = null, bool addsObject = false, bool recordImport = false, bool publishExport = true,
+        IReadOnlySet<string>? nonExplicit = null, string[]? expectedGoldDoubled = null, string[]? expectedCapped = null, string[]? expectedGain = null,
+        bool recordBuild = false, string[]? expectedOpen = null)
+    {
+        var (project, root) = target;
         var proposal = CanonicalId.Mint("proposal/").Value;
         const string job = "job/cli-wait";
         var seeded = ProjectStoreCommand.Run<string>(project, MotifProductVersion.CurrentText, (database, locator) =>
@@ -536,7 +866,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     private static string OutcomeOf(ParseWordEvidence? evidence) =>
         evidence is { InvalidShape: true } ? "skipped" : evidence is { TimedOut: true } ? "timed-out" : evidence is { Analyses.Count: > 0 } ? "analysed" : "no-analysis";
 
-    private static TrialGate Gate(string[] words, ParseWordEvidence?[] before, ParseWordEvidence?[] after,
+    private TrialGate Gate(string[] words, ParseWordEvidence?[] before, ParseWordEvidence?[] after,
         string[]? expected = null, ReviewAssertion[]? assertions = null)
     {
         var seed = SeedTrial(_ => (
@@ -595,7 +925,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
 
     private static ParseWordEvidence Rejected(string word) => NoAnalysis(word) with { InvalidShape = true };
 
-    private static AvailableTrialResult Declared(string[] words, ParseWordEvidence[] before, ParseWordEvidence[] after,
+    private AvailableTrialResult Declared(string[] words, ParseWordEvidence[] before, ParseWordEvidence[] after,
         GainGatePolicy? gainGate = null, string[]? expectedLosses = null, string[]? expectedCapped = null,
         string[]? expectedOpen = null)
     {
@@ -693,14 +1023,9 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData(true, true)]
     public void StoredLossNamesSurviveALargeReportAndKeepTheTrialsExpectedLosses(bool expected, bool incomplete)
     {
-        var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
-        var lost = words.Take(7).ToArray();
-        var seed = SeedTrial(_ => (
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
-            words.Select(word => new TrialReviewObservation("case-" + word, word,
-                lost.Contains(word) ? "no-analysis" : "analysed",
-                lost.Contains(word) ? NoAnalysis(word) : Analysed(word))).Where(item => !incomplete || item.Word != words[^1]).ToArray()), words,
-            [Approved(Form)], expected ? lost : []);
+        var seed = mixedStopped.RestoreLargeLossSeed(expected, incomplete);
+        var words = seed.Words;
+        var lost = seed.Lost;
         try
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
@@ -1014,20 +1339,12 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData("non-word-row", "new-word-failures")]
     public void OutRefusesAndWritesNoFileWhenALossListIsNotWhole(string scenario, string flag)
     {
-        var reader = new SIL.Motif.Host.PanGloss.ReadingSignatureReader(null);
-        var a = reader.Capture(new ParseAnalysis([new ParseMorph(Form, Msa, null, null)]))
-            with { MorphemeAcceptance = [ReadingAcceptance.LexiconBacked] };
-        ParseWordEvidence Parsed(string word, params ParseAnalysis[] readings) =>
-            new("pangloss.parse-analysis", 0, word, 0, false, false, false, readings, []);
-        var words = Enumerable.Range(0, 5).Select(index => "w" + index).ToArray();
-        var seed = SeedTrial(_ => (
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Parsed(word, a))).ToArray(),
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "no-analysis", Parsed(word))).ToArray()), words,
-            expectedLosses: words);
+        var seed = mixedStopped.Loss5;
+        var outDir = MachineScope.UniqueScratch("motif-cli-loss-out-");
+        Directory.CreateDirectory(outDir);
         try
         {
-            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var file = Path.Combine(seed.Root, "kept.jsonl");
+            var file = Path.Combine(outDir, "kept.jsonl");
             File.WriteAllText(file, "KEEP");
             CommandOutcome<TrialReviewResult> Intercept(ReviewReadRequest request, CommandOutcome<TrialReviewResult> real)
             {
@@ -1059,10 +1376,10 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
                 }, outcome.Refusal.Message);
             }
             Assert.Equal("KEEP", File.ReadAllText(file));
-            Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
-            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+            Assert.Equal([file], Directory.GetFiles(outDir).Where(path => path.Contains("kept")));
+            Assert.DoesNotContain(Directory.GetFiles(outDir), path => path.EndsWith(".tmp", StringComparison.Ordinal));
         }
-        finally { Directory.Delete(seed.Root, recursive: true); }
+        finally { Directory.Delete(outDir, recursive: true); }
     }
 
     [Theory]
@@ -1073,12 +1390,12 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData("premature-end")]
     public void OutRefusesAndWritesNoFileWhenTheWitnessListIsNotWhole(string scenario)
     {
-        var words = Enumerable.Range(0, 450).Select(index => "w" + index.ToString("D4")).ToArray();
-        var seed = SeedTrial(_ => ([], []), words);
+        var seed = mixedStopped.Witness450;
+        var outDir = MachineScope.UniqueScratch("motif-cli-witness-out-");
+        Directory.CreateDirectory(outDir);
         try
         {
-            Assert.True(TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job).Succeeded);
-            var file = Path.Combine(seed.Root, "kept.jsonl");
+            var file = Path.Combine(outDir, "kept.jsonl");
             File.WriteAllText(file, "KEEP");
             var calls = 0;
             TrialWitnessPage? Intercept(TrialWitnessPage page)
@@ -1100,10 +1417,10 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
             Assert.Equal(RefusalCodes.TrialWitnessListIncomplete, outcome.Refusal!.Code);
             Assert.Contains("no file was written", outcome.Refusal.Message);
             Assert.Equal("KEEP", File.ReadAllText(file));
-            Assert.Equal([file], Directory.GetFiles(seed.Root).Where(path => path.Contains("kept")));
-            Assert.DoesNotContain(Directory.GetFiles(seed.Root), path => path.EndsWith(".tmp", StringComparison.Ordinal));
+            Assert.Equal([file], Directory.GetFiles(outDir).Where(path => path.Contains("kept")));
+            Assert.DoesNotContain(Directory.GetFiles(outDir), path => path.EndsWith(".tmp", StringComparison.Ordinal));
         }
-        finally { Directory.Delete(seed.Root, recursive: true); }
+        finally { Directory.Delete(outDir, recursive: true); }
     }
 
     [Fact]
@@ -1366,7 +1683,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         }
     }
 
-    private static AvailableTrialResult ReadCapped(Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe,
+    private AvailableTrialResult ReadCapped(Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe,
         string[]? declared, bool declaredGate = false)
     {
         var seed = SeedTrial(observe, ["word"], expectedCapped: declared, declaredGate: declaredGate);
@@ -1477,7 +1794,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         Assert.Equal(expected, result.Gate!.State);
     }
 
-    private static AvailableTrialResult ReadGain(Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe,
+    private AvailableTrialResult ReadGain(Func<string, (TrialReviewObservation[] Before, TrialReviewObservation[] After)> observe,
         string[] words, string[] declared)
     {
         var seed = SeedTrial(observe, words, expectedGain: declared);
@@ -1694,7 +2011,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     }
 
     // The gold word retires one signed Reading (Third, or the approved Form) and gains two.
-    private static (string Project, string Proposal, string Job, string Root) SeedRetireAndGain(bool signed, string[]? waiver,
+    private (string Project, string Proposal, string Job, string Root) SeedRetireAndGain(bool signed, string[]? waiver,
         bool retireApprovedForm = false, bool approveForm = false)
     {
         const string word = "word";
@@ -1906,12 +2223,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData("skipped", null)]
     public void AttributedStopsWithoutMorphologySurviveALargeReport(string outcome, string? reason)
     {
-        var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
-        var seed = SeedTrial(_ => (
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
-            words.Skip(1).Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word)))
-                .Select(item => item.Word == words[1] ? item with { Outcome = outcome, Morphology = null } : item)
-                .ToArray()), words);
+        var seed = mixedStopped.RestoreLarge5100WithAfter(outcome);
+        var words = seed.Words;
         try
         {
             var read = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
@@ -1983,12 +2296,8 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
     [InlineData(false)]
     public async Task LegacyBudgetDroppedReportsRequireAnExplicitRebuildOrRerun(bool retained)
     {
-        var words = Enumerable.Range(0, 5100).Select(index => "word-" + index.ToString("D4")).ToArray();
-        var seed = SeedTrial(_ => (
-            words.Select(word => new TrialReviewObservation("case-" + word, word, "analysed", Analysed(word))).ToArray(),
-            words.Select(word => new TrialReviewObservation("case-" + word, word,
-                word == words[0] ? "no-analysis" : "analysed",
-                word == words[0] ? NoAnalysis(word) : Analysed(word))).ToArray()), words);
+        var seed = mixedStopped.RestoreLegacy5100Published();
+        var words = seed.Words;
         try
         {
             var first = TrialReviewReads.ReadJob(seed.Project, MotifProductVersion.CurrentText, seed.Proposal, seed.Job);
@@ -2338,7 +2647,7 @@ public sealed class TrialReviewArgvTests(TrialReviewArgvTests.MixedStoppedTrialF
         var stoppedWords = Enumerable.Range(0, stoppedCount).Select(i => "stop-" + i.ToString("D3")).ToArray();
         var lostWords = Enumerable.Range(0, lostCount).Select(i => "lost-" + i.ToString("D3")).ToArray();
         var allWords = stoppedWords.Concat(lostWords).ToArray();
-        var seed = SeedTrial(_ => (
+        var seed = SeedTrialFresh(_ => (
             stoppedWords.Select(w => new TrialReviewObservation("case-" + w, w, "analysed", Analysed(w)))
                 .Concat(lostWords.Select(w => new TrialReviewObservation("case-" + w, w, "analysed", Parsed(w, a))))
                 .ToArray(),
