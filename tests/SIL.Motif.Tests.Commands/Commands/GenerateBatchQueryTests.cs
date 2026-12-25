@@ -475,4 +475,37 @@ public sealed class GenerateBatchQueryTests
             Directory.Delete(folder, true);
         }
     }
+
+    [Fact]
+    public void AGenerateBatchRunLendsAStampedScratchFolderAndRemovesItOnReturn()
+    {
+        var tempRoot = MachineScope.UniqueScratch("motif-generate-batch-temp-");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            using var scope = MachineScope.UseTempRoot(tempRoot);
+            var outPath = Path.Combine(tempRoot, "out.jsonl");
+            string? lentFolder = null;
+            var ownerExistedDuringRun = false;
+            var invoker = new FakeInvoker(request =>
+            {
+                lentFolder = Path.GetDirectoryName(request.OutPath);
+                ownerExistedDuringRun = lentFolder is not null && File.Exists(lentFolder + ".owner");
+                File.WriteAllLines(request.OutPath, [OkRow.Replace("\r", " ").Replace("\n", " ")]);
+                return Completed();
+            });
+
+            Run(PlanOfLines(1), invoker, outPath);
+
+            Assert.NotNull(lentFolder);
+            Assert.True(ownerExistedDuringRun);
+            Assert.StartsWith(tempRoot + Path.DirectorySeparatorChar, lentFolder, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(lentFolder));
+            Assert.False(File.Exists(lentFolder + ".owner"));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, true);
+        }
+    }
 }

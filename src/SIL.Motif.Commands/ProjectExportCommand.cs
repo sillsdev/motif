@@ -42,57 +42,49 @@ public static class ProjectExportCommand
         if (intoFolder && OutFileGuard.CheckDirectory(target, actor) is { } confined)
             return CommandOutcome<ProjectExportedResponse>.Refused(confined);
 
-        var staging = Directory.CreateTempSubdirectory("motif-fwbackup-").FullName;
-        try
+        using var staging = ScratchCopies.Lend("fwbackup");
+        FieldWorksBackup.Created created;
+        // LibLCM's writer saves the project (ProjectBackupService.cs:54-103), so it opens under the lease.
+        var opened = ProjectStoreCommand.RunOperation(source, () =>
         {
-            FieldWorksBackup.Created created;
-            // LibLCM's writer saves the project (ProjectBackupService.cs:54-103), so it opens under the lease.
-            var opened = ProjectStoreCommand.RunOperation(source, () =>
+            // Held from before the open, because the writer saves the project.
+            var (lease, leaseRefusal) = ProjectLeaseRefusal.Acquire(source);
+            if (lease is null) return CommandOutcome<FieldWorksBackup.Created>.Refused(leaseRefusal!);
+            using var _ = lease;
+            try
             {
-                // Held from before the open, because the writer saves the project.
-                var (lease, leaseRefusal) = ProjectLeaseRefusal.Acquire(source);
-                if (lease is null) return CommandOutcome<FieldWorksBackup.Created>.Refused(leaseRefusal!);
-                using var _ = lease;
-                try
-                {
-                    return CommandOutcome<FieldWorksBackup.Created>.Success(FieldWorksBackup.Create(source, lease,
-                        new FieldWorksBackup.Extras(request.Comment, request.IncludeConfigurationSettings,
-                            request.IncludeLinkedFiles, request.IncludeSupportingFiles, request.IncludeSpellCheckAdditions,
-                            request.IncludeSendReceiveData), staging, "Motif " + MotifProductVersion.CurrentText));
-                }
-                catch (ProjectModelOlderException exception)
-                {
-                    return CommandOutcome<FieldWorksBackup.Created>.Refused(
-                        ProjectLeaseRefusal.OlderModel(source, exception));
-                }
-                catch (Exception exception) when (exception is FwBackupException or InvalidDataException or IOException or
-                UnauthorizedAccessException)
-                {
-                    return CommandOutcome<FieldWorksBackup.Created>.Refused(new Refusal(RefusalCodes.ProjectBackupFailed,
-                        FailureReason.Refused, "FieldWorks's backup writer could not finish, so no .fwbackup was written. " +
-                        exception.Message, new Dictionary<string, string> { ["projectPath"] = source }));
-                }
-            });
-            if (!opened.Succeeded) return CommandOutcome<ProjectExportedResponse>.Refused(opened.Refusal!);
-            created = opened.Value!;
+                return CommandOutcome<FieldWorksBackup.Created>.Success(FieldWorksBackup.Create(source, lease,
+                    new FieldWorksBackup.Extras(request.Comment, request.IncludeConfigurationSettings,
+                        request.IncludeLinkedFiles, request.IncludeSupportingFiles, request.IncludeSpellCheckAdditions,
+                        request.IncludeSendReceiveData), staging.Path, "Motif " + MotifProductVersion.CurrentText));
+            }
+            catch (ProjectModelOlderException exception)
+            {
+                return CommandOutcome<FieldWorksBackup.Created>.Refused(
+                    ProjectLeaseRefusal.OlderModel(source, exception));
+            }
+            catch (Exception exception) when (exception is FwBackupException or InvalidDataException or IOException or
+            UnauthorizedAccessException)
+            {
+                return CommandOutcome<FieldWorksBackup.Created>.Refused(new Refusal(RefusalCodes.ProjectBackupFailed,
+                    FailureReason.Refused, "FieldWorks's backup writer could not finish, so no .fwbackup was written. " +
+                    exception.Message, new Dictionary<string, string> { ["projectPath"] = source }));
+            }
+        });
+        if (!opened.Succeeded) return CommandOutcome<ProjectExportedResponse>.Refused(opened.Refusal!);
+        created = opened.Value!;
 
-            var final = intoFolder ? Path.Combine(target, Path.GetFileName(created.Path)) : target;
-            var refusal = OutFileGuard.WriteWith(final, request.Force, source, actor, temporary => File.Copy(created.Path, temporary, true));
-            if (refusal is not null) return CommandOutcome<ProjectExportedResponse>.Refused(refusal);
-            var included = new List<string>();
-            if (request.IncludeConfigurationSettings) included.Add("configuration-settings");
-            if (request.IncludeLinkedFiles) included.Add("linked-files");
-            if (request.IncludeSupportingFiles) included.Add("supporting-files");
-            if (request.IncludeSpellCheckAdditions) included.Add("spell-check-additions");
-            if (request.IncludeSendReceiveData) included.Add("send-receive-data");
-            return CommandOutcome<ProjectExportedResponse>.Success(new ProjectExportedResponse(
-                source, final, new FileInfo(final).Length, included, created.SkippedFiles));
-        }
-        finally
-        {
-            try { Directory.Delete(staging, true); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        }
+        var final = intoFolder ? Path.Combine(target, Path.GetFileName(created.Path)) : target;
+        var refusal = OutFileGuard.WriteWith(final, request.Force, source, actor, temporary => File.Copy(created.Path, temporary, true));
+        if (refusal is not null) return CommandOutcome<ProjectExportedResponse>.Refused(refusal);
+        var included = new List<string>();
+        if (request.IncludeConfigurationSettings) included.Add("configuration-settings");
+        if (request.IncludeLinkedFiles) included.Add("linked-files");
+        if (request.IncludeSupportingFiles) included.Add("supporting-files");
+        if (request.IncludeSpellCheckAdditions) included.Add("spell-check-additions");
+        if (request.IncludeSendReceiveData) included.Add("send-receive-data");
+        return CommandOutcome<ProjectExportedResponse>.Success(new ProjectExportedResponse(
+            source, final, new FileInfo(final).Length, included, created.SkippedFiles));
     }
 
     private static CommandOutcome<ProjectExportedResponse> Refused(string code, FailureReason reason, string message,

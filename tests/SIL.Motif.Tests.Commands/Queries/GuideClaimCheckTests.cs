@@ -593,4 +593,45 @@ public sealed class GuideClaimCheckTests : IDisposable
         using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
         Assert.Equal(60, document.RootElement.GetProperty("findings").GetArrayLength());
     }
+
+    [Fact]
+    public void GuideClaimChecksLendStampedScratchFoldersAndRemoveThemOnReturn()
+    {
+        var tempRoot = Path.Combine(_folder, "scoped-temp");
+        Directory.CreateDirectory(tempRoot);
+        using var scope = SIL.Motif.Host.MachineScope.UseTempRoot(tempRoot);
+        var observed = new List<(string FileName, string Folder, bool OwnerExists)>();
+        var approvedFile = Path.Combine(_folder, "approved-outside.jsonl");
+        File.WriteAllText(approvedFile, string.Join("\n",
+            Oracle("cats", "cat/thing + s/PL"), Oracle("extra", "extra/thing")) + "\n");
+        var wordsFile = Path.Combine(_folder, "words-lend.tsv");
+        File.WriteAllText(wordsFile, "cats\t1\n");
+        File.WriteAllText(Path.Combine(_folder, "grammar-lend.json"), "grammar");
+        var builder = new Recorded(Line("cats", [Root("cat"), Pl()]) + "\n" + Line("extra", [Root("extra")]) + "\n");
+        var cache = Path.Combine(_folder, "cache-lend");
+        var seams = new GuideClaimCheck.Seams(Catalog: Catalog(), Forms: (request, token) =>
+        {
+            var fileName = Path.GetFileName(request.CorpusPath ?? string.Empty);
+            if (fileName is "forms.tsv" or "outside.tsv")
+            {
+                var lentFolder = Path.GetDirectoryName(request.CorpusPath)!;
+                observed.Add((fileName, lentFolder, File.Exists(lentFolder + ".owner")));
+            }
+            return CorpusQueryCommand.Forms(request, TestActors.Person, null, token, builder, cache, catalog: Catalog());
+        });
+        var source = Source("morph(PL)", examples: ["cats"], wordsLine:
+            "motif query words --in corpus:words-lend.tsv --at file:grammar-lend.json --project p.fwdata --where 'form ~ \"(?<stem>.+)s$\"'");
+
+        GuideClaimCheck.Check([source], Path.Combine(_folder, "p.fwdata"), run: true, TimeSpan.FromSeconds(60),
+            TestActors.Person, null, approvedFile, buildIndex: false, seams);
+
+        Assert.Contains(observed, entry => entry.FileName == "forms.tsv" && entry.OwnerExists);
+        Assert.Contains(observed, entry => entry.FileName == "outside.tsv" && entry.OwnerExists);
+        foreach (var (_, lentFolder, _) in observed)
+        {
+            Assert.StartsWith(tempRoot + Path.DirectorySeparatorChar, lentFolder, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(lentFolder));
+            Assert.False(File.Exists(lentFolder + ".owner"));
+        }
+    }
 }

@@ -164,52 +164,45 @@ public static class GenerateBatchQuery
                 foreach (var error in planned.Errors) Emit(error);
                 if (planned.Sent > 0)
                 {
-                    var scratch = Directory.CreateTempSubdirectory("motif-generate-batch").FullName;
-                    try
-                    {
-                        var parserRows = Path.Combine(scratch, "rows.jsonl");
-                        var lines = planned.Lines.Select(line => line is null ? string.Empty : line.ToLine(request.TimeoutMs, request.MaxWork)).ToArray();
-                        var outcome = invoker.RunAsync(new PanGlossRequest.GenerateRequests(grammarPath, lines, parserRows),
-                            "generate-batch", cancellationToken, WallClockFor(planned.Sent, request.TimeoutMs)).GetAwaiter().GetResult();
-                        var stopped = outcome is not PanGlossOutcome.Completed;
-                        if (stopped && StopReasonOf(outcome) is not { } reason) return Failed(outcome, request.ProjectPath, parserVersion);
-                        else if (stopped) (stopReason, stopMessage) = (StopReasonOf(outcome), outcome.Message);
+                    using var scratch = ScratchCopies.Lend("generate-batch");
+                    var parserRows = Path.Combine(scratch.Path, "rows.jsonl");
+                    var lines = planned.Lines.Select(line => line is null ? string.Empty : line.ToLine(request.TimeoutMs, request.MaxWork)).ToArray();
+                    var outcome = invoker.RunAsync(new PanGlossRequest.GenerateRequests(grammarPath, lines, parserRows),
+                        "generate-batch", cancellationToken, WallClockFor(planned.Sent, request.TimeoutMs)).GetAwaiter().GetResult();
+                    var stopped = outcome is not PanGlossOutcome.Completed;
+                    if (stopped && StopReasonOf(outcome) is not { } reason) return Failed(outcome, request.ProjectPath, parserVersion);
+                    else if (stopped) (stopReason, stopMessage) = (StopReasonOf(outcome), outcome.Message);
 
-                        var seen = new bool[planned.Lines.Count + 1];
-                        var read = 0;
-                        var deferred = new List<(GenerateBatchRow Row, PlannedLine Sent)>();
-                        string? held = null;
-                        if (File.Exists(parserRows))
-                            foreach (var text in File.ReadLines(parserRows))
-                            {
-                                if (string.IsNullOrWhiteSpace(text)) continue;
-                                if (held is not null) read += Take(held);
-                                held = text;
-                            }
-                        // A killed parser can leave a half-written last line; it is no row, so it is dropped, never guessed at.
-                        if (held is not null && (!stopped || IsJson(held))) read += Take(held);
-                        if (stopped && read == 0) return Failed(outcome, request.ProjectPath, parserVersion);
-
-                        for (var number = 1; number <= planned.Lines.Count; number++)
-                            if (planned.Lines[number - 1] is { } sent && !seen[number])
-                                Emit(NoResult(sent, stopped));
-
-                        foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch, request, stopped, cancellationToken))
-                            Emit(row);
-
-                        int Take(string text)
+                    var seen = new bool[planned.Lines.Count + 1];
+                    var read = 0;
+                    var deferred = new List<(GenerateBatchRow Row, PlannedLine Sent)>();
+                    string? held = null;
+                    if (File.Exists(parserRows))
+                        foreach (var text in File.ReadLines(parserRows))
                         {
-                            var row = Project(text, planned);
-                            if (row.Line is { } at && at >= 1 && at <= planned.Lines.Count) seen[at] = true;
-                            if (MayBeListedInSurfaceOrder(row) && planned.Lines[row.Line!.Value - 1] is { } source)
-                                deferred.Add((row, source));
-                            else Emit(row);
-                            return 1;
+                            if (string.IsNullOrWhiteSpace(text)) continue;
+                            if (held is not null) read += Take(held);
+                            held = text;
                         }
-                    }
-                    finally
+                    // A killed parser can leave a half-written last line; it is no row, so it is dropped, never guessed at.
+                    if (held is not null && (!stopped || IsJson(held))) read += Take(held);
+                    if (stopped && read == 0) return Failed(outcome, request.ProjectPath, parserVersion);
+
+                    for (var number = 1; number <= planned.Lines.Count; number++)
+                        if (planned.Lines[number - 1] is { } sent && !seen[number])
+                            Emit(NoResult(sent, stopped));
+
+                    foreach (var row in ProbeOrder(invoker, grammarPath, deferred, scratch.Path, request, stopped, cancellationToken))
+                        Emit(row);
+
+                    int Take(string text)
                     {
-                        try { Directory.Delete(scratch, true); } catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+                        var row = Project(text, planned);
+                        if (row.Line is { } at && at >= 1 && at <= planned.Lines.Count) seen[at] = true;
+                        if (MayBeListedInSurfaceOrder(row) && planned.Lines[row.Line!.Value - 1] is { } source)
+                            deferred.Add((row, source));
+                        else Emit(row);
+                        return 1;
                     }
                 }
                 writer.Finish();

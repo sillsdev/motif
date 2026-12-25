@@ -171,6 +171,8 @@ internal static class TestHygiene
             "a temp path is built by MachineScope (TempRoot, Scratch, UniqueScratch), so one module owns where Motif writes temporary files", "src/|tests/"),
         ("Path.GetTempFileName",
             "a temp file is placed under MachineScope (UniqueScratch) in src or TestTempDirectory in tests, so it stays inside the scoped temp root and never leaks into the OS temp folder", "src/|tests/"),
+        ("Directory.CreateTempSubdirectory",
+            "a temporary folder in src is lent through ScratchCopies.Lend so it is stamped with its owner and swept after a crash", "src/"),
         ("UseTempRoot(",
             "UseTempRoot is the tests' scoped temp root (internal to Host, visible to the test projects); product code reads MachineScope.TempRoot", "src/|!src/SIL.Motif.Host/MachineScope.cs"),
         ("~\\bPath\\.GetFullPath\\((?:[^(),]+|\\((?>[^()]+|\\((?<d>)|\\)(?<-d>))*(?(d)(?!))\\))*\\)",

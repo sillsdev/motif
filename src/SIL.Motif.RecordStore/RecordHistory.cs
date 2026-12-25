@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SIL.Harmony;
 using SIL.Harmony.Core;
+using SIL.Motif.Host;
 
 namespace SIL.Motif.RecordStore;
 
@@ -42,36 +43,32 @@ public sealed partial class RecordStore
         var commits = JsonSerializer.Deserialize<Commit[]>(history.Commits, HistoryJsonOptions)!;
         var path = database.Database.GetDbConnection().DataSource;
         var resources = new ResourceContentStore(path);
-        var temporary = Directory.CreateTempSubdirectory("motif-record-bootstrap-");
+        using var temporary = ScratchCopies.Lend("record-bootstrap");
+        var stagedPath = Path.Combine(temporary.Path, "records.sqlite");
+        await CopyDatabaseAsync(path, stagedPath);
+        await using (var candidate = new RecordStore(stagedPath))
+        {
+            // The pinned Harmony sync call owns its transaction, so publication must finish in staging.
+            await ((ISyncable)candidate.model).AddRangeFromSync(commits);
+            var records = await candidate.ReadRecordsAsync();
+            foreach (var resource in records.Where(record => record.Kind == "resource"))
+                resources.Read(resource.Values["hash"].GetString()!);
+            await candidate.PublishIndexAsync(records, await candidate.CommitRevisionAsync(), refuseUnprovenNative: true);
+            var state = await candidate.PublishedStateAsync();
+            if (state.Revision != history.Revision || state.SnapshotDigest != history.SnapshotDigest ||
+                state.IndexDigest != history.IndexDigest)
+                throw new InvalidDataException("Replayed history does not match the sender's published point.");
+        }
         try
         {
-            var stagedPath = Path.Combine(temporary.FullName, "records.sqlite");
-            await CopyDatabaseAsync(path, stagedPath);
-            await using (var candidate = new RecordStore(stagedPath))
-            {
-                // The pinned Harmony sync call owns its transaction, so publication must finish in staging.
-                await ((ISyncable)candidate.model).AddRangeFromSync(commits);
-                var records = await candidate.ReadRecordsAsync();
-                foreach (var resource in records.Where(record => record.Kind == "resource"))
-                    resources.Read(resource.Values["hash"].GetString()!);
-                await candidate.PublishIndexAsync(records, await candidate.CommitRevisionAsync(), refuseUnprovenNative: true);
-                var state = await candidate.PublishedStateAsync();
-                if (state.Revision != history.Revision || state.SnapshotDigest != history.SnapshotDigest ||
-                    state.IndexDigest != history.IndexDigest)
-                    throw new InvalidDataException("Replayed history does not match the sender's published point.");
-            }
-            try
-            {
-                await CopyDatabaseAsync(stagedPath, path);
-                content.Load(await database.Set<ContentRow>().AsNoTracking().ToArrayAsync());
-            }
-            catch
-            {
-                requiresReopen = true;
-                throw;
-            }
+            await CopyDatabaseAsync(stagedPath, path);
+            content.Load(await database.Set<ContentRow>().AsNoTracking().ToArrayAsync());
         }
-        finally { temporary.Delete(recursive: true); }
+        catch
+        {
+            requiresReopen = true;
+            throw;
+        }
     }
 
     private JsonSerializerOptions HistoryJsonOptions => scope.ServiceProvider.GetRequiredService<JsonSerializerOptions>();

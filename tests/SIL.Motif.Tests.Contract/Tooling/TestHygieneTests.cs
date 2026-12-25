@@ -207,6 +207,14 @@ public sealed class TestHygieneTests
         Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
 
     [Theory]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "var dir = Directory.CreateTempSubdirectory(\"motif-sample-\");", true)]
+    [InlineData("src/SIL.Motif.RecordStore/Sample.cs", "var dir = System.IO.Directory.CreateTempSubdirectory(\"motif-sample-\");", true)]
+    [InlineData("src/SIL.Motif.Commands/Sample.cs", "using var dir = ScratchCopies.Lend(\"sample\");", false)]
+    [InlineData("tests/SIL.Motif.Tests.Commands/SampleTests.cs", "var dir = Directory.CreateTempSubdirectory(\"motif-sample-\");", false)]
+    public void ACreateTempSubdirectoryFailsInSrcAndPassesInTests(string path, string line, bool refused) =>
+        Assert.Equal(refused ? ["banned-symbol"] : [], TestHygiene.Check([new(path, line)], []).Select(v => v.Rule).ToArray());
+
+    [Theory]
     [InlineData("src/SIL.Motif.Host/Sample.cs", "using var scope = MachineScope.UseTempRoot(root);", true)]
     [InlineData("src/SIL.Motif.Host/MachineScope.cs", "internal static IDisposable UseTempRoot(string directory)", false)]
     [InlineData("tests/SIL.Motif.Tests.Sample/SampleTests.cs", "using var scope = MachineScope.UseTempRoot(root);", false)]
