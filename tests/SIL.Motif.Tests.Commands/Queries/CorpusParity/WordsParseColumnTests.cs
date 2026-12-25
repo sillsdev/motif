@@ -255,4 +255,17 @@ public sealed class WordsParseColumnTests
         Assert.Contains("readings", warning, StringComparison.Ordinal);
         Assert.DoesNotContain("parse.state", warning, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("retire:AaHplvvIG1UkksJpEP9qdg,AaHplwg16_2rCrAEEYq12w", "readings-via")]
+    [InlineData("draft:some-draft", "operations")]
+    public void SelectingPlusParseWithWhatIfAtIsRefusedInsteadOfReturningBaselineParses(string at, string suggestedColumn)
+    {
+        using var fixture = new CorpusParityFixture();
+        var request = Request(fixture, "form,+parse") with { ProjectPath = fixture.Grammar("now"), At = at };
+        var outcome = WordsSubject.Run(request, null, TestActors.Person, default, forms => fixture.Forms(forms));
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("query.invalid", outcome.Refusal!.Code);
+        Assert.Contains(suggestedColumn, outcome.Refusal.Message, StringComparison.Ordinal);
+    }
 }
